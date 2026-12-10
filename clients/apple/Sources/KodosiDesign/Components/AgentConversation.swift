@@ -130,17 +130,23 @@ private struct MessageCopy: ViewModifier {
 }
 
 struct CopyKey: View {
-    let text: String
+    let text: () -> String
     let identifier: String
-    var size: CGFloat = 24
+    let size: CGFloat
     @State private var copied = false
+
+    init(text: @escaping @autoclosure () -> String, identifier: String, size: CGFloat = 24) {
+        self.text = text
+        self.identifier = identifier
+        self.size = size
+    }
 
     var body: some View {
         IconButton(
             title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? .check : .copy,
             identifier: identifier, size: size, active: copied,
         ) {
-            Pasteboard.copy(text)
+            Pasteboard.copy(text())
             copied = true
         }
         .task(id: copied) {

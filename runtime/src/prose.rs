@@ -107,8 +107,62 @@ pub struct Run {
     pub mention: Option<usize>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Written {
+    pub blocks: Vec<Block>,
+    pub settled: usize,
+    pub from: usize,
+    pub drawn: usize,
+}
+
 pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
-    let text = newlines(text);
+    read_blocks(&newlines(text), folder, shown, 0).0
+}
+
+/// Reads a text that still grows. More text cannot change the first `settled` blocks, so the next
+/// reading can start at byte `from` with `drawn`, and all readings together draw no more than one.
+pub fn written(text: &str, folder: Option<&str>, shown: &[&str], drawn: usize) -> Written {
+    let read = newlines(text);
+    let (blocks, mut last) = read_blocks(&read, folder, shown, drawn);
+    let lines = read.rfind('\n').map_or(0, |end| end + 1);
+    if lines < read.len() {
+        last = match lines {
+            0 => Last::none(drawn),
+            lines => read_blocks(&read[..lines], folder, shown, drawn).1,
+        };
+    }
+    let line = read[..last.start].rfind('\n').map_or(0, |end| end + 1);
+    Written {
+        blocks,
+        settled: last.blocks,
+        from: unread(text, line),
+        drawn: last.drawn,
+    }
+}
+
+struct Last {
+    blocks: usize,
+    start: usize,
+    drawn: usize,
+}
+
+impl Last {
+    fn none(drawn: usize) -> Self {
+        Self {
+            blocks: 0,
+            start: 0,
+            drawn,
+        }
+    }
+}
+
+fn read_blocks(
+    text: &str,
+    folder: Option<&str>,
+    shown: &[&str],
+    drawn: usize,
+) -> (Vec<Block>, Last) {
     let mut reader = Reader {
         writer: Writer::Agent {
             folder,
@@ -121,14 +175,30 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
                 .collect(),
         },
         room: MOST_TARGETS,
+        drawn,
         ..Reader::default()
     };
-    let markdown = if tables_fit(&text) {
+    let markdown = if tables_fit(text) {
         MARKDOWN
     } else {
         MARKDOWN.difference(Options::ENABLE_TABLES)
     };
-    for event in Parser::new_ext(&text, markdown) {
+    let mut depth = 0_usize;
+    let mut last = Last::none(drawn);
+    for (event, range) in Parser::new_ext(text, markdown).into_offset_iter() {
+        let starts = depth == 0 && !matches!(event, Event::End(_));
+        match event {
+            Event::Start(_) => depth += 1,
+            Event::End(_) => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if starts && reader.rest.is_none() && reader.runs.is_empty() && !reader.blocks.is_empty() {
+            last = Last {
+                blocks: reader.blocks.len(),
+                start: range.start,
+                drawn: reader.drawn,
+            };
+        }
         reader.read(event);
     }
     let Reader {
@@ -153,7 +223,23 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
             mark: None,
         });
     }
-    blocks
+    (blocks, last)
+}
+
+fn unread(text: &str, read: usize) -> usize {
+    if !text.contains('\r') {
+        return read;
+    }
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    for _ in 0..read {
+        at += if bytes[at..].starts_with(b"\r\n") {
+            2
+        } else {
+            1
+        };
+    }
+    at
 }
 
 pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
@@ -1314,6 +1400,38 @@ mod tests {
             runs(&address)[0],
             json!({ "text": "https://kodosi.com/a", "link": "https://kodosi.com/a" })
         );
+    }
+
+    fn grown(text: &str, step: usize) -> Vec<Block> {
+        let mut settled = Vec::new();
+        let mut open = Vec::new();
+        let (mut from, mut drawn, mut end) = (0, 0, 0);
+        while end < text.len() {
+            end = (end + step).min(text.len());
+            while !text.is_char_boundary(end) {
+                end += 1;
+            }
+            let read = written(&text[from..end], None, &[], drawn);
+            settled.extend_from_slice(&read.blocks[..read.settled]);
+            open = read.blocks[read.settled..].to_vec();
+            from += read.from;
+            drawn = read.drawn;
+        }
+        settled.extend(open);
+        settled
+    }
+
+    #[test]
+    fn words_read_as_they_grow_read_as_they_do_at_once_and_draw_no_more() {
+        let answer = "# Plan\r\n\r\nFirst **bold** and `code`, see src/main.rs.\n\n- one\n- two\n\n  more of two\n\n\
+            1. first\n2. second\n\n> quoted\n> words\n\n```rust\nlet a = 1;\n\nlet b = 2;\n```\n\n\
+            | a | b |\n|---|--:|\n| 1 | 2 |\n\nTitle\n=====\n\n    indented\n\n***\n\nLast words, é and 🙂.";
+        for step in [1, 7, 64] {
+            assert_eq!(grown(answer, step), blocks(answer, None, &[]), "{step}");
+        }
+        for text in ["x\n\n".repeat(5_000), "- x\n\n# y\n\n".repeat(2_000)] {
+            assert!(grown(&text, 4_001).len() <= MOST_BLOCKS);
+        }
     }
 
     const NAMES: [&str; 6] = [

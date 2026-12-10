@@ -14,17 +14,73 @@ pub unsafe extern "C" fn kodosi_prose(
     out: *mut u8,
     capacity: usize,
 ) -> i64 {
+    let words = Words {
+        text,
+        text_length,
+        folder,
+        folder_length,
+        shown,
+        shown_length,
+    };
+    unsafe {
+        read(&words, out, capacity, |text, folder, shown| {
+            serde_json::to_vec(&kodosi_runtime::prose::blocks(text, folder, shown))
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kodosi_prose_written(
+    text: *const u8,
+    text_length: usize,
+    folder: *const u8,
+    folder_length: usize,
+    shown: *const u8,
+    shown_length: usize,
+    drawn: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> i64 {
+    let words = Words {
+        text,
+        text_length,
+        folder,
+        folder_length,
+        shown,
+        shown_length,
+    };
+    unsafe {
+        read(&words, out, capacity, |text, folder, shown| {
+            serde_json::to_vec(&kodosi_runtime::prose::written(text, folder, shown, drawn))
+        })
+    }
+}
+
+struct Words {
+    text: *const u8,
+    text_length: usize,
+    folder: *const u8,
+    folder_length: usize,
+    shown: *const u8,
+    shown_length: usize,
+}
+
+unsafe fn read(
+    words: &Words,
+    out: *mut u8,
+    capacity: usize,
+    read: impl FnOnce(&str, Option<&str>, &[&str]) -> serde_json::Result<Vec<u8>>,
+) -> i64 {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        let text = unsafe { payload(text, text_length) }.map(std::str::from_utf8);
-        let folder = unsafe { payload(folder, folder_length) }.map(std::str::from_utf8);
-        let shown = unsafe { payload(shown, shown_length) }.map(std::str::from_utf8);
+        let text = unsafe { payload(words.text, words.text_length) }.map(std::str::from_utf8);
+        let folder = unsafe { payload(words.folder, words.folder_length) }.map(std::str::from_utf8);
+        let shown = unsafe { payload(words.shown, words.shown_length) }.map(std::str::from_utf8);
         let (Ok(Ok(text)), Ok(Ok(folder)), Ok(Ok(shown))) = (text, folder, shown) else {
             return -i64::from(KODOSI_FFI_DESER_FAILED);
         };
         let folder = (!folder.is_empty()).then_some(folder);
         let shown: Vec<&str> = shown.lines().filter(|path| !path.is_empty()).collect();
-        let read = kodosi_runtime::prose::blocks(text, folder, &shown);
-        let Ok(blocks) = serde_json::to_vec(&read) else {
+        let Ok(blocks) = read(text, folder, &shown) else {
             return -i64::from(KODOSI_FFI_DESER_FAILED);
         };
         if blocks.len() <= capacity && !out.is_null() {

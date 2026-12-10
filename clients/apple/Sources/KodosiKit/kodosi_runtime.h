@@ -292,6 +292,18 @@ int64_t kodosi_prose(const uint8_t *text,
 ;
 
 
+int64_t kodosi_prose_written(const uint8_t *text,
+                             uintptr_t text_length,
+                             const uint8_t *folder,
+                             uintptr_t folder_length,
+                             const uint8_t *shown,
+                             uintptr_t shown_length,
+                             uintptr_t drawn,
+                             uint8_t *out,
+                             uintptr_t capacity)
+;
+
+
 int64_t kodosi_prose_inline(const uint8_t *text,
                             uintptr_t text_length,
                             const uint8_t *names,

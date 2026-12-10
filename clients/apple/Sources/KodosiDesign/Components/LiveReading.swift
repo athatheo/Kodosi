@@ -1,0 +1,140 @@
+import Foundation
+import KodosiBridge
+import Observation
+
+/// Reads an answer or a thought while the agent writes it. Each new word costs a reading of the last
+/// blocks only, and SwiftUI is told only when a block starts or ends: the block that grows goes
+/// straight to the `LiveTextView` that draws it.
+@MainActor
+@Observable
+final class LiveReading {
+    private struct Source {
+        let writing: ChatWriting
+        let folder: String?
+        let shown: [String]
+    }
+
+    @ObservationIgnored private var source: Source?
+    @ObservationIgnored private var watch = 0
+    @ObservationIgnored private var rewritten = 0
+    @ObservationIgnored private var from = 0
+    @ObservationIgnored private var drawn = 0
+    @ObservationIgnored private var settled = 0
+    @ObservationIgnored private var read: [ProseBlock] = []
+    @ObservationIgnored private var rows: [ProseBlock] = []
+    @ObservationIgnored private let pages = NSHashTable<LiveTextView>.weakObjects()
+
+    /// The blocks for SwiftUI to draw. The last one comes without its words when a page draws them.
+    func rows(of writing: ChatWriting, folder: String?, shown: [String]) -> [ProseBlock] {
+        if source?.writing !== writing || source?.folder != folder || source?.shown != shown {
+            watch &+= 1
+            source = Source(writing: writing, folder: folder, shown: shown)
+            rewritten = writing.rewritten
+            start()
+            readMore(tells: false)
+            follow()
+        }
+        access(keyPath: \.rows)
+        return rows
+    }
+
+    func stop() {
+        watch &+= 1
+        source = nil
+    }
+
+    var blocks: [ProseBlock] {
+        read
+    }
+
+    func block(at row: Int) -> ProseBlock? {
+        row == read.count - 1 ? read[row] : nil
+    }
+
+    func code(at row: Int) -> String? {
+        guard case let .code(_, text) = block(at: row)?.body else { return nil }
+        return text
+    }
+
+    func add(_ page: LiveTextView) {
+        pages.add(page)
+    }
+
+    func remove(_ page: LiveTextView) {
+        pages.remove(page)
+    }
+
+    private func start() {
+        from = 0
+        drawn = 0
+        settled = 0
+        read = []
+        rows = []
+    }
+
+    private func follow() {
+        guard let writing = source?.writing else { return }
+        let mine = watch
+        withObservationTracking {
+            _ = writing.text
+            _ = writing.rewritten
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, watch == mine else { return }
+                grew()
+                follow()
+            }
+        }
+    }
+
+    private func grew() {
+        guard let writing = source?.writing else { return }
+        if writing.rewritten != rewritten {
+            rewritten = writing.rewritten
+            withMutation(keyPath: \.rows) { start() }
+        }
+        readMore(tells: true)
+        for page in pages.allObjects {
+            page.inked()
+        }
+    }
+
+    private func readMore(tells: Bool) {
+        guard let source else { return }
+        let end = Array(source.writing.text.utf8.dropFirst(from))
+        let next = ProseBlock.written(end, folder: source.folder, shown: source.shown, drawn: drawn)
+        let open = settled
+        read.replaceSubrange(open..., with: next.blocks)
+        settled += next.settled
+        from += next.from
+        drawn = next.drawn
+        var drawnNow = read[open...]
+        if let last = drawnNow.last, last.inked {
+            drawnNow[drawnNow.endIndex - 1] = last.hollow
+        }
+        guard rows.count < open || !rows[open...].elementsEqual(drawnNow) else { return }
+        if tells {
+            withMutation(keyPath: \.rows) { rows.replaceSubrange(min(open, rows.count)..., with: drawnNow) }
+        } else {
+            rows.replaceSubrange(min(open, rows.count)..., with: drawnNow)
+        }
+    }
+}
+
+extension ProseBlock {
+    var inked: Bool {
+        switch body {
+        case .text, .heading, .code: true
+        case .table, .rule: false
+        }
+    }
+
+    var hollow: ProseBlock {
+        switch body {
+        case .text: ProseBlock(body: .text([]), lists: lists, quote: quote, mark: mark)
+        case let .heading(level, _): ProseBlock(body: .heading(level: level, []), lists: lists, quote: quote, mark: mark)
+        case let .code(language, _): ProseBlock(body: .code(language: language, text: ""), lists: lists, quote: quote, mark: mark)
+        case .table, .rule: self
+        }
+    }
+}

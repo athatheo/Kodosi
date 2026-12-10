@@ -3,6 +3,31 @@ import Foundation
 import Observation
 import os
 
+/// The text of an answer or a thought while the agent writes it. A view that reads it follows each
+/// new word, and no other view of the chat is told.
+@MainActor
+@Observable
+public final class ChatWriting {
+    public private(set) var text: String
+    public private(set) var rewritten = 0
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    fileprivate func append(_ more: String) {
+        text += more
+    }
+
+    fileprivate func set(_ text: String) {
+        guard self.text != text else { return }
+        if !text.hasPrefix(self.text) {
+            rewritten += 1
+        }
+        self.text = text
+    }
+}
+
 @MainActor
 @Observable
 public final class SessionChat {
@@ -10,7 +35,6 @@ public final class SessionChat {
     public private(set) var state = ChatState.away
     public private(set) var now: ChatNow?
     public private(set) var facts = ChatFacts()
-    public private(set) var items: [ChatItem] = []
     public private(set) var isEmpty = true
     public private(set) var workingHelpers: [ChatItem] = []
     public private(set) var asks: [ChatAsk] = []
@@ -46,6 +70,8 @@ public final class SessionChat {
     @ObservationIgnored let session: String
     @ObservationIgnored private var link: DocumentLink?
     @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var kept: [ChatItem] = []
+    @ObservationIgnored private var writings: [String: ChatWriting] = [:]
     @ObservationIgnored private var awaitsSnapshot = true
     @ObservationIgnored private var revision: UInt64 = 0
     @ObservationIgnored private var draftMessage: (id: String, attachments: [UUID])?
@@ -54,6 +80,21 @@ public final class SessionChat {
     init(store: CanvasStore, session: String) {
         self.store = store
         self.session = session
+    }
+
+    /// The items as they are now. Its readers are told of every change but a text that grows:
+    /// `writing(_:)` gives that text to the one view that shows it.
+    public var items: [ChatItem] {
+        access(keyPath: \.items)
+        return kept
+    }
+
+    public func writing(_ item: String) -> ChatWriting? {
+        writings[item]
+    }
+
+    public func item(_ id: String) -> ChatItem? {
+        items.last { $0.id == id }
     }
 
     public func control(of draft: String) -> ChatControl? {
@@ -73,10 +114,6 @@ public final class SessionChat {
 
     public var canWrite: Bool {
         linked && state != .away
-    }
-
-    public func item(_ id: String) -> ChatItem? {
-        items.last { $0.id == id }
     }
 
     public func watch() async {
@@ -348,7 +385,11 @@ public final class SessionChat {
         put(\.state, snapshot.state)
         put(\.now, snapshot.now)
         put(\.facts, snapshot.facts)
-        put(\.items, snapshot.items)
+        if kept != snapshot.items {
+            withMutation(keyPath: \.items) { kept = snapshot.items }
+        }
+        writings = writings.filter { writing in kept.contains { $0.id == writing.key && $0.isWritten } }
+        kept.forEach(follow)
         put(\.asks, snapshot.asks)
         put(\.queued, snapshot.queued)
         put(\.tasks, snapshot.tasks)
@@ -359,8 +400,21 @@ public final class SessionChat {
     }
 
     private func itemsChanged() {
-        put(\.isEmpty, items.isEmpty)
-        put(\.workingHelpers, items.filter(\.isWorkingHelper))
+        put(\.isEmpty, kept.isEmpty)
+        put(\.workingHelpers, kept.filter(\.isWorkingHelper))
+    }
+
+    private func follow(_ item: ChatItem) {
+        switch item.body {
+        case let .text(text, true), let .reasoning(text, true):
+            if let writing = writings[item.id] {
+                writing.set(text)
+            } else {
+                writings[item.id] = ChatWriting(text)
+            }
+        default:
+            writings[item.id] = nil
+        }
     }
 
     private func put<Value: Equatable>(_ part: ReferenceWritableKeyPath<SessionChat, Value>, _ value: Value) {
@@ -372,20 +426,25 @@ public final class SessionChat {
     private func apply(_ change: ChatChange) {
         switch change {
         case let .item(item):
-            if let index = items.lastIndex(where: { $0.id == item.id }) {
-                items[index] = item
-            } else {
-                items.append(item)
+            withMutation(keyPath: \.items) {
+                if let index = kept.lastIndex(where: { $0.id == item.id }) {
+                    kept[index] = item
+                } else {
+                    kept.append(item)
+                }
             }
+            follow(item)
         case let .text(id, more):
-            guard let index = items.lastIndex(where: { $0.id == id }) else { return }
-            switch items[index].body {
-            case let .text(text, live): items[index].body = .text(text + more, live: live)
-            case let .reasoning(text, live): items[index].body = .reasoning(text + more, live: live)
-            default: break
+            guard let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            switch kept[index].body {
+            case let .text(text, live): kept[index].body = .text(text + more, live: live)
+            case let .reasoning(text, live): kept[index].body = .reasoning(text + more, live: live)
+            default: return
             }
+            writings[id]?.append(more)
         case let .remove(id):
-            items.removeAll { $0.id == id }
+            withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
+            writings[id] = nil
         case let .asks(asks):
             put(\.asks, asks)
         case let .queued(queued):
@@ -404,7 +463,10 @@ public final class SessionChat {
             put(\.state, state)
             put(\.now, now)
         case .reset:
-            put(\.items, [])
+            if !kept.isEmpty {
+                withMutation(keyPath: \.items) { kept = [] }
+            }
+            writings = [:]
             put(\.asks, [])
             put(\.tasks, [])
         }
@@ -435,6 +497,13 @@ private extension ChatChange {
 }
 
 private extension ChatItem {
+    var isWritten: Bool {
+        switch body {
+        case .text(_, true), .reasoning(_, true): true
+        default: false
+        }
+    }
+
     var isWorkingHelper: Bool {
         guard case let .tool(tool) = body else { return false }
         return tool.kind == .agent && tool.state == .running
