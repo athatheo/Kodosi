@@ -115,9 +115,8 @@ struct ProjectConversationView: View {
                 scrollPhase = phase
             }
             .onScrollGeometryChange(for: ScrollGeometry.self, of: \.self) { old, new in
-                let end = max(0, new.contentSize.height - new.containerSize.height)
                 let offset = new.contentOffset.y
-                let latest = offset >= end - 36
+                let latest = offset + new.containerSize.height >= new.contentSize.height - 36
                 if latest {
                     state.followsLatest = true
                 } else {

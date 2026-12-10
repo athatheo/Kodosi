@@ -34,7 +34,8 @@ struct ThinkingDisclosure: View {
             .accessibilityValue(shown ? Text("Expanded", bundle: .module) : Text("Collapsed", bundle: .module))
             if shown, !text.isEmpty {
                 SteadyScrollView {
-                    Text(text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
+                    AgentLines(text: text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted)
+                        .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 }
                 .defaultScrollAnchor(live ? .bottom : .top)

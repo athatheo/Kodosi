@@ -20,6 +20,7 @@ struct AgentProse: View {
                     block: blocks[index], before: index > 0 ? blocks[index - 1] : nil,
                     live: live && index == blocks.count - 1,
                 )
+                .equatable()
             }
             if live, let last = blocks.last, !last.holdsCursor {
                 CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
@@ -69,7 +70,7 @@ final class ProseReading {
         let shown: [String]
     }
 
-    private static let long = 4096
+    private static let long = 16384
     private static let cacheLimit = 64
     private static var cache: [Words: [ProseBlock]] = [:]
     private static var order: [Words] = []
@@ -286,11 +287,15 @@ private extension ProseBlock {
     }
 }
 
-private struct ProseRow: View {
+private struct ProseRow: View, Equatable {
     @Environment(\.theme) private var theme
     let block: ProseBlock
     let before: ProseBlock?
     let live: Bool
+
+    nonisolated static func == (lhs: ProseRow, rhs: ProseRow) -> Bool {
+        lhs.live == rhs.live && lhs.block == rhs.block && lhs.before == rhs.before
+    }
 
     var body: some View {
         let above = ProseSpace.above(block, after: before)
@@ -327,15 +332,11 @@ private struct ProseRow: View {
         let code = theme.colors.ink.opacity(0.08)
         switch block.body {
         case let .text(runs):
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text(runs.marked(code: code))
-                    .appTextStyle(.body).lineSpacing(3)
-                    .foregroundStyle(block.quote > 0 ? theme.colors.inkMuted : theme.colors.ink)
-                    .messageTextSelection().tint(theme.colors.accentStrong)
-                if live {
-                    CursorBlock(width: 6, height: 14, blink: .typing).transition(.opacity)
-                }
-            }
+            Text(runs.marked(code: code))
+                .appTextStyle(.body).lineSpacing(3)
+                .foregroundStyle(block.quote > 0 ? theme.colors.inkMuted : theme.colors.ink)
+                .messageTextSelection().tint(theme.colors.accentStrong)
+                .cursorAfterLastLine(live)
         case let .heading(level, runs):
             Text(runs.marked(code: code))
                 .proseHeading(level).foregroundStyle(theme.colors.ink)
@@ -352,6 +353,21 @@ private struct ProseRow: View {
 }
 
 private extension View {
+    func cursorAfterLastLine(_ shown: Bool) -> some View {
+        overlayPreferenceValue(Text.LayoutKey.self) { texts in
+            if shown, let text = texts.last, let line = text.layout.last {
+                GeometryReader { proxy in
+                    let origin = proxy[text.origin]
+                    let end = line.typographicBounds
+                    CursorBlock(width: 6, height: 14, blink: .typing)
+                        .offset(x: origin.x + end.rect.maxX + 3, y: origin.y + end.origin.y - 14)
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+    }
+
     @ContentBuilder
     func proseHeading(_ level: Int) -> some View {
         switch level {

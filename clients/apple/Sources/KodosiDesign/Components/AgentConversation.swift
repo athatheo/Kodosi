@@ -236,9 +236,9 @@ struct FollowsEnd: ViewModifier {
     @Binding var following: Bool
     @Binding var position: ScrollPosition
     var viewport: Binding<CGFloat>?
+    var atEnd: Binding<Bool>?
     var holding = false
     @State private var phase = ScrollPhase.idle
-    @State private var aim: CGFloat?
 
     func body(content: Content) -> some View {
         content
@@ -248,12 +248,11 @@ struct FollowsEnd: ViewModifier {
                 viewport?.wrappedValue = new.containerSize.height
                 let end = max(0, new.contentSize.height - new.containerSize.height)
                 let offset = new.contentOffset.y + new.contentInsets.top
+                atEnd?.wrappedValue = offset >= end - 40
                 if new.contentSize != old.contentSize || new.containerSize != old.containerSize || new.contentInsets != old.contentInsets {
                     if following, abs(offset - end) > 0.5 {
-                        scroll(to: end)
+                        withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
                     }
-                } else if following, let aim, abs(offset - aim) < 0.5, abs(offset - end) > 0.5 {
-                    scroll(to: end)
                 } else if offset >= end - 40, !holding || phase == .interacting || phase == .decelerating {
                     following = true
                 } else if old.contentOffset.y - new.contentOffset.y > Self.leaves(phase) {
@@ -261,11 +260,6 @@ struct FollowsEnd: ViewModifier {
                 }
             }
             .onScrollPhaseChange { _, new in phase = new }
-    }
-
-    private func scroll(to end: CGFloat) {
-        aim = end
-        withTransaction(\.disablesAnimations, true) { position.scrollTo(y: end) }
     }
 
     /// In `.idle`, macOS reports wheel scrolls, while iOS reports keyboard and programmatic moves.
@@ -286,8 +280,11 @@ struct FollowsEnd: ViewModifier {
 }
 
 extension View {
-    func followsEnd(_ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil, holding: Bool = false) -> some View {
-        modifier(FollowsEnd(following: following, position: position, viewport: viewport, holding: holding))
+    func followsEnd(
+        _ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil, atEnd: Binding<Bool>? = nil,
+        holding: Bool = false,
+    ) -> some View {
+        modifier(FollowsEnd(following: following, position: position, viewport: viewport, atEnd: atEnd, holding: holding))
     }
 }
 
