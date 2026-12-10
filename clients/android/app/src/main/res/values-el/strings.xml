@@ -92,6 +92,8 @@
     <string name="waiting_for_sign_in_page">Αναμονή για τη σελίδα σύνδεσης</string>
     <string name="welcome_message">Δείτε τι κάνουν οι agents σας, απαντήστε τους και μιλήστε στα έργα σας. Οι συνεδρίες σας συνεχίζουν να τρέχουν στους υπολογιστές σας.</string>
     <string name="welcome_title">Οι συνεδρίες σας, μαζί σας</string>
+    <string name="project">Έργο</string>
+    <string name="no_project">Χωρίς έργο</string>
     <string name="projects">Έργα</string>
     <string name="friends">Φίλοι</string>
     <string name="settings">Ρυθμίσεις</string>

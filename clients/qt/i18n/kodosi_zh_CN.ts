@@ -240,6 +240,18 @@
         <source>Answers faster and costs more.</source>
         <translation>回答更快，费用更高。</translation>
     </message>
+    <message>
+        <source>Project unavailable</source>
+        <translation>项目不可用</translation>
+    </message>
+    <message>
+        <source>No project</source>
+        <translation>无项目</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>项目</translation>
+    </message>
 </context>
 <context>
     <name>AgentOptions</name>

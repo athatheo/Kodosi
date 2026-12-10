@@ -152,6 +152,28 @@ private slots:
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(1));
     }
+    void aNewSessionOpensInTheProjectSentToTheRuntime()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        auto& projects = f.workspace.projects();
+        projects.open(test::id(10));
+        const auto chosen = test::id(11);
+        QVERIFY(f.workspace.sessionActions().create({}, {}, {}, {}, chosen));
+        const auto request = f.commands.values.last();
+        QCOMPARE(request.value(QStringLiteral("type")).toString(), QStringLiteral("session.create"));
+        QCOMPARE(request.value(QStringLiteral("projectId")).toString(), chosen);
+
+        auto session = test::session(1);
+        session.insert(QStringLiteral("projectId"), chosen);
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("session.result") },
+            { QStringLiteral("requestId"), request.value(QStringLiteral("requestId")) },
+            { QStringLiteral("operation"), QStringLiteral("session.create") },
+            { QStringLiteral("sessionId"), test::id(1) } }, 1);
+        f.workspace.apply(test::snapshot({ session }), 1);
+        QCOMPARE(projects.selectedProjectId(), chosen);
+        QCOMPARE(projects.presentation().value(QStringLiteral("terminal")).toString(), test::id(1));
+    }
     void aRequestThatWaitsWhenTheAppFallsBehindEndsWithTheWordsAndTheChosenProjectStays()
     {
         Fixture f;

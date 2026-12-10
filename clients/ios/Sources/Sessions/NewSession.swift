@@ -15,7 +15,7 @@ final class NewSession {
 
     var computer: String?
     var prompt = ""
-    let projectId: String?
+    var projectId: String?
     private(set) var folders: [String: String] = [:]
     private(set) var starting = false
     private(set) var failure: String?

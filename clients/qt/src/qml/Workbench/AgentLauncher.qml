@@ -17,6 +17,10 @@ ColumnLayout {
     property string projectId: ""
     property bool showsAll: false
     property string menuKind: ""
+    readonly property var menus: ({
+        computer: computerPopover, project: projectPopover, folder: folderPopover,
+        account: accountPopover, model: modelPopover, modes: modesPopover
+    })
     property bool adding: false
     readonly property font commandFont: Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontBody, weight: Font.Medium })
     readonly property string home: Models.DesktopSettings.homeDirectory
@@ -66,7 +70,11 @@ ColumnLayout {
     readonly property bool listsModels: !modelSet || modelSet.models.length > 0
     readonly property bool ready: !info ? agentId.length === 0 : !info.installed || !!(plan && plan.start)
     readonly property string hint: !info ? qsTr("Type a command") : qsTr("Type a task")
-    readonly property string projectName: (Models.Projects.projects.find(project => project.id === projectId) || {}).name || ""
+    readonly property var projects: Models.Projects.projects
+    readonly property string projectName: projectId
+        ? (projects.find(project => project.id === projectId) || {}).name || qsTr("Project unavailable")
+        : qsTr("No project")
+    readonly property string userId: Models.Account.userId
 
     signal closeRequested
     signal resumeRequested
@@ -128,6 +136,7 @@ ColumnLayout {
         const installed = !!info && info.installed
         const command = !info ? words : installed ? "" : info.install
         if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? agent : ({}), computer)) {
+            projectId = ""
             Models.DesktopState.clearLauncherDraft()
             root.started()
         }
@@ -219,10 +228,6 @@ ColumnLayout {
                     title: waking ? qsTr("Waking %1…").arg(entry.label) : qsTr("Wake %1").arg(entry.label) }
             }))
     }
-    function popover(kind: string): LauncherDropdown {
-        return kind === "computer" ? computerPopover : kind === "folder" ? folderPopover : kind === "account" ? accountPopover
-            : kind === "modes" ? modesPopover : modelPopover
-    }
     function toggleMenu(kind: string): void {
         if (menuKind === kind) {
             closeMenu()
@@ -234,12 +239,12 @@ ColumnLayout {
             root.launcher.refreshUsage()
         if (kind === "model")
             root.launcher.loadModels(agentId, true)
-        popover(kind).open()
+        menus[kind].open()
     }
     function closeMenu(): void {
         menuKind = ""
         adding = false
-        for (const item of [computerPopover, folderPopover, accountPopover, modelPopover, modesPopover]) {
+        for (const item of Object.values(menus)) {
             if (item.visible)
                 item.close()
         }
@@ -254,6 +259,8 @@ ColumnLayout {
                 return
             }
             Models.DesktopSettings.lastComputer = id === "menu.here" ? "" : id
+        } else if (kind === "project") {
+            projectId = id
         } else if (kind === "folder" && computer.length > 0) {
             const listing = launcher.listing
             if (id === "menu.choose") {
@@ -321,6 +328,7 @@ ColumnLayout {
         root.launcher.refresh(false)
         root.launcher.refreshUsage()
     }
+    onUserIdChanged: projectId = ""
     onVisibleChanged: {
         if (visible) {
             askFolders()
@@ -676,28 +684,6 @@ ColumnLayout {
 
                     onClicked: Models.Account.retryConnection()
                 }
-                PlainLabel {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.projectName.length > 0
-                    text: "·"
-                    color: root.look.inkMuted
-                    font.pixelSize: KodosiTheme.fontFootnote
-                }
-                ProjectSigil {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.projectName.length > 0
-                    key: root.projectId
-                    size: 13
-                }
-                PlainLabel {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.projectName.length > 0
-                    width: Math.min(implicitWidth, 160)
-                    text: root.projectName
-                    elide: Text.ElideRight
-                    color: root.look.inkMuted
-                    font.pixelSize: KodosiTheme.fontFootnote
-                }
                 KIconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.inSheet
@@ -935,6 +921,22 @@ ColumnLayout {
         Layout.alignment: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
         spacing: 10
 
+        PickerKey {
+            id: projectKey
+
+            visible: root.projects.length > 0 || root.projectId.length > 0
+            enabled: !Models.SessionActions.busy
+            title: root.projectName
+            open: root.menuKind === "project"
+            objectName: "launcher.project"
+            Accessible.id: objectName
+            Accessible.name: qsTr("Project")
+            ToolTip.visible: hovered && !open
+            ToolTip.text: Accessible.name
+            ToolTip.delay: Tip.delay
+            glyph: KIcon { width: KodosiTheme.scaled(14); height: width; name: "projects"; color: root.look.inkMuted }
+            onClicked: root.toggleMenu("project")
+        }
         KButton {
             objectName: "launcher.start"
             Accessible.id: objectName
@@ -961,24 +963,38 @@ ColumnLayout {
         }
     }
 
-    LauncherDropdown {
-        id: computerPopover
+    component ChoiceDropdown: LauncherDropdown {
+        id: dropdown
 
-        parent: computerKey
-        onOpened: computerList.reset()
+        required property string kind
+        required property var rows
+        onOpened: choices.reset()
         onClosed: {
-            if (root.menuKind === "computer")
+            if (root.menuKind === dropdown.kind)
                 root.closeMenu()
         }
         contentItem: PickerList {
-            id: computerList
-            rows: root.computerRows()
+            id: choices
+            rows: dropdown.rows
             listWidth: 250
-            objectName: "launcher.list.computer"
+            objectName: "launcher.list." + dropdown.kind
             Accessible.id: objectName
-            onPicked: id => root.pick("computer", id)
+            onPicked: id => root.pick(dropdown.kind, id)
             onClosed: root.closeMenu()
         }
+    }
+    ChoiceDropdown {
+        id: computerPopover
+        parent: computerKey
+        kind: "computer"
+        rows: root.computerRows()
+    }
+    ChoiceDropdown {
+        id: projectPopover
+        parent: projectKey
+        kind: "project"
+        rows: [{ id: "", title: qsTr("No project"), current: !root.projectId }]
+            .concat(root.projects.map(project => ({ id: project.id, title: project.name, current: project.id === root.projectId })))
     }
     LauncherDropdown {
         id: folderPopover
