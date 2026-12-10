@@ -167,18 +167,18 @@ internal class DosiTalkSound(
     fun stop() {
         running = false
         playback.close()
-        // The thread of the microphone waits for sound until the microphone stops.
-        runCatching { microphone?.stop() }
-        threads.forEach { it.join(JOIN_MILLIS) }
+        val stoppingThreads = threads
+        val stoppingEcho = echo
+        val stoppingNoise = noise
+        val stoppingMic = microphone
+        val stoppingTrack = loudspeaker
         threads = emptyList()
-        echo?.release()
-        noise?.release()
         echo = null
         noise = null
-        microphone?.release()
-        loudspeaker?.release()
         microphone = null
         loudspeaker = null
+        // The thread of the microphone waits for sound until the microphone stops.
+        runCatching { stoppingMic?.stop() }
         level = 0f
         audio.unregisterAudioDeviceCallback(devices)
         if (awake.isHeld) awake.release()
@@ -186,6 +186,17 @@ internal class DosiTalkSound(
         audio.clearCommunicationDevice()
         audio.mode = AudioManager.MODE_NORMAL
         audio.abandonAudioFocusRequest(focus)
+        if (stoppingThreads.isNotEmpty() || stoppingEcho != null || stoppingNoise != null ||
+            stoppingMic != null || stoppingTrack != null
+        ) {
+            thread(name = "kodosi-talk-stop", isDaemon = true) {
+                stoppingThreads.forEach { runCatching { it.join(JOIN_MILLIS) } }
+                runCatching { stoppingEcho?.release() }
+                runCatching { stoppingNoise?.release() }
+                runCatching { stoppingMic?.release() }
+                runCatching { stoppingTrack?.release() }
+            }
+        }
     }
 
     fun lower(low: Boolean) {

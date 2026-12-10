@@ -34,12 +34,19 @@ import com.kodosi.mobile.ui.ListGroup
 import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.TileTint
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 
 @Composable
 fun MachinesScreen(model: AppModel, back: (() -> Unit)?, terminal: (String) -> Unit, open: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val machines = account.machines
+    val wakeGate = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_wake_title,
+        R.string.local_network_wake_reason,
+        rememberDecline = false
+    )
     machines.singleOrNull()?.let {
         ComputerScreen(model, it.deviceId, back, terminal)
         return
@@ -79,7 +86,7 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, terminal: (String) -> U
                                     val wake = stringResource(R.string.wake_named, machine.label)
                                     KodosiButton(
                                         stringResource(R.string.wake_computer),
-                                        { model.account.wakeComputer(machine.deviceId) },
+                                        { wakeGate.run { model.account.wakeComputer(machine.deviceId) } },
                                         Modifier.semantics { contentDescription = wake },
                                         kind = ButtonKind.SECONDARY,
                                         size = ButtonSize.SMALL

@@ -37,6 +37,7 @@ private const val TAG = "Kodosi"
 private const val TICK_MILLIS = 100L
 
 private const val READY_MILLIS = 120_000L
+private const val ENDING_MILLIS = 3_000L
 
 @Stable
 internal class DosiTalk(
@@ -91,6 +92,7 @@ internal class DosiTalk(
     private var ticking: Job? = null
     private var startedAt = 0L
     private var ending = false
+    private var endingAt = 0L
 
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
@@ -188,6 +190,7 @@ internal class DosiTalk(
         // The person can be away from the screen, so they hear the end of a talk that stops by itself.
         if (phase == Phase.ON && commands.send("talk.stop", fields("cue" to true)) == Ffi.OK) {
             ending = true
+            endingAt = SystemClock.uptimeMillis()
         } else {
             end()
         }
@@ -195,6 +198,7 @@ internal class DosiTalk(
 
     private fun close() {
         ending = false
+        endingAt = 0L
         opening?.cancel()
         ticking?.cancel()
         opening = null
@@ -216,6 +220,10 @@ internal class DosiTalk(
         val now = SystemClock.uptimeMillis()
         words?.tick(now)
         level = sound?.level ?: 0f
+        if (ending && now - endingAt >= ENDING_MILLIS) {
+            close()
+            return
+        }
         if (shown == null && !ending && now - startedAt >= READY_MILLIS) {
             Log.w(TAG, "A talk with Dosi stopped, as it did not get ready in time.")
             fail(TalkNote.FAILED)

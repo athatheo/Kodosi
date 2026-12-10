@@ -102,7 +102,12 @@ static bool decode_png(void *userdata, const GhosttyAllocator *allocator,
         return false;
     }
     jbyteArray encoded = (*env)->NewByteArray(env, (jsize)length);
-    if (encoded == NULL) return false;
+    if (encoded == NULL) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        return false;
+    }
     (*env)->SetByteArrayRegion(env, encoded, 0, (jsize)length, (const jbyte *)data);
     jobject bitmap = (*env)->CallStaticObjectMethod(env, kernel_class, decode_png_method, encoded);
     (*env)->DeleteLocalRef(env, encoded);
@@ -1251,7 +1256,8 @@ JNIEXPORT jlongArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nati
             if (ghostty_render_state_image_get_multi(iterator, 15, keys, values, NULL) != GHOSTTY_SUCCESS ||
                 protocol != GHOSTTY_IMAGE_PROTOCOL_KITTY) continue;
             GhosttyKittyGraphicsImage image = ghostty_kitty_graphics_image(graphics, id);
-            if (ghostty_kitty_graphics_image_get(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, &iw) != GHOSTTY_SUCCESS ||
+            if (image == NULL ||
+                ghostty_kitty_graphics_image_get(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, &iw) != GHOSTTY_SUCCESS ||
                 ghostty_kitty_graphics_image_get(image, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT, &ih) != GHOSTTY_SUCCESS)
                 continue;
             if (count == capacity) {

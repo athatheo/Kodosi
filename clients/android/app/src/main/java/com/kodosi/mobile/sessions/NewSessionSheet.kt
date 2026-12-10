@@ -107,6 +107,7 @@ import com.kodosi.mobile.ui.SwitchRow
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
 import com.kodosi.mobile.ui.tint
@@ -124,6 +125,12 @@ private enum class LaunchStep { OFFLINE, NO_COMPUTER, FOLDERS, PROGRAMS }
 @Composable
 fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> Unit, started: (String) -> Unit) {
     val colors = KodosiTheme.colors
+    val wakeGate = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_wake_title,
+        R.string.local_network_wake_reason,
+        rememberDecline = false
+    )
     val account by model.account.state.collectAsStateWithLifecycle()
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
     var computer by rememberSaveable {
@@ -229,7 +236,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         if (waking) R.string.waking_named else R.string.wake_named,
                                         device.label
                                     ),
-                                    onClick = { model.account.wakeComputer(device.deviceId) },
+                                    onClick = { wakeGate.run { model.account.wakeComputer(device.deviceId) } },
                                     kind = ButtonKind.SECONDARY,
                                     enabled = !waking
                                 )
@@ -297,7 +304,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         if (sleeper == picked) {
                                             computer = picked
                                         } else if (account.power[sleeper]?.waking != true) {
-                                            model.account.wakeComputer(sleeper)
+                                            wakeGate.run { model.account.wakeComputer(sleeper) }
                                         }
                                     }
                                     ListButton(onClick = { browsing = true }, enabled = !busy) {

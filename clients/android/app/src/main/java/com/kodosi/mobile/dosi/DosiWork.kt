@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.ChatType
 import com.kodosi.mobile.chat.ChatWords
@@ -288,15 +290,18 @@ private fun List<Project>.matchProject(ref: String): Project? = firstOrNull { it
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DosiWork(
+    model: AppModel,
     rowKey: String,
     items: List<DosiItem>,
-    sessions: List<RuntimeSession>,
-    projects: List<Project>,
     findTarget: String?,
     hold: () -> Unit,
     open: (DosiItem) -> Unit,
     openTarget: (String, String) -> Unit
 ) {
+    val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
+    val projectsState by model.projects.state.collectAsStateWithLifecycle()
+    val sessions = sessionsState.sessions
+    val projects = projectsState.projects
     val colors = KodosiTheme.colors
     var openStage by rememberSaveable(rowKey) { mutableStateOf(false) }
     var railOpen by rememberSaveable(rowKey) { mutableStateOf(false) }

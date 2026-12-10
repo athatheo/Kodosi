@@ -400,7 +400,10 @@ static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray 
     for (int at = 0; at < count; at++) {
         lengths[at] = (*env)->GetArrayLength(env, arrays[at]);
         inputs[at] = (*env)->GetByteArrayElements(env, arrays[at], NULL);
-        held = held && inputs[at] != NULL;
+        if (inputs[at] == NULL) {
+            held = false;
+            break;
+        }
     }
     jbyteArray result = NULL;
     if (held) {
@@ -583,7 +586,7 @@ typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);
 static jint call_terminal(JNIEnv *env, terminal_call call, jlong handle, jstring session, jstring subscription,
                           jlong generation) {
     const char *session_id = (*env)->GetStringUTFChars(env, session, NULL);
-    const char *subscription_id = (*env)->GetStringUTFChars(env, subscription, NULL);
+    const char *subscription_id = session_id != NULL ? (*env)->GetStringUTFChars(env, subscription, NULL) : NULL;
     jint result = KODOSI_FFI_DESER_FAILED;
     if (session_id != NULL && subscription_id != NULL) {
         result = call((void *)(intptr_t)handle, session_id, subscription_id, (uint64_t)generation);
@@ -620,10 +623,10 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_terminalInpu
                                                                                   jlong generation, jbyteArray input) {
     (void)type;
     const char *session_id = (*env)->GetStringUTFChars(env, session, NULL);
-    const char *incarnation_id = (*env)->GetStringUTFChars(env, incarnation, NULL);
-    const char *subscription_id = (*env)->GetStringUTFChars(env, subscription, NULL);
-    jsize length = (*env)->GetArrayLength(env, input);
-    jbyte *bytes = (*env)->GetByteArrayElements(env, input, NULL);
+    const char *incarnation_id = session_id != NULL ? (*env)->GetStringUTFChars(env, incarnation, NULL) : NULL;
+    const char *subscription_id = incarnation_id != NULL ? (*env)->GetStringUTFChars(env, subscription, NULL) : NULL;
+    jsize length = subscription_id != NULL ? (*env)->GetArrayLength(env, input) : 0;
+    jbyte *bytes = subscription_id != NULL ? (*env)->GetByteArrayElements(env, input, NULL) : NULL;
     jint result = KODOSI_FFI_DESER_FAILED;
     if (session_id != NULL && incarnation_id != NULL && subscription_id != NULL && bytes != NULL) {
         result = kodosi_terminal_input((void *)(intptr_t)handle, session_id, incarnation_id, subscription_id,
@@ -697,7 +700,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_talkWords(JN
     jsize done_length = (*env)->GetArrayLength(env, done);
     jsize pending_length = (*env)->GetArrayLength(env, pending);
     jbyte *done_bytes = (*env)->GetByteArrayElements(env, done, NULL);
-    jbyte *pending_bytes = (*env)->GetByteArrayElements(env, pending, NULL);
+    jbyte *pending_bytes = done_bytes != NULL ? (*env)->GetByteArrayElements(env, pending, NULL) : NULL;
     jint result = KODOSI_FFI_DESER_FAILED;
     if (done_bytes != NULL && pending_bytes != NULL) {
         result = kodosi_talk_words((void *)(intptr_t)handle, (const uint8_t *)done_bytes, (uintptr_t)done_length,

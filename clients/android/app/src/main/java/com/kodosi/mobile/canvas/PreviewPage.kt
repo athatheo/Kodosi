@@ -140,9 +140,10 @@ fun NativeFile(content: ByteArray, name: String, kind: String, modifier: Modifie
     var file by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(content) {
         file = withContext(Dispatchers.IO) {
+            val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
             File.createTempFile(
                 "canvas-",
-                "." + name.substringAfterLast('.', "bin"),
+                ".$ext",
                 File(context.cacheDir, "canvas").apply {
                     mkdirs()
                 }

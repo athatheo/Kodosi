@@ -89,7 +89,7 @@ internal fun TalkBar(
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VoiceLevel(talk.listening, talk.level)
+            VoiceLevel(talk.listening, { talk.level })
             Text(
                 stringResource(
                     when {
@@ -116,13 +116,13 @@ internal fun TalkBar(
 private val VoiceBars = floatArrayOf(0.55f, 0.85f, 1f, 0.75f, 0.5f)
 
 @Composable
-internal fun VoiceLevel(live: Boolean, level: Float, modifier: Modifier = Modifier) {
+internal fun VoiceLevel(live: Boolean, level: () -> Float, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
     val level by animateFloatAsState(
         when {
             !live -> 0f
             KodosiTheme.colors.paper -> 0.5f
-            else -> level
+            else -> level()
         },
         snappy(),
         label = "voice level"

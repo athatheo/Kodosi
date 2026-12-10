@@ -241,6 +241,41 @@ internal data class ProseRun(
     }
 }
 
+internal object ProseBlocks {
+    private const val ROOM = 1 shl 22
+    private const val BLOCK = 128
+
+    private class Kept(val blocks: List<ProseBlock>, val cost: Int)
+
+    private val read = LinkedHashMap<Triple<String, String?, List<String>>, Kept>(16, 0.75f, true)
+    private var spent = 0
+
+    fun cached(text: String, folder: String?, shown: List<String>): List<ProseBlock>? =
+        synchronized(read) { read[Triple(text, folder, shown)]?.blocks }
+
+    fun remember(text: String, folder: String?, shown: List<String>, blocks: List<ProseBlock>) {
+        val key = Triple(text, folder, shown)
+        val cost = text.length + (folder?.length ?: 0) + shown.sumOf { it.length } + BLOCK * blocks.size
+        if (cost > ROOM) return
+        synchronized(read) {
+            read.put(key, Kept(blocks, cost))?.let { spent -= it.cost }
+            spent += cost
+            val eldest = read.values.iterator()
+            while (spent > ROOM) {
+                spent -= eldest.next().cost
+                eldest.remove()
+            }
+        }
+    }
+
+    fun of(text: String, folder: String?, shown: List<String> = emptyList()): List<ProseBlock> {
+        cached(text, folder, shown)?.let { return it }
+        val blocks = ProseBlock.of(text, folder, shown)
+        remember(text, folder, shown, blocks)
+        return blocks
+    }
+}
+
 internal object PersonRuns {
     private const val ROOM = 1 shl 21
     private const val RUN = 64
@@ -282,7 +317,10 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
     val paper = KodosiTheme.colors.paper
     val blocks = if (writing != null) {
         val growing = remember(writing, folder, shown) { GrowingProse(folder, shown) }
-        growing.read(if (paper) stepped(writing) else writing.text, writing.rewritten)
+        val grownText = if (paper) stepped(writing) else writing.text
+        growing.read(grownText, writing.rewritten).also {
+            if (!live) ProseBlocks.remember(grownText, folder, shown, it)
+        }
     } else {
         rememberBlocks(if (live && paper) stepped(text) else text, folder, shown)
     }
@@ -323,13 +361,29 @@ internal fun stepped(writing: ChatWriting): String {
 
 private const val STREAM_STEP_MILLIS = 1000L
 
+private const val SYNC_PROSE_LIMIT = 2048
+
 @Composable
 private fun rememberBlocks(text: String, folder: String?, shown: List<String>): List<ProseBlock> {
     val words = Triple(text, folder, shown)
-    var read by remember { mutableStateOf(words to ProseBlock.of(text, folder, shown)) }
+    var read by remember {
+        val initial = ProseBlocks.cached(text, folder, shown)
+            ?: if (text.length <= SYNC_PROSE_LIMIT) ProseBlocks.of(text, folder, shown) else null
+        mutableStateOf(
+            if (initial !=
+                null
+            ) {
+                words to initial
+            } else {
+                null to
+                    listOf(ProseBlock(ProseBlock.Kind.TEXT, runs = listOf(ProseRun(text))))
+            }
+        )
+    }
     LaunchedEffect(words) {
         if (read.first != words) {
-            read = words to withContext(Dispatchers.Default) { ProseBlock.of(text, folder, shown) }
+            val cached = ProseBlocks.cached(text, folder, shown)
+            read = words to (cached ?: withContext(Dispatchers.Default) { ProseBlocks.of(text, folder, shown) })
         }
     }
     return read.second

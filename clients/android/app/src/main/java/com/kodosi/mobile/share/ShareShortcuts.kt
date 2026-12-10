@@ -37,7 +37,10 @@ internal object ShareShortcuts {
                     add(DOSI to context.getString(R.string.dosi))
                 }
                 sessions
-                    .filter { !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE }
+                    .filter {
+                        !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE &&
+                            it.name.isNotBlank()
+                    }
                     .sortedWith(
                         compareByDescending<RuntimeSession> { it.isOwner }
                             .thenByDescending { it.needsUser }

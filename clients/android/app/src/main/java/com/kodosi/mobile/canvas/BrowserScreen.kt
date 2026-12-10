@@ -665,12 +665,17 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         val surface = video.holder.surface
         if (!surface.isValid || !feed.picture.value || video.width < 2 || video.height < 2) return
         val still = createBitmap(video.width / 2, video.height / 2)
-        PixelCopy.request(
-            video,
-            still,
-            { copied -> if (copied == PixelCopy.SUCCESS) feed.keep(still) },
-            Handler(Looper.getMainLooper())
-        )
+        val requested = runCatching {
+            PixelCopy.request(
+                video,
+                still,
+                { copied ->
+                    if (copied == PixelCopy.SUCCESS) feed.keep(still) else still.recycle()
+                },
+                Handler(Looper.getMainLooper())
+            )
+        }
+        if (requested.isFailure) still.recycle()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) =

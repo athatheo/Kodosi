@@ -25,7 +25,7 @@ class KodosiApplication : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        model.languageChanged()
+        if (made.isInitialized()) model.languageChanged()
     }
 
     override fun onTrimMemory(level: Int) {

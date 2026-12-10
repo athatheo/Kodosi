@@ -145,7 +145,7 @@ private fun ThoughtWords(words: String, style: TextStyle) {
     val colors = KodosiTheme.colors
     val links = LocalLinkOpener.current
     val shown = remember(words, colors, links) {
-        buildAnnotatedString { ProseRun.of(words).forEach { appendRun(it, colors, links) } }
+        buildAnnotatedString { PersonRuns.of(words).forEach { appendRun(it, colors, links) } }
     }
     Text(shown, Modifier.graphicsLayer(), style = style, color = colors.inkMuted)
 }

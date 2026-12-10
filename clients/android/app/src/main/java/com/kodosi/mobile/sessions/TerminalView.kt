@@ -40,6 +40,7 @@ import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +49,7 @@ import kotlinx.coroutines.withContext
 class TerminalView(
     context: Context,
     private val connection: TerminalConnection,
-    scope: CoroutineScope,
+    private val viewScope: CoroutineScope,
     private val epaper: Boolean = false
 ) : View(context) {
     var control = false
@@ -84,6 +85,14 @@ class TerminalView(
     private var selecting = false
     private var mouseButton = 1
     private val clipboardWrites = Channel<ByteArray>(Channel.CONFLATED)
+    private var clipboardJob: Job? = null
+    private val changeListener: () -> Unit = {
+        if (!epaper) {
+            changed()
+        } else if (frameQueued.compareAndSet(false, true) && !post(frameUpdate)) {
+            frameQueued.set(false)
+        }
+    }
     private val frameQueued = AtomicBoolean()
     private val frameUpdate = Runnable {
         frameQueued.set(false)
@@ -262,17 +271,7 @@ class TerminalView(
         isFocusedByDefault = true
         defaultFocusHighlightEnabled = false
         isClickable = true
-        connection.onChange = {
-            if (!epaper) {
-                changed()
-            } else if (frameQueued.compareAndSet(false, true) && !post(frameUpdate)) {
-                frameQueued.set(false)
-            }
-        }
         text.letterSpacing = (cellWidth - text.measureText("M")) / text.textSize
-        scope.launch {
-            for (content in clipboardWrites) writeClipboard(content)
-        }
     }
 
     fun showKeyboard() {
@@ -402,12 +401,23 @@ class TerminalView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        connection.onChange = changeListener
+        clipboardJob?.cancel()
+        clipboardJob = viewScope.launch {
+            for (content in clipboardWrites) writeClipboard(content)
+        }
         reading = Reading().also(Reading::ask)
     }
 
     override fun onDetachedFromWindow() {
         endSelection()
+        if (connection.onChange === changeListener) connection.onChange = {}
+        clipboardJob?.cancel()
+        clipboardJob = null
         removeCallbacks(animate)
+        removeCallbacks(frameUpdate)
+        removeCallbacks(flush)
+        frameQueued.set(false)
         reading?.end()
         reading = null
         backgrounds.discard()

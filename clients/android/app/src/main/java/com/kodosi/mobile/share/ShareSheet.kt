@@ -73,11 +73,13 @@ internal fun ShareSheet(
     val computer = computers.firstOrNull { it.device == chosenDevice } ?: dosi.computer(account)
     var choosingComputer by remember { mutableStateOf(false) }
     val note = rememberTextFieldState()
-    val sessions = remember(catalog.sessions) {
+    val preferredSessionId = (share.directDestination as? ShareDestination.Session)?.id
+    val sessions = remember(catalog.sessions, preferredSessionId) {
         catalog.sessions
             .filter { !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE }
             .sortedWith(
-                compareByDescending<RuntimeSession> { it.isOwner }
+                compareByDescending<RuntimeSession> { it.id == preferredSessionId }
+                    .thenByDescending { it.isOwner }
                     .thenByDescending { it.needsUser }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             )

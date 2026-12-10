@@ -246,14 +246,15 @@ private fun Home(model: AppModel) {
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
     val catalog = model.sessions.state.collectAsStateWithLifecycle()
-    val account by model.account.state.collectAsStateWithLifecycle()
+    val accountState = model.account.state.collectAsStateWithLifecycle()
+    val account = accountState.value
     val dosi = model.dosi.state.collectAsStateWithLifecycle()
     val shown = stack.lastOrNull() as? Destination
     val visibleSessionId = remember(shown) {
         derivedStateOf {
             when (shown?.kind) {
                 "session", "canvas" -> shown.id
-                "dosi" -> dosi.value.canvas(account)?.id
+                "dosi" -> dosi.value.canvas(accountState.value)?.id
                 else -> null
             }
         }
@@ -318,6 +319,12 @@ private fun Home(model: AppModel) {
         model.preferences,
         R.string.local_network_title,
         R.string.local_network_reason
+    )
+    val wakeGate = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_wake_title,
+        R.string.local_network_wake_reason,
+        rememberDecline = false
     )
     fun openSession(id: String, at: Int) {
         val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
@@ -434,7 +441,7 @@ private fun Home(model: AppModel) {
                                 it.deviceId
                             }.toSet(),
                             account.power,
-                            model.account::wakeComputer,
+                            { deviceId -> wakeGate.run { model.account.wakeComputer(deviceId) } },
                             account.online,
                             summaryFirst = preferences.summaryFirst,
                             open = openHere,
@@ -661,28 +668,8 @@ private fun Home(model: AppModel) {
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
         openSession(id, Place.SESSIONS.ordinal)
     }
-    LaunchedEffect(incomingShare) {
-        val share = incomingShare ?: return@LaunchedEffect
-        val direct = share.directDestination ?: return@LaunchedEffect
-        // Run in Home's scope so consuming the share does not cancel delivery mid-flight.
-        shareScope.launch {
-            val error = deliverShare(
-                model = model,
-                context = context,
-                share = share,
-                destination = direct,
-                note = "",
-                side = shareSide,
-                openDosi = ::openDosiForShare,
-                openSession = ::openSessionForShare
-            )
-            if (error != null) {
-                model.dismissShare(share)
-                model.notify(error)
-            }
-        }
-    }
-    if (incomingShare != null && incomingShare.directDestination == null) {
+    // Always require an explicit tap in ShareSheet so third-party apps cannot bypass confirmation via EXTRA_SHORTCUT_ID.
+    if (incomingShare != null) {
         ShareSheet(
             model = model,
             share = incomingShare,
