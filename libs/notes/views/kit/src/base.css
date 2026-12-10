@@ -21,9 +21,9 @@
   --canvas: light-dark(var(--raised), color-mix(in srgb, var(--surface) 58%, var(--raised) 42%));
   --ink: light-dark(#25160e, #f1e9e3);
   --ink-soft: light-dark(#5f4838, #c2b0a4);
-  --ink-faint: light-dark(#8a7262, #988578);
+  --ink-faint: light-dark(#7c6556, #988578);
   --line: light-dark(#d9ccba, #3b2f29);
-  --accent: light-dark(#b85a26, #db8a62);
+  --accent: light-dark(#b05320, #db8a62);
   --accent-soft: light-dark(#f4dec8, #3e281c);
   --on-accent: light-dark(#fffaf3, #160e0a);
 
