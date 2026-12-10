@@ -8,7 +8,7 @@ pub const AS_ROOT: i32 = 73;
 
 pub const MOST_ICON: usize = 12 * 1024;
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 const FRAME_HEADER: usize = 8 + 1 + 1 + 8;
 const KEY: u8 = 1;
@@ -121,6 +121,13 @@ pub enum ToEngine {
     ClosePage {
         page: i64,
     },
+    Adblock {
+        enabled: bool,
+        excluded: Vec<String>,
+    },
+    Reload {
+        tab: i64,
+    },
     Quit,
 }
 
@@ -129,7 +136,12 @@ impl ToEngine {
     pub(crate) const fn must_arrive(&self) -> bool {
         matches!(
             self,
-            Self::Stop { .. } | Self::CloseWindow { .. } | Self::ClosePage { .. } | Self::Quit
+            Self::Stop { .. }
+                | Self::CloseWindow { .. }
+                | Self::ClosePage { .. }
+                | Self::Adblock { .. }
+                | Self::Reload { .. }
+                | Self::Quit
         )
     }
 }
@@ -144,6 +156,7 @@ pub struct EngineTab {
     pub address: String,
     pub active: bool,
     pub loading: bool,
+    pub blocked: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

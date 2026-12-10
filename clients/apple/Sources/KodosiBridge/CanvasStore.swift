@@ -437,12 +437,15 @@ public final class CanvasStore {
         let event = try await commands.request("browser.status", [:])
         return try BrowserStatus(sources: event.value("sources"), sites: event.value("sites"), engine: event.string("engine"),
                                  getting: try? event.value("getting", as: Int.self),
-                                 formPredictions: event.value("formPredictions"), crossSiteCookies: event.value("crossSiteCookies"))
+                                 formPredictions: event.value("formPredictions"), crossSiteCookies: event.value("crossSiteCookies"),
+                                 adblock: event.value("adblock"), excludedHosts: event.value("excludedHosts"))
     }
 
-    public func setBrowserPrivacy(formPredictions: Bool, crossSiteCookies: Bool) async throws {
+    public func setBrowserPrivacy(formPredictions: Bool, crossSiteCookies: Bool, adblock: Bool, excludedHosts: [String]) async throws {
         _ = try await commands.request("browser.set", ["formPredictions": .bool(formPredictions),
-                                                       "crossSiteCookies": .bool(crossSiteCookies)])
+                                                       "crossSiteCookies": .bool(crossSiteCookies),
+                                                       "adblock": .bool(adblock),
+                                                       "excludedHosts": .array(excludedHosts.map(JSONValue.string))])
     }
 
     public func getBrowser() async throws {

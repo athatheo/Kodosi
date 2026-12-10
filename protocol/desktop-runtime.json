@@ -10047,6 +10047,9 @@
               }
             ]
           },
+          "adblock": {
+            "type": "boolean"
+          },
           "computer": {
             "anyOf": [
               {
@@ -10059,6 +10062,12 @@
           },
           "crossSiteCookies": {
             "type": "boolean"
+          },
+          "excludedHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "formPredictions": {
             "type": "boolean"
@@ -10076,7 +10085,9 @@
           "type",
           "requestId",
           "formPredictions",
-          "crossSiteCookies"
+          "crossSiteCookies",
+          "adblock",
+          "excludedHosts"
         ],
         "type": "object"
       },
@@ -18769,6 +18780,16 @@
               }
             ]
           },
+          "adblock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "crossSiteCookies": {
             "anyOf": [
               {
@@ -18783,6 +18804,19 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excludedHosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"

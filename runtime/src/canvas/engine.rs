@@ -83,7 +83,8 @@ impl BrowserHost {
         let folder = data_root.join("browser");
         let privacy = std::fs::read(folder.join(SETTINGS))
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice::<Privacy>(&bytes).ok())
+            .map(Privacy::normalized)
             .unwrap_or_default();
         Self {
             folder,
@@ -105,11 +106,15 @@ impl BrowserHost {
                     Some(program) => program,
                     None => self.engine(progress).await?,
                 };
+                let host = self.clone();
                 Ok::<_, Text>(Browsers::new(Settings {
                     engine,
                     profiles: self.profiles(),
                     system_keychain: !self.isolated,
                     privacy: self.privacy(),
+                    on_privacy: Some(Arc::new(move |privacy| {
+                        host.persist_from_browser(privacy);
+                    })),
                 }))
             })
             .await?;
@@ -226,14 +231,36 @@ impl BrowserHost {
     }
 
     fn privacy(&self) -> Privacy {
+        self.privacy
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn persist_from_browser(&self, privacy: Privacy) {
         *self
             .privacy
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = privacy.normalized();
+        let host = self.clone();
+        tokio::spawn(async move {
+            let _one = host.choosing.lock().await;
+            let latest = host.privacy();
+            let file = host.folder.join(SETTINGS);
+            if let Ok(bytes) = serde_json::to_vec(&latest) {
+                drop(
+                    tokio::task::spawn_blocking(move || {
+                        kodosi_os::fs::write_private(&file, &bytes)
+                    })
+                    .await,
+                );
+            }
+        });
     }
 
     pub(crate) async fn use_privacy(&self, privacy: Privacy) -> Result<(), Text> {
         let _one = self.choosing.lock().await;
+        let privacy = privacy.normalized();
         let file = self.folder.join(SETTINGS);
         let bytes =
             serde_json::to_vec(&privacy).map_err(|problem| Text::plain(problem.to_string()))?;
@@ -245,7 +272,7 @@ impl BrowserHost {
         *self
             .privacy
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = privacy;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = privacy.clone();
         if let Some(browsers) = self.browsers.get() {
             browsers.use_privacy(privacy).await;
         }

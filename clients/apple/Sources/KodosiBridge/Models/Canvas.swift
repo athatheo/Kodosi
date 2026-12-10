@@ -281,9 +281,11 @@ public struct BrowserStatus: Equatable, Sendable {
     public let getting: Int?
     public let formPredictions: Bool
     public let crossSiteCookies: Bool
+    public let adblock: Bool
+    public let excludedHosts: [String]
 
     public init(sources: [Source], sites: Int, engine: String?, getting: Int?, formPredictions: Bool,
-                crossSiteCookies: Bool)
+                crossSiteCookies: Bool, adblock: Bool = true, excludedHosts: [String] = [])
     {
         self.sources = sources
         self.sites = sites
@@ -291,6 +293,8 @@ public struct BrowserStatus: Equatable, Sendable {
         self.getting = getting
         self.formPredictions = formPredictions
         self.crossSiteCookies = crossSiteCookies
+        self.adblock = adblock
+        self.excludedHosts = excludedHosts
     }
 }
 
@@ -353,20 +357,44 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         public let several: Bool
     }
 
+    public struct Adblock: Decodable, Equatable, Sendable {
+        public let enabled: Bool
+        public let paused: Bool
+
+        public init(enabled: Bool = true, paused: Bool = false) {
+            self.enabled = enabled
+            self.paused = paused
+        }
+    }
+
     public struct Tab: Decodable, Equatable, Identifiable, Sendable {
         public let id: String
         public let title: String
         public let address: String
         public let active: Bool
         public let loading: Bool
+        public let blocked: Int
 
-        public init(id: String, title: String, address: String, active: Bool, loading: Bool) {
+        public init(id: String, title: String, address: String, active: Bool, loading: Bool, blocked: Int = 0) {
             self.id = id
             self.title = title
             self.address = address
             self.active = active
             self.loading = loading
+            self.blocked = blocked
         }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            title = try container.decode(String.self, forKey: .title)
+            address = try container.decode(String.self, forKey: .address)
+            active = try container.decode(Bool.self, forKey: .active)
+            loading = try container.decode(Bool.self, forKey: .loading)
+            blocked = try container.decodeIfPresent(Int.self, forKey: .blocked) ?? 0
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, title, address, active, loading, blocked }
     }
 
     public var tabs: [Tab] = []
@@ -380,6 +408,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public var copied: String?
     public var icons: [String: String] = [:]
     public var layer: UInt32?
+    public var adblock = Adblock()
 
     public var size: CGSize {
         CGSize(width: width, height: height)
@@ -400,9 +429,12 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         copied = try container.decodeIfPresent(String.self, forKey: .copied)
         icons = try container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
         layer = try container.decodeIfPresent(UInt32.self, forKey: .layer)
+        adblock = try container.decodeIfPresent(Adblock.self, forKey: .adblock) ?? Adblock()
     }
 
-    private enum CodingKeys: String, CodingKey { case tabs, width, height, shape, pointers, menu, dialog, chooser, copied, icons, layer }
+    private enum CodingKeys: String, CodingKey {
+        case tabs, width, height, shape, pointers, menu, dialog, chooser, copied, icons, layer, adblock
+    }
 }
 
 public enum BrowserInput: Encodable, Equatable, Sendable {
@@ -415,6 +447,7 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
     case choose(menu: Int, choice: Int?)
     case dialog(accept: Bool, text: String?)
     case files([String])
+    case adblock(enabled: Bool, site: Bool)
 
     public func encode(to encoder: any Encoder) throws {
         if case let .viewer(input) = self {
@@ -453,11 +486,15 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
         case let .files(paths):
             try container.encode("files", forKey: .kind)
             try container.encode(paths, forKey: .paths)
+        case let .adblock(enabled, site):
+            try container.encode("adblock", forKey: .kind)
+            try container.encode(enabled, forKey: .enabled)
+            try container.encode(site, forKey: .site)
         }
     }
 
     private enum Field: String, CodingKey {
-        case kind, text, address, id, menu, choice, accept, paths
+        case kind, text, address, id, menu, choice, accept, paths, enabled, site
     }
 }
 

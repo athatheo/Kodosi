@@ -254,7 +254,8 @@ public struct CanvasBrowserView: View {
     }
 
     private var bar: some View {
-        HStack(spacing: 2) {
+        let activeTab = tabs.first(where: \.active)
+        return HStack(spacing: 2) {
             HStack(spacing: 2) {
                 IconButton(title: "Back", bundle: .module, symbol: .chevronLeft, identifier: "canvas.browser.back", size: control) {
                     feed.send(.back)
@@ -266,6 +267,15 @@ public struct CanvasBrowserView: View {
                     feed.send(.reload)
                 }
                 addressField
+                BrowserAdblockKey(
+                    adblock: feed.window.adblock,
+                    blocked: activeTab?.blocked ?? 0,
+                    address: activeTab?.address ?? browser.activeTab?.url ?? "",
+                    size: control,
+                ) { enabled, site in
+                    feed.send(.adblock(enabled: enabled, site: site))
+                }
+                .padding(.leading, 4)
             }
             .disabled(browser.state != .awake)
             if browser.ownSignIns {

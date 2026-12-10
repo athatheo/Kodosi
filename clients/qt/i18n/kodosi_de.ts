@@ -462,6 +462,22 @@
         <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
         <translation>Websites vergessen dich in deinen privaten Sessions auf diesem Computer, und offene Seiten laden neu.</translation>
     </message>
+    <message>
+        <source>Applies right away without restarting the browser.</source>
+        <translation>Wirkt sofort, ohne den Browser neu zu starten.</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>Werbung und Tracker blockieren</translation>
+    </message>
+    <message>
+        <source>Uses EasyList and EasyPrivacy filter lists</source>
+        <translation>Nutzt die Filterlisten EasyList und EasyPrivacy</translation>
+    </message>
+    <message>
+        <source>Excluded sites</source>
+        <translation>Ausgenommene Websites</translation>
+    </message>
 </context>
 <context>
     <name>CanvasBrowser</name>
@@ -536,6 +552,45 @@
     <message>
         <source>Getting the browser, %1%</source>
         <translation>Browser wird geladen, %1 %</translation>
+    </message>
+    <message>
+        <source>Ad blocking</source>
+        <translation>Werbeblocker</translation>
+    </message>
+    <message>
+        <source>Nothing blocked</source>
+        <translation>Nichts blockiert</translation>
+    </message>
+    <message>
+        <source>Paused on this site</source>
+        <translation>Auf dieser Website pausiert</translation>
+    </message>
+    <message>
+        <source>Off everywhere</source>
+        <translation>Überall aus</translation>
+    </message>
+    <message>
+        <source>Block on this site</source>
+        <translation>Auf dieser Website blockieren</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>Werbung und Tracker blockieren</translation>
+    </message>
+    <message>
+        <source>Turn off everywhere</source>
+        <translation>Überall ausschalten</translation>
+    </message>
+    <message>
+        <source>Reloads page</source>
+        <translation>Lädt die Seite neu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>%n blockiert</numerusform>
+            <numerusform>%n blockiert</numerusform>
+        </translation>
     </message>
 </context>
 <context>

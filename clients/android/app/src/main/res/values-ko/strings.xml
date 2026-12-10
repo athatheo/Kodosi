@@ -376,6 +376,15 @@
     <string name="browser_back">뒤로</string>
     <string name="browser_forward">앞으로</string>
     <string name="browser_reload">새로고침</string>
+    <string name="adblock">광고 차단</string>
+    <string name="adblock_blocked">%1$d개 차단됨</string>
+    <string name="adblock_none">차단된 항목 없음</string>
+    <string name="adblock_paused">이 사이트에서 일시 중지됨</string>
+    <string name="adblock_off">모든 곳에서 꺼짐</string>
+    <string name="adblock_site">이 사이트에서 차단</string>
+    <string name="adblock_all">광고 및 추적기 차단</string>
+    <string name="adblock_turn_off">모든 곳에서 끄기</string>
+    <string name="adblock_reloads">페이지 새로고침</string>
     <string name="screen">화면</string>
     <string name="screen_main_display">주 디스플레이</string>
     <string name="screen_display">디스플레이 %1$d</string>

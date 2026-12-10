@@ -679,6 +679,9 @@ pub enum Command {
         form_predictions: bool,
         #[serde(rename = "crossSiteCookies")]
         cross_site_cookies: bool,
+        adblock: bool,
+        #[serde(rename = "excludedHosts")]
+        excluded_hosts: Vec<String>,
     },
     #[serde(rename = "screen.status")]
     ScreenStatus {
@@ -1802,6 +1805,10 @@ pub enum EventBody {
         form_predictions: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cross_site_cookies: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        adblock: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        excluded_hosts: Option<Vec<String>>,
     },
     #[serde(rename = "browser.error")]
     BrowserError {

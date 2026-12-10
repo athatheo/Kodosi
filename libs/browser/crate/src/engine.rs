@@ -22,6 +22,7 @@ use tokio::{
 use crate::{
     Error, Privacy,
     devtools::{self, Devtools},
+    host::AdblockConfig,
     link::{EncodedFrame, EngineTab, FromEngine, ToEngine},
     socket::{Report, Socket},
     window::Event,
@@ -114,7 +115,8 @@ impl Engine {
         profiles: &Path,
         profile: &str,
         system_keychain: bool,
-        privacy: Privacy,
+        privacy: &Privacy,
+        mut adblock: watch::Receiver<AdblockConfig>,
     ) -> Result<Arc<Self>, Error> {
         let folder = profiles.join(profile);
         tokio::fs::create_dir_all(&folder).await?;
@@ -170,26 +172,40 @@ impl Engine {
             next_page: AtomicI64::new(1),
             next_ask: AtomicI64::new(1),
         });
-        tokio::spawn(follow(Arc::clone(&engine), events, reports));
+        let initial = adblock.borrow_and_update().clone();
+        engine.command(ToEngine::Adblock {
+            enabled: initial.enabled,
+            excluded: initial.excluded,
+        });
+        tokio::spawn(follow(Arc::clone(&engine), events, reports, adblock));
         Ok(engine)
     }
 
     #[cfg(test)]
     pub(crate) fn idle() -> Arc<Self> {
-        Arc::new(Self {
-            devtools: Devtools::idle(),
-            address: String::new(),
-            encodable: vec![Codec::H264, Codec::Hevc],
-            commands: mpsc::channel(COMMANDS).0,
-            routes: Arc::default(),
-            placed: watch::Sender::new(()),
-            stopped: watch::Sender::new(false),
-            kept: Mutex::new(Some(oneshot::channel().0)),
-            downloads: PathBuf::new(),
-            next_window: AtomicI64::new(1),
-            next_page: AtomicI64::new(1),
-            next_ask: AtomicI64::new(1),
-        })
+        Self::idle_with_commands().0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn idle_with_commands() -> (Arc<Self>, mpsc::Receiver<ToEngine>) {
+        let (commands, incoming) = mpsc::channel(COMMANDS);
+        (
+            Arc::new(Self {
+                devtools: Devtools::idle(),
+                address: String::new(),
+                encodable: vec![Codec::H264, Codec::Hevc],
+                commands,
+                routes: Arc::default(),
+                placed: watch::Sender::new(()),
+                stopped: watch::Sender::new(false),
+                kept: Mutex::new(Some(oneshot::channel().0)),
+                downloads: PathBuf::new(),
+                next_window: AtomicI64::new(1),
+                next_page: AtomicI64::new(1),
+                next_ask: AtomicI64::new(1),
+            }),
+            incoming,
+        )
     }
 
     pub(crate) fn devtools(&self) -> &Devtools {
@@ -638,6 +654,7 @@ async fn follow(
     engine: Arc<Engine>,
     mut events: mpsc::UnboundedReceiver<devtools::Event>,
     mut reports: mpsc::Receiver<Report>,
+    mut adblock: watch::Receiver<AdblockConfig>,
 ) {
     let mut reporting = true;
     loop {
@@ -674,6 +691,14 @@ async fn follow(
                 }
                 report.map_or_default(|report| engine.report(report))
             }
+            Ok(()) = adblock.changed() => {
+                let config = adblock.borrow_and_update().clone();
+                engine.command(ToEngine::Adblock {
+                    enabled: config.enabled,
+                    excluded: config.excluded,
+                });
+                Vec::new()
+            }
         };
         for (sender, event) in deliveries {
             deliver(sender, event);
@@ -699,7 +724,7 @@ fn arguments(
     link: &Path,
     port: u16,
     system_keychain: bool,
-    privacy: Privacy,
+    privacy: &Privacy,
 ) -> Vec<String> {
     let mut arguments = vec![
         format!("--kodosi-profile={}", profile.display()),
@@ -719,7 +744,7 @@ fn arguments(
     arguments
 }
 
-fn features_off(privacy: Privacy) -> Vec<&'static str> {
+fn features_off(privacy: &Privacy) -> Vec<&'static str> {
     let mut features = vec!["AimEnabled", "PreconnectToSearch"];
     if !privacy.form_predictions {
         features.push("AutofillServerCommunication");
@@ -839,7 +864,7 @@ mod tests {
                 Path::new("/p/link.json"),
                 9000,
                 system_keychain,
-                Privacy::default(),
+                &Privacy::default(),
             );
             for flag in ["--use-mock-keychain", "--password-store=basic"] {
                 assert_eq!(options.iter().any(|arg| arg == flag), !system_keychain);

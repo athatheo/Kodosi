@@ -389,6 +389,15 @@
     <string name="browser_back">Go back</string>
     <string name="browser_forward">Go forward</string>
     <string name="browser_reload">Reload</string>
+    <string name="adblock">Ad blocking</string>
+    <string name="adblock_blocked">%1$d blocked</string>
+    <string name="adblock_none">Nothing blocked</string>
+    <string name="adblock_paused">Paused on this site</string>
+    <string name="adblock_off">Off everywhere</string>
+    <string name="adblock_site">Block on this site</string>
+    <string name="adblock_all">Block ads and trackers</string>
+    <string name="adblock_turn_off">Turn off everywhere</string>
+    <string name="adblock_reloads">Reloads page</string>
     <string name="screen">Screen</string>
     <string name="screen_main_display">Main display</string>
     <string name="screen_display">Display %1$d</string>

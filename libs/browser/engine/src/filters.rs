@@ -1,4 +1,9 @@
-use std::{fs, path::PathBuf, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::PathBuf,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
+};
 
 use adblock::{
     Engine,
@@ -6,8 +11,21 @@ use adblock::{
     request::Request as Asked,
 };
 use cef::*;
+use shared_browser::adblock::{normalize_host, page_host};
+
+struct Config {
+    enabled: bool,
+    excluded: HashSet<String>,
+}
 
 static FILTERS: OnceLock<Engine> = OnceLock::new();
+static CONFIG: LazyLock<RwLock<Config>> = LazyLock::new(|| {
+    RwLock::new(Config {
+        enabled: true,
+        excluded: HashSet::new(),
+    })
+});
+static BLOCKED: LazyLock<Mutex<HashMap<i64, u32>>> = LazyLock::new(Mutex::default);
 
 const KINDS: [(ResourceType, &str); 18] = [
     (ResourceType::SUB_FRAME, "subdocument"),
@@ -68,6 +86,45 @@ fn kind(resource: ResourceType) -> Option<&'static str> {
         .map(|(_, kind)| *kind)
 }
 
+pub(crate) fn configure(enabled: bool, excluded: Vec<String>) {
+    let mut config = CONFIG.write().unwrap_or_else(PoisonError::into_inner);
+    config.enabled = enabled;
+    config.excluded = excluded
+        .into_iter()
+        .filter_map(|host| normalize_host(&host))
+        .collect();
+}
+
+pub(crate) fn reset(tab: i64) {
+    BLOCKED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&tab);
+}
+
+pub(crate) fn blocked(tab: i64) -> u32 {
+    BLOCKED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&tab)
+        .copied()
+        .unwrap_or(0)
+}
+
+fn record_blocked(tab: i64) {
+    let mut counts = BLOCKED.lock().unwrap_or_else(PoisonError::into_inner);
+    let count = counts.entry(tab).or_insert(0);
+    *count = count.saturating_add(1);
+}
+
+fn allows_page(page: &str) -> bool {
+    let config = CONFIG.read().unwrap_or_else(PoisonError::into_inner);
+    if !config.enabled {
+        return true;
+    }
+    page_host(page).is_some_and(|host| config.excluded.contains(&host))
+}
+
 fn blocks(page: &str, url: &str, resource: ResourceType, method: &str) -> bool {
     let (Some(filters), Some(kind)) = (FILTERS.get(), kind(resource)) else {
         return false;
@@ -83,9 +140,17 @@ pub(crate) fn blocks_request(browser: Option<&mut Browser>, request: Option<&mut
     let page = browser
         .main_frame()
         .map_or_default(|frame| CefString::from(&frame.url()).to_string());
+    if allows_page(&page) {
+        return false;
+    }
     let url = CefString::from(&request.url()).to_string();
     let method = CefString::from(&request.method()).to_string();
-    blocks(&page, &url, request.resource_type(), &method)
+    let blocked = blocks(&page, &url, request.resource_type(), &method);
+    if blocked {
+        record_blocked(i64::from(browser.identifier()));
+        crate::engine::blocked_soon();
+    }
+    blocked
 }
 
 pub(crate) fn blocker() -> ResourceRequestHandler {

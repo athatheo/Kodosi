@@ -386,6 +386,15 @@
     <string name="browser_back">Atrás</string>
     <string name="browser_forward">Adelante</string>
     <string name="browser_reload">Recargar</string>
+    <string name="adblock">Bloqueo de anuncios</string>
+    <string name="adblock_blocked">%1$d bloqueados</string>
+    <string name="adblock_none">Nada bloqueado</string>
+    <string name="adblock_paused">En pausa en este sitio</string>
+    <string name="adblock_off">Desactivado en todos los sitios</string>
+    <string name="adblock_site">Bloquear en este sitio</string>
+    <string name="adblock_all">Bloquear anuncios y rastreadores</string>
+    <string name="adblock_turn_off">Desactivar en todos los sitios</string>
+    <string name="adblock_reloads">Recarga la página</string>
     <string name="screen">Pantalla</string>
     <string name="screen_main_display">Pantalla principal</string>
     <string name="screen_display">Pantalla %1$d</string>

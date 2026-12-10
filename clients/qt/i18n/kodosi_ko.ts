@@ -461,6 +461,22 @@
         <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
         <translation>이 컴퓨터의 비공개 세션에서 사이트 로그인이 풀리고, 열린 페이지는 다시 불러와요.</translation>
     </message>
+    <message>
+        <source>Applies right away without restarting the browser.</source>
+        <translation>브라우저를 다시 시작하지 않고 바로 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>광고 및 추적기 차단</translation>
+    </message>
+    <message>
+        <source>Uses EasyList and EasyPrivacy filter lists</source>
+        <translation>EasyList 및 EasyPrivacy 필터 목록 사용</translation>
+    </message>
+    <message>
+        <source>Excluded sites</source>
+        <translation>제외된 사이트</translation>
+    </message>
 </context>
 <context>
     <name>CanvasBrowser</name>
@@ -535,6 +551,44 @@
     <message>
         <source>Getting the browser, %1%</source>
         <translation>브라우저 내려받는 중(%1%)</translation>
+    </message>
+    <message>
+        <source>Ad blocking</source>
+        <translation>광고 차단</translation>
+    </message>
+    <message>
+        <source>Nothing blocked</source>
+        <translation>차단된 항목 없음</translation>
+    </message>
+    <message>
+        <source>Paused on this site</source>
+        <translation>이 사이트에서 일시 중지됨</translation>
+    </message>
+    <message>
+        <source>Off everywhere</source>
+        <translation>모든 곳에서 꺼짐</translation>
+    </message>
+    <message>
+        <source>Block on this site</source>
+        <translation>이 사이트에서 차단</translation>
+    </message>
+    <message>
+        <source>Block ads and trackers</source>
+        <translation>광고 및 추적기 차단</translation>
+    </message>
+    <message>
+        <source>Turn off everywhere</source>
+        <translation>모든 곳에서 끄기</translation>
+    </message>
+    <message>
+        <source>Reloads page</source>
+        <translation>페이지 새로고침</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocked</source>
+        <translation>
+            <numerusform>%n개 차단됨</numerusform>
+        </translation>
     </message>
 </context>
 <context>

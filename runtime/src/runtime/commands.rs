@@ -775,11 +775,15 @@ impl Runtime {
                 Command::BrowserSet {
                     form_predictions,
                     cross_site_cookies,
+                    adblock,
+                    excluded_hosts,
                     ..
                 } => browsers
                     .use_privacy(shared_browser::Privacy {
                         form_predictions: *form_predictions,
                         cross_site_cookies: *cross_site_cookies,
+                        adblock: *adblock,
+                        excluded_hosts: excluded_hosts.clone(),
                     })
                     .await
                     .map(|()| json!({})),
@@ -803,6 +807,8 @@ impl Runtime {
                         "getting": status.getting,
                         "formPredictions": status.privacy.form_predictions,
                         "crossSiteCookies": status.privacy.cross_site_cookies,
+                        "adblock": status.privacy.adblock,
+                        "excludedHosts": status.privacy.excluded_hosts,
                     }))
                 }
             };

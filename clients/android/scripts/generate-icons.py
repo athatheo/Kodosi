@@ -132,6 +132,8 @@ SYMBOLS = {
     "LIVE_DOC": "live-doc",
     "PAGES": "pages",
     "ABOUT": "about",
+    "SHIELD": "shield",
+    "SHIELD_OFF": "shield-off",
     "SHIELD_LOCK": "shield-lock",
     "SUPPORT": "support",
     "TRASH": "trash",

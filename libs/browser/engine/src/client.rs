@@ -378,6 +378,20 @@ wrap_load_handler! {
                 engine::with(|engine| engine.loading(tab, is_loading != 0));
             }
         }
+
+        fn on_load_start(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _transition_type: TransitionType,
+        ) {
+            let (Some(tab), Some(frame)) = (id_of(browser), frame) else {
+                return;
+            };
+            if frame.is_main() == 1 {
+                engine::with(|engine| engine.navigation_started(tab));
+            }
+        }
     }
 }
 

@@ -52,6 +52,75 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
+        footer: qsTr("Applies right away without restarting the browser.")
+
+        ListRow {
+            id: adblock
+
+            iconName: "shield"
+            tint: KodosiTheme.tileTeal
+            title: qsTr("Block ads and trackers")
+            subtitle: qsTr("Uses EasyList and EasyPrivacy filter lists")
+
+            KSwitch {
+                Accessible.id: objectName
+                Accessible.name: adblock.title
+                checked: Models.Canvas.browserAdblock
+                enabled: Models.Canvas.browserKnown && !root.busy
+                objectName: "settings.browser.adblock"
+
+                onToggled: {
+                    const wanted = checked;
+                    checked = Qt.binding(() => Models.Canvas.browserAdblock);
+                    Models.Canvas.setBrowserPrivacy(
+                        Models.Canvas.browserFormPredictions,
+                        Models.Canvas.browserCrossSiteCookies,
+                        wanted,
+                        Models.Canvas.browserExcludedHosts
+                    );
+                }
+            }
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
+        visible: Models.Canvas.browserExcludedHosts.length > 0
+        title: qsTr("Excluded sites")
+
+        Repeater {
+            model: Models.Canvas.browserExcludedHosts
+
+            ListRow {
+                id: excludedHost
+
+                required property string modelData
+
+                iconName: "shield-off"
+                tint: KodosiTheme.tileAmber
+                title: modelData
+
+                KButton {
+                    Accessible.id: objectName
+                    compact: true
+                    enabled: !root.busy
+                    objectName: "settings.browser.excluded." + excludedHost.modelData
+                    text: qsTr("Remove")
+
+                    onClicked: {
+                        const remaining = Models.Canvas.browserExcludedHosts.filter(host => host !== excludedHost.modelData);
+                        Models.Canvas.setBrowserPrivacy(
+                            Models.Canvas.browserFormPredictions,
+                            Models.Canvas.browserCrossSiteCookies,
+                            Models.Canvas.browserAdblock,
+                            remaining
+                        );
+                    }
+                }
+            }
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
         footer: qsTr("Changing these restarts Kodosi Browser and reloads its pages.")
 
         ListRow {
@@ -72,7 +141,12 @@ ColumnLayout {
                 onToggled: {
                     const wanted = checked;
                     checked = Qt.binding(() => Models.Canvas.browserFormPredictions);
-                    Models.Canvas.setBrowserPrivacy(wanted, Models.Canvas.browserCrossSiteCookies);
+                    Models.Canvas.setBrowserPrivacy(
+                        wanted,
+                        Models.Canvas.browserCrossSiteCookies,
+                        Models.Canvas.browserAdblock,
+                        Models.Canvas.browserExcludedHosts
+                    );
                 }
             }
         }
@@ -94,7 +168,12 @@ ColumnLayout {
                 onToggled: {
                     const wanted = checked;
                     checked = Qt.binding(() => Models.Canvas.browserCrossSiteCookies);
-                    Models.Canvas.setBrowserPrivacy(Models.Canvas.browserFormPredictions, wanted);
+                    Models.Canvas.setBrowserPrivacy(
+                        Models.Canvas.browserFormPredictions,
+                        wanted,
+                        Models.Canvas.browserAdblock,
+                        Models.Canvas.browserExcludedHosts
+                    );
                 }
             }
         }
