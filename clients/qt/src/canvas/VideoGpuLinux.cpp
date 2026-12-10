@@ -1,8 +1,10 @@
 #include "canvas/VideoDecoder.hpp"
 #include "canvas/VideoNode.hpp"
 
+#include <QCoreApplication>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
+#include <QThread>
 #include <rhi/qrhi.h>
 
 #include <EGL/egl.h>
@@ -202,9 +204,15 @@ private:
 };
 }
 
-std::shared_ptr<VideoGpu> findVideoGpu()
+std::optional<QByteArray> videoGpuHint()
 {
-    const auto node = qtRenderNode();
+    if (QCoreApplication::instance() != nullptr && QThread::currentThread() == QCoreApplication::instance()->thread())
+        return qtRenderNode();
+    return QByteArray();
+}
+
+std::shared_ptr<VideoGpu> findVideoGpu(std::optional<QByteArray> node)
+{
     if (!node)
         return nullptr;
     AVBufferRef* device = nullptr;

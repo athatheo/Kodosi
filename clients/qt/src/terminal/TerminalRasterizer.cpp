@@ -277,6 +277,9 @@ void drawDecoration(
     const TerminalCell& cell,
     const QColor& foreground)
 {
+    if (cell.underline == 0 && !cell.strikethrough && !cell.overline) {
+        return;
+    }
     painter.setPen(QPen(foreground, 1.0));
     if (cell.underline != 0) {
         const auto y = bounds.bottom() - 1.0;

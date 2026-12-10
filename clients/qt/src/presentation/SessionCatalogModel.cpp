@@ -782,6 +782,8 @@ void SessionCatalogModel::apply(const QJsonObject& event)
         return;
     }
     const auto counted = m_sessions.size();
+    const auto wasState = m_state;
+    const auto hadError = !m_error.isEmpty();
     beginResetModel();
     m_sessions = std::move(result);
     m_attention = std::move(attention);
@@ -793,7 +795,8 @@ void SessionCatalogModel::apply(const QJsonObject& event)
         emit attentionChanged();
     if (m_sessions.size() != counted)
         emit countChanged();
-    emit authorityStateChanged();
+    if (wasState != Loaded || hadError)
+        emit authorityStateChanged();
     emit authoritativeSnapshotApplied();
     if (!hidden.isEmpty())
         emit sessionsHidden(hidden);
@@ -849,7 +852,8 @@ void SessionCatalogModel::reorder(const QStringList& ids)
 bool SessionCatalogModel::samePresentation(const QVector<Session>& before, const QVector<Session>& after) const
 {
     return std::ranges::equal(before, after, [this](const Session& left, const Session& right) {
-        return left.id == right.id && left.incarnationId == right.incarnationId && left.repository == right.repository
+        return left.id == right.id && left.incarnationId == right.incarnationId
+            && left.repository == right.repository && left.repositoryDirectory == right.repositoryDirectory
             && fields(left) == fields(right);
     });
 }
@@ -862,11 +866,11 @@ void SessionCatalogModel::resetRuntimeAuthority()
     forgetArrangement();
     m_attention.clear();
     m_unseen.clear();
+    m_state = Loading;
+    m_error.clear();
     endResetModel();
     emit attentionChanged();
     emit dosiCanvasesChanged();
-    m_state = Loading;
-    m_error.clear();
     emit countChanged();
     emit authorityStateChanged();
 }

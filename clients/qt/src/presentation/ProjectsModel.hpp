@@ -17,6 +17,7 @@ class ProjectsModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
     Q_PROPERTY(QVariantMap content READ content NOTIFY contentChanged FINAL)
+    Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged FINAL)
     Q_PROPERTY(QVariantMap presentation READ presentation NOTIFY presentationChanged FINAL)
     Q_PROPERTY(QString issueRepository READ issueRepository NOTIFY contentChanged FINAL)
     Q_PROPERTY(QVariantList issues READ issues NOTIFY contentChanged FINAL)
@@ -38,6 +39,8 @@ public:
     void readWatched();
     bool busy() const;
     QVariantMap content() const { return m_content; }
+    QVariantList messages() const { return m_messages; }
+    void refreshSessions();
     QVariantMap presentation() const { return m_presentations.value(m_selectedId); }
     QString issueRepository() const { return m_issueRepository; }
     Q_INVOKABLE void setPresentation(const QString& key, const QVariant& value);
@@ -71,6 +74,7 @@ public:
 signals:
     void busyChanged();
     void contentChanged();
+    void messagesChanged();
     void presentationChanged();
     void created(const QString& projectId);
     void catalogChanged();
@@ -87,7 +91,9 @@ private:
     QVariantMap m_selected;
     QVariantList m_members;
     QString m_selectedId;
+    QStringList m_sessionIds;
     QVariantMap m_content;
+    QVariantList m_messages;
     QVariantList m_issues;
     QString m_issueRepository;
     QVariantMap m_issuesByRepository;

@@ -91,6 +91,7 @@ class PptxEditor implements Editor, Pictures {
   private readonly clientKey = crypto.randomUUID();
   private readonly texts = new Map<string, EditorState>();
   private readonly images = new Map<string, HTMLImageElement>();
+  private readonly loadingImages = new Set<string>();
   private readonly undoes: Change[] = [];
   private readonly textLook = document.createElement("style");
   private stage: Konva.Stage | undefined;
@@ -489,14 +490,29 @@ class PptxEditor implements Editor, Pictures {
       group.add(new Konva.Image({ image: known, width, height, listening: false }));
       return;
     }
-    this.client.asset(asset).then((bytes) => {
-      const image = new Image();
-      image.onload = () => {
-        this.images.set(asset, image);
-        this.redraw();
-      };
-      image.src = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
-    }, console.error);
+    if (this.loadingImages.has(asset)) return;
+    this.loadingImages.add(asset);
+    this.client.asset(asset).then(
+      (bytes) => {
+        const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+        const image = new Image();
+        image.onload = () => {
+          URL.revokeObjectURL(url);
+          this.loadingImages.delete(asset);
+          this.images.set(asset, image);
+          this.redraw();
+        };
+        image.onerror = () => {
+          URL.revokeObjectURL(url);
+          this.loadingImages.delete(asset);
+        };
+        image.src = url;
+      },
+      (error) => {
+        this.loadingImages.delete(asset);
+        console.error(error);
+      },
+    );
   }
 
   private bindShape(group: Konva.Group, shape: Shape): void {

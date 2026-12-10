@@ -54,7 +54,11 @@ TerminalSurfaceController::TerminalSurfaceController(
         &SessionCatalogModel::authoritativeSnapshotApplied,
         this,
         &TerminalSurfaceController::catalogSnapshotApplied);
-    connect(&sessions, &QAbstractItemModel::modelReset, this, [this] { reconcile(); });
+    connect(&sessions, &QAbstractItemModel::modelReset, this, [this] {
+        if (!m_sessions.hasAuthoritativeSnapshot()) {
+            reconcile();
+        }
+    });
 }
 
 bool TerminalSurfaceController::bind(
@@ -260,10 +264,6 @@ void TerminalSurfaceController::runtimeChanged()
 
 void TerminalSurfaceController::catalogSnapshotApplied()
 {
-    if (!m_runtime.isRunning()) {
-        return;
-    }
-    m_waitingForFreshCatalog = false;
     reconcile();
 }
 

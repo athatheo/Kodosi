@@ -73,6 +73,7 @@ CanvasDocuments::CanvasDocuments(
     , m_sessions(sessions)
 {
     connect(&sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &CanvasDocuments::observe);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasDocuments::observe);
 }
 
 CanvasDocuments::~CanvasDocuments()
@@ -235,9 +236,11 @@ void CanvasDocuments::renew(const QString& pipe)
 
 void CanvasDocuments::observe()
 {
-    QSet<QString> listed;
-    for (const auto& value : m_sessions.sessions())
-        listed.insert(value.toMap().value(QStringLiteral("id")).toString());
+    const bool waiting = std::any_of(m_pipes.cbegin(), m_pipes.cend(), [](const Pipe& open) { return !open.registered; });
+    if (!waiting)
+        return;
+    const auto owners = m_sessions.canvasOwners();
+    const QSet<QString> listed(owners.cbegin(), owners.cend());
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
         if (!open->registered && listed.contains(open->sessionId))
             registerPipe(open.key(), *open);

@@ -10,7 +10,13 @@ Item {
 
     readonly property var presentation: Models.Projects.presentation
     readonly property var content: Models.Projects.content
-    readonly property var messages: content.messages || []
+    readonly property var messages: Models.Projects.messages
+    readonly property var sessionsById: {
+        const map = {};
+        for (const session of Models.Sessions.sessions)
+            map[session.id] = session;
+        return map;
+    }
     readonly property var targets: Mentions.targets(Models.Projects.members, Models.Projects.sessionIds)
     readonly property string query: editor.activeFocus && dismissed !== Mentions.query(editor.text) ? Mentions.query(editor.text) : ""
     readonly property var suggestions: Mentions.suggestions(query, targets, Models.Account.userId)
@@ -232,7 +238,7 @@ Item {
                         && (previous.agent || "") === (modelData.agent || "") && sent.getTime() - new Date(previous.createdAt).getTime() < 300000
                     readonly property var parts: Mentions.said(modelData.text, root.targets)
                     readonly property bool mentionsMe: !own && Mentions.mentions(parts, Models.Account.userId)
-                    readonly property var terminal: modelData.terminalId ? (Models.Sessions.sessions.find(session => session.id === modelData.terminalId) || null) : null
+                    readonly property var terminal: modelData.terminalId ? (root.sessionsById[modelData.terminalId] || null) : null
 
                     width: transcript.width - transcript.rightMargin
                     topPadding: grouped ? 0 : 8

@@ -16,7 +16,7 @@ ProjectsModel::ProjectsModel(Workspace& workspace, SessionCatalogModel& sessions
     , m_workspace(workspace)
     , m_sessions(sessions)
 {
-    connect(&sessions, &SessionCatalogModel::authorityStateChanged, this, &ProjectsModel::selectionChanged);
+    connect(&sessions, &SessionCatalogModel::authorityStateChanged, this, &ProjectsModel::refreshSessions);
     connect(&workspace.m_desktop, &DesktopStateModel::activeViewChanged, this, &ProjectsModel::readWatched,
         Qt::QueuedConnection);
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &ProjectsModel::readWatched);
@@ -83,6 +83,15 @@ QStringList ProjectsModel::sessionIds() const
     return result;
 }
 
+void ProjectsModel::refreshSessions()
+{
+    const auto next = sessionIds();
+    if (next == m_sessionIds)
+        return;
+    m_sessionIds = next;
+    emit selectionChanged();
+}
+
 void ProjectsModel::create(const QString& name)
 {
     if (!Workspace::validName(name)) {
@@ -102,7 +111,13 @@ void ProjectsModel::open(const QString& id)
         m_repositoryChoices.clear(); emit repositoryChoicesChanged();
         m_selected.clear(); m_members.clear();
         for (const auto& project : m_projects) { if (project.toMap().value(QStringLiteral("id")).toString() == id) { m_selected = project.toMap(); break; } }
+        const auto nextMessages = m_content.value(QStringLiteral("messages")).toList();
+        if (nextMessages != m_messages) {
+            m_messages = nextMessages;
+            emit messagesChanged();
+        }
     }
+    m_sessionIds = sessionIds();
     emit presentationChanged();
     if (changed) emit contentChanged();
     emit selectionChanged();
@@ -347,6 +362,10 @@ void ProjectsModel::applyContent(const QJsonObject& content)
     if (projectId == m_selectedId) {
         m_content = next;
         emit contentChanged();
+        if (ordered != m_messages) {
+            m_messages = ordered;
+            emit messagesChanged();
+        }
         if (view != before)
             emit presentationChanged();
     }
@@ -371,7 +390,11 @@ void ProjectsModel::reset()
     m_invitations.clear();
     m_selected.clear();
     m_members.clear();
-    m_selectedId.clear(); m_content.clear(); m_contents.clear(); m_presentations.clear(); m_issueRepository.clear(); m_issues.clear(); m_issuesByRepository.clear(); m_repositoryChoices.clear(); emit contentChanged(); emit presentationChanged(); emit repositoryChoicesChanged();
+    m_selectedId.clear(); m_sessionIds.clear(); m_content.clear(); m_contents.clear(); m_presentations.clear(); m_issueRepository.clear(); m_issues.clear(); m_issuesByRepository.clear(); m_repositoryChoices.clear(); emit contentChanged(); emit presentationChanged(); emit repositoryChoicesChanged();
+    if (!m_messages.isEmpty()) {
+        m_messages.clear();
+        emit messagesChanged();
+    }
     m_seen.clear();
     m_reading.clear();
     m_catalogTruncated = false;

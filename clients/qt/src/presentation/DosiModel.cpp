@@ -112,12 +112,21 @@ DosiModel::DosiModel(Workspace& workspace, SessionCatalogModel& sessions)
     : m_workspace(workspace)
     , m_sessions(sessions)
 {
-    connect(&sessions, &SessionCatalogModel::folderGroupsChanged, this, &DosiModel::rebuild);
-    connect(&workspace.m_projects, &ProjectsModel::catalogChanged, this, &DosiModel::rebuild);
+    connect(&sessions, &SessionCatalogModel::folderGroupsChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild();
+    });
+    connect(&workspace.m_projects, &ProjectsModel::catalogChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild();
+    });
     connect(&workspace.m_desktop, &DesktopStateModel::dosiOpenChanged, this, &DosiModel::refreshSeen);
     connect(&workspace.m_desktop, &DesktopStateModel::sidebarOpenChanged, this, &DosiModel::refreshSeen);
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::canvasChanged);
-    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::rebuild);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild();
+    });
     connect(&workspace.m_desktop, &DesktopStateModel::dosiCanvasChanged, this, &DosiModel::canvasChanged);
 }
 

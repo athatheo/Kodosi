@@ -512,7 +512,7 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     }
     if (type == QStringLiteral("sessions.snapshot")) {
         m_sessions.apply(event);
-        emit m_projects.selectionChanged();
+        m_projects.refreshSessions();
         return;
     }
     if (type == QStringLiteral("friends.result")) {
