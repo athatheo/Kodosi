@@ -55,36 +55,49 @@ extension LiveLook {
     #if os(macOS)
         @MainActor
         func font(_ theme: AppTheme) -> NSFont {
-            switch self {
-            case .body: KodosiFont.native(theme.appFont, size: theme.scaled(13), weight: .regular)
-            case let .heading(level):
-                KodosiFont.native(theme.appFont, size: theme.scaled(level == 1 ? 17 : level == 2 ? 15 : 13), weight: .semibold)
-            case .code: .monospacedSystemFont(ofSize: theme.scaled(11), weight: .regular)
-            case .thought: KodosiFont.native(theme.appFont, size: theme.scaled(12), weight: .regular)
+            LivePen.font(LivePen.Face(look: self, font: theme.appFont, size: theme.textScale)) {
+                switch self {
+                case .body: KodosiFont.native(theme.appFont, size: theme.scaled(13), weight: .regular)
+                case let .heading(level):
+                    KodosiFont.native(theme.appFont, size: theme.scaled(level == 1 ? 17 : level == 2 ? 15 : 13), weight: .semibold)
+                case .code: .monospacedSystemFont(ofSize: theme.scaled(11), weight: .regular)
+                case .thought: KodosiFont.native(theme.appFont, size: theme.scaled(12), weight: .regular)
+                }
             }
         }
     #else
         @MainActor
         func font(_ theme: AppTheme, size: DynamicTypeSize) -> UIFont {
-            let (style, weight): (UIFont.TextStyle, UIFont.Weight) = switch self {
-            case .body: (.body, .regular)
-            case let .heading(level): (level == 1 ? .title2 : level == 2 ? .title3 : .headline, .semibold)
-            case .code: (.caption1, .regular)
-            case .thought: (.footnote, .regular)
+            LivePen.font(LivePen.Face(look: self, font: theme.appFont, size: size)) {
+                let (style, weight): (UIFont.TextStyle, UIFont.Weight) = switch self {
+                case .body: (.body, .regular)
+                case let .heading(level): (level == 1 ? .title2 : level == 2 ? .title3 : .headline, .semibold)
+                case .code: (.caption1, .regular)
+                case .thought: (.footnote, .regular)
+                }
+                let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+                let sized = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+                if self == .code {
+                    return .monospacedSystemFont(ofSize: sized.pointSize, weight: weight)
+                }
+                if theme.appFont == .kodosi {
+                    let large = UITraitCollection(preferredContentSizeCategory: .large)
+                    let points = UIFont.preferredFont(forTextStyle: style, compatibleWith: large).pointSize
+                    return UIFontMetrics(forTextStyle: style)
+                        .scaledFont(for: KodosiFont.native(.kodosi, size: points, weight: weight), compatibleWith: traits)
+                }
+                return .systemFont(ofSize: sized.pointSize, weight: weight)
             }
+        }
+
+        /// The space that SwiftUI leaves between two lines of a text style when the view sets no line
+        /// spacing of its own. TextKit counts it into each line, so the fonts here come without it.
+        @MainActor
+        func leading(_ theme: AppTheme, size: DynamicTypeSize) -> CGFloat {
+            guard case let .heading(level) = self, theme.appFont != .kodosi else { return 0 }
             let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-            let sized = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
-            if self == .code {
-                return .monospacedSystemFont(ofSize: sized.pointSize, weight: weight)
-            }
-            if theme.appFont == .kodosi {
-                let points = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-                    .pointSize
-                return UIFontMetrics(forTextStyle: style)
-                    .scaledFont(for: KodosiFont.native(.kodosi, size: points, weight: weight), compatibleWith: traits)
-            }
-            let weighted = sized.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
-            return UIFont(descriptor: weighted, size: 0)
+            return UIFont.preferredFont(forTextStyle: level == 1 ? .title2 : level == 2 ? .title3 : .headline, compatibleWith: traits)
+                .leading
         }
     #endif
 
@@ -108,10 +121,31 @@ extension LiveLook {
 
 @MainActor
 struct LivePen {
+    struct Face: Hashable {
+        let look: LiveLook
+        let font: AppFont
+        #if os(macOS)
+            let size: CGFloat
+        #else
+            let size: DynamicTypeSize
+        #endif
+    }
+
+    private static var fonts: [Face: KodosiFont.Native] = [:]
     private static var baselines: [KodosiFont.Native: CGFloat] = [:]
+
+    static func font(_ face: Face, make: () -> KodosiFont.Native) -> KodosiFont.Native {
+        if let font = fonts[face] {
+            return font
+        }
+        let font = make()
+        fonts[face] = font
+        return font
+    }
 
     let look: LiveLook
     let lift: CGFloat
+    let font: KodosiFont.Native
     private let faces: [KodosiFont.Native]
     private let color: LiveTone
     private let codeGround: LiveTone
@@ -121,6 +155,12 @@ struct LivePen {
 
     init(_ look: LiveLook, font: KodosiFont.Native, theme: AppTheme, environment: EnvironmentValues) {
         self.look = look
+        self.font = font
+        #if os(macOS)
+            let leading: CGFloat = 0
+        #else
+            let leading = look.leading(theme, size: environment.dynamicTypeSize)
+        #endif
         faces = (0 ..< 8).map { Self.face(font, strong: $0 & 1 != 0, emphasis: $0 & 2 != 0, code: $0 & 4 != 0) }
         func tone(_ color: Color) -> LiveTone {
             #if os(macOS)
@@ -138,16 +178,21 @@ struct LivePen {
         tracking = look.tracking(theme)
         lift = Self.lift(of: font)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = look.lineSpacing + lift
+        paragraph.lineSpacing = look.lineSpacing + lift + leading
         self.paragraph = paragraph
     }
 
-    /// SwiftUI makes a line as tall as the font's ascent and descent, each rounded up. TextKit rounds
-    /// their sum, so its line is one point shorter for some sizes.
+    /// What SwiftUI's line is taller than TextKit's on the Mac: SwiftUI rounds the font's ascent and
+    /// descent up one by one and TextKit rounds their sum. On iOS neither rounds the line.
     private static func lift(of font: KodosiFont.Native) -> CGFloat {
-        let ascent = font.ascender
-        let descent = -font.descender
-        return max(0, ascent.rounded(.up) + descent.rounded(.up) + font.leading.rounded(.up) - (ascent + descent + font.leading).rounded(.up))
+        #if os(macOS)
+            let ascent = font.ascender
+            let descent = -font.descender
+            let line = ascent + descent + font.leading
+            return max(0, ascent.rounded(.up) + descent.rounded(.up) + font.leading.rounded(.up) - line.rounded(.up))
+        #else
+            return 0
+        #endif
     }
 
     static func baseline(of font: KodosiFont.Native) -> CGFloat {
@@ -429,6 +474,7 @@ final class LiveTextView: LivePlatformView {
             self.caret = caret
         }
         inked()
+        lay(from: 0, tells: true)
     }
 
     func leave() {
@@ -491,6 +537,7 @@ final class LiveTextView: LivePlatformView {
         before.reverse()
         var kept = [Bool](repeating: false, count: before.count)
         let scale = scale
+        let raised = pen.map { Self.raised($0.font, scale: scale) } ?? 0
         var end: (fragment: NSTextLayoutFragment, line: NSTextLineFragment)?
         let from = words.location(words.documentRange.location, offsetBy: start) ?? words.documentRange.location
         layout.enumerateTextLayoutFragments(from: from, options: [.ensuresLayout]) { fragment in
@@ -503,7 +550,7 @@ final class LiveTextView: LivePlatformView {
                     self.lines.append(before[index])
                     kept[index] = true
                 } else {
-                    let layer = LiveLine(line, drawn: drawn, scale: scale)
+                    let layer = LiveLine(line, drawn: drawn, scale: scale, raised: raised)
                     host.insertSublayer(layer, at: UInt32(self.lines.count))
                     self.lines.append(layer)
                 }
@@ -516,9 +563,9 @@ final class LiveTextView: LivePlatformView {
         }
         let size = CGSize(
             width: (lines.map(\.drawn.width).max() ?? 0).rounded(.up),
-            height: lines.last.map { ($0.drawn.bottom + (pen?.lift ?? 0)).rounded(.up) } ?? 0,
+            height: lines.last.map { (($0.drawn.bottom + (pen?.lift ?? 0)) * scale - 0.001).rounded(.up) / scale } ?? 0,
         )
-        placeCaret(after: end)
+        placeCaret(after: end, scale: scale)
         let wraps = key?.look != .code
         guard wraps ? size.height != used.height : size != used else {
             used = size
@@ -530,7 +577,17 @@ final class LiveTextView: LivePlatformView {
         }
     }
 
-    private func placeCaret(after end: (fragment: NSTextLayoutFragment, line: NSTextLineFragment)?) {
+    /// SwiftUI on iOS draws a text one pixel higher than TextKit when the font's ascent ends in the
+    /// first half of a pixel (seen for 12, 17, 20 and 22 point system fonts on a 3x screen).
+    private static func raised(_ font: KodosiFont.Native, scale: CGFloat) -> CGFloat {
+        #if os(macOS)
+            0
+        #else
+            (font.ascender * scale).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 / scale : 0
+        #endif
+    }
+
+    private func placeCaret(after end: (fragment: NSTextLayoutFragment, line: NSTextLineFragment)?, scale: CGFloat) {
         guard let caret, let key else { return }
         var place = CGPoint(x: 0, y: LivePen.baseline(of: key.font) - Self.caretSize.height)
         if let (fragment, line) = end {
@@ -541,6 +598,7 @@ final class LiveTextView: LivePlatformView {
                 y: fragment.layoutFragmentFrame.minY + bounds.minY + line.glyphOrigin.y - Self.caretSize.height,
             )
         }
+        place = CGPoint(x: (place.x * scale).rounded() / scale, y: (place.y * scale).rounded() / scale)
         caret.frame = CGRect(origin: place, size: Self.caretSize)
     }
 
@@ -576,21 +634,28 @@ private final class LiveLine: CALayer {
 
     let line: NSTextLineFragment
     let drawn: Drawn
+    private let origin: CGPoint
 
     var paragraph: Int {
         drawn.paragraph
     }
 
-    init(_ line: NSTextLineFragment, drawn: Drawn, scale: CGFloat) {
+    /// SwiftUI draws each line of a `Text` at the next whole pixel below its place. This layer does
+    /// the same, so the line does not move when a `Text` takes its place.
+    init(_ line: NSTextLineFragment, drawn: Drawn, scale: CGFloat, raised: CGFloat) {
         self.line = line
         self.drawn = drawn
+        let left = drawn.place.minX.rounded(.down)
+        let top = (drawn.place.minY * scale - 0.001).rounded(.up) / scale - raised
+        origin = CGPoint(x: drawn.place.minX - left + Self.overhang.width, y: Self.overhang.height)
         super.init()
         contentsScale = scale
         anchorPoint = .zero
-        let typed = line.typographicBounds
-        let surface = typed.insetBy(dx: -Self.overhang.width, dy: -Self.overhang.height).integral
-        bounds = surface
-        position = CGPoint(x: drawn.place.minX - typed.minX + surface.minX, y: drawn.place.minY - typed.minY + surface.minY)
+        bounds = CGRect(
+            x: 0, y: 0, width: (drawn.place.width + 2 * Self.overhang.width).rounded(.up),
+            height: (drawn.place.height + 2 * Self.overhang.height).rounded(.up),
+        )
+        position = CGPoint(x: left - Self.overhang.width, y: top - Self.overhang.height)
         setNeedsDisplay()
     }
 
@@ -598,6 +663,7 @@ private final class LiveLine: CALayer {
         guard let other = layer as? LiveLine else { fatalError("A line layer copies only a line layer") }
         line = other.line
         drawn = other.drawn
+        origin = other.origin
         super.init(layer: layer)
     }
 
@@ -607,7 +673,7 @@ private final class LiveLine: CALayer {
     }
 
     override func draw(in context: CGContext) {
-        line.draw(at: line.typographicBounds.origin, in: context)
+        line.draw(at: origin, in: context)
     }
 
     override func action(forKey _: String) -> (any CAAction)? {

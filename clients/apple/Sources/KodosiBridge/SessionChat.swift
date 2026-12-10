@@ -15,11 +15,11 @@ public final class ChatWriting {
         self.text = text
     }
 
-    fileprivate func append(_ more: String) {
+    func append(_ more: String) {
         text += more
     }
 
-    fileprivate func set(_ text: String) {
+    func set(_ text: String) {
         guard self.text != text else { return }
         if !text.hasPrefix(self.text) {
             rewritten += 1

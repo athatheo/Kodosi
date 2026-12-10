@@ -82,7 +82,7 @@ struct ChatThread: View {
     @State private var match = 0
     @State private var following = true
     @State private var endShown = true
-    @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
+    @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
         let starting = chat.queued.first(where: \.starting)
@@ -118,14 +118,13 @@ struct ChatThread: View {
                                 }
                             }
                         }
-                        Color.clear.frame(height: 16).id("latest")
+                        Color.clear.frame(height: 16)
                     }
-                    .scrollTargetLayout()
                     .environment(\.measuresProseBlocks, true)
                     .padding(.horizontal, 14).padding(.top, 6)
                     .chatColumn()
                 }
-                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
+                .defaultScrollAnchor(following ? .bottomLeading : nil, for: .sizeChanges)
                 .followsEnd($following, position: $position, atEnd: $endShown, holding: finding)
                 .environment(\.chatFindTarget, hit?.target)
                 .scrollIndicators(.automatic)
@@ -216,7 +215,7 @@ struct ChatThread: View {
 
     private func toEnd() {
         following = true
-        position.scrollTo(id: "latest", anchor: .bottom)
+        position.scrollTo(edge: .bottom)
     }
 
     private func hold() {

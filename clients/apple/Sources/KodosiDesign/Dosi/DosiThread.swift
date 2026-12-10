@@ -553,7 +553,7 @@ struct DosiItemContent: View {
         switch item.body {
         case let .text(text, live):
             VStack(alignment: .leading, spacing: 2) {
-                AgentProse(text: text, live: live)
+                AgentProse(text: text, live: live, writing: place.dosi.writing(item.id))
                     .contextMenu {
                         if !live {
                             Button { Pasteboard.copy(text) } label: { Text("Copy", bundle: .module) }
@@ -569,7 +569,10 @@ struct DosiItemContent: View {
                 }
             }
         case let .reasoning(text, live, seconds):
-            ThinkingDisclosure(text: text, live: live, seconds: seconds, reveal: findTarget == item.id, hold: hold)
+            ThinkingDisclosure(
+                text: text, live: live, writing: live ? place.dosi.writing(item.id) : nil, seconds: seconds,
+                reveal: findTarget == item.id, hold: hold,
+            )
         case let .question(question):
             DosiQuestionView(item: item, question: question)
         case let .notice(notice):

@@ -249,7 +249,7 @@ struct FollowsEnd: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
                 viewport?.wrappedValue = new.containerSize.height
                 let end = max(0, new.contentSize.height - new.containerSize.height)
