@@ -96,7 +96,7 @@ public extension AppTheme {
 
             ink: hex(0xF1E9E3),
             inkMuted: hex(0xB3A094),
-            inkFaint: hex(0x8C7A6F),
+            inkFaint: hex(0x988578),
 
             accent: hex(0xDB8A62),
             accentHover: hex(0xE69B74),
@@ -132,10 +132,10 @@ public extension AppTheme {
 
             ink: hex(0x25160E),
             inkMuted: hex(0x5F4838),
-            inkFaint: hex(0x8A7262),
+            inkFaint: hex(0x7C6556),
 
-            accent: hex(0xB85A26),
-            accentHover: hex(0xC5672F),
+            accent: hex(0xB05320),
+            accentHover: hex(0xA34B1B),
             accentStrong: hex(0x9A4516),
             accentSoft: hex(0xF4DEC8),
             onAccent: hex(0xFFFAF3),

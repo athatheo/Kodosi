@@ -16,7 +16,7 @@ body {
   --well: light-dark(#e8e0d2, #0c0a08);
   --ink: light-dark(#25160e, #f1e9e3);
   --ink-soft: light-dark(#5f4838, #b3a094);
-  --ink-faint: light-dark(#8a7262, #8c7a6f);
+  --ink-faint: light-dark(#7c6556, #988578);
   --line: light-dark(#d9ccba, #3b2f29);
   --accent: light-dark(#9a4516, #eaa47e);
   --ui-font: system-ui, sans-serif;
