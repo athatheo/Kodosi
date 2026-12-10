@@ -246,6 +246,13 @@ a session, and posting in a project should take minimal steps. Use plain languag
 platform interactions, show progress where the work happens, and add a control only when it helps
 someone do the work.
 
+A new session starts from one object that looks like the session it becomes: the agent at the top,
+the first task, then where and how it runs, with the start key in the same body. The task is the
+only thing you have to give. Every other choice keeps the answer of the last start, shows its value
+instead of a label with an explanation, and stays folded away unless it is used often or carries a
+cost or a risk. Keys name what they do, and copper marks only the task's cursor and the key that
+Return presses.
+
 User-facing text uses one consistent term per concept: **session**, **project**, **friend**,
 **agent**, and **device**. A session's two views are its **terminal** and its **chat**, and an
 agent's own history, kept by its provider, is a **conversation**. Terms like *host* and *runtime*

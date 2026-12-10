@@ -9,13 +9,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -248,9 +249,9 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             item {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     ProgramChoice(
                                         AgentKind.SHELL,
@@ -301,21 +302,23 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         }
                                     }
                                     ListButton(onClick = { browsing = true }, enabled = !busy) {
+                                        val place = folder?.let { state.folders?.shown(it) ?: it } ?: "~"
                                         ListLine(
                                             stringResource(R.string.folder),
-                                            subtitle = folder?.let { state.folders?.shown(it) ?: it } ?: "~",
+                                            Modifier.semantics { stateDescription = place },
                                             leading = { IconTile(AppSymbol.FOLDER, TileTint.teal) }
                                         ) {
+                                            Text(
+                                                folder?.let { state.folders?.name(it) ?: lastName(it) } ?: "~",
+                                                style = KodosiType.body,
+                                                color = colors.inkMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.MiddleEllipsis
+                                            )
                                             AppIcon(AppSymbol.FORWARD, Modifier.size(11.dp), tint = colors.inkFaint)
                                         }
                                     }
                                     LauncherOptions(launcher, state, model, !busy)
-                                }
-                            }
-                            if (agent != null) {
-                                item {
-                                    val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                    FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                                 }
                             }
                             failure?.let { error ->
@@ -360,6 +363,12 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 } finally {
                                     busy = false
                                 }
+                            }
+                        }
+                        if (agent != null) {
+                            val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
+                            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
+                                FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                             }
                         }
                         KodosiButton(
@@ -570,7 +579,61 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
         }
     }
     val efforts = state.levels
-    if (efforts.isNotEmpty()) {
+    val chat = agent.chat && pick.chat
+    val permissions = pick.permissions?.takeIf(agent.permissions::contains) ?: agent.defaultPermissions
+    val output = pick.output?.takeIf(agent.outputs::contains) ?: agent.defaultOutput
+    val outputs = if (chat && agent.ownChat) emptyList() else agent.outputs
+    val context = state.contexts.firstOrNull { it.id == state.contextId }
+    val rare = listOf(
+        efforts.isNotEmpty(),
+        state.contexts.isNotEmpty(),
+        agent.fast,
+        agent.chat,
+        agent.permissions.size > 1,
+        outputs.isNotEmpty()
+    ).count { it }
+    var more by rememberSaveable(agent.agent) { mutableStateOf(false) }
+    if (rare > 1) {
+        val chosen = listOfNotNull(
+            pick.effort?.takeIf(efforts::contains)?.let { effortLabel(it) },
+            context?.label,
+            stringResource(R.string.agent_fast).takeIf { agent.fast && pick.fast },
+            stringResource(R.string.chat).takeIf { chat },
+            permissions.label().takeIf {
+                agent.permissions.size > 1 &&
+                    (permissions != agent.defaultPermissions || permissions == AgentPermissions.UNRESTRICTED)
+            },
+            output.label().takeIf { outputs.isNotEmpty() && output != agent.defaultOutput }
+        ).joinToString(" \u00b7 ")
+        val turn by animateFloatAsState(if (more) 180f else 0f, snappy(), label = "more")
+        ListButton(onClick = { more = !more }, enabled = enabled) {
+            ListLine(
+                stringResource(R.string.more),
+                Modifier.semantics { stateDescription = chosen },
+                leading = {
+                    IconTile(
+                        AppSymbol.MENU,
+                        if (permissions == AgentPermissions.UNRESTRICTED) TileTint.amber else TileTint.graphite
+                    )
+                }
+            ) {
+                Text(
+                    chosen,
+                    style = KodosiType.body,
+                    color = KodosiTheme.colors.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AppIcon(
+                    AppSymbol.CHEVRON_DOWN,
+                    Modifier.size(10.dp).graphicsLayer { rotationZ = turn },
+                    tint = KodosiTheme.colors.inkFaint
+                )
+            }
+        }
+    }
+    val shows = rare <= 1 || more
+    if (shows && efforts.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.effort),
             pick.effort?.let { effortLabel(it) } ?: stringResource(R.string.default_value),
@@ -581,8 +644,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(pick.copy(effort = it.ifBlank { null })) } }
         }
     }
-    if (state.contexts.isNotEmpty()) {
-        val context = state.contexts.firstOrNull { it.id == state.contextId }
+    if (shows && state.contexts.isNotEmpty()) {
         val ownWindow = stringResource(R.string.context_window_own)
         val costsMore = stringResource(R.string.context_window_costs_more)
         MenuPicker(
@@ -597,7 +659,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(pick.copy(context = it.ifBlank { null })) } }
         }
     }
-    if (agent.fast) {
+    if (shows && agent.fast) {
         SwitchRow(
             stringResource(R.string.agent_fast),
             pick.fast,
@@ -607,8 +669,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             enabled = enabled
         )
     }
-    val chat = agent.chat && pick.chat
-    if (agent.chat) {
+    if (shows && agent.chat) {
         MenuPicker(
             stringResource(R.string.opens_in),
             stringResource(if (chat) R.string.chat else R.string.terminal),
@@ -623,8 +684,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(pick.copy(chat = it == "chat")) } }
         }
     }
-    val permissions = pick.permissions?.takeIf(agent.permissions::contains) ?: agent.defaultPermissions
-    if (agent.permissions.size > 1) {
+    if (shows && agent.permissions.size > 1) {
         MenuPicker(
             stringResource(R.string.agent_permissions),
             permissions.label(),
@@ -636,9 +696,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(pick.copy(permissions = AgentPermissions.valueOf(it))) } }
         }
     }
-    val output = pick.output?.takeIf(agent.outputs::contains) ?: agent.defaultOutput
-    val outputs = if (chat && agent.ownChat) emptyList() else agent.outputs
-    if (outputs.isNotEmpty()) {
+    if (shows && outputs.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.agent_output),
             output.label(),

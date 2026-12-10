@@ -162,7 +162,7 @@ struct AppShell: View {
                     projectId: workbench.launcher?.projectId, defaultFolder: deps.selectedLocalDirectory,
                     started: { workbench.launcher = nil }, close: { workbench.launcher = nil },
                 )
-                .padding(24)
+                .padding(12)
             })
         }
     }

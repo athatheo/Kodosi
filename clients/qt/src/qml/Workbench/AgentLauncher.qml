@@ -363,10 +363,10 @@ ColumnLayout {
     Item {
         id: preview
 
-        readonly property real bodyHeight: Math.max(root.centered ? 124 : 92, terminalBody.implicitHeight + 32)
+        readonly property real bodyHeight: terminalBody.implicitHeight + 26
 
         Layout.alignment: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
-        Layout.preferredWidth: Math.min(560, root.width)
+        Layout.preferredWidth: Math.min(620, root.width)
         implicitHeight: band.height + bodyHeight
         objectName: "launcher.preview"
         Accessible.id: objectName
@@ -559,6 +559,18 @@ ColumnLayout {
                 spacing: 5
                 objectName: "launcher.place"
 
+                KIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.computer.length === 0
+                    glyph: "history"
+                    size: 26
+                    objectName: "launcher.resume"
+                    Accessible.id: objectName
+                    Accessible.name: qsTr("Resume a conversation")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name
+                    onClicked: root.resumeRequested()
+                }
                 AbstractButton {
                     id: computerKey
 
@@ -706,55 +718,19 @@ ColumnLayout {
             x: 16
             y: band.height + 14
             width: preview.width - 32
-            spacing: 8
+            spacing: 10
 
             Item {
                 id: commandLine
 
-                property real rowEnd: 0
-                property real rowTop: 0
-                readonly property bool inline: root.info === null && width - rowEnd >= Math.max(120, promptInput.fitWidth)
-
                 width: parent.width
-                implicitHeight: !promptInput.visible ? keys.height
-                    : inline ? Math.max(keys.height, rowTop + promptInput.height) : keys.height + 6 + promptInput.height
+                implicitHeight: Math.max(root.centered ? 72 : 44, words.height, promptInput.visible ? promptInput.height : 0)
 
-                Flow {
-                    id: keys
+                Row {
+                    id: words
 
-                    width: parent.width
                     spacing: 6
-                    onPositioningComplete: {
-                        let end = 0
-                        let top = 0
-                        for (const child of children) {
-                            if (!child.visible || child.width <= 0)
-                                continue
-                            if (child.y > top) {
-                                top = child.y
-                                end = 0
-                            }
-                            if (child.y === top)
-                                end = Math.max(end, child.x + child.width)
-                        }
-                        commandLine.rowEnd = end + spacing
-                        commandLine.rowTop = top
-                    }
 
-                    PickerKey {
-                        id: folderKey
-
-                        title: root.folderTitle
-                        open: root.menuKind === "folder"
-                        objectName: "launcher.folder"
-                        Accessible.id: objectName
-                        Accessible.name: qsTr("Folder")
-                        ToolTip.visible: hovered && !open
-                        ToolTip.text: root.shown(root.directory)
-                        ToolTip.delay: Tip.delay
-                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: KodosiTheme.tileTeal }
-                        onClicked: root.toggleMenu("folder")
-                    }
                     Text {
                         height: KodosiTheme.scaled(26)
                         verticalAlignment: Text.AlignVCenter
@@ -770,6 +746,68 @@ ColumnLayout {
                         text: root.info ? root.info.program : ""
                         color: KodosiTheme.mix(Identity.kindTint(root.agentId), root.look.ink, 0.35)
                         font: root.commandFont
+                    }
+                    CommandWord {
+                        visible: root.info !== null && !root.info.installed
+                        height: KodosiTheme.scaled(26)
+                        verticalAlignment: Text.AlignVCenter
+                        text: root.info ? root.info.install : ""
+                        color: root.look.inkMuted
+                        font: root.commandFont
+                    }
+                    Item {
+                        visible: !root.takesWords
+                        width: 12
+                        height: KodosiTheme.scaled(26)
+
+                        CursorBlock {
+                            anchors.centerIn: parent
+                            width: 9
+                            height: 18
+                            blinks: true
+                            color: root.look.accent
+                        }
+                    }
+                }
+                LauncherPrompt {
+                    id: promptInput
+
+                    visible: root.takesWords
+                    x: words.width + words.spacing
+                    width: commandLine.width - x
+                    hint: root.hint
+                    clearsOnEscape: !root.inSheet
+                    objectName: "launcher.prompt"
+                    Accessible.id: objectName
+                    Accessible.name: root.info ? qsTr("First prompt") : qsTr("Command")
+                    onTextChanged: Models.DesktopState.launcherPrompt = text
+                    onSubmitted: root.start()
+                }
+            }
+            Item {
+                width: parent.width
+                implicitHeight: Math.max(keys.height, startKey.height)
+
+                Flow {
+                    id: keys
+
+                    anchors.bottom: parent.bottom
+                    width: parent.width - startKey.width - 10
+                    spacing: 6
+
+                    PickerKey {
+                        id: folderKey
+
+                        title: root.folderTitle
+                        open: root.menuKind === "folder"
+                        objectName: "launcher.folder"
+                        Accessible.id: objectName
+                        Accessible.name: qsTr("Folder")
+                        ToolTip.visible: hovered && !open
+                        ToolTip.text: root.shown(root.directory)
+                        ToolTip.delay: Tip.delay
+                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: KodosiTheme.tileTeal }
+                        onClicked: root.toggleMenu("folder")
                     }
                     PickerKey {
                         id: accountKey
@@ -870,74 +908,25 @@ ColumnLayout {
                         }
                         onClicked: root.toggleMenu("modes")
                     }
-                    CommandWord {
-                        visible: root.info !== null && !root.info.installed
-                        height: KodosiTheme.scaled(26)
-                        verticalAlignment: Text.AlignVCenter
-                        text: root.info ? root.info.install : ""
-                        color: root.look.inkMuted
-                        font: root.commandFont
-                    }
-                    Item {
-                        visible: !root.takesWords
-                        width: 12
-                        height: KodosiTheme.scaled(26)
-
-                        CursorBlock {
-                            anchors.centerIn: parent
-                            width: 9
-                            height: 18
-                            blinks: true
-                            color: root.look.accent
-                        }
-                    }
                 }
-                LauncherPrompt {
-                    id: promptInput
+                KButton {
+                    id: startKey
 
-                    visible: root.takesWords
-                    x: commandLine.inline ? commandLine.rowEnd : 0
-                    y: commandLine.inline ? commandLine.rowTop : keys.height + 6
-                    width: commandLine.inline ? commandLine.width - commandLine.rowEnd : commandLine.width
-                    hint: root.hint
-                    clearsOnEscape: !root.inSheet
-                    objectName: "launcher.prompt"
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    objectName: "launcher.start"
                     Accessible.id: objectName
-                    Accessible.name: root.info ? qsTr("First prompt") : qsTr("Command")
-                    onTextChanged: Models.DesktopState.launcherPrompt = text
-                    onSubmitted: root.start()
+                    variant: KButton.Primary
+                    iconName: "return"
+                    iconTrailing: true
+                    enabled: root.ready && !Models.SessionActions.busy
+                    working: Models.SessionActions.busy
+                    text: !root.info ? qsTr("Open a terminal")
+                        : root.info.installed ? qsTr("Start %1").arg(Models.DesktopSettings.agentLabel(root.info.agent))
+                        : qsTr("Install %1").arg(Models.DesktopSettings.agentLabel(root.info.agent))
+                    onClicked: root.start()
                 }
             }
-        }
-    }
-
-    RowLayout {
-        Layout.alignment: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
-        spacing: 10
-
-        KButton {
-            objectName: "launcher.start"
-            Accessible.id: objectName
-            variant: KButton.Primary
-            iconName: "return"
-            iconTrailing: true
-            enabled: root.ready && !Models.SessionActions.busy
-            working: Models.SessionActions.busy
-            text: !root.info ? qsTr("Open a terminal")
-                : root.info.installed ? qsTr("Start %1").arg(Models.DesktopSettings.agentLabel(root.info.agent))
-                : qsTr("Install %1").arg(Models.DesktopSettings.agentLabel(root.info.agent))
-            onClicked: root.start()
-        }
-        KIconButton {
-            visible: root.computer.length === 0
-            glyph: "history"
-            size: 32
-            objectName: "launcher.resume"
-            Accessible.id: objectName
-            Accessible.name: qsTr("Resume a conversation")
-            ToolTip.visible: hovered
-            ToolTip.text: Accessible.name
-            onClicked: root.resumeRequested()
         }
     }
 
