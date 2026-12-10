@@ -21,9 +21,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -114,12 +116,14 @@ fun SessionChatView(
     val shownFiles = remember(session.canvas?.items) {
         session.canvas?.items.orEmpty().filter { it.available }.map { it.key }
     }
+    val compact = LocalConfiguration.current.screenWidthDp < 600
     val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
         chat.submit(text, scope) { taken ->
             if (taken) {
                 draft.leave(typed)
                 sent++
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                if (compact) hideKeyboard()
             } else {
                 lost()
             }
@@ -141,7 +145,8 @@ fun SessionChatView(
         LocalProseShown provides shownFiles,
         LocalDraftActions provides remember(chat, draft) { DraftActions(draft, chat::write) }
             .takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
-        LocalChatPictures provides pictureSource
+        LocalChatPictures provides pictureSource,
+        LocalChatWritings provides remember(chat) { { id: String -> chat.writing(id) } }
     ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
@@ -221,6 +226,8 @@ internal class DraftActions(private val draft: TextFieldState, private val write
 }
 
 internal val LocalDraftActions = compositionLocalOf<DraftActions?> { null }
+
+internal val LocalChatWritings = staticCompositionLocalOf<(String) -> ChatWriting?> { { null } }
 
 private fun TextFieldState.leave(sent: String) {
     val now = text.toString()

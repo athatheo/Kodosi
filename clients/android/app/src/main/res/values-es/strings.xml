@@ -322,8 +322,10 @@
     <string name="new_chat">Nuevo chat</string>
     <string name="new_chat_title">¿Empezar un chat nuevo?</string>
     <string name="new_chat_message">Esto termina la conversación actual con Dosi.</string>
-    <string name="ask_dosi">Preguntar a Dosi</string>
-    <string name="dosi_empty_message">Tu agente para tus otros agentes.</string>
+    <string name="dosi_welcome">Tu asistente personal en Kodosi</string>
+    <string name="dosi_ask_needs_me">¿Qué necesita mi atención?</string>
+    <string name="dosi_ask_projects">Resume mis proyectos</string>
+    <string name="dosi_ask_finished">Avísame cuando terminen mis agentes</string>
     <string name="stop">Detener</string>
     <string name="take_back">Retirar</string>
     <string name="queued_message">Esperando a su ordenador</string>

@@ -389,9 +389,11 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
 
 #define MOST_INPUTS 4
 
-typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
+typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uintptr_t number, uint8_t *out,
+                                uintptr_t capacity);
 
-static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray *arrays, int count, int64_t expected) {
+static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray *arrays, int count, uintptr_t number,
+                               int64_t expected) {
     jbyte *inputs[MOST_INPUTS] = {NULL};
     jsize lengths[MOST_INPUTS] = {0};
     bool held = true;
@@ -412,7 +414,7 @@ static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray 
                 capacity = expected;
             }
         }
-        int64_t length = call((const jbyte *const *)inputs, lengths, out, (uintptr_t)capacity);
+        int64_t length = call((const jbyte *const *)inputs, lengths, number, out, (uintptr_t)capacity);
         if (length > capacity && length <= INT32_MAX) {
             if (out != start) {
                 free(out);
@@ -420,7 +422,7 @@ static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray 
             out = malloc((size_t)length);
             capacity = out == NULL ? 0 : length;
             if (out != NULL) {
-                length = call((const jbyte *const *)inputs, lengths, out, (uintptr_t)capacity);
+                length = call((const jbyte *const *)inputs, lengths, number, out, (uintptr_t)capacity);
             }
         }
         if (out != NULL && length >= 0 && length <= capacity) {
@@ -438,23 +440,38 @@ static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray 
     return result;
 }
 
-static int64_t link_decision(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+static int64_t link_decision(const jbyte *const *inputs, const jsize *lengths, uintptr_t number, uint8_t *out,
+                             uintptr_t capacity) {
+    (void)number;
     return kodosi_link_decision((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
                                 (uintptr_t)lengths[1], out, capacity);
 }
 
-static int64_t canvas_link(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+static int64_t canvas_link(const jbyte *const *inputs, const jsize *lengths, uintptr_t number, uint8_t *out,
+                           uintptr_t capacity) {
+    (void)number;
     return kodosi_canvas_link((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
                               (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2],
                               (const uint8_t *)inputs[3], (uintptr_t)lengths[3], out, capacity);
 }
 
-static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uintptr_t number, uint8_t *out,
+                     uintptr_t capacity) {
+    (void)number;
     return kodosi_prose((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
                         (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], out, capacity);
 }
 
-static int64_t prose_inline(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+static int64_t prose_written(const jbyte *const *inputs, const jsize *lengths, uintptr_t drawn, uint8_t *out,
+                             uintptr_t capacity) {
+    return kodosi_prose_written((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                                (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], drawn, out,
+                                capacity);
+}
+
+static int64_t prose_inline(const jbyte *const *inputs, const jsize *lengths, uintptr_t number, uint8_t *out,
+                            uintptr_t capacity) {
+    (void)number;
     return kodosi_prose_inline((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
                                (uintptr_t)lengths[1], out, capacity);
 }
@@ -464,7 +481,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDe
                                                                                        jbyteArray computer) {
     (void)type;
     const jbyteArray arrays[] = {link, computer};
-    return call_written(env, link_decision, arrays, 2, 0);
+    return call_written(env, link_decision, arrays, 2, 0, 0);
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvasLink(JNIEnv *env, jclass type,
@@ -472,7 +489,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvas
                                                                                      jbyteArray files, jbyteArray tabs) {
     (void)type;
     const jbyteArray arrays[] = {link, home, files, tabs};
-    return call_written(env, canvas_link, arrays, 4, 0);
+    return call_written(env, canvas_link, arrays, 4, 0, 0);
 }
 
 #define PROSE_BYTES_PER_WORD_BYTE 4
@@ -483,7 +500,17 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(
     (void)type;
     const jbyteArray arrays[] = {text, folder, shown};
     int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
-    return call_written(env, prose, arrays, 3, expected);
+    return call_written(env, prose, arrays, 3, 0, expected);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_proseWritten(JNIEnv *env, jclass type,
+                                                                                       jbyteArray text,
+                                                                                       jbyteArray folder,
+                                                                                       jbyteArray shown, jint drawn) {
+    (void)type;
+    const jbyteArray arrays[] = {text, folder, shown};
+    int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
+    return call_written(env, prose_written, arrays, 3, drawn < 0 ? 0 : (uintptr_t)drawn, expected);
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_proseInline(JNIEnv *env, jclass type,
@@ -492,7 +519,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_proseI
     (void)type;
     const jbyteArray arrays[] = {text, names};
     int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
-    return call_written(env, prose_inline, arrays, 2, expected);
+    return call_written(env, prose_inline, arrays, 2, 0, expected);
 }
 
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureSide(JNIEnv *env, jclass type,

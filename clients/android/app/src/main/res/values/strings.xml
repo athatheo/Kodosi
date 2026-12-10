@@ -330,8 +330,10 @@
     <string name="new_chat">New chat</string>
     <string name="new_chat_title">Start a new chat?</string>
     <string name="new_chat_message">This ends the current conversation with Dosi.</string>
-    <string name="ask_dosi">Ask Dosi</string>
-    <string name="dosi_empty_message">Your agent for your other agents.</string>
+    <string name="dosi_welcome">Your personal assistant in Kodosi</string>
+    <string name="dosi_ask_needs_me">What needs me?</string>
+    <string name="dosi_ask_projects">Sum up my projects</string>
+    <string name="dosi_ask_finished">Tell me when my agents finish</string>
     <string name="stop">Stop</string>
     <string name="take_back">Take back</string>
     <string name="queued_message">Waiting for its computer</string>

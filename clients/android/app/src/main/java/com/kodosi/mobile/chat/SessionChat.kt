@@ -1,5 +1,10 @@
 package com.kodosi.mobile.chat
 
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentLink
@@ -55,6 +60,25 @@ data class ChatView(
     }
 }
 
+@Stable
+class ChatWriting internal constructor(text: String) {
+    var text by mutableStateOf(text)
+        private set
+
+    var rewritten by mutableIntStateOf(0)
+        private set
+
+    internal fun append(words: String) {
+        text += words
+    }
+
+    internal fun set(words: String) {
+        if (words == text) return
+        if (!words.startsWith(text)) rewritten++
+        text = words
+    }
+}
+
 class SessionChat internal constructor(
     private val store: CanvasStore,
     val session: String,
@@ -62,6 +86,11 @@ class SessionChat internal constructor(
 ) {
     val view: StateFlow<ChatView>
         field = MutableStateFlow(ChatView())
+
+    private var revision = 0L
+    private val writings = HashMap<String, ChatWriting>()
+
+    fun writing(id: String): ChatWriting? = writings[id]
 
     var draft = ""
         set(value) {
@@ -331,19 +360,67 @@ class SessionChat internal constructor(
         }
         frame.snapshot?.let { snapshot ->
             awaitsSnapshot = false
+            revision = snapshot.revision
+            follow(snapshot.items)
             view.update { it.copy(chat = snapshot, answers = emptyMap(), linked = true, failure = null) }
             openings.update { it + 1 }
         }
         frame.update?.let { update ->
-            val chat = view.value.chat
-            if (awaitsSnapshot || chat == null || update.revision <= chat.revision) return
-            if (update.revision != chat.revision + 1) {
+            val shown = view.value.chat
+            if (awaitsSnapshot || shown == null || update.revision <= revision) return
+            if (update.revision != revision + 1) {
                 renew()
                 return
             }
-            val next = chat.applying(update)
+            revision = update.revision
+            if (grows(update)) return
+            val next = written(shown).applying(update)
+            follow(next.items)
             view.update { it.copy(chat = next, answers = it.answers.asked(next)) }
         }
+    }
+
+    private fun grows(update: ChatUpdate): Boolean {
+        val grown = update.changes.map { change ->
+            if (change !is ChatChange.Text) return false
+            val writing = writings[change.id]?.takeIf { it.text.isNotEmpty() } ?: return false
+            writing to change.text
+        }
+        grown.forEach { (writing, words) -> writing.append(words) }
+        return true
+    }
+
+    private fun written(chat: ChatSnapshot): ChatSnapshot {
+        var items: MutableList<ChatItem>? = null
+        for ((id, writing) in writings) {
+            val index = chat.items.indexOfLast { it.id == id }
+            val item = chat.items.getOrNull(index) ?: continue
+            val body = when (val body = item.body) {
+                is ChatBody.Text -> body.takeIf { it.text.length != writing.text.length }?.copy(text = writing.text)
+
+                is ChatBody.Reasoning ->
+                    body.takeIf { it.text.length != writing.text.length }?.copy(text = writing.text)
+
+                else -> null
+            } ?: continue
+            val changed = items ?: chat.items.toMutableList().also { items = it }
+            changed[index] = item.copy(body = body)
+        }
+        return items?.let { chat.copy(items = it) } ?: chat
+    }
+
+    private fun follow(items: List<ChatItem>) {
+        val live = HashMap<String, String>()
+        for (item in items) {
+            val words = when (val body = item.body) {
+                is ChatBody.Text -> body.text.takeIf { body.live }
+                is ChatBody.Reasoning -> body.text.takeIf { body.live }
+                else -> null
+            }
+            if (words == null) live.remove(item.id) else live[item.id] = words
+        }
+        writings.keys.retainAll(live.keys)
+        for ((id, words) in live) writings.getOrPut(id) { ChatWriting(words) }.set(words)
     }
 
     private fun renew() {

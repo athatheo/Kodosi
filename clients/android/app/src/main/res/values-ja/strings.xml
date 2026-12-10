@@ -322,8 +322,10 @@
     <string name="new_chat">新しいチャット</string>
     <string name="new_chat_title">新しいチャットを始めますか？</string>
     <string name="new_chat_message">Dosiとの現在の会話を終了します。</string>
-    <string name="ask_dosi">Dosi に聞く</string>
-    <string name="dosi_empty_message">ほかのエージェントのための、あなたのエージェント。</string>
+    <string name="dosi_welcome">Kodosi のパーソナルアシスタント</string>
+    <string name="dosi_ask_needs_me">対応が必要なものは？</string>
+    <string name="dosi_ask_projects">プロジェクトの状況をまとめて</string>
+    <string name="dosi_ask_finished">エージェントの作業が終わったら教えて</string>
     <string name="stop">停止</string>
     <string name="take_back">取り消す</string>
     <string name="queued_message">コンピューターを待機中</string>

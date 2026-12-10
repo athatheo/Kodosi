@@ -67,6 +67,8 @@ internal object NativeRuntime {
 
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 
+    @JvmStatic external fun proseWritten(text: ByteArray, folder: ByteArray, shown: ByteArray, drawn: Int): ByteArray?
+
     @JvmStatic external fun proseInline(text: ByteArray, names: ByteArray): ByteArray?
 
     @JvmStatic external fun pictureSide(head: ByteArray, width: Int, height: Int, length: Long): Int

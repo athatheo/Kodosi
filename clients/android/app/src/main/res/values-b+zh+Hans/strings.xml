@@ -322,8 +322,10 @@
     <string name="new_chat">新建聊天</string>
     <string name="new_chat_title">开始新聊天？</string>
     <string name="new_chat_message">这将结束当前与 Dosi 的对话。</string>
-    <string name="ask_dosi">问 Dosi</string>
-    <string name="dosi_empty_message">管理其他智能体的专属智能体。</string>
+    <string name="dosi_welcome">你在 Kodosi 中的个人助手</string>
+    <string name="dosi_ask_needs_me">有什么需要我处理？</string>
+    <string name="dosi_ask_projects">总结一下我的项目</string>
+    <string name="dosi_ask_finished">我的 Agent 完成时告诉我</string>
     <string name="stop">停止</string>
     <string name="take_back">撤回</string>
     <string name="queued_message">正在等待其电脑</string>
