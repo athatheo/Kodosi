@@ -14,6 +14,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <optional>
 
 namespace kodosi {
 namespace {
@@ -64,6 +65,41 @@ QJsonArray runtimeBlocks(const QString& text, const QString& folder, const QStri
         return {};
     }
     return QJsonDocument::fromJson(blocks.first(static_cast<qsizetype>(length))).array();
+}
+
+struct Written {
+    QJsonArray blocks;
+    qsizetype settled = 0;
+    qsizetype from = 0;
+    qsizetype drawn = 0;
+};
+
+std::optional<Written> runtimeWritten(const QByteArray& words, const QString& folder, const QStringList& shown, qsizetype drawn)
+{
+    const auto place = folder.toUtf8();
+    const auto files = shown.join(u'\n').toUtf8();
+    QByteArray read(std::max<qsizetype>(4096, words.size() * 4), Qt::Uninitialized);
+    const auto readInto = [&] {
+        return kodosi_prose_written(
+            reinterpret_cast<const uint8_t*>(words.constData()), static_cast<uintptr_t>(words.size()),
+            reinterpret_cast<const uint8_t*>(place.constData()), static_cast<uintptr_t>(place.size()),
+            reinterpret_cast<const uint8_t*>(files.constData()), static_cast<uintptr_t>(files.size()),
+            static_cast<uintptr_t>(drawn), reinterpret_cast<uint8_t*>(read.data()), static_cast<uintptr_t>(read.size()));
+    };
+    auto length = readInto();
+    if (length > read.size()) {
+        read.resize(static_cast<qsizetype>(length));
+        length = readInto();
+    }
+    if (length < 0 || length > read.size()) {
+        qWarning().noquote() << QStringLiteral("The words that an agent writes could not be read: error %1").arg(length);
+        return std::nullopt;
+    }
+    const auto written = QJsonDocument::fromJson(read.first(static_cast<qsizetype>(length))).object();
+    return Written { .blocks = written.value(QStringLiteral("blocks")).toArray(),
+        .settled = static_cast<qsizetype>(written.value(QStringLiteral("settled")).toInteger()),
+        .from = static_cast<qsizetype>(written.value(QStringLiteral("from")).toInteger()),
+        .drawn = static_cast<qsizetype>(written.value(QStringLiteral("drawn")).toInteger()) };
 }
 
 QJsonArray runtimeRuns(const QString& text, const QStringList& names)
@@ -163,18 +199,55 @@ QVariantMap shaped(const QJsonObject& block)
     }
     return shaped;
 }
+
+QVariantMap placed(const QJsonObject& block, const QVariantList& before)
+{
+    auto placed = shaped(block);
+    int above = 0;
+    int quoteBefore = 0;
+    if (!before.isEmpty()) {
+        const auto earlier = before.last().toMap();
+        const auto lists = placed.value(QStringLiteral("lists")).toList();
+        const auto earlierLists = earlier.value(QStringLiteral("lists")).toList();
+        quoteBefore = earlier.value(QStringLiteral("quote")).toInt();
+        if (placed.value(QStringLiteral("kind")).toString() == QStringLiteral("heading"))
+            above = placed.value(QStringLiteral("level")).toInt() < 3 ? 18 : 14;
+        else if (earlier.value(QStringLiteral("kind")).toString() == QStringLiteral("heading"))
+            above = 6;
+        else if (!lists.isEmpty() && !earlierLists.isEmpty() && (lists.first().toInt() > 0) == (earlierLists.first().toInt() > 0))
+            above = 5;
+        else
+            above = 10;
+    }
+    placed.insert({ { QStringLiteral("key"), QString::number(before.size()) }, { QStringLiteral("above"), above },
+        { QStringLiteral("quoteBefore"), quoteBefore } });
+    return placed;
+}
 }
 
-QVariantList ChatProse::blocks(const QString& text, const QString& folder, const QStringList& shown)
+qsizetype ProseReading::read(const QString& text, const QString& folder, const QStringList& shown)
 {
-    QVariantList blocks;
-    const auto read = runtimeBlocks(text, folder, shown);
-    for (const auto& block : read) {
-        auto shown = shaped(block.toObject());
-        shown.insert(QStringLiteral("key"), QString::number(blocks.size()));
-        blocks.append(shown);
+    auto from = m_settled;
+    if (folder != m_folder || shown != m_shown || !text.startsWith(m_text)) {
+        *this = {};
+        m_folder = folder;
+        m_shown = shown;
+        from = 0;
     }
-    return blocks;
+    if (text.size() == m_text.size())
+        return m_blocks.size();
+    m_unread += QStringView(text).sliced(m_text.size()).toUtf8();
+    m_text = text;
+    const auto written = runtimeWritten(m_unread, m_folder, m_shown, m_drawn);
+    if (!written)
+        return m_blocks.size();
+    m_blocks.resize(m_settled);
+    for (const auto& block : written->blocks)
+        m_blocks.append(placed(block.toObject(), m_blocks));
+    m_settled += written->settled;
+    m_unread.remove(0, written->from);
+    m_drawn = written->drawn;
+    return from;
 }
 
 ChatProse::Lines ChatProse::lines(const QString& text, const QString& folder, const QStringList& shown)

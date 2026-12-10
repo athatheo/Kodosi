@@ -154,9 +154,10 @@ private slots:
 
     void anAgentsWordsBecomeEscapedRichTextWhoseLinksLeadToTheAddressesAndFilesTheyName()
     {
-        const auto blocks = kodosi::ChatProse::blocks(
-            QStringLiteral("**<b>** & [docs](https://kodosi.com/a?b=1&c=2)\n`src/main.rs` and ~/notes/plan.md"),
+        kodosi::ProseReading reading;
+        reading.read(QStringLiteral("**<b>** & [docs](https://kodosi.com/a?b=1&c=2)\n`src/main.rs` and ~/notes/plan.md"),
             QStringLiteral("/home/ana/kodosi"));
+        const auto blocks = reading.blocks();
         QCOMPARE(blocks.size(), 1);
         QCOMPARE(blocks.first().toMap().value(QStringLiteral("html")).toString(),
             QStringLiteral("<span style=\"white-space:pre-wrap\"><b>&lt;b&gt;</b> &amp; <a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>\n"

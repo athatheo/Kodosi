@@ -131,7 +131,7 @@ Item {
         leftMargin: 14
         rightMargin: 14
         boundsBehavior: Flickable.StopAtBounds
-        model: Models.KeyedList { values: Models.Dosi.rows }
+        model: Models.Dosi.thread
         ScrollBar.vertical: KScrollBar {}
 
         onContentHeightChanged: Qt.callLater(root.toEnd)
@@ -394,7 +394,7 @@ Item {
             Component {
                 id: proseView
                 AgentProse {
-                    blocks: Models.Markdown.blocks(entry.row.text || "")
+                    rows: Models.Dosi.prose(entry.row.id)
                     live: entry.row.live === true
                     onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                 }

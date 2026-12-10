@@ -1111,8 +1111,13 @@ void SessionChat::receive(const QByteArray& frame)
         renew();
         return;
     }
+    const auto listed = changes.toArray();
+    if (grow(listed)) {
+        m_chat->revision = revision;
+        return;
+    }
     auto chat = *m_chat;
-    for (const auto& change : changes.toArray()) {
+    for (const auto& change : listed) {
         if (!apply(chat, change.toObject())) {
             unreadable();
             return;
@@ -1134,14 +1139,56 @@ void SessionChat::receive(const QByteArray& frame)
         emit stateChanged();
 }
 
+bool SessionChat::grow(const QJsonArray& changes)
+{
+    for (const auto& value : changes) {
+        const auto change = value.toObject();
+        if (text(change, "change") != QStringLiteral("text") || !m_written.contains(text(change, "id")))
+            return false;
+    }
+    for (const auto& value : changes) {
+        const auto change = value.toObject();
+        const auto id = text(change, "id");
+        const auto item = std::find_if(m_chat->items.rbegin(), m_chat->items.rend(),
+            [&id](const QJsonObject& known) { return text(known, "id") == id; });
+        if (item == m_chat->items.rend())
+            continue;
+        auto values = body(*item);
+        const auto words = text(values, "text") + text(change, "text");
+        values.insert(QStringLiteral("text"), words);
+        item->insert(QStringLiteral("body"), values);
+        const auto written = m_written.value(id);
+        auto line = m_thread.value(written.line).toMap();
+        line.insert(QStringLiteral("text"), words);
+        m_thread.setValue(written.line, line);
+        if (written.answer)
+            showProse(id, words);
+    }
+    return true;
+}
+
 QVariantList SessionChat::blocks(const QString& id, const QString& text)
 {
-    const auto folder = kodosi::text(m_chat->facts, "folder");
     auto& kept = m_prose[id];
-    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.blocks.isEmpty())
-        kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles,
-            .blocks = ChatProse::blocks(text, folder, m_shownFiles), .lines = {} };
-    return kept.blocks;
+    kept.reading.read(text, kodosi::text(m_chat->facts, "folder"), m_shownFiles);
+    return kept.reading.blocks();
+}
+
+void SessionChat::showProse(const QString& id, const QString& text)
+{
+    auto& kept = m_prose[id];
+    if (!kept.rows) {
+        kept.rows = new KeyedListModel(this);
+        kept.rows->setKey(QStringLiteral("key"));
+    }
+    const auto from = kept.reading.read(text, kodosi::text(m_chat->facts, "folder"), m_shownFiles);
+    kept.rows->setValuesFrom(from, kept.reading.blocks());
+}
+
+KeyedListModel* SessionChat::prose(const QString& id) const
+{
+    const auto kept = m_prose.constFind(id);
+    return kept == m_prose.cend() ? nullptr : kept->rows;
 }
 
 ChatProse::Lines SessionChat::said(const QString& id, const QString& text)
@@ -1150,9 +1197,12 @@ ChatProse::Lines SessionChat::said(const QString& id, const QString& text)
         return {};
     const auto folder = kodosi::text(m_chat->facts, "folder");
     auto& kept = m_prose[id];
-    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.rich.isEmpty())
-        kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles, .blocks = {},
-            .lines = ChatProse::lines(text, folder, m_shownFiles) };
+    if (kept.said != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.rich.isEmpty()) {
+        kept.said = text;
+        kept.folder = folder;
+        kept.shown = m_shownFiles;
+        kept.lines = ChatProse::lines(text, folder, m_shownFiles);
+    }
     return kept.lines;
 }
 
@@ -1400,6 +1450,7 @@ void SessionChat::shape()
     bool agentBefore = false;
     QSet<QString> kept;
     QSet<QString> expandable;
+    QHash<QString, Written> written;
     for (const auto& row : folded) {
         if (row.at > 0) {
             const auto date = QDateTime::fromMSecsSinceEpoch(row.at).date();
@@ -1456,6 +1507,8 @@ void SessionChat::shape()
         } else if (row.kind == QStringLiteral("reasoning")) {
             expandable.insert(row.id);
             line.insert({ { QStringLiteral("text"), text(body(row.item), "text") }, { QStringLiteral("live"), row.live } });
+            if (row.live)
+                written.insert(row.id, Written { .line = lines.size(), .answer = false });
         } else if (row.kind == QStringLiteral("canvasFile")) {
             line.insert(body(row.item).toVariantMap());
         } else if (row.kind == QStringLiteral("sources")) {
@@ -1463,8 +1516,11 @@ void SessionChat::shape()
             line.insert(body(row.item).toVariantMap());
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
-            line.insert({ { QStringLiteral("blocks"), blocks(row.id, row.text) }, { QStringLiteral("live"), row.live },
-                { QStringLiteral("text"), row.text }, { QStringLiteral("ends"), row.close.has_value() } });
+            showProse(row.id, row.text);
+            if (row.live && row.kind == QStringLiteral("answer"))
+                written.insert(row.id, Written { .line = lines.size(), .answer = true });
+            line.insert({ { QStringLiteral("live"), row.live }, { QStringLiteral("text"), row.text },
+                { QStringLiteral("ends"), row.close.has_value() } });
             if (row.close)
                 insertClose(line, *row.close);
         } else if (row.kind == QStringLiteral("work")) {
@@ -1720,9 +1776,10 @@ void SessionChat::shape()
             break;
         }
     }
+    m_written = written;
+    m_thread.setValues(lines);
     const bool empty = folded.isEmpty() && !live;
-    if (lines != m_lines || empty != m_empty) {
-        m_lines = lines;
+    if (empty != m_empty) {
         m_empty = empty;
         emit threadChanged();
     }
@@ -1788,7 +1845,13 @@ void SessionChat::shape()
                 { QStringLiteral("target"), text(doing, "target") }, { QStringLiteral("icon"), ChatWords::icon(text(doing, "kind")) } });
         helpers.append(helper);
     }
-    m_prose.removeIf([&kept](const auto& entry) { return !kept.contains(entry.key()); });
+    m_prose.removeIf([&kept](const auto& entry) {
+        if (kept.contains(entry.key()))
+            return false;
+        if (entry.value().rows)
+            entry.value().rows->deleteLater();
+        return true;
+    });
     if (helpers != m_helpers) {
         m_helpers = helpers;
         emit helpersChanged();

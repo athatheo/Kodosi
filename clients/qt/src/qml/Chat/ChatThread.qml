@@ -77,9 +77,7 @@ Item {
         return words.some(has) ? [line.id || ""] : []
     }
     function revealHit(rowIndex: int, target: string): void {
-        if (rowIndex < 0 || rowIndex >= root.chat.lines.length)
-            return
-        const line = root.chat.lines[rowIndex]
+        const line = root.chat.thread.values[rowIndex]
         if (!line)
             return
         if (line.kind === "work") {
@@ -137,7 +135,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: root.column
         look: root.look
-        rows: root.chat.lines
+        rows: visible ? root.chat.thread.values : []
         hitsOf: root.rowHits
         onClosed: root.finishedFinding()
         onCurrentHitChanged: {
@@ -221,7 +219,7 @@ Item {
         clip: true
         cacheBuffer: 2400
         boundsBehavior: Flickable.StopAtBounds
-        model: Models.KeyedList { values: root.chat.lines }
+        model: root.chat.thread
         ScrollBar.vertical: KScrollBar {}
 
         TapHandler {
@@ -821,7 +819,7 @@ Item {
 
                     AgentProse {
                         width: parent.width
-                        blocks: entry.line.blocks || []
+                        rows: root.chat.prose(entry.line.id)
                         live: entry.line.live === true
                         look: root.look
                         onLinkActivated: link => root.linkActivated(link)
@@ -874,7 +872,7 @@ Item {
                             x: 12
                             y: 12
                             width: parent.width - 24
-                            blocks: entry.line.blocks || []
+                            rows: root.chat.prose(entry.line.id)
                             live: entry.line.live === true
                             look: root.look
                             onLinkActivated: link => root.linkActivated(link)
