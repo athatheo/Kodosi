@@ -377,7 +377,9 @@
     <string name="browser_forward">進む</string>
     <string name="browser_reload">再読み込み</string>
     <string name="adblock">広告ブロック</string>
-    <string name="adblock_blocked">%1$d件ブロック</string>
+    <plurals name="adblock_blocked">
+        <item quantity="other">%1$d件ブロック</item>
+    </plurals>
     <string name="adblock_none">ブロックなし</string>
     <string name="adblock_paused">このサイトで一時停止中</string>
     <string name="adblock_off">すべてオフ</string>

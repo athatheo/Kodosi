@@ -377,7 +377,9 @@
     <string name="browser_forward">앞으로</string>
     <string name="browser_reload">새로고침</string>
     <string name="adblock">광고 차단</string>
-    <string name="adblock_blocked">%1$d개 차단됨</string>
+    <plurals name="adblock_blocked">
+        <item quantity="other">%1$d개 차단됨</item>
+    </plurals>
     <string name="adblock_none">차단된 항목 없음</string>
     <string name="adblock_paused">이 사이트에서 일시 중지됨</string>
     <string name="adblock_off">모든 곳에서 꺼짐</string>

@@ -377,7 +377,9 @@
     <string name="browser_forward">前进</string>
     <string name="browser_reload">重新加载</string>
     <string name="adblock">广告拦截</string>
-    <string name="adblock_blocked">已拦截 %1$d 个</string>
+    <plurals name="adblock_blocked">
+        <item quantity="other">已拦截 %1$d 个</item>
+    </plurals>
     <string name="adblock_none">未拦截任何内容</string>
     <string name="adblock_paused">已在此网站暂停</string>
     <string name="adblock_off">已全局关闭</string>

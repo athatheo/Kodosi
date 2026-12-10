@@ -390,7 +390,10 @@
     <string name="browser_forward">Go forward</string>
     <string name="browser_reload">Reload</string>
     <string name="adblock">Ad blocking</string>
-    <string name="adblock_blocked">%1$d blocked</string>
+    <plurals name="adblock_blocked">
+        <item quantity="one">%1$d blocked</item>
+        <item quantity="other">%1$d blocked</item>
+    </plurals>
     <string name="adblock_none">Nothing blocked</string>
     <string name="adblock_paused">Paused on this site</string>
     <string name="adblock_off">Off everywhere</string>

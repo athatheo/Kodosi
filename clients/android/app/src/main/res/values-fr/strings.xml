@@ -387,7 +387,11 @@
     <string name="browser_forward">Avancer</string>
     <string name="browser_reload">Actualiser</string>
     <string name="adblock">Blocage de publicités</string>
-    <string name="adblock_blocked">%1$d bloqués</string>
+    <plurals name="adblock_blocked">
+        <item quantity="one">%1$d bloqué</item>
+        <item quantity="many">%1$d bloqués</item>
+        <item quantity="other">%1$d bloqués</item>
+    </plurals>
     <string name="adblock_none">Rien de bloqué</string>
     <string name="adblock_paused">En pause sur ce site</string>
     <string name="adblock_off">Désactivé partout</string>

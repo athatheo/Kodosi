@@ -382,7 +382,10 @@
     <string name="browser_forward">Μπροστά</string>
     <string name="browser_reload">Επαναφόρτωση</string>
     <string name="adblock">Αποκλεισμός διαφημίσεων</string>
-    <string name="adblock_blocked">Αποκλείστηκαν %1$d</string>
+    <plurals name="adblock_blocked">
+        <item quantity="one">Αποκλείστηκε %1$d</item>
+        <item quantity="other">Αποκλείστηκαν %1$d</item>
+    </plurals>
     <string name="adblock_none">Δεν αποκλείστηκε τίποτα</string>
     <string name="adblock_paused">Σε παύση σε αυτόν τον ιστότοπο</string>
     <string name="adblock_off">Ανενεργό παντού</string>
