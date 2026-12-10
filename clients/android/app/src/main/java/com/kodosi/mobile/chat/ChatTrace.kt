@@ -147,7 +147,7 @@ private fun ThoughtWords(words: String, style: TextStyle) {
     val shown = remember(words, colors, links) {
         buildAnnotatedString { ProseRun.of(words).forEach { appendRun(it, colors, links) } }
     }
-    Text(shown, style = style, color = colors.inkMuted)
+    Text(shown, Modifier.graphicsLayer(), style = style, color = colors.inkMuted)
 }
 
 private val PARAGRAPH_START = Regex("\n(?=[^\n])")

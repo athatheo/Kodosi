@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -348,7 +349,8 @@ private fun ProseRow(block: ProseBlock, before: ProseBlock?, live: Boolean) {
     val above = above(block, before)
     val words = block.kind == ProseBlock.Kind.TEXT || block.kind == ProseBlock.Kind.HEADING
     Row(
-        Modifier.quoteBars(block.quote, before?.quote ?: 0, above, colors.hairline)
+        Modifier.graphicsLayer()
+            .quoteBars(block.quote, before?.quote ?: 0, above, colors.hairline)
             .padding(start = QuoteIndent * block.quote, top = above)
     ) {
         val lined = if (words) Modifier.alignByBaseline() else Modifier
