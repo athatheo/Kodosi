@@ -495,6 +495,10 @@ impl Engine {
 
     /// Picks up direct local edits to `SOUL.md`, `MEMORY.md`, or `skills/` in `~/.kodosi/dosi/`.
     fn sync_local_files(&mut self, out: &mut Output) {
+        self.sync_files(false, out);
+    }
+
+    fn sync_files(&mut self, after_turn: bool, out: &mut Output) {
         match read_edited_file(
             &self.folder.join(folder::SOUL_FILE),
             self.saved.mirrored_soul.as_deref(),
@@ -551,7 +555,10 @@ impl Engine {
                         self.memory_edited = normalized.is_some();
                         self.saved.mirrored_memory = Some(hash);
                         self.save();
-                        self.restart_process();
+                        // What Dosi wrote to its memory during its turn is in its conversation already, so its agent keeps running.
+                        if !after_turn {
+                            self.restart_process();
+                        }
                         out.snapshot = true;
                         out.save_memory = self.chat.save_memory(SharedMemory { text: normalized });
                     }
@@ -1453,7 +1460,7 @@ impl Engine {
             self.chat.append(closing, out);
         }
         out.snapshot = true;
-        self.sync_local_files(out);
+        self.sync_files(true, out);
         if std::mem::take(&mut self.restart) {
             self.end_process();
         }
