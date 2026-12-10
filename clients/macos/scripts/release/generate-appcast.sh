@@ -30,12 +30,13 @@ fi
 arguments=(
     --download-url-prefix "https://github.com/johnkozaris/Kodosi/releases/download/v$version/"
     --maximum-versions 1
-    --phased-rollout-interval 86400
     --maximum-deltas 1
     --embed-release-notes
 )
 if ((critical)); then
     arguments+=(--critical-update-version "")
+else
+    arguments+=(--phased-rollout-interval 86400)
 fi
 if [[ ! -t 0 ]]; then
     arguments+=(--ed-key-file -)

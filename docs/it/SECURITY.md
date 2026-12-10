@@ -39,7 +39,9 @@ quando lo usi direttamente). Rimuovere un dispositivo ne revoca l'accesso alle s
 Chiunque abbia accesso a una sessione può visualizzare e modificare i file sul suo canvas e usare il
 suo browser condiviso: accedi nel browser condiviso solo ad account che tutti i partecipanti
 possono usare. Le sessioni condivise non riutilizzano mai gli accessi salvati del browser delle
-sessioni private. I file del canvas sono normali file sul computer host.
+sessioni private. Le sessioni condivise tengono anche i controlli del blocco pubblicità separati
+dalle impostazioni del tuo computer, così i partecipanti non possono disattivare il blocco sul tuo
+computer né vedere i tuoi siti esclusi. I file del canvas sono normali file sul computer host.
 
 Le pagine HTML e le viste dei documenti dal vivo girano dentro un frame isolato senza accesso alla
 rete, senza accesso ai file e senza archiviazione persistente. Finché un browser condiviso è attivo,
@@ -90,6 +92,10 @@ Anche l'opzione **Cookie tra siti** resta disattivata finché non la attivi in
 **Impostazioni › Browser**. Finché è disattivata, un sito mostrato dentro la pagina di un altro
 sito, come un video di YouTube o un pulsante di accesso, lì non riceve i propri cookie, quindi non
 può riconoscerti nei diversi siti che visiti.
+
+**Blocca annunci e tracker** funziona localmente dentro Kodosi Browser usando gli elenchi di filtri
+EasyList ed EasyPrivacy inclusi, per cui il controllo delle richieste non contatta mai servizi di
+terze parti.
 
 ### Lo schermo di un computer
 

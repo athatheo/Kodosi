@@ -19,10 +19,107 @@ from email.utils import formatdate
 from xml.etree import ElementTree
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY = "johnkozaris/Kodosi"
-APT_KEY = Path(__file__).resolve().parents[2] / "clients/qt/packaging/linux/kodosi-archive-keyring.pgp"
-WINDOWS_CERTIFICATE = Path(__file__).resolve().parents[2] / "clients/qt/packaging/windows/Kodosi.cer"
+APT_KEY = ROOT / "clients/qt/packaging/linux/kodosi-archive-keyring.pgp"
+WINDOWS_CERTIFICATE = ROOT / "clients/qt/packaging/windows/Kodosi.cer"
+BROWSER_LINK = ROOT / "libs/browser/crate/src/link.rs"
+BROWSER_ENGINE = ROOT / "runtime/src/canvas/engine.rs"
 APP_INSTALLER_WORKER = Path(__file__).resolve().parent / "appinstaller-worker.js"
+
+_ED_P = (1 << 255) - 19
+_ED_L = (1 << 252) + 27742317777372353535851937790883648493
+_ED_D = (-121665 * pow(121666, _ED_P - 2, _ED_P)) % _ED_P
+_ED_I = pow(2, (_ED_P - 1) // 4, _ED_P)
+
+
+def _ed_add(
+    a: tuple[int, int, int, int], b: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    x1, y1, z1, t1 = a
+    x2, y2, z2, t2 = b
+    aa = (y1 - x1) * (y2 - x2) % _ED_P
+    bb = (y1 + x1) * (y2 + x2) % _ED_P
+    cc = 2 * _ED_D * t1 * t2 % _ED_P
+    dd = 2 * z1 * z2 % _ED_P
+    ee = (bb - aa) % _ED_P
+    ff = (dd - cc) % _ED_P
+    gg = (dd + cc) % _ED_P
+    hh = (bb + aa) % _ED_P
+    return (ee * ff % _ED_P, gg * hh % _ED_P, ff * gg % _ED_P, ee * hh % _ED_P)
+
+
+def _ed_mul(scalar: int, point: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    acc = (0, 1, 1, 0)
+    cur = point
+    while scalar > 0:
+        if scalar & 1:
+            acc = _ed_add(acc, cur)
+        cur = _ed_add(cur, cur)
+        scalar >>= 1
+    return acc
+
+
+def _ed_decode(encoded: bytes) -> tuple[int, int, int, int] | None:
+    if len(encoded) != 32:
+        return None
+    y = int.from_bytes(encoded, "little")
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    if y >= _ED_P:
+        return None
+    u = (y * y - 1) % _ED_P
+    v = (_ED_D * y * y + 1) % _ED_P
+    x2 = u * pow(v, _ED_P - 2, _ED_P) % _ED_P
+    if x2 == 0:
+        if sign:
+            return None
+        x = 0
+    else:
+        x = pow(x2, (_ED_P + 3) // 8, _ED_P)
+        if (x * x - x2) % _ED_P != 0:
+            x = (x * _ED_I) % _ED_P
+        if (x * x - x2) % _ED_P != 0:
+            return None
+        if (x & 1) != sign:
+            x = _ED_P - x
+    return (x, y, 1, x * y % _ED_P)
+
+
+_ED_BY = 4 * pow(5, _ED_P - 2, _ED_P) % _ED_P
+_ED_B = _ed_decode(_ED_BY.to_bytes(32, "little"))
+assert _ED_B is not None
+
+
+def ed25519_verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
+    if len(public_key) != 32 or len(signature) != 64:
+        return False
+    r_bytes, s_bytes = signature[:32], signature[32:]
+    s = int.from_bytes(s_bytes, "little")
+    if s >= _ED_L:
+        return False
+    a_point = _ed_decode(public_key)
+    r_point = _ed_decode(r_bytes)
+    if a_point is None or r_point is None:
+        return False
+    h = int.from_bytes(hashlib.sha512(r_bytes + public_key + message).digest(), "little") % _ED_L
+    lhs = _ed_mul(s, _ED_B)
+    rhs = _ed_add(r_point, _ed_mul(h, a_point))
+    return (lhs[0] * rhs[2] - rhs[0] * lhs[2]) % _ED_P == 0 and (lhs[1] * rhs[2] - rhs[1] * lhs[2]) % _ED_P == 0
+
+
+def expected_browser_link() -> int:
+    match = re.search(r"pub const VERSION:\s*u32\s*=\s*(\d+)\s*;", BROWSER_LINK.read_text("utf-8"))
+    if match is None:
+        fail(f"could not read VERSION from {BROWSER_LINK}")
+    return int(match.group(1))
+
+
+def expected_browser_key() -> bytes:
+    match = re.search(r'const FEED_KEY:\s*&str\s*=\s*"([^"]+)"\s*;', BROWSER_ENGINE.read_text("utf-8"))
+    if match is None:
+        fail(f"could not read FEED_KEY from {BROWSER_ENGINE}")
+    return base64.b64decode(match.group(1), validate=True)
 
 
 def file_sha256(path: Path) -> str:
@@ -121,13 +218,19 @@ def browser_feed(folder: Path) -> tuple[int, list[Path]]:
     if not feed.is_file() or not signature.is_file():
         fail(f"{folder} has no engine.json and engine.json.sig")
     try:
-        content = json.loads(feed.read_text("utf-8"))
+        raw = feed.read_bytes()
+        content = json.loads(raw.decode("utf-8"))
         engines, link = content["engines"], content["link"]
         signed = base64.b64decode(signature.read_text("utf-8").strip(), validate=True)
     except (ValueError, KeyError) as error:
         fail(f"the feed of Kodosi Browser cannot be read: {error}")
     if not engines or len(signed) != 64 or type(link) is not int:
         fail("the feed of Kodosi Browser has no engine, no signature or no version of the link")
+    expected_link = expected_browser_link()
+    if link != expected_link:
+        fail(f"the feed of Kodosi Browser is for link {link}, but this release expects link {expected_link}")
+    if not ed25519_verify(expected_browser_key(), raw, signed):
+        fail("engine.json.sig does not verify with Kodosi's browser feed key")
     return link, [feed, signature]
 
 

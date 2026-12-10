@@ -79,7 +79,8 @@ jobs:
             server/backend/NuGet.Config server/backend/global.json server/backend/scripts/verify-sdk-pin.py \
             protocol/backend-api.json protocol/terminal-connections.json protocol/crypto-domains.json
           changed advisories runtime/Cargo.lock libs/browser/engine/Cargo.lock libs/documents/app/Cargo.lock \
-            libs/screen/Cargo.lock libs/documents/views/bun.lock libs/notes/views/bun.lock server/sign-in/bun.lock deny.toml
+            libs/screen/Cargo.lock libs/documents/views/bun.lock libs/notes/views/bun.lock server/sign-in/bun.lock \
+            server/backend/Directory.Packages.props ':(glob)server/backend/**/packages.lock.json' deny.toml
           changed windows_vt .github/workflows/ghostty-windows.yml scripts/dev/windows-env.sh \
             third_party/ghostty/Patches third_party/ghostty/Toolchain.env third_party/ghostty/VERSION \
             third_party/ghostty/WindowsGhostty.ref third_party/ghostty/WindowsVtBuild.env \
@@ -135,7 +136,7 @@ jobs:
   backend:
     name: Backend
     needs: fast
-    if: needs.fast.outputs.backend == 'true'
+    if: ${{ !cancelled() && (github.event.schedule == '7 3 * * *' || needs.fast.outputs.backend == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     cache-mode: none
@@ -183,6 +184,32 @@ jobs:
           (cd libs/notes/views && "$bun" audit) || failed=1
           (cd server/sign-in && "$bun" audit) || failed=1
           exit "$failed"
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: server/backend/global.json
+          check-latest: false
+          skip-lts-prepass: true
+      - if: ${{ !cancelled() }}
+        run: |
+          cd server/backend
+          dotnet restore Kodosi.slnx --locked-mode
+          report=$(dotnet package list --project Kodosi.slnx --vulnerable --include-transitive --format json)
+          python3 -c '
+          import json, sys
+          data = json.loads(sys.argv[1])
+          found = [
+              f"{pkg['"'"'id'"'"']} {pkg.get('"'"'resolvedVersion'"'"', '"'"''"'"')} ({v['"'"'severity'"'"']}: {v['"'"'advisoryurl'"'"']})"
+              for proj in data.get("projects", [])
+              for fw in proj.get("frameworks", [])
+              for kind in ("topLevelPackages", "transitivePackages")
+              for pkg in fw.get(kind, [])
+              for v in pkg.get("vulnerabilities", [])
+          ]
+          if found:
+              print("\n".join(found), file=sys.stderr)
+              sys.exit(1)
+          ' "$report"
 
   windows-vt:
     needs: fast

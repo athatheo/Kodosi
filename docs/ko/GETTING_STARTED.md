@@ -277,6 +277,9 @@ Codex, Cursor, OpenCode(macOS 및 Linux)는 Kodosi로 시작했을 때 사용법
   누르면 비공개 세션에 저장된 모든 로그인 정보와 사이트 데이터가 초기화돼요. macOS에서 Safari처럼
   운영 체제가 브라우저 데이터 접근을 제한하는 경우, 해당 브라우저 옆의 **허용…** 버튼을 클릭해 전체
   디스크 접근 권한을 부여하세요.
+- **광고 및 추적기 차단**은 **설정 › 브라우저**에서 기본적으로 켜져 있어요. 주소창의 방패 아이콘을
+  클릭하면 현재 사이트에서 차단된 항목을 보거나 해당 사이트의 차단을 끌 수 있고, 예외 목록은
+  **설정 › 브라우저**의 **제외된 사이트**에서 관리할 수 있어요.
 - 또한 **설정 › 브라우저**에서 **Google 양식 예측**을 켜면 Kodosi Browser가 양식의 각 입력란이
   무엇에 쓰이는지 Google에 물어볼 수 있고, **교차 사이트 쿠키**를 켜면 YouTube 동영상처럼 다른
   사이트의 페이지 안에 표시되는 사이트가 그곳에서 나를 알아볼 수 있어요. 둘 다 켜기 전까지는 꺼져
@@ -332,6 +335,9 @@ Dosi와의 대화는 모든 기기에서 동기화돼요. iPhone과 iPad에서�
 컴퓨터의 Dosi를 고를 수 있어요(기본값은 가장 최근에 답한 컴퓨터). 오프라인 컴퓨터로 보낸 메시지는
 해당 컴퓨터가 다시 온라인이 될 때까지 대기하며, 대기 중인 메시지는 **보내지 않기**로 취소할 수
 있어요.
+
+Dosi에게 보내는 메시지에는 붙여넣기, 끌어다 놓기 또는 첨부 버튼으로 사진과 파일을 첨부할 수
+있어요. Kodosi는 메시지를 보내기 전에 먼저 선택한 컴퓨터로 첨부 파일을 전송해요.
 
 Dosi에게도 세션과 같은 캔버스가 따로 있어요. Dosi가 그곳에 파일, 페이지, 사이트, 화면을 보여 주면
 답변 속 해당 단계에 그 이름이 나와요. 단계를 클릭하면 열려요. Dosi 패널 위쪽의 **캔버스** 버튼으로
@@ -489,7 +495,7 @@ Mac은 Kodosi가 로컬 네트워크를 사용할 수 있을 때만 깨우기 �
 | `kodosi session keys <session> ctrl-c` | 터미널에 키 입력을 전송해요. |
 | `kodosi session wait <session> --until done,failed` | 세션이 지정한 상태 중 하나가 될 때까지 대기해요. |
 | `kodosi session show <session>` | 앱에서 해당 세션에 포커스를 맞춰요. |
-| `kodosi dosi say "What needs me?"` | Dosi에게 메시지를 보내요. `kodosi dosi show`로 대화 내역을 출력하고, `kodosi dosi stop`으로 진행 중인 차례를 취소할 수 있어요. |
+| `kodosi dosi say "What needs me?"` | Dosi에게 메시지를 보내요(`--file <path>`를 추가하면 파일을 첨부할 수 있어요). `kodosi dosi show`로 대화 내역을 출력하고, `kodosi dosi stop`으로 진행 중인 차례를 취소할 수 있어요. |
 | `kodosi show <file>` | 이 세션의 캔버스에 파일을 열어요. 캔버스는 이 세션을 보고 있는 사람들에게 열려요. `kodosi show <address>`로 공유 브라우저에 URL을 열고, `kodosi show browser`로 브라우저를 현재 상태 그대로 띄우며, `kodosi show screen`이나 `kodosi show window <words>`로 컴퓨터의 화면을 주인의 기기에 보여 주고, `kodosi canvas`로 캔버스 항목 목록을 보고, `kodosi canvas remove <file>`로 항목을 제거할 수 있어요. |
 | `kodosi browser open <address>` | 이 세션의 공유 브라우저에서 URL을 열어요(다른 모든 agent-browser 명령도 함께 사용할 수 있어요). |
 | `kodosi skill` | Kodosi에서 협업하기 위한 에이전트 skill을 출력해요. `kodosi skill canvas`는 캔버스용 skill을 출력해요. |

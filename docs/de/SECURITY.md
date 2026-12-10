@@ -39,8 +39,10 @@ Sessions und auf Dosi.
 Alle Personen mit Zugriff auf eine Session können Dateien auf deren Canvas ansehen und bearbeiten
 sowie den geteilten Browser nutzen. Melde dich in einem geteilten Browser daher nur bei Konten an,
 die alle Beteiligten verwenden dürfen. Geteilte Sessions greifen niemals auf deine gespeicherten
-Browser-Anmeldungen aus privaten Sessions zurück. Canvas-Dateien sind reguläre Dateien auf dem
-Host-Computer.
+Browser-Anmeldungen aus privaten Sessions zurück. Geteilte Sessions halten auch die Steuerung des
+Werbeblockers von den Einstellungen deines Computers getrennt, sodass andere Teilnehmende deinen
+Werbeblocker nicht ausschalten und deine ausgenommenen Websites nicht sehen können. Canvas-Dateien
+sind reguläre Dateien auf dem Host-Computer.
 
 HTML-Seiten und Live-Dokumentansichten laufen in einem isolierten Frame ohne Netzwerkzugriff, ohne
 Dateizugriff und ohne dauerhaften Speicher. Solange ein geteilter Browser aktiv ist, binden sein
@@ -91,6 +93,10 @@ Auch **Websiteübergreifende Cookies** bleiben ausgeschaltet, bis du sie unter
 **Einstellungen › Browser** einschaltest. Solange sie ausgeschaltet sind, erhält eine Website, die
 in der Seite einer anderen Website erscheint, etwa ein YouTube-Video oder ein Anmelde-Button, dort
 ihre Cookies nicht und kann dich deshalb nicht über die Websites hinweg erkennen, die du besuchst.
+
+**Werbung und Tracker blockieren** läuft lokal im Kodosi Browser anhand der mitgelieferten
+Filterlisten EasyList und EasyPrivacy, sodass beim Prüfen von Anfragen kein Dienst Dritter
+kontaktiert wird.
 
 ### Der Bildschirm eines Computers
 

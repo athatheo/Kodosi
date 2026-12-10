@@ -38,8 +38,10 @@ directamente). Quitar un dispositivo revoca su acceso a las sesiones y a Dosi.
 Todas las personas con acceso a una sesión pueden ver y editar los archivos de su lienzo y usar su
 navegador compartido, así que accede en un navegador compartido solo a cuentas que todos
 los participantes deban poder usar. Las sesiones compartidas nunca reutilizan los accesos de
-navegador que tengas guardados en sesiones privadas. Los archivos del lienzo son archivos
-normales en el ordenador anfitrión.
+navegador que tengas guardados en sesiones privadas. Las sesiones compartidas también mantienen los
+controles de bloqueo de anuncios separados de los ajustes de tu ordenador, así que los participantes
+no pueden desactivar el bloqueador de tu ordenador ni ver tus sitios excluidos. Los archivos del
+lienzo son archivos normales en el ordenador anfitrión.
 
 Las páginas HTML y las vistas de documentos en directo se ejecutan dentro de un marco aislado sin
 acceso a la red, sin acceso a archivos y sin almacenamiento persistente. Mientras un navegador
@@ -91,6 +93,10 @@ La opción **Cookies entre sitios** también permanece desactivada hasta que la 
 **Ajustes › Navegador**. Mientras está desactivada, un sitio que aparece dentro de la página de otro
 sitio, como un vídeo de YouTube o un botón de acceso, no recibe allí sus cookies, así que
 no puede reconocerte en los distintos sitios que visitas.
+
+**Bloquear anuncios y rastreadores** funciona de forma local dentro de Kodosi Browser con las listas
+de filtros EasyList y EasyPrivacy incluidas, por lo que comprobar las solicitudes nunca se comunica
+con ningún servicio de terceros.
 
 ### La pantalla de un ordenador
 

@@ -35,8 +35,10 @@ revokes its access to sessions and Dosi.
 
 Everyone with access to a session can view and edit files on its canvas and use its shared
 browser, so only sign in to accounts in a shared browser that every participant should be allowed
-to use. Shared sessions never reuse your saved browser logins from private sessions. Canvas
-files are regular files on the host computer.
+to use. Shared sessions never reuse your saved browser logins from private sessions. Shared sessions also
+keep ad-blocking controls separate from your computer's settings, so participants cannot turn off
+your computer's ad blocker or see your excluded sites. Canvas files are regular files on the host
+computer.
 
 HTML pages and live document views run inside an isolated frame with no network access, no file
 access, and no persistent storage. While a shared browser is awake, its debug port and each
@@ -82,6 +84,9 @@ cookies, whether Chrome's own address bar may offer AI Mode.
 **Cross-site cookies** also stay off until you turn them on in **Settings › Browser**. While they're
 off, a site shown inside another site's page, such as a YouTube video or a sign-in button, doesn't
 get its cookies there, so it can't recognize you across the sites you visit.
+
+**Block ads and trackers** runs locally inside Kodosi Browser from bundled EasyList and EasyPrivacy
+filter lists, so checking requests never contacts a third-party service.
 
 ### A computer's screen
 
