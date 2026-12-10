@@ -8,22 +8,12 @@ Column {
     id: root
 
     property var blocks: []
+    property Models.KeyedList rows: null
     property bool live: false
     property Look look: KodosiTheme.look
 
     signal linkActivated(string link)
 
-    function space(block: var, before: var): real {
-        if (!before)
-            return 0
-        if (block.kind === "heading")
-            return block.level < 3 ? 18 : 14
-        if (before.kind === "heading")
-            return 6
-        const lists = block.lists || []
-        const earlier = before.lists || []
-        return lists.length > 0 && earlier.length > 0 && (lists[0] > 0) === (earlier[0] > 0) ? 5 : 10
-    }
     function columnWidths(ideal: var, room: real): var {
         if (room <= 0 || ideal.reduce((sum, each) => sum + each, 0) <= room)
             return ideal
@@ -55,20 +45,21 @@ Column {
         values: root.blocks
     }
     Repeater {
-        model: shown
+        id: drawn
+
+        model: root.rows ?? shown
 
         delegate: Item {
             id: block
 
             required property var modelData
             required property int index
-            readonly property var before: index > 0 ? (root.blocks[index - 1] ?? null) : null
-            readonly property bool last: index === shown.count - 1
+            readonly property bool last: index === drawn.count - 1
             readonly property int quote: modelData.quote || 0
             readonly property var lists: modelData.lists || []
             readonly property string mark: modelData.mark || ""
             readonly property bool textual: modelData.kind !== "code" && modelData.kind !== "table" && modelData.kind !== "rule"
-            readonly property real above: root.space(modelData, before)
+            readonly property real above: modelData.above || 0
             readonly property real firstBaseline: textual ? ((content.item as Item)?.baselineOffset ?? body.ascent) : body.ascent
 
             width: root.width
@@ -81,7 +72,7 @@ Column {
                     required property int index
 
                     x: index * 14
-                    y: (block.before?.quote ?? 0) > index ? 0 : block.above
+                    y: (block.modelData.quoteBefore || 0) > index ? 0 : block.above
                     width: 2
                     height: block.height - y
                     radius: 1

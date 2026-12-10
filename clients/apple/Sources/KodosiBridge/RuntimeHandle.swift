@@ -264,7 +264,7 @@ public final class RuntimeHandle: Sendable {
         let failureMessage = message
             ?? (succeeded
                 ? nil
-                : String(localized: "The session could not connect (\(result)).", bundle: .module))
+                : RuntimeError.words(for: result) ?? String(localized: "The session could not connect.", bundle: .module))
         completion(succeeded, failureMessage)
     }
 
@@ -439,7 +439,7 @@ public extension RuntimeHandle {
                     subscriptionId: subscriptionId,
                     subscriptionGeneration: subscriptionGeneration,
                     result: result,
-                    message: String(localized: "The session could not connect (\(result)).", bundle: .module),
+                    message: RuntimeError.words(for: result) ?? String(localized: "The session could not connect.", bundle: .module),
                 )
             } else {
                 Logger.terminal.error("terminal_connect aborted after runtime restart for \(sessionId)")

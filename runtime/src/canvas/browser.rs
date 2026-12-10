@@ -25,11 +25,13 @@ const COMMAND_LIMIT: Duration = Duration::from_mins(2);
 const QUICK_LIMIT: Duration = Duration::from_secs(30);
 const HIGHLIGHT_WATCHED_LIMIT: Duration = Duration::from_secs(30);
 const HIGHLIGHT_MAX_LIMIT: Duration = Duration::from_secs(60);
-const SETTLE_WAIT: Duration = Duration::from_millis(100);
+const SETTLE_WAIT: Duration = Duration::from_millis(50);
 const SETTLE_TRIES: usize = 15;
 const RESIZE_DEBOUNCE: Duration = Duration::from_millis(150);
 const POINTER_LEAD: Duration = Duration::from_millis(280);
-const FRAME_OFFSET_JS: &str = "(()=>{let x=0,y=0,w=window;try{while(w&&w!==w.top){const f=w.frameElement;if(!f)return{x:0,y:0,crossOrigin:true};const r=f.getBoundingClientRect(),s=w.parent.getComputedStyle(f);x+=r.left+(parseFloat(s.borderLeftWidth)||0)+(parseFloat(s.paddingLeft)||0);y+=r.top+(parseFloat(s.borderTopWidth)||0)+(parseFloat(s.paddingTop)||0);w=w.parent}return{x,y,crossOrigin:false}}catch{return{x:0,y:0,crossOrigin:true}}})()";
+const INSTANT_SCROLL_JS: &str = "(()=>{const k=Symbol.for('kodosi.instantScroll');let w=window;try{for(;;){const d=w.document;if(!d[k]){const s=new CSSStyleSheet();s.replaceSync('*,*::before,*::after{scroll-behavior:auto!important}');d.adoptedStyleSheets=[...d.adoptedStyleSheets,s];d[k]=s}if(w===w.top)break;w=w.parent}}catch{}})()";
+const OWN_SCROLL_JS: &str = "(()=>{const k=Symbol.for('kodosi.instantScroll');let w=window;try{for(;;){const d=w.document,s=d[k];if(s){d.adoptedStyleSheets=d.adoptedStyleSheets.filter(x=>x!==s);delete d[k]}if(w===w.top)break;w=w.parent}}catch{}})()";
+const FRAME_OFFSET_JS: &str = "(()=>{let x=0,y=0,w=window;try{while(w&&w!==w.top){const f=w.frameElement;if(!f)return{x:0,y:0,crossOrigin:true};const r=f.getBoundingClientRect(),s=w.parent.getComputedStyle(f);x+=r.left+(parseFloat(s.borderLeftWidth)||0)+(parseFloat(s.paddingLeft)||0);y+=r.top+(parseFloat(s.borderTopWidth)||0)+(parseFloat(s.paddingTop)||0);w=w.parent}return{x,y,crossOrigin:false,page:w.location.href}}catch{return{x:0,y:0,crossOrigin:true}}})()";
 pub(super) const MOST_OUTPUT: usize = 1024 * 1024;
 const MOST_READ: usize = MOST_OUTPUT + 3;
 const FIRST_SIZE: (u32, u32) = (1280, 720);
@@ -132,6 +134,7 @@ struct Highlighted {
     at: u64,
     folder: PathBuf,
     target: String,
+    page: Option<String>,
 }
 
 #[derive(Default)]
@@ -309,12 +312,20 @@ impl Browser {
                 (self.session.show)(PathBuf::from(&download.path));
             }
         }
-        let mut page_changed = false;
+        let page = page_url(&tabs);
+        let highlighted_here = self.activity(|activity| {
+            activity
+                .highlighted
+                .as_ref()
+                .and_then(|shown| shown.page.as_deref())
+                .is_some_and(|measured| Some(measured) == page)
+        });
+        let mut left_page = false;
         let mut remeasure = false;
         self.change(|state| {
-            page_changed = page_url(&state.tabs) != page_url(&tabs);
+            left_page = page_url(&state.tabs) != page_url(&tabs) && !highlighted_here;
             let size_changed = state.width != window.width || state.height != window.height;
-            if !page_changed && size_changed && state.highlight.is_some() {
+            if !left_page && size_changed && state.highlight.is_some() {
                 remeasure = true;
             }
             state.state = BrowserState::Awake;
@@ -323,7 +334,7 @@ impl Browser {
             state.height = window.height;
             state.problem = None;
         });
-        if page_changed {
+        if left_page {
             self.clear_highlight();
         }
         remeasure
@@ -474,12 +485,12 @@ impl Browser {
                 used,
             ));
         };
-        let (x, y, width, height) = match self
+        let ((x, y, width, height), page) = match self
             .measure_highlight(folder, window, target)
             .await
             .map_err(|problem| self.problem(problem))?
         {
-            Measured::Box(x, y, width, height) => (x, y, width, height),
+            Measured::Box(area, page) => (area, page),
             Measured::Refused(message) => {
                 return Ok(self.highlight_reply(message, 1, json, session, used));
             }
@@ -503,6 +514,7 @@ impl Browser {
                 at,
                 folder: folder.to_path_buf(),
                 target: target.to_owned(),
+                page,
             },
         )));
         self.change(|state| {
@@ -554,74 +566,25 @@ impl Browser {
         target: &str,
     ) -> Result<Measured, Text> {
         let driver = window.driver();
-        let scrolled = self
-            .agent_browser(
+        // CSS `scroll-behavior: smooth` leaves the element on its way while it is measured, and
+        // Chromium throttles that scroll when nobody watches.
+        drop(
+            self.agent_browser(
                 folder,
-                &["scrollintoview".into(), target.to_owned()],
+                &["eval".into(), INSTANT_SCROLL_JS.into()],
                 driver,
                 QUICK_LIMIT,
             )
-            .await?;
-        if scrolled.code != 0 {
-            return Ok(Measured::Refused(scrolled.output));
+            .await,
+        );
+        let boxed = self.settled_box(folder, driver, target).await;
+        let offset = self.own_scroll_and_frame_offset(folder, driver).await;
+        let boxed = boxed?;
+        if boxed.code != 0 {
+            return Ok(Measured::Refused(boxed.output));
         }
-        let box_args = [
-            "get".to_owned(),
-            "box".to_owned(),
-            target.to_owned(),
-            "--json".to_owned(),
-        ];
-        let mut previous: Option<RawBox> = None;
-        let mut last_output = String::new();
-        for attempt in 0..SETTLE_TRIES {
-            let boxed = self
-                .agent_browser(folder, &box_args, driver, QUICK_LIMIT)
-                .await?;
-            if boxed.code != 0 {
-                return Ok(Measured::Refused(boxed.output));
-            }
-            let Some(raw) = raw_box(&boxed.output) else {
-                last_output = boxed.output;
-                break;
-            };
-            last_output = boxed.output;
-            let (vw, vh) = {
-                let state = window.state();
-                let current = state.borrow();
-                (f64::from(current.width), f64::from(current.height))
-            };
-            if attempt == 0
-                && (raw.0 + raw.2 <= 0.0 || raw.1 + raw.3 <= 0.0 || raw.0 >= vw || raw.1 >= vh)
-            {
-                // Snap past CSS `scroll-behavior: smooth`, which Chromium throttles when unwatched.
-                let snap_x = (raw.0 + raw.2 / 2.0) - vw / 2.0;
-                let snap_y = (raw.1 + raw.3 / 2.0) - vh / 2.0;
-                drop(
-                    self.agent_browser(
-                        folder,
-                        &[
-                            "eval".into(),
-                            format!(
-                                "window.scrollBy({{left:{snap_x},top:{snap_y},behavior:'instant'}})"
-                            ),
-                        ],
-                        driver,
-                        QUICK_LIMIT,
-                    )
-                    .await,
-                );
-                continue;
-            }
-            if previous.is_some_and(|prev| raw_settled(prev, raw)) {
-                break;
-            }
-            previous = Some(raw);
-            if attempt + 1 < SETTLE_TRIES {
-                tokio::time::sleep(SETTLE_WAIT).await;
-            }
-        }
-        let (dx, dy) = match self.frame_offset(folder, driver).await {
-            FrameOffset::Offset(dx, dy) => (dx, dy),
+        let (dx, dy, page) = match offset {
+            FrameOffset::Offset { dx, dy, page } => (dx, dy, page),
             FrameOffset::CrossOrigin => {
                 return Ok(Measured::Refused(format!(
                     "Cannot measure {target} inside a cross-origin iframe. Run `kodosi browser frame main` and highlight the iframe element instead."
@@ -634,27 +597,70 @@ impl Browser {
             (current.width, current.height)
         };
         Ok(
-            bounds(&last_output, dx, dy, viewport_width, viewport_height).map_or_else(
+            bounds(&boxed.output, dx, dy, viewport_width, viewport_height).map_or_else(
                 || Measured::Refused(format!("Could not find a visible area for {target}.")),
-                |(x, y, width, height)| Measured::Box(x, y, width, height),
+                |area| Measured::Box(area, page),
             ),
         )
     }
 
-    async fn frame_offset(&self, folder: &Path, driver: &Driver) -> FrameOffset {
+    async fn settled_box(&self, folder: &Path, driver: &Driver, target: &str) -> Result<Run, Text> {
+        let scrolled = self
+            .agent_browser(
+                folder,
+                &["scrollintoview".into(), target.to_owned()],
+                driver,
+                QUICK_LIMIT,
+            )
+            .await?;
+        if scrolled.code != 0 {
+            return Ok(scrolled);
+        }
+        let box_args = [
+            "get".to_owned(),
+            "box".to_owned(),
+            target.to_owned(),
+            "--json".to_owned(),
+        ];
+        let mut previous: Option<RawBox> = None;
+        let mut tries = 0;
+        loop {
+            let boxed = self
+                .agent_browser(folder, &box_args, driver, QUICK_LIMIT)
+                .await?;
+            tries += 1;
+            let raw = raw_box(&boxed.output).filter(|_| boxed.code == 0);
+            let settled = match (previous, raw) {
+                (Some(before), Some(now)) => raw_settled(before, now),
+                (_, None) => true,
+                (None, Some(_)) => false,
+            };
+            if settled || tries == SETTLE_TRIES {
+                return Ok(boxed);
+            }
+            previous = raw;
+            tokio::time::sleep(SETTLE_WAIT).await;
+        }
+    }
+
+    async fn own_scroll_and_frame_offset(&self, folder: &Path, driver: &Driver) -> FrameOffset {
         let Ok(run) = self
             .agent_browser(
                 folder,
-                &["eval".into(), "--json".into(), FRAME_OFFSET_JS.into()],
+                &[
+                    "eval".into(),
+                    "--json".into(),
+                    format!("({OWN_SCROLL_JS},{FRAME_OFFSET_JS})"),
+                ],
                 driver,
                 QUICK_LIMIT,
             )
             .await
         else {
-            return FrameOffset::Offset(0.0, 0.0);
+            return FrameOffset::UNKNOWN;
         };
         if run.code != 0 {
-            return FrameOffset::Offset(0.0, 0.0);
+            return FrameOffset::UNKNOWN;
         }
         parse_frame_offset(&run.output)
     }
@@ -671,7 +677,7 @@ impl Browser {
             .measure_highlight(&active.folder, window, &active.target)
             .await
         {
-            Ok(Measured::Box(x, y, width, height)) => {
+            Ok(Measured::Box((x, y, width, height), _)) => {
                 self.change(|state| {
                     if let Some(shown) = state
                         .highlight
@@ -863,7 +869,7 @@ impl Browser {
 }
 
 enum Measured {
-    Box(u32, u32, u32, u32),
+    Box((u32, u32, u32, u32), Option<String>),
     Refused(String),
 }
 
@@ -1013,9 +1019,12 @@ pub(super) fn is_acting(arguments: &[String]) -> bool {
 }
 
 fn page_url(list: &[BrowserTab]) -> Option<&str> {
-    list.iter()
-        .find(|tab| tab.active)
-        .map(|tab| tab.url.split('#').next().unwrap_or(&tab.url))
+    list.iter().find(|tab| tab.active).map(|tab| page(&tab.url))
+}
+
+fn page(address: &str) -> &str {
+    let address = &address[..address.floor_char_boundary(super::MOST_URL)];
+    address.split('#').next().unwrap_or(address)
 }
 
 fn highlight_target(arguments: &[String]) -> Option<&str> {
@@ -1256,14 +1265,26 @@ pub(super) fn middle(output: &str, width: u32, height: u32) -> Option<BrowserPoi
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum FrameOffset {
-    Offset(f64, f64),
+enum FrameOffset {
+    Offset {
+        dx: f64,
+        dy: f64,
+        page: Option<String>,
+    },
     CrossOrigin,
 }
 
-pub(super) fn parse_frame_offset(output: &str) -> FrameOffset {
+impl FrameOffset {
+    const UNKNOWN: Self = Self::Offset {
+        dx: 0.0,
+        dy: 0.0,
+        page: None,
+    };
+}
+
+fn parse_frame_offset(output: &str) -> FrameOffset {
     let Ok(found) = serde_json::from_str::<Value>(output.trim()) else {
-        return FrameOffset::Offset(0.0, 0.0);
+        return FrameOffset::UNKNOWN;
     };
     let result = if found["data"]["result"].is_object() {
         &found["data"]["result"]
@@ -1281,7 +1302,8 @@ pub(super) fn parse_frame_offset(output: &str) -> FrameOffset {
         .as_f64()
         .filter(|v| v.is_finite())
         .unwrap_or(0.0);
-    FrameOffset::Offset(dx, dy)
+    let page = result["page"].as_str().map(|href| page(href).to_owned());
+    FrameOffset::Offset { dx, dy, page }
 }
 
 type RawBox = (f64, f64, f64, f64);
@@ -1308,13 +1330,7 @@ fn raw_settled(first: RawBox, second: RawBox) -> bool {
     clippy::cast_sign_loss,
     reason = "bounds are clamped inside the positive viewport limits"
 )]
-pub(super) fn bounds(
-    output: &str,
-    dx: f64,
-    dy: f64,
-    width: u32,
-    height: u32,
-) -> Option<(u32, u32, u32, u32)> {
+fn bounds(output: &str, dx: f64, dy: f64, width: u32, height: u32) -> Option<(u32, u32, u32, u32)> {
     let found = serde_json::from_str::<Value>(output.trim()).ok()?;
     let side = |name: &str| {
         found["data"][name]

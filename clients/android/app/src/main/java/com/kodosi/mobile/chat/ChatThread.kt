@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -134,9 +135,9 @@ private class Arrived {
     val keys = mutableSetOf<String>()
     private var settled = false
 
-    fun settle(shown: List<String>) {
+    fun settle(shown: List<ThreadEntry>) {
         if (settled) return
-        keys += shown
+        shown.mapTo(keys) { it.key }
         settled = true
     }
 
@@ -261,7 +262,7 @@ internal fun ChatThread(
     val end by rememberUpdatedState(entries.size)
     val arrived = remember { Arrived() }
     val loaded = view.chat != null
-    SideEffect { if (loaded) arrived.settle(entries.map { it.key }) }
+    SideEffect { if (loaded) arrived.settle(entries) }
     LaunchedEffect(sent) {
         if (sent == 0) return@LaunchedEffect
         following.on = true
@@ -271,6 +272,7 @@ internal fun ChatThread(
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
     var top by remember { mutableFloatStateOf(0f) }
+    val doing = if (now) ChatWords.now(view) else ""
     Column(modifier) {
         if (finding) {
             ChatFind(query, matches.size, current + 1, move = { step ->
@@ -309,7 +311,7 @@ internal fun ChatThread(
                             fadeOutSpec = fade()
                         )
                     ) {
-                        Entry(entry, view, agent, terminals, latestAnswerId, target, openFile) { following.on = false }
+                        Entry(entry, doing, agent, terminals, latestAnswerId, target, openFile) { following.on = false }
                     }
                 }
                 item(key = "tail") {
@@ -327,7 +329,7 @@ internal fun ChatThread(
 @Composable
 private fun Entry(
     entry: ThreadEntry,
-    view: ChatView,
+    doing: String,
     agent: AgentKind,
     terminals: MentionSessions,
     latestAnswerId: String?,
@@ -364,7 +366,7 @@ private fun Entry(
             DayCapsule(stringResource(R.string.chat_compacted), Modifier.fillMaxWidth().padding(vertical = 12.dp))
 
         ThreadEntry.Live -> RollingText(
-            ChatWords.now(view),
+            doing,
             KodosiType.caption,
             colors.inkMuted,
             Modifier.padding(top = 8.dp, bottom = 4.dp)
@@ -378,7 +380,14 @@ private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFil
     when (val kind = row.kind) {
         is ChatRow.Kind.Work -> ChatWork(kind.items, kind.ms, findTarget, hold)
 
-        is ChatRow.Kind.Reasoning -> Reasoning(row.id, kind.text, kind.live, hold, reveal = findTarget == row.id)
+        is ChatRow.Kind.Reasoning -> Reasoning(
+            row.id,
+            kind.text,
+            kind.live,
+            hold,
+            reveal = findTarget == row.id,
+            writing = writing(row.id, kind.live)
+        )
 
         is ChatRow.Kind.CanvasFile -> CanvasResult(kind.name, kind.key in LocalProseShown.current) {
             openFile(kind.key)
@@ -387,7 +396,7 @@ private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFil
         is ChatRow.Kind.Sources -> Sources(row.id, kind.sources, hold, reveal = findTarget == row.id)
 
         is ChatRow.Kind.Answer -> Column {
-            Answer(kind.text, kind.live, hold)
+            Answer(kind.text, kind.live, hold, writing(row.id, kind.live))
             kind.end?.let { TurnFoot(it, if (latest) kind.text else null) }
         }
 
@@ -514,8 +523,11 @@ internal fun MessageKeys(text: String) {
 }
 
 @Composable
-private fun Answer(text: String, live: Boolean, hold: () -> Unit) {
-    MessageActions(text, hold, Modifier.fillMaxWidth(), live = live) { ChatProse(text, live) }
+private fun writing(id: String, live: Boolean): ChatWriting? = if (live) LocalChatWritings.current(id) else null
+
+@Composable
+private fun Answer(text: String, live: Boolean, hold: () -> Unit, writing: ChatWriting? = null) {
+    MessageActions(text, hold, Modifier.fillMaxWidth(), live = live) { ChatProse(text, live, writing = writing) }
 }
 
 @Composable
@@ -696,7 +708,7 @@ private fun Relayed(entry: ThreadEntry.Person, relay: ChatRelay, terminals: Ment
             ) {
                 if (relay.count > 1) {
                     Text(
-                        stringResource(R.string.chat_relay_batch, relay.count, relay.project),
+                        pluralStringResource(R.plurals.chat_relay_batch, relay.count, relay.count, relay.project),
                         style = KodosiType.body,
                         fontWeight = FontWeight.Medium,
                         color = colors.ink

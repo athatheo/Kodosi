@@ -3,10 +3,46 @@ import Foundation
 import Observation
 import os
 
+/// The text of an answer or a thought while the agent writes it. A view that reads it follows each
+/// new word, and no other view of the chat is told.
+@MainActor
+@Observable
+public final class ChatWriting {
+    public private(set) var text: String
+    public private(set) var rewritten = 0
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    func append(_ more: String) {
+        text += more
+    }
+
+    func set(_ text: String) {
+        guard self.text != text else { return }
+        if !text.hasPrefix(self.text) {
+            rewritten += 1
+        }
+        self.text = text
+    }
+}
+
 @MainActor
 @Observable
 public final class SessionChat {
-    public private(set) var chat: ChatSnapshot?
+    public private(set) var loaded = false
+    public private(set) var state = ChatState.away
+    public private(set) var now: ChatNow?
+    public private(set) var facts = ChatFacts()
+    public private(set) var isEmpty = true
+    public private(set) var workingHelpers: [ChatItem] = []
+    public private(set) var asks: [ChatAsk] = []
+    public private(set) var queued: [ChatQueued] = []
+    public private(set) var tasks: [ChatTask] = []
+    public private(set) var commands: [ChatCommand] = []
+    public private(set) var settings: [ChatSetting] = []
+    public private(set) var peers: [ChatPeer] = []
     public private(set) var linked = false
     public private(set) var failure: String?
     public private(set) var answers: [String: ChatAnswer] = [:]
@@ -34,7 +70,10 @@ public final class SessionChat {
     @ObservationIgnored let session: String
     @ObservationIgnored private var link: DocumentLink?
     @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var kept: [ChatItem] = []
+    @ObservationIgnored private var writings: [String: ChatWriting] = [:]
     @ObservationIgnored private var awaitsSnapshot = true
+    @ObservationIgnored private var revision: UInt64 = 0
     @ObservationIgnored private var draftMessage: (id: String, attachments: [UUID])?
     @ObservationIgnored private let pictureLoads = ChatPictureLoads()
 
@@ -43,36 +82,19 @@ public final class SessionChat {
         self.session = session
     }
 
-    public var state: ChatState {
-        chat?.state ?? .away
-    }
-
+    /// The items as they are now. Its readers are told of every change but a text that grows:
+    /// `writing(_:)` gives that text to the one view that shows it.
     public var items: [ChatItem] {
-        chat?.items ?? []
+        access(keyPath: \.items)
+        return kept
     }
 
-    public var asks: [ChatAsk] {
-        chat?.asks ?? []
+    public func writing(_ item: String) -> ChatWriting? {
+        writings[item]
     }
 
-    public var queued: [ChatQueued] {
-        chat?.queued ?? []
-    }
-
-    public var tasks: [ChatTask] {
-        chat?.tasks ?? []
-    }
-
-    public var commands: [ChatCommand] {
-        chat?.commands ?? []
-    }
-
-    public var settings: [ChatSetting] {
-        chat?.settings ?? []
-    }
-
-    public var peers: [ChatPeer] {
-        chat?.peers ?? []
+    public func item(_ id: String) -> ChatItem? {
+        items.last { $0.id == id }
     }
 
     public func control(of draft: String) -> ChatControl? {
@@ -80,14 +102,6 @@ public final class SessionChat {
         guard text.hasPrefix("/") else { return nil }
         let name = text.dropFirst()
         return commands.first { $0.name == name }?.opens
-    }
-
-    public var facts: ChatFacts {
-        chat?.facts ?? ChatFacts()
-    }
-
-    public var now: ChatNow? {
-        chat?.now
     }
 
     public var question: ChatAsk? {
@@ -100,10 +114,6 @@ public final class SessionChat {
 
     public var canWrite: Bool {
         linked && state != .away
-    }
-
-    public func item(_ id: String) -> ChatItem? {
-        chat?.items.last { $0.id == id }
     }
 
     public func watch() async {
@@ -244,7 +254,7 @@ public final class SessionChat {
             try? await Task.sleep(for: .milliseconds(30))
         }
         guard linked, state != .away, question == nil, let link else {
-            throw RuntimeError.unavailable
+            throw failure.map(RuntimeError.operation) ?? RuntimeError.unavailable
         }
         if let promptFor, facts.agent != promptFor.agent {
             throw RuntimeError.unavailable
@@ -320,10 +330,9 @@ public final class SessionChat {
     }
 
     public func set(_ setting: ChatSetting, to value: String) {
-        if var chat, let index = chat.settings.firstIndex(where: { $0.key == setting.key }) {
-            chat.settings[index].value = value
-            chat.settings[index].refusal = nil
-            self.chat = chat
+        if let index = settings.firstIndex(where: { $0.key == setting.key }) {
+            settings[index].value = value
+            settings[index].refusal = nil
         }
         request(.set(key: setting.key, value: value))
     }
@@ -347,24 +356,119 @@ public final class SessionChat {
         switch decoded {
         case let .snapshot(snapshot):
             awaitsSnapshot = false
-            chat = snapshot
+            show(snapshot)
             answers = [:]
             linked = true
             failure = nil
         case let .update(update):
-            guard !awaitsSnapshot, var chat, update.revision > chat.revision else { return }
-            guard update.revision == chat.revision + 1 else {
+            guard !awaitsSnapshot, loaded, update.revision > revision else { return }
+            guard update.revision == revision + 1 else {
                 renew()
                 return
             }
             for change in update.changes {
-                chat.apply(change)
+                apply(change)
             }
-            chat.revision = update.revision
-            self.chat = chat
+            revision = update.revision
+            if update.changes.contains(where: \.changesItems) {
+                itemsChanged()
+            }
             if !answers.isEmpty {
-                answers = answers.filter { answered in chat.asks.contains { $0.id == answered.key } }
+                answers = answers.filter { answered in asks.contains { $0.id == answered.key } }
             }
+        }
+    }
+
+    private func show(_ snapshot: ChatSnapshot) {
+        revision = snapshot.revision
+        put(\.loaded, true)
+        put(\.state, snapshot.state)
+        put(\.now, snapshot.now)
+        put(\.facts, snapshot.facts)
+        if kept != snapshot.items {
+            withMutation(keyPath: \.items) { kept = snapshot.items }
+        }
+        writings = writings.filter { writing in kept.contains { $0.id == writing.key && $0.isWritten } }
+        kept.forEach(follow)
+        put(\.asks, snapshot.asks)
+        put(\.queued, snapshot.queued)
+        put(\.tasks, snapshot.tasks)
+        put(\.commands, snapshot.commands)
+        put(\.settings, snapshot.settings)
+        put(\.peers, snapshot.peers)
+        itemsChanged()
+    }
+
+    private func itemsChanged() {
+        put(\.isEmpty, kept.isEmpty)
+        put(\.workingHelpers, kept.filter(\.isWorkingHelper))
+    }
+
+    private func follow(_ item: ChatItem) {
+        switch item.body {
+        case let .text(text, true), let .reasoning(text, true):
+            if let writing = writings[item.id] {
+                writing.set(text)
+            } else {
+                writings[item.id] = ChatWriting(text)
+            }
+        default:
+            writings[item.id] = nil
+        }
+    }
+
+    private func put<Value: Equatable>(_ part: ReferenceWritableKeyPath<SessionChat, Value>, _ value: Value) {
+        if self[keyPath: part] != value {
+            self[keyPath: part] = value
+        }
+    }
+
+    private func apply(_ change: ChatChange) {
+        switch change {
+        case let .item(item):
+            withMutation(keyPath: \.items) {
+                if let index = kept.lastIndex(where: { $0.id == item.id }) {
+                    kept[index] = item
+                } else {
+                    kept.append(item)
+                }
+            }
+            follow(item)
+        case let .text(id, more):
+            guard let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            switch kept[index].body {
+            case let .text(text, live): kept[index].body = .text(text + more, live: live)
+            case let .reasoning(text, live): kept[index].body = .reasoning(text + more, live: live)
+            default: return
+            }
+            writings[id]?.append(more)
+        case let .remove(id):
+            withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
+            writings[id] = nil
+        case let .asks(asks):
+            put(\.asks, asks)
+        case let .queued(queued):
+            put(\.queued, queued)
+        case let .tasks(tasks):
+            put(\.tasks, tasks)
+        case let .commands(commands):
+            put(\.commands, commands)
+        case let .settings(settings):
+            put(\.settings, settings)
+        case let .peers(peers):
+            put(\.peers, peers)
+        case let .facts(facts):
+            put(\.facts, facts)
+        case let .state(state, now):
+            put(\.state, state)
+            put(\.now, now)
+        case .reset:
+            if !kept.isEmpty {
+                withMutation(keyPath: \.items) { kept = [] }
+            }
+            writings = [:]
+            put(\.asks, [])
+            put(\.tasks, [])
         }
     }
 
@@ -383,49 +487,25 @@ public final class SessionChat {
     }
 }
 
-extension ChatSnapshot {
-    mutating func apply(_ change: ChatChange) {
-        switch change {
-        case let .item(item):
-            if let index = items.lastIndex(where: { $0.id == item.id }) {
-                items[index] = item
-            } else {
-                items.append(item)
-            }
-        case let .text(id, more):
-            append(more, to: id)
-        case let .remove(id):
-            items.removeAll { $0.id == id }
-        case let .asks(asks):
-            self.asks = asks
-        case let .queued(queued):
-            self.queued = queued
-        case let .tasks(tasks):
-            self.tasks = tasks
-        case let .commands(commands):
-            self.commands = commands
-        case let .settings(settings):
-            self.settings = settings
-        case let .peers(peers):
-            self.peers = peers
-        case let .facts(facts):
-            self.facts = facts
-        case let .state(state, now):
-            self.state = state
-            self.now = now
-        case .reset:
-            items = []
-            asks = []
-            tasks = []
+private extension ChatChange {
+    var changesItems: Bool {
+        switch self {
+        case .item, .remove, .reset: true
+        case .text, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
+        }
+    }
+}
+
+private extension ChatItem {
+    var isWritten: Bool {
+        switch body {
+        case .text(_, true), .reasoning(_, true): true
+        default: false
         }
     }
 
-    private mutating func append(_ more: String, to id: String) {
-        guard let index = items.lastIndex(where: { $0.id == id }) else { return }
-        switch items[index].body {
-        case let .text(text, live): items[index].body = .text(text + more, live: live)
-        case let .reasoning(text, live): items[index].body = .reasoning(text + more, live: live)
-        default: break
-        }
+    var isWorkingHelper: Bool {
+        guard case let .tool(tool) = body else { return false }
+        return tool.kind == .agent && tool.state == .running
     }
 }

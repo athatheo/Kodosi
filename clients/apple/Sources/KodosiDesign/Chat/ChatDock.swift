@@ -9,6 +9,7 @@ struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.chatTakesKeys) private var takesKeys
     @Environment(\.meetingUsesMicrophone) private var meetingUsesMicrophone
+    @Environment(\.horizontalSizeClass) private var width
     @Bindable var chat: SessionChat
     let agent: AgentKind
     let names: [String]
@@ -57,9 +58,9 @@ struct ChatDock<ModelKey: View>: View {
 
     var body: some View {
         let ask = chat.asks.first
-        let away = chat.chat != nil && chat.state == .away
+        let away = chat.loaded && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
-        let helpers = chat.items.workingHelpers
+        let helpers = chat.workingHelpers.helpers
         let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
             if !tasks.isEmpty {
@@ -251,7 +252,7 @@ struct ChatDock<ModelKey: View>: View {
             }
         }
         .background {
-            if !chat.items.isEmpty, takesKeys {
+            if !chat.isEmpty, takesKeys {
                 Button(action: find) { EmptyView() }
                     .keyboardShortcut("f", modifiers: .command)
                     .hidden()
@@ -302,6 +303,9 @@ struct ChatDock<ModelKey: View>: View {
         mentioning.sent()
         sends += 1
         sent()
+        if width == .compact {
+            focused.wrappedValue = false
+        }
     }
 
     private func mention(_ target: ProjectMention) {
@@ -411,9 +415,9 @@ struct ChatHelper: Identifiable, Equatable {
 }
 
 extension [ChatItem] {
-    var workingHelpers: [ChatHelper] {
+    var helpers: [ChatHelper] {
         compactMap { item in
-            guard case let .tool(tool) = item.body, tool.kind == .agent, tool.state == .running else { return nil }
+            guard case let .tool(tool) = item.body else { return nil }
             guard case let .agent(kind, steps, doing, said, _)? = tool.detail else {
                 return ChatHelper(id: item.id, kind: "", task: tool.target, steps: 0, doing: nil, said: "")
             }

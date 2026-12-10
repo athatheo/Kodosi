@@ -6,7 +6,6 @@ import Observation
 public final class DosiStore {
     public private(set) var snapshot: DosiSnapshot?
     public private(set) var canvases: [RuntimeSession] = []
-    public private(set) var items: [DosiItem] = []
     public private(set) var earlier = false
     public private(set) var loadingEarlier = false
     public private(set) var seenTurn: String?
@@ -16,9 +15,22 @@ public final class DosiStore {
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var primed = false
+    @ObservationIgnored private var kept: [DosiItem] = []
+    @ObservationIgnored private var writings: [String: ChatWriting] = [:]
 
     public init(commands: CommandSink) {
         self.commands = commands
+    }
+
+    /// The items as they are now. Its readers are told of every change but a text that grows:
+    /// `writing(_:)` gives that text to the one view that shows it.
+    public var items: [DosiItem] {
+        access(keyPath: \.items)
+        return kept
+    }
+
+    public func writing(_ item: String) -> ChatWriting? {
+        writings[item]
     }
 
     public var state: DosiSnapshot.State {
@@ -71,7 +83,7 @@ public final class DosiStore {
     public func reset() {
         snapshot = nil
         canvases = []
-        items = []
+        show([])
         earlier = false
         loadingEarlier = false
         seenTurn = nil
@@ -126,10 +138,10 @@ public final class DosiStore {
     private func apply(_ next: DosiSnapshot) {
         let replaced = next.conversation?.id != snapshot?.conversation?.id
         snapshot = next
-        if !replaced, let first = next.items.first, let start = items.firstIndex(where: { $0.id == first.id }) {
-            items = Array(items[..<start]) + next.items
+        if !replaced, let first = next.items.first, let start = kept.firstIndex(where: { $0.id == first.id }) {
+            show(Array(kept[..<start]) + next.items)
         } else {
-            items = next.items
+            show(next.items)
             earlier = next.earlier
         }
         if !primed, next.conversation != nil {
@@ -141,10 +153,37 @@ public final class DosiStore {
     }
 
     private func upsert(_ item: DosiItem) {
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index] = item
+        guard let index = kept.firstIndex(where: { $0.id == item.id }) else {
+            withMutation(keyPath: \.items) { kept.append(item) }
+            follow(item)
+            return
+        }
+        if kept[index].grows(into: item) {
+            kept[index] = item
         } else {
-            items.append(item)
+            withMutation(keyPath: \.items) { kept[index] = item }
+        }
+        follow(item)
+    }
+
+    private func show(_ items: [DosiItem]) {
+        if kept != items {
+            withMutation(keyPath: \.items) { kept = items }
+        }
+        writings = writings.filter { writing in kept.contains { $0.id == writing.key } }
+        kept.forEach(follow)
+    }
+
+    private func follow(_ item: DosiItem) {
+        switch item.body {
+        case let .text(text, true), let .reasoning(text, true, _):
+            if let writing = writings[item.id] {
+                writing.set(text)
+            } else {
+                writings[item.id] = ChatWriting(text)
+            }
+        default:
+            writings[item.id] = nil
         }
     }
 
@@ -277,8 +316,22 @@ public final class DosiStore {
         loadingEarlier = true
         defer { loadingEarlier = false }
         let page: DosiPage = try await commands.request("dosi.history", ["before": .string(first.id)]).value("page")
-        guard items.first?.id == first.id else { return }
-        items = page.items.filter { old in !items.contains { $0.id == old.id } } + items
+        guard kept.first?.id == first.id else { return }
+        show(page.items.filter { old in !kept.contains { $0.id == old.id } } + kept)
         earlier = page.earlier
+    }
+}
+
+private extension DosiItem {
+    /// Says whether the other item is this one with more words at the end of a text that Dosi still
+    /// writes. Such a change goes to the item's `ChatWriting` and to no reader of the items.
+    func grows(into next: DosiItem) -> Bool {
+        guard turn == next.turn, at == next.at, computer == next.computer else { return false }
+        switch (body, next.body) {
+        case let (.text(old, true), .text(new, true)), let (.reasoning(old, true, _), .reasoning(new, true, _)):
+            return !old.isEmpty && new.hasPrefix(old)
+        default:
+            return false
+        }
     }
 }

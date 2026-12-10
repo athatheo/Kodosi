@@ -41,6 +41,10 @@ void DesktopFileIntegration::setTransientParent(QWindow* window)
 {
     m_window = window;
 }
+void DesktopFileIntegration::setNotesWindow(QWindow* window)
+{
+    m_notesWindow = window;
+}
 QString DesktopFileIntegration::canonicalLocalPath(const QString& path, bool directoryOnly)
 {
     if (path.isEmpty() || path.size() > 4096 || path.contains(QChar::Null) || !QDir::isAbsolutePath(path)
@@ -116,7 +120,15 @@ bool DesktopFileIntegration::requestDosiFiles()
         [this](const QList<QUrl>& files) { emit dosiFilesPicked(files); });
 }
 
-bool DesktopFileIntegration::pickFiles(const QString& title, const bool several, std::function<void(const QList<QUrl>&)> done)
+bool DesktopFileIntegration::requestNoteFiles(const bool markdown)
+{
+    return pickFiles(markdown ? tr("Import Markdown") : QCoreApplication::translate("DosiComposer", "Attach files"), true,
+        [this, markdown](const QList<QUrl>& files) { emit noteFilesPicked(markdown, files); },
+        markdown ? QStringList { QStringLiteral("text/markdown"), QStringLiteral("text/plain") } : QStringList {}, m_notesWindow);
+}
+
+bool DesktopFileIntegration::pickFiles(const QString& title, const bool several, std::function<void(const QList<QUrl>&)> done,
+    const QStringList& kinds, QWindow* over)
 {
     if (m_dialog) {
         fail(tr("A file dialog is already open."));
@@ -128,6 +140,8 @@ bool DesktopFileIntegration::pickFiles(const QString& title, const bool several,
     dialog->setWindowTitle(title);
     dialog->setAccessibleName(title);
     dialog->setFileMode(several ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
+    if (!kinds.isEmpty())
+        dialog->setMimeTypeFilters(kinds);
     dialog->setSupportedSchemes({ QStringLiteral("file") });
     dialog->setWindowModality(Qt::ApplicationModal);
     dialog->setDirectory(QDir::homePath());
@@ -138,8 +152,8 @@ bool DesktopFileIntegration::pickFiles(const QString& title, const bool several,
         dialog->deleteLater();
     });
     dialog->setAttribute(Qt::WA_NativeWindow);
-    if (dialog->windowHandle() && m_window)
-        dialog->windowHandle()->setTransientParent(m_window);
+    if (auto* parent = over ? over : m_window.data(); dialog->windowHandle() && parent)
+        dialog->windowHandle()->setTransientParent(parent);
     dialog->show();
     emit busyChanged();
     return true;
@@ -162,6 +176,10 @@ bool DesktopFileIntegration::openPath(const QString& path)
     }
     clearError();
     return true;
+}
+bool DesktopFileIntegration::isHere(const QString& path) const
+{
+    return !canonicalLocalPath(path).isEmpty();
 }
 void DesktopFileIntegration::showInFolder(const QString& path)
 {
@@ -206,6 +224,14 @@ void DesktopFileIntegration::showInFolder(const QString& path)
 }
 void DesktopFileIntegration::saveCopy(const QString& name, const QByteArray& content)
 {
+    save(name, content, m_window);
+}
+void DesktopFileIntegration::saveEncodedCopy(const QString& name, const QString& base64)
+{
+    save(name, QByteArray::fromBase64(base64.toLatin1()), m_notesWindow ? m_notesWindow : m_window);
+}
+void DesktopFileIntegration::save(const QString& name, const QByteArray& content, QWindow* over)
+{
     if (m_dialog) {
         fail(tr("A file dialog is already open."));
         return;
@@ -233,8 +259,8 @@ void DesktopFileIntegration::saveCopy(const QString& name, const QByteArray& con
         dialog->deleteLater();
     });
     dialog->setAttribute(Qt::WA_NativeWindow);
-    if (dialog->windowHandle() && m_window)
-        dialog->windowHandle()->setTransientParent(m_window);
+    if (dialog->windowHandle() && over)
+        dialog->windowHandle()->setTransientParent(over);
     dialog->show();
     emit busyChanged();
 }

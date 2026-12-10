@@ -307,7 +307,7 @@ pub(super) const fn install(agent: Agent) -> &'static str {
             Agent::Codex => "irm https://chatgpt.com/codex/install.ps1 | iex",
             Agent::Copilot => "winget install GitHub.Copilot",
             Agent::Cursor => "irm 'https://cursor.com/install?win32=true' | iex",
-            Agent::Opencode => "npm install -g opencode-ai",
+            Agent::Opencode => "npm install -g @opencode/cli",
             Agent::Antigravity => "irm https://antigravity.google/cli/install.ps1 | iex",
         };
     }

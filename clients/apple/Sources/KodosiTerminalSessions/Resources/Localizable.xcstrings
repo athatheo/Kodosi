@@ -105,54 +105,54 @@
         }
       }
     },
-    "Kodosi did not send your typing (error %d)." : {
+    "Kodosi did not send your typing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hat deine Eingabe nicht gesendet (Fehler %d)."
+            "value" : "Kodosi hat deine Eingabe nicht gesendet."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi δεν έστειλε αυτό που πληκτρολογήσατε (σφάλμα %d)."
+            "value" : "Το Kodosi δεν έστειλε αυτό που πληκτρολογήσατε."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi no ha enviado lo que has escrito (error %d)."
+            "value" : "Kodosi no ha enviado lo que has escrito."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi n'a pas envoyé votre saisie (erreur %d)."
+            "value" : "Kodosi n'a pas envoyé votre saisie."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi non ha inviato ciò che hai digitato (errore %d)."
+            "value" : "Kodosi non ha inviato ciò che hai digitato."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力内容を送信できませんでした（エラー %d）。"
+            "value" : "入力内容を送信できませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "입력 내용을 보내지 못했어요(오류 %d)."
+            "value" : "입력 내용을 보내지 못했어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 未发送你的输入（错误 %d）。"
+            "value" : "Kodosi 未发送你的输入。"
           }
         }
       }

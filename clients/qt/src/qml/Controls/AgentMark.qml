@@ -80,7 +80,7 @@ Item {
         height: width
         sourceSize.width: width * 2
         sourceSize.height: height * 2
-        color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+        color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : KodosiTheme.onTint
         source: root.kind === "shell" ? "" : "qrc:/qt/qml/Kodosi/qml/assets/providers/" + root.kind + (root.kind === "claude" ? "-mark.svg" : "-dark.svg")
     }
     KIcon {
@@ -89,7 +89,7 @@ Item {
         width: Math.round(root.size * 0.68)
         height: width
         name: "prompt"
-        color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+        color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : KodosiTheme.onTint
     }
     Row {
         anchors.centerIn: parent
@@ -108,7 +108,7 @@ Item {
             width: root.size * 0.15
             height: root.size * 0.36
             radius: root.size * 0.03
-            color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+            color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : KodosiTheme.onTint
         }
     }
 }

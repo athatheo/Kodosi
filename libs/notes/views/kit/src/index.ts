@@ -22,6 +22,7 @@ export interface Options {
   pickFile?(): Promise<readonly PickedFile[] | undefined>;
   importMarkdown?(): Promise<readonly ImportedMarkdown[] | undefined>;
   saveFile?(file: { name: string; mime: string; data: string }): void;
+  showFile?(path: string): Promise<boolean> | boolean | void;
   openUrl?(url: string): void;
   canAttach?: boolean;
   canImport?: boolean;
@@ -72,6 +73,7 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     pickFile: options.pickFile,
     importMarkdown: options.importMarkdown,
     saveFile: options.saveFile,
+    showFile: options.showFile,
     openUrl: options.openUrl,
     canAttach: options.canAttach ?? true,
     canImport: options.canImport ?? true,

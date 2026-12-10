@@ -116,10 +116,16 @@ data class AgentUpdateInfo(
 )
 
 @Serializable
-data class AgentUpdatesReply(val agents: List<AgentUpdateInfo> = emptyList(), val checkedAtMs: Long = 0)
+data class AgentUpdatesReply(val agents: List<AgentUpdateInfo> = emptyList())
 
 @Serializable
-data class AgentTask(val agent: String, val kind: String, val status: String, val message: String? = null)
+data class AgentTask(
+    val agent: String,
+    val kind: String,
+    val status: String,
+    val message: String? = null,
+    val command: String? = null
+)
 
 @Serializable
 data class AgentTasksReply(val revision: Long = 0, val tasks: List<AgentTask> = emptyList())
@@ -471,6 +477,9 @@ class Launcher(private val commands: CommandSink, val computer: String) {
             state.update { it.copy(tasks = merged) }
         }
     }
+
+    suspend fun run(command: String): String? =
+        commands.request("session.create", fields("computer" to computer, "command" to command)).string("sessionId")
 
     suspend fun start(directory: String?, prompt: String, project: String?, chat: Boolean? = null): String? {
         val current = state.value

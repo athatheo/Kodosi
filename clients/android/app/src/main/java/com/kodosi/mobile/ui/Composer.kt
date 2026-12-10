@@ -59,7 +59,8 @@ fun MessageComposer(
     talk: (() -> Unit)? = null,
     attachments: ComposerAttachments? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
-    facts: (@Composable () -> Unit)? = null
+    facts: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
     val focused by interaction.collectIsFocusedAsState()
@@ -125,8 +126,9 @@ fun MessageComposer(
         attachments?.attached?.invoke()
         if (facts == null) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                attachments?.key?.invoke()
+                if (leading == null) attachments?.key?.invoke() else leading()
                 field(Modifier.weight(1f), PaddingValues(horizontal = 8.dp, vertical = 11.dp))
+                if (leading != null) attachments?.key?.invoke()
                 keys()
             }
         } else {

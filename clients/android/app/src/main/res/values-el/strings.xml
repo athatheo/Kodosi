@@ -20,7 +20,6 @@
     <string name="connect">Σύνδεση</string>
     <string name="connecting">Γίνεται σύνδεση</string>
     <string name="did_not_work">Η ενέργεια απέτυχε.</string>
-    <string name="did_not_work_code">Η ενέργεια απέτυχε (%1$d).</string>
     <string name="encrypted_end_to_end">Κρυπτογραφημένο από άκρο σε άκρο</string>
     <string name="feature_answer_detail">Οι εγκρίσεις και οι ερωτήσεις έρχονται πρώτα σε εσάς.</string>
     <string name="feature_answer_title">Απαντήστε όταν ρωτούν</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">Δεν έχει εγκατασταθεί</string>
     <string name="installing">Γίνεται εγκατάσταση…</string>
     <string name="updating">Γίνεται ενημέρωση…</string>
+    <string name="run_in_session">Εκτέλεση σε συνεδρία</string>
     <string name="up_to_date">Ενημερωμένο</string>
     <string name="wake_computer">Αφύπνιση</string>
     <string name="waking">Αφύπνιση…</string>
@@ -322,8 +322,11 @@
     <string name="new_chat">Νέα συνομιλία</string>
     <string name="new_chat_title">Έναρξη νέας συνομιλίας;</string>
     <string name="new_chat_message">Αυτό τερματίζει την τρέχουσα συνομιλία με το Dosi.</string>
+    <string name="dosi_welcome">Ο προσωπικός σου βοηθός στο Kodosi</string>
     <string name="ask_dosi">Ρωτήστε το Dosi</string>
-    <string name="dosi_empty_message">Ο πράκτοράς σας για τους άλλους πράκτορές σας.</string>
+    <string name="dosi_ask_needs_me">Τι χρειάζεται την προσοχή μου;</string>
+    <string name="dosi_ask_projects">Κάνε μου μια σύνοψη των έργων μου</string>
+    <string name="dosi_ask_finished">Πες μου όταν τελειώσουν οι agents μου</string>
     <string name="stop">Διακοπή</string>
     <string name="take_back">Ανάκληση</string>
     <string name="queued_message">Σε αναμονή του υπολογιστή</string>
@@ -382,7 +385,10 @@
     <string name="browser_forward">Μπροστά</string>
     <string name="browser_reload">Επαναφόρτωση</string>
     <string name="adblock">Αποκλεισμός διαφημίσεων</string>
-    <string name="adblock_blocked">Αποκλείστηκαν %1$d</string>
+    <plurals name="adblock_blocked">
+        <item quantity="one">Αποκλείστηκε %1$d</item>
+        <item quantity="other">Αποκλείστηκαν %1$d</item>
+    </plurals>
     <string name="adblock_none">Δεν αποκλείστηκε τίποτα</string>
     <string name="adblock_paused">Σε παύση σε αυτόν τον ιστότοπο</string>
     <string name="adblock_off">Ανενεργό παντού</string>
@@ -732,7 +738,10 @@
     <string name="chat_sent_by">Εστάλη από</string>
     <string name="chat_sent_by_your">Εστάλη από τον δικό σου</string>
     <string name="chat_sent_by_possessive">Εστάλη από του/της %1$s</string>
-    <string name="chat_relay_batch">%1$d μηνύματα στο %2$s</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="one">%1$d μήνυμα στο %2$s</item>
+        <item quantity="other">%1$d μηνύματα στο %2$s</item>
+    </plurals>
     <string name="dosi_target_sessions">συνεδρίες</string>
     <string name="dosi_target_projects">έργα</string>
     <string name="dosi_act_look_done">κοίταξε</string>

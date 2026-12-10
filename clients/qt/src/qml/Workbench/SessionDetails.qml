@@ -122,7 +122,7 @@ KPopover {
                 visible: !!root.session.placeKind || root.session.root === true
                 iconName: root.session.placeKind === "container" || root.session.placeKind === "vm" ? "container"
                     : root.session.placeKind ? "server" : "hash"
-                tint: root.session.placeKind ? "#7d8a96" : KodosiTheme.tileAmber
+                tint: root.session.placeKind ? KodosiTheme.tileGraphite : KodosiTheme.tileAmber
                 title: root.session.placeLabel || qsTr("Runs as root")
                 subtitle: root.session.placeKind && root.session.root === true ? qsTr("As root") : ""
             }
@@ -145,7 +145,7 @@ KPopover {
             }
             ListRow {
                 iconName: "shared"
-                tint: "#607fcc"
+                tint: KodosiTheme.tileBlue
                 title: root.sharing
                 subtitle: qsTr("Encrypted end to end")
 

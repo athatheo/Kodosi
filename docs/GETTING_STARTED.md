@@ -115,19 +115,29 @@ A computer has its notebook before you sign in, and the notes you write there jo
 you do. Your notes also open with no connection and after you sign out: they stay on that device and
 sync again once you're signed in.
 
-- **Days** has a page for each day. Write what the day is for on the first line and your tasks below
-  it, and move between days with the week row at the bottom. Tasks you leave open move to today the
-  next time you open your notes.
+- **Notes** lists what you write. Click **New note**, or press ⌘N (Ctrl+N on Linux and Windows), and
+  write the note's name on its first line. **Add category** below the name files the note, the menu
+  beside **New note** shows one category, and the magnifier searches all your notes. In a note's
+  **More** menu, **Pin note** keeps it at the top of the list and **Remove note** removes it.
+- **Calendar** has a page for each day. Write what the day is for and your tasks below it, and move
+  between days in the month or with the week row at the bottom. Tasks you leave open move to today
+  the next time you open your notes.
 - Start a line with `[]` and a space to make it a task, or click the faint box beside a line. Click
   a task's box, or press ⌘Return (Ctrl+Enter on Linux and Windows), to check it off.
-- The tabs on the edge are your own pages. Click **+** to add a page named after one of your
-  projects, an empty page, or **Prompts**. A page you leave empty and unnamed removes itself, and
-  the bin beside a page's name removes that page.
-- On a **Prompts** page, write a name with the prompt below it, and leave an empty line between
-  prompts. Click the copy button beside a name, or press ⌘C (Ctrl+C) with nothing selected, to copy
-  the prompt. On a computer the notebook stays open; on a phone or a tablet it gives way to
-  Sessions, so you can paste the prompt straight into a session.
-- On iPad and Android tablets, write with a pencil in the empty part of a page.
+- Type `/` at the start of a line to add a heading, a list, a table, a quote, a code block, a
+  divider, a sketch, a file, or the date and time. On a computer, **Draw** lets you sketch with a
+  mouse or a trackpad, and on an iPad or an Android tablet a pen draws on any page. **Attach file**
+  adds pictures and small files that sync with the note; on a computer, a bigger file is added by
+  its name and its place on that computer, and **Show in folder** on its card shows it there.
+- **Share** sends the note, or the text you selected, to Dosi or to one of your agent sessions that
+  shows its chat: click a name to put the text in its message field, or the arrow beside it to send
+  it at once. **Share** also copies the note as Markdown or as plain text and exports it as a `.md`
+  file, and **Import .md** below the list turns Markdown files into notes.
+- **Use as prompts page** in a note's **More** menu makes the note a list of prompts. Write a name
+  with the prompt below it, and leave an empty line between prompts. Click the copy button beside a
+  name, or press ⌘C (Ctrl+C) with nothing selected, to copy the prompt. On a computer the notebook
+  stays open; on a phone or a tablet it gives way to Sessions, so you can paste the prompt straight
+  into a session.
 
 ### Closing, quitting, and macOS permissions
 
@@ -435,7 +445,10 @@ while agents work. You can still put a computer to sleep yourself.
 
 To put another of your computers to sleep, click **Sleep…** on it in **Machines** (on a phone, on
 its page). Its sessions pause until it wakes. When nothing could wake it again, Kodosi says so
-first. **Machines** also shows the agents that each computer has.
+first. **Machines** also shows the agents that each computer has and their versions: **Install**
+puts an agent on that computer, and **Update** brings it to its newest version. If one fails,
+**Run in a session** opens a session on that computer with the command, so you see what it says
+and can answer it.
 
 ### Waking a computer
 

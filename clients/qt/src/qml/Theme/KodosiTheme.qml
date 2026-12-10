@@ -58,6 +58,7 @@ QtObject {
     readonly property color tilePink: "#c96f8e"
     readonly property color tileRed: "#cf6a62"
     readonly property color tileGraphite: "#6b6560"
+    readonly property color onTint: "#ffffff"
     readonly property var viewLook: ({
             "surface": String(surface),
             "surface-behind": String(well),

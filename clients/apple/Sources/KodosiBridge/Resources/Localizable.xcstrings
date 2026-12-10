@@ -3093,58 +3093,6 @@
         }
       }
     },
-    "That did not work (%d)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das hat nicht geklappt (%d)."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η ενέργεια απέτυχε (%d)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No ha funcionado (%d)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'opération a échoué (%d)."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Operazione non riuscita (%d)."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "うまくいきませんでした（%d）。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "실패했어요(%d)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "操作未成功（%d）。"
-          }
-        }
-      }
-    },
     "That did not work." : {
       "localizations" : {
         "de" : {
@@ -3405,54 +3353,54 @@
         }
       }
     },
-    "The session could not connect (%d)." : {
+    "The session could not connect." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Session konnte keine Verbindung herstellen (%d)."
+            "value" : "Die Session konnte keine Verbindung herstellen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η συνεδρία δεν μπόρεσε να συνδεθεί (%d)."
+            "value" : "Η συνεδρία δεν μπόρεσε να συνδεθεί."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sesión no se ha podido conectar (%d)."
+            "value" : "La sesión no se ha podido conectar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La session n'a pas pu se connecter (%d)."
+            "value" : "La session n'a pas pu se connecter."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La sessione non è riuscita a connettersi (%d)."
+            "value" : "La sessione non è riuscita a connettersi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "セッションに接続できませんでした（%d）。"
+            "value" : "セッションに接続できませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "세션에 연결하지 못했어요(%d)."
+            "value" : "세션에 연결하지 못했어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "会话无法连接（%d）。"
+            "value" : "会话无法连接。"
           }
         }
       }

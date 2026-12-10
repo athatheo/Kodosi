@@ -289,7 +289,7 @@ private struct ChatOptions: View {
                                 .matchedGeometryEffect(id: question.multiple ? option.label : "thumb", in: thumb)
                         }
                     }
-                    .contentShape(Rectangle())
+                    .hoverRow(radius: Radius.md - 3, selected: on || sent)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(sent && !on)

@@ -1,5 +1,6 @@
 use std::{
-    ffi::OsString,
+    borrow::Cow,
+    ffi::{OsStr, OsString},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
@@ -32,10 +33,12 @@ pub(super) struct Definition {
 
 impl Facts {
     pub(super) fn executable(&self, program: &str) -> Option<PathBuf> {
-        self.path.as_ref().map_or_else(
-            || kodosi_os::process::find_executable(program),
-            |path| kodosi_os::process::find_executable_in(program, path),
-        )
+        let path = self
+            .path
+            .as_deref()
+            .map(Cow::Borrowed)
+            .or_else(|| std::env::var_os("PATH").map(Cow::Owned))?;
+        kodosi_os::process::find_executables_in(program, &path).find(|found| !is_stand_in(found))
     }
 
     pub(super) fn defines(&self, name: &str) -> bool {
@@ -52,6 +55,25 @@ impl Facts {
     }
 }
 
+// Visual Studio Code puts a `copilot` on the PATH that only offers to install Copilot CLI.
+fn is_stand_in(program: &Path) -> bool {
+    program
+        .components()
+        .any(|part| part.as_os_str() == "copilot-shim")
+}
+
+// The installers of the agents put their programs in `~/.local/bin`, which zsh and other shells leave off the PATH.
+pub(crate) fn path_with_installed_agents(path: &OsStr, home: &Path) -> Option<OsString> {
+    let folder = home.join(".local").join("bin");
+    if path.is_empty()
+        || !folder.is_dir()
+        || std::env::split_paths(path).any(|listed| listed == folder)
+    {
+        return None;
+    }
+    std::env::join_paths(std::env::split_paths(path).chain([folder])).ok()
+}
+
 struct Remembered {
     shell: PathBuf,
     at: Instant,
@@ -59,16 +81,25 @@ struct Remembered {
 }
 
 static REMEMBERED: Mutex<Option<Remembered>> = Mutex::new(None);
+static PROBING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn remembered(shell: &Path, usable: impl Fn(Instant) -> bool) -> Option<Facts> {
+    REMEMBERED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|remembered| remembered.shell == shell && usable(remembered.at))
+        .map(|remembered| remembered.facts.clone())
+}
 
 pub(super) async fn facts(shell: &Path, fresh: bool) -> Facts {
-    if !fresh
-        && let Some(remembered) = REMEMBERED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .filter(|remembered| remembered.shell == shell && remembered.at.elapsed() < REUSE_TIME)
-    {
-        return remembered.facts.clone();
+    if !fresh && let Some(facts) = remembered(shell, |at| at.elapsed() < REUSE_TIME) {
+        return facts;
+    }
+    let asked = Instant::now();
+    let _probing = PROBING.lock().await;
+    if let Some(facts) = remembered(shell, |at| at >= asked) {
+        return facts;
     }
     let facts = probe(shell).await;
     *REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Remembered {
@@ -201,6 +232,12 @@ async fn ask(shell: &Path, family: Family, interactive: bool) -> Option<Facts> {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
+    if let Some(path) = std::env::var_os("PATH")
+        .zip(kodosi_os::fs::home_dir().ok())
+        .and_then(|(path, home)| path_with_installed_agents(&path, &home))
+    {
+        command.env("PATH", path);
+    }
     kodosi_os::process::without_terminal(command.as_std_mut());
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;

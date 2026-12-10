@@ -130,6 +130,8 @@
   "Row": "行",
   "Ruled": "罫線",
   "Save file": "ファイルを保存",
+  "Show in folder": "フォルダに表示",
+  "This file is not on this computer.": "このファイルはこのコンピュータにありません。",
   "Saved on this device. Sign in to sync your notes.": "このデバイスに保存しました。ノートを同期するにはサインインしてください。",
   "Saved on this device. Update Kodosi to sync your notes.": "このデバイスに保存しました。ノートを同期するには Kodosi を更新してください。",
   "Saved on this device. Your notes sync when Kodosi has connected.": "このデバイスに保存しました。Kodosi が接続されるとノートが同期されます。",

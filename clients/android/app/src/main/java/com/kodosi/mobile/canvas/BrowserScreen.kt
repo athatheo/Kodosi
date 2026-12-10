@@ -3,7 +3,6 @@ package com.kodosi.mobile.canvas
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -83,6 +82,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
@@ -682,7 +683,7 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
 }
 
 private fun pageHost(address: String): String? {
-    val parsed = runCatching { Uri.parse(address) }.getOrNull() ?: return null
+    val parsed = runCatching { address.toUri() }.getOrNull() ?: return null
     val scheme = parsed.scheme?.lowercase() ?: return null
     if (scheme != "http" && scheme != "https") return null
     return parsed.host?.trimEnd('.')?.lowercase()?.takeIf { it.isNotEmpty() }
@@ -705,7 +706,7 @@ private fun BrowserAdblockKey(
     val status = when {
         !adblockEnabled -> stringResource(R.string.adblock_off)
         adblockPaused -> stringResource(R.string.adblock_paused)
-        blocked > 0 -> stringResource(R.string.adblock_blocked, blocked)
+        blocked > 0 -> pluralStringResource(R.plurals.adblock_blocked, blocked, blocked)
         else -> stringResource(R.string.adblock_none)
     }
     val label = stringResource(R.string.adblock)

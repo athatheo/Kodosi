@@ -119,6 +119,17 @@ the sound of other apps, and a meeting in the room only for the microphone; the 
 terminals inherit both, as they inherit Kodosi's other permissions. The speech models come from
 Hugging Face over an encrypted connection, each at a fixed version, when you first open Listen.
 
+### Agent versions and installs
+
+**Machines** shows which version of each agent a computer has and whether a newer one is out. To
+learn the newest version, that computer asks the agent's publisher, only for the agents it has and
+at most every 30 minutes unless you ask it to check again: Claude Code at `downloads.claude.ai`;
+Codex, Copilot CLI, and OpenCode on their release pages at `github.com`, OpenCode first at
+`registry.npmjs.org`; Cursor at `cursor.com`; and Antigravity CLI at its updater's address on Google
+Cloud. Each request carries Kodosi's version and nothing about you, your account, or your sessions.
+**Install** and **Update** run the agent's own installer or update command on that computer, and
+only your own devices can start them.
+
 ## Direct connections
 
 When two of your own devices can reach each other directly, on the same LAN or through NAT

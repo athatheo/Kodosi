@@ -126,7 +126,6 @@ export function shapePoints(kind: ShapeKind, start: Point, end: Point): Point[] 
       { x: start.x, y: start.y, p },
     ]);
   }
-  // circle / ellipse
   const cx = (start.x + end.x) / 2;
   const cy = (start.y + end.y) / 2;
   const rx = Math.abs(end.x - start.x) / 2;

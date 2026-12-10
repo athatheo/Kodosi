@@ -9,17 +9,25 @@ struct AgentProse: View {
     @Environment(\.measuresProseBlocks) private var measuresBlocks
     let text: String
     let live: Bool
+    var writing: ChatWriting?
     @State private var reading = ProseReading()
 
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
-        let blocks = reading.blocks(of: words, cacheable: !live)
+        let written = live ? writing : nil
+        let blocks = if let written {
+            reading.written.rows(of: written, folder: folder, shown: shown)
+        } else {
+            reading.blocks(of: words, cacheable: !live)
+        }
         let rows = Group {
             ForEach(blocks.indices, id: \.self) { index in
+                let last = index == blocks.count - 1
                 ProseRow(
-                    block: blocks[index], before: index > 0 ? blocks[index - 1] : nil,
-                    live: live && index == blocks.count - 1,
+                    block: blocks[index], before: index > 0 ? blocks[index - 1] : nil, live: live && last,
+                    ink: last && written != nil && blocks[index].inked ? reading.written : nil, row: index,
                 )
+                .equatable()
             }
             if live, let last = blocks.last, !last.holdsCursor {
                 CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
@@ -33,13 +41,27 @@ struct AgentProse: View {
             }
         }
         .animation(theme.motion.fade, value: live)
-        .onChange(of: words, initial: true) { _, next in reading.read(next, cacheable: !live) }
+        .onChange(of: words, initial: true) { _, next in
+            if written == nil {
+                reading.read(next, cacheable: !live)
+            }
+        }
+        .onChange(of: written == nil) { _, done in
+            if done {
+                reading.written.stop()
+                reading.read(words, cacheable: !live)
+            }
+        }
         .onChange(of: live) { _, nowLive in
             if !nowLive {
                 reading.read(words, cacheable: true)
             }
         }
-        .onAppear { reading.read(words, cacheable: !live) }
+        .onAppear {
+            if written == nil {
+                reading.read(words, cacheable: !live)
+            }
+        }
         .onDisappear { reading.stop() }
     }
 }
@@ -61,6 +83,20 @@ struct AgentLines: View {
     }
 }
 
+/// A thought while the agent writes it.
+struct LiveLines: View {
+    @Environment(\.proseFolder) private var folder
+    @Environment(\.proseShown) private var shown
+    let writing: ChatWriting
+    @State private var reading = LiveReading()
+
+    var body: some View {
+        let _ = reading.rows(of: writing, folder: folder, shown: shown)
+        LiveText(reading: reading, part: .lines, look: .thought)
+            .onDisappear { reading.stop() }
+    }
+}
+
 @MainActor @Observable
 final class ProseReading {
     struct Words: Hashable, Sendable {
@@ -69,11 +105,12 @@ final class ProseReading {
         let shown: [String]
     }
 
-    private static let long = 4096
+    private static let long = 16384
     private static let cacheLimit = 64
     private static var cache: [Words: [ProseBlock]] = [:]
     private static var order: [Words] = []
 
+    @ObservationIgnored private var live: LiveReading?
     @ObservationIgnored private var last: (words: Words, blocks: [ProseBlock])?
     @ObservationIgnored private var pending: (words: Words, cacheable: Bool)?
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -122,11 +159,21 @@ final class ProseReading {
         }
     }
 
+    var written: LiveReading {
+        if let live {
+            return live
+        }
+        let made = LiveReading()
+        live = made
+        return made
+    }
+
     func stop() {
         generation &+= 1
         pending = nil
         worker?.cancel()
         worker = nil
+        live?.stop()
     }
 
     private func drain(_ mine: Int) async {
@@ -286,11 +333,17 @@ private extension ProseBlock {
     }
 }
 
-private struct ProseRow: View {
+private struct ProseRow: View, Equatable {
     @Environment(\.theme) private var theme
     let block: ProseBlock
     let before: ProseBlock?
     let live: Bool
+    let ink: LiveReading?
+    let row: Int
+
+    nonisolated static func == (lhs: ProseRow, rhs: ProseRow) -> Bool {
+        lhs.live == rhs.live && lhs.ink === rhs.ink && lhs.row == rhs.row && lhs.block == rhs.block && lhs.before == rhs.before
+    }
 
     var body: some View {
         let above = ProseSpace.above(block, after: before)
@@ -327,22 +380,28 @@ private struct ProseRow: View {
         let code = theme.colors.ink.opacity(0.08)
         switch block.body {
         case let .text(runs):
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
+            if let ink {
+                LiveText(reading: ink, part: .block(row), look: .body(quoted: block.quote > 0), caret: live)
+            } else {
                 Text(runs.marked(code: code))
                     .appTextStyle(.body).lineSpacing(3)
                     .foregroundStyle(block.quote > 0 ? theme.colors.inkMuted : theme.colors.ink)
                     .messageTextSelection().tint(theme.colors.accentStrong)
-                if live {
-                    CursorBlock(width: 6, height: 14, blink: .typing).transition(.opacity)
-                }
+                    .cursorAfterLastLine(live)
             }
         case let .heading(level, runs):
-            Text(runs.marked(code: code))
-                .proseHeading(level).foregroundStyle(theme.colors.ink)
-                .messageTextSelection().tint(theme.colors.accentStrong)
-                .accessibilityAddTraits(.isHeader)
+            Group {
+                if let ink {
+                    LiveText(reading: ink, part: .block(row), look: .heading(level))
+                } else {
+                    Text(runs.marked(code: code))
+                        .proseHeading(level).foregroundStyle(theme.colors.ink)
+                        .messageTextSelection().tint(theme.colors.accentStrong)
+                }
+            }
+            .accessibilityAddTraits(.isHeader)
         case let .code(language, text):
-            ProseCode(language: language, text: text)
+            ProseCode(language: language, text: text, ink: ink, row: row)
         case let .table(table):
             ProseTableView(table: table)
         case .rule:
@@ -352,6 +411,28 @@ private struct ProseRow: View {
 }
 
 private extension View {
+    /// Asks for the text's layout only while the cursor shows: the question alone sets the text again
+    /// each time a view around it is laid out.
+    @ContentBuilder
+    func cursorAfterLastLine(_ shown: Bool) -> some View {
+        if shown {
+            overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                if let text = texts.last, let line = text.layout.last {
+                    GeometryReader { proxy in
+                        let origin = proxy[text.origin]
+                        let end = line.typographicBounds
+                        CursorBlock(width: 6, height: 14, blink: .typing)
+                            .offset(x: origin.x + end.rect.maxX + 3, y: origin.y + end.origin.y - 14)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .transition(.identity)
+        } else {
+            transition(.identity)
+        }
+    }
+
     @ContentBuilder
     func proseHeading(_ level: Int) -> some View {
         switch level {
@@ -401,20 +482,29 @@ private struct ProseCode: View {
     @Environment(\.theme) private var theme
     let language: String
     let text: String
+    let ink: LiveReading?
+    let row: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(verbatim: language).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
                 Spacer(minLength: 0)
-                CopyKey(text: text, identifier: "chat.code.copy", size: 22)
+                CopyKey(text: ink?.code(at: row) ?? text, identifier: "chat.code.copy", size: 22)
             }
             .padding(.leading, 10).padding(.trailing, 4).controlHeight(28, holdsWords: false)
             Rectangle().fill(theme.colors.hairline.opacity(theme.isDark ? 0.35 : 0.45)).frame(height: 0.5)
                 .accessibilityHidden(true)
             SteadyScrollView(.horizontal) {
-                Text(verbatim: text).appTextStyle(.monoCaption).lineSpacing(2).foregroundStyle(theme.colors.ink)
-                    .messageTextSelection().fixedSize().padding(.horizontal, 10).padding(.vertical, 9)
+                Group {
+                    if let ink {
+                        LiveText(reading: ink, part: .block(row), look: .code)
+                    } else {
+                        Text(verbatim: text).appTextStyle(.monoCaption).lineSpacing(2).foregroundStyle(theme.colors.ink)
+                            .messageTextSelection()
+                    }
+                }
+                .fixedSize().padding(.horizontal, 10).padding(.vertical, 9)
             }
             .scrollIndicators(.never)
         }

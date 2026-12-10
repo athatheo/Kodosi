@@ -47,6 +47,23 @@ QString idOf(const QVariant& item)
     return item.toMap().value(QStringLiteral("id")).toString();
 }
 
+bool grows(const QVariantMap& known, const QVariantMap& next)
+{
+    auto had = bodyOf(known);
+    auto has = bodyOf(next);
+    const auto kind = has.value(QStringLiteral("kind")).toString();
+    if ((kind != QStringLiteral("text") && kind != QStringLiteral("reasoning")) || !has.value(QStringLiteral("live")).toBool())
+        return false;
+    const auto before = had.take(QStringLiteral("text")).toString();
+    if (before.isEmpty() || !has.take(QStringLiteral("text")).toString().startsWith(before))
+        return false;
+    auto rest = known;
+    auto restNext = next;
+    rest.insert(QStringLiteral("body"), had);
+    restNext.insert(QStringLiteral("body"), has);
+    return rest == restNext;
+}
+
 bool refers(const QString& reference, const QString& id, const QString& name)
 {
     return !reference.isEmpty()
@@ -733,13 +750,67 @@ void DosiModel::applySnapshot(const QJsonObject& dosi)
 void DosiModel::upsert(const QVariantMap& item)
 {
     const auto id = idOf(item);
-    const auto found = std::find_if(m_items.begin(), m_items.end(), [&](const QVariant& entry) { return idOf(entry) == id; });
-    if (found != m_items.end())
-        *found = item;
-    else
+    const auto found = std::find_if(m_items.rbegin(), m_items.rend(), [&](const QVariant& entry) { return idOf(entry) == id; });
+    if (found == m_items.rend()) {
         m_items.append(item);
+    } else {
+        const bool grew = grows(found->toMap(), item);
+        *found = item;
+        if (grew && grow(item))
+            return;
+    }
     touch(item);
     rebuild();
+}
+
+bool DosiModel::grow(const QVariantMap& item)
+{
+    const auto id = idOf(item);
+    const auto found = std::find_if(m_rows.rbegin(), m_rows.rend(), [&](const QVariant& row) { return idOf(row) == id; });
+    if (found == m_rows.rend())
+        return false;
+    auto row = found->toMap();
+    const auto kind = row.value(QStringLiteral("kind")).toString();
+    if (kind != kindOf(item))
+        return false;
+    const auto words = bodyOf(item).value(QStringLiteral("text")).toString();
+    row.insert(QStringLiteral("text"), words);
+    *found = row;
+    m_thread.setValue(m_rows.rend() - found - 1, row);
+    if (const auto shown = m_prose.find(id); shown != m_prose.end())
+        shown->rows->setValuesFrom(shown->reading.read(words), shown->reading.blocks());
+    return true;
+}
+
+void DosiModel::showRows()
+{
+    QSet<QString> kept;
+    for (const auto& value : std::as_const(m_rows)) {
+        const auto row = value.toMap();
+        if (row.value(QStringLiteral("kind")).toString() != QStringLiteral("text"))
+            continue;
+        const auto id = idOf(row);
+        kept.insert(id);
+        auto& shown = m_prose[id];
+        if (!shown.rows) {
+            shown.rows = new KeyedListModel(this);
+            shown.rows->setKey(QStringLiteral("key"));
+        }
+        shown.rows->setValuesFrom(shown.reading.read(row.value(QStringLiteral("text")).toString()), shown.reading.blocks());
+    }
+    m_prose.removeIf([&kept](const auto& entry) {
+        if (kept.contains(entry.key()))
+            return false;
+        entry.value().rows->deleteLater();
+        return true;
+    });
+    m_thread.setValues(m_rows);
+}
+
+KeyedListModel* DosiModel::prose(const QString& id) const
+{
+    const auto shown = m_prose.constFind(id);
+    return shown == m_prose.cend() ? nullptr : shown->rows;
 }
 
 void DosiModel::touch(const QVariantMap& item)
@@ -1288,6 +1359,7 @@ QVariantList DosiModel::buildRows(const QDateTime& now) const
 void DosiModel::rebuild()
 {
     m_rows = buildRows(QDateTime::currentDateTime());
+    showRows();
     m_terminalQuestions.clear();
     for (const auto& item : std::as_const(m_items)) {
         const auto content = bodyOf(item);
@@ -1324,6 +1396,7 @@ void DosiModel::reset()
     m_snapshot = {};
     m_items.clear();
     m_rows.clear();
+    showRows();
     m_terminalQuestions.clear();
     m_touches.clear();
     m_touched.clear();

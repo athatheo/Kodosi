@@ -87,6 +87,15 @@ pub(super) fn code(error: &Error) -> i32 {
         _ => KODOSI_FFI_DESER_FAILED,
     }
 }
+pub(super) fn failure(code: i32) -> Option<Error> {
+    match code {
+        KODOSI_FFI_BUSY => Some(Error::Busy),
+        KODOSI_FFI_RUNTIME_STOPPED => Some(Error::Stopped),
+        KODOSI_FFI_SESSION_NOT_FOUND => Some(Error::NotFound),
+        KODOSI_FFI_STALE_SUBSCRIPTION => Some(Error::Stale),
+        _ => None,
+    }
+}
 pub(super) fn caught(action: impl FnOnce() -> i32) -> i32 {
     std::panic::catch_unwind(AssertUnwindSafe(action)).unwrap_or(KODOSI_FFI_PANIC)
 }

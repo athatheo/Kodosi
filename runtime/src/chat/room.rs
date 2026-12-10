@@ -28,6 +28,7 @@ use crate::{
 const JOBS: usize = 256;
 const MOST_PICTURES_AT_ONCE: usize = 8;
 const SILENCE: Duration = Duration::from_secs(45);
+const TEXT_PACE: Duration = Duration::from_millis(66);
 const GRACE: Duration = Duration::from_secs(3);
 const MOST_DECISIONS: usize = 32;
 const MOST_TAKEN: usize = 64;
@@ -142,6 +143,8 @@ impl ChatHandle {
             shown: None,
             heard: 0,
             seen: Instant::now(),
+            told: Instant::now(),
+            text_due: None,
             gone: None,
             poll: None,
             commands: Vec::new(),
@@ -263,6 +266,8 @@ struct Room {
     heard: u64,
     seen: Instant,
     gone: Option<Instant>,
+    told: Instant,
+    text_due: Option<Instant>,
     poll: Option<oneshot::Sender<Option<Vec<Value>>>>,
     commands: Vec<Value>,
     waits: HashMap<String, oneshot::Sender<Asked>>,
@@ -276,17 +281,14 @@ impl Room {
     async fn run(mut self) {
         loop {
             let check = self.check_at();
+            let text_due = self.text_due;
             tokio::select! {
                 job = self.jobs.recv() => match job {
                     Some(job) => self.handle(job).await,
                     None => return,
                 },
-                () = async {
-                    match check {
-                        Some(at) => tokio::time::sleep_until(at).await,
-                        None => std::future::pending().await,
-                    }
-                } => self.lose(),
+                () = at(check) => self.lose(),
+                () = at(text_due) => self.text_due = None,
                 changed = changed(self.peers.as_mut()) => {
                     if changed {
                         self.know_peers();
@@ -787,10 +789,21 @@ impl Room {
         );
     }
 
+    fn publish_text_in_pace(&mut self) {
+        let next = self.told + TEXT_PACE;
+        if self.chat.only_grew() && !self.viewers.is_empty() && Instant::now() < next {
+            self.text_due = Some(next);
+        } else {
+            self.publish();
+        }
+    }
+
     fn publish(&mut self) {
+        self.text_due = None;
         let Some(update) = self.chat.take() else {
             return;
         };
+        self.told = Instant::now();
         if update
             .changes
             .iter()
@@ -835,7 +848,14 @@ impl Room {
             *current = linked;
             changed
         });
-        self.publish();
+        self.publish_text_in_pace();
+    }
+}
+
+async fn at(time: Option<Instant>) {
+    match time {
+        Some(time) => tokio::time::sleep_until(time).await,
+        None => std::future::pending().await,
     }
 }
 

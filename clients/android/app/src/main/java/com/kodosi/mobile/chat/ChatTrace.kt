@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
@@ -55,7 +60,8 @@ internal fun Reasoning(
     live: Boolean,
     hold: () -> Unit,
     seconds: Long? = null,
-    reveal: Boolean = false
+    reveal: Boolean = false,
+    writing: ChatWriting? = null
 ) {
     val colors = KodosiTheme.colors
     var userOpen by rememberSaveable(id) { mutableStateOf<Boolean?>(null) }
@@ -82,28 +88,72 @@ internal fun Reasoning(
                 color = colors.inkFaint
             )
         }
-        if (open && text.isNotEmpty()) {
-            val scroll = rememberScrollState()
-            LaunchedEffect(text.length, live) {
-                if (live && scroll.maxValue - scroll.value <= 48) {
-                    scroll.scrollTo(scroll.maxValue)
-                }
-            }
-            Box(
-                Modifier.fillMaxWidth()
-                    .heightIn(max = 160.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.well)
-                    .verticalScroll(scroll)
-                    .padding(10.dp)
-            ) {
-                SelectionContainer {
-                    Text(text, style = KodosiType.footnote, color = colors.inkMuted)
+        if (open && text.isNotEmpty()) Thought(text, live, writing)
+    }
+}
+
+@Composable
+private fun Thought(text: String, live: Boolean, writing: ChatWriting?) {
+    val colors = KodosiTheme.colors
+    val words = when {
+        writing == null -> text
+        colors.paper -> stepped(writing)
+        else -> writing.text
+    }
+    val paragraphs = remember(words) { words.split(PARAGRAPH_START) }
+    val type = KodosiType.footnote
+    val first = remember(type) { type.trimming(LineHeightStyle.Trim.FirstLineTop) }
+    val inner = remember(type) { type.trimming(LineHeightStyle.Trim.None) }
+    val last = remember(type) { type.trimming(LineHeightStyle.Trim.LastLineBottom) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll, live) {
+        if (!live) return@LaunchedEffect
+        var end = scroll.maxValue
+        snapshotFlow { scroll.maxValue }.collect { grown ->
+            if (end - scroll.value <= 48) scroll.scrollTo(grown)
+            end = grown
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            .heightIn(max = 160.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.well)
+            .verticalScroll(scroll)
+            .padding(10.dp)
+    ) {
+        SelectionContainer {
+            Column {
+                paragraphs.forEachIndexed { index, paragraph ->
+                    ThoughtWords(
+                        paragraph,
+                        when {
+                            paragraphs.size == 1 -> type
+                            index == 0 -> first
+                            index == paragraphs.lastIndex -> last
+                            else -> inner
+                        }
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun ThoughtWords(words: String, style: TextStyle) {
+    val colors = KodosiTheme.colors
+    val links = LocalLinkOpener.current
+    val shown = remember(words, colors, links) {
+        buildAnnotatedString { ProseRun.of(words).forEach { appendRun(it, colors, links) } }
+    }
+    Text(shown, Modifier.graphicsLayer(), style = style, color = colors.inkMuted)
+}
+
+private val PARAGRAPH_START = Regex("\n(?=[^\n])")
+
+private fun TextStyle.trimming(trim: LineHeightStyle.Trim) =
+    copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, trim))
 
 @Composable
 internal fun CanvasResult(

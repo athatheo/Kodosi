@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -163,6 +165,52 @@ internal data class ProseBlock(
                 emptyList()
             }
         }
+
+        fun written(text: ByteArray, folder: String?, shown: List<String>, drawn: Int): ProseWritten? {
+            val json = NativeRuntime.proseWritten(
+                text,
+                (folder ?: "").encodeToByteArray(),
+                shown.joinToString("\n").encodeToByteArray(),
+                drawn
+            ) ?: return null
+            return try {
+                RuntimeJson.decodeFromString<ProseWritten>(json.decodeToString())
+            } catch (_: SerializationException) {
+                null
+            }
+        }
+    }
+}
+
+@Serializable
+internal data class ProseWritten(val blocks: List<ProseBlock>, val settled: Int, val from: Int, val drawn: Int)
+
+private class GrowingProse(private val folder: String?, private val shown: List<String>) {
+    private var blocks = emptyList<ProseBlock>()
+    private var settled = 0
+    private var unread = ByteArray(0)
+    private var taken = 0
+    private var drawn = 0
+    private var rewritten = 0
+
+    fun read(text: String, rewritten: Int): List<ProseBlock> {
+        if (rewritten != this.rewritten || text.length < taken) {
+            this.rewritten = rewritten
+            blocks = emptyList()
+            settled = 0
+            unread = ByteArray(0)
+            taken = 0
+            drawn = 0
+        }
+        if (text.length == taken) return blocks
+        unread += text.substring(taken).encodeToByteArray()
+        taken = text.length
+        val written = ProseBlock.written(unread, folder, shown, drawn) ?: return blocks
+        blocks = blocks.subList(0, settled) + written.blocks
+        settled += written.settled
+        unread = unread.copyOfRange(written.from, unread.size)
+        drawn = written.drawn
+        return blocks
     }
 }
 
@@ -228,9 +276,16 @@ internal val LocalProseFolder = staticCompositionLocalOf<String?> { null }
 internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyList() }
 
 @Composable
-internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val shown = if (live && KodosiTheme.colors.paper) stepped(text) else text
-    val blocks = rememberBlocks(shown, LocalProseFolder.current, LocalProseShown.current)
+internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier, writing: ChatWriting? = null) {
+    val folder = LocalProseFolder.current
+    val shown = LocalProseShown.current
+    val paper = KodosiTheme.colors.paper
+    val blocks = if (writing != null) {
+        val growing = remember(writing, folder, shown) { GrowingProse(folder, shown) }
+        growing.read(if (paper) stepped(writing) else writing.text, writing.rewritten)
+    } else {
+        rememberBlocks(if (live && paper) stepped(text) else text, folder, shown)
+    }
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -249,6 +304,18 @@ private fun stepped(text: String): String {
         while (true) {
             delay(STREAM_STEP_MILLIS)
             shown = latest
+        }
+    }
+    return shown
+}
+
+@Composable
+internal fun stepped(writing: ChatWriting): String {
+    var shown by remember(writing) { mutableStateOf(Snapshot.withoutReadObservation { writing.text }) }
+    LaunchedEffect(writing) {
+        while (true) {
+            delay(STREAM_STEP_MILLIS)
+            shown = writing.text
         }
     }
     return shown
@@ -282,7 +349,8 @@ private fun ProseRow(block: ProseBlock, before: ProseBlock?, live: Boolean) {
     val above = above(block, before)
     val words = block.kind == ProseBlock.Kind.TEXT || block.kind == ProseBlock.Kind.HEADING
     Row(
-        Modifier.quoteBars(block.quote, before?.quote ?: 0, above, colors.hairline)
+        Modifier.graphicsLayer()
+            .quoteBars(block.quote, before?.quote ?: 0, above, colors.hairline)
             .padding(start = QuoteIndent * block.quote, top = above)
     ) {
         val lined = if (words) Modifier.alignByBaseline() else Modifier

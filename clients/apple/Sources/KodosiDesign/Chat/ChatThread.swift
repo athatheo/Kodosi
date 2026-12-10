@@ -82,7 +82,7 @@ struct ChatThread: View {
     @State private var match = 0
     @State private var following = true
     @State private var endShown = true
-    @State private var position = ScrollPosition(id: "latest", anchor: .bottom)
+    @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
         let starting = chat.queued.first(where: \.starting)
@@ -116,25 +116,21 @@ struct ChatThread: View {
                                         }
                                         .id("line.\(line.id)")
                                 }
-                                if turn.id == turns.last?.id {
-                                    Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { endShown = $0 }
-                                }
                             }
                         }
-                        Color.clear.frame(height: 16).id("latest")
+                        Color.clear.frame(height: 16)
                     }
-                    .scrollTargetLayout()
                     .environment(\.measuresProseBlocks, true)
                     .padding(.horizontal, 14).padding(.top, 6)
                     .chatColumn()
                 }
-                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
-                .followsEnd($following, position: $position, holding: finding)
+                .defaultScrollAnchor(following ? .bottomLeading : nil, for: .sizeChanges)
+                .followsEnd($following, position: $position, atEnd: $endShown, holding: finding)
                 .environment(\.chatFindTarget, hit?.target)
                 .scrollIndicators(.automatic)
                 .scrollDismissesKeyboard(.interactively)
                 .overlay {
-                    let empty = chat.chat != nil && rows.isEmpty && !chat.working
+                    let empty = chat.loaded && rows.isEmpty && !chat.working
                     ZStack {
                         if empty {
                             AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
@@ -196,11 +192,11 @@ struct ChatThread: View {
         case let .row(row, lead):
             if row.isAgents {
                 AgentTurnPart(agent: agent, lead: lead, time: row.date, working: working) {
-                    ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold)
+                    ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold).equatable()
                 }
             } else {
                 let other = line.person?.by.map { me != nil && $0.id != me } ?? false
-                ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold)
+                ChatRowView(row: row, me: me, peers: chat.peers, latest: latest, hold: hold).equatable()
                     .overlay(alignment: other ? .bottomLeading : .bottomTrailing) {
                         if waiting {
                             let status = Text("Waiting for \(agent.label)", bundle: .module)
@@ -219,7 +215,7 @@ struct ChatThread: View {
 
     private func toEnd() {
         following = true
-        position.scrollTo(id: "latest", anchor: .bottom)
+        position.scrollTo(edge: .bottom)
     }
 
     private func hold() {
@@ -258,9 +254,10 @@ private struct AgentTurnPart<Content: View>: View {
     }
 }
 
-struct ChatRowView: View {
+struct ChatRowView: View, Equatable {
     @Environment(\.theme) private var theme
     @Environment(\.chatFindTarget) private var findTarget
+    @Environment(\.chatDraft) private var chat
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let row: ChatRow
     let me: String?
@@ -269,6 +266,10 @@ struct ChatRowView: View {
     let hold: () -> Void
     @State private var hovered = false
     @FocusState private var actionsFocused: Bool
+
+    nonisolated static func == (lhs: ChatRowView, rhs: ChatRowView) -> Bool {
+        lhs.latest == rhs.latest && lhs.me == rhs.me && lhs.row == rhs.row && lhs.peers == rhs.peers
+    }
 
     private var showKeys: Bool {
         #if os(macOS)
@@ -302,7 +303,9 @@ struct ChatRowView: View {
             }
         case let .answer(text, live, end):
             VStack(alignment: .leading, spacing: 2) {
-                AgentProse(text: text, live: live).frame(maxWidth: .infinity, alignment: .leading)
+                AgentProse(text: text, live: live, writing: chat?.writing(row.id))
+                    .transition(.identity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .copiesMessage(live ? nil : text)
                 if let end {
                     ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
@@ -328,7 +331,8 @@ struct ChatRowView: View {
             .padding(.top, 8)
             .onHover { hovered = $0 }
         case let .reasoning(text, live):
-            ThinkingDisclosure(text: text, live: live, reveal: findTarget == row.id, hold: hold)
+            ThinkingDisclosure(text: text, live: live, writing: live ? chat?.writing(row.id) : nil, reveal: findTarget == row.id,
+                               hold: hold)
                 .padding(.top, 5).accessibilityIdentifier("chat.reasoning")
         case let .canvasFile(key, name):
             ChatCanvasResult(key: key, name: name).padding(.top, 5)

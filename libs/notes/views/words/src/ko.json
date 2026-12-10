@@ -130,6 +130,8 @@
   "Row": "행",
   "Ruled": "줄 노트",
   "Save file": "파일 저장",
+  "Show in folder": "폴더에서 보기",
+  "This file is not on this computer.": "이 파일은 이 컴퓨터에 없어요.",
   "Saved on this device. Sign in to sync your notes.": "이 기기에 저장했어요. 노트를 동기화하려면 로그인하세요.",
   "Saved on this device. Update Kodosi to sync your notes.": "이 기기에 저장했어요. 노트를 동기화하려면 Kodosi를 업데이트하세요.",
   "Saved on this device. Your notes sync when Kodosi has connected.": "이 기기에 저장했어요. Kodosi가 연결되면 노트가 동기화돼요.",

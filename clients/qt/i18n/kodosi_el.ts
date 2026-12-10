@@ -3141,6 +3141,10 @@
         <translation>Έλεγχος…</translation>
     </message>
     <message>
+        <source>Run in a session</source>
+        <translation>Εκτέλεση σε συνεδρία</translation>
+    </message>
+    <message>
         <source>Check that %1 wakes from sleep?</source>
         <translation>Έλεγχος αφύπνισης του υπολογιστή %1;</translation>
     </message>
@@ -5634,6 +5638,10 @@
         <translation>Επιλογή αρχείων για αυτή τη σελίδα</translation>
     </message>
     <message>
+        <source>Import Markdown</source>
+        <translation>Εισαγωγή Markdown</translation>
+    </message>
+    <message>
         <source>A file dialog is already open.</source>
         <translation>Ένα παράθυρο αρχείων είναι ήδη ανοιχτό.</translation>
     </message>
@@ -6099,6 +6107,10 @@
         <translation>Λεπτομέρειες</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>Κοινή χρήση</translation>
+    </message>
+    <message>
         <source>Previous session</source>
         <translation>Προηγούμενη συνεδρία</translation>
     </message>
@@ -6168,10 +6180,6 @@
     <message>
         <source>This session can no longer be shown.</source>
         <translation>Αυτή η συνεδρία δεν μπορεί πλέον να εμφανιστεί.</translation>
-    </message>
-    <message>
-        <source>The session could not connect (%1).</source>
-        <translation>Η συνεδρία δεν μπόρεσε να συνδεθεί (%1).</translation>
     </message>
     <message>
         <source>This session was replaced or closed.</source>

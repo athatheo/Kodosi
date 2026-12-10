@@ -133,6 +133,18 @@ die anderen Berechtigungen von Kodosi erben. Die Sprachmodelle kommen über eine
 Verbindung von Hugging Face, jedes in einer festen Version, wenn du zum ersten Mal auf die Taste zum
 Zuhören klickst.
 
+### Agent-Versionen und Installationen
+
+**Rechner** zeigt, welche Version jedes Agents ein Computer hat und ob es eine neuere gibt. Um die
+neueste Version zu erfahren, fragt dieser Computer beim Herausgeber des Agents nach, nur für die
+Agents, die er hat, und höchstens alle 30 Minuten, außer du lässt ihn erneut prüfen: für Claude Code
+bei `downloads.claude.ai`, für Codex, Copilot CLI und OpenCode auf ihren Release-Seiten bei
+`github.com` (für OpenCode zuerst bei `registry.npmjs.org`), für Cursor bei `cursor.com` und für
+Antigravity CLI bei der Adresse seines Updaters in der Google Cloud. Jede Anfrage enthält die
+Version von Kodosi und nichts über dich, dein Konto oder deine Sessions. **Installieren** und
+**Aktualisieren** führen auf diesem Computer das eigene Installationsprogramm oder den eigenen
+Update-Befehl des Agents aus, und nur deine eigenen Geräte können sie starten.
+
 ## Direkte Verbindungen
 
 Wenn sich zwei deiner eigenen Geräte direkt erreichen können, im selben lokalen Netzwerk oder per

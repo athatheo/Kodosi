@@ -52,6 +52,8 @@
 
 #define KODOSI_START_FAILURE_MESSAGE_BYTES 512
 
+#define KODOSI_FAILURE_WORDS_BYTES 256
+
 #define KODOSI_HOST_KIND_UNKNOWN 0
 
 #define KODOSI_HOST_KIND_FOREGROUND 1
@@ -216,6 +218,8 @@ extern "C" {
 
  int32_t kodosi_set_language(const char *tag) ;
 
+ int32_t kodosi_failure_words(int32_t code, char *out, uintptr_t capacity) ;
+
  int32_t kodosi_last_start_failure(struct kodosi_start_failure_t *out) ;
 
  int32_t kodosi_host_stop(int32_t force, int32_t update) ;
@@ -285,6 +289,18 @@ int64_t kodosi_prose(const uint8_t *text,
                      uintptr_t shown_length,
                      uint8_t *out,
                      uintptr_t capacity)
+;
+
+
+int64_t kodosi_prose_written(const uint8_t *text,
+                             uintptr_t text_length,
+                             const uint8_t *folder,
+                             uintptr_t folder_length,
+                             const uint8_t *shown,
+                             uintptr_t shown_length,
+                             uintptr_t drawn,
+                             uint8_t *out,
+                             uintptr_t capacity)
 ;
 
 

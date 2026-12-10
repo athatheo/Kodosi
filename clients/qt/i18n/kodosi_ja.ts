@@ -3128,6 +3128,10 @@
         <translation>確認…</translation>
     </message>
     <message>
+        <source>Run in a session</source>
+        <translation>セッションで実行</translation>
+    </message>
+    <message>
         <source>Check that %1 wakes from sleep?</source>
         <translation>%1 がスリープから復帰するか確認しますか？</translation>
     </message>
@@ -5604,6 +5608,10 @@
         <translation>このページで使うファイルを選択</translation>
     </message>
     <message>
+        <source>Import Markdown</source>
+        <translation>Markdown を読み込む</translation>
+    </message>
+    <message>
         <source>A file dialog is already open.</source>
         <translation>ファイルダイアログはすでに開いています。</translation>
     </message>
@@ -6067,6 +6075,10 @@
         <translation>詳細</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>共有</translation>
+    </message>
+    <message>
         <source>Previous session</source>
         <translation>前のセッション</translation>
     </message>
@@ -6136,10 +6148,6 @@
     <message>
         <source>This session can no longer be shown.</source>
         <translation>このセッションはもう表示できません。</translation>
-    </message>
-    <message>
-        <source>The session could not connect (%1).</source>
-        <translation>セッションに接続できませんでした（%1）。</translation>
     </message>
     <message>
         <source>This session was replaced or closed.</source>

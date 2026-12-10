@@ -141,7 +141,7 @@ Item {
 
                 ShapePath {
                     strokeColor: "transparent"
-                    fillColor: "#db8a62"
+                    fillColor: KodosiTheme.darkLook.accent
 
                     PathAngleArc {
                         centerX: eye.width / 2

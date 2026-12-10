@@ -15,6 +15,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,7 +87,7 @@ internal fun rememberRuntimePermission(
     val activity = LocalActivity.current
     val currentSettings by rememberUpdatedState(settings)
     val currentResult by rememberUpdatedState(onResult)
-    var launchedAt by remember { mutableStateOf(0L) }
+    var launchedAt by remember { mutableLongStateOf(0L) }
     var hadRationale by remember { mutableStateOf(false) }
     var openOnSilentReject by remember { mutableStateOf(false) }
 

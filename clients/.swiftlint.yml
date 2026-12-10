@@ -10,3 +10,9 @@ custom_rules:
     message: "Ghostty types stay behind KodosiTerminal: import GhosttyTerminal only inside apple/Sources/KodosiTerminal and its tests."
     severity: error
     excluded: ".*/apple/(Sources/KodosiTerminal|Tests/KodosiTerminalTests)/.*"
+  raw_color:
+    name: "Colors come from the theme"
+    regex: '\b(?:NS|UI)?Color\(\s*(?:red|white|hue|srgbRed|displayP3Red|calibratedRed|deviceRed|calibratedWhite|deviceWhite|\.sRGB|\.sRGBLinear|\.displayP3)\b|\b(?:NS|UI)?Color\.(?:black|white)\b'
+    message: "Take the color from AppTheme. Raw colors stay inside apple/Sources/KodosiDesign; the share extension does not link it."
+    severity: error
+    excluded: ".*/(apple/Sources/KodosiDesign|ios/Share)/.*"

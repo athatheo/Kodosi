@@ -21,8 +21,8 @@ cd clients/qt && ./scripts/build/install-tools.sh && .tools/cmake/bin/cmake --pr
 ```
 
 The first build downloads pinned Qt (with Qt WebEngine), CMake, Ninja, and Python tools into
-`clients/qt/.tools/`, and compiles Kodosi Screen and the pinned `agent-browser` binary next to the
-app.
+`clients/qt/.tools/`, which a Linux worktree links to the main checkout's, and compiles Kodosi
+Screen and the pinned `agent-browser` binary next to the app.
 
 `clients/qt/scripts/build/lint-linux.sh` runs pin, license, icon, QML, and translation checks; `clients/qt/scripts/build/check-linux.sh` builds and runs CTest. `clients/qt/scripts/release/package-linux-release.sh` builds
 the Debian, Arch, and portable packages into `build/release/` (requires `patchelf`, `dpkg-deb`,

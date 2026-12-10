@@ -54,6 +54,8 @@ internal object NativeRuntime {
 
     @JvmStatic external fun lastStartFailure(): String?
 
+    @JvmStatic external fun failureWords(code: Int): String?
+
     @JvmStatic external fun sendCommand(handle: Long, json: ByteArray): Int
 
     @JvmStatic external fun log(level: Int, line: ByteArray): Int
@@ -64,6 +66,8 @@ internal object NativeRuntime {
     external fun canvasLink(link: ByteArray, home: ByteArray, files: ByteArray, tabs: ByteArray): ByteArray?
 
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
+
+    @JvmStatic external fun proseWritten(text: ByteArray, folder: ByteArray, shown: ByteArray, drawn: Int): ByteArray?
 
     @JvmStatic external fun proseInline(text: ByteArray, names: ByteArray): ByteArray?
 

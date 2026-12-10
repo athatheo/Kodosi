@@ -135,7 +135,6 @@ export class EditorChrome {
 
     this.topBar.append(left, right);
 
-    // Thumb-zone bottom accessory bar on phones (< 680px)
     this.mobileDock.setAttribute("role", "toolbar");
     this.mobileDock.setAttribute("aria-label", say("Formatting"));
     const dockKey = (glyph: IconName, title: string, run: () => void) => {

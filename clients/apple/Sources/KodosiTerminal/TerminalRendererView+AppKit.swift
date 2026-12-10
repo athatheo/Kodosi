@@ -18,7 +18,6 @@
         private let onFocus: () -> Void
         private let onFocusChange: (Bool) -> Void
         private let registerFocusRevoker: (TerminalFocusRevoker?) -> Void
-        private let onShareShortcut: () -> Void
 
         public init(
             session: TerminalRendererSession,
@@ -33,7 +32,6 @@
             onFocus: @escaping () -> Void,
             onFocusChange: @escaping (Bool) -> Void,
             registerFocusRevoker: @escaping (TerminalFocusRevoker?) -> Void = { _ in },
-            onShareShortcut: @escaping () -> Void,
         ) {
             _session = ObservedObject(wrappedValue: session)
             self.sessionName = sessionName
@@ -47,7 +45,6 @@
             self.onFocus = onFocus
             self.onFocusChange = onFocusChange
             self.registerFocusRevoker = registerFocusRevoker
-            self.onShareShortcut = onShareShortcut
         }
 
         public var body: some View {
@@ -64,7 +61,6 @@
                 onFocus: onFocus,
                 onFocusChange: onFocusChange,
                 registerFocusRevoker: registerFocusRevoker,
-                onShareShortcut: onShareShortcut,
             )
         }
     }
@@ -72,7 +68,6 @@
     @MainActor
     final class TerminalRendererHostedView: TerminalView {
         weak var owner: TerminalRendererSession?
-        var shareShortcut: (() -> Void)?
         var registeredFocusRevoker: ((TerminalFocusRevoker?) -> Void)?
         let delegateProxy = TerminalRendererDelegateProxy()
         var requestedFocus = false
@@ -178,15 +173,7 @@
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard window?.firstResponder === self else { return false }
-            let modifiers = event.modifierFlags
-                .intersection(.deviceIndependentFlagsMask)
-            if modifiers == [.command, .shift],
-               event.charactersIgnoringModifiers?.lowercased() == "s"
-            {
-                shareShortcut?()
-                return true
-            }
-            if modifiers.contains(.command) {
+            if event.modifierFlags.contains(.command) {
                 keyOfferedToMenu = event
                 defer { keyOfferedToMenu = nil }
                 if NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
@@ -364,7 +351,6 @@
         let onFocus: () -> Void
         let onFocusChange: (Bool) -> Void
         let registerFocusRevoker: (TerminalFocusRevoker?) -> Void
-        let onShareShortcut: () -> Void
 
         func makeNSView(context _: Context) -> TerminalRendererHostedView {
             ScreenReader.follow()
@@ -385,7 +371,6 @@
 
         static func dismantleNSView(_ view: TerminalRendererHostedView, coordinator _: ()) {
             view.onFocusChange = nil
-            view.shareShortcut = nil
             view.viewportText = nil
             view.viewportDidPotentiallyChange = nil
             cancelAccessibilityUpdates(for: view)
@@ -453,7 +438,6 @@
                     onFocus()
                 }
             }
-            view.shareShortcut = onShareShortcut
             view.viewportText = { session.readViewportText() }
             view.viewportDidPotentiallyChange = {
                 session.signalAccessibilityViewportChange()

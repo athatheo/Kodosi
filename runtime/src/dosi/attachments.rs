@@ -3,6 +3,7 @@ use std::{
     io::Read as _,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::SystemTime,
 };
 
 use uuid::Uuid;
@@ -13,7 +14,7 @@ use crate::{
     terminal::{MOST_MESSAGE_FILES, SentFile, is_file_name},
 };
 
-const MOST_BYTES: u64 = 256 * 1024 * 1024;
+const MOST_BYTES: u64 = 1024 * 1024 * 1024;
 const MOST_FILES: usize = 1024;
 static WRITING: Mutex<()> = Mutex::new(());
 
@@ -92,27 +93,82 @@ fn store(root: &Path, file: SentFile) -> Result<DosiAttachment> {
             .take(file.bytes.len() as u64 + 1)
             .read_to_end(&mut original)?;
         if original == file.bytes {
+            drop(
+                fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|kept| kept.set_modified(SystemTime::now())),
+            );
             return Ok(reference);
         }
     }
-    let mut bytes = file.bytes.len() as u64;
-    let mut count = 1;
+    make_room(root, file.bytes.len() as u64, MOST_BYTES, MOST_FILES)?;
+    kodosi_os::fs::create_private_dir(parent)?;
+    kodosi_os::fs::write_private_new(&path, &file.bytes)?;
+    Ok(reference)
+}
+
+fn make_room(root: &Path, bytes: u64, most_bytes: u64, most_files: usize) -> Result<()> {
+    let mut kept = Vec::new();
     for dir in fs::read_dir(root)? {
         let dir = dir?;
         if !dir.file_type()?.is_dir() {
             continue;
         }
         for entry in fs::read_dir(dir.path())? {
-            bytes = bytes.saturating_add(fs::symlink_metadata(entry?.path())?.len());
-            count += 1;
-            if bytes > MOST_BYTES || count > MOST_FILES {
-                return Err(Error::Text(text!(
-                    "Dosi's attachments folder is full. Remove old files on that computer and try again."
-                )));
+            let path = entry?.path();
+            let info = fs::symlink_metadata(&path)?;
+            if info.is_file() {
+                kept.push((info.modified()?, info.len(), path));
             }
         }
     }
-    kodosi_os::fs::create_private_dir(parent)?;
-    kodosi_os::fs::write_private_new(&path, &file.bytes)?;
-    Ok(reference)
+    kept.sort_unstable_by(|left, right| right.0.cmp(&left.0));
+    let mut total = kept
+        .iter()
+        .fold(bytes, |total, (_, length, _)| total.saturating_add(*length));
+    while total > most_bytes || kept.len() >= most_files {
+        let Some((_, length, oldest)) = kept.pop() else {
+            break;
+        };
+        fs::remove_file(&oldest)?;
+        if let Some(folder) = oldest.parent() {
+            drop(fs::remove_dir(folder));
+        }
+        total = total.saturating_sub(length);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn room_for_a_new_attachment_comes_from_the_ones_sent_longest_ago() {
+        let root = tempfile::tempdir().unwrap();
+        let sent = |name: &str, age: u64| {
+            let folder = root.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            let path = folder.join("file");
+            fs::write(&path, [0; 4]).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(age))
+                .unwrap();
+            path
+        };
+        let (oldest, older, newest) = (sent("a", 300), sent("b", 200), sent("c", 100));
+
+        make_room(root.path(), 4, 12, 8).unwrap();
+        assert!(!oldest.exists() && !oldest.parent().unwrap().exists());
+        assert!(older.exists() && newest.exists());
+
+        make_room(root.path(), 1, 12, 2).unwrap();
+        assert!(!older.exists() && newest.exists());
+    }
 }

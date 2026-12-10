@@ -41,6 +41,7 @@ extension AppDependencies {
         let staged = shown && !workbench.stagedSessionIds.isEmpty
         return switch action {
         case .details, .zoom, .minimize: selected
+        case .share: workbench.stageTakesKeys && sessionInFront != nil
         case .previousTerminal, .nextTerminal, .numberedTerminal: staged
         case .leftTerminal, .rightTerminal, .upTerminal, .downTerminal: selected
         case .close: workbench.stageTakesKeys
@@ -70,6 +71,7 @@ extension AppDependencies {
         case .settings: workbench.section = .settings
         case .fullScreen: AppWindow.main.window?.toggleFullScreen(nil)
         case .minimize, .zoom, .details: performOnSelected(action)
+        case .share: share()
         default: move(action, number: number)
         }
     }
@@ -94,6 +96,24 @@ extension AppDependencies {
         case .minimize: dismissSession(selected)
         case .zoom: workbench.toggleFocus(selected)
         default: workbench.detailsSessionId = selected
+        }
+    }
+
+    private var sessionInFront: RuntimeSession? {
+        let id: String? = switch workbench.section {
+        case .sessions: workbench.selectedSessionId
+        case .projects: workbench.selectedProjectId.flatMap { projectWorkspaces[$0]?.selectedTerminal }
+        case .people, .settings: nil
+        }
+        return id.flatMap { isShown($0) ? session($0) : nil }
+    }
+
+    private func share() {
+        guard let session = sessionInFront else { return }
+        if session.isOwner {
+            workbench.sharingSessionId = session.id
+        } else {
+            workbench.detailsSessionId = session.id
         }
     }
 

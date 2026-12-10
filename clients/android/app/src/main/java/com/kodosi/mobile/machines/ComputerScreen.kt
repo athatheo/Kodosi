@@ -68,7 +68,7 @@ private val awakeChoices = listOf(
 )
 
 @Composable
-fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
+fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
@@ -377,15 +377,21 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                         }
                         failedTasks.forEach { task ->
                             val message = task.message ?: return@forEach
+                            val command = task.command
+                            val next = if (command == null) R.string.try_again else R.string.run_in_session
                             ErrorNote(message, Modifier.fillMaxWidth()) {
                                 KodosiButton(
-                                    stringResource(R.string.try_again),
+                                    stringResource(next),
                                     {
                                         scope.launch {
-                                            if (task.kind == "install") {
-                                                launcher.installAgent(task.agent)
-                                            } else {
-                                                launcher.updateAgent(task.agent)
+                                            when {
+                                                command != null -> model.runAction {
+                                                    launcher.run(command)?.let(terminal)
+                                                }
+
+                                                task.kind == "install" -> launcher.installAgent(task.agent)
+
+                                                else -> launcher.updateAgent(task.agent)
                                             }
                                         }
                                     },

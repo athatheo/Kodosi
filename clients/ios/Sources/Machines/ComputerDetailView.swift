@@ -10,6 +10,8 @@ struct ComputerDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openRoute) private var openRoute
+    @State private var started: String?
     @State private var confirmingSleep = false
     @State private var confirmingTest = false
     @State private var confirmingRemoval = false
@@ -40,6 +42,23 @@ struct ComputerDetailView: View {
                 dismiss()
             }
         }
+        .onChange(of: started.flatMap { model.sessions.session($0) } != nil) { openStarted() }
+    }
+
+    private func run(_ command: String) {
+        Task {
+            do {
+                started = try await model.sessions.start(SessionStart(computer: deviceId, command: command))
+            } catch {
+                model.notices.show(error)
+            }
+        }
+    }
+
+    private func openStarted() {
+        guard let started, model.sessions.session(started) != nil else { return }
+        self.started = nil
+        openRoute(SessionRoute(sessionId: started))
     }
 
     private func page(_ device: MyDeviceEntry) -> some View {
@@ -88,7 +107,7 @@ struct ComputerDetailView: View {
                     }
                 }
                 if online {
-                    MachineAgentsSection(launcher: launcher)
+                    MachineAgentsSection(launcher: launcher, runInSession: run)
                 }
                 if account.canRemove(device) {
                     ListGroup {

@@ -21,8 +21,14 @@ extension AppDependencies {
             MainActor.assumeIsolated {
                 self?.readThemePreference()
                 self?.reportLook()
+                self?.paintMainWindow()
             }
         }
+    }
+
+    func paintMainWindow() {
+        let theme = themePreference.resolve(systemColorScheme: systemDark ? .dark : .light)
+        AppWindow.main.window?.backgroundColor = NSColor(theme.colors.ground)
     }
 
     func reportLook() {
@@ -37,6 +43,7 @@ extension AppDependencies {
         guard systemDark != dark else { return }
         systemDark = dark
         reportLook()
+        paintMainWindow()
     }
 
     private func readThemePreference() {

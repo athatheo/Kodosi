@@ -18,8 +18,8 @@ if [[ $(uname -s) == Darwin ]]; then
         fi
     fi
 else
-    export ANDROID_HOME="${ANDROID_HOME:-$kodosi_root/.tools/android/sdk}"
-    export JAVA_HOME="${JAVA_HOME:-$kodosi_root/.tools/java}"
+    export ANDROID_HOME="${ANDROID_HOME:-$kodosi_main/.tools/android/sdk}"
+    export JAVA_HOME="${JAVA_HOME:-$kodosi_main/.tools/java}"
 fi
 
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$kodosi_ndk_version}"

@@ -19,6 +19,9 @@ ApplicationWindow {
         : qsTr("Kodosi was updated. Restart it to use the new version.")
     readonly property bool drawsTitleBar: Qt.platform.os === "windows"
     readonly property bool accountReady: Models.Account.signedIn && Models.Devices.localDeviceEnrolled
+    readonly property string sessionInFront: Models.DesktopState.activeView === Models.DesktopState.Sessions
+        ? Models.DesktopState.selectedSessionId
+        : Models.DesktopState.activeView === Models.DesktopState.Projects ? (projectsLoader.item as ProjectsView)?.shownTerminal ?? "" : ""
     readonly property string deviceNotice: {
         if (!Models.Account.signedIn
             || (Models.DesktopState.activeView === Models.DesktopState.Settings && (settingsLoader.item as SettingsView)?.section === 3))
@@ -592,6 +595,18 @@ ApplicationWindow {
         sequences: Models.Shortcuts.keys.details
 
         onActivated: window.sessionDetails().openSession(Models.DesktopState.selectedSessionId)
+    }
+    Shortcut {
+        enabled: !window.modalOpen && window.sessionInFront.length > 0
+        sequences: Models.Shortcuts.keys.share
+
+        onActivated: {
+            const id = window.sessionInFront;
+            if (Models.Sessions.presentationForSession(id).isOwner === true)
+                window.shareSheet().openSession(id);
+            else
+                window.sessionDetails().openSession(id);
+        }
     }
     Shortcut {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions

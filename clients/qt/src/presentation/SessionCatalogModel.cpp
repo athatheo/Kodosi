@@ -388,7 +388,7 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
     const auto* s = &session;
     const auto p = presentation(session);
     const bool local = s->kind == QStringLiteral("local");
-    return { { QStringLiteral("id"), s->id }, { QStringLiteral("name"), s->name },
+    return { { QStringLiteral("id"), s->id }, { QStringLiteral("incarnationId"), s->incarnationId }, { QStringLiteral("name"), s->name },
         { QStringLiteral("activity"), s->activity }, { QStringLiteral("working"), s->working },
         { QStringLiteral("progress"), s->working ? s->programProgress : -1 },
         { QStringLiteral("sign"), sign(session) }, { QStringLiteral("signLabel"), signLabel(session) },

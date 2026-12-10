@@ -32,14 +32,18 @@ pub fn write_program(path: &std::path::Path, text: &str) -> std::io::Result<()> 
 }
 
 pub fn find_executable(name: &str) -> Option<PathBuf> {
-    find_executable_in(name, &std::env::var_os("PATH")?)
+    find_executables_in(name, &std::env::var_os("PATH")?).next()
 }
 
-pub fn find_executable_in(name: &str, paths: &OsStr) -> Option<PathBuf> {
-    if name.is_empty() || name.contains(['/', '\\']) {
-        return None;
-    }
-    imp::find_executable(name, paths)
+pub fn find_executables_in<'a>(
+    name: &'a str,
+    paths: &'a OsStr,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    let named = !name.is_empty() && !name.contains(['/', '\\']);
+    named
+        .then(|| imp::find_executables(name, paths))
+        .into_iter()
+        .flatten()
 }
 
 pub fn default_shell() -> PathBuf {

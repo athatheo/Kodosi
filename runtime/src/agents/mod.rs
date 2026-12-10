@@ -27,6 +27,8 @@ pub(crate) use live::asks;
 pub(crate) use live::live_of;
 pub use live::{AgentLive, AgentSettings};
 #[cfg(feature = "host")]
+pub(crate) use shell::path_with_installed_agents;
+#[cfg(feature = "host")]
 pub(crate) use usage::{
     PlanReading, UsageGroup, antigravity_plan, antigravity_status, claude_limits,
     codex as codex_limits, copilot_limits,
@@ -35,6 +37,8 @@ pub(crate) use usage::{
 #[cfg(feature = "host")]
 use std::path::Path;
 
+#[cfg(feature = "host")]
+use manage::AgentManager;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -613,7 +617,7 @@ pub(crate) struct Notes {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Installed {
     pub(crate) cursor_plugins: bool,
-    pub(crate) opencode_version: Option<u32>,
+    pub(crate) opencode_version: Option<u64>,
 }
 
 #[cfg(feature = "host")]
@@ -1124,26 +1128,15 @@ fn opencode_config(notes: &Path) -> Option<String> {
 }
 
 #[cfg(feature = "host")]
-async fn installed(facts: &shell::Facts) -> Installed {
-    let run = |program: &str, arguments: &'static [&'static str]| {
-        let program = facts.executable(program);
-        async move { models::run(facts, program.as_deref(), arguments).await }
-    };
+async fn installed(home: &Path, facts: &shell::Facts, manager: &AgentManager) -> Installed {
     let (cursor, opencode) = tokio::join!(
-        run(Agent::Cursor.program(), &["--help"]),
-        run(Agent::Opencode.program(), &["--version"])
+        manager.answer(home, facts, Agent::Cursor, "--help"),
+        manager.installed_version(home, facts, Agent::Opencode)
     );
     Installed {
         cursor_plugins: cursor.is_some_and(|help| help.contains("--plugin-dir")),
-        opencode_version: opencode.as_deref().and_then(major_version),
+        opencode_version: manage::major_of(opencode.as_deref()),
     }
-}
-
-#[cfg(feature = "host")]
-fn major_version(version: &str) -> Option<u32> {
-    version
-        .split_whitespace()
-        .find_map(|word| word.trim_start_matches('v').split('.').next()?.parse().ok())
 }
 
 #[cfg(feature = "host")]
@@ -1225,6 +1218,8 @@ pub struct AgentTask {
     pub status: AgentTaskStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<crate::text::Text>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1243,7 +1238,6 @@ pub struct AgentUpdateInfo {
 #[serde(rename_all = "camelCase")]
 pub struct AgentUpdatesReply {
     pub agents: Vec<AgentUpdateInfo>,
-    pub checked_at_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1451,24 +1445,26 @@ pub enum UsageLevel {
 }
 
 #[cfg(feature = "host")]
-pub(crate) async fn catalog(
+async fn catalog(
     home: &Path,
     shell: &Path,
+    manager: &AgentManager,
 ) -> Result<(AgentCatalog, Installed), String> {
     let facts = shell::facts(shell, true).await;
-    catalog_from_facts(home, &facts).await
+    catalog_from_facts(home, &facts, manager).await
 }
 
 #[cfg(feature = "host")]
 async fn catalog_from_facts(
     home: &Path,
     facts: &shell::Facts,
+    manager: &AgentManager,
 ) -> Result<(AgentCatalog, Installed), String> {
-    let home = home.to_owned();
+    let folder = home.to_owned();
     let found = facts.clone();
     let (catalog, installed) = tokio::join!(
-        tokio::task::spawn_blocking(move || accounts::catalog(&home, &found)),
-        installed(facts)
+        tokio::task::spawn_blocking(move || accounts::catalog(&folder, &found)),
+        installed(home, facts, manager)
     );
     catalog
         .map(|catalog| (catalog, installed))

@@ -9,7 +9,7 @@ class KeyedListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString key READ key WRITE setKey NOTIFY keyChanged FINAL)
     Q_PROPERTY(QVariantList values READ values WRITE setValues NOTIFY valuesChanged FINAL)
-    Q_PROPERTY(int count READ rowCount NOTIFY valuesChanged FINAL)
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged FINAL)
 public:
     using QAbstractListModel::QAbstractListModel;
 
@@ -17,6 +17,9 @@ public:
     void setKey(const QString& key);
     [[nodiscard]] QVariantList values() const { return m_values; }
     void setValues(const QVariantList& values);
+    void setValuesFrom(qsizetype row, const QVariantList& values);
+    [[nodiscard]] QVariant value(qsizetype row) const { return m_values.value(row); }
+    void setValue(qsizetype row, const QVariant& value);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -25,6 +28,7 @@ public:
 signals:
     void keyChanged();
     void valuesChanged();
+    void countChanged();
 
 private:
     [[nodiscard]] QString keyOf(const QVariant& value) const;

@@ -5,6 +5,7 @@ import SwiftUI
 struct DosiComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var width
     var focused: FocusState<Bool>.Binding
     @State private var sent = 0
 
@@ -28,32 +29,36 @@ struct DosiComposer: View {
         let talks = talk.phase != .off
         let connected = model.dosiConnected
         let computer = model.dosiComputer
+        let chooses = computer.map { model.dosiComputers.count > 1 || model.dosiAway($0) } ?? true
         VStack(alignment: .leading, spacing: 8) {
             DosiQueue(dosi)
-            ZStack(alignment: .leading) {
-                if !connected {
-                    ProgressCaption(text: String(localized: "Connecting…"))
-                        .accessibilityIdentifier("dosi.connecting")
-                        .transition(.opacity)
-                } else if let computer {
-                    DosiComputerMenu(computer: computer)
-                        .disabled(talks || dosi.sending)
-                        .transition(.opacity)
-                } else {
-                    Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .machines)
-                        .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .raised(Radius.md, fill: theme.colors.raised)
-                        .accessibilityIdentifier("dosi.noComputer")
-                        .transition(.opacity)
+            if !connected || chooses {
+                ZStack(alignment: .leading) {
+                    if !connected {
+                        ProgressCaption(text: String(localized: "Connecting…"))
+                            .accessibilityIdentifier("dosi.connecting")
+                            .transition(.opacity)
+                    } else if let computer {
+                        DosiComputerMenu(computer: computer)
+                            .disabled(talks || dosi.sending)
+                            .transition(.opacity)
+                    } else {
+                        Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .machines)
+                            .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .raised(Radius.md, fill: theme.colors.raised)
+                            .accessibilityIdentifier("dosi.noComputer")
+                            .transition(.opacity)
+                    }
                 }
+                .transition(.opacity)
             }
             if let trouble = talk.trouble {
                 TalkTroubleNote(trouble: trouble, identifier: "dosi.talk") { talk.trouble = nil }
                     .transition(AnyTransition.rise)
             }
             if talks {
-                DosiTalkBar(turn: talk.turn(thinking: dosi.mood()), level: talk.level) { talk.end() }
+                DosiTalking(talk: talk, mood: dosi.mood())
                     .transition(.opacity)
             } else {
                 DraftAttachmentError(dosi.attachments)
@@ -78,6 +83,7 @@ struct DosiComposer: View {
         .animation(theme.motion.hover, value: focused.wrappedValue)
         .animation(theme.motion.fade, value: connected)
         .animation(theme.motion.fade, value: computer == nil)
+        .animation(theme.motion.snappy, value: chooses)
         .animation(theme.motion.fade, value: talk.trouble)
         .animation(theme.motion.fade, value: talk.available)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
@@ -124,6 +130,18 @@ struct DosiComposer: View {
     private func send() {
         guard canSend else { return }
         model.sendToDosi { sent += 1 }
+        if width == .compact {
+            focused.wrappedValue = false
+        }
+    }
+}
+
+private struct DosiTalking: View {
+    let talk: DosiTalk
+    let mood: DosiFace.Mood
+
+    var body: some View {
+        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level) { talk.end() }
     }
 }
 

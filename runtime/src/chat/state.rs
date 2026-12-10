@@ -57,6 +57,14 @@ impl Chat {
         }
     }
 
+    pub(super) fn only_grew(&self) -> bool {
+        !self.changes.is_empty()
+            && self
+                .changes
+                .iter()
+                .all(|change| matches!(change, ChatChange::Text { .. }))
+    }
+
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
         if self.changes.is_empty() {
             return None;

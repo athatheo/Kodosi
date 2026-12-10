@@ -16,6 +16,7 @@ struct MachinesHome: View {
             }
         }
         .navigationDestination(for: ComputerRoute.self) { ComputerDetailView(deviceId: $0.deviceId) }
+        .navigationDestination(for: SessionRoute.self) { SessionScreen(sessionId: $0.sessionId) }
         .task { await model.account.refreshDevices() }
         .accessibilityIdentifier("machines.home")
     }

@@ -20,7 +20,6 @@
     <string name="connect">Collega</string>
     <string name="connecting">Connessione in corso</string>
     <string name="did_not_work">Operazione non riuscita.</string>
-    <string name="did_not_work_code">Operazione non riuscita (%1$d).</string>
     <string name="encrypted_end_to_end">Crittografato end-to-end</string>
     <string name="feature_answer_detail">Approvazioni e domande arrivano prima a te.</string>
     <string name="feature_answer_title">Rispondi quando chiedono</string>
@@ -242,6 +241,7 @@
     <string name="not_installed">Non installato</string>
     <string name="installing">Installazione…</string>
     <string name="updating">Aggiornamento…</string>
+    <string name="run_in_session">Esegui in una sessione</string>
     <string name="up_to_date">Aggiornato</string>
     <string name="wake_computer">Riattiva</string>
     <string name="waking">Riattivazione…</string>
@@ -322,8 +322,11 @@
     <string name="new_chat">Nuova chat</string>
     <string name="new_chat_title">Iniziare una nuova chat?</string>
     <string name="new_chat_message">Questo termina la conversazione attuale con Dosi.</string>
+    <string name="dosi_welcome">Il tuo assistente personale in Kodosi</string>
     <string name="ask_dosi">Chiedi a Dosi</string>
-    <string name="dosi_empty_message">Il tuo agente per gli altri tuoi agenti.</string>
+    <string name="dosi_ask_needs_me">Cosa richiede la mia attenzione?</string>
+    <string name="dosi_ask_projects">Riassumi i miei progetti</string>
+    <string name="dosi_ask_finished">Avvisami quando i miei agenti finiscono</string>
     <string name="stop">Interrompi</string>
     <string name="take_back">Ritira</string>
     <string name="queued_message">In attesa del computer</string>
@@ -387,7 +390,11 @@
     <string name="browser_forward">Avanti</string>
     <string name="browser_reload">Ricarica</string>
     <string name="adblock">Blocco annunci</string>
-    <string name="adblock_blocked">%1$d bloccati</string>
+    <plurals name="adblock_blocked">
+        <item quantity="one">%1$d bloccato</item>
+        <item quantity="many">%1$d bloccati</item>
+        <item quantity="other">%1$d bloccati</item>
+    </plurals>
     <string name="adblock_none">Nulla di bloccato</string>
     <string name="adblock_paused">In pausa su questo sito</string>
     <string name="adblock_off">Disattivato ovunque</string>
@@ -752,7 +759,11 @@
     <string name="chat_sent_by">Inviato da</string>
     <string name="chat_sent_by_your">Inviato dal tuo</string>
     <string name="chat_sent_by_possessive">Inviato da quello di %1$s</string>
-    <string name="chat_relay_batch">%1$d messaggi in %2$s</string>
+    <plurals name="chat_relay_batch">
+        <item quantity="one">%1$d messaggio in %2$s</item>
+        <item quantity="many">%1$d messaggi in %2$s</item>
+        <item quantity="other">%1$d messaggi in %2$s</item>
+    </plurals>
     <string name="dosi_target_sessions">tutte le sessioni</string>
     <string name="dosi_target_projects">tutti i progetti</string>
     <string name="dosi_act_look_done">ha guardato</string>
@@ -849,6 +860,7 @@
     <string name="share_session_unavailable">Questa sessione non è più disponibile.</string>
     <plurals name="share_items_count">
         <item quantity="one">%d file</item>
+        <item quantity="many">%d file</item>
         <item quantity="other">%d file</item>
     </plurals>
 </resources>

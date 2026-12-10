@@ -129,7 +129,6 @@ public struct AgentUpdateInfo: Decodable, Equatable, Identifiable, Sendable {
 
 public struct AgentUpdatesReply: Decodable, Equatable, Sendable {
     public var agents: [AgentUpdateInfo]
-    public var checkedAtMs: UInt64
 }
 
 public enum AgentTaskKind: String, Decodable, Equatable, Sendable {
@@ -145,6 +144,7 @@ public struct AgentTask: Decodable, Equatable, Identifiable, Sendable {
     public var kind: AgentTaskKind
     public var status: AgentTaskStatus
     public var message: String?
+    public var command: String?
 
     public var id: String {
         agent

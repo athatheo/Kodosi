@@ -186,7 +186,7 @@ svg {
   transition: none !important;
 }
 
-/* ── Adaptive Two-Pane Workbench ─────────────────────────────────────────── */
+/* ── Workbench ───────────────────────────────────────────────────────────── */
 
 .shell {
   position: relative;
@@ -263,7 +263,7 @@ svg {
   container-type: inline-size;
 }
 
-/* ── Option A: Clear Notes | [DEC 6] Calendar Tabs + Prominent New Note ──── */
+/* ── Notes and Calendar tabs ─────────────────────────────────────────────── */
 
 .rail-head {
   flex: none;
@@ -359,7 +359,7 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* Row 2: Wide copper "+ New note" key (⌘N on hover) + Compact Category Picker */
+/* New note key and category picker */
 
 .rail-action-row {
   flex: none;
@@ -492,7 +492,7 @@ svg {
   }
 }
 
-/* Expandable Search Row (hidden at rest!) */
+/* Search row */
 
 .rail-search-row {
   flex: none;
@@ -543,7 +543,7 @@ svg {
   color: var(--accent);
 }
 
-/* Mobile Thumb-Zone Bottom Bars */
+/* Bottom bars on phones */
 
 .mobile-new-btn {
   display: inline-flex;
@@ -618,7 +618,7 @@ svg {
   flex-direction: column;
 }
 
-/* ── Category Popover (Anchored to Scope Title) ──────────────────────────── */
+/* ── Category popover ────────────────────────────────────────────────────── */
 
 .cat-menu-popover {
   inline-size: 16.5rem;
@@ -803,7 +803,7 @@ svg {
   white-space: nowrap;
 }
 
-/* ── Custom Solid Desk-Calendar Leaf Tile & Mini Month Calendar ──────────── */
+/* ── Calendar leaf tile and month calendar ───────────────────────────────── */
 
 .cal-pane-top {
   flex: none;
@@ -1038,7 +1038,7 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* Note Header Category Chip & Popover */
+/* Category chip in a note's header */
 
 .head-page {
   flex: 1;
@@ -1150,7 +1150,7 @@ svg {
   font: 600 0.75rem / 1 var(--sans);
 }
 
-/* ── Sidebar Rail ────────────────────────────────────────────────────────── */
+/* ── Sidebar rail ────────────────────────────────────────────────────────── */
 
 .search-well {
   flex: 1;
@@ -1316,7 +1316,7 @@ svg {
   stroke-linecap: round;
 }
 
-/* Chronological Note List */
+/* Note list */
 
 .note-list {
   flex: 1;
@@ -1549,7 +1549,7 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Quiet, Auto-Receding Editor Top Bar ─────────────────────────────────── */
+/* ── Editor top bar ──────────────────────────────────────────────────────── */
 
 .topbar {
   flex: none;
@@ -1662,7 +1662,7 @@ svg {
   }
 }
 
-/* ── Toggleable Formatting Pill Bar (Out of Your Way by Default) ─────────── */
+/* ── Formatting bar ──────────────────────────────────────────────────────── */
 
 .format-bar {
   flex: none;
@@ -1753,7 +1753,7 @@ svg {
   }
 }
 
-/* ── Writing Canvas & Generous Typography ────────────────────────────────── */
+/* ── Writing canvas ──────────────────────────────────────────────────────── */
 
 .scroll {
   flex: 1;
@@ -1999,7 +1999,7 @@ svg {
   pointer-events: none;
 }
 
-/* Live Preview Inline Elements */
+/* Inline elements */
 
 .md-code {
   padding: 0.0625rem 0.375rem;
@@ -2120,7 +2120,7 @@ svg {
   user-select: text;
 }
 
-/* Interactive Markdown Table */
+/* Table */
 
 .table-wrap {
   margin: 0.75rem 0 0.75rem calc(var(--margin) + var(--gap));
@@ -2461,7 +2461,7 @@ svg {
   font: 600 0.875rem / 1.2 var(--sans);
 }
 
-/* ── Ink Drawings & Paper Templates ──────────────────────────────────────── */
+/* ── Ink drawings and paper templates ────────────────────────────────────── */
 
 .ln[data-kind="ink"] {
   position: relative;
@@ -2666,7 +2666,7 @@ svg {
   }
 }
 
-/* ── Margin Gutter (Checkboxes & Prompt Copy Keys) ───────────────────────── */
+/* ── Margin gutter ───────────────────────────────────────────────────────── */
 
 .gutter {
   position: absolute;
@@ -2789,7 +2789,7 @@ svg {
   }
 }
 
-/* ── Week Strip (Shown Quietly on Daily Pages) ───────────────────────────── */
+/* ── Week strip ──────────────────────────────────────────────────────────── */
 
 .week {
   flex: none;
@@ -2882,7 +2882,7 @@ svg {
   }
 }
 
-/* ── Pen Toolbox (iPad + Android + BOOX E-Ink Studio) ────────────────────── */
+/* ── Pen toolbox ─────────────────────────────────────────────────────────── */
 
 .tools {
   flex: none;
@@ -3068,7 +3068,7 @@ svg {
   --dot: 0.96875rem;
 }
 
-/* ── Contextual Selection Bubble & Slash Menu ────────────────────────────── */
+/* ── Selection bubble and slash menu ─────────────────────────────────────── */
 
 .bubble {
   position: absolute;
@@ -3181,7 +3181,7 @@ svg {
   stroke: var(--accent);
 }
 
-/* ── Origin-Aware Popovers (Filter, Share, Info, More, Nib) ──────────────── */
+/* ── Popovers ────────────────────────────────────────────────────────────── */
 
 .popover,
 .choices {
@@ -3645,7 +3645,7 @@ svg {
   color: var(--paint);
 }
 
-/* ── Status Toast / Sync Notice ──────────────────────────────────────────── */
+/* ── Status notice ───────────────────────────────────────────────────────── */
 
 .said {
   position: absolute;
@@ -3686,7 +3686,7 @@ svg {
   pointer-events: auto;
 }
 
-/* ── E-Paper Mode (BOOX & E-Ink Tablets) ─────────────────────────────────── */
+/* ── E-paper ─────────────────────────────────────────────────────────────── */
 
 :root[data-paper="on"] {
   --accent-soft: #e6e6e6;

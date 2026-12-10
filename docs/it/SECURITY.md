@@ -131,6 +131,18 @@ ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Fac
 connessione cifrata, ciascuno in una versione fissa, la prima volta che fai clic sul pulsante di
 ascolto.
 
+### Versioni e installazioni degli agenti
+
+**Computer** mostra quale versione di ogni agente ha un computer e se ne esiste una più recente. Per
+conoscere la versione più recente, quel computer la chiede all'editore dell'agente, solo per gli
+agenti che ha e al massimo ogni 30 minuti, a meno che tu non gli chieda di controllare di nuovo: per
+Claude Code a `downloads.claude.ai`; per Codex, Copilot CLI e OpenCode alle loro pagine delle
+versioni su `github.com` (per OpenCode, prima a `registry.npmjs.org`); per Cursor a `cursor.com`; e
+per Antigravity CLI all'indirizzo del suo programma di aggiornamento su Google Cloud. Ogni richiesta
+contiene la versione di Kodosi e nulla su di te, sul tuo account o sulle tue sessioni. **Installa**
+e **Aggiorna** eseguono su quel computer il programma di installazione o il comando di aggiornamento
+dell'agente stesso, e solo i tuoi dispositivi possono avviarli.
+
 ## Connessioni dirette
 
 Quando due dei tuoi dispositivi possono raggiungersi direttamente, sulla stessa LAN o tramite

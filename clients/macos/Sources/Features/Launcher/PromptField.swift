@@ -132,7 +132,7 @@ final class PromptTextView: NSTextView {
 
     var caretColor = NSColor.systemOrange
     var hintColor = NSColor.secondaryLabelColor
-    var inverseColor = NSColor.black
+    var inverseColor = NSColor.textBackgroundColor
     var blinks = true {
         didSet {
             if blinks != oldValue {

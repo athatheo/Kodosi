@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kodosi.mobile.account.AccountState
+import com.kodosi.mobile.chat.ChatWriting
 import com.kodosi.mobile.chat.DraftAttachment
 import com.kodosi.mobile.chat.DraftFile
 import com.kodosi.mobile.chat.DraftPicture
@@ -16,6 +17,7 @@ import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
 import com.kodosi.mobile.runtime.value
 import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.ui.DosiMood
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -279,6 +281,43 @@ data class DosiState(
     }
 }
 
+fun DosiState.mood(listening: Boolean = false): DosiMood {
+    val last = items.lastOrNull()?.body
+    return when (snapshot?.state) {
+        null, "off" -> DosiMood.OFF
+
+        "stopping" -> DosiMood.STOPPING
+
+        "idle" -> when {
+            questions.isNotEmpty() -> DosiMood.ASKING
+            last?.string("kind") == "notice" && last.string("tone") != "stopped" -> DosiMood.STUCK
+            listening -> DosiMood.LISTENING
+            else -> DosiMood.RESTING
+        }
+
+        "working" -> {
+            val kind = last?.string("kind")
+            val live = last?.flag("live") == true
+            when {
+                kind == "reasoning" && live -> DosiMood.THINKING
+
+                kind == "text" && live -> DosiMood.TALKING
+
+                kind == "question" -> DosiMood.ASKING
+
+                kind == "tool" && last.string("status") == "running" ->
+                    if (last.string("action") in READS) DosiMood.READING else DosiMood.WORKING
+
+                else -> DosiMood.THINKING
+            }
+        }
+
+        else -> DosiMood.RESTING
+    }
+}
+
+private val READS = setOf("look", "read", "wait", "search", "fetch")
+
 fun DosiState.computers(account: AccountState): List<DosiComputer> {
     val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }
     val selected = account.devices.find { it.deviceId == device && !it.recoveryKey }
@@ -323,14 +362,47 @@ fun DosiState.sectionShowing(item: DosiItem, account: AccountState): RuntimeSess
     return owners.firstOrNull { it.canvas?.shownSection(item.body) != null } ?: owners.firstOrNull() ?: canvas(account)
 }
 
+private val DosiItem.growingWords: String?
+    get() = body.string("text")?.takeIf { body.flag("live") && body.string("kind") in setOf("text", "reasoning") }
+
+private fun DosiItem.withoutWords() = copy(body = JsonObject(body - "text"))
+
 class DosiStore(private val commands: CommandSink, private val scope: CoroutineScope) {
     val state: StateFlow<DosiState>
         field = MutableStateFlow(DosiState())
     internal var draft by mutableStateOf(DosiDraft(scope))
         private set
 
+    private class Growing(val writing: ChatWriting, val rest: DosiItem)
+
+    private val growing = HashMap<String, Growing>()
+
+    fun writing(id: String): ChatWriting? = growing[id]?.writing
+
+    private fun grows(item: DosiItem): Boolean {
+        val known = growing[item.id] ?: return false
+        val words = item.growingWords ?: return false
+        val had = known.writing.text
+        if (had.isEmpty() || !words.startsWith(had) || item.withoutWords() != known.rest) return false
+        known.writing.set(words)
+        return true
+    }
+
+    private fun follow(items: List<DosiItem>) {
+        val turn = items.lastOrNull()?.turn
+        val live = items.asReversed().takeWhile { it.turn == turn }.filter { it.growingWords != null }
+        growing.keys.retainAll(live.mapTo(HashSet()) { it.id })
+        for (item in live) {
+            val words = item.growingWords ?: continue
+            val writing = growing[item.id]?.writing ?: ChatWriting(words)
+            if (!writing.text.startsWith(words)) writing.set(words)
+            growing[item.id] = Growing(writing, item.withoutWords())
+        }
+    }
+
     fun reset() {
         state.value = DosiState()
+        growing.clear()
         clearDraft()
     }
 
@@ -369,22 +441,19 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
                         }
                     )
                 }
+                follow(state.value.items)
             }
 
             "dosi.item" -> {
                 val item = event.value<DosiItem>("item")
+                if (grows(item)) return
                 state.update {
-                    val index = it.items.indexOfFirst { old -> old.id == item.id }
+                    val index = it.items.indexOfLast { old -> old.id == item.id }
                     it.copy(
-                        items = if (index <
-                            0
-                        ) {
-                            it.items + item
-                        } else {
-                            it.items.toMutableList().apply { set(index, item) }
-                        }
+                        items = if (index < 0) it.items + item else it.items.toMutableList().apply { set(index, item) }
                     )
                 }
+                follow(state.value.items)
             }
         }
     }

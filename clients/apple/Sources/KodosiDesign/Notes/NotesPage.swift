@@ -72,6 +72,7 @@ final class NotesPage {
         case pickedFiles([NotesPickedFile])
         case importedDocs([NotesImportedDoc])
         case sendResult(String, Bool)
+        case shownFile(Bool)
     }
 
     // A page in a window of its own stays until the person closes the window.
@@ -80,11 +81,13 @@ final class NotesPage {
         private static let hasHostPick = true
         private static let hasHostImport = true
         private static let hasHostSave = true
+        private static let hasHostShow = true
     #else
         private static let lowers = true
         private static let hasHostPick = false
         private static let hasHostImport = false
         private static let hasHostSave = true
+        private static let hasHostShow = false
     #endif
 
     private static let boot = """
@@ -111,6 +114,10 @@ final class NotesPage {
           webkit.messageHandlers.importMarkdown.postMessage(true);
         }) : undefined,
         saveFile: hasHostSave ? (file) => webkit.messageHandlers.saveFile.postMessage(JSON.stringify(file)) : undefined,
+        showFile: hasHostShow ? (path) => new Promise((resolve) => {
+          window._notesShowResolve = resolve;
+          webkit.messageHandlers.showFile.postMessage(path);
+        }) : undefined,
         openUrl: (url) => webkit.messageHandlers.openUrl.postMessage(url),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
@@ -173,6 +180,9 @@ final class NotesPage {
         }
         messages.onSaveFile = { [weak self] file in
             self?.presentFileSaver(file)
+        }
+        messages.onShowFile = { [weak self] path in
+            self?.showFile(path)
         }
         tasks = [
             Task { [weak self] in
@@ -303,6 +313,12 @@ final class NotesPage {
                 arguments: ["reqId": reqId, "ok": ok],
                 contentWorld: .page,
             )
+        case let .shownFile(here):
+            _ = try? await page.callJavaScript(
+                "if (window._notesShowResolve) { const r = window._notesShowResolve; window._notesShowResolve = undefined; r(here); }",
+                arguments: ["here": here],
+                contentWorld: .page,
+            )
         }
     }
 
@@ -407,6 +423,16 @@ final class NotesPage {
         #endif
     }
 
+    private func showFile(_ path: String) {
+        #if os(macOS)
+            let here = FileManager.default.fileExists(atPath: path)
+            if here {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
+            }
+            ask(.shownFile(here))
+        #endif
+    }
+
     private func presentFileSaver(_ file: NotesFilePayload) {
         guard let bytes = Data(base64Encoded: file.data) else { return }
         #if os(macOS)
@@ -453,6 +479,7 @@ final class NotesPage {
                         "hasHostPick": Self.hasHostPick,
                         "hasHostImport": Self.hasHostImport,
                         "hasHostSave": Self.hasHostSave,
+                        "hasHostShow": Self.hasHostShow,
                         "targetsJson": encodeJSON(currentTargets),
                     ],
                     contentWorld: .page,
@@ -480,7 +507,7 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "importMarkdown", "saveFile", "openUrl"]
+    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "importMarkdown", "saveFile", "showFile", "openUrl"]
 
     var frame: (String) -> Void = { _ in }
     var ready: () -> Void = {}
@@ -490,6 +517,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
     var onPickFile: () -> Void = {}
     var onImportMarkdown: () -> Void = {}
     var onSaveFile: (NotesFilePayload) -> Void = { _ in }
+    var onShowFile: (String) -> Void = { _ in }
     var onOpenUrl: ((URL) -> Void)?
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -518,6 +546,10 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
         case "saveFile":
             if let text, let payload = try? JSONDecoder().decode(NotesFilePayload.self, from: Data(text.utf8)) {
                 onSaveFile(payload)
+            }
+        case "showFile":
+            if let text {
+                onShowFile(text)
             }
         case "openUrl":
             if let text, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {

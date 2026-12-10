@@ -11,17 +11,49 @@ WebEngineView {
     property bool attached: false
     final property bool ready: false
     final property double notebook: 0
+    readonly property var targets: {
+        const list = [];
+        if (Models.Dosi.state !== "unavailable" && Models.Dosi.state !== "off")
+            list.push({ id: "dosi", name: "Dosi", subtitle: Models.Dosi.line, kind: "dosi",
+                state: Models.Dosi.state === "working" ? "working" : "idle" });
+        for (const session of Models.Sessions.listedSessions) {
+            const id = root.target(session);
+            if (id.length === 0)
+                continue;
+            const where = [Models.DesktopSettings.agentLabel(session.program), session.hostLabel].filter(part => part.length > 0);
+            list.push({ id: id, name: session.name, subtitle: where.join(" · "), kind: "session",
+                state: session.working ? "working" : session.asks ? "waiting" : session.sign === "done" ? "done" : "idle" });
+        }
+        return list;
+    }
 
     readonly property string host: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
+          const sends = new Map();
+          let asked = 0;
+          let picked;
+          let imported;
           const host = window.notesView.hosted(
             {
-              theme: page.look, language: page.language, scale: page.scale,
+              theme: page.look, language: page.language, scale: page.scale, targets: JSON.parse(page.targets),
               ready: () => page.ready(), copy: (text) => page.copy(text),
-              canAttach: false, canImport: false, canExport: false,
+              send: (target, payload) => new Promise((resolve) => {
+                const request = String(++asked);
+                sends.set(request, resolve);
+                page.send(request, target, payload.text, payload.immediate === true);
+              }),
+              pickFile: () => new Promise((resolve) => { picked = resolve; page.pick(false); }),
+              importMarkdown: () => new Promise((resolve) => { imported = resolve; page.pick(true); }),
+              saveFile: (file) => page.save(file.name, file.data),
+              showFile: (path) => new Promise((resolve) => page.show(path, resolve)),
+              openUrl: (url) => page.open(url),
             },
             (frame) => page.sent(frame),
           );
+          page.sendAnswered.connect((request, sent) => { sends.get(request)?.(sent); sends.delete(request); });
+          page.picked.connect((files) => { picked?.(JSON.parse(files)); picked = undefined; });
+          page.imported.connect((notes) => { imported?.(JSON.parse(notes)); imported = undefined; });
+          page.targetsChanged.connect(() => host.setTargets(JSON.parse(page.targets)));
           page.received.connect(host.deliver);
           page.raised.connect(host.show);
           page.lowered.connect(host.hide);
@@ -48,6 +80,13 @@ WebEngineView {
     settings.navigateOnDropEnabled: false
     settings.screenCaptureEnabled: false
     settings.webRTCPublicInterfacesOnly: true
+
+    // A session takes words from Notes only while it shows the chat of an agent that the person owns and controls.
+    function target(session: var): string {
+        const chats = session.shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected");
+        return chats && session.canControl && session.isOwner && !session.dosi && (session.face || "").length > 0
+            && (session.program || "").length > 0 ? `chat:${session.id}:${session.incarnationId}:${session.program}` : "";
+    }
 
     Component.onCompleted: root.notebook = Models.Notes.notebook
     onUpChanged: {
@@ -98,11 +137,15 @@ WebEngineView {
         readonly property string language: Models.DesktopSettings.currentLanguage
         readonly property real scale: KodosiTheme.textScale
         readonly property var look: KodosiTheme.viewLook
+        readonly property string targets: JSON.stringify(root.targets)
 
         signal received(string frame)
         signal raised()
         signal lowered()
         signal reopened()
+        signal sendAnswered(string request, bool sent)
+        signal picked(string files)
+        signal imported(string notes)
 
         function sent(frame: string): void {
             Models.Notes.send(root.notebook, frame);
@@ -112,6 +155,55 @@ WebEngineView {
         }
         function copy(text: string): void {
             Models.DesktopFiles.copyText(text);
+        }
+        function send(request: string, target: string, text: string, now: bool): void {
+            const words = text.trim();
+            if (target === "dosi") {
+                const there = words.length > 0 && root.targets.some(entry => entry.id === target);
+                if (there && now) {
+                    Models.Dosi.send(words);
+                } else if (there) {
+                    Models.Dosi.ask(words);
+                    Models.DesktopState.bringToFront();
+                }
+                bridge.sendAnswered(request, there);
+                return;
+            }
+            const session = Models.Sessions.listedSessions.find(entry => root.target(entry) === target);
+            if (!session || words.length === 0) {
+                bridge.sendAnswered(request, false);
+                return;
+            }
+            if (now) {
+                Models.Chats.sendAlone(request, session.id, session.incarnationId, session.program, words);
+                return;
+            }
+            Models.Chats.chat(session.id).write(words);
+            Models.DesktopState.activeView = Models.DesktopState.Sessions;
+            Models.DesktopState.selectSession(session.id);
+            Models.DesktopState.bringToFront();
+            bridge.sendAnswered(request, true);
+        }
+        function pick(markdown: bool): void {
+            if (Models.DesktopFiles.requestNoteFiles(markdown))
+                return;
+            if (markdown)
+                bridge.imported("[]");
+            else
+                bridge.picked("[]");
+        }
+        function save(name: string, data: string): void {
+            Models.DesktopFiles.saveEncodedCopy(name, data);
+        }
+        function show(path: string): bool {
+            if (!Models.DesktopFiles.isHere(path))
+                return false;
+            Models.DesktopFiles.showInFolder(path);
+            return true;
+        }
+        function open(url: string): void {
+            if (/^https?:\/\//i.test(url))
+                Qt.openUrlExternally(url);
         }
         function started(): void {
             root.attached = true;
@@ -129,8 +221,21 @@ WebEngineView {
             if (root.attached && root.up)
                 bridge.reopened();
         }
+        function onFilesRead(markdown: bool, files: string) {
+            if (markdown)
+                bridge.imported(files);
+            else
+                bridge.picked(files);
+        }
 
         target: Models.Notes
+    }
+    Connections {
+        function onAloneSent(request: string, sent: bool) {
+            bridge.sendAnswered(request, sent);
+        }
+
+        target: Models.Chats
     }
     Spinner {
         anchors.centerIn: parent

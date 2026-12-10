@@ -1,5 +1,8 @@
 #pragma once
 
+#include "presentation/ChatProse.hpp"
+#include "presentation/KeyedListModel.hpp"
+
 #include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
@@ -30,6 +33,7 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QString liveTurn READ liveTurn NOTIFY changed FINAL)
     Q_PROPERTY(bool pending READ pending NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed FINAL)
+    Q_PROPERTY(kodosi::KeyedListModel* thread READ thread CONSTANT FINAL)
     Q_PROPERTY(QVariantMap terminalQuestions READ terminalQuestions NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap touches READ touches NOTIFY touchesChanged FINAL)
     Q_PROPERTY(QVariantMap details READ details NOTIFY changed FINAL)
@@ -55,6 +59,8 @@ public:
     QString liveTurn() const;
     bool pending() const;
     QVariantList rows() const { return m_rows; }
+    KeyedListModel* thread() { return &m_thread; }
+    Q_INVOKABLE [[nodiscard]] kodosi::KeyedListModel* prose(const QString& id) const;
     QVariantMap terminalQuestions() const { return m_terminalQuestions; }
     QVariantMap touches() const { return m_touches; }
     QVariantMap details() const;
@@ -109,12 +115,18 @@ private:
         QString operation;
         QString value;
     };
+    struct Prose {
+        ProseReading reading;
+        KeyedListModel* rows = nullptr;
+    };
 
     Workspace& m_workspace;
     SessionCatalogModel& m_sessions;
     QJsonObject m_snapshot;
     QVariantList m_items;
     QVariantList m_rows;
+    KeyedListModel m_thread;
+    QHash<QString, Prose> m_prose;
     QVariantMap m_terminalQuestions;
     QVariantMap m_touches;
     QSet<QString> m_touched;
@@ -137,6 +149,8 @@ private:
     void apply(const QString& type, const QJsonObject& event);
     void applySnapshot(const QJsonObject& dosi);
     void upsert(const QVariantMap& item);
+    [[nodiscard]] bool grow(const QVariantMap& item);
+    void showRows();
     void touch(const QVariantMap& item);
     void receiveResult(const QJsonObject& event);
     void receiveError(const QJsonObject& event);

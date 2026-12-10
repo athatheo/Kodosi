@@ -65,7 +65,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "appearance"
-            tint: "#54433a"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Appearance")
 
             SegmentedPill {
@@ -82,7 +82,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "text-size"
-            tint: "#54433a"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Text size")
 
             SegmentedPill {
@@ -100,7 +100,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "text-format"
-            tint: "#54433a"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("App font")
 
             SegmentedPill {
@@ -116,7 +116,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "moon"
-            tint: "#8a6fc2"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Keep terminals dark")
 
             KSwitch {
@@ -134,7 +134,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "title"
-            tint: "#607fcc"
+            tint: KodosiTheme.tileBlue
             title: qsTr("Title")
 
             SegmentedPill {
@@ -170,7 +170,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "text-format"
-            tint: "#607fcc"
+            tint: KodosiTheme.tileBlue
             title: qsTr("Font")
 
             KTextField {
@@ -202,7 +202,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "line-height"
-            tint: "#8a6fc2"
+            tint: KodosiTheme.tilePurple
             title: qsTr("Line height")
 
             KSpinBox {
@@ -225,7 +225,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "ibeam"
-            tint: "#b8743c"
+            tint: KodosiTheme.tileOrange
             title: qsTr("Cursor")
 
             SegmentedPill {
@@ -256,7 +256,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "to-top"
-            tint: "#7dbb99"
+            tint: KodosiTheme.tileGreen
             title: qsTr("Scrollback")
             subtitle: qsTr("Lines kept for each terminal")
 

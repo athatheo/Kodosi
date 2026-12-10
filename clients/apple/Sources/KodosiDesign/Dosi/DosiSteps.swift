@@ -5,6 +5,7 @@ struct ThinkingDisclosure: View {
     @Environment(\.theme) private var theme
     let text: String
     let live: Bool
+    var writing: ChatWriting?
     var seconds: Int?
     var reveal = false
     var hold: (() -> Void)?
@@ -34,8 +35,15 @@ struct ThinkingDisclosure: View {
             .accessibilityValue(shown ? Text("Expanded", bundle: .module) : Text("Collapsed", bundle: .module))
             if shown, !text.isEmpty {
                 SteadyScrollView {
-                    Text(text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    Group {
+                        if let writing {
+                            LiveLines(writing: writing).transition(.identity)
+                        } else {
+                            AgentLines(text: text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted)
+                                .textSelection(.enabled).transition(.identity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 }
                 .defaultScrollAnchor(live ? .bottom : .top)
                 .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)

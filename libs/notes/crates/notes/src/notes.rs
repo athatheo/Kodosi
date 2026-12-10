@@ -150,9 +150,14 @@ impl Notes {
         })
     }
 
+    /// The count of the note files that this version could not read.
+    pub fn unreadable(&self) -> usize {
+        self.store.unread()
+    }
+
     /// Keep the merged copy on disk before removing the original, even when it exceeds an edit limit.
     pub fn take_in(folder: &Path, from: &Path) -> io::Result<()> {
-        let (store, mut units) = Store::open(folder)?;
+        let (mut store, mut units) = Store::open(folder)?;
         let (theirs, taken) = Store::open(from)?;
         for (name, their) in taken {
             let Some(blank) = Unit::blank(&name) else {

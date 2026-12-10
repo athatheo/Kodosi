@@ -130,21 +130,36 @@ Un ordinateur a son carnet avant que vous vous connectiez, et ce que vous y écr
 compte à la connexion. Vos notes s'ouvrent aussi sans connexion réseau et après la déconnexion :
 elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes connecté.
 
-- **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
-  tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches
-  que vous laissez ouvertes passent à aujourd'hui la prochaine fois que vous ouvrez vos notes.
+- **Notes** affiche ce que vous écrivez. Cliquez sur **Nouvelle note**, ou appuyez sur ⌘N (Ctrl+N
+  sous Linux et Windows), et écrivez le nom de la note sur sa première ligne. **Ajouter une
+  catégorie**, sous le nom, classe la note, le menu à côté de **Nouvelle note** affiche une seule
+  catégorie, et la loupe cherche dans toutes vos notes. Dans le menu **Plus** d'une note, **Épingler
+  la note** la garde en haut de la liste et **Supprimer la note** la supprime.
+- **Calendrier** contient une page par jour. Écrivez à quoi sert la journée et vos tâches en
+  dessous, et passez d'un jour à l'autre dans le mois ou avec la rangée de la semaine, en bas. Les
+  tâches que vous laissez ouvertes passent à aujourd'hui la prochaine fois que vous ouvrez vos
+  notes.
 - Commencez une ligne par `[]` et une espace pour en faire une tâche, ou cliquez sur la case
   estompée à côté d'une ligne. Cliquez sur la case d'une tâche, ou appuyez sur ⌘Return (Ctrl+Entrée
   sous Linux et Windows), pour la cocher.
-- Les onglets sur le bord sont vos propres pages. Cliquez sur **+** pour ajouter une page au nom de
-  l'un de vos projets, une page vide ou **Prompts**. Une page laissée vide et sans nom disparaît
-  d'elle-même, et la corbeille à côté du nom d'une page la supprime.
-- Sur une page **Prompts**, écrivez un nom et le prompt en dessous, en laissant une ligne vide entre
-  deux prompts. Cliquez sur le bouton de copie à côté d'un nom, ou appuyez sur ⌘C (Ctrl+C) sans rien
-  sélectionner, pour copier le prompt. Sur un ordinateur, le carnet reste ouvert ; sur un téléphone
-  ou une tablette, il laisse la place à Sessions, pour que vous puissiez coller le prompt
-  directement dans une session.
-- Sur iPad et sur les tablettes Android, écrivez au stylet dans la partie vide d'une page.
+- Tapez `/` au début d'une ligne pour ajouter un titre, une liste, un tableau, une citation, un bloc
+  de code, un séparateur, un croquis, un fichier ou la date et l'heure. Sur un ordinateur,
+  **Dessiner** vous permet de faire un croquis à la souris ou au trackpad, et sur iPad ou sur une
+  tablette Android le stylet dessine sur n'importe quelle page. **Joindre un fichier** ajoute des
+  images et de petits fichiers qui se synchronisent avec la note ; sur un ordinateur, un fichier
+  plus volumineux est ajouté avec son nom et son emplacement sur cet ordinateur, et **Afficher dans
+  le dossier** sur sa carte l'y affiche.
+- **Partager** envoie la note, ou le texte que vous avez sélectionné, à Dosi ou à l'une de vos
+  sessions avec un agent qui affiche son chat : cliquez sur un nom pour placer le texte dans son
+  champ de message, ou sur la flèche à côté pour l'envoyer tout de suite. **Partager** copie aussi
+  la note en Markdown ou en texte brut et l'exporte en fichier `.md`, et **Importer .md**, sous la
+  liste, transforme des fichiers Markdown en notes.
+- **Utiliser comme page de prompts**, dans le menu **Plus** d'une note, fait de la note une liste de
+  prompts. Écrivez un nom et le prompt en dessous, en laissant une ligne vide entre deux prompts.
+  Cliquez sur le bouton de copie à côté d'un nom, ou appuyez sur ⌘C (Ctrl+C) sans rien sélectionner,
+  pour copier le prompt. Sur un ordinateur, le carnet reste ouvert ; sur un téléphone ou une
+  tablette, il laisse la place à Sessions, pour que vous puissiez coller le prompt directement dans
+  une session.
 
 ### Fermeture, sortie et autorisations macOS
 
@@ -497,9 +512,12 @@ garde un ordinateur éveillé que lorsqu'il est branché ; sur batterie, il rest
 travail des agents. Vous pouvez toujours mettre un ordinateur en veille vous-même.
 
 Pour mettre en veille un autre de vos ordinateurs, cliquez sur **Mettre en veille…** sur celui-ci,
-dans **Machines** (sur un téléphone, sur sa page). Ses sessions sont en pause jusqu'à son
-réveil. Si rien ne pouvait le réveiller ensuite, Kodosi vous le dit avant. **Machines** montre
-aussi les agents de chaque ordinateur.
+dans **Machines** (sur un téléphone, sur sa page). Ses sessions sont en pause jusqu'à son réveil. Si
+rien ne pouvait le réveiller ensuite, Kodosi vous le dit avant. **Machines** montre aussi les agents
+de chaque ordinateur et leurs versions : **Installer** met un agent sur cet ordinateur, et **Mettre
+à jour** le fait passer à sa dernière version. Si l'une échoue, **Exécuter dans une session** ouvre
+une session sur cet ordinateur avec la commande, pour que vous voyiez ce qu'elle affiche et puissiez
+y répondre.
 
 ### Réveiller un ordinateur
 

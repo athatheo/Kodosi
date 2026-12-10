@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -53,6 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -93,6 +98,8 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
+import com.kodosi.mobile.ui.DosiFace
+import com.kodosi.mobile.ui.DosiMood
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
@@ -192,6 +199,7 @@ fun DosiScreen(
     }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val compact = LocalConfiguration.current.screenWidthDp < 600
     val screen = LocalView.current
     val activity = LocalActivity.current
     DisposableEffect(talk) {
@@ -265,7 +273,6 @@ fun DosiScreen(
     var dosiMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
-            if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
             if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
             if (rows.isNotEmpty()) {
@@ -298,7 +305,7 @@ fun DosiScreen(
             LazyColumn(
                 state = scroll,
                 modifier = Modifier.fillMaxSize().nestedScroll(following),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (state.earlier) {
@@ -310,20 +317,18 @@ fun DosiScreen(
                 }
                 if (state.snapshot != null && state.items.isEmpty()) {
                     item(key = "empty") {
-                        Box(Modifier.animateItem(fade(), snappy(), fade())) {
-                            EmptyState(
-                                stringResource(if (computer == null) R.string.no_computer else R.string.ask_dosi),
-                                stringResource(
-                                    if (computer ==
-                                        null
-                                    ) {
-                                        R.string.no_computer_message
-                                    } else {
-                                        R.string.dosi_empty_message
-                                    }
-                                ),
-                                AppSymbol.DOSI
-                            )
+                        Box(Modifier.fillParentMaxSize().animateItem(fade(), snappy(), fade()), Alignment.Center) {
+                            if (computer == null) {
+                                EmptyState(
+                                    stringResource(R.string.no_computer),
+                                    stringResource(R.string.no_computer_message),
+                                    AppSymbol.DOSI
+                                )
+                            } else {
+                                DosiWelcome(state.mood(listening = composing), model.dosi.canSubmit(account)) { ask ->
+                                    scope.launch { model.runAction { model.dosi.send(ask, computer) } }
+                                }
+                            }
                         }
                     }
                 }
@@ -346,13 +351,9 @@ fun DosiScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        Modifier.size(22.dp)
-                                            .raised(KodosiTheme.colors, RoundedCornerShape(7.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        AppIcon(AppSymbol.DOSI, Modifier.size(14.dp), tint = KodosiTheme.colors.accent)
-                                    }
+                                    val live = state.busy &&
+                                        row.items.firstOrNull()?.turn == state.items.lastOrNull()?.turn
+                                    DosiFace(if (live) state.mood() else DosiMood.RESTING, 22.dp, still = true)
                                     Text(
                                         stringResource(R.string.dosi),
                                         style = KodosiType.caption,
@@ -472,17 +473,33 @@ fun DosiScreen(
                         }) { Text(stringResource(R.string.take_back)) }
                     }
                 }
+                item(key = "tail") { Spacer(Modifier.height(1.dp)) }
             }
             LatestKey(following, scroll, end, Modifier.align(Alignment.BottomCenter))
         }
-        computer?.let { chosen ->
-            val reachable = account.online && chosen.device in account.onlineHosts &&
-                (attachments.attached.isEmpty() || shown?.isConnected == true)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                KodosiTextButton(onClick = { choosing = true }) {
+        val reachable = computer != null && account.online && computer.device in account.onlineHosts &&
+            (attachments.attached.isEmpty() || shown?.isConnected == true)
+        Unfolding(computer != null && (computers.size > 1 || !reachable)) {
+            val chosen = computer ?: return@Unfolding
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                KodosiButton(
+                    { choosing = true },
+                    kind = ButtonKind.SECONDARY,
+                    size = ButtonSize.SMALL,
+                    enabled = !talking && !draft.sending
+                ) {
+                    AppIcon(if (reachable) AppSymbol.COMPUTER else AppSymbol.OFFLINE)
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}"
+                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (computers.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        AppIcon(AppSymbol.CHEVRONS, tint = KodosiTheme.colors.inkFaint)
+                    }
                 }
                 KodosiMenu(choosing, onDismissRequest = { choosing = false }) {
                     computers.forEach { option ->
@@ -543,16 +560,27 @@ fun DosiScreen(
             label = "talk bar"
         ) { inTalk ->
             if (inTalk) {
-                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, talk::end)
+                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, state.mood(), talk::end)
             } else {
                 MessageComposer(
                     draft.words,
                     draft.sending,
                     focusRequester = composer,
+                    placeholder = stringResource(R.string.ask_dosi),
+                    stop = (model.dosi::stop).takeIf { state.busy },
                     interaction = typing,
+                    leading = {
+                        Box(Modifier.size(44.dp), Alignment.Center) {
+                            DosiFace(state.mood(listening = composing), 24.dp)
+                        }
+                    },
                     send = {
                         if (!model.lock.locked.value && model.dosi.draft === draft) {
                             model.dosi.submit(model.account.state.value)
+                            if (compact) {
+                                focus.clearFocus()
+                                keyboard?.hide()
+                            }
                         }
                     },
                     attachments = attachments.composer(
@@ -584,6 +612,35 @@ fun DosiScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun DosiWelcome(mood: DosiMood, enabled: Boolean, ask: (String) -> Unit) {
+    Column(
+        Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DosiFace(mood, 58.dp)
+        Text(
+            stringResource(R.string.dosi_welcome),
+            style = KodosiType.subhead,
+            color = KodosiTheme.colors.inkMuted,
+            textAlign = TextAlign.Center
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (words in listOf(R.string.dosi_ask_needs_me, R.string.dosi_ask_projects, R.string.dosi_ask_finished)) {
+                val asked = stringResource(words)
+                KodosiButton(
+                    asked,
+                    { ask(asked) },
+                    kind = ButtonKind.SECONDARY,
+                    size = ButtonSize.SMALL,
+                    enabled = enabled
+                )
+            }
+        }
     }
 }
 
@@ -655,8 +712,9 @@ private fun DosiItemView(
 
         "text" -> body.string("text")?.let {
             val live = body.flag("live")
+            val writing = if (live) model.dosi.writing(item.id) else null
             Column {
-                MessageActions(it, hold, live = live) { ChatProse(it, live = live) }
+                MessageActions(it, hold, live = live) { ChatProse(it, live = live, writing = writing) }
                 if (showKeys && !live && it.isNotEmpty()) MessageKeys(it)
             }
         }
@@ -669,7 +727,8 @@ private fun DosiItemView(
             body.flag("live"),
             hold,
             body.number("seconds"),
-            reveal = reveal
+            reveal = reveal,
+            writing = if (body.flag("live")) model.dosi.writing(item.id) else null
         )
 
         "question" -> Column(

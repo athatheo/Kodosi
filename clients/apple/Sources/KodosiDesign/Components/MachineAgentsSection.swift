@@ -4,9 +4,11 @@ import SwiftUI
 public struct MachineAgentsSection: View {
     @Environment(\.theme) private var theme
     public let launcher: LauncherState
+    private let runInSession: (String) -> Void
 
-    public init(launcher: LauncherState) {
+    public init(launcher: LauncherState, runInSession: @escaping (String) -> Void) {
         self.launcher = launcher
+        self.runInSession = runInSession
     }
 
     private var orderedAgents: [AgentInfo] {
@@ -38,9 +40,13 @@ public struct MachineAgentsSection: View {
                         HStack(alignment: .center, spacing: 10) {
                             ErrorNote(message: message)
                             Button {
-                                retry(task)
+                                next(task)
                             } label: {
-                                Text("Try again", bundle: .module)
+                                if task.command == nil {
+                                    Text("Try again", bundle: .module)
+                                } else {
+                                    Text("Run in a session", bundle: .module)
+                                }
                             }
                             .buttonStyle(.kodosi(.secondary, size: .small))
                             .fixedSize()
@@ -169,6 +175,14 @@ public struct MachineAgentsSection: View {
             }
             .buttonStyle(.kodosi(.secondary, size: .small))
             .accessibilityIdentifier("machines.agent.\(info.agent).install")
+        }
+    }
+
+    private func next(_ task: AgentTask) {
+        if let command = task.command {
+            runInSession(command)
+        } else {
+            retry(task)
         }
     }
 

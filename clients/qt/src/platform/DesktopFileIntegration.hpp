@@ -23,13 +23,17 @@ public:
     Q_INVOKABLE bool requestFiles(const QString& purpose);
     Q_INVOKABLE bool requestDosiFiles();
     Q_INVOKABLE bool requestPageFiles(const QString& sessionId, bool several);
+    Q_INVOKABLE bool requestNoteFiles(bool markdown);
     Q_INVOKABLE bool openPath(const QString& path);
+    Q_INVOKABLE bool isHere(const QString& path) const;
     Q_INVOKABLE void showInFolder(const QString& path);
     Q_INVOKABLE bool openWebUrl(const QString& url);
     Q_INVOKABLE void copyText(const QString& text);
     void saveCopy(const QString& name, const QByteArray& content);
+    Q_INVOKABLE void saveEncodedCopy(const QString& name, const QString& base64);
     Q_INVOKABLE void clearError();
     void setTransientParent(QWindow* window);
+    void setNotesWindow(QWindow* window);
     [[nodiscard]] static QString canonicalLocalPath(const QString& path, bool directoryOnly = false);
 signals:
     void busyChanged();
@@ -38,13 +42,17 @@ signals:
     void filesPicked(QString purpose, QList<QUrl> files);
     void dosiFilesPicked(QList<QUrl> files);
     void pageFilesPicked(QString sessionId, QList<QUrl> files);
+    void noteFilesPicked(bool markdown, QList<QUrl> files);
 
 private:
     QPointer<QFileDialog> m_dialog;
     QPointer<QWindow> m_window;
+    QPointer<QWindow> m_notesWindow;
     UrlOpener m_opener;
     QString m_error;
     void fail(QString error);
-    bool pickFiles(const QString& title, bool several, std::function<void(const QList<QUrl>&)> done);
+    bool pickFiles(const QString& title, bool several, std::function<void(const QList<QUrl>&)> done, const QStringList& kinds = {},
+        QWindow* over = nullptr);
+    void save(const QString& name, const QByteArray& content, QWindow* over);
 };
 }

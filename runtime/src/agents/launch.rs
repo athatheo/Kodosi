@@ -158,7 +158,7 @@ impl Launcher {
     }
 
     pub async fn catalog(&self) -> Result<AgentCatalog, String> {
-        let (catalog, installed) = super::catalog(&self.home, &self.shell).await?;
+        let (catalog, installed) = super::catalog(&self.home, &self.shell, &self.manager).await?;
         Ok(self.store_catalog(catalog, installed))
     }
 
@@ -166,7 +166,8 @@ impl Launcher {
         &self,
         facts: &super::shell::Facts,
     ) -> Result<AgentCatalog, String> {
-        let (catalog, installed) = super::catalog_from_facts(&self.home, facts).await?;
+        let (catalog, installed) =
+            super::catalog_from_facts(&self.home, facts, &self.manager).await?;
         Ok(self.store_catalog(catalog, installed))
     }
 
@@ -245,9 +246,9 @@ impl Launcher {
             .await)
     }
 
-    pub async fn agent_updates(self: &Arc<Self>, force: bool) -> Result<AgentUpdatesReply, String> {
+    pub async fn agent_updates(&self, asked: bool) -> AgentUpdatesReply {
         self.manager
-            .check_updates(self, &self.home, &self.shell, force)
+            .check_updates(self, &self.home, &self.shell, asked)
             .await
     }
 
@@ -273,6 +274,10 @@ impl Launcher {
 
     pub async fn agent_tasks(&self, after: Option<u64>) -> AgentTasksReply {
         self.manager.wait_tasks(after).await
+    }
+
+    pub fn installs(&self) -> bool {
+        self.manager.works()
     }
 
     pub fn choose(&self, change: &AgentChoiceChange) {
@@ -457,14 +462,6 @@ impl Launcher {
             }
         }
         place.map(|place| u8::try_from(place).unwrap_or(u8::MAX))
-    }
-
-    pub async fn cached_catalog(self: &Arc<Self>) -> Result<AgentCatalog, String> {
-        let catalog = self.known_catalog(false).await?;
-        Ok(AgentCatalog {
-            choice: self.choice(),
-            ..catalog
-        })
     }
 
     /// A start does not wait for the person's shell to list the agents again: an older list serves

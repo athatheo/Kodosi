@@ -20,6 +20,7 @@ struct KodosiCommands: Commands {
         }
         CommandMenu("Session") {
             item("Details", .details)
+            item("Share…", .share)
             item("Zoom", .zoom)
             item("Minimize", .minimize)
         }

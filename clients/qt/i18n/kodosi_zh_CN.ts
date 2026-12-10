@@ -3128,6 +3128,10 @@
         <translation>检查…</translation>
     </message>
     <message>
+        <source>Run in a session</source>
+        <translation>在会话中运行</translation>
+    </message>
+    <message>
         <source>Check that %1 wakes from sleep?</source>
         <translation>要检查 %1 能否从睡眠中唤醒吗？</translation>
     </message>
@@ -5604,6 +5608,10 @@
         <translation>为此页面选择文件</translation>
     </message>
     <message>
+        <source>Import Markdown</source>
+        <translation>导入 Markdown</translation>
+    </message>
+    <message>
         <source>A file dialog is already open.</source>
         <translation>文件对话框已经打开。</translation>
     </message>
@@ -6067,6 +6075,10 @@
         <translation>详情</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>共享</translation>
+    </message>
+    <message>
         <source>Previous session</source>
         <translation>上一个会话</translation>
     </message>
@@ -6136,10 +6148,6 @@
     <message>
         <source>This session can no longer be shown.</source>
         <translation>此会话已无法显示。</translation>
-    </message>
-    <message>
-        <source>The session could not connect (%1).</source>
-        <translation>会话无法连接（%1）。</translation>
     </message>
     <message>
         <source>This session was replaced or closed.</source>
