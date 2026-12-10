@@ -5,26 +5,37 @@ import SwiftUI
 struct AgentLauncher: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
-    var projectId: String?
+    private let initialProjectId: String?
     var defaultFolder: String?
     var centered = false
     var focus = 0
     var started: () -> Void = {}
     var close: (() -> Void)?
+    @State private var projectId: String?
     @State private var showsAll = false
     @State private var menu: LauncherMenu?
     @State private var adding = false
     @State private var saving = false
     @State private var addError: String?
     @State private var starting = false
-    @State private var startingChat: Bool?
-    @FocusState private var focusedStart: Bool?
-    @State private var asking = false
     @State private var error: String?
     @State private var focusRequest = 1
 
     private static let bandHeight: CGFloat = 42
-    private static let width: CGFloat = 560
+    private static let width: CGFloat = 600
+
+    init(
+        projectId: String? = nil, defaultFolder: String? = nil, centered: Bool = false, focus: Int = 0,
+        started: @escaping () -> Void = {}, close: (() -> Void)? = nil,
+    ) {
+        initialProjectId = projectId
+        _projectId = State(initialValue: projectId)
+        self.defaultFolder = defaultFolder
+        self.centered = centered
+        self.focus = focus
+        self.started = started
+        self.close = close
+    }
 
     private var computer: String? {
         guard let wanted = deps.settings.lastComputer,
@@ -35,6 +46,10 @@ struct AgentLauncher: View {
 
     private var asleep: [MyDeviceEntry] {
         deps.power.asleep(among: deps.account.devices)
+    }
+
+    private var hasOtherComputers: Bool {
+        !deps.account.computers.isEmpty || !asleep.isEmpty
     }
 
     private var computerName: String {
@@ -53,8 +68,13 @@ struct AgentLauncher: View {
         draft.folder ?? defaultFolder
     }
 
+    private var terminalTheme: AppTheme {
+        let base = AppTheme(look: deps.terminalLook)
+        return AppTheme(colors: base.colors, motion: theme.motion, isDark: base.isDark, textScale: theme.textScale, appFont: theme.appFont)
+    }
+
     private var ink: AppTheme.Colors {
-        AppTheme(look: deps.terminalLook).colors
+        terminalTheme.colors
     }
 
     private var choice: AgentChoice {
@@ -81,38 +101,59 @@ struct AgentLauncher: View {
         return !info.installed || plan.start != nil
     }
 
-    private var hint: String {
-        info == nil ? String(localized: "Type a command") : String(localized: "Type a task")
+    private var showsProjectControl: Bool {
+        !deps.projects.entries.isEmpty || projectId != nil
     }
 
     private var projectName: String? {
-        projectId.flatMap { id in deps.projects.entries.first { $0.id == id }?.name }
+        projectId.flatMap { deps.projects.project($0)?.name }
+    }
+
+    private var sharedMembers: [ProjectMemberEntry] {
+        guard let projectId else { return [] }
+        return (deps.projects.details[projectId]?.members ?? []).filter { $0.userId != deps.projects.userId }
+    }
+
+    private var sharedPeople: [AvatarStack.Person] {
+        sharedMembers.map { AvatarStack.Person(id: $0.userId, name: $0.personName) }
     }
 
     private var tabItems: [AgentTabs.Item] {
         let agents = launcher.catalog?.agents ?? []
         let shown = agents.filter { $0.installed || showsAll || $0.agent == choice.agent }
-        return [AgentTabs.Item(id: "shell", kind: .shell, installed: true)]
-            + shown.map { AgentTabs.Item(id: $0.agent, kind: $0.kind, installed: $0.installed) }
+        return shown.map { AgentTabs.Item(id: $0.agent, kind: $0.kind, installed: $0.installed) }
+            + [AgentTabs.Item(id: "shell", kind: .shell, installed: true)]
     }
 
     var body: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: centered ? 22 : 14) {
+        VStack(alignment: .center, spacing: 12) {
             card
-            actions
+            if computer == nil {
+                resumeKey
+                    .transition(.opacity)
+            }
             if let error {
-                ErrorNote(message: error).frame(maxWidth: 520).transition(.opacity)
+                ErrorNote(message: error).frame(maxWidth: Self.width).transition(.opacity)
             }
         }
         .animation(theme.motion.spring, value: choice)
         .animation(theme.motion.spring, value: launcher.catalog)
         .animation(theme.motion.spring, value: launcher.usageRead)
         .animation(theme.motion.spring, value: launcher.loadingUsage)
+        .animation(theme.motion.snappy, value: projectId)
+        .animation(theme.motion.fade, value: computer == nil)
         .task(id: computer ?? "") {
             await launcher.refresh()
             _ = try? await launcher.folders()
         }
         .onChange(of: computer) { closeMenu() }
+        .onChange(of: initialProjectId) { _, next in projectId = next }
+        .onChange(of: deps.projects.userId) { projectId = nil }
+        .task(id: projectId) {
+            if let projectId, deps.projects.details[projectId] == nil {
+                try? await deps.projects.loadDetail(projectId)
+            }
+        }
         .task(id: [computer ?? ""] + launcher.usageAccounts.map { AccountUsage.key($0.info.agent, $0.account.name) }) {
             await launcher.refreshUsage()
         }
@@ -125,96 +166,303 @@ struct AgentLauncher: View {
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+        let floating = close != nil
         return terminal
             .frame(width: Self.width)
             .clipShape(shape)
             .background {
                 shape.fill(ink.terminal)
-                    .shadow(color: theme.colors.shadow.opacity(theme.isDark ? 0.5 : 0.16), radius: 12, x: 3, y: 7)
+                    .shadow(
+                        color: theme.colors.shadow.opacity(floating ? (theme.isDark ? 0.64 : 0.28) : (theme.isDark ? 0.52 : 0.16)),
+                        radius: floating ? 26 : 14,
+                        x: floating ? 0 : 3,
+                        y: floating ? 12 : 8,
+                    )
             }
-            .overlay { shape.strokeBorder(theme.colors.hairline.opacity(theme.isDark ? 0.7 : 0.9), lineWidth: 0.5).allowsHitTesting(false) }
+            .overlay {
+                shape.strokeBorder(theme.colors.hairline.opacity(theme.isDark ? 0.72 : 0.9), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("launcher.preview")
     }
 
     private var terminal: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 8) {
-                AgentTabs(
-                    items: tabItems, selection: choice.agent ?? "shell",
-                    hidden: (launcher.catalog?.agents ?? []).count { !$0.installed && $0.agent != choice.agent },
-                    showsAll: $showsAll,
-                ) { id in
-                    choose(.tab(id == "shell" ? nil : id))
-                    closeMenu()
-                }
-                Spacer(minLength: 8)
-                place
-                if let close {
-                    IconButton(title: "Close", symbol: .close, identifier: "launcher.close", size: 26, action: close)
-                        .padding(.bottom, 6)
-                }
+            band
+            VStack(alignment: .leading, spacing: 10) {
+                commandLine
+                promptBody
+                footer
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: Self.bandHeight, maxHeight: Self.bandHeight, alignment: .bottomLeading)
-            .background(ink.band)
-            LauncherCommandLine(
-                info: info, prompt: Bindable(deps.workbench).launcherDraft.prompt, hint: hint, focus: focus + focusRequest, submit: start,
-            ) {
-                folderKey
-            } choices: {
-                if let info, info.accounts.count > 1 || info.addsAccounts {
-                    accountKey(info).transition(AnyTransition.pop)
-                }
-                if let info, plan.listsModels || !plan.efforts.isEmpty || info.fast {
-                    modelKey(info).transition(AnyTransition.pop)
-                }
-                if let info, info.permissions.count > 1 || !info.outputs.isEmpty || info.chat {
-                    modesKey(info).transition(AnyTransition.pop)
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 18)
-            .frame(maxWidth: .infinity, minHeight: centered ? 124 : 92, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(ink.terminal)
             .contentShape(Rectangle())
             .onTapGesture { focusRequest += 1 }
+            bottomStrip
         }
         .terminalScope(deps.terminalLook)
     }
 
-    private var place: some View {
-        HStack(spacing: 5) {
-            if deps.account.computers.isEmpty, asleep.isEmpty {
-                Image(icon: .computerMac)
-                Text("This Mac")
-            } else {
-                computerKey
+    private var band: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            AgentTabs(
+                items: tabItems, selection: choice.agent ?? "shell",
+                hidden: (launcher.catalog?.agents ?? []).count { !$0.installed && $0.agent != choice.agent },
+                showsAll: $showsAll,
+            ) { id in
+                choose(.tab(id == "shell" ? nil : id))
+                closeMenu()
             }
-            if !deps.account.online, deps.account.hasOtherDevices {
-                Text(verbatim: "·")
-                Text("Offline").foregroundStyle(ink.caution)
-                    .accessibilityIdentifier("launcher.offline")
-                Button("Try again") { deps.account.retryConnection() }
-                    .buttonStyle(.kodosi(.ghost, size: .small))
-                    .accessibilityIdentifier("launcher.offline.retry")
+            .layoutPriority(1)
+            Spacer(minLength: 6)
+            if showsProjectControl {
+                projectKey
+                    .padding(.bottom, 5)
             }
-            if let projectName {
-                Text(verbatim: "·")
-                ProjectSigil(key: projectId ?? "", size: 13)
-                Text(projectName).lineLimit(1)
+            if let close {
+                IconButton(title: "Close", symbol: .close, identifier: "launcher.close", size: 26, action: close)
+                    .padding(.bottom, 5)
             }
         }
-        .appTextStyle(.footnote).foregroundStyle(ink.inkMuted)
-        .padding(.bottom, deps.account.computers.isEmpty && asleep.isEmpty ? 11 : 6)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: Self.bandHeight, maxHeight: Self.bandHeight, alignment: .bottomLeading)
+        .background(ink.band)
+    }
+
+    private var commandLine: some View {
+        HStack(spacing: 5) {
+            if hasOtherComputers {
+                computerKey
+                Text(verbatim: "/")
+                    .appTextStyle(.footnote)
+                    .foregroundStyle(ink.inkFaint.opacity(0.6))
+                    .accessibilityHidden(true)
+            }
+            folderKey
+            if let info, info.installed {
+                Text(verbatim: "❯")
+                    .font(Font(PromptTextView.font(terminalTheme) as CTFont))
+                    .foregroundStyle(ink.accent)
+                    .padding(.leading, 4)
+                    .accessibilityHidden(true)
+                Text(verbatim: info.program)
+                    .font(Font(PromptTextView.font(terminalTheme) as CTFont))
+                    .foregroundStyle(info.kind.commandInk(in: terminalTheme))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var promptBody: some View {
+        Group {
+            if let info, !info.installed {
+                HStack(spacing: 6) {
+                    Text(verbatim: "❯")
+                        .foregroundStyle(ink.accent)
+                    Text(verbatim: info.install)
+                        .foregroundStyle(ink.inkMuted)
+                        .lineLimit(2)
+                    PromptCursor(line: info.install)
+                }
+                .font(Font(PromptTextView.font(terminalTheme) as CTFont))
+            } else if let info {
+                PromptField(
+                    text: Bindable(deps.workbench).launcherDraft.prompt,
+                    hint: String(localized: "Ask \(info.kind.label)…"),
+                    label: String(localized: "First prompt"),
+                    monospaced: false,
+                    focus: focus + focusRequest,
+                    submit: start,
+                )
+                .accessibilityIdentifier("launcher.prompt")
+            } else {
+                HStack(alignment: .top, spacing: 7) {
+                    Text(verbatim: "❯")
+                        .font(Font(PromptTextView.font(terminalTheme) as CTFont))
+                        .foregroundStyle(ink.accent)
+                        .controlHeight(PromptTextView.rowHeight)
+                        .accessibilityHidden(true)
+                    PromptField(
+                        text: Bindable(deps.workbench).launcherDraft.prompt,
+                        hint: String(localized: "Type a command"),
+                        label: String(localized: "Command"),
+                        monospaced: true,
+                        focus: focus + focusRequest,
+                        submit: start,
+                    )
+                    .accessibilityIdentifier("launcher.prompt")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: centered ? 68 : 54, alignment: .topLeading)
+        .padding(.leading, 2)
+    }
+
+    private var footer: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if let info, info.installed {
+                HStack(spacing: 2) {
+                    if info.accounts.count > 1 || info.addsAccounts {
+                        accountKey(info).transition(AnyTransition.pop)
+                    }
+                    if plan.listsModels || !plan.efforts.isEmpty || info.fast {
+                        modelKey(info).transition(AnyTransition.pop)
+                    }
+                    if info.permissions.count > 1 || !plan.outputs.isEmpty {
+                        modesKey(info).transition(AnyTransition.pop)
+                    }
+                }
+                .padding(.leading, -8)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                if let info, info.installed, info.chat {
+                    LauncherViewSwitch(chat: plan.chat) { chat in
+                        setView(chat: chat)
+                    }
+                    .transition(AnyTransition.pop)
+                }
+                Button(action: start) {
+                    HStack(spacing: 7) {
+                        Text(startTitle)
+                        Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+                    }
+                    .shimmer(starting)
+                }
+                .buttonStyle(.kodosi(.primary))
+                .keyboardShortcut(.defaultAction)
+                .disabled(starting || !ready)
+                .accessibilityIdentifier("launcher.start")
+            }
+        }
+    }
+
+    private var bottomStrip: some View {
+        VStack(spacing: 0) {
+            if !deps.account.online, deps.account.hasOtherDevices {
+                HStack(spacing: 7) {
+                    Image(icon: .warning).font(scaled: 12, weight: .semibold).foregroundStyle(ink.caution)
+                    Text("Offline").appTextStyle(.footnote).foregroundStyle(ink.caution)
+                        .accessibilityIdentifier("launcher.offline")
+                    Spacer(minLength: 8)
+                    Button("Try again") { deps.account.retryConnection() }
+                        .buttonStyle(.kodosi(.ghost, size: .small))
+                        .accessibilityIdentifier("launcher.offline.retry")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ink.band)
+                .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
+            }
+            if let projectName, !sharedMembers.isEmpty {
+                let names = sharedMembers.map(\.personName).formatted(.list(type: .and))
+                HStack(spacing: 7) {
+                    Image(icon: .shared.fill).font(scaled: 12, weight: .semibold).foregroundStyle(ink.accentStrong)
+                    Text("Shared in \(projectName) — \(names) can view and type in this session.")
+                        .appTextStyle(.footnote)
+                        .foregroundStyle(ink.accentStrong)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ink.accentSoft)
+                .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
+                .accessibilityIdentifier("launcher.project.shared")
+            }
+            if plan.offersBothViews {
+                Text("Terminal and chat use separate conversations.")
+                    .appTextStyle(.footnote)
+                    .foregroundStyle(ink.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ink.band)
+                    .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
+                    .accessibilityIdentifier("launcher.start.note")
+            }
+        }
+    }
+
+    private var resumeKey: some View {
+        Button {
+            deps.workbench.launcher = nil
+            deps.workbench.showsHistory = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(icon: .history).font(scaled: 12, weight: .semibold)
+                Text("Resume a conversation")
+            }
+        }
+        .buttonStyle(.kodosi(close != nil ? .secondary : .ghost, size: .small))
+        .accessibilityIdentifier("launcher.resume")
+    }
+
+    private var projectKey: some View {
+        let crowded = tabItems.count > 5
+        let compact = tabItems.count > 4
+        return Group {
+            if let id = projectId {
+                LauncherPopKey(
+                    title: projectName ?? String(localized: "Project"),
+                    maxWidth: crowded ? 68 : compact ? 92 : 132,
+                    open: menu == .project,
+                    identifier: "launcher.project",
+                    label: String(localized: "Project"),
+                ) {
+                    ProjectSigil(key: id, size: 15)
+                } accessory: {
+                    if !sharedPeople.isEmpty {
+                        AvatarStack(people: sharedPeople, size: 15, limit: crowded ? 1 : compact ? 2 : 3, ring: ink.band)
+                    }
+                } action: {
+                    toggle(.project)
+                }
+            } else {
+                IconButton(
+                    title: "Put in a project", symbol: .projects, identifier: "launcher.project", size: 26,
+                    open: menu == .project,
+                ) {
+                    toggle(.project)
+                }
+            }
+        }
+        .disabled(starting)
+        .kodosiPopover(isPresented: presented(.project), alignment: .trailing) {
+            PickerList(
+                rows: LauncherMenu.projects(
+                    deps.projects.entries, details: deps.projects.details,
+                    userId: deps.projects.userId, current: projectId,
+                ),
+                identifier: "launcher.list.project", width: 268, pick: pick, close: closeMenu,
+            )
+        }
     }
 
     private var computerKey: some View {
-        ComputerKey(name: computerName, system: computer == nil ? .mac : deps.power.system(of: computer), open: menu == .computer) {
+        let system: ComputerPower.System? = computer == nil ? .mac : deps.power.system(of: computer)
+        return LauncherPopKey(
+            title: computerName, maxWidth: 150, open: menu == .computer,
+            identifier: "launcher.computer", label: String(localized: "Computer"),
+        ) {
+            Image(icon: .computer(system))
+                .font(scaled: 11, weight: .semibold)
+                .foregroundStyle(ink.inkMuted)
+        } action: {
             toggle(.computer)
         }
-        .kodosiPopover(isPresented: presented(.computer), alignment: .trailing) {
+        .kodosiPopover(isPresented: presented(.computer), alignment: .leading) {
             PickerList(
-                rows: LauncherMenu.computers(deps.account.computers, asleep: asleep, power: deps.power.computers, current: computer, labels: deps.deviceLabels),
+                rows: LauncherMenu.computers(
+                    deps.account.computers, asleep: asleep, power: deps.power.computers,
+                    current: computer, labels: deps.deviceLabels,
+                ),
                 identifier: "launcher.list.computer", width: 250, pick: pick, close: closeMenu,
             )
             .truncationMode(.middle)
@@ -225,12 +473,13 @@ struct AgentLauncher: View {
     private var folderKey: some View {
         if let computer {
             let places = launcher.places
-            PickerKey(
-                title: directory.map { places?.name(of: $0) ?? HostPath.folderName($0) } ?? "~",
-                open: menu == .folder, identifier: "launcher.folder",
-                label: String(localized: "Folder"), help: directory.map { places?.shown($0) ?? $0 },
+            LauncherPopKey(
+                title: directory.map { places?.shown($0) ?? $0 } ?? "~",
+                monospaced: true, maxWidth: 230, open: menu == .folder,
+                identifier: "launcher.folder", label: String(localized: "Folder"),
+                help: directory.map { places?.shown($0) ?? $0 },
             ) {
-                Image(icon: .folder.fill).font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
+                Image(icon: .folder.fill).font(scaled: 11, weight: .semibold).foregroundStyle(TileTint.teal)
             } action: {
                 toggle(.folder)
             }
@@ -243,11 +492,13 @@ struct AgentLauncher: View {
                 }
             }
         } else {
-            PickerKey(
-                title: directory.map(folderName) ?? "~", open: menu == .folder, identifier: "launcher.folder",
-                label: String(localized: "Folder"), help: directory.map(tilde),
+            LauncherPopKey(
+                title: directory.map(tilde) ?? "~",
+                monospaced: true, maxWidth: 230, open: menu == .folder,
+                identifier: "launcher.folder", label: String(localized: "Folder"),
+                help: directory.map(tilde),
             ) {
-                Image(icon: .folder.fill).font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
+                Image(icon: .folder.fill).font(scaled: 11, weight: .semibold).foregroundStyle(TileTint.teal)
             } action: {
                 toggle(.folder)
             }
@@ -278,6 +529,8 @@ struct AgentLauncher: View {
         guard menu != kind else { return closeMenu() }
         if kind == .account {
             Task { await launcher.refreshUsage() }
+        } else if kind == .project {
+            Task { await deps.projects.prefetchDetails() }
         }
         withAnimation(theme.motion.snappy) {
             menu = kind
@@ -316,6 +569,8 @@ struct AgentLauncher: View {
                 }
             }
             return
+        case let .project(id):
+            projectId = id
         case .newAccount:
             withAnimation(theme.motion.snappy) { adding = true }
             return
@@ -329,9 +584,15 @@ struct AgentLauncher: View {
         case let .output(output):
             choosePick { $0.output = output }
             return
-        case let .chat(chat):
+        }
+        closeMenu()
+    }
+
+    private func setView(chat: Bool) {
+        if !launcher.choice.viewChosen {
+            choose(.view(chat: chat))
+        } else {
             choosePick { $0.chat = chat }
-            return
         }
         closeMenu()
     }
@@ -352,82 +613,9 @@ struct AgentLauncher: View {
         }
     }
 
-    private var actions: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                if plan.offersBothViews {
-                    startKey(chat: false)
-                    startKey(chat: true)
-                } else {
-                    Button(action: start) {
-                        HStack(spacing: 8) {
-                            Text(startTitle)
-                            Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
-                        }
-                        .shimmer(starting)
-                    }
-                    .buttonStyle(.kodosi(.primary))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(starting || !ready)
-                    .accessibilityIdentifier("launcher.start")
-                    .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
-                        if info != nil {
-                            ViewQuestion(chat: plan.chat, answer: answer)
-                        }
-                    }
-                    .onChange(of: asking) { _, asking in
-                        if !asking {
-                            focusRequest += 1
-                        }
-                    }
-                }
-                if computer == nil {
-                    IconButton(
-                        title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
-                    ) {
-                        deps.workbench.launcher = nil
-                        deps.workbench.showsHistory = true
-                    }
-                    .transition(.opacity)
-                }
-            }
-            if plan.offersBothViews {
-                Text("Terminal and chat use separate conversations.")
-                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                    .multilineTextAlignment(centered ? .center : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: Self.width, alignment: centered ? .center : .leading)
-                    .accessibilityIdentifier("launcher.start.note")
-            }
-        }
-        .animation(theme.motion.fade, value: computer == nil)
-    }
-
-    private func startKey(chat: Bool) -> some View {
-        let saved = chat == plan.chat
-        return Button { start(chat: chat) } label: {
-            HStack(spacing: 8) {
-                chat ? Text("Start in chat") : Text("Start in terminal")
-                if saved {
-                    Image(icon: .return).font(scaled: 11, weight: .bold).opacity(focusedStart == !chat ? 0 : 0.6)
-                }
-            }
-            .shimmer(starting && startingChat == chat)
-        }
-        .buttonStyle(.kodosi(saved ? .primary : .secondary))
-        .keyboardShortcut(saved ? .defaultAction : nil)
-        .focused($focusedStart, equals: chat)
-        .onKeyPress(.return, phases: .down) { _ in
-            start(chat: chat)
-            return .handled
-        }
-        .disabled(starting || !ready)
-        .accessibilityIdentifier(chat ? "launcher.start.chat" : "launcher.start.terminal")
-    }
-
     private var startTitle: LocalizedStringKey {
-        guard let info else { return "Open a terminal" }
-        return info.installed ? "Start \(info.kind.label)" : "Install \(info.kind.label)"
+        guard let info else { return "Open" }
+        return info.installed ? "Start" : "Install"
     }
 
     private func choose(_ change: AgentChoiceChange) {
@@ -443,25 +631,12 @@ struct AgentLauncher: View {
 
     private func start() {
         guard !starting, ready else { return }
-        if plan.offersBothViews {
-            start(chat: plan.chat)
-        } else if plan.asksView {
-            asking = true
+        let agent: AgentStart? = if plan.asksView {
+            launcher.answerView(chat: plan.chat, always: true, for: plan)
         } else {
-            launch(plan.start)
+            plan.start
         }
-    }
-
-    private func start(chat: Bool) {
-        guard !starting, ready else { return }
-        launch(launcher.answerView(chat: chat, always: false, for: plan))
-    }
-
-    private func answer(chat: Bool, always: Bool) {
-        guard asking else { return }
-        asking = false
-        guard !starting, ready else { return }
-        launch(launcher.answerView(chat: chat, always: always, for: plan))
+        launch(agent)
     }
 
     private func launch(_ agent: AgentStart?) {
@@ -474,10 +649,8 @@ struct AgentLauncher: View {
         }
         let first = installed && !words.isEmpty ? words : nil
         starting = true
-        startingChat = agent?.chat
         error = nil
-        let (directory, computer, launcher) = (directory, computer, launcher)
-        Task {
+        Task { [directory, computer, launcher, projectId] in
             defer { starting = false }
             do {
                 try await deps.createSession(
@@ -485,6 +658,7 @@ struct AgentLauncher: View {
                     command: command, agent: agent, prompt: first,
                 )
                 deps.workbench.launcherDraft = LauncherDraft()
+                self.projectId = nil
                 started()
             } catch RuntimeError.refused {
             } catch {
@@ -498,17 +672,20 @@ struct AgentLauncher: View {
 private extension AgentLauncher {
     func accountKey(_ info: AgentInfo) -> some View {
         let account = plan.account
-        let title = account?.title(program: info.program) ?? ""
+        let fallback = account?.title(program: info.program) ?? String(localized: "Account")
+        let singleDefault = info.accounts.count <= 1 && (account == nil || account?.name == info.program || account?.name == "default")
+        let title = singleDefault ? String(localized: "Account") : fallback
+        let initial = String((account?.identity ?? title).prefix(1))
         let usage = plan.usage(of: account)
         let loading = plan.loadsUsage(of: account)
         let help = [account?.identity, usage?.spoken].compactMap(\.self).joined(separator: "\n")
-        return PickerKey(
+        return LauncherFactKey(
             title: title, open: menu == .account, identifier: "launcher.account",
             label: String(localized: "Account"), help: help.isEmpty ? nil : help,
         ) {
             AccountMark(
-                initial: String(title.prefix(1)), key: account?.signIn ?? "", signedIn: account?.identity != nil,
-                size: usage == nil && !loading ? 16 : 20, usage: usage, loading: loading,
+                initial: initial, key: account?.signIn ?? "", signedIn: account?.identity != nil,
+                size: usage == nil && !loading ? 16 : 19, usage: usage, loading: loading,
                 tint: info.kind.tint(account: info.accounts.firstIndex { $0.name == account?.name }),
             )
         } action: {
@@ -531,21 +708,25 @@ private extension AgentLauncher {
     func modesKey(_ info: AgentInfo) -> some View {
         let permissions = plan.permissions
         let output = info.outputs.isEmpty ? info.defaultOutput : plan.output
-        let chat = plan.chat && !info.ownChat
-        let shown = (plan.outputs.isEmpty ? [] : [output.label]) + (chat ? [SessionFace.chat.label] : [])
-        let chosen = ([permissions.label] + shown).joined(separator: " · ")
-        return PickerKey(
-            title: String(localized: "More"),
-            quiet: permissions == info.defaultPermissions && output == info.defaultOutput && !chat,
-            open: menu == .modes, identifier: "launcher.modes", label: String(localized: "More"), help: chosen,
+        let caution = permissions == .unrestricted
+        let title = if !plan.outputs.isEmpty, output != info.defaultOutput {
+            "\(permissions.label) · \(output.label)"
+        } else {
+            permissions.label
+        }
+        return LauncherFactKey(
+            title: title, caution: caution, open: menu == .modes,
+            identifier: "launcher.modes", label: String(localized: "Permissions"),
+            help: permissions.detail(for: info.kind),
         ) {
-            Image(icon: .more).font(scaled: 9.5, weight: .bold)
-                .foregroundStyle(permissions == .unrestricted ? theme.colors.caution : info.kind.tint)
+            if caution {
+                Image(icon: permissions.symbol).font(scaled: 11, weight: .semibold).foregroundStyle(ink.caution)
+            }
         } action: {
             toggle(.modes)
         }
         .kodosiPopover(isPresented: presented(.modes), alignment: .leading) {
-            LauncherModes(info: info, permissions: permissions, output: output, outputs: plan.outputs, chat: chat, pick: pick)
+            LauncherModes(info: info, permissions: permissions, output: output, outputs: plan.outputs, pick: pick)
         }
     }
 
@@ -554,23 +735,24 @@ private extension AgentLauncher {
         let title = named ?? String(localized: "Model")
         let level = plan.efforts.firstIndex { $0.id == plan.effortId }
         let context = plan.context
-        return PickerKey(
-            title: title, value: [title, level.map { plan.efforts[$0].label }, context?.label].compactMap(\.self).joined(separator: ", "),
-            quiet: named == nil, loading: plan.models == nil && launcher.loadingModels.contains(info.agent),
+        return LauncherFactKey(
+            title: title,
+            value: [title, level.map { plan.efforts[$0].label }, context?.label].compactMap(\.self).joined(separator: ", "),
+            loading: plan.models == nil && launcher.loadingModels.contains(info.agent),
             open: menu == .model, identifier: "launcher.model", label: String(localized: "Model and effort"),
         ) {
-            Image(icon: .agent).font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
+            EmptyView()
         } accessory: {
             if let level {
                 EffortBars(level: level, count: plan.efforts.count, height: 10)
                     .transition(AnyTransition.pop)
             }
             if let context {
-                Text(verbatim: context.label).foregroundStyle(theme.colors.inkMuted)
+                Text(verbatim: context.label).foregroundStyle(ink.inkMuted)
                     .transition(AnyTransition.pop)
             }
             if plan.fast {
-                Image(icon: .bolt.fill).font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
+                Image(icon: .bolt.fill).font(scaled: 9, weight: .bold).foregroundStyle(ink.accent)
                     .transition(AnyTransition.pop)
             }
         } action: {

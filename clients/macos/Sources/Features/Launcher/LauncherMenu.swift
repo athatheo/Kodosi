@@ -3,20 +3,19 @@ import KodosiBridge
 import KodosiDesign
 
 enum LauncherMenu: String, Equatable {
-    case computer, folder, account, model, modes
+    case computer, folder, project, account, model, modes
 
     enum Pick: Equatable {
-        case computer(String?), wake(String), folder(String), anotherFolder, account(String), newAccount, model(String?)
-        case permissions(AgentPermissions), output(AgentOutput), chat(Bool)
+        case computer(String?), wake(String), folder(String), anotherFolder, project(String?)
+        case account(String), newAccount, model(String?), permissions(AgentPermissions), output(AgentOutput)
     }
 
-    static let terminal = "menu.terminal"
-    static let chat = "menu.chat"
     static let add = "menu.add"
     static let choose = "menu.choose"
     static let standard = "menu.default"
     static let here = "menu.here"
     static let wake = "menu.wake."
+    static let removeProject = "menu.project.remove"
 
     func pick(_ id: String) -> Pick {
         switch self {
@@ -27,20 +26,17 @@ enum LauncherMenu: String, Equatable {
                 .computer(id == Self.here ? nil : id)
             }
         case .folder: id == Self.choose ? .anotherFolder : .folder(id)
+        case .project: id == Self.removeProject ? .project(nil) : .project(id)
         case .account: id == Self.add ? .newAccount : .account(id)
         case .model: .model(id == Self.standard ? nil : id)
         case .modes:
-            if id == Self.terminal || id == Self.chat {
-                .chat(id == Self.chat)
-            } else {
-                AgentOutput(rawValue: id).map(Pick.output) ?? .permissions(AgentPermissions(rawValue: id) ?? .ask)
-            }
+            AgentOutput(rawValue: id).map(Pick.output) ?? .permissions(AgentPermissions(rawValue: id) ?? .ask)
         }
     }
 
     func rows(_ plan: LaunchPlan, recents: [String], directory: String?, loading: Bool) -> [PickerRow] {
         switch self {
-        case .computer:
+        case .computer, .project, .modes:
             []
         case .folder:
             Self.folders(recents, current: directory)
@@ -49,9 +45,32 @@ enum LauncherMenu: String, Equatable {
                 ?? []
         case .model:
             Self.models(plan.models?.models, agent: plan.info?.kind.label ?? "", loading: loading, current: plan.modelId)
-        case .modes:
-            []
         }
+    }
+
+    static func projects(
+        _ entries: [ProjectEntry], details: [String: ProjectDetail], userId: String?, current: String?,
+    ) -> [PickerRow] {
+        var rows = entries.map { entry in
+            let others = (details[entry.id]?.members ?? []).filter { $0.userId != userId }
+            let subtitle: String? = if !others.isEmpty {
+                String(localized: "Shared with \(others.map(\.personName).formatted(.list(type: .and)))")
+            } else if let userId, entry.ownerUserId != userId {
+                String(localized: "Shared")
+            } else {
+                nil
+            }
+            return PickerRow(
+                id: entry.id, title: entry.name, subtitle: subtitle,
+                icon: .project(entry.id), current: entry.id == current,
+            )
+        }
+        if current != nil {
+            rows.append(PickerRow(
+                id: removeProject, kind: .action, title: String(localized: "Remove from project"), icon: .slot(.close),
+            ))
+        }
+        return rows
     }
 
     static func computers(_ computers: [MyDeviceEntry], asleep: [MyDeviceEntry], power: [String: ComputerPower], current: String?,

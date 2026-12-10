@@ -8,33 +8,23 @@ struct LauncherModes: View {
     let permissions: AgentPermissions
     let output: AgentOutput
     let outputs: [AgentOutput]
-    let chat: Bool
     let pick: (String) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            if info.chat, !info.ownChat {
+            if info.permissions.count > 1 {
                 ModeRow(
-                    title: String(localized: "Opens in"), identifier: "launcher.view",
-                    options: [SessionFace.terminal, .chat].map { face in
-                        ModeRow.Option(
-                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening(ownChat: info.ownChat),
-                            caution: false,
-                        )
+                    title: String(localized: "Permissions"), identifier: "launcher.permissions",
+                    options: info.permissions.map {
+                        ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail(for: info.kind), caution: $0 == .unrestricted)
                     },
-                    current: chat ? LauncherMenu.chat : LauncherMenu.terminal, pick: pick,
+                    current: permissions.rawValue, pick: pick,
                 )
-                Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
             }
-            ModeRow(
-                title: String(localized: "Permissions"), identifier: "launcher.permissions",
-                options: info.permissions.map {
-                    ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail(for: info.kind), caution: $0 == .unrestricted)
-                },
-                current: permissions.rawValue, pick: pick,
-            )
             if !outputs.isEmpty {
-                Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                if info.permissions.count > 1 {
+                    Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                }
                 ModeRow(
                     title: String(localized: "Verbosity"), identifier: "launcher.output",
                     options: outputs.map { ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail, caution: false) },

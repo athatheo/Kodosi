@@ -7,6 +7,7 @@ struct SheetLayer<Content: View>: View {
     let close: () -> Void
     var cancel: (() -> Void)?
     var rises = true
+    var framed = true
     @ContentBuilder let content: Content
     @State private var risen = false
     @State private var monitor: Any?
@@ -21,11 +22,19 @@ struct SheetLayer<Content: View>: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
-                SheetFit(margin: 24) {
-                    content.environment(\.closePanel, ClosePanelAction(panel: panel, close: close))
+                Group {
+                    if framed {
+                        SheetFit(margin: 24) {
+                            content.environment(\.closePanel, ClosePanelAction(panel: panel, close: close))
+                        }
+                        .clipShape(shape)
+                        .background { RaisedBackground(shape: shape, fill: theme.colors.surface, elevation: .floating) }
+                    } else {
+                        SheetFit(margin: 24) {
+                            content.environment(\.closePanel, ClosePanelAction(panel: panel, close: close))
+                        }
+                    }
                 }
-                .clipShape(shape)
-                .background { RaisedBackground(shape: shape, fill: theme.colors.surface, elevation: .floating) }
                 .scaleEffect(risen || theme.motion.reduced ? 1 : 0.95)
                 .offset(y: risen || theme.motion.reduced ? 0 : 18)
                 .opacity(risen ? 1 : 0)

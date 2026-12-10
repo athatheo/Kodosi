@@ -9,6 +9,7 @@ struct PickerRow: Identifiable, Equatable {
 
     enum Icon: Equatable {
         case none, folder
+        case project(String)
         case account(initial: String, key: String, signedIn: Bool, tint: Color)
         case device(ComputerPower.System?)
         case slot(KodosiIcon)
@@ -78,6 +79,148 @@ extension PickerKey where Accessory == EmptyView {
         self.init(
             title: title, quiet: quiet, loading: loading, open: open, identifier: identifier, label: label, help: help,
             glyph: glyph, accessory: { EmptyView() }, action: action,
+        )
+    }
+}
+
+struct LauncherPopKey<Glyph: View, Accessory: View>: View {
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
+    let title: String
+    var value: String?
+    var monospaced = false
+    var maxWidth: CGFloat = 200
+    let open: Bool
+    let identifier: String
+    let label: String
+    var help: String?
+    @ContentBuilder let glyph: () -> Glyph
+    @ContentBuilder let accessory: () -> Accessory
+    let action: () -> Void
+
+    var body: some View {
+        let lit = hovered || open
+        let shape = RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 6) {
+                glyph().squash(trigger: title)
+                Text(verbatim: title)
+                    .appTextStyle(monospaced ? .monoCaption : .footnote)
+                    .fontWeight(.medium)
+                    .foregroundStyle(theme.colors.ink)
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: maxWidth, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentTransition(.interpolate)
+                accessory()
+                Image(icon: .chevronDown)
+                    .font(scaled: 8, weight: .bold)
+                    .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .padding(.horizontal, 8)
+            .controlHeight(26)
+            .background {
+                if lit {
+                    BezelBackground(shape: shape, fill: open ? theme.colors.accentSoft : theme.buttonFace(lit: true), bezel: .quiet)
+                } else {
+                    shape.fill(theme.colors.ink.opacity(theme.isDark ? 0.05 : 0.055))
+                }
+            }
+            .touchTarget(shape)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .onHover { hovered = $0 }
+        .animation(theme.motion.hover, value: hovered)
+        .animation(theme.motion.snappy, value: open)
+        .animation(theme.motion.spring, value: title)
+        .help(help ?? label)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: value ?? title))
+        .accessibilityAddTraits(open ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+extension LauncherPopKey where Accessory == EmptyView {
+    init(
+        title: String, value: String? = nil, monospaced: Bool = false, maxWidth: CGFloat = 200, open: Bool,
+        identifier: String, label: String, help: String? = nil,
+        @ContentBuilder glyph: @escaping () -> Glyph, action: @escaping () -> Void,
+    ) {
+        self.init(
+            title: title, value: value, monospaced: monospaced, maxWidth: maxWidth, open: open, identifier: identifier,
+            label: label, help: help, glyph: glyph, accessory: { EmptyView() }, action: action,
+        )
+    }
+}
+
+struct LauncherFactKey<Glyph: View, Accessory: View>: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var value: String?
+    var caution = false
+    var loading = false
+    let open: Bool
+    let identifier: String
+    let label: String
+    var help: String?
+    @ContentBuilder let glyph: () -> Glyph
+    @ContentBuilder let accessory: () -> Accessory
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                glyph().squash(trigger: title)
+                Text(verbatim: title)
+                    .appTextStyle(.footnote)
+                    .fontWeight(.medium)
+                    .foregroundStyle(caution ? AnyShapeStyle(theme.colors.caution) : AnyShapeStyle(.primary))
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: 140, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentTransition(.interpolate)
+                    .shimmer(loading)
+                accessory()
+                Image(icon: .chevronDown)
+                    .font(scaled: 8, weight: .bold)
+                    .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+        }
+        .buttonStyle(.factKey(open: open))
+        .animation(theme.motion.snappy, value: open)
+        .animation(theme.motion.spring, value: title)
+        .help(help ?? label)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: value ?? title))
+        .accessibilityAddTraits(open ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+extension LauncherFactKey where Glyph == EmptyView, Accessory == EmptyView {
+    init(
+        title: String, value: String? = nil, caution: Bool = false, loading: Bool = false, open: Bool,
+        identifier: String, label: String, help: String? = nil, action: @escaping () -> Void,
+    ) {
+        self.init(
+            title: title, value: value, caution: caution, loading: loading, open: open, identifier: identifier,
+            label: label, help: help, glyph: { EmptyView() }, accessory: { EmptyView() }, action: action,
+        )
+    }
+}
+
+extension LauncherFactKey where Accessory == EmptyView {
+    init(
+        title: String, value: String? = nil, caution: Bool = false, loading: Bool = false, open: Bool,
+        identifier: String, label: String, help: String? = nil,
+        @ContentBuilder glyph: @escaping () -> Glyph, action: @escaping () -> Void,
+    ) {
+        self.init(
+            title: title, value: value, caution: caution, loading: loading, open: open, identifier: identifier,
+            label: label, help: help, glyph: glyph, accessory: { EmptyView() }, action: action,
         )
     }
 }
@@ -234,7 +377,7 @@ struct PickerList: View {
                     Text(verbatim: subtitle)
                         .appTextStyle(row.icon == .folder || row.icon == .none ? .monoCaption : .footnote)
                         .foregroundStyle(row.icon == .none ? theme.colors.inkFaint : theme.colors.inkMuted)
-                        .truncationMode(.middle)
+                        .truncationMode(row.icon == .folder || row.icon == .none ? .middle : .tail)
                 }
             }
             .lineLimit(1)
@@ -305,6 +448,8 @@ struct PickerIcon: View {
             EmptyView()
         case .folder:
             IconTile(symbol: .folder, tint: TileTint.teal, size: 26)
+        case let .project(id):
+            ProjectSigil(key: id, size: 22)
         case let .account(initial, key, signedIn, tint):
             AccountMark(initial: initial, key: key, signedIn: signedIn, size: 26, usage: usage, loading: loadsUsage, tint: tint)
         case let .device(system):

@@ -7,6 +7,7 @@ struct PromptField: NSViewRepresentable {
     @Binding var text: String
     let hint: String
     let label: String
+    var monospaced = true
     var focus = 0
     let submit: () -> Void
 
@@ -32,7 +33,6 @@ struct PromptField: NSViewRepresentable {
         view.isContinuousSpellCheckingEnabled = false
         view.isGrammarCheckingEnabled = false
         view.smartInsertDeleteEnabled = false
-        view.insertionPointColor = .clear
         return view
     }
 
@@ -42,10 +42,12 @@ struct PromptField: NSViewRepresentable {
             view.string = text
             context.coordinator.undo.removeAllActions()
         }
+        view.monospaced = monospaced
         view.fit(theme)
         view.textColor = NSColor(theme.colors.ink)
         view.selectedTextAttributes = [.backgroundColor: NSColor(theme.colors.accent.opacity(0.32))]
         view.caretColor = NSColor(theme.colors.accent)
+        view.insertionPointColor = monospaced ? .clear : NSColor(theme.colors.accent)
         view.hintColor = NSColor(theme.colors.inkFaint)
         view.inverseColor = NSColor(theme.colors.terminal)
         view.blinks = !theme.motion.reduced
@@ -78,9 +80,20 @@ struct PromptField: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
-            guard let text, text.contains(/[\v\t]/) else { return true }
+            guard let text else { return true }
+            if parent.monospaced {
+                guard text.contains(/[\v\t]/) else { return true }
+                view.breakUndoCoalescing()
+                view.insertText(text.replacing(/[\v\t]+/, with: " "), replacementRange: range)
+                return false
+            }
+            guard text.contains(/[\r\t\u{000B}\u{000C}\u{0085}\u{2028}\u{2029}]/) else { return true }
+            let clean = text
+                .replacing("\r\n", with: "\n")
+                .replacing(/[\r\u{000B}\u{000C}\u{0085}\u{2028}\u{2029}]/, with: "\n")
+                .replacing(/\t+/, with: " ")
             view.breakUndoCoalescing()
-            view.insertText(text.replacing(/[\v\t]+/, with: " "), replacementRange: range)
+            view.insertText(clean, replacementRange: range)
             return false
         }
 
@@ -93,7 +106,14 @@ struct PromptField: NSViewRepresentable {
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-                parent.submit()
+                if !parent.monospaced,
+                   NSApp.currentEvent?.modifierFlags.contains(.shift) == true ||
+                   NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                {
+                    view.insertNewlineIgnoringFieldEditor(nil)
+                } else {
+                    parent.submit()
+                }
             case #selector(NSResponder.insertTab(_:)):
                 view.window?.selectNextKeyView(nil)
             case #selector(NSResponder.insertBacktab(_:)):
@@ -110,22 +130,26 @@ struct PromptField: NSViewRepresentable {
 }
 
 final class PromptTextView: NSTextView {
-    static let rowHeight: CGFloat = 26
+    static let rowHeight: CGFloat = 24
 
-    static func font(_ theme: AppTheme) -> NSFont {
-        NSFont.monospacedSystemFont(ofSize: theme.scaled(13), weight: .medium)
+    static func font(_ theme: AppTheme, monospaced: Bool = true) -> NSFont {
+        if monospaced {
+            return NSFont.monospacedSystemFont(ofSize: theme.scaled(13), weight: .medium)
+        }
+        return KodosiFont.native(theme.appFont, size: theme.scaled(14), weight: .regular)
     }
 
+    var monospaced = true
     private(set) var promptFont = PromptTextView.font(.dark)
 
     func fit(_ theme: AppTheme) {
-        let fitted = Self.font(theme)
+        let fitted = Self.font(theme, monospaced: monospaced)
         let line = layoutManager?.defaultLineHeight(for: fitted) ?? fitted.pointSize
         let inset = NSSize(width: 0, height: max(0, (theme.scaled(Self.rowHeight) - line) / 2))
         guard fitted != promptFont || inset != textContainerInset else { return }
         promptFont = fitted
         font = fitted
-        typingAttributes = [.font: fitted]
+        typingAttributes = [.font: fitted, .foregroundColor: NSColor(theme.colors.ink)]
         textContainerInset = inset
         needsDisplay = true
     }
@@ -157,10 +181,6 @@ final class PromptTextView: NSTextView {
                height: layoutManager?.defaultLineHeight(for: promptFont) ?? 17)
     }
 
-    static func width(hint: String, theme: AppTheme) -> CGFloat {
-        ceil(((hint + "M") as NSString).size(withAttributes: [.font: font(theme)]).width)
-    }
-
     private var focused: Bool {
         window?.firstResponder === self
     }
@@ -182,7 +202,7 @@ final class PromptTextView: NSTextView {
         lit = true
         needsDisplay = true
         blinking?.cancel()
-        guard blinks, focused else { return }
+        guard monospaced, blinks, focused else { return }
         blinking = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1100))
             while !Task.isCancelled, let self {
@@ -224,7 +244,7 @@ final class PromptTextView: NSTextView {
         if string.isEmpty, !hint.isEmpty {
             (hint as NSString).draw(at: origin, withAttributes: [.font: promptFont, .foregroundColor: hintColor])
         }
-        guard selectedRange().length == 0 else { return }
+        guard monospaced, selectedRange().length == 0 else { return }
         let caret = caretRect().offsetBy(dx: origin.x, dy: origin.y)
         let block = NSBezierPath(roundedRect: caret.insetBy(dx: 0.5, dy: 1), xRadius: 1.5, yRadius: 1.5)
         guard focused else {

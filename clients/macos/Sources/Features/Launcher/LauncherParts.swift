@@ -2,51 +2,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct LauncherCommandLine<Folder: View, Choices: View>: View {
-    @Environment(\.theme) private var theme
-    let info: AgentInfo?
-    @Binding var prompt: String
-    let hint: String
-    let focus: Int
-    let submit: () -> Void
-    @ContentBuilder let folder: () -> Folder
-    @ContentBuilder let choices: () -> Choices
-
-    var body: some View {
-        FlowLayout(spacing: 6) {
-            folder()
-            Text(verbatim: "❯")
-                .foregroundStyle(theme.colors.accent)
-                .controlHeight(PromptTextView.rowHeight)
-            if let info {
-                if info.installed {
-                    Text(verbatim: info.program)
-                        .foregroundStyle(info.kind.commandInk(in: theme))
-                        .controlHeight(PromptTextView.rowHeight)
-                    choices()
-                } else {
-                    Text(verbatim: info.install)
-                        .foregroundStyle(theme.colors.inkMuted)
-                        .controlHeight(PromptTextView.rowHeight)
-                    PromptCursor(line: info.install)
-                        .controlHeight(PromptTextView.rowHeight)
-                }
-            }
-            if info?.installed ?? true {
-                PromptField(
-                    text: $prompt, hint: hint,
-                    label: info == nil ? String(localized: "Command") : String(localized: "First prompt"),
-                    focus: focus, submit: submit,
-                )
-                .layoutValue(key: FillsRow.self, value: info == nil ? max(120, PromptTextView.width(hint: hint, theme: theme)) : .infinity)
-                .accessibilityIdentifier("launcher.prompt")
-            }
-        }
-        .font(Font(PromptTextView.font(theme) as CTFont))
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 struct PromptCursor: View {
     let line: String
 
@@ -74,9 +29,17 @@ struct AgentTabs: View {
     @Binding var showsAll: Bool
     let select: (String) -> Void
 
+    private var agents: [Item] {
+        items.filter { $0.kind != .shell }
+    }
+
+    private var shell: Item? {
+        items.first { $0.kind == .shell }
+    }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
-            ForEach(items) { item in
+            ForEach(agents) { item in
                 mark(item).transition(AnyTransition.pop)
             }
             if hidden > 0 {
@@ -96,6 +59,16 @@ struct AgentTabs: View {
                     : String(localized: "Show \(hidden) more agents"))
                 .accessibilityLabel(Text("More agents"))
                 .accessibilityIdentifier("launcher.more")
+            }
+            if let shell {
+                if !agents.isEmpty || hidden > 0 {
+                    Rectangle()
+                        .fill(theme.colors.hairline)
+                        .frame(width: 1, height: 16)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 9)
+                }
+                mark(shell).transition(AnyTransition.pop)
             }
         }
         .animation(theme.motion.spring, value: items.map(\.id))
@@ -135,30 +108,59 @@ struct AgentTabs: View {
     }
 }
 
-struct ComputerKey: View {
+struct LauncherViewSwitch: View {
     @Environment(\.theme) private var theme
-    let name: String
-    let system: ComputerPower.System?
-    let open: Bool
-    let action: () -> Void
+    @Namespace private var thumb
+    let chat: Bool
+    let pick: (Bool) -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(icon: .computer(system)).squash(trigger: name)
-                Text(verbatim: name).lineLimit(1).truncationMode(.middle).contentTransition(.interpolate)
-                Image(icon: .chevronDown)
-                    .font(scaled: 8, weight: .bold)
-                    .rotationEffect(.degrees(open ? 180 : 0))
-            }
-            .padding(.horizontal, -3)
+        HStack(spacing: 2) {
+            segment(.chat, isChat: true)
+            segment(.terminal, isChat: false)
         }
-        .buttonStyle(.kodosi(open ? .tinted : .ghost, size: .small))
-        .animation(theme.motion.snappy, value: open)
-        .help(String(localized: "Computer"))
-        .accessibilityLabel(Text("Computer"))
-        .accessibilityValue(Text(verbatim: name))
-        .accessibilityIdentifier("launcher.computer")
+        .padding(3)
+        .wellCapsule()
+        .animation(theme.motion.snappy, value: chat)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Opens in"))
+        .accessibilityIdentifier("launcher.view")
+    }
+
+    private func segment(_ face: SessionFace, isChat: Bool) -> some View {
+        let selected = chat == isChat
+        return Button {
+            if !selected {
+                pick(isChat)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(icon: selected ? face.symbol.fill : face.symbol)
+                    .font(scaled: 11, weight: .semibold)
+                if selected {
+                    Text(face.label)
+                        .appTextStyle(.caption)
+                        .fontWeight(.medium)
+                        .fixedSize()
+                        .transition(.opacity)
+                }
+            }
+            .foregroundStyle(selected ? theme.colors.ink : theme.colors.inkMuted)
+            .padding(.horizontal, selected ? 9 : 7)
+            .controlHeight(24)
+            .background {
+                if selected {
+                    RaisedBackground(shape: Capsule(), fill: theme.colors.raised, elevation: .resting)
+                        .matchedGeometryEffect(id: "view-thumb", in: thumb)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .help(face.label)
+        .accessibilityLabel(Text(face.label))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(isChat ? "launcher.view.chat" : "launcher.view.terminal")
     }
 }
 

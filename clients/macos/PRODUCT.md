@@ -41,13 +41,14 @@ part of each other device’s ID to its name. Requests to sign in use a request 
 
 ## Starting and controlling sessions
 
-The launcher represents the session about to open: choose the host computer, folder, agent
-(along with its account and options), and an optional first prompt. Each agent remembers its last
-options for the next launch, and you can edit those defaults in Settings. An agent whose terminal
-and chat are separate conversations shows Start in terminal and Start in chat, with one line that
-says so. Return starts the view that Settings keeps for it, and the other key starts once without
-changing that. Quick Terminal, Same Agent, and a folder's `+` button bypass the launcher to open a
-session immediately.
+The launcher represents the session about to open: choose the agent or terminal, host computer,
+folder, an optional project (quiet icon until chosen), agent options, view (chat or terminal), and
+an optional first prompt. Each agent remembers its last options for the next launch, and you can
+edit those defaults in Settings. An agent whose terminal and chat keep separate conversations shows
+one line that says so beneath the card. A shared project shows its members and a notice before
+starting. **Resume a conversation** sits quietly beneath the card to open saved conversations.
+Quick Terminal, Same Agent, and a folder's `+` button bypass the launcher to open a session
+immediately.
 
 Each session's header lets you share or rename the session and open or close its canvas.
 A session on its own branch shows how many lines the branch changed, and

@@ -157,12 +157,11 @@ struct AppShell: View {
         case .machines:
             SheetLayer(close: { workbench.showsMachines = false }, content: { MachinesSheet() })
         case .launcher:
-            SheetLayer(close: { workbench.launcher = nil }, rises: false, content: {
+            SheetLayer(close: { workbench.launcher = nil }, rises: false, framed: false, content: {
                 AgentLauncher(
                     projectId: workbench.launcher?.projectId, defaultFolder: deps.selectedLocalDirectory,
                     started: { workbench.launcher = nil }, close: { workbench.launcher = nil },
                 )
-                .padding(24)
             })
         }
     }
