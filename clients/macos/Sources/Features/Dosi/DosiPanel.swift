@@ -5,7 +5,8 @@ import SwiftUI
 struct DosiPanel: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
-    @FocusState private var composing: Bool
+    @State private var composing = false
+    @State private var focusRequest = 0
     @State private var finding = false
 
     var body: some View {
@@ -27,7 +28,7 @@ struct DosiPanel: View {
                 .padding(.horizontal, 10)
                 .transition(AnyTransition.rise)
             }
-            DosiComposer(focused: $composing)
+            DosiComposer(focused: $composing, focusRequest: $focusRequest)
         }
         .background {
             if !deps.dosi.items.isEmpty, composing || deps.workbench.selectedSessionId == nil {
@@ -41,7 +42,7 @@ struct DosiPanel: View {
         .environment(deps.dosiPlace)
         .onAppear { deps.dosi.see() }
         .onChange(of: deps.dosi.items.last?.id) { _, _ in deps.dosi.see() }
-        .onChange(of: deps.workbench.dosiAsked) { _, _ in composing = true }
+        .onChange(of: deps.workbench.dosiAsked) { _, _ in focusRequest += 1 }
         .onChange(of: composing, initial: true) { _, composing in deps.workbench.dosiComposing = composing }
     }
 }

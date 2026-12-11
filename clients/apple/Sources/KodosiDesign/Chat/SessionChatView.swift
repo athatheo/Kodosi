@@ -17,7 +17,13 @@ public struct SessionChatView<ModelKey: View>: View {
     let showTerminal: () -> Void
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     let findingBinding: Binding<Bool>?
-    @FocusState private var focused: Bool
+    #if os(macOS)
+        @State private var focused = false
+        @State private var focusRequest = 0
+        @State private var blurRequest = 0
+    #else
+        @FocusState private var focused: Bool
+    #endif
     @State private var wantsNextTurn = false
     @State private var opened: ChatPictureOpening?
     @State private var refocus = false
@@ -54,14 +60,25 @@ public struct SessionChatView<ModelKey: View>: View {
         VStack(spacing: 0) {
             ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me,
                        wantsNextTurn: $wantsNextTurn, finding: finding)
-            ChatDock(chat: chat, agent: agent, names: names, focused: $focused, modelKey: modelKey, goOn: goOn,
-                     showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
-            {
-                if !chat.working, chat.queued.isEmpty {
-                    wantsNextTurn = true
+            #if os(macOS)
+                ChatDock(chat: chat, agent: agent, names: names, focused: $focused, focusRequest: $focusRequest, blurRequest: $blurRequest,
+                         modelKey: modelKey, goOn: goOn, showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
+                {
+                    if !chat.working, chat.queued.isEmpty {
+                        wantsNextTurn = true
+                    }
                 }
-            }
-            .layoutPriority(1)
+                .layoutPriority(1)
+            #else
+                ChatDock(chat: chat, agent: agent, names: names, focused: $focused, modelKey: modelKey, goOn: goOn,
+                         showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
+                {
+                    if !chat.working, chat.queued.isEmpty {
+                        wantsNextTurn = true
+                    }
+                }
+                .layoutPriority(1)
+            #endif
         }
         .background(theme.colors.chat)
         .takesFiles(chat.attachments, enabled: chat.canWrite)
@@ -97,7 +114,11 @@ public struct SessionChatView<ModelKey: View>: View {
         .task { await chat.watch() }
         .onChange(of: chat.canWrite ? keys : nil, initial: true) { _, keys in
             guard keys != nil else { return }
-            Task { focused = true }
+            #if os(macOS)
+                focusRequest += 1
+            #else
+                Task { focused = true }
+            #endif
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat")
@@ -106,14 +127,22 @@ public struct SessionChatView<ModelKey: View>: View {
     private func openPicture(_ picture: ChatPicture) {
         guard opened == nil, !picture.name.isEmpty else { return }
         refocus = focused
-        focused = false
+        #if os(macOS)
+            blurRequest += 1
+        #else
+            focused = false
+        #endif
         withTransaction(\.disablesAnimations, true) { opened = ChatPictureOpening(name: picture.name) }
     }
 
     private func closePicture() {
         withTransaction(\.disablesAnimations, true) { opened = nil }
         if refocus {
-            Task { focused = true }
+            #if os(macOS)
+                focusRequest += 1
+            #else
+                Task { focused = true }
+            #endif
         }
     }
 }
