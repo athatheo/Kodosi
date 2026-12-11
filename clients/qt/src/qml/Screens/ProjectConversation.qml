@@ -31,12 +31,10 @@ Item {
 
     function rememberPosition(): void {
         Models.Projects.setPresentation("followLatest", transcript.atYEnd);
-        let index = transcript.indexAt(1, transcript.contentY + transcript.spacing + 1);
-        if (index < 0) index = 0;
-        const item = transcript.itemAtIndex(index);
-        if (item && root.messages[index]) {
-            Models.Projects.setPresentation("chatAnchor", root.messages[index].id);
-            Models.Projects.setPresentation("chatOffset", transcript.contentY - item.y);
+        const position = transcript.readingPosition(root.messages);
+        if (position) {
+            Models.Projects.setPresentation("chatAnchor", position.id);
+            Models.Projects.setPresentation("chatOffset", position.offset);
         }
     }
     function send(): void {
@@ -157,7 +155,7 @@ Item {
                     }
                 }
             }
-            ListView {
+            ChatList {
                 id: transcript
                 anchors.fill: parent
                 anchors.leftMargin: 12
@@ -178,15 +176,9 @@ Item {
                         transcript.forceLayout();
                         if (following) {
                             transcript.positionViewAtEnd();
-                        } else {
-                            const index = root.messages.findIndex(message => message.id === anchor);
-                            if (index < 0) return;
-                            transcript.positionViewAtIndex(index, ListView.Beginning);
-                            Qt.callLater(function() {
-                                if (projectId !== Models.Projects.selectedProjectId || root.messages[index]?.id !== anchor) return;
-                                const item = transcript.itemAtIndex(index);
-                                if (item) transcript.contentY = item.y + offset;
-                            });
+                        } else if (anchor) {
+                            transcript.restorePosition(root.messages, anchor, offset, index =>
+                                projectId === Models.Projects.selectedProjectId && root.messages[index]?.id === anchor);
                         }
                     });
                 }

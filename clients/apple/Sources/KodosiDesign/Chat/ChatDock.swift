@@ -313,6 +313,7 @@ struct ChatDock<ModelKey: View>: View {
                         .transition(AnyTransition.pop)
                 }
                 StopKey { chat.stop() }
+                    .disabled(!chat.canWrite)
                     .tip(Text("Stop", bundle: .module))
                     .accessibilityIdentifier("chat.stop")
                     .transition(AnyTransition.pop)

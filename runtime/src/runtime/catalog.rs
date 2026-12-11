@@ -5,14 +5,14 @@ use tokio::time::Instant;
 use crate::{
     Event,
     protocol::{EventBody, SessionEntry, SessionStatus},
+    terminal::SessionView,
 };
 
 pub(super) const PACE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub(super) struct Catalog {
-    sent: Option<Listing>,
-    sent_at: Option<Instant>,
+    sent: Option<(Instant, Listing)>,
     waiting: Option<(Instant, Listing)>,
     asked: bool,
 }
@@ -30,18 +30,15 @@ impl Catalog {
     }
 
     pub(super) fn changed(&mut self, listing: Listing, now: Instant) -> Option<Event> {
-        if self.awaited(&listing) {
-            self.waiting = None;
-            return self.send(listing, now);
-        }
-        if let Some((_, waiting)) = &mut self.waiting {
-            *waiting = listing;
+        if !self.asked
+            && let Some((at, sent)) = &self.sent
+            && now < *at + PACE
+            && !listing.awaited(sent)
+        {
+            self.waiting = Some((*at + PACE, listing));
             return None;
         }
-        if let Some(due) = self.sent_at.map(|at| at + PACE).filter(|due| now < *due) {
-            self.waiting = Some((due, listing));
-            return None;
-        }
+        self.waiting = None;
         self.send(listing, now)
     }
 
@@ -61,34 +58,34 @@ impl Catalog {
         self.send(listing, now)
     }
 
-    fn awaited(&self, listing: &Listing) -> bool {
-        let Some(sent) = &self.sent else {
-            return false;
-        };
-        listing.sessions.len() != sent.sessions.len()
-            || listing.sessions.iter().any(|entry| {
-                let Some(before) = sent.sessions.iter().find(|before| before.id == entry.id) else {
-                    return true;
-                };
-                (entry.status == SessionStatus::Closing && before.status != SessionStatus::Closing)
-                    || entry.shown_face != before.shown_face
-                    || entry.face != before.face
-                    || !crate::canvas::shows_alike(entry.canvas.as_ref(), before.canvas.as_ref())
-            })
-    }
-
     fn send(&mut self, listing: Listing, now: Instant) -> Option<Event> {
-        if !self.asked && self.sent.as_ref() == Some(&listing) {
+        if !self.asked && self.sent.as_ref().is_some_and(|(_, sent)| sent == &listing) {
             return None;
         }
         self.asked = false;
-        self.sent_at = Some(now);
-        self.sent = Some(listing.clone());
+        self.sent = Some((now, listing.clone()));
         Some(listing.event())
     }
 }
 
 impl Listing {
+    fn awaited(&self, sent: &Self) -> bool {
+        self.sessions.len() != sent.sessions.len()
+            || self
+                .sessions
+                .iter()
+                .zip(&sent.sessions)
+                .any(|(entry, before)| {
+                    entry.id != before.id
+                        || entry.incarnation_id != before.incarnation_id
+                        || (entry.status == SessionStatus::Closing
+                            && before.status != SessionStatus::Closing)
+                        || entry.shown_face != before.shown_face
+                        || SessionView::new(entry.face, entry.canvas.as_ref())
+                            != SessionView::new(before.face, before.canvas.as_ref())
+                })
+    }
+
     pub(super) fn event(self) -> Event {
         Event {
             account_user_id: self.user,

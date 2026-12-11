@@ -178,7 +178,10 @@ class SessionChat internal constructor(
         next.onNews = news@{ news ->
             if (link !== next) return@news
             when (news) {
-                DocumentLink.News.Open -> awaitsSnapshot = true
+                DocumentLink.News.Open -> {
+                    awaitsSnapshot = true
+                    view.update { it.copy(linked = false) }
+                }
 
                 is DocumentLink.News.Lost -> view.update { it.copy(linked = false, failure = news.reason) }
 
@@ -325,7 +328,7 @@ class SessionChat internal constructor(
 
     fun answer(ask: ChatAsk, answer: ChatAnswer) {
         val current = view.value
-        if (ask.id in current.answers || !current.linked) return
+        if (!current.linked || ask.id in current.answers || ask !in current.asks) return
         view.update { it.copy(answers = it.answers + (ask.id to answer)) }
         request(ChatRequest.Answer(ask.id, answer))
     }

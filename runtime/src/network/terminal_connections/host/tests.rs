@@ -202,18 +202,20 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
     let mut terminal = terminal(100).await;
-    terminal.write(b"before the view");
+    let lines = (0..=256)
+        .map(|i| format!("line {i}\r\n"))
+        .collect::<Vec<_>>();
+    terminal.write(lines[0].as_bytes());
     let (next_sequence, _) = terminal.keyframe().await;
     assert!(next_sequence <= 1);
     let mut expected = next_sequence;
-    let mut received = Vec::new();
-    for word in [&b"one "[..], b"two ", b"three"] {
-        terminal.write(word);
+    for line in &lines[1..] {
+        terminal.write(line.as_bytes());
     }
-    while received.len() < 3 {
+    while expected < lines.len() as u64 {
         let Frame::Output {
             first_sequence,
             chunks,
@@ -222,10 +224,12 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
             panic!("output");
         };
         assert_eq!(first_sequence, expected);
-        expected += chunks.len() as u64;
-        received.extend(chunks.iter().map(|chunk| chunk.to_vec()));
+        for chunk in chunks {
+            assert_eq!(chunk, lines[expected as usize].as_bytes());
+            expected += 1;
+        }
+        terminal.acknowledge().await;
     }
-    assert_eq!(&received[received.len() - 3..].concat(), b"one two three");
 }
 
 #[tokio::test]

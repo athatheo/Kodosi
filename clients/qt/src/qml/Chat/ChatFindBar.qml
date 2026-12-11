@@ -4,31 +4,57 @@ pragma Translator: "ChatThread"
 import Kodosi 1.0
 import QtQuick
 import QtQuick.Layouts
+import Kodosi.Models 1.0 as Models
 
 RowLayout {
     id: root
 
     required property Look look
-    required property var rows
-    property var hitsOf: null
+    required property Models.KeyedList thread
+    required property var hitsOf
+    readonly property string needle: visible ? field.text.trim().toLowerCase() : ""
     property int match: 0
-    readonly property var matches: {
-        const needle = field.text.trim().toLowerCase()
-        if (!visible || !needle || !root.hitsOf)
-            return []
-        const result = []
-        rows.forEach((row, index) => {
-            const targets = root.hitsOf(row, needle) || []
-            for (const target of targets)
-                result.push({ row: index, target })
-        })
-        return result
-    }
+    property var matches: []
     readonly property var currentHit: matches.length ? matches[Math.min(match, matches.length - 1)] : null
     readonly property int matchRow: currentHit ? currentHit.row : -1
     readonly property string matchTarget: currentHit ? (currentHit.target || "") : ""
 
     signal closed
+
+    function scan(first: int, last: int, all: bool): void {
+        const rows = thread.values
+        const hits = []
+        for (let row = first; row <= last; ++row) {
+            for (const target of hitsOf(rows[row], needle))
+                hits.push({ row, target })
+        }
+        let end = matches.length
+        while (!all && end > 0 && matches[end - 1].row > last)
+            --end
+        let start = end
+        while (start > 0 && matches[start - 1].row >= first)
+            --start
+        if (end - start === hits.length && hits.every((hit, i) =>
+            hit.row === matches[start + i].row && hit.target === matches[start + i].target))
+            return
+        matches = matches.slice(0, start).concat(hits, matches.slice(end))
+    }
+    function rebuild(): void {
+        if (needle && thread)
+            scan(0, thread.count - 1, true)
+        else
+            matches = []
+    }
+    onNeedleChanged: rebuild()
+    onThreadChanged: rebuild()
+    Connections {
+        target: root.needle ? root.thread : null
+        function onDataChanged(first, last) { root.scan(first.row, last.row, false) }
+        function onRowsInserted() { Qt.callLater(root.rebuild) }
+        function onRowsRemoved() { Qt.callLater(root.rebuild) }
+        function onRowsMoved() { Qt.callLater(root.rebuild) }
+        function onModelReset() { Qt.callLater(root.rebuild) }
+    }
 
     function find(): void {
         visible = true

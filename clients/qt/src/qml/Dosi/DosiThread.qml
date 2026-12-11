@@ -108,7 +108,7 @@ Item {
         x: 8
         width: root.width - 16
         look: KodosiTheme.look
-        rows: visible ? root.rows : []
+        thread: Models.Dosi.thread
         hitsOf: root.rowHits
         onClosed: root.composerRequested()
         onCurrentHitChanged: {
@@ -129,7 +129,7 @@ Item {
         }
         onFindRequested: root.find()
     }
-    ListView {
+    ChatList {
         id: list
 
         anchors.fill: parent
@@ -140,7 +140,7 @@ Item {
         leftMargin: 14
         rightMargin: 14
         boundsBehavior: Flickable.StopAtBounds
-        model: Models.Dosi.thread
+        thread: Models.Dosi.thread
         ScrollBar.vertical: KScrollBar {}
 
         onContentHeightChanged: Qt.callLater(root.toEnd)

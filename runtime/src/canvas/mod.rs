@@ -72,6 +72,13 @@ pub struct Canvas {
     pub home: String,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct CanvasView {
+    opened_at: Option<u64>,
+    browser: bool,
+    screen: Option<CanvasScreen>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CanvasOpen {
@@ -327,14 +334,14 @@ impl Canvas {
                 .flatten()
                 .all(|mark| bounded(&mark.key, MOST_KEY))
     }
-}
 
-pub(crate) fn shows_alike(one: Option<&Canvas>, other: Option<&Canvas>) -> bool {
-    let empty = Canvas::default();
-    let (one, other) = (one.unwrap_or(&empty), other.unwrap_or(&empty));
-    one.open == other.open
-        && one.browser.is_some() == other.browser.is_some()
-        && one.screen == other.screen
+    pub(crate) fn view(&self) -> CanvasView {
+        CanvasView {
+            opened_at: self.open.as_ref().map(|open| open.at),
+            browser: self.browser.is_some(),
+            screen: self.screen,
+        }
+    }
 }
 
 impl CanvasItem {

@@ -293,7 +293,7 @@ private fun AnswerKey(
         },
         modifier = modifier,
         kind = kind,
-        enabled = given == null || given == answer,
+        enabled = view.linked && (given == null || given == answer),
         down = given == answer
     ) {
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -336,7 +336,8 @@ private fun Questions(
                                 Text(question.question, style = KodosiType.callout, color = colors.ink)
                             }
                         }
-                        Options(question, sent?.getOrNull(index) ?: picked[index].orEmpty(), sent == null, direct) {
+                        val chosen = sent?.getOrNull(index) ?: picked[index].orEmpty()
+                        Options(question, chosen, view.linked && sent == null, direct) {
                             if (direct) {
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))
@@ -361,7 +362,9 @@ private fun Questions(
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         chat.answer(ask, ChatAnswer.Answers(questions.indices.map { picked[it].orEmpty() }))
                     },
-                    enabled = sent == null && questions.indices.all { picked[it].orEmpty().isNotEmpty() },
+                    enabled = view.linked && sent == null && questions.indices.all {
+                        picked[it].orEmpty().isNotEmpty()
+                    },
                     down = sent != null
                 ) { Text(stringResource(R.string.send)) }
             }

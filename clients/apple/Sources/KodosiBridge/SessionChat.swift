@@ -15,8 +15,9 @@ public final class ChatWriting {
         self.text = text
     }
 
-    func append(_ more: String) {
+    func append(_ more: String) -> String {
         text += more
+        return text
     }
 
     func set(_ text: String) {
@@ -128,21 +129,32 @@ public final class SessionChat {
     }
 
     public func watch() async {
-        watchers += 1
-        defer {
-            watchers -= 1
-            if watchers == 0 {
-                openTask?.cancel()
-                openTask = nil
-                link?.close()
-                link = nil
-                linked = false
-            }
-        }
-        if link == nil, openTask == nil {
-            startOpen()
-        }
+        attach()
+        defer { detach() }
         try? await Task.sleep(nanoseconds: .max)
+    }
+
+    private func attach() {
+        watchers += 1
+        reopenIfNeeded()
+    }
+
+    private func detach() {
+        watchers -= 1
+        guard watchers == 0 else { return }
+        openTask?.cancel()
+        openTask = nil
+        link?.close()
+        link = nil
+        linked = false
+    }
+
+    func releaseIdleHistory() {
+        guard watchers == 0, loaded else { return }
+        awaitsSnapshot = true
+        loaded = false
+        apply(.reset)
+        itemsChanged()
     }
 
     private func startOpen() {
@@ -217,9 +229,13 @@ public final class SessionChat {
         let message = draftMessage.flatMap { $0.attachments == ids ? $0.id : nil } ?? UUIDv7.generate()
         draftMessage = (message, ids)
         sending = true
+        attach()
         attachments.refusal = nil
         Task {
-            defer { sending = false }
+            defer {
+                sending = false
+                detach()
+            }
             do {
                 try await link.sendMessage(message, words, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
                 if quote == sentQuote {
@@ -258,20 +274,8 @@ public final class SessionChat {
     ) async throws {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !pictures.isEmpty || !files.isEmpty else { throw RuntimeError.unavailable }
-        watchers += 1
-        defer {
-            watchers = max(0, watchers - 1)
-            if watchers == 0 {
-                openTask?.cancel()
-                openTask = nil
-                link?.close()
-                link = nil
-                linked = false
-            }
-        }
-        if link == nil, openTask == nil {
-            startOpen()
-        }
+        attach()
+        defer { detach() }
         let deadline = ContinuousClock.now + .seconds(8)
         while !Task.isCancelled, link != nil, failure == nil {
             let ready = linked && (promptFor == nil || facts.agent != nil)
@@ -483,13 +487,20 @@ public final class SessionChat {
             }
             follow(item)
         case let .text(id, more):
-            guard let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            guard !more.isEmpty, let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            let writing = writings[id]
+            let firstWords = writing?.text.isEmpty == true
+            let body: ChatBody
             switch kept[index].body {
-            case let .text(text, live): kept[index].body = .text(text + more, live: live)
-            case let .reasoning(text, live): kept[index].body = .reasoning(text + more, live: live)
+            case let .text(text, live): body = .text(writing?.append(more) ?? text + more, live: live)
+            case let .reasoning(text, live): body = .reasoning(writing?.append(more) ?? text + more, live: live)
             default: return
             }
-            writings[id]?.append(more)
+            if firstWords || writing == nil {
+                withMutation(keyPath: \.items) { kept[index].body = body }
+            } else {
+                kept[index].body = body
+            }
         case let .remove(id):
             withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
             writings[id] = nil

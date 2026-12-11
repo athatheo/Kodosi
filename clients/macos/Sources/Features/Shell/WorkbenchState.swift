@@ -119,7 +119,8 @@ final class WorkbenchState {
     @ObservationIgnored private var stage = Data()
     @ObservationIgnored private var saved: NSDictionary = [:]
     @ObservationIgnored private var keptShown = false
-    @ObservationIgnored private var known: [String: RuntimeSession] = [:]
+    private var known: [String: Session] = [:]
+    @ObservationIgnored private var listed: [Listed]?
     @ObservationIgnored private var unfolding: Task<Void, Never>?
 
     init(defaults: UserDefaults, canvas: CanvasStore = CanvasStore(commands: CommandSink())) {
@@ -207,11 +208,11 @@ final class WorkbenchState {
     }
 
     private func showing(_ id: String) -> [String: Any] {
-        ["type": "show", "id": id, "origin": origin(of: id), "showsCanvas": known[id].map(canvas.showsSomething) == true]
+        ["type": "show", "id": id, "origin": origin(of: id), "showsCanvas": session(id).map(canvas.showsSomething) == true]
     }
 
     private func origin(of id: String) -> [String: Any] {
-        ["owner": known[id]?.ownerUserId as Any? ?? NSNull(), "host": known[id]?.hostDeviceId as Any? ?? NSNull()]
+        ["owner": session(id)?.ownerUserId as Any? ?? NSNull(), "host": session(id)?.hostDeviceId as Any? ?? NSNull()]
     }
 
     func dismissSession(_ id: String) {
@@ -257,6 +258,7 @@ final class WorkbenchState {
         let key = "stage." + (userId.map { Data($0.utf8).base64EncodedString() } ?? "local")
         accountKey = nil
         known = [:]
+        listed = nil
         step([
             "type": "account", "terminals": defaults.stringArray(forKey: key) ?? [],
             "selected": defaults.string(forKey: key + ".selected") as Any? ?? NSNull(),
@@ -278,22 +280,63 @@ final class WorkbenchState {
         dosiCanvasComputer = nil
     }
 
+    @Observable
+    fileprivate final class Session {
+        var value: RuntimeSession
+
+        init(_ value: RuntimeSession) {
+            self.value = value
+        }
+    }
+
+    func session(_ id: String) -> RuntimeSession? {
+        known[id]?.value
+    }
+
+    func index(_ sessions: [RuntimeSession]) {
+        for session in sessions {
+            if let existing = known[session.id] {
+                if existing.value != session {
+                    existing.value = session
+                }
+            } else {
+                known[session.id] = Session(session)
+            }
+        }
+        if known.count != sessions.count {
+            let ids = Set(sessions.map(\.id))
+            known = known.filter { ids.contains($0.key) }
+        }
+    }
+
+    private struct Listed: Encodable, Equatable {
+        let id: String
+        let owner: String?
+        let host: String?
+        let local: Bool
+        let hidden: Bool
+        let restoredFrom: String?
+        let showsCanvas: Bool
+    }
+
+    private struct Listing: Encodable {
+        let type = "sessions"
+        let sessions: [Listed]
+    }
+
     func reconcile(_ sessions: [RuntimeSession]) -> [String] {
-        let current = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        known = current
-        let effects = step(["type": "sessions", "sessions": sessions.map { session -> [String: Any] in
-            [
-                "id": session.id, "owner": session.ownerUserId as Any? ?? NSNull(), "host": session.hostDeviceId as Any? ?? NSNull(),
-                "local": session.kind == .local, "hidden": session.hidden, "restoredFrom": session.restoredFrom as Any? ?? NSNull(),
-                "showsCanvas": canvas.showsSomething(session),
-            ]
-        }])
-        notedOutside.formIntersection(current.keys)
-        dismissedNotes = dismissedNotes.filter { current[$0.key] != nil }
-        if let id = sharingSessionId, current[id] == nil {
+        let next = sessions.map {
+            Listed(id: $0.id, owner: $0.ownerUserId, host: $0.hostDeviceId, local: $0.kind == .local,
+                   hidden: $0.hidden, restoredFrom: $0.restoredFrom, showsCanvas: canvas.showsSomething($0))
+        }
+        guard listed != next, let data = try? JSONEncoder().encode(Listing(sessions: next)) else { return [] }
+        let effects = apply(data, listing: next)
+        notedOutside.formIntersection(known.keys)
+        dismissedNotes = dismissedNotes.filter { known[$0.key] != nil }
+        if let id = sharingSessionId, known[id] == nil {
             sharingSessionId = nil
         }
-        if let id = detailsSessionId, current[id] == nil {
+        if let id = detailsSessionId, known[id] == nil {
             detailsSessionId = nil
         }
         return effects.first { $0["type"] as? String == "arrived" }?["ids"] as? [String] ?? []
@@ -340,15 +383,20 @@ final class WorkbenchState {
 
     @discardableResult
     private func step(_ asked: [String: Any], dry: Bool = false) -> [[String: Any]] {
-        guard let action = try? JSONSerialization.data(withJSONObject: asked),
-              let raw = stageStep(stage, action),
+        guard let action = try? JSONSerialization.data(withJSONObject: asked) else { return [] }
+        return apply(action, dry: dry, keeping: asked["type"] as? String == "keepShown")
+    }
+
+    private func apply(_ action: Data, dry: Bool = false, keeping: Bool = false, listing: [Listed]? = nil) -> [[String: Any]] {
+        guard let raw = stageStep(stage, action),
               let reply = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
               let next = reply["stage"] as? [String: Any], let stepped = try? JSONSerialization.data(withJSONObject: next)
         else { return [] }
         let effects = reply["effects"] as? [[String: Any]] ?? []
         guard !dry else { return effects }
         stage = stepped
-        keptShown = asked["type"] as? String == "keepShown"
+        listed = listing
+        keptShown = keeping
         show(next)
         for effect in effects where effect["type"] as? String == "canvasClosed" {
             (effect["id"] as? String).map(canvas.closeCanvas)
@@ -421,14 +469,14 @@ extension WorkbenchState {
     }
 
     func openCanvas(_ id: String, at section: CanvasSection? = nil) {
-        if let session = known[id] {
+        if let session = session(id) {
             canvas.open(session, at: section)
         }
         showCanvas(id)
     }
 
     func showCanvas(_ id: String) {
-        step(["type": "canvas", "id": id, "showsCanvas": known[id].map(canvas.showsSomething) == true])
+        step(["type": "canvas", "id": id, "showsCanvas": session(id).map(canvas.showsSomething) == true])
     }
 
     func hideCanvas() {

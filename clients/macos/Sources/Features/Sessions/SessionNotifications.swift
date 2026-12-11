@@ -12,7 +12,7 @@ final class SessionNotifications {
 
     private let driver: any DesktopNotificationDriving
     private var lifetime = UUID().uuidString
-    private var current: [String: RuntimeSession] = [:]
+    private var incarnations: [String: String] = [:]
     private var pending: Set<String> = []
     private var issued: Set<String> = []
     private var alerts: Set<String> = []
@@ -28,8 +28,9 @@ final class SessionNotifications {
             clear()
             self.accountEpoch = accountEpoch
         }
-        current = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        let live = Set(current.values.map(identifier))
+        incarnations = Dictionary(uniqueKeysWithValues: sessions.lazy.map { ($0.id, $0.incarnationId) })
+        guard !issued.isEmpty else { return }
+        let live = Set(sessions.map(identifier))
         let obsolete = issued.subtracting(live)
         issued.subtract(obsolete)
         alerts.subtract(obsolete)
@@ -56,7 +57,7 @@ final class SessionNotifications {
 
     func clear() {
         lifetime = UUID().uuidString
-        current.removeAll()
+        incarnations.removeAll()
         if !issued.isEmpty {
             driver.remove(identifiers: Array(issued))
             issued.removeAll()
@@ -69,6 +70,7 @@ final class SessionNotifications {
     }
 
     func withdrawEnded(_ session: RuntimeSession) {
+        guard !issued.isEmpty else { return }
         let identifier = identifier(session)
         guard issued.contains(identifier), !session.attention || (alerts.contains(identifier) && session.waiting == nil) else { return }
         alerts.remove(identifier)
@@ -78,7 +80,9 @@ final class SessionNotifications {
 
     func post(heading: String?, body: String?, session: RuntimeSession, cue: Cue, alert: Bool = false) {
         let identifier = identifier(session)
-        guard current[session.id]?.incarnationId == session.incarnationId,
+        let id = session.id
+        let incarnation = session.incarnationId
+        guard incarnations[id] == incarnation,
               issued.contains(identifier) || issued.count < 256,
               pending.count < 32, pending.insert(identifier).inserted else { return }
         issued.insert(identifier)
@@ -102,13 +106,13 @@ final class SessionNotifications {
         deliver(
             request,
             remainsRelevant: { [weak self] in
-                self?.accountEpoch == epoch && self?.issued.contains(identifier) == true && self?.current[session.id]?.incarnationId == session.incarnationId
+                self?.accountEpoch == epoch && self?.issued.contains(identifier) == true && self?.incarnations[id] == incarnation
             },
             completion: { [weak self, driver] in
                 Task { @MainActor in
                     self?.pending.remove(identifier)
                     if self?.accountEpoch != epoch || self?.issued.contains(identifier) != true ||
-                        self?.current[session.id]?.incarnationId != session.incarnationId
+                        self?.incarnations[id] != incarnation
                     {
                         driver.remove(identifiers: [identifier])
                     }

@@ -3,7 +3,11 @@ import KodosiDesign
 import KodosiTerminalSessions
 import SwiftUI
 
-struct SessionTileView: View {
+struct SessionTileView: View, Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.session == rhs.session && lhs.isFocused == rhs.isFocused && lhs.projectEmbedded == rhs.projectEmbedded
+    }
+
     private static let terminalInsets = EdgeInsets(top: 3, leading: 5, bottom: 5, trailing: 5)
 
     static func terminalSize(in tile: CGSize) -> CGSize {
@@ -182,6 +186,7 @@ struct SessionTileView: View {
                         ChatModelKey(session: session, name: name, effort: effort, open: open)
                     }
                     .chatDrop(chat)
+                    .transformEnvironment(\.onScreen) { $0 = $0 && tileVisible && stageVisible }
                     .environment(\.chatTakesKeys, (projectEmbedded || isSelected) && interactionEnabled && stageVisible && tileVisible && !deps.workbench.dosiComposing)
                 }
             }

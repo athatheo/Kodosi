@@ -111,7 +111,7 @@ public struct SessionChatView<ModelKey: View>: View {
             clicked.reviewInKeyWindow(from: .terminal)
             return .handled
         })
-        .task { await chat.watch() }
+        .task(id: ObjectIdentifier(chat)) { await chat.watch() }
         .onChange(of: chat.canWrite ? keys : nil, initial: true) { _, keys in
             guard keys != nil else { return }
             #if os(macOS)

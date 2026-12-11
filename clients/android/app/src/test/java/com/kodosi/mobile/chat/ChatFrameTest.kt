@@ -1,10 +1,30 @@
 package com.kodosi.mobile.chat
 
+import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.runtime.RuntimeJson
+import com.kodosi.mobile.runtime.SentCommands
+import com.kodosi.mobile.runtime.TestWords
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatFrameTest {
+    @Test
+    fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() {
+        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+        fun show(plan: String) {
+            chat.receive(
+                """{"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"plan","body":{"kind":"plan","text":"$plan","choices":["go"]}}
+                ]}}""".encodeToByteArray()
+            )
+        }
+        show("Read the report")
+        val earlier = requireNotNull(chat.view.value.question)
+        show("Publish the report")
+        chat.answer(earlier, ChatAnswer.Plan(PlanChoice.GO))
+        assertEquals(AskBody.Plan("Publish the report", listOf(PlanChoice.GO)), chat.view.value.question?.body)
+    }
+
     @Test
     fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(

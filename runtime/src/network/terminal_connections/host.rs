@@ -16,7 +16,7 @@ use super::{
 use crate::{
     canvas::{MOST_PIPE_FRAME, PIPE_QUEUE},
     network::{CheckpointCut, HostFile, TerminalStatus},
-    terminal::{MOST_FILE_BYTES, SentFile, TerminalMetadata},
+    terminal::{MOST_FILE_BYTES, SentFile, SessionView, TerminalMetadata},
     text::Text,
 };
 
@@ -674,8 +674,7 @@ struct Stream<'a, T> {
     keyframe_bytes: usize,
     keyframe_at: Option<tokio::time::Instant>,
     metadata: Option<TerminalMetadata>,
-    shown: Option<Box<crate::canvas::Canvas>>,
-    show_now: bool,
+    shown: SessionView,
     heartbeat: u32,
     input_offset: u64,
     input_confirmed: u64,
@@ -728,8 +727,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             keyframe_bytes: 0,
             keyframe_at: None,
             metadata: None,
-            shown: None,
-            show_now: false,
+            shown: SessionView::default(),
             heartbeat: 0,
             input_offset: 0,
             input_confirmed: 0,
@@ -758,6 +756,10 @@ impl<'a, T: Transport> Stream<'a, T> {
                 return Ok(());
             }
             let idle = self.parts.is_empty() && self.pacer.in_transit() == 0;
+            let switching = self
+                .metadata
+                .as_ref()
+                .is_some_and(|next| next.view() != self.shown);
             let capture = (!self.live && idle)
                 .then(|| self.keyframe_at.map(|at| at + KEYFRAME_SPACING))
                 .flatten();
@@ -794,16 +796,17 @@ impl<'a, T: Transport> Stream<'a, T> {
                     self.heartbeat = self.heartbeat.wrapping_add(1);
                     self.channel.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
                 }
-                () = std::future::ready(()), if self.show_now && self.live => {
-                    self.show_now = false;
-                    if let Some(current) = self.metadata.take() {
-                        self.channel.send(&Frame::Metadata(current)).await?;
-                        metadata.reset();
+                () = async {
+                    if !switching {
+                        metadata.tick().await;
                     }
-                }
-                _ = metadata.tick(), if self.metadata.is_some() && self.live => {
+                }, if self.metadata.is_some() && self.live => {
                     if let Some(current) = self.metadata.take() {
+                        self.shown = current.view();
                         self.channel.send(&Frame::Metadata(current)).await?;
+                        if switching {
+                            metadata.reset();
+                        }
                     }
                 }
                 frame = self.channel.receive() => match frame? {
@@ -813,24 +816,25 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                     None => return Err(Error::Closed),
                 },
-                published = self.output.recv() => {
-                    let mut next = Some(published);
-                    for _ in 0..wire::RAW_BATCH_LIMIT {
-                        let Some(published) = next.take() else { break };
+                mut published = self.output.recv() => {
+                    for count in 1..=wire::RAW_BATCH_LIMIT {
                         if let Some(end) = self.published(published) {
                             self.drain().await?;
                             self.channel.send(&Frame::End(end)).await?;
                             return Ok(());
                         }
-                        next = match self.output.try_recv() {
-                            Ok(frame) => Some(Ok(frame)),
+                        if count == wire::RAW_BATCH_LIMIT {
+                            break;
+                        }
+                        published = match self.output.try_recv() {
+                            Ok(frame) => Ok(frame),
                             Err(broadcast::error::TryRecvError::Lagged(missed)) => {
-                                Some(Err(broadcast::error::RecvError::Lagged(missed)))
+                                Err(broadcast::error::RecvError::Lagged(missed))
                             }
                             Err(broadcast::error::TryRecvError::Closed) => {
-                                Some(Err(broadcast::error::RecvError::Closed))
+                                Err(broadcast::error::RecvError::Closed)
                             }
-                            Err(broadcast::error::TryRecvError::Empty) => None,
+                            Err(broadcast::error::TryRecvError::Empty) => break,
                         };
                     }
                 }
@@ -1124,7 +1128,11 @@ impl<'a, T: Transport> Stream<'a, T> {
         self.waiting.clear();
         self.waiting_bytes = 0;
         self.metadata = None;
-        self.show_now = false;
+        self.shown = cut
+            .checkpoint
+            .metadata
+            .as_deref()
+            .map_or_default(TerminalMetadata::view);
         self.live = true;
         self.exact = if full { Exact::Held } else { Exact::Owed };
         Ok(None)
@@ -1169,13 +1177,7 @@ impl<'a, T: Transport> Stream<'a, T> {
         published: std::result::Result<PublishedFrame, broadcast::error::RecvError>,
     ) -> Option<End> {
         match published {
-            Ok(PublishedFrame::Metadata(current)) => {
-                if !crate::canvas::shows_alike(current.canvas.as_deref(), self.shown.as_deref()) {
-                    self.shown.clone_from(&current.canvas);
-                    self.show_now = true;
-                }
-                self.metadata = Some(current);
-            }
+            Ok(PublishedFrame::Metadata(current)) => self.metadata = Some(current),
             Ok(PublishedFrame::BootstrapBarrier { .. }) => {}
             Ok(PublishedFrame::Raw { sequence, bytes }) => {
                 if !self.live {
