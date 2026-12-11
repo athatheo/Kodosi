@@ -58,7 +58,9 @@ struct AgentProse: View {
             }
         }
         .onAppear {
-            if written == nil {
+            if let written {
+                reading.written.resume(of: written, folder: folder, shown: shown)
+            } else {
                 reading.read(words, cacheable: !live)
             }
         }
@@ -93,6 +95,7 @@ struct LiveLines: View {
     var body: some View {
         let _ = reading.rows(of: writing, folder: folder, shown: shown)
         LiveText(reading: reading, part: .lines, look: .thought)
+            .onAppear { reading.resume(of: writing, folder: folder, shown: shown) }
             .onDisappear { reading.stop() }
     }
 }

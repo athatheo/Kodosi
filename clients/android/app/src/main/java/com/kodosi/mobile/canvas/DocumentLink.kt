@@ -49,7 +49,10 @@ class DocumentLink(
         try {
             register(opening)
         } catch (failure: Exception) {
-            if (pipe == opening) pipe = null
+            if (pipe == opening) {
+                shut(opening)
+                pipe = null
+            }
             throw failure
         }
     }

@@ -109,8 +109,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        model.lock.foreground()
-        model.lock.settle(this)
         privacy(background = false)
         lifecycleScope.launch { model.lock.unlock(this@MainActivity, automatic = true) }
         model.languageChanged()
@@ -120,6 +118,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.lock.foreground()
+        model.lock.settle(this)
         model.present(true)
     }
 

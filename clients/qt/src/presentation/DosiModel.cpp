@@ -112,12 +112,21 @@ DosiModel::DosiModel(Workspace& workspace, SessionCatalogModel& sessions)
     : m_workspace(workspace)
     , m_sessions(sessions)
 {
-    connect(&sessions, &SessionCatalogModel::folderGroupsChanged, this, &DosiModel::rebuild);
-    connect(&workspace.m_projects, &ProjectsModel::catalogChanged, this, &DosiModel::rebuild);
+    connect(&sessions, &SessionCatalogModel::folderGroupsChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild(false);
+    });
+    connect(&workspace.m_projects, &ProjectsModel::catalogChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild(false);
+    });
     connect(&workspace.m_desktop, &DesktopStateModel::dosiOpenChanged, this, &DosiModel::refreshSeen);
     connect(&workspace.m_desktop, &DesktopStateModel::sidebarOpenChanged, this, &DosiModel::refreshSeen);
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::canvasChanged);
-    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &DosiModel::rebuild);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, [this] {
+        if (!m_items.isEmpty())
+            rebuild(false);
+    });
     connect(&workspace.m_desktop, &DesktopStateModel::dosiCanvasChanged, this, &DosiModel::canvasChanged);
 }
 
@@ -1356,11 +1365,10 @@ QVariantList DosiModel::buildRows(const QDateTime& now) const
     return result;
 }
 
-void DosiModel::rebuild()
+void DosiModel::rebuild(bool alwaysNotify)
 {
-    m_rows = buildRows(QDateTime::currentDateTime());
-    showRows();
-    m_terminalQuestions.clear();
+    auto nextRows = buildRows(QDateTime::currentDateTime());
+    QVariantMap nextQuestions;
     for (const auto& item : std::as_const(m_items)) {
         const auto content = bodyOf(item);
         if (!openQuestion(content))
@@ -1368,14 +1376,21 @@ void DosiModel::rebuild()
         const auto session = terminalId(content.value(QStringLiteral("terminal")).toString());
         if (session.isEmpty())
             continue;
-        m_terminalQuestions.insert(session, QVariantMap { { QStringLiteral("item"), idOf(item) },
+        nextQuestions.insert(session, QVariantMap { { QStringLiteral("item"), idOf(item) },
             { QStringLiteral("question"), content.value(QStringLiteral("question")).toString() },
             { QStringLiteral("options"), content.value(QStringLiteral("options")).toStringList() },
             { QStringLiteral("multiple"), content.value(QStringLiteral("multiple")).toBool() } });
     }
     const auto& desktop = m_workspace.m_desktop;
-    if (desktop.dosiOpen() && desktop.sidebarOpen() && !m_items.isEmpty())
-        m_seenTurn = turnOf(m_items.last());
+    const auto nextSeen = desktop.dosiOpen() && desktop.sidebarOpen() && !m_items.isEmpty()
+        ? turnOf(m_items.last())
+        : m_seenTurn;
+    if (!alwaysNotify && nextRows == m_rows && nextQuestions == m_terminalQuestions && nextSeen == m_seenTurn)
+        return;
+    m_rows = std::move(nextRows);
+    showRows();
+    m_terminalQuestions = std::move(nextQuestions);
+    m_seenTurn = nextSeen;
     emit changed();
 }
 

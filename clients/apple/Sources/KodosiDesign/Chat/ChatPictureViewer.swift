@@ -168,8 +168,8 @@ struct ChatPictureViewer: View {
             }
         }
         .offset(fall)
-        .scaleEffect(shown ? 1 - falling * 0.2 : 0.95)
-        .offset(y: shown ? 0 : 18)
+        .scaleEffect((shown ? 1 : 0.95) * (1 - falling * 0.2))
+        .offset(y: shown || fall != .zero ? 0 : 18)
         .opacity(shown ? 1 : 0)
     }
 

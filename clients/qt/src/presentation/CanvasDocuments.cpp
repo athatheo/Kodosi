@@ -73,6 +73,7 @@ CanvasDocuments::CanvasDocuments(
     , m_sessions(sessions)
 {
     connect(&sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &CanvasDocuments::observe);
+    connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasDocuments::observe);
 }
 
 CanvasDocuments::~CanvasDocuments()
@@ -202,17 +203,19 @@ void CanvasDocuments::apply(const QJsonObject& event)
         emit received(pipe, QString::fromLatin1(taken.frame->toBase64()));
 }
 
-void CanvasDocuments::reset()
+void CanvasDocuments::closeAll()
 {
     m_opening.clear();
+    const auto pipes = m_pipes.keys();
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
         unwatch(open.key(), *open);
         open->parts.close();
-        open->registered = false;
+        command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), open.key() } });
     }
-    const auto pipes = m_pipes.keys();
+    m_pipes.clear();
     for (const auto& pipe : pipes)
-        emit lost(pipe, {});
+        emit closed(pipe, {});
+    emit resetAll();
 }
 
 void CanvasDocuments::renewPipes()
@@ -235,9 +238,11 @@ void CanvasDocuments::renew(const QString& pipe)
 
 void CanvasDocuments::observe()
 {
-    QSet<QString> listed;
-    for (const auto& value : m_sessions.sessions())
-        listed.insert(value.toMap().value(QStringLiteral("id")).toString());
+    const bool waiting = std::ranges::any_of(m_pipes, [](const Pipe& open) { return !open.registered; });
+    if (!waiting)
+        return;
+    const auto owners = m_sessions.canvasOwners();
+    const QSet<QString> listed(owners.cbegin(), owners.cend());
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
         if (!open->registered && listed.contains(open->sessionId))
             registerPipe(open.key(), *open);

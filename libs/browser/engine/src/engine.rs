@@ -753,7 +753,6 @@ impl Engine {
 
     pub(crate) fn navigation_started(&mut self, browser: i64) {
         if self.tabs.contains_key(&browser) {
-            filters::reset(browser);
             self.report_soon();
         }
     }

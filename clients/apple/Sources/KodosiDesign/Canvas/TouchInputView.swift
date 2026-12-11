@@ -263,7 +263,8 @@
         }
 
         private func startMomentum(velocity: CGPoint, at location: CGPoint) {
-            guard hypot(velocity.x, velocity.y) > Self.slowestMomentum else { return }
+            stopMomentum()
+            guard window != nil, hypot(velocity.x, velocity.y) > Self.slowestMomentum else { return }
             momentumVelocity = velocity
             momentumPoint = location
             let link = CADisplayLink(target: self, selector: #selector(momentumFrame))
@@ -273,6 +274,10 @@
         }
 
         @objc private func momentumFrame(_ link: CADisplayLink) {
+            guard link === momentum else {
+                link.invalidate()
+                return
+            }
             let elapsed = CGFloat(max(link.targetTimestamp - link.timestamp, 0))
             let decay = pow(UIScrollView.DecelerationRate.normal.rawValue, elapsed * 1000)
             momentumVelocity = CGPoint(x: momentumVelocity.x * decay, y: momentumVelocity.y * decay)

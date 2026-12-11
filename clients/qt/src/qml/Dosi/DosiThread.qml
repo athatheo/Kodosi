@@ -11,6 +11,7 @@ Item {
     property bool listening: false
     property bool following: true
     property bool thinking: false
+    property bool settled: false
     readonly property var details: Models.Dosi.details
     readonly property var rows: Models.Dosi.rows
     readonly property bool thinkingStarts: rows.length === 0 || rows[rows.length - 1].kind === "person"
@@ -78,11 +79,15 @@ Item {
 
     Connections {
         function onChanged() {
-            if (Models.Dosi.empty)
+            if (Models.Dosi.empty) {
                 root.following = true
+                root.settled = false
+            }
             if (root.opened.length)
                 root.opened = root.opened.filter(id => root.rows.some(row => row.id === id))
             root.think()
+            if (!root.settled && root.rows.length > 0)
+                Qt.callLater(() => root.settled = true)
         }
 
         target: Models.Dosi
@@ -92,14 +97,18 @@ Item {
         interval: 600
         onTriggered: root.thinking = Models.Dosi.pending
     }
-    Component.onCompleted: think()
+    Component.onCompleted: {
+        think()
+        if (root.rows.length > 0)
+            Qt.callLater(() => root.settled = true)
+    }
 
     ChatFindBar {
         id: findBar
         x: 8
         width: root.width - 16
         look: KodosiTheme.look
-        rows: root.rows
+        rows: visible ? root.rows : []
         hitsOf: root.rowHits
         onClosed: root.composerRequested()
         onCurrentHitChanged: {
@@ -257,7 +266,7 @@ Item {
             width: ListView.view.width - 28
             height: gap + body.height
             transformOrigin: Item.Bottom
-            ListView.onAdd: arrive.restart()
+            ListView.onAdd: if (root.settled && !KodosiTheme.reduceMotion) arrive.restart()
             activeFocusOnTab: message
             Keys.onPressed: event => {
                 if (entry.message && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {

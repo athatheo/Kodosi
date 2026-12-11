@@ -62,20 +62,61 @@ function blockIds(): Plugin {
 }
 
 function imagesPlugin(client: Client): Plugin {
+  const urls = new Map<string, string>();
+  const pending = new Map<string, Promise<string>>();
+  let destroyed = false;
+
+  const urlFor = (asset: string): Promise<string> => {
+    const cached = urls.get(asset);
+    if (cached) return Promise.resolve(cached);
+    let inflight = pending.get(asset);
+    if (!inflight) {
+      inflight = client
+        .asset(asset)
+        .then((bytes) => {
+          const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+          if (destroyed) {
+            URL.revokeObjectURL(url);
+            throw new Error("closed");
+          }
+          urls.set(asset, url);
+          return url;
+        })
+        .finally(() => {
+          pending.delete(asset);
+        });
+      pending.set(asset, inflight);
+    }
+    return inflight;
+  };
+
   const load = (root: HTMLElement) => {
     for (const image of root.querySelectorAll<HTMLImageElement>("img[data-asset]:not([src])")) {
       const asset = image.dataset.asset;
       if (!asset) continue;
       image.src = "data:,";
-      client.asset(asset).then((bytes) => {
-        image.src = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
-      }, console.error);
+      urlFor(asset).then(
+        (url) => {
+          if (!destroyed) image.src = url;
+        },
+        (error) => {
+          if (!destroyed) console.error(error);
+        },
+      );
     }
   };
   return new Plugin({
     view(view) {
       load(view.dom);
-      return { update: () => load(view.dom) };
+      return {
+        update: () => load(view.dom),
+        destroy: () => {
+          destroyed = true;
+          for (const url of urls.values()) URL.revokeObjectURL(url);
+          urls.clear();
+          pending.clear();
+        },
+      };
     },
   });
 }

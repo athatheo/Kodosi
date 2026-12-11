@@ -330,6 +330,10 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   sesiones privadas. En macOS, si el sistema restringe el acceso a los datos de un navegador
   (como Safari), haz clic en **Permitir…** junto a ese navegador para conceder Acceso total al
   disco.
+- **Bloquear anuncios y rastreadores** está activado de forma predeterminada en **Ajustes › Navegador**.
+  Haz clic en el escudo de la barra de direcciones para ver qué se bloqueó en el sitio actual o
+  desactivar el bloqueo en ese sitio, y gestiona las excepciones en **Sitios excluidos** dentro de
+  **Ajustes › Navegador**.
 - También en **Ajustes › Navegador**, **Predicciones de formularios de Google** permite que Kodosi
   Browser pregunte a Google para qué sirven los campos de un formulario, y **Cookies entre sitios**
   permite que un sitio que aparece dentro de la página de otro sitio, como un vídeo de YouTube, te
@@ -397,6 +401,9 @@ Tu conversación con Dosi se mantiene sincronizada en todos tus dispositivos. En
 elige justo encima del cuadro de texto al Dosi de qué ordenador quieres escribir (por defecto, el
 último que respondió). Los mensajes enviados a un ordenador sin conexión quedan en cola hasta que
 vuelva a conectarse, y puedes cancelar un mensaje en cola con **No enviar**.
+
+Puedes adjuntar fotos y archivos a un mensaje para Dosi pegándolos, arrastrándolos o eligiéndolos
+con el botón de adjuntar; Kodosi los envía al ordenador elegido antes de mandar el mensaje.
 
 Dosi tiene su propio lienzo, el mismo que tiene una sesión. Cuando Dosi muestra ahí un archivo, una
 página, un sitio web o una pantalla, el paso correspondiente de su respuesta lo indica: haz clic en
@@ -595,7 +602,7 @@ aparecen en la app al instante.
 | `kodosi session keys <session> ctrl-c` | Envía pulsaciones de teclas a un terminal. |
 | `kodosi session wait <session> --until done,failed` | Espera hasta que la sesión entre en uno de los estados indicados. |
 | `kodosi session show <session>` | Enfoca la sesión en la app. |
-| `kodosi dosi say "What needs me?"` | Envía un mensaje a Dosi. Usa `kodosi dosi show` para imprimir la conversación y `kodosi dosi stop` para cancelar un turno. |
+| `kodosi dosi say "What needs me?"` | Envía un mensaje a Dosi (añade `--file <path>` para adjuntar archivos). Usa `kodosi dosi show` para imprimir la conversación y `kodosi dosi stop` para cancelar un turno. |
 | `kodosi show <file>` | Abre un archivo en el lienzo de esta sesión, que se abre para las personas que están viendo la sesión. Usa `kodosi show <address>` para abrir una URL en su navegador compartido, `kodosi show browser` para abrir el navegador tal cual, `kodosi show screen` o `kodosi show window <words>` para mostrar la pantalla del ordenador a los dispositivos de su dueño, `kodosi canvas` para listar los elementos del lienzo y `kodosi canvas remove <file>` para quitar uno. |
 | `kodosi browser open <address>` | Abre una URL en el navegador compartido de esta sesión (el resto de los comandos de agent-browser también funcionan). |
 | `kodosi skill` | Imprime la skill de agente para colaborar en Kodosi; `kodosi skill canvas` imprime la skill del lienzo. |

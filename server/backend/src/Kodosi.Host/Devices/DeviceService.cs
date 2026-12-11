@@ -15,8 +15,9 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
     public async Task<ApprovedDevice> RequireDeviceAsync(Guid userId, string deviceId, CancellationToken ct, bool allowExpiredList = false)
     {
         var found = await (from device in db.Devices
+                           join user in db.Users on device.UserId equals user.Id
                            join list in db.DeviceLists on device.UserId equals list.UserId
-                           where device.Id == deviceId && device.UserId == userId
+                           where device.Id == deviceId && device.UserId == userId && user.BannedAt == null
                            select new { device.SigningPublicKey, device.IssuedAtMs, device.ExpiresAtMs, device.Revoked, ListBody = list.Body, ListExpiresAtMs = list.ExpiresAtMs })
             .SingleOrDefaultAsync(ct);
         if (found is null || !DeviceApproval.IsCurrent(found.Revoked, found.ExpiresAtMs, found.ListExpiresAtMs, clock.GetUtcNow().ToUnixTimeMilliseconds(), allowExpiredList))
@@ -30,7 +31,11 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
     {
         var ids = candidates.Select(x => x.DeviceId).Distinct().ToArray();
         var users = candidates.Select(x => x.UserId).Distinct().ToArray();
-        var devices = await db.Devices.Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.UserId, x.Revoked, x.ExpiresAtMs }).ToListAsync(ct);
+        var devices = await (from device in db.Devices
+                             join user in db.Users on device.UserId equals user.Id
+                             where ids.Contains(device.Id) && user.BannedAt == null
+                             select new { device.Id, device.UserId, device.Revoked, device.ExpiresAtMs })
+            .ToListAsync(ct);
         var lists = await db.DeviceLists.Where(x => users.Contains(x.UserId)).Select(x => new { x.UserId, x.Body, x.ExpiresAtMs }).ToDictionaryAsync(x => x.UserId, ct);
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var listed = new Dictionary<Guid, HashSet<string>>();

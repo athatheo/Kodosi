@@ -5,7 +5,7 @@ use screen::link::MOST_CLIPBOARD;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::unix::pipe,
-    sync::{mpsc, oneshot},
+    sync::{mpsc, watch},
 };
 use zbus::{
     DeserializeDict, DynamicType, MatchRule, MessageStream, OwnedObjectPath, Type, Variant,
@@ -26,10 +26,9 @@ const TEXT: [&str; 5] = [
 ];
 pub(super) const PRIVATE: &str = "x-kde-passwordManagerHint";
 const TRANSFER_LIMIT: Duration = Duration::from_secs(2);
-const PUT_LIMIT: Duration = Duration::from_millis(500);
 
 pub(super) struct Clipboard {
-    puts: mpsc::UnboundedSender<(String, oneshot::Sender<()>)>,
+    puts: watch::Sender<Option<String>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -48,7 +47,7 @@ impl Clipboard {
         let signals = MessageStream::for_match_rule(rule, desktop.bus(), None)
             .await
             .ok()?;
-        let (puts, put) = mpsc::unbounded_channel();
+        let (puts, put) = watch::channel(None);
         let session = Session {
             bus: desktop.bus().clone(),
             session: OwnedObjectPath::from(desktop.session().to_owned()),
@@ -57,11 +56,8 @@ impl Clipboard {
         Some(Self { puts, task })
     }
 
-    pub(super) async fn put(&self, text: String) {
-        let (done, taken) = oneshot::channel();
-        if self.puts.send((text, done)).is_ok() {
-            drop(tokio::time::timeout(PUT_LIMIT, taken).await);
-        }
+    pub(super) fn put(&self, text: String) {
+        self.puts.send_replace(Some(text));
     }
 }
 
@@ -86,7 +82,7 @@ struct Owner {
 async fn run(
     session: Session,
     mut signals: MessageStream,
-    mut puts: mpsc::UnboundedReceiver<(String, oneshot::Sender<()>)>,
+    mut puts: watch::Receiver<Option<String>>,
     events: mpsc::UnboundedSender<Event>,
 ) {
     let mut offered: Option<String> = None;
@@ -100,14 +96,16 @@ async fn run(
                     return;
                 }
             }
-            put = puts.recv() => {
-                let Some((text, done)) = put else {
+            changed = puts.changed() => {
+                if changed.is_err() {
                     return;
+                }
+                let Some(text) = puts.borrow_and_update().clone() else {
+                    continue;
                 };
                 if session.offer().await {
                     offered = Some(text);
                 }
-                drop(done);
             }
         }
     }

@@ -471,6 +471,12 @@ ApplicationWindow {
         visible: false
         Component.onCompleted: DocumentViews.parking = documentParking
     }
+    Connections {
+        target: Models.CanvasDocuments
+        function onResetAll() {
+            DocumentViews.closeAll()
+        }
+    }
     Loader {
         id: detailsLoader
         active: false

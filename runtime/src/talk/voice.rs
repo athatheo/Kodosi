@@ -115,7 +115,10 @@ impl Pace {
     fn made(&mut self, samples: usize, work: Duration, rest: Option<(usize, Duration)>) {
         self.sound += length(samples);
         self.work += work;
-        let Some((samples, work)) = rest.filter(|(samples, _)| *samples >= ENOUGH) else {
+        let Some((samples, work)) = rest
+            .filter(|(samples, _)| *samples >= ENOUGH)
+            .or_else(|| (self.slow && samples >= ENOUGH).then_some((samples, work)))
+        else {
             return;
         };
         let sound = length(samples);

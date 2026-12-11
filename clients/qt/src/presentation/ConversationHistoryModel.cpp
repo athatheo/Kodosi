@@ -1,11 +1,22 @@
 #include "presentation/ConversationHistoryModel.hpp"
 #include "runtime/JsonEnvelope.hpp"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUuid>
 
 namespace kodosi {
+namespace {
+QString normalizeDirectory(const QString& path)
+{
+    auto clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
+#ifdef Q_OS_WIN
+    clean = clean.toLower();
+#endif
+    return clean;
+}
+}
 ConversationHistoryModel::ConversationHistoryModel(CommandDispatcher& commands, QObject* parent)
     : QObject(parent)
     , m_commands(commands)
@@ -186,13 +197,14 @@ void ConversationHistoryModel::apply(const QJsonObject& event, const QByteArray&
             fail(tr("The conversation list reached its display limit."));
             return;
         }
+        const auto expectedDirectory = m_directory.isEmpty() ? QString {} : normalizeDirectory(m_directory);
         QVariantList accepted;
         for (const auto& value : items) {
             const auto item = value.toObject();
             if (item.value(QStringLiteral("provider")).toString() != m_provider
-                || (!m_directory.isEmpty()
-                    && item.value(QStringLiteral("workingDirectory")).toString()
-                        != m_directory)
+                || (!expectedDirectory.isEmpty()
+                    && normalizeDirectory(item.value(QStringLiteral("workingDirectory")).toString())
+                        != expectedDirectory)
                 || QUuid(item.value(QStringLiteral("nativeConversationId")).toString())
                        .isNull()) {
                 fail(tr("A conversation did not match this folder."));

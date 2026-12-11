@@ -29,7 +29,7 @@ struct SessionTileView: View {
     @State private var choosingOffline = false
     @State private var isClosing = false
     @State private var finding = false
-    @State private var hovered = false
+    @State private var hover = TileHover()
     @State private var lit = false
     @State private var joined: AvatarStack.Person?
     @State private var joinCount = 0
@@ -58,7 +58,7 @@ struct SessionTileView: View {
         VStack(spacing: 0) {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
-                showsActions: hovered || lit, viewers: viewers, fill: headerFill, isClosing: isClosing,
+                hover: hover, lit: lit, viewers: viewers, fill: headerFill, isClosing: isClosing,
                 renaming: $renaming, find: showsChat ? { finding.toggle() } : nil, select: select, close: askToClose,
             )
             .background {
@@ -81,7 +81,7 @@ struct SessionTileView: View {
                     .allowsHitTesting(false)
             }
         }
-        .onHover { inside in withAnimation(theme.motion.hover) { hovered = inside } }
+        .onHover { inside in withAnimation(theme.motion.hover) { hover.inside = inside } }
         .onChange(of: isSelected) { _, selected in
             withAnimation(theme.motion.snappy) { lit = selected }
         }

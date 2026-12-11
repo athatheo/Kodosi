@@ -404,15 +404,26 @@ wrap_request_handler! {
         // CEF handles cookies itself for any request with a handler, bypassing Chromium's settings.
         fn resource_request_handler(
             &self,
-            browser: Option<&mut Browser>,
+            mut browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
-            request: Option<&mut Request>,
-            _is_navigation: c_int,
+            mut request: Option<&mut Request>,
+            is_navigation: c_int,
             _is_download: c_int,
             _request_initiator: Option<&CefString>,
             _disable_default_handling: Option<&mut c_int>,
         ) -> Option<ResourceRequestHandler> {
             let blocker = self.blocker.as_ref()?;
+            // Reset per-tab blocked counts on the IO thread at main-frame navigation so early
+            // subresources blocked before UI-thread on_load_start are never wiped.
+            if is_navigation != 0
+                && request
+                    .as_deref_mut()
+                    .is_some_and(|req| req.resource_type() == ResourceType::MAIN_FRAME)
+                && let Some(tab) = id_of(browser.as_deref_mut())
+            {
+                filters::reset(tab);
+                crate::engine::blocked_soon();
+            }
             filters::blocks_request(browser, request).then(|| blocker.clone())
         }
 

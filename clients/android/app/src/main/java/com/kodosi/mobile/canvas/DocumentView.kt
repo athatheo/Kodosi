@@ -126,6 +126,18 @@ internal class DocumentPages(
         }
     }
 
+    fun trim() {
+        val iterator = pages.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next().value
+            if (!entry.visible) {
+                entry.expiry?.cancel()
+                entry.page.close()
+                iterator.remove()
+            }
+        }
+    }
+
     fun reset() {
         pages.values.forEach {
             it.expiry?.cancel()

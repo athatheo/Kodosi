@@ -38,8 +38,10 @@ vous l'utilisez directement). Retirer un appareil révoque son accès aux sessio
 Toute personne ayant accès à une session peut consulter et modifier les fichiers de son canvas et
 utiliser son navigateur partagé : ne vous connectez donc dans un navigateur partagé qu'aux comptes
 que chaque participant est autorisé à utiliser. Les sessions partagées ne réutilisent jamais les
-connexions de navigateur enregistrées dans vos sessions privées. Les fichiers du canvas sont des
-fichiers ordinaires sur l'ordinateur hôte.
+connexions de navigateur enregistrées dans vos sessions privées. Les sessions partagées gardent
+aussi les réglages du bloqueur de publicités séparés de ceux de votre ordinateur, afin que les
+participants ne puissent ni désactiver votre bloqueur ni voir vos sites exclus. Les fichiers du
+canvas sont des fichiers ordinaires sur l'ordinateur hôte.
 
 Les pages HTML et les vues de documents en direct s'exécutent dans un cadre isolé sans accès réseau,
 sans accès aux fichiers et sans stockage persistant. Tant qu'un navigateur partagé est éveillé, son
@@ -94,6 +96,10 @@ L'option **Cookies intersites** reste elle aussi désactivée tant que vous ne l
 **Réglages › Navigateur**. Tant qu'elle est désactivée, un site affiché dans la page d'un autre
 site, comme une vidéo YouTube ou un bouton de connexion, n'y reçoit pas ses cookies, et ne peut donc
 pas vous reconnaître sur les différents sites que vous visitez.
+
+**Bloquer les publicités et traqueurs** fonctionne localement dans Kodosi Browser à partir des
+listes de filtres EasyList et EasyPrivacy intégrées, si bien que la vérification des requêtes ne
+contacte jamais de service tiers.
 
 ### L'écran d'un ordinateur
 

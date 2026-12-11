@@ -4,6 +4,7 @@ import Speech
 actor AppleRecognizer: Recognizer {
     private static let unspaced: Set<String> = ["ja", "zh", "yue", "th", "lo", "km", "my"]
     private static let latest = 3.0
+    private static let forceLatest = 8.0
     private static let frame = 320
 
     private let analyzer: SpeechAnalyzer
@@ -18,6 +19,7 @@ actor AppleRecognizer: Recognizer {
     private var unmeasured: [Float] = []
     private var measured = 0
     private var spoke = 0.0
+    private var finalizedSpoke = 0.0
 
     private final class Heard: @unchecked Sendable {
         private let lock = NSLock()
@@ -131,7 +133,14 @@ actor AppleRecognizer: Recognizer {
         measure(samples)
         var recognized = try heard.take()
         let now = Double(position) / sampleRate
-        if spoke <= recognized.until || now - spoke >= Self.latest {
+        if spoke > recognized.until, now - spoke >= Self.latest, finalizedSpoke < spoke {
+            finalizedSpoke = spoke
+            try? await analyzer.finalize(through: CMTime(seconds: spoke, preferredTimescale: Int32(sampleRate)))
+            let more = try heard.take()
+            recognized.words += more.words
+            recognized.until = max(recognized.until, more.until)
+        }
+        if spoke <= recognized.until || now - spoke >= Self.forceLatest {
             recognized.until = max(recognized.until, now)
         }
         return recognized

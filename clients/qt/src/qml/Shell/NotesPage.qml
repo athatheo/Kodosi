@@ -84,8 +84,10 @@ WebEngineView {
     // A session takes words from Notes only while it shows the chat of an agent that the person owns and controls.
     function target(session: var): string {
         const chats = session.shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected");
+        const program = session.program || "";
         return chats && session.canControl && session.isOwner && !session.dosi && (session.face || "").length > 0
-            && (session.program || "").length > 0 ? `chat:${session.id}:${session.incarnationId}:${session.program}` : "";
+            && program.length > 0 && Models.DesktopSettings.agentOf(program) !== "shell"
+            ? `chat:${session.id}:${session.incarnationId}:${program}` : "";
     }
 
     Component.onCompleted: root.notebook = Models.Notes.notebook
@@ -178,9 +180,22 @@ WebEngineView {
                 Models.Chats.sendAlone(request, session.id, session.incarnationId, session.program, words);
                 return;
             }
+            const projectId = session.projectId || "";
+            if (projectId.length > 0) {
+                if (!Models.SessionActions.activateInProject(session.id)) {
+                    bridge.sendAnswered(request, false);
+                    return;
+                }
+                Models.Projects.open(projectId);
+                Models.DesktopState.activeView = Models.DesktopState.Projects;
+            } else {
+                if (!Models.DesktopState.selectSession(session.id)) {
+                    bridge.sendAnswered(request, false);
+                    return;
+                }
+                Models.DesktopState.activeView = Models.DesktopState.Sessions;
+            }
             Models.Chats.chat(session.id).write(words);
-            Models.DesktopState.activeView = Models.DesktopState.Sessions;
-            Models.DesktopState.selectSession(session.id);
             Models.DesktopState.bringToFront();
             bridge.sendAnswered(request, true);
         }

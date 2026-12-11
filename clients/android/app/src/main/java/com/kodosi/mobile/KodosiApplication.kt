@@ -25,13 +25,14 @@ class KodosiApplication : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        model.languageChanged()
+        if (made.isInitialized()) model.languageChanged()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && made.isInitialized()) {
             model.video.trim()
+            model.documents.trim()
             model.canvas.pictures.clear()
             model.releaseKeptTerminals()
         }

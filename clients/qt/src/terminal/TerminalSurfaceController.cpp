@@ -54,7 +54,11 @@ TerminalSurfaceController::TerminalSurfaceController(
         &SessionCatalogModel::authoritativeSnapshotApplied,
         this,
         &TerminalSurfaceController::catalogSnapshotApplied);
-    connect(&sessions, &QAbstractItemModel::modelReset, this, [this] { reconcile(); });
+    connect(&sessions, &QAbstractItemModel::modelReset, this, [this] {
+        if (!m_sessions.hasAuthoritativeSnapshot()) {
+            reconcile();
+        }
+    });
 }
 
 bool TerminalSurfaceController::bind(
@@ -94,12 +98,13 @@ bool TerminalSurfaceController::bind(
             .sessionId = sessionId,
             .runtimeIncarnationId = currentIncarnation.value_or(QString {}),
             .subscription = {},
-            .readinessConnection = {},
+            .connections = {},
             .checkpointTimer = {},
             .attached = false,
         });
         view->setTerminalInteraction(presentation && presentation->canType, presentation && presentation->canType);
-        connect(view, &QObject::destroyed, this, [this, view] {
+        auto& added = m_bindings.back();
+        added.connections[0] = connect(view, &QObject::destroyed, this, [this, view] {
             for (auto binding = m_bindings.begin();
                  binding != m_bindings.end();) {
                 if (binding->view != view && !binding->view.isNull()) {
@@ -107,11 +112,12 @@ bool TerminalSurfaceController::bind(
                     continue;
                 }
                 cancelCheckpointTimeout(*binding);
-                disconnect(binding->readinessConnection);
+                for (auto& connection : binding->connections)
+                    disconnect(connection);
                 binding = m_bindings.erase(binding);
             }
         });
-        m_bindings.back().readinessConnection = connect(
+        added.connections[1] = connect(
             view,
             &TerminalView::terminalReadyChanged,
             this,
@@ -130,7 +136,7 @@ bool TerminalSurfaceController::bind(
                     binding->view.data(),
                     binding->sessionId);
             });
-        connect(
+        added.connections[2] = connect(
             view,
             &TerminalView::connectionCompleted,
             this,
@@ -158,7 +164,7 @@ bool TerminalSurfaceController::bind(
                 const QString words = failureWords(result);
                 scheduleRemoteRetry(*binding, words.isEmpty() ? tr("The session could not connect.") : words);
             });
-        connect(view, &TerminalView::terminalClosed, this, [this, view] {
+        added.connections[3] = connect(view, &TerminalView::terminalClosed, this, [this, view] {
             const auto binding = std::ranges::find_if(
                 m_bindings,
                 [&](const Binding& value) { return value.view == view; });
@@ -169,7 +175,7 @@ bool TerminalSurfaceController::bind(
                 binding->attached = false;
             }
         });
-        tryAttach(m_bindings.back());
+        tryAttach(added);
         return true;
     }
     if (found->sessionId == sessionId) {
@@ -237,7 +243,8 @@ void TerminalSurfaceController::detach(TerminalView* view)
         cancelCheckpointTimeout(*found);
         found->view->detach();
     }
-    disconnect(found->readinessConnection);
+    for (auto& connection : found->connections)
+        disconnect(connection);
     m_bindings.erase(found);
 }
 
@@ -260,10 +267,6 @@ void TerminalSurfaceController::runtimeChanged()
 
 void TerminalSurfaceController::catalogSnapshotApplied()
 {
-    if (!m_runtime.isRunning()) {
-        return;
-    }
-    m_waitingForFreshCatalog = false;
     reconcile();
 }
 
@@ -305,7 +308,8 @@ void TerminalSurfaceController::reconcile()
                 binding->view.data(),
                 binding->sessionId,
                 tr("This session was replaced or closed."));
-            disconnect(binding->readinessConnection);
+            for (auto& connection : binding->connections)
+                disconnect(connection);
             binding = m_bindings.erase(binding);
             continue;
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QByteArrayView>
 #include <QLoggingCategory>
 #include <QSize>
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <expected>
 #include <memory>
+#include <optional>
 
 extern "C" {
 struct AVBufferRef;
@@ -79,6 +81,7 @@ private:
     bool m_onGpu;
 };
 
-std::shared_ptr<VideoGpu> findVideoGpu();
+std::optional<QByteArray> videoGpuHint();
+std::shared_ptr<VideoGpu> findVideoGpu(std::optional<QByteArray> hint);
 int gpuPixelFormat();
 }

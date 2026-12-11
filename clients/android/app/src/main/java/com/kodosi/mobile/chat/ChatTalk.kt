@@ -73,6 +73,7 @@ internal class ChatTalk(
 
     fun start() {
         if (on) return
+        MessageReader.stop()
         on = true
         listening = false
         note = null
@@ -90,13 +91,19 @@ internal class ChatTalk(
     }
 
     fun send() {
-        if (listening) apply(turn.askToSend(SystemClock.uptimeMillis(), asking()))
+        if (!listening) return
+        val step = turn.askToSend(SystemClock.uptimeMillis(), asking())
+        apply(step)
+        if (step == TalkTurn.Step.Wait && turn.sendAsked != null) hearing.flush()
     }
 
     fun tick() {
         val now = SystemClock.uptimeMillis()
         hearing.tick(now)
-        apply(turn.tick(now, asking()))
+        val askedBefore = turn.sendAsked
+        val step = turn.tick(now, asking())
+        apply(step)
+        if (step == TalkTurn.Step.Wait && askedBefore == null && turn.sendAsked != null) hearing.flush()
     }
 
     private fun apply(step: TalkTurn.Step) {

@@ -100,6 +100,12 @@ pub(super) fn clip(text: &str, bytes: usize) -> String {
     format!("{}…", &text[..text.floor_char_boundary(bytes)])
 }
 
+#[cfg(feature = "host")]
+pub(super) enum Applied {
+    Live(String),
+    Item(DosiItem),
+}
+
 impl Conversation {
     pub(super) fn begun(id: String) -> Self {
         let started_at = time_of(&id).unwrap_or_else(now);
@@ -393,20 +399,30 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn apply(&mut self, event: Event) -> Option<DosiItem> {
+    pub(super) fn apply(&mut self, event: Event) -> Option<Applied> {
         match event {
-            Event::TextDelta { block, text } => Some(self.stream(&block, &text, false)),
-            Event::ReasoningDelta { block, text } => Some(self.stream(&block, &text, true)),
-            Event::TextDone { block, text } => self.text_done(&block, &text),
-            Event::ReasoningDone { block, text } => Some(self.reasoning_done(&block, &text)),
-            Event::ToolStart { id, name, input } => self.tool_start(id, &name, &input),
-            Event::ToolEnd { id, failed, output } => self.tool_end(&id, failed, &output),
+            Event::TextDelta { block, text } => {
+                Some(Applied::Live(self.stream(&block, &text, false)))
+            }
+            Event::ReasoningDelta { block, text } => {
+                Some(Applied::Live(self.stream(&block, &text, true)))
+            }
+            Event::TextDone { block, text } => self.text_done(&block, &text).map(Applied::Item),
+            Event::ReasoningDone { block, text } => {
+                Some(Applied::Item(self.reasoning_done(&block, &text)))
+            }
+            Event::ToolStart { id, name, input } => {
+                self.tool_start(id, &name, &input).map(Applied::Item)
+            }
+            Event::ToolEnd { id, failed, output } => {
+                self.tool_end(&id, failed, &output).map(Applied::Item)
+            }
             Event::Conversation(_) | Event::TurnEnd { .. } | Event::Reply(_) => None,
         }
     }
 
     #[cfg(feature = "host")]
-    fn stream(&mut self, block: &str, text: &str, reasoning: bool) -> DosiItem {
+    fn stream(&mut self, block: &str, text: &str, reasoning: bool) -> String {
         if reasoning {
             self.thinking
                 .entry(block.to_owned())
@@ -432,7 +448,7 @@ impl Conversation {
         {
             current.push_str(text);
         }
-        item.clone()
+        item.id.clone()
     }
 
     #[cfg(feature = "host")]

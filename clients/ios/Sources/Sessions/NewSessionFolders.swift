@@ -87,7 +87,7 @@ struct FolderPage: View {
                         failureNote(failure)
                     } else {
                         HStack(spacing: 10) {
-                            ProgressView()
+                            Spinner(size: 16)
                             Text("Asking \(computer) for its folders").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         }
                         .padding(.leading, 4)

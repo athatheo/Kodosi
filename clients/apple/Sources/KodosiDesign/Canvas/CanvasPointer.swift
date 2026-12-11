@@ -121,22 +121,23 @@ private struct ClickRing: View {
     let trigger: Int
 
     var body: some View {
-        Circle().stroke(color, lineWidth: 2)
-            .frame(width: Self.size, height: Self.size)
-            .keyframeAnimator(initialValue: Ring(), trigger: trigger) { view, ring in
-                view.scaleEffect(ring.scale).opacity(ring.opacity)
-            } keyframes: { _ in
-                KeyframeTrack(\.scale) {
-                    LinearKeyframe(0.3, duration: 0.24)
-                    CubicKeyframe(1.25, duration: 0.42)
+        if !theme.motion.reduced {
+            Circle().stroke(color, lineWidth: 2)
+                .frame(width: Self.size, height: Self.size)
+                .keyframeAnimator(initialValue: Ring(), trigger: trigger) { view, ring in
+                    view.scaleEffect(ring.scale).opacity(ring.opacity)
+                } keyframes: { _ in
+                    KeyframeTrack(\.scale) {
+                        LinearKeyframe(0.3, duration: 0.24)
+                        CubicKeyframe(1.25, duration: 0.42)
+                    }
+                    KeyframeTrack(\.opacity) {
+                        LinearKeyframe(0, duration: 0.24)
+                        LinearKeyframe(0.9, duration: 0.04)
+                        CubicKeyframe(0, duration: 0.38)
+                    }
                 }
-                KeyframeTrack(\.opacity) {
-                    LinearKeyframe(0, duration: 0.24)
-                    LinearKeyframe(0.9, duration: 0.04)
-                    CubicKeyframe(0, duration: 0.38)
-                }
-            }
-            .opacity(theme.motion.reduced ? 0 : 1)
+        }
     }
 
     struct Ring {

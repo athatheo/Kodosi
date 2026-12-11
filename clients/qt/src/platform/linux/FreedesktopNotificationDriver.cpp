@@ -133,7 +133,7 @@ void FreedesktopNotificationDriver::post(
         QStringLiteral("Kodosi"),
         QVariant::fromValue(replaced),
         QStringLiteral("com.kodosi.Kodosi"),
-        notification.title.toHtmlEscaped(),
+        notification.title,
         notification.body.toHtmlEscaped(),
         QStringList {QStringLiteral("default"), tr("Open Kodosi")},
         hints,

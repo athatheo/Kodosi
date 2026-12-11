@@ -182,6 +182,8 @@ class TerminalConnection(
     }
 
     fun close() {
+        opening?.cancel()
+        opening = null
         show(false)
         link?.let(::leave)
         input.close()

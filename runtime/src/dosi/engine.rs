@@ -159,7 +159,9 @@ struct Running {
     adapter: Adapter,
     key: Key,
     text: String,
+    message: String,
     resuming: bool,
+    reused: bool,
     heard: bool,
 }
 
@@ -183,11 +185,14 @@ pub(crate) struct Engine {
     memory_edited: bool,
     oversized_soul: bool,
     oversized_memory: bool,
+    skills_text: Option<String>,
     skills_hash: Option<String>,
     restart: bool,
+    turn_ran_tool: bool,
     dirty: Vec<String>,
     told: live::Book,
     listening: Option<Listening>,
+    migrating_memory: Option<String>,
 }
 
 impl Engine {
@@ -216,11 +221,14 @@ impl Engine {
             memory_edited: store.memory(chat.book()).is_some(),
             oversized_soul: false,
             oversized_memory: false,
+            skills_text: None,
             skills_hash: None,
             restart: false,
+            turn_ran_tool: false,
             dirty: Vec::new(),
             told: live::Book::default(),
             listening: None,
+            migrating_memory: None,
             chat,
             store,
         };
@@ -251,11 +259,21 @@ impl Engine {
         }
         self.hang_up(false, out);
         self.quiet();
+        let joining = matches!(self.chat.book(), super::store::Book::Local) && account.is_some();
+        let local_memory = if joining {
+            if self.folder.exists() {
+                self.sync_local_files(out);
+            }
+            self.store.memory(super::store::Book::Local)
+        } else {
+            None
+        };
         let account = account.map(|account| Account {
             computer: computer(),
             ..account
         });
         self.chat.share(account, out);
+        self.migrating_memory = local_memory;
         self.memory_edited = self.store.memory(self.chat.book()).is_some();
         if self.folder.exists() {
             if let Err(error) = self.prepare_folder() {
@@ -277,8 +295,10 @@ impl Engine {
         self.dirty.clear();
         self.oversized_soul = false;
         self.oversized_memory = false;
+        self.skills_text = None;
         self.skills_hash = None;
         self.restart = false;
+        self.turn_ran_tool = false;
     }
 
     pub(crate) fn learn(&mut self, catalog: &agents::AgentCatalog, out: &mut Output) {
@@ -457,9 +477,9 @@ impl Engine {
         let write_soul = (!self.oversized_soul).then_some(soul.as_str());
         let write_memory = (!self.oversized_memory).then_some(memory.as_str());
         folder::prepare(&self.folder, write_soul, write_memory)?;
-        self.skills_hash = Some(crate::hex::sha256_hex(
-            folder::skills(&self.folder).as_bytes(),
-        ));
+        let skills = folder::skills(&self.folder);
+        self.skills_hash = Some(crate::hex::sha256_hex(skills.as_bytes()));
+        self.skills_text = Some(skills);
         let mut changed = false;
         if let Some(soul) = write_soul {
             let soul_hash = crate::hex::sha256_hex(soul.as_bytes());
@@ -555,8 +575,9 @@ impl Engine {
                         self.memory_edited = normalized.is_some();
                         self.saved.mirrored_memory = Some(hash);
                         self.save();
-                        // What Dosi wrote to its memory during its turn is in its conversation already, so its agent keeps running.
-                        if !after_turn {
+                        // What Dosi wrote to its memory during a tool-using turn is in its conversation already;
+                        // external edits (outside a turn or during a pure-text turn) require restarting the agent.
+                        if !after_turn || !self.turn_ran_tool {
                             self.restart_process();
                         }
                         out.snapshot = true;
@@ -578,9 +599,11 @@ impl Engine {
             }
         }
         if let Some(known) = &self.skills_hash {
-            let current = crate::hex::sha256_hex(folder::skills(&self.folder).as_bytes());
+            let skills = folder::skills(&self.folder);
+            let current = crate::hex::sha256_hex(skills.as_bytes());
             if current != *known {
                 self.skills_hash = Some(current);
+                self.skills_text = Some(skills);
                 self.restart_process();
             }
         }
@@ -769,6 +792,7 @@ impl Engine {
                 }
             } else if self.saved.on && self.wake {
                 self.wake = false;
+                self.sync_local_files(out);
                 let message = std::mem::take(&mut self.notes).join("\n\n");
                 self.begin(None, None, message, false, out);
             }
@@ -837,7 +861,6 @@ impl Engine {
         let Some(agent) = self.agent().filter(|_| self.saved.on) else {
             return;
         };
-        self.sync_local_files(out);
         let at = conversation::now();
         let retire = self.retire_at(at);
         let computer = self.chat.computer();
@@ -899,6 +922,7 @@ impl Engine {
             self.chat.write(item, out);
         }
         self.phase = Phase::Working;
+        self.turn_ran_tool = false;
         self.beat_later();
         out.snapshot = true;
         let effort = effective_effort(self.saved.setup.pick(agent).effort.as_deref(), spoken);
@@ -920,6 +944,9 @@ impl Engine {
         if reused {
             if let Some(running) = self.process.as_mut() {
                 running.text = text;
+                running.message = message;
+                running.reused = true;
+                running.heard = false;
             }
         } else {
             self.end_process();
@@ -1027,7 +1054,9 @@ impl Engine {
     }
 
     fn launch(&mut self, key: Key, message: Option<String>, text: String, out: &mut Output) {
-        self.sync_local_files(out);
+        if message.is_none() {
+            self.sync_local_files(out);
+        }
         if let Err(error) = self.prepare_folder() {
             self.finish(
                 true,
@@ -1084,8 +1113,12 @@ impl Engine {
         });
         self.save();
         let pick = self.saved.setup.pick(key.agent);
-        let system_prompt =
-            folder::system_prompt(&self.folder, &self.instructions(), &self.memory_text());
+        let system_prompt = match &self.skills_text {
+            Some(skills) => {
+                folder::system_prompt_with_skills(&self.instructions(), &self.memory_text(), skills)
+            }
+            None => folder::system_prompt(&self.folder, &self.instructions(), &self.memory_text()),
+        };
         let launch = adapter.launch(
             &Choice {
                 conversation: conversation_id.as_deref(),
@@ -1147,7 +1180,9 @@ impl Engine {
                     adapter,
                     key,
                     text,
+                    message: message.unwrap_or_default().to_owned(),
                     resuming,
+                    reused: false,
                     heard: false,
                 });
             }
@@ -1168,10 +1203,11 @@ impl Engine {
                 {
                     tracing::warn!(%error, "Dosi's instructions from another computer were not kept");
                 }
-                if let Some(memory) = synced.memory
-                    && let Err(error) = self.adopt_memory(memory.text.as_deref(), out)
-                {
-                    tracing::warn!(%error, "Dosi's memory from another computer was not kept");
+                if let Some(memory) = synced.memory {
+                    self.migrating_memory = None;
+                    if let Err(error) = self.adopt_memory(memory.text.as_deref(), out) {
+                        tracing::warn!(%error, "Dosi's memory from another computer was not kept");
+                    }
                 }
                 self.advance(out);
             }
@@ -1198,13 +1234,29 @@ impl Engine {
     fn heard(&mut self, heard: Vec<Heard>, out: &mut Output) {
         for heard in heard {
             match heard {
-                Heard::RecordsLost => self.quiet(),
+                Heard::RecordsLost => {
+                    self.migrating_memory = None;
+                    self.quiet();
+                }
                 Heard::Uninstructed => {
                     if let Some(text) = self.store.instructions() {
                         out.save = self.chat.save(SharedInstructions { text: Some(text) });
                     }
                 }
                 Heard::Unremembered => {
+                    let migrated = self.migrating_memory.take();
+                    if self.store.memory(self.chat.book()).is_none()
+                        && let Some(local) = migrated
+                        && self
+                            .store
+                            .set_memory(self.chat.book(), Some(&local))
+                            .is_ok()
+                    {
+                        self.memory_edited = true;
+                        if self.folder.exists() {
+                            drop(self.prepare_folder());
+                        }
+                    }
                     if let Some(text) = self.store.memory(self.chat.book()) {
                         out.save_memory = self.chat.save_memory(SharedMemory { text: Some(text) });
                     }
@@ -1369,20 +1421,23 @@ impl Engine {
                 if self.phase == Phase::Idle {
                     return;
                 }
-                let Some(item) = self
+                if matches!(event, Event::ToolStart { .. }) {
+                    self.turn_ran_tool = true;
+                }
+                let Some(applied) = self
                     .chat
                     .conversation_mut()
                     .and_then(|conversation| conversation.apply(event))
                 else {
                     return;
                 };
-                if matches!(
-                    item.body,
-                    DosiBody::Text { live: true, .. } | DosiBody::Reasoning { live: true, .. }
-                ) {
-                    self.mark(item.id);
-                    return;
-                }
+                let item = match applied {
+                    conversation::Applied::Live(id) => {
+                        self.mark(id);
+                        return;
+                    }
+                    conversation::Applied::Item(item) => item,
+                };
                 self.dirty.retain(|id| *id != item.id);
                 out.item(&item);
                 if !matches!(
@@ -1489,6 +1544,10 @@ impl Engine {
             return;
         };
         if self.phase == Phase::Idle {
+            return;
+        }
+        if running.reused && !running.heard && self.phase == Phase::Working {
+            self.launch(running.key, Some(running.message), running.text, out);
             return;
         }
         let missing = error.as_deref().is_some_and(|error| {

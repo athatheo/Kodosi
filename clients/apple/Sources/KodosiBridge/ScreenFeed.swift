@@ -25,6 +25,8 @@ public final class ScreenFeed {
     public private(set) var size = CGSize.zero
     public private(set) var pointer: ScreenPointer?
     public private(set) var shapes: [UInt64: ScreenShape] = [:]
+    @ObservationIgnored private var shapeOrder: [UInt64] = []
+    private static let maxShapes = 256
     public private(set) var access: ScreenAccess?
     /// What macOS lets Kodosi do with this computer's own screen, once Kodosi has looked.
     public private(set) var here: ScreenAccess?
@@ -357,7 +359,21 @@ public final class ScreenFeed {
             sendLook()
         }
         for shape in message.shapes {
+            if let existing = shapeOrder.firstIndex(of: shape.id) {
+                shapeOrder.remove(at: existing)
+            }
+            shapeOrder.append(shape.id)
             shapes[shape.id] = shape.picture
+            var attempts = shapeOrder.count
+            while shapes.count > Self.maxShapes, attempts > 0, !shapeOrder.isEmpty {
+                attempts -= 1
+                let oldest = shapeOrder.removeFirst()
+                if oldest == pointer?.shape {
+                    shapeOrder.append(oldest)
+                } else {
+                    shapes.removeValue(forKey: oldest)
+                }
+            }
         }
         if let text = message.copied {
             copied(text)

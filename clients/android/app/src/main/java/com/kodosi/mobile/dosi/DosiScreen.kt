@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -48,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.canvas.CanvasNotice
@@ -199,7 +200,9 @@ fun DosiScreen(
     }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val compact = LocalConfiguration.current.screenWidthDp < 600
+    val compact = !currentWindowAdaptiveInfoV2()
+        .windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val screen = LocalView.current
     val activity = LocalActivity.current
     DisposableEffect(talk) {
@@ -215,8 +218,6 @@ fun DosiScreen(
     SideEffect { if (talking && !canTalk) talk.end() }
     val fading = fade<Float>()
     val sizing = snappy<IntSize>()
-    val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
-    val projectsState by model.projects.state.collectAsStateWithLifecycle()
     val rows = remember(state.items, state.canvases, state.busy) { state.rows() }
     val lastReplyId = remember(state.items) {
         state.items.lastOrNull { it.body.string("kind") == "text" && !it.body.flag("live") }?.id
@@ -408,10 +409,9 @@ fun DosiScreen(
                                     }
 
                                     DosiRow.Kind.WORK -> DosiWork(
+                                        model = model,
                                         rowKey = row.key,
                                         items = row.items,
-                                        sessions = sessionsState.sessions,
-                                        projects = projectsState.projects,
                                         findTarget = rowTarget,
                                         hold = { following.on = false },
                                         open = open,
@@ -560,7 +560,12 @@ fun DosiScreen(
             label = "talk bar"
         ) { inTalk ->
             if (inTalk) {
-                DosiTalkBar(talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON }, talk.level, state.mood(), talk::end)
+                DosiTalkBar(
+                    talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON },
+                    { talk.level },
+                    state.mood(),
+                    talk::end
+                )
             } else {
                 MessageComposer(
                     draft.words,

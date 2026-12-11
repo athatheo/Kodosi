@@ -241,7 +241,7 @@ impl Session {
                 self.copied = Some(text.clone());
                 if let Some(clipboard) = self.linked().and_then(|linked| linked.clipboard.as_ref())
                 {
-                    clipboard.put(text).await;
+                    clipboard.put(text);
                 }
             }
             ToHelper::Ask => self.ask().await,

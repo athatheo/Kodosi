@@ -241,7 +241,7 @@ public sealed partial class ProjectService
         var planned = (await plans.LimitsAsync(db, project.OwnerUserId, ct)).ProjectBytes;
         long? own = project.Dosi ? DosiProjectBytes : project.Notes ? NotesProjectBytes : null;
         if ((own is { } space ? Math.Min(planned ?? space, space) : planned) is { } most && project.ContentBytes > most)
-            await TrimHistoryAsync(project, most, ct);
+            await TrimHistoryAsync(project, itemId, most, ct);
         project.ContentSequence = checked(project.ContentSequence + 1);
         var item = existing ?? new ProjectItem { ProjectId = id, Id = itemId, Position = project.ContentSequence, CreatedAt = clock.GetUtcNow() };
         item.Kind = kind; item.Version = version; item.KeyVersion = keyVersion;
@@ -253,7 +253,7 @@ public sealed partial class ProjectService
         return ItemDto(item);
     }
 
-    private async Task TrimHistoryAsync(Project project, long most, CancellationToken ct)
+    private async Task TrimHistoryAsync(Project project, Guid keeping, long most, CancellationToken ct)
     {
         var excess = project.ContentBytes - most;
         var removed = new List<Guid>();
@@ -261,7 +261,7 @@ public sealed partial class ProjectService
         while (freed < excess)
         {
             var oldest = await db.ProjectItems.AsNoTracking()
-                .Where(x => x.ProjectId == project.Id && x.Kind == "message" && x.Position > after).OrderBy(x => x.Position).Take(64)
+                .Where(x => x.ProjectId == project.Id && x.Kind == "message" && x.Id != keeping && x.Position > after).OrderBy(x => x.Position).Take(64)
                 .Select(x => new { x.Id, x.Position, Size = (long)x.Body.Length + x.Signature.Length }).ToListAsync(ct);
             if (oldest.Count == 0)
                 throw ApiException.OverLimit("project-data", most, "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.");

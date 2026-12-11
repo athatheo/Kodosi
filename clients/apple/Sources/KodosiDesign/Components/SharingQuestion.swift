@@ -191,13 +191,14 @@ private struct ReadRing: View {
     let seconds: Int
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: since == nil)) { context in
+        TimelineView(.animation(minimumInterval: theme.motion.reduced ? 1 : 1.0 / 30, paused: since == nil)) { context in
             let total = Double(max(seconds, 1))
             let elapsed = since.map { context.date.timeIntervalSince($0) } ?? 0
             let left = min(total, max(0, total - elapsed))
+            let shown = theme.motion.reduced ? left.rounded(.up) : left
             ZStack {
                 Circle().stroke(theme.colors.hairline, lineWidth: 2)
-                Circle().trim(from: 1 - left / total, to: 1)
+                Circle().trim(from: 1 - shown / total, to: 1)
                     .stroke(theme.colors.inkMuted, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(verbatim: "\(Int(left.rounded(.up)))")

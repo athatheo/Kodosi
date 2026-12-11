@@ -182,6 +182,8 @@ public final class CanvasStore {
             }
         }
         drop(\.firstSeen, except: ids)
+        drop(\.opened, except: ids)
+        drop(\.noticed, except: ids)
         drop(\.marks, except: ids)
         for session in sessions {
             if let section = opening[session.id], session.canvas?.sections.contains(section) == true {

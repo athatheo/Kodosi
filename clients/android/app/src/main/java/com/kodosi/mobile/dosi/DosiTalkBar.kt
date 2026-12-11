@@ -33,7 +33,7 @@ import com.kodosi.mobile.ui.raised
 private const val LINES = 3
 
 @Composable
-internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: Float, thinking: DosiMood, end: () -> Unit) {
+internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: () -> Float, thinking: DosiMood, end: () -> Unit) {
     val colors = KodosiTheme.colors
     val mood = when (shown?.phase) {
         null -> DosiMood.RESTING

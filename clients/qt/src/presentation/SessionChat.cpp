@@ -1409,6 +1409,16 @@ QVariantMap SessionChat::shapedFacts() const
 
 void SessionChat::shape()
 {
+    QVariantList peers;
+    for (const auto& value : m_chat->peers) {
+        const auto peer = value.toObject();
+        peers.append(QVariantMap { { QStringLiteral("terminal"), text(peer, "terminal") }, { QStringLiteral("name"), text(peer, "name") },
+            { QStringLiteral("agent"), text(peer, "agent") }, { QStringLiteral("place"), text(peer, "place") } });
+    }
+    if (peers != m_peers) {
+        m_peers = peers;
+        emit peersChanged();
+    }
     QJsonObject starting;
     for (const auto& value : m_chat->queued) {
         const auto waiting = value.toObject();
@@ -1480,7 +1490,7 @@ void SessionChat::shape()
                         const auto peer = entry.toMap();
                         const auto peerName = peer.value(QStringLiteral("name")).toString();
                         if (peerName == session || peerName.compare(session, Qt::CaseInsensitive) == 0) {
-                            sessionId = peer.value(QStringLiteral("id")).toString();
+                            sessionId = peer.value(QStringLiteral("terminal")).toString();
                             if (peerName == session)
                                 break;
                         }
@@ -1662,7 +1672,8 @@ void SessionChat::shape()
                     && (toolKind == QStringLiteral("edit") || toolKind == QStringLiteral("write"))
                     && detailKind(tool) == QStringLiteral("change")) {
                     const auto detail = shown.value(QStringLiteral("detail")).toMap();
-                    const auto folder = text(m_chat->facts, "folder");
+                    auto folder = text(m_chat->facts, "folder");
+                    folder.replace(u'\\', u'/');
                     const auto prefix = folder.isEmpty() ? QString {} : (folder.endsWith(u'/') ? folder : folder + u'/');
                     auto detailFiles = detail.value(QStringLiteral("files")).toList();
                     if (detailFiles.isEmpty())
@@ -1672,8 +1683,15 @@ void SessionChat::shape()
                     pendingBatchSteps.append(shown);
                     for (qsizetype fileIdx = 0; fileIdx < detailFiles.size(); ++fileIdx) {
                         const auto fileMap = detailFiles.at(fileIdx).toMap();
-                        const auto rawPath = fileMap.value(QStringLiteral("path")).toString();
-                        const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix) ? rawPath.mid(prefix.size()) : rawPath;
+                        auto rawPath = fileMap.value(QStringLiteral("path")).toString();
+                        rawPath.replace(u'\\', u'/');
+                        const bool windowsPath = (prefix.size() > 2 && prefix.at(0).unicode() < 0x80 && prefix.at(0).isLetter()
+                            && prefix.at(1) == u':' && prefix.at(2) == u'/')
+                            || prefix.startsWith(QStringLiteral("//"));
+                        const auto pathSensitivity = windowsPath ? Qt::CaseInsensitive : Qt::CaseSensitive;
+                        const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix, pathSensitivity)
+                            ? rawPath.mid(prefix.size())
+                            : rawPath;
                         const auto slash = path.lastIndexOf(u'/');
                         const auto trimmed = path.startsWith(u'/') ? path.mid(1) : path;
                         const auto firstSlash = trimmed.indexOf(u'/');
@@ -1888,16 +1906,6 @@ void SessionChat::shape()
     if (settings != m_settings) {
         m_settings = settings;
         emit settingsChanged();
-    }
-    QVariantList peers;
-    for (const auto& value : m_chat->peers) {
-        const auto peer = value.toObject();
-        peers.append(QVariantMap { { QStringLiteral("terminal"), text(peer, "terminal") }, { QStringLiteral("name"), text(peer, "name") },
-            { QStringLiteral("agent"), text(peer, "agent") }, { QStringLiteral("place"), text(peer, "place") } });
-    }
-    if (peers != m_peers) {
-        m_peers = peers;
-        emit peersChanged();
     }
 }
 

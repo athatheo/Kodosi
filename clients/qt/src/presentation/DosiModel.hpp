@@ -155,7 +155,7 @@ private:
     void receiveResult(const QJsonObject& event);
     void receiveError(const QJsonObject& event);
     void request(const QString& type, QJsonObject values = {}, std::optional<QString> tracked = std::nullopt);
-    void rebuild();
+    void rebuild(bool alwaysNotify = true);
     void refreshSeen();
     QJsonObject context() const;
     QVariantMap confirmedCanvas(const QVariantMap& item) const;

@@ -44,6 +44,7 @@ import com.kodosi.mobile.ui.denied
 import java.io.ByteArrayInputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -84,7 +85,10 @@ fun PreviewPage(content: ByteArray, modifier: Modifier, selection: (suspend () -
         }
         onDispose {
             selection { null }
-            if (failed !== web) web.destroy()
+            if (failed !== web) {
+                (web.parent as? ViewGroup)?.removeView(web)
+                web.destroy()
+            }
         }
     }
     LifecycleResumeEffect(web) {
@@ -139,19 +143,35 @@ fun NativeFile(content: ByteArray, name: String, kind: String, modifier: Modifie
     val context = LocalContext.current
     var file by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(content) {
-        file = withContext(Dispatchers.IO) {
-            File.createTempFile(
+        val created = withContext(Dispatchers.IO) {
+            val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
+            val temp = File.createTempFile(
                 "canvas-",
-                "." + name.substringAfterLast('.', "bin"),
-                File(context.cacheDir, "canvas").apply {
-                    mkdirs()
-                }
-            ).apply { writeBytes(content) }
+                ".$ext",
+                File(context.cacheDir, "canvas").apply { mkdirs() }
+            )
+            try {
+                temp.writeBytes(content)
+                temp
+            } catch (error: Throwable) {
+                temp.delete()
+                throw error
+            }
+        }
+        val previous = file
+        file = created
+        if (previous != null) {
+            withContext(NonCancellable + Dispatchers.IO) { previous.delete() }
         }
     }
-    DisposableEffect(file) {
-        val current = file
-        onDispose { current?.delete() }
+    DisposableEffect(Unit) {
+        onDispose {
+            val current = file
+            file = null
+            if (current != null) {
+                Dispatchers.IO.dispatch(NonCancellable) { current.delete() }
+            }
+        }
     }
     val current = file ?: return
     if (kind == "pdf") {
@@ -189,16 +209,18 @@ private fun PdfPages(file: File, modifier: Modifier) {
     LaunchedEffect(file, page) {
         val rendered = withContext(Dispatchers.IO) {
             runCatching {
-                PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
-                    renderer.openPage(page.coerceIn(0, renderer.pageCount - 1)).use { opened ->
-                        val scale = minOf(2f, 3000f / maxOf(opened.width, opened.height))
-                        createBitmap(
-                            (opened.width * scale).toInt(),
-                            (opened.height * scale).toInt()
-                        ).also {
-                            it.eraseColor(android.graphics.Color.WHITE)
-                            opened.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        } to renderer.pageCount
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                    PdfRenderer(fd).use { renderer ->
+                        renderer.openPage(page.coerceIn(0, renderer.pageCount - 1)).use { opened ->
+                            val scale = minOf(2f, 3000f / maxOf(opened.width, opened.height))
+                            createBitmap(
+                                (opened.width * scale).toInt(),
+                                (opened.height * scale).toInt()
+                            ).also {
+                                it.eraseColor(android.graphics.Color.WHITE)
+                                opened.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            } to renderer.pageCount
+                        }
                     }
                 }
             }.getOrNull()

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -89,7 +90,7 @@ internal fun TalkBar(
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VoiceLevel(talk.listening, talk.level)
+            VoiceLevel(talk.listening, { talk.level })
             Text(
                 stringResource(
                     when {
@@ -116,13 +117,13 @@ internal fun TalkBar(
 private val VoiceBars = floatArrayOf(0.55f, 0.85f, 1f, 0.75f, 0.5f)
 
 @Composable
-internal fun VoiceLevel(live: Boolean, level: Float, modifier: Modifier = Modifier) {
+internal fun VoiceLevel(live: Boolean, level: () -> Float, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
     val level by animateFloatAsState(
         when {
             !live -> 0f
             KodosiTheme.colors.paper -> 0.5f
-            else -> level
+            else -> level()
         },
         snappy(),
         label = "voice level"
@@ -165,24 +166,29 @@ private fun PauseRing(talk: ChatTalk?) {
             delay(RING_STEP_MILLIS)
         }
     }
-    Canvas(Modifier.size(38.dp)) {
-        if (filled <= 0f) return@Canvas
-        val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-        val inset = line.width / 2
-        val radius = 13.dp.toPx()
-        val track = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(Offset(inset, inset), Size(size.width - line.width, size.height - line.width)),
-                    cornerRadius = CornerRadius(radius, radius)
+    Box(
+        Modifier.size(38.dp).drawWithCache {
+            val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+            val inset = line.width / 2
+            val radius = 13.dp.toPx()
+            val track = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        rect = Rect(Offset(inset, inset), Size(size.width - line.width, size.height - line.width)),
+                        cornerRadius = CornerRadius(radius, radius)
+                    )
                 )
-            )
+            }
+            val segment = Path()
+            val measure = PathMeasure().apply { setPath(track, false) }
+            onDrawBehind {
+                if (filled <= 0f) return@onDrawBehind
+                segment.reset()
+                measure.getSegment(0f, measure.length * filled.coerceIn(0f, 1f), segment, true)
+                drawPath(segment, color = colors.accent, style = line)
+            }
         }
-        val segment = Path()
-        val measure = PathMeasure().apply { setPath(track, false) }
-        measure.getSegment(0f, measure.length * filled.coerceIn(0f, 1f), segment, true)
-        drawPath(segment, color = colors.accent, style = line)
-    }
+    )
 }
 
 @Composable

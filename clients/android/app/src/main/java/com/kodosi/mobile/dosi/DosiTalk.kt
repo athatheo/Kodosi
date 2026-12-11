@@ -37,6 +37,7 @@ private const val TAG = "Kodosi"
 private const val TICK_MILLIS = 100L
 
 private const val READY_MILLIS = 120_000L
+private const val ENDING_MILLIS = 3_000L
 
 @Stable
 internal class DosiTalk(
@@ -91,10 +92,13 @@ internal class DosiTalk(
     private var ticking: Job? = null
     private var startedAt = 0L
     private var ending = false
+    private var endingAt = 0L
+    private var startingTalk = false
 
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
         if (phase != Phase.OFF) return
+        com.kodosi.mobile.chat.MessageReader.stop()
         phase = Phase.STARTING
         note = null
         changed()
@@ -107,6 +111,7 @@ internal class DosiTalk(
             }
         }
         opening = scope.launch {
+            DosiTalkSound.awaitPreviousStop()
             val models = try {
                 withContext(Dispatchers.IO) { TalkModels.folder(context) }
             } catch (cancelled: CancellationException) {
@@ -133,6 +138,13 @@ internal class DosiTalk(
 
     fun receive(event: RuntimeEvent) {
         when (event.type) {
+            "talk.result" -> {
+                if (phase == Phase.STARTING && startingTalk && event.string("operation") == "talk.start") {
+                    startingTalk = false
+                    phase = Phase.ON
+                }
+            }
+
             "talk.state" -> {
                 val next = (event["talk"] as? JsonObject)?.let {
                     RuntimeJson.decodeFromJsonElement(Shown.serializer(), it)
@@ -170,12 +182,20 @@ internal class DosiTalk(
         runtime.talkSpeaker = device
         opening = scope.launch {
             device.routed()
-            phase = Phase.ON
+            startingTalk = true
             try {
                 commands.request("talk.start", fields("device" to computer.device, "models" to models.path))
+                startingTalk = false
+                if (phase == Phase.OFF) {
+                    commands.perform("talk.stop")
+                    return@launch
+                }
+                phase = Phase.ON
             } catch (cancelled: CancellationException) {
+                startingTalk = false
                 throw cancelled
             } catch (error: Exception) {
+                startingTalk = false
                 end()
                 error.localizedMessage?.let(notify)
             }
@@ -188,6 +208,7 @@ internal class DosiTalk(
         // The person can be away from the screen, so they hear the end of a talk that stops by itself.
         if (phase == Phase.ON && commands.send("talk.stop", fields("cue" to true)) == Ffi.OK) {
             ending = true
+            endingAt = SystemClock.uptimeMillis()
         } else {
             end()
         }
@@ -195,6 +216,8 @@ internal class DosiTalk(
 
     private fun close() {
         ending = false
+        endingAt = 0L
+        startingTalk = false
         opening?.cancel()
         ticking?.cancel()
         opening = null
@@ -216,6 +239,10 @@ internal class DosiTalk(
         val now = SystemClock.uptimeMillis()
         words?.tick(now)
         level = sound?.level ?: 0f
+        if (ending && now - endingAt >= ENDING_MILLIS) {
+            close()
+            return
+        }
         if (shown == null && !ending && now - startedAt >= READY_MILLIS) {
             Log.w(TAG, "A talk with Dosi stopped, as it did not get ready in time.")
             fail(TalkNote.FAILED)

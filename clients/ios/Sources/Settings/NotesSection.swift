@@ -94,12 +94,13 @@ private struct NotesHostView: View {
 
     private var shareTargets: [NotesTarget] {
         var list: [NotesTarget] = []
-        if model.dosi.state != .unavailable, model.dosiComputer != nil {
+        if model.dosi.state != .unavailable, model.dosi.state != .off, model.dosiConnected, let computer = model.dosiComputer {
             let state = model.dosi.state == .working ? "working" : "idle"
-            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: model.dosiComputer?.name, kind: "dosi", state: state))
+            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: computer.name, kind: "dosi", state: state))
         }
         for session in model.sessions.entries where
-            session.canControl && session.isOwner && !session.hidden && !session.isDosi &&
+            session.isOwner && !session.hidden && !session.isDosi &&
+            session.canOpen && session.status != .offline &&
             session.agent.isAgent && session.face != nil && session.shownFace == .chat
         {
             let parts = [session.agent.label, session.hostLabel].filter { !$0.isEmpty }
@@ -138,6 +139,7 @@ private struct NotesHostView: View {
             if inSheet {
                 model.notes.lower()
             }
+            model.shareRoute = .dosi
             return true
         }
         let parts = targetId.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
@@ -145,12 +147,31 @@ private struct NotesHostView: View {
         let sessionId = String(parts[1])
         let expectedIncarnation = String(parts[2])
         let expectedAgent = String(parts[3])
-        guard let session = model.sessions.session(sessionId),
-              session.canControl, session.isOwner,
+        guard var session = model.sessions.session(sessionId),
+              session.isOwner, session.canOpen, session.status != .offline,
               session.incarnationId == expectedIncarnation,
               session.agent.isAgent, session.agent.rawValue == expectedAgent,
               session.shownFace == .chat, session.face != nil
         else { return false }
+        if !session.isConnected {
+            try? await model.sessions.open(session.id)
+            let deadline = ContinuousClock.now + .seconds(8)
+            while ContinuousClock.now < deadline, model.sessions.session(session.id)?.isConnected != true {
+                do {
+                    try await Task.sleep(for: .milliseconds(50))
+                } catch {
+                    return false
+                }
+            }
+            guard let updated = model.sessions.session(session.id),
+                  updated.isOwner,
+                  updated.incarnationId == expectedIncarnation,
+                  updated.agent.isAgent, updated.agent.rawValue == expectedAgent,
+                  updated.shownFace == .chat, updated.face != nil
+            else { return false }
+            session = updated
+        }
+        guard session.canControl else { return false }
         let chat = model.sessions.canvas.chat(session.id)
         if immediate {
             return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
@@ -159,6 +180,7 @@ private struct NotesHostView: View {
         if inSheet {
             model.notes.lower()
         }
+        model.shareRoute = .session(session.id)
         return true
     }
 

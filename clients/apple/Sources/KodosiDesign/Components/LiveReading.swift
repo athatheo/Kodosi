@@ -43,6 +43,19 @@ final class LiveReading {
         return rows
     }
 
+    func resume(of writing: ChatWriting, folder: String?, shown: [String]) {
+        guard source?.writing !== writing || source?.folder != folder || source?.shown != shown else { return }
+        watch &+= 1
+        source = Source(writing: writing, folder: folder, shown: shown)
+        rewritten = writing.rewritten
+        start()
+        readMore(tells: true)
+        follow()
+        for page in pages.allObjects {
+            page.inked()
+        }
+    }
+
     func stop() {
         watch &+= 1
         source = nil

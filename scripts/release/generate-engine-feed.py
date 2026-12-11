@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY = "johnkozaris/Kodosi"
 PLATFORMS = ("mac-arm64", "mac-x64", "linux-x64", "linux-arm64", "windows-x64")
+REQUIRED_PLATFORMS = ("mac-arm64", "linux-x64", "windows-x64")
+BROWSER_LINK = ROOT / "libs/browser/crate/src/link.rs"
 
 
 def fail(message: str) -> None:
@@ -68,14 +71,37 @@ def sign_update() -> Path:
     return packages / "artifacts/sparkle/Sparkle/bin/sign_update"
 
 
+def expected_link() -> int:
+    match = re.search(r"pub const VERSION:\s*u32\s*=\s*(\d+)\s*;", BROWSER_LINK.read_text("utf-8"))
+    if match is None:
+        fail(f"could not read VERSION from {BROWSER_LINK}")
+    return int(match.group(1))
+
+
+def validate_release_feed(built: dict, *, allow_partial: bool = False) -> None:
+    wanted = expected_link()
+    if built["link"] != wanted:
+        fail(f"the packages are for link {built['link']}, but libs/browser expects link {wanted}")
+    if not allow_partial:
+        missing = [platform for platform in REQUIRED_PLATFORMS if platform not in built["engines"]]
+        if missing:
+            fail(f"missing required platforms: {', '.join(missing)}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="the folder with the packages and their .json entries")
-    folder = parser.parse_args().folder
+    parser.add_argument(
+        "--allow-partial", action="store_true", help="allow publishing without every primary desktop platform"
+    )
+    arguments = parser.parse_args()
+    folder = arguments.folder
     if sys.stdin.isatty():
         fail("give the private updates key on standard input")
+    built = feed(folder)
+    validate_release_feed(built, allow_partial=arguments.allow_partial)
     path = folder / "engine.json"
-    path.write_text(json.dumps(feed(folder), indent=2) + "\n", "utf-8")
+    path.write_text(json.dumps(built, indent=2) + "\n", "utf-8")
     signature = subprocess.run(
         [str(sign_update()), "--ed-key-file", "-", "-p", "--disable-signing-warning", str(path)],
         stdin=sys.stdin, capture_output=True, text=True, check=True,

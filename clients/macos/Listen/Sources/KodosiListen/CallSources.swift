@@ -70,8 +70,12 @@ struct AudioProcess {
         }
     }
 
-    static func objects(of bundleID: String) -> [AudioObjectID] {
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map(\.processIdentifier)
+    static func runningPIDs(of bundleID: String) -> [pid_t] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map(\.processIdentifier)
+    }
+
+    static func objects(of bundleID: String, runningPIDs apps: [pid_t]? = nil) -> [AudioObjectID] {
+        let apps = apps ?? runningPIDs(of: bundleID)
         return all()
             .filter { process in
                 process.bundleID == bundleID || process.bundleID.hasPrefix(bundleID + ".") || apps.contains(process.pid)

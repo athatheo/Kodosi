@@ -163,6 +163,8 @@ public sealed class ProjectTests(PostgresFixture postgres)
         const string alone = "Your notes belong to you alone.";
         await store.RefusedAsync(403, alone, () => store.Projects.InviteAsync(notes, owner.User.Id, new(Guid.CreateVersion7(), friend.User.Id), ct));
         await store.RefusedAsync(403, alone, () => store.Projects.RenameAsync(notes, owner.User.Id, "Mine", ct));
+        await store.RefusedAsync(403, alone, () => store.Projects.DeleteAsync(notes, owner.User.Id, ct));
+        await store.RefusedAsync(403, "Dosi's conversation belongs to you alone.", () => store.Projects.DeleteAsync(dosi, owner.User.Id, ct));
         await store.RefusedAsync(403, alone, () => store.Projects.ClearConversationAsync(notes, owner.User.Id, 0, ct));
         await store.RefusedAsync(403, alone, () => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
             new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", notes), ct));

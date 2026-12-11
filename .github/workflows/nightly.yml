@@ -33,6 +33,8 @@ jobs:
 
   ios:
     name: iOS simulator
+    needs: apple
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:

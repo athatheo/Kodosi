@@ -387,6 +387,7 @@ final class LiveTextView: LivePlatformView {
     private var part = LivePart.lines
     private var key: Key?
     private var pen: LivePen?
+    private var caretSpec: (cursor: Cursor, environment: EnvironmentValues)?
     private var used = CGSize.zero
 
     override init(frame: CGRect) {
@@ -442,7 +443,11 @@ final class LiveTextView: LivePlatformView {
         }
 
         private var scale: CGFloat {
-            traitCollection.displayScale
+            let value = traitCollection.displayScale
+            if value > 0 {
+                return value
+            }
+            return max(window?.screen.scale ?? 2, 1)
         }
     #endif
 
@@ -464,17 +469,21 @@ final class LiveTextView: LivePlatformView {
         let (pen, cursor, environment) = make()
         self.key = key
         self.pen = pen
+        caretSpec = key.caret != nil ? (cursor, environment) : nil
+        drawCaret()
+        inked(laying: false)
+        lay(from: 0, tells: true)
+    }
+
+    private func drawCaret() {
         caret?.removeFromSuperlayer()
         caret = nil
-        if key.caret != nil {
-            let caret = CALayer()
-            caret.actions = ["position": NSNull(), "bounds": NSNull()]
-            Cursor.draw(cursor, LayerCanvas(layer: caret, size: Self.caretSize, scale: scale, environment: environment))
-            host?.addSublayer(caret)
-            self.caret = caret
-        }
-        inked()
-        lay(from: 0, tells: true)
+        guard let caretSpec else { return }
+        let caret = CALayer()
+        caret.actions = ["position": NSNull(), "bounds": NSNull()]
+        Cursor.draw(caretSpec.cursor, LayerCanvas(layer: caret, size: Self.caretSize, scale: scale, environment: caretSpec.environment))
+        host?.addSublayer(caret)
+        self.caret = caret
     }
 
     func leave() {
@@ -483,16 +492,20 @@ final class LiveTextView: LivePlatformView {
     }
 
     func inked() {
+        inked(laying: true)
+    }
+
+    private func inked(laying: Bool) {
         guard let reading, let pen else { return }
         switch part {
         case let .block(row):
             switch reading.block(at: row)?.body {
-            case let .text(runs), let .heading(_, runs): show(pen.text(runs))
-            case let .code(_, code): show(pen.code(code))
+            case let .text(runs), let .heading(_, runs): show(pen.text(runs), laying: laying)
+            case let .code(_, code): show(pen.code(code), laying: laying)
             case .table, .rule, nil: break
             }
         case .lines:
-            show(pen.lines(reading.blocks))
+            show(pen.lines(reading.blocks), laying: laying)
         }
     }
 
@@ -508,7 +521,7 @@ final class LiveTextView: LivePlatformView {
         return CGSize(width: width, height: used.height)
     }
 
-    private func show(_ text: NSAttributedString) {
+    private func show(_ text: NSAttributedString, laying: Bool) {
         guard let store = words.textStorage else { return }
         let kept = store.sharedStart(with: text)
         guard kept < store.length || kept < text.length else { return }
@@ -518,13 +531,16 @@ final class LiveTextView: LivePlatformView {
                 with: text.attributedSubstring(from: NSRange(location: kept, length: text.length - kept)),
             )
         }
-        lay(from: kept, tells: true)
+        if laying {
+            lay(from: kept, tells: true)
+        }
     }
 
     private func lay(from changed: Int, tells: Bool) {
         guard let store = words.textStorage, let host else { return }
+        let location = store.length > 0 && changed >= store.length ? store.length - 1 : min(changed, store.length)
         let start = (store.string as NSString)
-            .paragraphRange(for: NSRange(location: min(changed, store.length), length: 0)).location
+            .paragraphRange(for: NSRange(location: location, length: 0)).location
         var before: [LiveLine] = []
         while let last = lines.last, last.paragraph >= start {
             lines.removeLast()
@@ -542,15 +558,18 @@ final class LiveTextView: LivePlatformView {
         let from = words.location(words.documentRange.location, offsetBy: start) ?? words.documentRange.location
         layout.enumerateTextLayoutFragments(from: from, options: [.ensuresLayout]) { fragment in
             let paragraph = self.words.offset(from: self.words.documentRange.location, to: fragment.rangeInElement.location)
+            let frame = fragment.layoutFragmentFrame
             for (index, line) in fragment.textLineFragments.enumerated() {
                 let drawn = LiveLine.Drawn(fragment, line: line, paragraph: paragraph)
                 if paragraph == start, index < before.count, before[index].drawn == drawn,
-                   NSMaxRange(drawn.range) <= changed - start
+                   before[index].contentsScale == scale, NSMaxRange(drawn.range) <= changed - start
                 {
+                    before[index].layoutWidth = frame.width
+                    before[index].layoutBottom = frame.maxY
                     self.lines.append(before[index])
                     kept[index] = true
                 } else {
-                    let layer = LiveLine(line, drawn: drawn, scale: scale, raised: raised)
+                    let layer = LiveLine(line, drawn: drawn, width: frame.width, bottom: frame.maxY, scale: scale, raised: raised)
                     host.insertSublayer(layer, at: UInt32(self.lines.count))
                     self.lines.append(layer)
                 }
@@ -562,10 +581,10 @@ final class LiveTextView: LivePlatformView {
             line.removeFromSuperlayer()
         }
         let size = CGSize(
-            width: (lines.map(\.drawn.width).max() ?? 0).rounded(.up),
-            height: lines.last.map { (($0.drawn.bottom + (pen?.lift ?? 0)) * scale - 0.001).rounded(.up) / scale } ?? 0,
+            width: (lines.map(\.layoutWidth).max() ?? 0).rounded(.up),
+            height: lines.last.map { (($0.layoutBottom + (pen?.lift ?? 0)) * scale - 0.001).rounded(.up) / scale } ?? 0,
         )
-        placeCaret(after: end, scale: scale)
+        placeCaret(after: end, fallback: lines.last, scale: scale)
         let wraps = key?.look != .code
         guard wraps ? size.height != used.height : size != used else {
             used = size
@@ -587,7 +606,11 @@ final class LiveTextView: LivePlatformView {
         #endif
     }
 
-    private func placeCaret(after end: (fragment: NSTextLayoutFragment, line: NSTextLineFragment)?, scale: CGFloat) {
+    private func placeCaret(
+        after end: (fragment: NSTextLayoutFragment, line: NSTextLineFragment)?,
+        fallback: LiveLine?,
+        scale: CGFloat,
+    ) {
         guard let caret, let key else { return }
         var place = CGPoint(x: 0, y: LivePen.baseline(of: key.font) - Self.caretSize.height)
         if let (fragment, line) = end {
@@ -597,17 +620,20 @@ final class LiveTextView: LivePlatformView {
                 x: fragment.layoutFragmentFrame.minX + bounds.minX + last.x + 3,
                 y: fragment.layoutFragmentFrame.minY + bounds.minY + line.glyphOrigin.y - Self.caretSize.height,
             )
+        } else if let fallback {
+            let last = fallback.line.locationForCharacter(at: fallback.line.characterRange.upperBound)
+            place = CGPoint(
+                x: fallback.drawn.place.minX + last.x + 3,
+                y: fallback.drawn.place.minY + fallback.line.glyphOrigin.y - Self.caretSize.height,
+            )
         }
         place = CGPoint(x: (place.x * scale).rounded() / scale, y: (place.y * scale).rounded() / scale)
         caret.frame = CGRect(origin: place, size: Self.caretSize)
     }
 
     private func rescale() {
-        let scale = scale
-        for line in lines where line.contentsScale != scale {
-            line.contentsScale = scale
-            line.setNeedsDisplay()
-        }
+        drawCaret()
+        lay(from: 0, tells: true)
     }
 }
 
@@ -617,16 +643,12 @@ private final class LiveLine: CALayer {
         let paragraph: Int
         let range: NSRange
         let place: CGRect
-        let width: CGFloat
-        let bottom: CGFloat
 
         init(_ fragment: NSTextLayoutFragment, line: NSTextLineFragment, paragraph: Int) {
             let frame = fragment.layoutFragmentFrame
             self.paragraph = paragraph
             range = line.characterRange
             place = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
-            width = frame.width
-            bottom = frame.maxY
         }
     }
 
@@ -634,6 +656,8 @@ private final class LiveLine: CALayer {
 
     let line: NSTextLineFragment
     let drawn: Drawn
+    var layoutWidth: CGFloat
+    var layoutBottom: CGFloat
     private let origin: CGPoint
 
     var paragraph: Int {
@@ -642,9 +666,11 @@ private final class LiveLine: CALayer {
 
     /// SwiftUI draws each line of a `Text` at the next whole pixel below its place. This layer does
     /// the same, so the line does not move when a `Text` takes its place.
-    init(_ line: NSTextLineFragment, drawn: Drawn, scale: CGFloat, raised: CGFloat) {
+    init(_ line: NSTextLineFragment, drawn: Drawn, width: CGFloat, bottom: CGFloat, scale: CGFloat, raised: CGFloat) {
         self.line = line
         self.drawn = drawn
+        layoutWidth = width
+        layoutBottom = bottom
         let left = drawn.place.minX.rounded(.down)
         let top = (drawn.place.minY * scale - 0.001).rounded(.up) / scale - raised
         origin = CGPoint(x: drawn.place.minX - left + Self.overhang.width, y: Self.overhang.height)
@@ -663,6 +689,8 @@ private final class LiveLine: CALayer {
         guard let other = layer as? LiveLine else { fatalError("A line layer copies only a line layer") }
         line = other.line
         drawn = other.drawn
+        layoutWidth = other.layoutWidth
+        layoutBottom = other.layoutBottom
         origin = other.origin
         super.init(layer: layer)
     }

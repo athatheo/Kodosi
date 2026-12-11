@@ -180,14 +180,18 @@ impl Pipe {
 }
 
 impl Transport for Pipe {
-    async fn send(&mut self, bytes: Vec<u8>) -> Result<()> {
-        let mut frame = Vec::with_capacity(PIPE_ID + bytes.len());
-        frame.extend_from_slice(self.id.as_bytes());
-        frame.extend_from_slice(&bytes);
-        tokio::time::timeout(SEND, self.frames.send(Message::binary(frame)))
+    async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
+        let permit = tokio::time::timeout(SEND, self.frames.reserve())
             .await
             .map_err(|_| Error::Closed)?
-            .map_err(|_| Error::Closed)
+            .map_err(|_| Error::Closed)?;
+        if let Some(payload) = bytes.take() {
+            let mut frame = Vec::with_capacity(PIPE_ID + payload.len());
+            frame.extend_from_slice(self.id.as_bytes());
+            frame.extend_from_slice(&payload);
+            permit.send(Message::binary(frame));
+        }
+        Ok(())
     }
 
     async fn receive(&mut self) -> Result<Option<Vec<u8>>> {

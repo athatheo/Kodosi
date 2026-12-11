@@ -332,6 +332,10 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   copiato, oppure **Rimuovi tutto** per cancellare tutti gli accessi e i dati dei siti dalle sessioni
   private. Su macOS, se il sistema limita l'accesso ai dati di un browser (come Safari), fai clic su
   **Consenti…** accanto a quel browser per concedere l'Accesso completo al disco.
+- **Blocca annunci e tracker** è attivo per impostazione predefinita in **Impostazioni › Browser**.
+  Fai clic sullo scudo nella barra degli indirizzi per vedere cosa è stato bloccato sul sito
+  corrente o disattivare il blocco per quel sito, e gestisci le eccezioni in **Siti esclusi** dentro
+  **Impostazioni › Browser**.
 - Sempre in **Impostazioni › Browser**, **Previsioni dei moduli da Google** permette a Kodosi
   Browser di chiedere a Google a cosa servono i campi di un modulo, e **Cookie tra siti** permette a
   un sito mostrato dentro la pagina di un altro sito, come un video di YouTube, di riconoscerti lì.
@@ -400,6 +404,9 @@ La conversazione con Dosi rimane sincronizzata su tutti i tuoi dispositivi. Su i
 scegliere a quale computer inviare il messaggio proprio sopra il campo di testo (per impostazione
 predefinita viene selezionato l'ultimo che ha risposto). I messaggi diretti a un computer offline
 restano in coda finché non torna online, e puoi annullare un messaggio in coda con **Non inviare**.
+
+Puoi allegare foto e file a un messaggio per Dosi incollandoli, trascinandoli o scegliendoli con il
+pulsante per allegare; Kodosi li invia al computer scelto prima di spedire il messaggio.
 
 Dosi ha un canvas tutto suo, lo stesso che ha una sessione. Quando Dosi mostra lì un file, una
 pagina, un sito web o uno schermo, il passaggio corrispondente della sua risposta lo indica: fai
@@ -599,7 +606,7 @@ compare subito nell'app.
 | `kodosi session keys <session> ctrl-c` | Invia sequenze di tasti a un terminale. |
 | `kodosi session wait <session> --until done,failed` | Resta in attesa finché la sessione non entra in uno degli stati indicati. |
 | `kodosi session show <session>` | Porta in primo piano la sessione nell'app. |
-| `kodosi dosi say "What needs me?"` | Invia un messaggio a Dosi. Usa `kodosi dosi show` per stampare la conversazione e `kodosi dosi stop` per annullare un turno. |
+| `kodosi dosi say "What needs me?"` | Invia un messaggio a Dosi (aggiungi `--file <path>` per allegare file). Usa `kodosi dosi show` per stampare la conversazione e `kodosi dosi stop` per annullare un turno. |
 | `kodosi show <file>` | Apre un file sul canvas di questa sessione, che si apre per chi sta guardando la sessione. Usa `kodosi show <address>` per aprire un URL nel suo browser condiviso, `kodosi show browser` per portare in vista il browser così com'è, `kodosi show screen` o `kodosi show window <words>` per mostrare lo schermo del computer ai dispositivi del suo proprietario, `kodosi canvas` per elencare gli elementi sul canvas e `kodosi canvas remove <file>` per rimuoverne uno. |
 | `kodosi browser open <address>` | Apre un URL nel browser condiviso di questa sessione (funzionano anche tutti gli altri comandi di agent-browser). |
 | `kodosi skill` | Stampa la skill dell'agente per collaborare in Kodosi; `kodosi skill canvas` stampa la skill per il canvas. |

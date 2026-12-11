@@ -75,7 +75,8 @@ public sealed class UdpRelayTests : IAsyncDisposable
         var allocation = allocations.Open();
         using var device = Device(); using var stranger = Device(); using var peer = Device();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        await stranger.SendToAsync(Bind(allocation, 0, now, allocation.Secrets[1]), Relay);
+        for (var i = 0; i < 12; i++)
+            await stranger.SendToAsync(Bind(allocation, 0, now, allocation.Secrets[1]), Relay);
         await stranger.SendToAsync(Bind(allocation, 0, now - (long)TimeSpan.FromMinutes(2).TotalMilliseconds), Relay);
         Assert.Null(await ReceiveAsync(stranger, Silence));
         var bind = Bind(allocation, 0, now);

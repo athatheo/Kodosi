@@ -25,7 +25,7 @@ pub(super) enum Event {
     Failed(String),
     Changed,
     ClipboardChanged,
-    Copied(String),
+    Copied(u32, String),
 }
 
 pub(super) fn serve(
@@ -265,8 +265,8 @@ impl Session {
             }
             Event::Changed => self.look().await,
             Event::ClipboardChanged => self.copies(),
-            Event::Copied(text) => {
-                if self.clipboard.is_new(&text) {
+            Event::Copied(seen, text) => {
+                if seen == self.clipboard.seen() {
                     self.tell(FromHelper::Copied { text }).await;
                 }
             }
@@ -283,10 +283,11 @@ impl Session {
         if self.capture.is_none() || !self.clipboard.changed() {
             return;
         }
+        let seen = self.clipboard.seen();
         let events = self.events.clone();
         tokio::spawn(async move {
             if let Ok(Some(text)) = tokio::task::spawn_blocking(clipboard::copied).await {
-                drop(events.send(Event::Copied(text)));
+                drop(events.send(Event::Copied(seen, text)));
             }
         });
     }

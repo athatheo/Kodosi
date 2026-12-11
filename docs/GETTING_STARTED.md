@@ -299,6 +299,9 @@ copper dot whenever something is new:
   logins and site data across private sessions. On macOS, if the OS restricts access to a
   browser's data (such as Safari), click **Allow…** next to that browser to grant Full Disk
   Access.
+- **Block ads and trackers** is on by default in **Settings › Browser**. Click the shield in the
+  address bar to see what was blocked on the current site or turn blocking off for that site, and
+  manage exceptions under **Excluded sites** in **Settings › Browser**.
 - Also in **Settings › Browser**, **Form predictions from Google** lets Kodosi Browser ask Google
   what the fields of a form are for, and **Cross-site cookies** let a site shown inside another
   site's page, such as a YouTube video, recognize you there. Both stay off until you turn them on.
@@ -361,6 +364,9 @@ Your conversation with Dosi stays in sync across all your devices. On iPhone and
 computer's Dosi to message right above the input box (defaulting to the one that replied last).
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
+
+You can attach photos and files to a message to Dosi by pasting, dropping, or picking them with
+the attach button; Kodosi sends them to the chosen computer before sending the message.
 
 Dosi has a canvas of its own, the same canvas that a session has. When Dosi shows a file, a page,
 a website, or a screen there, the step in its answer names it: click the step to open it. The
@@ -544,7 +550,7 @@ app immediately.
 | `kodosi session keys <session> ctrl-c` | Sends keystrokes to a terminal. |
 | `kodosi session wait <session> --until done,failed` | Blocks until the session enters one of the given states. |
 | `kodosi session show <session>` | Focuses the session in the app. |
-| `kodosi dosi say "What needs me?"` | Sends a message to Dosi. Use `kodosi dosi show` to print the conversation and `kodosi dosi stop` to cancel a turn. |
+| `kodosi dosi say "What needs me?"` | Sends a message to Dosi (add `--file <path>` to attach files). Use `kodosi dosi show` to print the conversation and `kodosi dosi stop` to cancel a turn. |
 | `kodosi show <file>` | Opens a file on this session's canvas, which opens for the people viewing the session. Use `kodosi show <address>` to open a URL in its shared browser, `kodosi show browser` to bring up the browser as is, `kodosi show screen` or `kodosi show window <words>` to show the computer's screen to its owner's devices, `kodosi canvas` to list canvas items, and `kodosi canvas remove <file>` to remove one. |
 | `kodosi browser open <address>` | Opens a URL in this session's shared browser (all other agent-browser commands work too). |
 | `kodosi skill` | Prints the agent skill for collaborating in Kodosi; `kodosi skill canvas` prints the canvas skill. |

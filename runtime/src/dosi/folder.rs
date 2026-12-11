@@ -40,9 +40,10 @@ const READY_SKILLS: [(&str, &str); 10] = [
 const MAX_SKILLS: usize = 60;
 const MAX_SKILL_BYTES: u64 = 64 * 1024;
 const MAX_DESCRIPTION_BYTES: usize = 240;
-/// Cap each user-authored section inside the provider argv so built-in rules and limits stay intact
-/// within OS command-line limits (including Windows's 32 KiB CreateProcess cap).
-const MAX_INLINE_SECTION_BYTES: usize = 10 * 1024;
+/// Cap each user-authored section and the combined provider argv so built-in rules and limits stay
+/// intact within OS command-line limits (including Windows's 32 KiB CreateProcess cap).
+const MAX_INLINE_SECTION_BYTES: usize = 8 * 1024;
+const MAX_SYSTEM_PROMPT_BYTES: usize = 24 * 1024;
 const LEGACY_AGENTS_MARKER: &str = "# Kodosi CLI reference for Dosi";
 
 pub(super) const BUILTIN: &str = include_str!("../../skills/kodosi-dosi/BUILTIN.md");
@@ -132,6 +133,10 @@ pub(super) fn skills(folder: &Path) -> String {
 
 /// Assembles the always-on non-file system/developer prompt injected directly into the provider.
 pub(super) fn system_prompt(folder: &Path, soul: &str, memory: &str) -> String {
+    system_prompt_with_skills(soul, memory, &skills(folder))
+}
+
+pub(super) fn system_prompt_with_skills(soul: &str, memory: &str, skills: &str) -> String {
     let mut parts = Vec::new();
     let soul = inline_section(soul, SOUL_FILE);
     if !soul.is_empty() {
@@ -139,11 +144,24 @@ pub(super) fn system_prompt(folder: &Path, soul: &str, memory: &str) -> String {
     }
     parts.push(BUILTIN.trim().to_owned());
     if has_memory_content(memory) {
-        parts.push(format!("## Memory (MEMORY.md)\n\n{}", memory.trim()));
+        let memory = inline_section(memory, MEMORY_FILE);
+        parts.push(format!("## Memory (MEMORY.md)\n\n{memory}"));
     }
-    let skills = skills(folder);
-    if !skills.is_empty() {
-        parts.push(skills);
+    let used: usize = parts.iter().map(String::len).sum::<usize>() + parts.len().saturating_mul(2);
+    let room = MAX_SYSTEM_PROMPT_BYTES.saturating_sub(used);
+    if !skills.is_empty() && room > 0 {
+        if skills.len() <= room {
+            parts.push(skills.to_owned());
+        } else {
+            let note = "\n\n(More skills are listed in `skills/` inside your workspace.)";
+            let keep = room.saturating_sub(note.len());
+            if keep > 0 {
+                let cut = skills[..skills.floor_char_boundary(keep)]
+                    .rfind('\n')
+                    .unwrap_or_else(|| skills.floor_char_boundary(keep));
+                parts.push(format!("{}{note}", &skills[..cut]));
+            }
+        }
     }
     parts.join("\n\n")
 }

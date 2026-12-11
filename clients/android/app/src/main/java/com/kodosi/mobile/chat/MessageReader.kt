@@ -26,8 +26,10 @@ internal object MessageReader {
     suspend fun read(context: Context, text: String) {
         said += 1
         val id = said
-        val words = spoken(text)
-        val language = withContext(Dispatchers.Default) { language(context, words) }
+        val (words, language) = withContext(Dispatchers.Default) {
+            val spoken = spoken(text)
+            spoken to language(context, spoken)
+        }
         val voice = voice(context)
         if (!ready.await()) {
             voice.shutdown()
@@ -35,11 +37,42 @@ internal object MessageReader {
             ready = CompletableDeferred()
             return
         }
-        if (id != said) return
+        if (id != said || words.isEmpty()) return
         voice.language = language?.takeIf { voice.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
             ?: Locale.getDefault()
+        val limit = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1000)
+        val chunks = split(words, limit)
+        if (chunks.isEmpty()) return
         reading = text
-        voice.speak(words, TextToSpeech.QUEUE_FLUSH, null, id.toString())
+        for ((index, chunk) in chunks.withIndex()) {
+            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val tag = if (index == chunks.lastIndex) id.toString() else "$id:$index"
+            if (voice.speak(chunk, mode, null, tag) == TextToSpeech.ERROR) {
+                if (id == said) reading = null
+                voice.stop()
+                return
+            }
+        }
+    }
+
+    private fun split(text: String, limit: Int): List<String> {
+        if (text.length <= limit) return listOf(text)
+        val chunks = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            val maxEnd = (start + limit).coerceAtMost(text.length)
+            var end = maxEnd
+            if (end < text.length) {
+                val para = text.lastIndexOf("\n\n", end - 1).takeIf { it > start + limit / 2 }
+                val line = text.lastIndexOf('\n', end - 1).takeIf { it > start + limit / 2 }
+                val space = text.lastIndexOf(' ', end - 1).takeIf { it > start + limit / 2 }
+                end = para ?: line ?: space ?: maxEnd
+            }
+            val piece = text.substring(start, end).trim()
+            if (piece.isNotEmpty()) chunks += piece
+            start = if (end > start) end else maxEnd
+        }
+        return chunks
     }
 
     fun stop() {
@@ -56,12 +89,12 @@ internal object MessageReader {
 
             override fun onDone(utteranceId: String?) = ended(utteranceId)
 
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = ended(utteranceId)
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = stopped(utteranceId)
 
-            override fun onError(utteranceId: String?, errorCode: Int) = ended(utteranceId)
+            override fun onError(utteranceId: String?, errorCode: Int) = failed(utteranceId)
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = ended(utteranceId)
+            override fun onError(utteranceId: String?) = failed(utteranceId)
         })
         voice = created
     }
@@ -69,6 +102,23 @@ internal object MessageReader {
     private fun ended(utteranceId: String?) {
         main.post {
             if (utteranceId == said.toString()) reading = null
+        }
+    }
+
+    private fun stopped(utteranceId: String?) {
+        main.post {
+            val current = said.toString()
+            if (utteranceId == current || utteranceId?.startsWith("$current:") == true) reading = null
+        }
+    }
+
+    private fun failed(utteranceId: String?) {
+        main.post {
+            val current = said.toString()
+            if (utteranceId == current || utteranceId?.startsWith("$current:") == true) {
+                reading = null
+                voice?.stop()
+            }
         }
     }
 

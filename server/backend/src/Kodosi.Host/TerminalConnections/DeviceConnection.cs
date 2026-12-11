@@ -16,6 +16,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
     private readonly CancellationTokenSource stopped = new();
     private readonly CancellationTokenSource expired;
     private readonly Lock expirySync = new();
+    private readonly Lock stopSync = new();
     private readonly RelayBudget relays;
     private readonly TimeProvider clock;
     private readonly Task writer;
@@ -25,6 +26,9 @@ internal sealed class DeviceConnection : IAsyncDisposable
     private long sendingSince;
     private long backlogSince;
     private int closing;
+    private int stopping;
+    private bool expiryDisposed;
+    private bool stopDisposed;
 
     public DeviceConnection(WebSocket socket, Guid userId, string deviceId, RelayBudget relays, TimeProvider clock, bool hosts = false)
     {
@@ -42,7 +46,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
     public bool Hosts { get; }
     public CancellationToken Stopped => stopped.Token;
     public CancellationToken Expired => expired.Token;
-    public bool IsOpen => Volatile.Read(ref closing) == 0 && !stopped.IsCancellationRequested && Socket.State == WebSocketState.Open;
+    public bool IsOpen => Volatile.Read(ref closing) == 0 && Volatile.Read(ref stopping) == 0 && Socket.State == WebSocketState.Open;
 
     public TimeSpan Silence => clock.GetElapsedTime(Volatile.Read(ref heard));
 
@@ -56,7 +60,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
     {
         lock (expirySync)
         {
-            if (stopped.IsCancellationRequested || value <= expires) return;
+            if (expiryDisposed || Volatile.Read(ref stopping) != 0 || value <= expires) return;
             expires = value;
             var remaining = value - clock.GetUtcNow();
             expired.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
@@ -100,10 +104,13 @@ internal sealed class DeviceConnection : IAsyncDisposable
 
     public void Abort()
     {
-        if (stopped.IsCancellationRequested) return;
-        queue.Writer.TryComplete();
-        stopped.Cancel();
-        Socket.Abort();
+        lock (stopSync)
+        {
+            if (stopDisposed || Interlocked.Exchange(ref stopping, 1) != 0) return;
+            queue.Writer.TryComplete();
+            stopped.Cancel();
+            Socket.Abort();
+        }
     }
 
     private static long Cost(byte[] bytes) => bytes.Length + FrameOverhead;
@@ -162,9 +169,17 @@ internal sealed class DeviceConnection : IAsyncDisposable
     {
         Abort();
         await writer;
-        lock (expirySync) expired.Dispose();
-        stopped.Dispose();
-        Socket.Dispose();
+        lock (expirySync)
+        {
+            expiryDisposed = true;
+            expired.Dispose();
+        }
+        lock (stopSync)
+        {
+            stopDisposed = true;
+            stopped.Dispose();
+            Socket.Dispose();
+        }
     }
 
     private readonly record struct Outgoing(byte[] Bytes, WebSocketMessageType Type);

@@ -214,6 +214,12 @@ impl BrowserHost {
         }
     }
 
+    pub(super) async fn remove_window(&self, profile: &str, window: &str) {
+        if let Some(browsers) = self.browsers.get() {
+            browsers.remove_window(profile, window).await;
+        }
+    }
+
     pub(crate) async fn status(&self) -> BrowserStatus {
         let engine = match on_disk() {
             Some(program) => Some(program.display().to_string()),
@@ -221,9 +227,18 @@ impl BrowserHost {
                 .await
                 .map(|(version, _)| format!("Chromium {version}")),
         };
+        let profiles = self.profiles();
+        let (sources, sites) = tokio::task::spawn_blocking(move || {
+            (
+                shared_browser::sign_in_sources(),
+                shared_browser::copied_sites(&profiles, KEPT_PROFILE),
+            )
+        })
+        .await
+        .unwrap_or_default();
         BrowserStatus {
-            sources: shared_browser::sign_in_sources(),
-            sites: shared_browser::copied_sites(&self.profiles(), KEPT_PROFILE),
+            sources,
+            sites,
             engine,
             getting: self.getting(),
             privacy: self.privacy(),
@@ -237,15 +252,18 @@ impl BrowserHost {
             .clone()
     }
 
-    fn persist_from_browser(&self, privacy: Privacy) {
-        *self
-            .privacy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = privacy.normalized();
+    fn persist_from_browser(&self, fallback: Privacy) {
         let host = self.clone();
         tokio::spawn(async move {
             let _one = host.choosing.lock().await;
-            let latest = host.privacy();
+            let latest = host
+                .browsers
+                .get()
+                .map_or_else(|| fallback.normalized(), Browsers::privacy);
+            *host
+                .privacy
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = latest.clone();
             let file = host.folder.join(SETTINGS);
             if let Ok(bytes) = serde_json::to_vec(&latest) {
                 drop(

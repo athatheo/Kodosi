@@ -311,6 +311,11 @@ final class AppModel {
         shareRoute = nil
         lastShareTargets = nil
         dosiTalk.end()
+        talkWish?.cancel()
+        talkWish = nil
+        talkWanted = false
+        push.opened = nil
+        MessageReader.shared.stop()
         approvals.reset()
         dosiDevice = nil
     }

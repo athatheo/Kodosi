@@ -15,6 +15,7 @@ import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentPages
 import com.kodosi.mobile.canvas.StreamingWifi
 import com.kodosi.mobile.canvas.VideoPipes
+import com.kodosi.mobile.chat.MessageReader
 import com.kodosi.mobile.dosi.DosiStore
 import com.kodosi.mobile.dosi.DosiTalk
 import com.kodosi.mobile.dosi.DosiTalkService
@@ -445,12 +446,17 @@ class AppModel(
         account.reset(userId)
         sessions.reset()
         launchers.clear()
-        notifications.reset()
+        notificationJob?.cancel()
+        notificationJob = scope.launch(notificationIo) { notifications.reset() }
         projects.reset(userId)
         people.reset()
         sharing.reset()
         dosi.reset()
         dosiTalk.end()
+        talkWish?.cancel()
+        talkWish = null
+        talkWanted.value = false
+        MessageReader.stop()
         documents.reset()
         canvas.reset()
         video.reset()
@@ -522,10 +528,12 @@ class AppModel(
                 releaseKeptTerminalsOfChangedSessions()
                 observeCanvases()
                 refreshShareShortcuts()
-                notifications.observe(
-                    sessions.state.value.sessions,
-                    account.state.value.userId.takeIf { account.state.value.isReady }
-                )
+                val observedSessions = sessions.state.value.sessions
+                val observedUser = account.state.value.userId.takeIf { account.state.value.isReady }
+                notificationJob?.cancel()
+                notificationJob = scope.launch(notificationIo) {
+                    notifications.observe(observedSessions, observedUser)
+                }
             }
 
             "friends" -> people.receive(event)
@@ -565,11 +573,20 @@ class AppModel(
         phase.value = Phase.Failed(message)
     }
 
+    private val notificationIo = Dispatchers.IO.limitedParallelism(1)
+    private var notificationJob: Job? = null
+
     private fun stop() {
+        notificationJob?.cancel()
+        notificationJob = null
         releaseKeptTerminals()
         terminals.clear()
         dosiTalk.end()
         dosiTalk.runtime = null
+        MessageReader.stop()
+        documents.reset()
+        canvas.reset()
+        video.reset()
         notes.reset()
         commands.cancelPending()
         commands.transport = null

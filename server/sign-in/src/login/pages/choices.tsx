@@ -118,7 +118,15 @@ export function LinkAccount({ kcContext, i18n }: Page<"login-idp-link-confirm.ft
 export function ReplaceLink({ kcContext, i18n }: Page<"login-idp-link-confirm-override.ftl">) {
   const { url, idpDisplayName, brokerContext, message } = kcContext;
   const { msgStr } = i18n;
-  const linked = valueIn(i18n, message?.summary, "federatedIdentityConfirmOverrideMessage");
+  const linked = valueIn(
+    i18n,
+    message?.summary,
+    "federatedIdentityConfirmOverrideMessage",
+    "",
+    "",
+    "",
+    "",
+  );
   const next = brokerContext?.username;
   return (
     <Stage

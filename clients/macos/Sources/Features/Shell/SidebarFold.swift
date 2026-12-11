@@ -41,6 +41,11 @@ final class FoldFrames {
         let y = min(max(rect.minY, view.minY), view.maxY - rect.height)
         return (CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height), false)
     }
+
+    func prune(keeping live: Set<String>) {
+        frames = frames.filter { live.contains($0.key) }
+        tucked.formIntersection(live)
+    }
 }
 
 extension EnvironmentValues {
@@ -120,15 +125,17 @@ struct FoldFlights: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(deps.listedSessions) { session in
-                if let flight = flights[.session(session.id)] {
-                    copy(AgentMark(session: session, size: flight.size, activity: deps.activity(of: session)), flight,
-                         lane: lanes[.session(session.id)])
+            if !flights.isEmpty {
+                ForEach(deps.listedSessions) { session in
+                    if let flight = flights[.session(session.id)] {
+                        copy(AgentMark(session: session, size: flight.size, activity: deps.activity(of: session)), flight,
+                             lane: lanes[.session(session.id)])
+                    }
                 }
-            }
-            ForEach(deps.projects.entries) { project in
-                if let flight = flights[.project(project.id)] {
-                    copy(ProjectSigil(key: project.id, size: flight.size), flight, lane: lanes[.project(project.id)])
+                ForEach(deps.projects.entries) { project in
+                    if let flight = flights[.project(project.id)] {
+                        copy(ProjectSigil(key: project.id, size: flight.size), flight, lane: lanes[.project(project.id)])
+                    }
                 }
             }
         }
@@ -158,6 +165,13 @@ struct FoldFlights: View {
         withTransaction(still) {
             flights = [:]
             lanes = [:]
+        }
+        if let frames {
+            let live = Set(
+                deps.sidebarListing.sessions.flatMap { [FoldMark.session($0.id).id(.row), FoldMark.session($0.id).id(.rail)] }
+                    + deps.projects.entries.flatMap { [FoldMark.project($0.id).id(.row), FoldMark.project($0.id).id(.rail)] },
+            )
+            frames.prune(keeping: live)
         }
     }
 

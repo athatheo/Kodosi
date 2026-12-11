@@ -342,12 +342,13 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
         }
         Unfolding(working) { ProgressCaption(stringResource(R.string.uploading)) }
         Unfolding(browserStarting) { ProgressCaption(stringResource(R.string.loading)) }
+        val canvasLinks = remember(links, session?.hostName) {
+            LinkOpener { address, computer ->
+                links.open(address, computer ?: session?.hostName)
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            CompositionLocalProvider(
-                LocalLinkOpener provides LinkOpener { address, computer ->
-                    links.open(address, computer ?: session?.hostName)
-                }
-            ) {
+            CompositionLocalProvider(LocalLinkOpener provides canvasLinks) {
                 when {
                     part == "files" && shelf -> CanvasShelf(
                         canvas?.items.orEmpty(),
@@ -471,6 +472,7 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
     Crossfade(decoded, modifier, fade(), label = "picture") { result ->
         val picture = result?.getOrNull()
         if (picture != null) {
+            val imageBitmap = remember(picture) { picture.asImageBitmap() }
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) {
                     detectTransformGestures { _, move, scale, _ ->
@@ -481,14 +483,14 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
                 }
             ) {
                 Image(
-                    picture.asImageBitmap(),
+                    imageBitmap,
                     name,
-                    Modifier.fillMaxSize().graphicsLayer(
-                        scaleX = zoom,
-                        scaleY = zoom,
-                        translationX = pan.x,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
                         translationY = pan.y
-                    )
+                    }
                 )
             }
         } else if (result != null) {

@@ -251,8 +251,9 @@ struct FollowsEnd: ViewModifier {
             .scrollPosition($position)
             .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
-                viewport?.wrappedValue = new.containerSize.height
-                let end = max(0, new.contentSize.height - new.containerSize.height)
+                let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
+                viewport?.wrappedValue = visible
+                let end = max(0, new.contentSize.height - visible)
                 let offset = new.contentOffset.y + new.contentInsets.top
                 atEnd?.wrappedValue = offset >= end - 40
                 if new.contentSize != old.contentSize || new.containerSize != old.containerSize || new.contentInsets != old.contentInsets {

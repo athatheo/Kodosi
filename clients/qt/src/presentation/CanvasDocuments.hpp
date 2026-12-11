@@ -49,13 +49,14 @@ public:
     void renew(const QString& pipe);
     void apply(const QJsonObject& event);
     void renewPipes();
-    void reset();
+    void closeAll();
 
 signals:
     void opened(const QString& pipe);
     void received(const QString& pipe, const QString& frame);
     void lost(const QString& pipe, const QString& reason);
     void closed(const QString& pipe, const QString& reason);
+    void resetAll();
 
 private:
     struct Pipe {

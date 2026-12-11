@@ -113,6 +113,7 @@ import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.colors
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.rememberLocalNetworkGate
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
 import java.io.File
@@ -145,6 +146,12 @@ fun SessionScreen(
 ) {
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
+    val wakeGate = rememberLocalNetworkGate(
+        model.preferences,
+        R.string.local_network_wake_title,
+        R.string.local_network_wake_reason,
+        rememberDecline = false
+    )
     val connection = remember(sessionId) { model.connection(sessionId) } ?: return
     val state by connection.state.collectAsStateWithLifecycle()
     val keptScreen by connection.showsKeptScreen.collectAsStateWithLifecycle()
@@ -332,7 +339,9 @@ fun SessionScreen(
                             shown as? Cover.Card,
                             connect = connection::retry,
                             reconnect = model.account::retryConnection,
-                            wake = { session.hostDeviceId?.let(model.account::wakeComputer) }
+                            wake = {
+                                session.hostDeviceId?.let { id -> wakeGate.run { model.account.wakeComputer(id) } }
+                            }
                         )
                     }
                     ReconnectingNotice(

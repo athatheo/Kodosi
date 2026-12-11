@@ -151,6 +151,7 @@ Claude Code、Copilot CLI 和 Antigravity CLI 即使由你手动启动也了解�
 - 在共享浏览器中右键点击选中的文字（手机上长按），选择 **保存到笔记**，即可将其添加到笔记中今天那一页的末尾。
 - 闲置 10 分钟后，共享浏览器会自动休眠；当你或 Agent 再次使用时，它会重新打开上次浏览的页面。在一台电脑上首次打开共享浏览器时，Kodosi 会自动下载 Kodosi Browser，因此需要稍等片刻。
 - 若想在私有会话中复用你现有浏览器的登录状态，请在 **设置 › 浏览器** 中点击对应浏览器旁的 **复制**。点击 **移除** 可清除已复制的内容，点击 **全部移除** 则会清除所有私有会话中的登录信息与网站数据。在 macOS 上，如果系统限制访问某个浏览器的数据（例如 Safari），请点击该浏览器旁的 **允许…** 以授予“完全磁盘访问权限”。
+- **拦截广告和跟踪器** 在 **设置 › 浏览器** 中默认开启。点击地址栏中的盾牌图标可查看当前网站被拦截的内容，或针对该网站关闭拦截，并可在 **设置 › 浏览器** 的 **已排除的网站** 中管理例外列表。
 - 同样在 **设置 › 浏览器** 中，**Google 表单预测** 允许 Kodosi Browser 向 Google 询问表单中各字段的用途，**跨站 Cookie** 则允许显示在另一网站页面中的网站（例如 YouTube 视频）在那里认出你。两者在你开启之前都会保持关闭。更改其中任一项时，Kodosi Browser 会重新启动，已打开的页面会重新加载。
 - 凡是有权访问该会话的人，都能查看它的画布并使用其共享浏览器。会话关闭后，画布内容会被清空，共享会话浏览器中的登录状态也会被丢弃。
 
@@ -178,6 +179,8 @@ Dosi 是帮你统筹其他 Agent 的 Agent。点击侧边栏底部的 Dosi 头�
 你可以直接问 Dosi 有哪些事需要你处理，或者让它帮你代办某项操作。它能检查你的会话和项目、回复提示、启动或关闭会话以及转达消息。当需要你做决定时，Dosi 会提供选项按钮，同时附带输入框方便你用自己的话回复。
 
 你与 Dosi 的对话会在你的所有设备间保持同步。在 iPhone 和 iPad 上，你可以在输入框上方选择要给哪台电脑上的 Dosi 发消息（默认选中最后回复的那台）。发往离线电脑的消息会先排队，待该电脑重新上线后自动发送；你也可以点击 **不发送** 取消排队中的消息。
+
+你可以通过粘贴、拖放或点击附件按钮向发给 Dosi 的消息附加照片和文件；Kodosi 会先将它们发送到所选电脑，再发出消息。
 
 Dosi 也有自己的画布，和会话的画布一样。Dosi 在画布上展示文件、页面、网站或屏幕时，它回答中的对应步骤会写明展示的内容，点击该步骤即可打开。Dosi 面板顶部的 **画布** 按钮用于打开和隐藏画布，按钮上出现圆点表示有新内容。如果 Dosi 在你的多台电脑上运行，请在画布顶部选择电脑。在 iPhone、iPad 和 Android 上，画布按钮位于 Dosi 页面顶部，横幅会告诉你 Dosi 刚刚展示了什么。**就此询问 Dosi** 会把你正在查看的内容放进你发给 Dosi 的下一条消息。只有你能看到 Dosi 的画布。
 
@@ -264,7 +267,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 | `kodosi session keys <session> ctrl-c` | 向终端发送按键事件。 |
 | `kodosi session wait <session> --until done,failed` | 阻塞等待，直到会话进入指定的任意状态。 |
 | `kodosi session show <session>` | 在应用中聚焦并显示该会话。 |
-| `kodosi dosi say "What needs me?"` | 向 Dosi 发送消息。使用 `kodosi dosi show` 可输出对话内容，`kodosi dosi stop` 可取消当前轮次。 |
+| `kodosi dosi say "What needs me?"` | 向 Dosi 发送消息（添加 `--file <path>` 可附加文件）。使用 `kodosi dosi show` 可输出对话内容，`kodosi dosi stop` 可取消当前轮次。 |
 | `kodosi show <file>` | 在当前会话的画布上打开文件，画布会为正在查看该会话的人打开。使用 `kodosi show <address>` 可在共享浏览器中打开网址，`kodosi show browser` 按当前状态唤出浏览器，`kodosi show screen` 或 `kodosi show window <words>` 向电脑主人的设备显示它的屏幕，`kodosi canvas` 列出画布内容，`kodosi canvas remove <file>` 移除指定文件。 |
 | `kodosi browser open <address>` | 在当前会话的共享浏览器中打开网址（同样支持其他所有 agent-browser 命令）。 |
 | `kodosi skill` | 输出供 Agent 在 Kodosi 中协作使用的 skill；`kodosi skill canvas` 输出画布相关的 skill。 |

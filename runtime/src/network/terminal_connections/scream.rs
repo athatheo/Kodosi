@@ -376,9 +376,11 @@ impl Window {
             None => {}
         }
         self.ref_wnd = self.ref_wnd.max(MIN_REF_WND);
-        self.ref_wnd_lowest = self.ref_wnd;
         if reaction.is_some() {
+            self.ref_wnd_lowest = self.ref_wnd;
             self.last_reaction = Some(now);
+        } else {
+            self.ref_wnd_lowest = self.ref_wnd_lowest.min(self.ref_wnd);
         }
         self.grow(now, scl, latency_scale);
     }

@@ -263,6 +263,7 @@ export class Book {
   private timestampFlush: ReturnType<typeof setTimeout> | undefined;
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
+  private openToday = "";
   /** Set while a page list waits for the person to stop typing a name. */
   private listing: PendingSave | undefined;
 
@@ -277,11 +278,11 @@ export class Book {
   // What the view loaded before stays in use until the notebook answers: an edit names the revision that it
   // changed, so the notebook merges it with what changed since.
   open(today: string): void {
+    this.openToday = today;
     this.thisWeek = mondayOf(today);
     if (!this.weeks.get(this.thisWeek)) this.weeks.set(this.thisWeek, false);
     this.post({ type: "open", view: this.view, today });
-    clearInterval(this.asking);
-    this.asking = setInterval(() => this.askAgain(today), PATIENCE);
+    this.startAsking();
   }
 
   reopen(today: string): void {
@@ -291,13 +292,26 @@ export class Book {
     for (const leaf of this.drafts.keys()) this.again(leaf);
   }
 
-  private askAgain(today: string): void {
+  private startAsking(): void {
+    clearInterval(this.asking);
+    this.asking = setInterval(() => this.askAgain(), PATIENCE);
+  }
+
+  private askAgain(): void {
     if (!this.ready) {
-      this.post({ type: "open", view: this.view, today });
+      this.post({ type: "open", view: this.view, today: this.openToday });
       return;
     }
+    let pending = false;
     for (const [monday, arrived] of this.weeks) {
-      if (!arrived) this.post({ type: "week", view: this.view, monday });
+      if (!arrived) {
+        pending = true;
+        this.post({ type: "week", view: this.view, monday });
+      }
+    }
+    if (!pending) {
+      clearInterval(this.asking);
+      this.asking = undefined;
     }
   }
 
@@ -516,6 +530,7 @@ export class Book {
     if (this.weeks.has(monday)) return;
     this.weeks.set(monday, false);
     this.post({ type: "week", view: this.view, monday });
+    if (this.asking === undefined) this.startAsking();
   }
 
   file(id: string): LoadedFile | undefined {

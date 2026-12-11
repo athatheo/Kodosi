@@ -48,7 +48,7 @@ struct ProjectView: View {
                                 }
                             }
                             .padding([.trailing, .bottom], 6)
-                            .transition(theme.motion.reduced ? .opacity : .scale(scale: 0.08, anchor: .topTrailing).combined(with: .opacity))
+                            .transition(theme.motion.reduced ? .opacity : .scale(scale: 0.96, anchor: .topTrailing).combined(with: .opacity))
                     }
                 }
             }

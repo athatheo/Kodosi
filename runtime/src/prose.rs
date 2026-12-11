@@ -117,21 +117,20 @@ pub struct Written {
 }
 
 pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
-    read_blocks(&newlines(text), folder, shown, 0).0
+    read_blocks(&newlines(text), folder, shown, 0, usize::MAX).0
 }
 
 /// Reads a text that still grows. More text cannot change the first `settled` blocks, so the next
 /// reading can start at byte `from` with `drawn`, and all readings together draw no more than one.
 pub fn written(text: &str, folder: Option<&str>, shown: &[&str], drawn: usize) -> Written {
     let read = newlines(text);
-    let (blocks, mut last) = read_blocks(&read, folder, shown, drawn);
     let lines = read.rfind('\n').map_or(0, |end| end + 1);
-    if lines < read.len() {
-        last = match lines {
-            0 => Last::none(drawn),
-            lines => read_blocks(&read[..lines], folder, shown, drawn).1,
-        };
-    }
+    let settle_before = if lines < read.len() {
+        lines
+    } else {
+        usize::MAX
+    };
+    let (blocks, last) = read_blocks(&read, folder, shown, drawn, settle_before);
     let line = read[..last.start].rfind('\n').map_or(0, |end| end + 1);
     Written {
         blocks,
@@ -162,6 +161,7 @@ fn read_blocks(
     folder: Option<&str>,
     shown: &[&str],
     drawn: usize,
+    settle_before: usize,
 ) -> (Vec<Block>, Last) {
     let mut reader = Reader {
         writer: Writer::Agent {
@@ -192,7 +192,12 @@ fn read_blocks(
             Event::End(_) => depth = depth.saturating_sub(1),
             _ => {}
         }
-        if starts && reader.rest.is_none() && reader.runs.is_empty() && !reader.blocks.is_empty() {
+        if starts
+            && range.start < settle_before
+            && reader.rest.is_none()
+            && reader.runs.is_empty()
+            && !reader.blocks.is_empty()
+        {
             last = Last {
                 blocks: reader.blocks.len(),
                 start: range.start,
@@ -1432,6 +1437,18 @@ mod tests {
         for text in ["x\n\n".repeat(5_000), "- x\n\n# y\n\n".repeat(2_000)] {
             assert!(grown(&text, 4_001).len() <= MOST_BLOCKS);
         }
+        // Crossing MOST_TABLE_CELLS on an incomplete trailing line must never yield settled > blocks.len().
+        let mut crossing = String::from(
+            "| a |\n|---|\n| 1 |\n---\n\n| b |\n|---|\n| 2 |\n---\n\n| c1 | c2 | c3 | c4 |\n|---|---|---|---|",
+        );
+        for row in 0..1021 {
+            crossing.push_str(&format!("\n| {row} | {row} | {row} | {row} |"));
+        }
+        crossing.push_str("\n| last | row | crosses | limit |");
+        let read = written(&crossing, None, &[], 0);
+        assert!(read.settled <= read.blocks.len());
+        assert!(read.from <= crossing.len());
+        assert!(grown(&crossing, 2_000).len() <= MOST_BLOCKS);
     }
 
     const NAMES: [&str; 6] = [

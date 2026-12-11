@@ -69,8 +69,15 @@ public:
             m_decoderSide->ReleaseSync(qtKey);
         }
         decoder->unlock(decoder->lock_ctx);
-        if (!handed || m_qtSide->AcquireSync(qtKey, handoverWait) != S_OK)
+        if (!handed)
             return false;
+        if (m_qtSide->AcquireSync(qtKey, handoverWait) != S_OK) {
+            m_opened.Reset();
+            m_qtSide.Reset();
+            m_shared.Reset();
+            m_decoderSide.Reset();
+            return false;
+        }
         m_context->CopyResource(m_local.Get(), m_opened.Get());
         m_qtSide->ReleaseSync(decoderKey);
         return true;
@@ -82,7 +89,7 @@ public:
 private:
     bool fit(QRhi& rhi, ID3D11Device* decoderDevice, QSize size)
     {
-        if (m_local && m_size == size && m_decoderDevice == decoderDevice)
+        if (m_local && m_shared && m_size == size && m_decoderDevice == decoderDevice)
             return true;
         m_planes = {};
         m_local.Reset();
@@ -144,7 +151,12 @@ private:
 };
 }
 
-std::shared_ptr<VideoGpu> findVideoGpu()
+std::optional<QByteArray> videoGpuHint()
+{
+    return std::nullopt;
+}
+
+std::shared_ptr<VideoGpu> findVideoGpu(std::optional<QByteArray>)
 {
     AVBufferRef* device = nullptr;
     if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0) < 0)

@@ -31,8 +31,32 @@ public final class ListenSession {
     ) async throws -> ListenSession {
         var made: [any Recognizer] = []
         do {
-            let others = try await recognizer(language: language, models: models)
-            made.append(others)
+            let others: any Recognizer
+            let you: any Recognizer?
+            if source.kind == .room {
+                others = try await recognizer(language: language, models: models)
+                made.append(others)
+                you = nil
+            } else {
+                async let loadOthers: Result<any Recognizer, any Error> = {
+                    do { return try await .success(recognizer(language: language, models: models)) }
+                    catch { return .failure(error) }
+                }()
+                async let loadYou: Result<any Recognizer, any Error> = {
+                    do { return try await .success(recognizer(language: language, models: models)) }
+                    catch { return .failure(error) }
+                }()
+                let othersResult = await loadOthers
+                let youResult = await loadYou
+                if case let .success(loaded) = othersResult {
+                    made.append(loaded)
+                }
+                if case let .success(loaded) = youResult {
+                    made.append(loaded)
+                }
+                others = try othersResult.get()
+                you = try youResult.get()
+            }
             let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
             let origin = mach_absolute_time()
             let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
@@ -41,12 +65,7 @@ public final class ListenSession {
             var listeners = [(SideListener(side: .others, recognizer: others, speakers: speakers, events: events), othersSound)]
             let microphone: Microphone
             let tap: CallTap?
-            if source.kind == .room {
-                microphone = Microphone(batcher: voices)
-                tap = nil
-            } else {
-                let you = try await recognizer(language: language, models: models)
-                made.append(you)
+            if let you {
                 let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
                 feeds.append(youFeed)
                 listeners.append((SideListener(side: .you, recognizer: you, speakers: nil, events: events), youSound))
@@ -56,6 +75,9 @@ public final class ListenSession {
                 } else {
                     tap = try CallTap(app: nil, batcher: voices)
                 }
+            } else {
+                microphone = Microphone(batcher: voices)
+                tap = nil
             }
             do {
                 try microphone.start { error in events(.ended(error)) }
@@ -120,8 +142,10 @@ struct SideListener {
                     warned = true
                     events(.silent(side: side))
                 }
-                try await speakers?.hear(samples)
-                let recognized = try await recognizer.hear(samples)
+                async let diarized: Void = speakers?.hear(samples) ?? ()
+                async let heard = recognizer.hear(samples)
+                let recognized = try await heard
+                try await diarized
                 pending += recognized.words
                 let words = await release(&pending, all: false)
                 let until = min(recognized.until, pending.first?.start ?? recognized.until)
@@ -130,11 +154,20 @@ struct SideListener {
                     told = until
                 }
             }
-            try await speakers?.finish()
+            var speakerFailure: any Error?
+            do {
+                try await speakers?.finish()
+            } catch {
+                speakerFailure = error
+            }
             pending += try await recognizer.finish().words
             let words = await release(&pending, all: true)
             events(.heard(side: side, words: words, until: Double(position) / sampleRate))
+            if let speakerFailure {
+                events(.ended(speakerFailure))
+            }
         } catch {
+            _ = try? await recognizer.finish()
             events(.ended(error))
         }
     }

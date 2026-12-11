@@ -81,7 +81,7 @@ Item {
             }
         }
         RotationAnimator on rotation {
-            running: loadingArc.visible && !KodosiTheme.reduceMotion
+            running: loadingArc.visible && !KodosiTheme.reduceMotion && KodosiTheme.shown
             from: 0
             to: 360
             duration: 1100

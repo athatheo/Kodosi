@@ -1,4 +1,4 @@
-use std::{collections::HashMap, net::SocketAddr};
+use std::{collections::HashMap, net::SocketAddr, time::SystemTime};
 
 use aws_lc_rs::hmac;
 use serde_json::Value;
@@ -27,7 +27,7 @@ pub(crate) struct Grant {
     slot: u8,
     secret: [u8; SECRET],
     server_time: i64,
-    given: tokio::time::Instant,
+    given: SystemTime,
 }
 
 impl Grant {
@@ -56,13 +56,18 @@ impl Grant {
                 slot,
                 secret,
                 server_time,
-                given: tokio::time::Instant::now(),
+                given: SystemTime::now(),
             },
         ))
     }
 
     fn bind(&self) -> [u8; BIND_BYTES] {
-        let since = i64::try_from(self.given.elapsed().as_millis()).unwrap_or(i64::MAX);
+        let since = self
+            .given
+            .elapsed()
+            .ok()
+            .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+            .unwrap_or(0);
         self.bind_at(self.server_time.saturating_add(since))
     }
 
@@ -290,7 +295,27 @@ impl Peers {
         }
     }
 
-    pub(crate) fn forget_relayed(&self, pipe: Uuid) {
+    fn close_relayed_stand_in(&self, stand_in: SocketAddr) {
+        if let Ok(dialed) = self.dialed.lock() {
+            for joined in dialed
+                .values()
+                .filter(|joined| joined.stand_in == Some(stand_in))
+            {
+                joined.connection.close(VarInt::from_u32(0), b"");
+            }
+        }
+        #[cfg(feature = "host")]
+        if let Ok(arrived) = self.arrived.lock() {
+            for joined in arrived
+                .values()
+                .filter(|joined| joined.stand_in == Some(stand_in))
+            {
+                joined.connection.close(VarInt::from_u32(0), b"");
+            }
+        }
+    }
+
+    pub(crate) fn forget_relayed(self: &Arc<Self>, pipe: Uuid) {
         let Some(gone) = self
             .grants
             .lock()
@@ -310,19 +335,39 @@ impl Peers {
                 .flatten()
                 .any(|grant| grant.allocation == gone.allocation)
         });
-        if !used
-            && let Ok(bound) = self.bound.try_lock()
-            && let Some(bound) = bound.as_ref()
-            && let Some(stand_in) = bound.socket.forget_route(gone.allocation)
-            && let Ok(dialed) = self.dialed.lock()
-        {
-            for joined in dialed
-                .values()
-                .filter(|joined| joined.stand_in == Some(stand_in))
-            {
-                joined.connection.close(VarInt::from_u32(0), b"");
-            }
+        if used {
+            return;
         }
+        if let Ok(bound) = self.bound.try_lock() {
+            if let Some(bound) = bound.as_ref()
+                && let Some(stand_in) = bound.socket.forget_route(gone.allocation)
+            {
+                self.close_relayed_stand_in(stand_in);
+            }
+            return;
+        }
+        let peers = Arc::clone(self);
+        let allocation = gone.allocation;
+        tokio::spawn(async move {
+            let still_used = peers.grants.lock().is_ok_and(|grants| {
+                grants
+                    .values()
+                    .flatten()
+                    .any(|grant| grant.allocation == allocation)
+            });
+            if still_used {
+                return;
+            }
+            let stand_in = peers
+                .bound
+                .lock()
+                .await
+                .as_ref()
+                .and_then(|bound| bound.socket.forget_route(allocation));
+            if let Some(stand_in) = stand_in {
+                peers.close_relayed_stand_in(stand_in);
+            }
+        });
     }
 
     pub(super) async fn routed(&self, stand_in: SocketAddr) -> bool {
@@ -349,10 +394,23 @@ impl Peers {
         };
         let stand_in = bound.socket.stand_in_of(allocation);
         let in_use = stand_in.is_some()
-            && self.dialed.lock().is_ok_and(|dialed| {
+            && (self.dialed.lock().is_ok_and(|dialed| {
                 dialed
                     .values()
                     .any(|joined| joined.open() && joined.stand_in == stand_in)
+            }) || {
+                #[cfg(feature = "host")]
+                {
+                    self.arrived.lock().is_ok_and(|arrived| {
+                        arrived
+                            .values()
+                            .any(|joined| joined.open() && joined.stand_in == stand_in)
+                    })
+                }
+                #[cfg(not(feature = "host"))]
+                {
+                    false
+                }
             });
         if !in_use {
             let _ = bound.socket.forget_route(allocation);
@@ -484,7 +542,7 @@ mod tests {
             slot,
             secret: [7; SECRET],
             server_time: 1_000,
-            given: tokio::time::Instant::now(),
+            given: SystemTime::now(),
         }
     }
 
@@ -558,7 +616,7 @@ mod tests {
             slot: u8::try_from(vector["slot"].as_u64().unwrap()).unwrap(),
             secret: bytes("secretHex").try_into().unwrap(),
             server_time: 0,
-            given: tokio::time::Instant::now(),
+            given: SystemTime::now(),
         };
         assert_eq!(
             grant.bind_at(vector["time"].as_i64().unwrap()).to_vec(),

@@ -2,6 +2,7 @@
 
 #include <QLocale>
 #include <QStringList>
+#include <algorithm>
 
 namespace kodosi {
 namespace {
@@ -81,7 +82,13 @@ QString DosiWords::target(const QVariantMap& where)
         return tr("the sessions");
     if (kind == QStringLiteral("projects"))
         return tr("the projects");
-    return where.value(QStringLiteral("value")).toString();
+    const auto value = where.value(QStringLiteral("value")).toString();
+    if (kind == QStringLiteral("file")) {
+        const auto slash = std::max(value.lastIndexOf(u'/'), value.lastIndexOf(u'\\'));
+        if (slash >= 0 && slash + 1 < value.size())
+            return value.mid(slash + 1);
+    }
+    return value;
 }
 
 QString DosiWords::receipt(const QVariantMap& tool)
@@ -91,7 +98,7 @@ QString DosiWords::receipt(const QVariantMap& tool)
     if (tool.value(QStringLiteral("text")).toString().trimmed().isEmpty())
         return isRunning(tool) ? action.doing(where) : action.done(where);
     const auto words = said(tool);
-    return where.isEmpty() ? words : words + QStringLiteral(" · ") + where;
+    return where.isEmpty() ? words : words + QStringLiteral(", ") + where;
 }
 
 QString DosiWords::said(const QVariantMap& tool)

@@ -120,8 +120,16 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
 
-    val targetsJson = remember(sessionsState.sessions, dosiState.snapshot, accountState.computers) {
-        buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiState.computer(accountState) != null)
+    val targetsJson = remember(
+        sessionsState.sessions,
+        dosiState.snapshot,
+        dosiState.device,
+        dosiState.connected,
+        accountState.online,
+        accountState.computers
+    ) {
+        val dosiAvailable = dosiState.connected && accountState.online && dosiState.computer(accountState) != null
+        buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiAvailable)
     }
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -604,6 +612,12 @@ internal class NotesPage(
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
+        onSend = { _, _, _, _ -> }
+        onShare = {}
+        onOpenUrl = {}
+        onPickFile = {}
+        onImportMarkdown = {}
+        onSaveFile = { _, _ -> }
         hide()
         unbind()
         if (!ready) {

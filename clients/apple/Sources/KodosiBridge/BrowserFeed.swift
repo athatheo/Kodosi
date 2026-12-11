@@ -272,7 +272,9 @@ public final class BrowserFeed {
                     framing = VideoZoom()
                 }
             }
-            window = state
+            if window != state {
+                window = state
+            }
             if state.layer != nil {
                 picture = .live
                 still = nil

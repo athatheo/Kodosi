@@ -226,6 +226,7 @@ internal abstract class ViewHost(
         if (closed) return
         closed = true
         stable?.cancel()
+        unbind()
         if (!stopped) {
             web.stopLoading()
             web.destroy()

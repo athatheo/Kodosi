@@ -179,10 +179,17 @@ private fun QuestionPanel(
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(Lifecycle.State.RESUMED)
     val front = resumed && LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(gate, front) {
+    LaunchedEffect(gate, front, reduced, colors.paper) {
         if (front) {
             try {
-                while (!gate.read) withFrameMillis(gate::front)
+                if (reduced || colors.paper) {
+                    while (!gate.read) {
+                        gate.front(android.os.SystemClock.uptimeMillis())
+                        if (!gate.read) delay(1_000L)
+                    }
+                } else {
+                    while (!gate.read) withFrameMillis(gate::front)
+                }
             } finally {
                 gate.away()
             }

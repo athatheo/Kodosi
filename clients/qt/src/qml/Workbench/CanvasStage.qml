@@ -40,8 +40,6 @@ Item {
     signal closeRequested()
     signal findRequested()
 
-    Behavior on part { NumberAnimation { duration: KodosiTheme.motionSoft; easing.type: Easing.OutCubic } }
-
     CanvasBody {
         anchors.fill: parent
         visible: root.joined
@@ -133,7 +131,7 @@ Item {
             Accessible.role: Accessible.Button
             Accessible.name: qsTr("Side by side")
             Accessible.description: qsTr("Shows the session beside its canvas")
-            onClicked: root.wideChosen(false)
+            onClicked: root.narrow ? root.hideRequested() : root.wideChosen(false)
         }
     }
     MouseArea {

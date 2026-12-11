@@ -7,7 +7,7 @@ use super::{DosiBody, DosiItem, DosiLive, DosiLiveItem, DosiToolStatus, conversa
 
 pub(super) const MAX_LIVE_ITEMS: usize = 32;
 #[cfg(feature = "host")]
-const VERSIONS: usize = 64;
+const VERSIONS: usize = 256;
 
 #[cfg(feature = "host")]
 fn hash(value: impl Hash) -> u64 {

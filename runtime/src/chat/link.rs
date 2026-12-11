@@ -52,6 +52,7 @@ pub(crate) struct Links {
     pictures: Option<Arc<Path>>,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
+    stop: CancellationToken,
     _served: Arc<tokio_util::sync::DropGuard>,
 }
 
@@ -59,6 +60,7 @@ pub(crate) struct Links {
 struct CodexAddresses {
     namespace: Arc<str>,
     stop: CancellationToken,
+    tasks: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
 
 impl Links {
@@ -86,6 +88,7 @@ impl Links {
             pictures: Some(pictures),
             addresses: addresses.into(),
             codex,
+            stop: stop.clone(),
             _served: Arc::new(stop.drop_guard()),
         }
     }
@@ -99,8 +102,17 @@ impl Links {
             pictures: None,
             addresses: Arc::new([]),
             codex: None,
+            stop: stop.clone(),
             _served: Arc::new(stop.drop_guard()),
         }
+    }
+
+    pub(crate) async fn shutdown(&self) {
+        self.stop.cancel();
+        let Some(codex) = &self.codex else {
+            return;
+        };
+        codex.shutdown().await;
     }
 
     pub(crate) fn room(&self, session: Uuid, files: PathBuf) -> SessionChat {
@@ -152,13 +164,14 @@ impl CodexAddresses {
         Some(Self {
             namespace,
             stop: stop.clone(),
+            tasks: Arc::new(Mutex::new(Vec::new())),
         })
     }
 
     fn serve(&self, session: Uuid, chat: &ChatHandle, pictures: Option<PathBuf>) -> Option<String> {
         let (endpoint, server) = Self::endpoints(&self.namespace, session)?;
         let address = super::codex_link::address(endpoint.address())?;
-        tokio::spawn(super::codex_link::serve(
+        let task = tokio::spawn(super::codex_link::serve(
             endpoint,
             server.address().to_owned(),
             chat.jobs(),
@@ -166,7 +179,25 @@ impl CodexAddresses {
             self.stop.clone(),
             pictures,
         ));
+        let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+        tasks.retain(|handle| !handle.is_finished());
+        tasks.push(task);
         Some(address)
+    }
+
+    async fn shutdown(&self) {
+        let tasks = {
+            let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+            std::mem::take(&mut *tasks)
+        };
+        drop(
+            tokio::time::timeout(Duration::from_secs(3), async {
+                for task in tasks {
+                    drop(task.await);
+                }
+            })
+            .await,
+        );
     }
 
     fn endpoints(
@@ -454,8 +485,9 @@ async fn wait<T>(
     tokio::pin!(hold);
     loop {
         tokio::select! {
+            biased;
             answer = &mut answer => return Some(answer.ok()),
-            () = &mut hold => return Some(None),
+            () = &mut hold => return Some(answer.try_recv().ok()),
             read = stream.read_buf(kept) => match read {
                 Ok(more) if more > 0 && kept.len() <= MOST_KEPT => {}
                 _ => return None,

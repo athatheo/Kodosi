@@ -10,23 +10,15 @@ const PRIVATE: [&str; 3] = [
 
 pub(super) struct Clipboard {
     seen: isize,
-    last: Option<String>,
 }
 
 impl Clipboard {
     pub(super) fn new() -> Self {
-        Self {
-            seen: count(),
-            last: None,
-        }
+        Self { seen: count() }
     }
 
-    pub(super) fn is_new(&mut self, text: &str) -> bool {
-        if self.last.as_deref() == Some(text) {
-            return false;
-        }
-        self.last = Some(text.to_owned());
-        true
+    pub(super) const fn seen(&self) -> isize {
+        self.seen
     }
 
     pub(super) fn settle(&mut self) {
@@ -39,7 +31,6 @@ impl Clipboard {
     }
 
     pub(super) fn put(&mut self, text: &str) {
-        self.last = Some(text.to_owned());
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();
         // SAFETY: `NSPasteboardTypeString` is an immutable AppKit constant.

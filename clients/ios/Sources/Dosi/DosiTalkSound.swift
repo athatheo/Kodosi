@@ -1,5 +1,6 @@
 import AVFoundation
 import KodosiBridge
+import KodosiDesign
 import os
 
 final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
@@ -14,11 +15,11 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
         var ended = false
     }
 
-    // Safe because the main actor starts, restarts and stops the engine, only the tap of the microphone
-    // uses the converters, and only `queue` uses the player and the sentences.
+    // Safe because only `queue` starts, restarts, stops the engine, touches the player and the sentences,
+    // and only the tap of the microphone uses the converters.
     let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    private let queue = DispatchQueue(label: "com.kodosi.talk.sound")
+    private let queue = DispatchQueue(label: "com.kodosi.talk.sound", qos: .userInitiated)
     private let runtime: RuntimeHandle
     private let voice: AVAudioFormat
     private let ears: AVAudioFormat
@@ -32,6 +33,7 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
     private var run: UInt64 = 0
     private var sentences: [Sentence] = []
     private var stopped = false
+    private var tapped = false
 
     init(
         runtime: RuntimeHandle, words: AVAudioFormat,
@@ -49,42 +51,72 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
         engine.attach(player)
     }
 
-    @MainActor
-    func start() throws {
-        try engine.inputNode.setVoiceProcessingEnabled(true)
-        engine.connect(player, to: engine.mainMixerNode, format: voice)
-        try listen()
-    }
-
-    @MainActor
-    func restart() throws {
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
-        queue.sync {
-            run += 1
-            player.stop()
-        }
-        try listen()
-        queue.sync {
-            for sentence in sentences {
-                for sound in sentence.unplayed {
-                    schedule(sound, of: sentence.id)
+    func start(audio: TalkAudio) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            queue.async {
+                guard !self.stopped else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                do {
+                    try audio.take(answering: true)
+                    try self.engine.inputNode.setVoiceProcessingEnabled(true)
+                    self.engine.connect(self.player, to: self.engine.mainMixerNode, format: self.voice)
+                    try self.listenOnQueue()
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
                 }
             }
-            resume()
         }
     }
 
-    @MainActor
-    func stop() {
-        engine.inputNode.removeTap(onBus: 0)
-        queue.sync {
-            stopped = true
-            sentences = []
-            player.stop()
+    func restart() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            queue.async {
+                guard !self.stopped else {
+                    continuation.resume()
+                    return
+                }
+                do {
+                    self.run += 1
+                    self.player.stop()
+                    self.engine.stop()
+                    if self.tapped {
+                        self.engine.inputNode.removeTap(onBus: 0)
+                        self.tapped = false
+                    }
+                    try self.listenOnQueue()
+                    for sentence in self.sentences {
+                        for sound in sentence.unplayed {
+                            self.schedule(sound, of: sentence.id)
+                        }
+                    }
+                    self.resume()
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
         }
-        engine.stop()
-        try? engine.inputNode.setVoiceProcessingEnabled(false)
+    }
+
+    func stop(audio: TalkAudio?) async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                self.stopped = true
+                self.sentences = []
+                self.player.stop()
+                if self.tapped {
+                    self.engine.inputNode.removeTap(onBus: 0)
+                    self.tapped = false
+                }
+                self.engine.stop()
+                try? self.engine.inputNode.setVoiceProcessingEnabled(false)
+                audio?.restore()
+                continuation.resume()
+            }
+        }
     }
 
     func lower(_ low: Bool) {
@@ -173,16 +205,17 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
         runtime.talkSounded(front.id, ended: false)
     }
 
-    @MainActor
-    private func listen() throws {
+    private func listenOnQueue() throws {
         let input = engine.inputNode
         let hardware = input.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw Failure.noMicrophone }
+        let bufferSize = AVAudioFrameCount(max(hardware.sampleRate / 50, 256))
         // A tap with another format than its microphone ends the app, and the format read here can be the one
         // before a change of the audio device.
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(hardware.sampleRate / 10), format: nil) { @Sendable [weak self] buffer, _ in
+        input.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable [weak self] buffer, _ in
             self?.take(buffer)
         }
+        tapped = true
         engine.prepare()
         try engine.start()
     }

@@ -78,6 +78,23 @@ class EngineFeedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, self.assertRaises(SystemExit):
             self.script.feed(Path(temporary))
 
+    def test_release_validation_refuses_mismatched_link_and_missing_platforms(self) -> None:
+        wanted = self.script.expected_link()
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            package(folder, "mac-arm64", "Kodosi Browser.app", link=wanted)
+            package(folder, "linux-x64", "kodosi-browser/kodosi-browser", data=b"linux", link=wanted)
+            partial = self.script.feed(folder)
+            with self.assertRaises(SystemExit):
+                self.script.validate_release_feed(partial)
+            self.script.validate_release_feed(partial, allow_partial=True)
+            package(folder, "windows-x64", "kodosi-browser/kodosi-browser.exe", data=b"windows", link=wanted)
+            complete = self.script.feed(folder)
+            self.script.validate_release_feed(complete)
+            stale = {**complete, "link": wanted - 1}
+            with self.assertRaises(SystemExit):
+                self.script.validate_release_feed(stale)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -114,10 +114,16 @@ class CommandSink(private val words: Words) {
     }
 
     fun abandonPending() {
-        val waiting = synchronized(pending) { pending.toList().also { pending.clear() } }
-        for ((requestId, request) in waiting) {
-            abandoned.addLast(Abandoned(requestId, request.operation))
-            if (abandoned.size > MAX_PENDING) abandoned.removeFirst()
+        val waiting = synchronized(pending) {
+            pending.toList().also { items ->
+                pending.clear()
+                for ((requestId, request) in items) {
+                    abandoned.addLast(Abandoned(requestId, request.operation))
+                    if (abandoned.size > MAX_PENDING) abandoned.removeFirst()
+                }
+            }
+        }
+        for ((_, request) in waiting) {
             request.answer.completeExceptionally(LostAnswer(words.outcomeUnknown))
         }
     }

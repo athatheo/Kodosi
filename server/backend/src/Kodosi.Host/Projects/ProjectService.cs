@@ -148,6 +148,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         if (!await db.Projects.AnyAsync(x => x.Id == id, ct)) return;
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
+        RefuseHidden(project);
         var people = await MemberIdsAsync(id, ct, invited: true);
         var viewers = await SessionPeopleAsync(id, ct);
         var sessions = await SessionsOf(id).ToListAsync(ct);

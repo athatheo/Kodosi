@@ -69,6 +69,7 @@ public final class SessionChat {
     @ObservationIgnored private let store: CanvasStore
     @ObservationIgnored let session: String
     @ObservationIgnored private var link: DocumentLink?
+    @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var kept: [ChatItem] = []
     @ObservationIgnored private var writings: [String: ChatWriting] = [:]
@@ -121,18 +122,21 @@ public final class SessionChat {
         defer {
             watchers -= 1
             if watchers == 0 {
+                openTask?.cancel()
+                openTask = nil
                 link?.close()
                 link = nil
                 linked = false
             }
         }
-        if link == nil {
-            await connect()
+        if link == nil, openTask == nil {
+            startOpen()
         }
         try? await Task.sleep(nanoseconds: .max)
     }
 
-    private func connect() async {
+    private func startOpen() {
+        openTask?.cancel()
         failure = nil
         let link = store.chatLink(of: session)
         self.link = link
@@ -142,14 +146,24 @@ public final class SessionChat {
         link.onNews = { [weak self, weak link] news in
             MainActor.assumeIsolated { self?.hear(news, on: link) }
         }
-        do {
-            try await link.open()
-        } catch {
-            if self.link === link {
+        openTask = Task { [weak self] in
+            do {
+                try await link.open()
+                guard let self, self.link === link, !Task.isCancelled else {
+                    link.close()
+                    return
+                }
+                openTask = nil
+            } catch {
+                guard let self, self.link === link else {
+                    link.close()
+                    return
+                }
+                openTask = nil
                 self.link = nil
-            }
-            if !Task.isCancelled {
-                failure = error.localizedDescription
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                }
             }
         }
     }
@@ -237,13 +251,15 @@ public final class SessionChat {
         defer {
             watchers = max(0, watchers - 1)
             if watchers == 0 {
+                openTask?.cancel()
+                openTask = nil
                 link?.close()
                 link = nil
                 linked = false
             }
         }
-        if link == nil {
-            await connect()
+        if link == nil, openTask == nil {
+            startOpen()
         }
         let deadline = ContinuousClock.now + .seconds(8)
         while !Task.isCancelled, link != nil, failure == nil {
@@ -473,17 +489,14 @@ public final class SessionChat {
     }
 
     private func renew() {
-        guard let link else { return }
+        openTask?.cancel()
+        openTask = nil
+        link?.close()
+        link = nil
         awaitsSnapshot = true
         linked = false
-        link.close()
-        Task { [weak self] in
-            do {
-                try await link.open()
-            } catch {
-                self?.failure = error.localizedDescription
-            }
-        }
+        guard watchers > 0 else { return }
+        startOpen()
     }
 }
 

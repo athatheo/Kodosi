@@ -349,7 +349,7 @@ public struct DosiThread: View {
                 }
                 SteadyScrollView {
                     VStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             if place.dosi.earlier, let first = items.first {
                                 Button {
                                     let anchor = first.id
@@ -372,8 +372,9 @@ public struct DosiThread: View {
                                     .accessibilityIdentifier("dosi.earlier")
                             }
                             ForEach(rows) { row in
-                                DosiRowView(row: row, live: live, deferredFooterIds: deferredFooterIds,
+                                DosiRowView(row: row, live: live, deferFooter: deferredFooterIds.contains(row.id),
                                             find: { finding = true }, hold: { following = false })
+                                    .equatable()
                                     .overlay {
                                         if hit?.row == row.id {
                                             RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(theme.colors.accent, lineWidth: 1).allowsHitTesting(false)
@@ -445,22 +446,26 @@ public struct DosiThread: View {
                             }
                         }
                     }
+                    .animation(theme.motion.spring, value: following)
                 }
-                .animation(theme.motion.spring, value: following)
             }
         }
     }
 }
 
-struct DosiRowView: View {
+struct DosiRowView: View, Equatable {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
     @Environment(\.lastDosiReply) private var lastReply
     let row: DosiRow
     let live: String?
-    let deferredFooterIds: Set<String>
+    let deferFooter: Bool
     let find: () -> Void
     let hold: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.live == rhs.live && lhs.deferFooter == rhs.deferFooter
+    }
 
     var body: some View {
         content.environment(\.dosiComputer, row.computer).environment(\.openURL, OpenURLAction { url in
@@ -495,7 +500,7 @@ struct DosiRowView: View {
                 .animation(theme.motion.snappy, value: computer)
             } else {
                 DosiTurnRow(turn: item.turn, starts: row.startsTurn, live: live) {
-                    DosiItemContent(item: item, deferFooter: deferredFooterIds.contains(item.id), find: find, hold: hold)
+                    DosiItemContent(item: item, deferFooter: deferFooter, find: find, hold: hold)
                 }
             }
         case let .work(items):

@@ -121,7 +121,8 @@ enum Ended {
 
 struct Server {
     child: Child,
-    input: ChildStdin,
+    group: Option<kodosi_os::process::Group>,
+    input: Option<ChildStdin>,
     output: Messages,
     started: Option<Value>,
 }
@@ -145,12 +146,19 @@ impl Server {
             .kill_on_drop(true)
             .spawn()
             .map_err(failed)?;
+        let group = child
+            .id()
+            .and_then(|pid| kodosi_os::process::Group::of(pid).ok());
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            if let Some(group) = &group {
+                group.end(true);
+            }
             return Err(failed(io::ErrorKind::BrokenPipe.into()));
         };
         let mut server = Self {
             child,
-            input,
+            group,
+            input: Some(input),
             output: Messages::new(output),
             started: None,
         };
@@ -202,24 +210,41 @@ impl Server {
     }
 
     async fn say(&mut self, message: &Value) -> io::Result<()> {
+        let Some(input) = self.input.as_mut() else {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        };
         let mut line = serde_json::to_vec(message)?;
         line.push(b'\n');
-        self.input.write_all(&line).await?;
-        self.input.flush().await
+        input.write_all(&line).await?;
+        input.flush().await
     }
 
     async fn end(mut self) -> u8 {
-        drop(self.input);
+        drop(self.input.take());
         let status = if let Ok(status) = tokio::time::timeout(END, self.child.wait()).await {
             status.ok()
         } else {
+            if let Some(group) = &self.group {
+                group.end(true);
+            }
             drop(self.child.start_kill());
             self.child.wait().await.ok()
         };
+        if let Some(group) = &self.group {
+            group.end(true);
+        }
         status
             .and_then(|status| status.code())
             .and_then(|code| u8::try_from(code).ok())
             .unwrap_or(1)
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(group) = &self.group {
+            group.end(true);
+        }
     }
 }
 

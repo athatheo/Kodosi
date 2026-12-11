@@ -40,7 +40,7 @@ const DAEMON_IDLE_MS: &str = "60000";
 const FIRST_PAGE: &str = "about:blank";
 /// Renaming this orphans existing browser profiles and their sign-ins.
 pub(super) const KEPT_PROFILE: &str = "person";
-const NOT_HERE: &[&str] = &[
+const NOT_HERE_FLAGS: &[&str] = &[
     "--cdp",
     "--cdp-headers",
     "--session",
@@ -65,6 +65,8 @@ const NOT_HERE: &[&str] = &[
     "--confirm-actions",
     "--confirm-interactive",
     "--no-auto-dialog",
+];
+const NOT_HERE_COMMANDS: &[&str] = &[
     "connect",
     "install",
     "upgrade",
@@ -73,6 +75,63 @@ const NOT_HERE: &[&str] = &[
     "mcp",
     "plugin",
     "doctor",
+];
+const GLOBAL_VALUE_FLAGS: &[&str] = &[
+    "--headers",
+    "--timeout",
+    "--user-agent",
+    "--proxy",
+    "--proxy-bypass",
+    "--args",
+    "--color-scheme",
+    "--max-output",
+    "--allowed-domains",
+    "--download-path",
+    "--state",
+    "--viewport",
+    "--device",
+    "--geolocation",
+    "--timezone",
+    "--locale",
+    "--media",
+    "--extension",
+    "--channel",
+    "--storage-state",
+    "--auth-vault",
+    "--encryption-key",
+];
+const VALUE_FLAGS: &[&str] = &[
+    "--headers",
+    "--timeout",
+    "--user-agent",
+    "--proxy",
+    "--proxy-bypass",
+    "--args",
+    "--color-scheme",
+    "--max-output",
+    "--allowed-domains",
+    "--download-path",
+    "--state",
+    "--viewport",
+    "--device",
+    "--geolocation",
+    "--timezone",
+    "--locale",
+    "--media",
+    "--selector",
+    "-s",
+    "--depth",
+    "-d",
+    "--output",
+    "-o",
+    "--wait",
+    "--extension",
+    "--channel",
+    "--storage-state",
+    "--auth-vault",
+    "--encryption-key",
+    "--domain",
+    "--origin",
 ];
 const MISSING_WORD: &str = "Missing arguments for:";
 const POWERSHELL_WORDS: &str = "PowerShell drops a word that starts with @ or #. Write a reference without the @ sign, for example e2, and a selector such as \"#name\" in quotes.";
@@ -232,14 +291,6 @@ impl Browser {
         )
     }
 
-    fn profile(&self) -> String {
-        if *self.session.shared.borrow() {
-            self.session.id.to_string()
-        } else {
-            KEPT_PROFILE.to_owned()
-        }
-    }
-
     async fn window(self: &Arc<Self>) -> Result<Window, Text> {
         let open = self
             .window
@@ -268,13 +319,20 @@ impl Browser {
         if self.closed.is_cancelled() {
             return Err(text!("The session of this canvas closed."));
         }
+        let shared = *self.session.shared.borrow();
+        let profile = if shared {
+            self.session.id.to_string()
+        } else {
+            KEPT_PROFILE.to_owned()
+        };
         let place = Place {
-            profile: self.profile(),
+            profile,
             window: self.session.id.to_string(),
             address: self
                 .activity(|activity| activity.address.clone())
                 .unwrap_or_else(|| FIRST_PAGE.to_owned()),
             folder: self.session.folder.borrow().clone(),
+            shared,
         };
         let window = browsers
             .open(place)
@@ -410,9 +468,7 @@ impl Browser {
         agent: Option<String>,
     ) -> Result<CanvasAnswer, Text> {
         if let Some(refused) = refused(&arguments) {
-            return Err(Text::plain(format!(
-                "Kodosi runs the browser of this session, so {refused} is not available here. Use the other commands."
-            )));
+            return Err(refused_error(refused));
         }
         let _one = self.commands.lock().await;
         let window = self.window().await?;
@@ -797,6 +853,9 @@ impl Browser {
             window.close().await;
             window.closed().await;
         }
+        let session_id = self.session.id.to_string();
+        self.host.remove_window(KEPT_PROFILE, &session_id).await;
+        self.host.remove_window(&session_id, &session_id).await;
         self.clear_highlight();
         self.change(|state| {
             state.state = BrowserState::Asleep;
@@ -980,24 +1039,112 @@ pub(super) fn kept_address(tabs: &[shared_browser::Tab]) -> Option<&str> {
         .filter(|address| address.starts_with("http") && address.len() <= MOST_KEPT_ADDRESS)
 }
 
+fn refused_error(refused: &str) -> Text {
+    Text::plain(format!(
+        "Kodosi runs the browser of this session, so {refused} is not available here. Use the other commands."
+    ))
+}
+
+fn matches_flag(word: &str, flag: &str) -> bool {
+    if word == flag {
+        return true;
+    }
+    if flag.starts_with("--") {
+        return word
+            .strip_prefix(flag)
+            .is_some_and(|rest| rest.starts_with('='));
+    }
+    if let Some(short) = flag.strip_prefix('-')
+        && short.len() == 1
+        && let Some(rest) = word.strip_prefix('-')
+        && !rest.starts_with('-')
+    {
+        if rest.starts_with(short) {
+            return true;
+        }
+        let attached_value = matches!(rest.as_bytes().first().copied(), Some(b's' | b'd' | b'o'));
+        if !attached_value
+            && let Some(group) = rest.split('=').next()
+            && group.bytes().all(|byte| byte.is_ascii_alphabetic())
+        {
+            return group.contains(short);
+        }
+    }
+    false
+}
+
+fn split_command(arguments: &[String]) -> Option<(&str, &[String])> {
+    let mut index = 0;
+    while index < arguments.len() {
+        let word = arguments[index].as_str();
+        if word == "--" {
+            let next = arguments.get(index + 1)?;
+            return Some((next.as_str(), &arguments[index + 2..]));
+        }
+        if word.starts_with('-') {
+            index += if GLOBAL_VALUE_FLAGS.contains(&word) {
+                2
+            } else {
+                1
+            };
+            continue;
+        }
+        return Some((word, &arguments[index + 1..]));
+    }
+    None
+}
+
+fn positional<'a>(arguments: &'a [String]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut index = 0;
+    let mut literal = false;
+    while index < arguments.len() {
+        let word = arguments[index].as_str();
+        if literal {
+            out.push(word);
+            index += 1;
+            continue;
+        }
+        if word == "--" {
+            literal = true;
+            index += 1;
+            continue;
+        }
+        if word.starts_with('-') {
+            index += if VALUE_FLAGS.contains(&word) { 2 } else { 1 };
+            continue;
+        }
+        out.push(word);
+        index += 1;
+    }
+    out
+}
+
 pub(super) fn refused(arguments: &[String]) -> Option<&str> {
-    let closing = matches!(asked(arguments), "close" | "quit" | "exit");
-    arguments
-        .iter()
-        .find(|word| {
-            NOT_HERE.iter().any(|refused| {
-                *word == refused
-                    || (refused.starts_with("--") && word.starts_with(&format!("{refused}=")))
-            }) || (closing && matches!(word.as_str(), "--all" | "-a"))
-        })
-        .map(String::as_str)
+    let subcommand = split_command(arguments).map(|(command, _)| command);
+    let closing = matches!(subcommand, Some("close" | "quit" | "exit"));
+    for word in arguments.iter().take_while(|word| *word != "--") {
+        if let Some(flag) = NOT_HERE_FLAGS
+            .iter()
+            .copied()
+            .find(|flag| matches_flag(word, flag))
+        {
+            return Some(flag);
+        }
+        if closing
+            && (matches_flag(word, "--all")
+                || word == "-a"
+                || word.starts_with("-a=")
+                || (word.starts_with('-') && !word.starts_with("--") && word[1..].contains('a')))
+        {
+            return Some(word.as_str());
+        }
+    }
+    subcommand.filter(|command| NOT_HERE_COMMANDS.contains(command))
 }
 
 fn asked(arguments: &[String]) -> &str {
-    arguments
-        .iter()
-        .find(|word| !word.starts_with('-'))
-        .map_or("", String::as_str)
+    split_command(arguments).map_or("", |(command, _)| command)
 }
 
 pub(super) fn is_highlight(arguments: &[String]) -> bool {
@@ -1028,19 +1175,21 @@ fn page(address: &str) -> &str {
 }
 
 fn highlight_target(arguments: &[String]) -> Option<&str> {
-    let mut words = arguments
-        .iter()
-        .filter(|word| !word.starts_with('-'))
-        .map(String::as_str);
-    (words.next() == Some("highlight"))
-        .then(|| words.next())
+    let (command, rest) = split_command(arguments)?;
+    (command == "highlight")
+        .then(|| positional(rest).into_iter().next())
         .flatten()
 }
 
 pub(crate) fn answers_alone(arguments: &[String]) -> bool {
-    matches!(asked(arguments), "" | "help" | "skills")
+    if refused(arguments).is_some() {
+        return false;
+    }
+    arguments.is_empty()
+        || matches!(asked(arguments), "help" | "skills")
         || arguments
             .iter()
+            .take_while(|word| *word != "--")
             .any(|word| matches!(word.as_str(), "--help" | "-h" | "--version" | "-V"))
 }
 
@@ -1048,6 +1197,9 @@ pub(crate) async fn answer_alone(
     data_root: &Path,
     arguments: &[String],
 ) -> Result<(String, i32), Text> {
+    if let Some(refused) = refused(arguments) {
+        return Err(refused_error(refused));
+    }
     let asked = asked(arguments);
     if asked == "skills" {
         return Ok((crate::agents::CANVAS_SKILL.to_owned(), 0));
@@ -1067,6 +1219,7 @@ pub(crate) async fn answer_alone(
     let run = finished(command, QUICK_LIMIT).await?;
     if arguments
         .iter()
+        .take_while(|word| *word != "--")
         .any(|word| matches!(word.as_str(), "--version" | "-V"))
     {
         return Ok((run.output, run.code));
@@ -1078,12 +1231,17 @@ pub(crate) async fn answer_alone(
 }
 
 fn help_in_kodosi() -> String {
+    let all = NOT_HERE_FLAGS
+        .iter()
+        .chain(NOT_HERE_COMMANDS.iter())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
     format!(
         "In Kodosi:\n\
          - Write `kodosi browser` where this help writes `agent-browser`.\n\
          - `kodosi browser skills` gives Kodosi's guide to this browser, as `kodosi skill canvas` does.\n\
-         - Kodosi runs the browser of this session, so these are not available here: {}, close --all.",
-        NOT_HERE.join(", ")
+         - Kodosi runs the browser of this session, so these are not available here: {all}, close --all."
     )
 }
 
@@ -1177,27 +1335,23 @@ async fn prepare(places: &Places) -> Result<(), Text> {
 
 /// Typed and evaluated text can be secret, so commands that carry it show only their name.
 pub(super) fn words(arguments: &[String]) -> String {
-    let words = arguments
-        .iter()
-        .filter(|word| !word.starts_with('-'))
-        .take(2)
-        .cloned()
-        .collect::<Vec<_>>();
-    let typed = matches!(
-        words.first().map(String::as_str),
-        Some("fill" | "type" | "keyboard" | "eval" | "press")
+    let Some((command, rest)) = split_command(arguments) else {
+        return String::new();
+    };
+    let secret = matches!(
+        command,
+        "fill" | "type" | "keyboard" | "eval" | "press" | "cookies" | "storage" | "auth"
     );
-    let shown = if typed { &words[..1] } else { &words[..] };
+    let mut shown = vec![command];
+    if !secret && let Some(first) = positional(rest).into_iter().next() {
+        shown.push(first);
+    }
     shown.join(" ").chars().take(80).collect()
 }
 
 pub(super) fn doing(arguments: &[String]) -> Option<(BrowserDoingKind, Option<String>)> {
-    let words = arguments
-        .iter()
-        .filter(|word| !word.starts_with('-'))
-        .map(String::as_str)
-        .collect::<Vec<_>>();
-    let (&command, rest) = words.split_first()?;
+    let (command, rest) = split_command(arguments)?;
+    let rest = positional(rest);
     let target = rest.first().map(|word| (*word).to_owned());
     Some(match command {
         "open" | "goto" | "navigate" | "back" | "forward" | "reload" => {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +26,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.AgentSettingsSection
@@ -60,8 +61,10 @@ fun SessionChatView(
     val account by model.account.state.collectAsStateWithLifecycle()
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val opening by rememberUpdatedState(openSession)
-    val peerTerminals = view.peers.filter { peer -> catalog.sessions.any { it.id == peer.terminal } }
-        .distinctBy { it.name }.associate { it.name to it.terminal }
+    val peerTerminals = remember(view.peers, catalog.sessions) {
+        view.peers.filter { peer -> catalog.sessions.any { it.id == peer.terminal } }
+            .distinctBy { it.name }.associate { it.name to it.terminal }
+    }
     val terminals = remember(peerTerminals) { MentionSessions(peerTerminals) { opening(it) } }
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(chat) {
@@ -100,10 +103,12 @@ fun SessionChatView(
         seen = ask
     }
     val agentModels = rememberAgentModels(model, session, load = session.agent.isAgent)
-    val known = KnownModels(
-        label = { id -> ChatWords.modelName(id, agentModels.models) },
-        levels = agentModels::levels
-    )
+    val known = remember(agentModels) {
+        KnownModels(
+            label = { id -> ChatWords.modelName(id, agentModels.models) },
+            levels = agentModels::levels
+        )
+    }
     val links = LocalLinkOpener.current
     val canvas by rememberUpdatedState(session.canvas)
     val showing by rememberUpdatedState(openCanvas)
@@ -116,7 +121,9 @@ fun SessionChatView(
     val shownFiles = remember(session.canvas?.items) {
         session.canvas?.items.orEmpty().filter { it.available }.map { it.key }
     }
-    val compact = LocalConfiguration.current.screenWidthDp < 600
+    val compact = !currentWindowAdaptiveInfoV2()
+        .windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
         chat.submit(text, scope) { taken ->
             if (taken) {

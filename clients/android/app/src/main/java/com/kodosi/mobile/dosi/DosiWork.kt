@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.ChatType
 import com.kodosi.mobile.chat.ChatWords
@@ -288,10 +290,9 @@ private fun List<Project>.matchProject(ref: String): Project? = firstOrNull { it
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DosiWork(
+    model: AppModel,
     rowKey: String,
     items: List<DosiItem>,
-    sessions: List<RuntimeSession>,
-    projects: List<Project>,
     findTarget: String?,
     hold: () -> Unit,
     open: (DosiItem) -> Unit,
@@ -336,6 +337,9 @@ internal fun DosiWork(
         }
         seen.toList()
     }
+    val needsCatalog = touched.isNotEmpty() || openStage
+    val sessions = if (needsCatalog) model.sessions.state.collectAsStateWithLifecycle().value.sessions else emptyList()
+    val projects = if (needsCatalog) model.projects.state.collectAsStateWithLifecycle().value.projects else emptyList()
     val running = remember(tools) { tools.any { it.body.string("status") == "running" } }
     val failedCount = remember(tools) { tools.count { it.body.string("status") == "failed" } }
     val seconds = remember(items) {
