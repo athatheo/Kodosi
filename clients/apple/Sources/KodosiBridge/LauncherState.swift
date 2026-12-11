@@ -100,9 +100,10 @@ public final class LauncherState {
                 try adopt(reply.value("result", as: Chosen.self).choice, asOf: asOf)
                 refreshedAt = .now
             } catch {
-                if !(error is CancellationError) {
-                    failure = error.localizedDescription
+                if error is CancellationError || (error as? RuntimeError) == .accountChanged {
+                    continue
                 }
+                failure = error.localizedDescription
                 Logger.app.warning("Agents of a computer unknown: \(error.localizedDescription, privacy: .public)")
             }
         } while refreshesAgain
@@ -136,7 +137,9 @@ public final class LauncherState {
             }
             usageRead = true
         } catch {
-            Logger.app.warning("Plan usage unknown: \(error.localizedDescription, privacy: .public)")
+            if !(error is CancellationError), (error as? RuntimeError) != .accountChanged {
+                Logger.app.warning("Plan usage unknown: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

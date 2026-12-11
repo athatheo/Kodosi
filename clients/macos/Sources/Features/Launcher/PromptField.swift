@@ -145,6 +145,7 @@ struct PromptField: NSViewRepresentable {
 
 final class PromptScrollView: NSScrollView {
     let textView = PromptTextView(usingTextLayoutManager: false)
+    private var pendingSizeSync = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -154,6 +155,7 @@ final class PromptScrollView: NSScrollView {
         hasVerticalScroller = true
         autohidesScrollers = true
         scrollerStyle = .overlay
+        textView.autoresizingMask = [.width]
         documentView = textView
     }
 
@@ -164,7 +166,13 @@ final class PromptScrollView: NSScrollView {
 
     override func layout() {
         super.layout()
-        syncDocumentSize()
+        guard !pendingSizeSync, contentSize.width > 0 else { return }
+        pendingSizeSync = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            pendingSizeSync = false
+            syncDocumentSize()
+        }
     }
 
     func syncDocumentSize() {

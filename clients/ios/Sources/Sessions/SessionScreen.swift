@@ -293,9 +293,10 @@ private struct SessionScreenContent: View {
     }
 
     private func stage(_ session: RuntimeSession?) -> some View {
-        stageContent(session)
+        let showsChat = session.map { chatting && ($0.isConnected || model.sessions.canvas.chat($0.id).loaded) } ?? false
+        return stageContent(session)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .sessionTile(shown: !(chatting && session?.isConnected == true))
+            .sessionTile(shown: !showsChat)
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
                     if waitsForConnection(session) {
@@ -334,26 +335,34 @@ private struct SessionScreenContent: View {
     }
 
     private func look(of session: RuntimeSession?) -> TerminalLook {
-        guard let session, !(chatting && session.isConnected) else { return theme.isDark ? .dark : .light }
+        guard let session, !(chatting && (session.isConnected || model.sessions.canvas.chat(session.id).loaded)) else {
+            return theme.isDark ? .dark : .light
+        }
         return session.terminalLook
     }
 
     private func waitsForConnection(_ session: RuntimeSession?) -> Bool {
-        session?.waitsForConnection == true && controller.renderState == .rendered
+        guard let session else { return false }
+        if chatting, !session.isConnected, model.sessions.canvas.chat(session.id).loaded {
+            return true
+        }
+        return session.waitsForConnection && controller.renderState == .rendered
     }
 
     @ContentBuilder
     private func stageContent(_ session: RuntimeSession?) -> some View {
         if let session {
+            let chat = model.sessions.canvas.chat(session.id)
+            let showsChat = chatting && (session.isConnected || chat.loaded)
             let surface = session.isConnected && !chatting ? controller.surface : nil
-            let cover = chatting && session.isConnected ? nil
+            let cover = showsChat ? nil
                 : SessionCover.of(session, unreachable: session.unreachable(online: model.account.online), opening: controller.opening,
                                   failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
                                   render: surface.map { _ in controller.renderState })
             let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
-                if chatting, session.isConnected {
-                    SessionChatView(chat: model.sessions.canvas.chat(session.id), agent: session.agent, me: model.sessions.userId,
+                if showsChat {
+                    SessionChatView(chat: chat, agent: session.agent, me: model.sessions.userId,
                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                     keys: chatKeys, openSession: open,

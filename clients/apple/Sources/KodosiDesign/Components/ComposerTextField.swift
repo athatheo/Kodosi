@@ -257,6 +257,7 @@
     public final class ComposerScrollView: NSScrollView {
         let textView = ComposerTextView(usingTextLayoutManager: false)
         private var lastMeasuredHeight: CGFloat = 0
+        private var pendingWidthSync = false
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -266,6 +267,7 @@
             hasVerticalScroller = true
             autohidesScrollers = true
             scrollerStyle = .overlay
+            textView.autoresizingMask = [.width]
             documentView = textView
         }
 
@@ -276,7 +278,19 @@
 
         override public func layout() {
             super.layout()
-            syncDocumentWidth()
+            guard !pendingWidthSync else { return }
+            let width = contentSize.width
+            guard width > 0 else { return }
+            let needsResize = abs(textView.frame.width - width) > 0.5
+                || textView.frame.height < contentSize.height
+                || (textView.textContainer.map { abs($0.containerSize.width - width) > 0.5 } ?? false)
+            guard needsResize else { return }
+            pendingWidthSync = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                pendingWidthSync = false
+                syncDocumentWidth()
+            }
         }
 
         func needsSwiftUIRemeasure() -> Bool {

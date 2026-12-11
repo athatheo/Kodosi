@@ -286,6 +286,8 @@ public struct DosiRow: Identifiable, Equatable {
 public struct DosiThread: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
     let listening: Bool
     @Binding var finding: Bool
     @State private var query = ""
@@ -428,6 +430,28 @@ public struct DosiThread: View {
                 }
                 .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
                     following = true
+                }
+                .onChange(of: onScreen) { _, shown in
+                    if shown, following, !finding, !rows.isEmpty {
+                        Task { @MainActor in
+                            guard following, !finding else { return }
+                            withTransaction(\.disablesAnimations, true) {
+                                proxy.scrollTo("latest", anchor: .bottom)
+                                position.scrollTo(edge: .bottom)
+                            }
+                        }
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active, onScreen, following, !finding, !rows.isEmpty {
+                        Task { @MainActor in
+                            guard following, !finding else { return }
+                            withTransaction(\.disablesAnimations, true) {
+                                proxy.scrollTo("latest", anchor: .bottom)
+                                position.scrollTo(edge: .bottom)
+                            }
+                        }
+                    }
                 }
                 .overlay {
                     let welcome = items.isEmpty && place.dosi.snapshot != nil

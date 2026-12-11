@@ -91,7 +91,13 @@ struct ProjectConversationView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if deps.projects.snapshots[projectId]?.hasOlder == true, let first = messages.first {
                         ProjectEarlierKey(loading: state.loading, identifier: "project.messages.earlier") {
-                            Task { await deps.projects.read(projectId, before: first.position); proxy.scrollTo(first.id, anchor: .top) }
+                            state.followsLatest = false
+                            Task {
+                                await deps.projects.read(projectId, before: first.position)
+                                withTransaction(\.disablesAnimations, true) {
+                                    proxy.scrollTo(first.id, anchor: .top)
+                                }
+                            }
                         }
                         .padding(.bottom, 10)
                     } else if deps.projects.snapshots[projectId]?.historyTrimmed == true, !messages.isEmpty {
@@ -107,7 +113,6 @@ struct ProjectConversationView: View {
                     Color.clear.frame(height: 1).id("latest")
                 }
                 .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
-                .animation(theme.motion.spring, value: messages.last?.id)
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition(id: $state.readingMessage, anchor: .bottom)
@@ -118,13 +123,15 @@ struct ProjectConversationView: View {
                 let offset = new.contentOffset.y
                 let latest = offset + new.containerSize.height >= new.contentSize.height - 36
                 if latest {
-                    state.followsLatest = true
+                    if !state.followsLatest {
+                        state.followsLatest = true
+                    }
                 } else {
                     let sameSize = abs(old.contentSize.height - new.contentSize.height) < 1
                         && abs(old.containerSize.height - new.containerSize.height) < 1
                     let movedUp = old.contentOffset.y - offset > (scrollPhase == .idle ? 8 : 0.5)
                     let userDrag = scrollPhase == .tracking || scrollPhase == .interacting || scrollPhase == .decelerating
-                    if userDrag || (sameSize && movedUp) {
+                    if userDrag || (sameSize && movedUp), state.followsLatest {
                         state.followsLatest = false
                     }
                 }

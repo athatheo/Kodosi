@@ -73,6 +73,8 @@ extension ChatRow {
 
 struct ChatThread: View {
     @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
     let chat: SessionChat
     let agent: AgentKind
     let me: String?
@@ -118,13 +120,12 @@ struct ChatThread: View {
                                 }
                             }
                         }
-                        Color.clear.frame(height: 16)
+                        Color.clear.frame(height: 16).id("latest")
                     }
                     .environment(\.measuresProseBlocks, true)
                     .padding(.horizontal, 14).padding(.top, 6)
                     .chatColumn()
                 }
-                .defaultScrollAnchor(following ? .bottomLeading : nil, for: .sizeChanges)
                 .followsEnd($following, position: $position, atEnd: $endShown, holding: finding)
                 .environment(\.chatFindTarget, hit?.target)
                 .scrollIndicators(.automatic)
@@ -145,6 +146,21 @@ struct ChatThread: View {
                         }
                     }
                     .animation(theme.motion.spring, value: !following && !endShown)
+                }
+                .onChange(of: onScreen) { _, shown in
+                    if shown, following, !finding, !turns.isEmpty {
+                        snapToEnd(reader)
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active, onScreen, following, !finding, !turns.isEmpty {
+                        snapToEnd(reader)
+                    }
+                }
+                .onChange(of: turns.isEmpty) { wasEmpty, isEmpty in
+                    if wasEmpty, !isEmpty, following, !finding {
+                        snapToEnd(reader)
+                    }
                 }
                 .onChange(of: starting == nil && !chat.queued.isEmpty) { _, waiting in
                     if waiting {
@@ -216,6 +232,16 @@ struct ChatThread: View {
     private func toEnd() {
         following = true
         position.scrollTo(edge: .bottom)
+    }
+
+    private func snapToEnd(_ reader: ScrollViewProxy) {
+        Task { @MainActor in
+            guard following, !finding else { return }
+            withTransaction(\.disablesAnimations, true) {
+                reader.scrollTo("latest", anchor: .bottom)
+                position.scrollTo(edge: .bottom)
+            }
+        }
     }
 
     private func hold() {

@@ -69,8 +69,12 @@ struct AppShell: View {
             PrivacyGuide.shared.show(grant == .recording ? .screenRecording : .accessibility, theme: theme)
         })
         .blockConfirmation(item: $workbench.blocking, name: \.name) { target in deps.people.block(handle: target.handle) }
-        .onChange(of: workbench.stagedSessionIds) { _, _ in deps.reconcileTerminals() }
-        .onChange(of: workbench.focusedSessionId) { _, _ in deps.reconcileTerminals() }
+        .onChange(of: workbench.stagedSessionIds) { _, _ in
+            Task { @MainActor in deps.reconcileTerminals() }
+        }
+        .onChange(of: workbench.focusedSessionId) { _, _ in
+            Task { @MainActor in deps.reconcileTerminals() }
+        }
         .onChange(of: workbench.section) { _, _ in deps.errorMessage = nil }
         .onChange(of: workbench.selectedSessionId) { _, _ in deps.errorMessage = nil }
         .onChange(of: deps.doneMessage) { _, done in
@@ -251,7 +255,9 @@ private struct VisibleReporter: View {
 
     var body: some View {
         Color.clear
-            .onChange(of: deps.shownSessionIds, initial: true) { _, _ in deps.reportVisible() }
+            .onChange(of: deps.shownSessionIds, initial: true) { _, _ in
+                Task { @MainActor in deps.reportVisible() }
+            }
             .onChange(of: deps.frontSessionId) { _, _ in deps.followCanvas() }
             .onChange(of: deps.viewedDosiCanvas, initial: true) { _, _ in deps.viewDosiCanvas() }
             .onChange(of: deps.dosi.canvases) { _, _ in

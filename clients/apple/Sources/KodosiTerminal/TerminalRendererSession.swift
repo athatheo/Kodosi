@@ -1,4 +1,5 @@
 import Combine
+import CoreText
 import Foundation
 import GhosttyTerminal
 import KodosiKit
@@ -468,10 +469,28 @@ public final class TerminalRendererSession: ObservableObject {
         ("image-storage-limit", String(KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES)),
     ]
 
+    private static func hasFontFamily(_ family: String) -> Bool {
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+        let matches = CTFontDescriptorCreateMatchingFontDescriptors(descriptor, nil) as? [CTFontDescriptor] ?? []
+        return !matches.isEmpty
+    }
+
+    private static func resolvedFontFamily(_ requested: String) -> String? {
+        if hasFontFamily(requested) {
+            return requested
+        }
+        if requested == "JetBrains Mono" {
+            return hasFontFamily("Kodosi NF Mono") ? "Kodosi NF Mono" : nil
+        }
+        return requested
+    }
+
     private static func makeConfiguration(style: TerminalStyle) -> TerminalConfiguration {
         let palette = style.palette
         return TerminalConfiguration {
-            $0.withFontFamily(style.fontFamily)
+            if let family = resolvedFontFamily(style.fontFamily) {
+                $0.withFontFamily(family)
+            }
             switch style.cursorStyle {
             case .block:
                 $0.withCursorStyle(.block)

@@ -249,6 +249,7 @@ struct FollowsEnd: ViewModifier {
     var atEnd: Binding<Bool>?
     var holding = false
     @State private var phase = ScrollPhase.idle
+    @State private var snapScheduled = false
 
     func body(content: Content) -> some View {
         content
@@ -256,38 +257,55 @@ struct FollowsEnd: ViewModifier {
             .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
                 let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
-                viewport?.wrappedValue = visible
+                if let viewport, abs(viewport.wrappedValue - visible) > 0.5 {
+                    viewport.wrappedValue = visible
+                }
                 let end = max(0, new.contentSize.height - visible)
                 let offset = new.contentOffset.y + new.contentInsets.top
-                atEnd?.wrappedValue = offset >= end - 40
+                let nearEnd = offset >= end - 40
+                if let atEnd, atEnd.wrappedValue != nearEnd {
+                    atEnd.wrappedValue = nearEnd
+                }
                 let sizeChanged = new.contentSize != old.contentSize
                     || new.containerSize != old.containerSize
                     || new.contentInsets != old.contentInsets
                 let movedUp = old.contentOffset.y - new.contentOffset.y
                 let userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
                 if userScrolling || !sizeChanged, movedUp > Self.leaves(phase) {
-                    following = false
+                    if following {
+                        following = false
+                    }
                 } else if sizeChanged {
                     if following, phase == .idle, abs(offset - end) > 0.5 {
-                        withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+                        scheduleSnap()
                     }
-                } else if offset >= end - 40, new.contentOffset.y >= old.contentOffset.y,
+                } else if nearEnd, new.contentOffset.y >= old.contentOffset.y,
                           !holding || phase == .interacting || phase == .decelerating
                 {
-                    following = true
+                    if !following {
+                        following = true
+                    }
                 }
             }
             .onScrollPhaseChange { _, new in phase = new }
     }
 
-    /// In `.idle`, macOS reports wheel scrolls, while iOS reports keyboard and programmatic moves.
+    private func scheduleSnap() {
+        guard !snapScheduled else { return }
+        snapScheduled = true
+        Task { @MainActor in
+            snapScheduled = false
+            guard following, phase == .idle else { return }
+            withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+        }
+    }
+
+    /// In `.idle` and `.animating`, macOS reports wheel/momentum scrolls while iOS reports keyboard and lock/unlock transitions.
     private static func leaves(_ phase: ScrollPhase) -> CGFloat {
         switch phase {
         case .tracking, .interacting, .decelerating:
             0.5
-        case .animating:
-            8
-        case .idle:
+        case .animating, .idle:
             #if os(iOS)
                 .infinity
             #else
