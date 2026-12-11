@@ -3779,7 +3779,7 @@ impl Command {
                     directory_input(directory)?;
                 }
                 if let Some(branch) = branch {
-                    crate::worktree::branch_name(branch)?;
+                    crate::worktree::check_branch_text(branch)?;
                     if working_dir.is_none() {
                         return Err(Error::Invalid(
                             "A new branch needs the folder of its repository.".to_owned(),

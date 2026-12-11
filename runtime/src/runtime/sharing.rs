@@ -1217,6 +1217,7 @@ impl Runtime {
                 "Only the Kodosi app can allow sharing."
             )));
         }
+        self.expire_approvals();
         let outcome = if *allow {
             ApprovalOutcome::Allowed
         } else {

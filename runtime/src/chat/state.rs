@@ -617,7 +617,11 @@ pub(super) fn ends_of(text: &str, most: usize) -> String {
     if text.len() <= most {
         return text.to_owned();
     }
-    let head = start_of(text, most * 3 / 5);
-    let tail = text.ceil_char_boundary(text.len() - most * 2 / 5);
-    format!("{head}\n…\n{}", &text[tail..])
+    const BREAK: &str = "\n…\n";
+    let Some(budget) = most.checked_sub(BREAK.len()) else {
+        return start_of(text, most).to_owned();
+    };
+    let head = start_of(text, budget * 3 / 5);
+    let tail = text.ceil_char_boundary(text.len() - (budget - head.len()));
+    format!("{head}{BREAK}{}", &text[tail..])
 }

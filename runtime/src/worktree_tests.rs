@@ -28,8 +28,8 @@ async fn repository() -> (tempfile::TempDir, PathBuf) {
 
 #[tokio::test]
 async fn a_new_branch_gets_its_own_folder_beside_the_repository() {
-    let (_root, folder) = repository().await;
-    let plain = _root.path().join("Notes");
+    let (root, folder) = repository().await;
+    let plain = root.path().join("Notes");
     tokio::fs::create_dir(&plain).await.expect("plain folder");
     assert_eq!(main_repository(&plain), None);
     let inside = folder.join("src");
@@ -67,14 +67,24 @@ async fn a_new_branch_gets_its_own_folder_beside_the_repository() {
             .to_string(),
         "The branch main is there already. Use another name."
     );
-    let refused = create(&folder, "x.lock", None)
-        .await
-        .expect_err("a name that Git refuses")
-        .to_string();
-    assert!(
-        refused.contains("x.lock") && !refused.starts_with("hint"),
-        "{refused}"
-    );
+    for branch in ["x.lock", "topic/.hidden"] {
+        let occupied = root
+            .path()
+            .join(format!("Project-{}", branch.replace('/', "-")));
+        tokio::fs::create_dir(&occupied)
+            .await
+            .expect("occupied target");
+        let refused = create(&folder, branch, None)
+            .await
+            .expect_err("Git rejects the branch before the folder check")
+            .to_string();
+        assert!(
+            refused.contains(branch)
+                && !refused.contains("there already")
+                && !refused.starts_with("hint"),
+            "{refused}"
+        );
+    }
 
     git(
         &worktree.path,

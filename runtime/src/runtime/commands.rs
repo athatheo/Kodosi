@@ -1948,11 +1948,11 @@ impl Runtime {
                 result,
             } => self.published(id, incarnation, refused, result, current),
             #[cfg(feature = "host")]
-            Completion::Told {
-                id,
-                mentions,
-                result,
-            } => self.told(id, mentions, result, current),
+            Completion::Told { id, result } => {
+                if current {
+                    self.told(id, result);
+                }
+            }
             #[cfg(feature = "host")]
             Completion::WentOn { id, result } => {
                 if current {
@@ -1978,18 +1978,9 @@ impl Runtime {
                 }
             }
             #[cfg(feature = "host")]
-            Completion::Mentioned { mentions, later } => {
+            Completion::Mentioned { id, answers } => {
                 if current {
-                    for (terminal, mention) in mentions {
-                        if self.local.contains_key(&terminal) {
-                            self.mentions.keep(terminal, mention);
-                        }
-                    }
-                    for unchecked in later {
-                        if self.local.contains_key(&unchecked.terminal) {
-                            self.mentions.wait_for_check(unchecked);
-                        }
-                    }
+                    self.mentions.checked(id, &answers);
                     self.tell_mentions();
                 }
             }
@@ -2585,8 +2576,7 @@ impl Runtime {
                         && (local.entry.project_id.is_some() || !local.entry.shared_with.is_empty())
                 }) {
                     tracing::warn!(%id, %error, "the terminal is private now: the server refused its project or people");
-                    local.entry.project_id = None;
-                    local.entry.project_name = None;
+                    local.set_project(id, None, &mut self.mentions);
                     local.entry.shared_with.clear();
                     self.publish_catalog();
                 }
@@ -2607,8 +2597,7 @@ impl Runtime {
                     local.wanted = None;
                 }
                 Command::AttachSession { project_id, .. } => {
-                    local.entry.project_id.clone_from(project_id);
-                    local.entry.project_name = None;
+                    local.set_project(id, project_id.clone(), &mut self.mentions);
                     local.wanted = None;
                 }
                 _ => {}

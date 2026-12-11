@@ -1846,6 +1846,16 @@ fn refused_starting_prompt_clears_given_so_it_remains_removable() {
 }
 
 #[test]
+fn a_clipped_chat_message_fits_with_its_separator_and_keeps_both_ends() {
+    let message = format!("start {} finish", "🙂".repeat(MOST_MESSAGE / 4));
+    let clipped = state::ends_of(&message, MOST_MESSAGE);
+    assert!(clipped.len() <= MOST_MESSAGE);
+    assert!(clipped.starts_with("start ") && clipped.ends_with(" finish"));
+    assert!(clipped.contains('\u{2026}'));
+    assert_eq!(state::ends_of("a🙂z", 4), "a");
+}
+
+#[test]
 fn transcript_truncation_preserves_opening_prompt_and_latest_tail() {
     let mut items = vec![ChatItem {
         id: "open".to_owned(),

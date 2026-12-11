@@ -80,80 +80,22 @@ fn random_below(count: usize) -> usize {
     usize::from_le_bytes(random) % count
 }
 
-#[cfg(feature = "host")]
-pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
-    let names: Vec<&str> = sessions.iter().rev().map(|(_, name)| *name).collect();
-    mentions(text, &names)
-        .into_iter()
-        .map(|(_, place)| sessions[sessions.len() - 1 - place].0)
-        .collect()
-}
-
 pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
-    let mut found = Vec::new();
     if !text.contains('@') {
-        return found;
+        return Vec::new();
     }
-    let signs: Vec<char> = text.chars().collect();
-    let words: Vec<bool> = signs.iter().copied().map(in_a_word).collect();
-    let starts_mention = |at: usize| at > 0 && signs[at - 1] == '@' && (at < 2 || !words[at - 2]);
-    if !(1..signs.len()).any(starts_mention) {
-        return found;
-    }
-    let bounds: Vec<usize> = text
-        .char_indices()
-        .map(|(at, _)| at)
-        .chain([text.len()])
-        .collect();
-    let ends = Ends::of(names);
-    let mut node = ROOT;
-    for at in (0..signs.len()).rev() {
-        node = ends.after(node, lower(signs[at]));
-        if !starts_mention(at) {
-            continue;
-        }
-        let mut best: Option<(Named, usize)> = None;
-        let mut here = ends.nodes[node]
-            .name
-            .map(|_| node)
-            .or(ends.nodes[node].shorter);
-        while let Some(place) = here {
-            let end = &ends.nodes[place];
-            let after = at + end.signs;
-            if after == signs.len() || !words[after] {
-                let fitting = end.name.unwrap_or_default();
-                if best.is_none_or(|(kept, _)| fitting.beats(kept)) {
-                    best = Some((fitting, end.signs));
-                }
-            }
-            here = end.shorter.filter(|shorter| {
-                let further = ends.nodes[*shorter].best.unwrap_or_default();
-                best.is_none_or(|(kept, _)| further.beats(kept))
-            });
-        }
-        if let Some((fitting, length)) = best {
-            found.push((bounds[at - 1]..bounds[at + length], fitting.place));
-        }
-    }
-    found.reverse();
-    found
+    MentionNames::new(names.iter().copied()).find(text)
 }
 
 const ROOT: usize = 0;
 
-#[derive(Clone, Copy, Default)]
-struct Named {
-    bytes: usize,
-    place: usize,
+#[derive(Clone, Copy)]
+enum Target {
+    Unique(usize),
+    Ambiguous,
 }
 
-impl Named {
-    fn beats(self, other: Self) -> bool {
-        self.bytes > other.bytes || (self.bytes == other.bytes && self.place < other.place)
-    }
-}
-
-struct Ends {
+pub(crate) struct MentionNames {
     nodes: Vec<End>,
 }
 
@@ -163,14 +105,13 @@ struct End {
     fail: usize,
     shorter: Option<usize>,
     signs: usize,
-    name: Option<Named>,
-    best: Option<Named>,
+    name: Option<Target>,
 }
 
-impl Ends {
-    fn of(names: &[&str]) -> Self {
+impl MentionNames {
+    pub(crate) fn new<'a>(names: impl Iterator<Item = &'a str>) -> Self {
         let mut nodes = vec![End::default()];
-        for (place, name) in names.iter().enumerate() {
+        for (place, name) in names.enumerate() {
             let mut at = ROOT;
             for sign in name.chars().rev() {
                 let sign = lower(sign);
@@ -191,24 +132,17 @@ impl Ends {
                     }
                 };
             }
-            let listed = Named {
-                bytes: name.len(),
-                place,
-            };
-            if at != ROOT && nodes[at].name.is_none_or(|kept| listed.beats(kept)) {
-                nodes[at].name = Some(listed);
+            if at != ROOT {
+                nodes[at].name = Some(match nodes[at].name {
+                    None => Target::Unique(place),
+                    Some(_) => Target::Ambiguous,
+                });
             }
         }
         let mut waiting: VecDeque<usize> = nodes[ROOT].next.iter().map(|(_, next)| *next).collect();
         while let Some(at) = waiting.pop_front() {
             let fail = nodes[at].fail;
-            let shorter = nodes[fail].name.map(|_| fail).or(nodes[fail].shorter);
-            let further = shorter.and_then(|shorter| nodes[shorter].best);
-            nodes[at].shorter = shorter;
-            nodes[at].best = match (nodes[at].name, further) {
-                (Some(name), Some(further)) if further.beats(name) => Some(further),
-                (name, further) => name.or(further),
-            };
+            nodes[at].shorter = nodes[fail].name.map(|_| fail).or(nodes[fail].shorter);
             for index in 0..nodes[at].next.len() {
                 let (sign, next) = nodes[at].next[index];
                 let mut back = fail;
@@ -225,6 +159,47 @@ impl Ends {
             }
         }
         Self { nodes }
+    }
+
+    pub(crate) fn find(&self, text: &str) -> Vec<(Range<usize>, usize)> {
+        let mut found = Vec::new();
+        let signs: Vec<char> = text.chars().collect();
+        let words: Vec<bool> = signs.iter().copied().map(in_a_word).collect();
+        let starts_mention =
+            |at: usize| at > 0 && signs[at - 1] == '@' && (at < 2 || !words[at - 2]);
+        if !(1..signs.len()).any(starts_mention) {
+            return found;
+        }
+        let bounds: Vec<usize> = text
+            .char_indices()
+            .map(|(at, _)| at)
+            .chain([text.len()])
+            .collect();
+        let mut node = ROOT;
+        for at in (0..signs.len()).rev() {
+            node = self.after(node, lower(signs[at]));
+            if !starts_mention(at) {
+                continue;
+            }
+            let mut here = self.nodes[node]
+                .name
+                .map(|_| node)
+                .or(self.nodes[node].shorter);
+            while let Some(place) = here {
+                let end = &self.nodes[place];
+                let after = at + end.signs;
+                if after == signs.len() || !words[after] {
+                    if let Some(Target::Unique(index)) = end.name {
+                        found.push((bounds[at - 1]..bounds[after], index));
+                    }
+                    // An ambiguous full name must not fall back to a shorter session.
+                    break;
+                }
+                here = end.shorter;
+            }
+        }
+        found.reverse();
+        found
     }
 
     fn after(&self, mut at: usize, sign: [char; 3]) -> usize {
@@ -271,7 +246,7 @@ mod tests {
                 continue;
             }
             let rest = &text[index + 1..];
-            let mut best: Option<(usize, usize, usize)> = None;
+            let mut best: Option<(usize, Option<usize>)> = None;
             for (place, name) in names.iter().enumerate() {
                 let mut signs = rest.chars();
                 let fits = !name.is_empty()
@@ -284,17 +259,34 @@ mod tests {
                 if !fits || after.chars().next().is_some_and(in_a_word) {
                     continue;
                 }
-                if best.is_none_or(|(bytes, first, _)| {
-                    name.len() > bytes || (name.len() == bytes && place < first)
-                }) {
-                    best = Some((name.len(), place, rest.len() - after.len()));
+                let length = rest.len() - after.len();
+                match best {
+                    Some((longest, _)) if length < longest => {}
+                    Some((longest, _)) if length == longest => best = Some((longest, None)),
+                    _ => best = Some((length, Some(place))),
                 }
             }
-            if let Some((_, place, length)) = best {
+            if let Some((length, Some(place))) = best {
                 found.push((index..index + 1 + length, place));
             }
         }
         found
+    }
+
+    #[test]
+    fn a_tied_mention_does_not_route_to_either_session_or_a_shorter_name() {
+        for names in [
+            ["Fox", "Fox Build", "fox build", "Owl"],
+            ["FOX BUILD", "Owl", "Fox", "Fox Build"],
+            ["Owl", "Fox Build", "Fox Build", "Fox"],
+        ] {
+            let text = "@Fox Build, ask @Owl. @fox build and @Fox.";
+            let matched = mentions(text, &names)
+                .into_iter()
+                .map(|(range, i)| (&text[range], names[i]))
+                .collect::<Vec<_>>();
+            assert_eq!(matched, [("@Owl", "Owl"), ("@Fox", "Fox")]);
+        }
     }
 
     #[test]
