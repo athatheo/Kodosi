@@ -28,6 +28,7 @@ use crate::{
 };
 
 const IDLE_LIFE: Duration = Duration::from_mins(10);
+const SETUP_WAIT: Duration = Duration::from_secs(30);
 const STOP_GRACE: Duration = Duration::from_secs(6);
 const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);
@@ -59,6 +60,9 @@ pub(crate) enum Run {
     Exited {
         process: u64,
         error: Option<String>,
+    },
+    SetupExpired {
+        process: u64,
     },
     Idle {
         process: u64,
@@ -159,10 +163,7 @@ struct Running {
     adapter: Adapter,
     key: Key,
     text: String,
-    message: String,
     resuming: bool,
-    reused: bool,
-    heard: bool,
 }
 
 pub(crate) struct Engine {
@@ -949,9 +950,7 @@ impl Engine {
         if reused {
             if let Some(running) = self.process.as_mut() {
                 running.text = text;
-                running.message = message;
-                running.reused = true;
-                running.heard = false;
+                running.resuming = false;
             }
         } else {
             self.end_process();
@@ -1170,8 +1169,11 @@ impl Engine {
         );
         match spawned {
             Ok(child) => {
-                for line in launch.initial {
-                    child.write(line);
+                if !launch.initial.into_iter().all(|line| child.write(line)) {
+                    return self.finish(true, None, out);
+                }
+                if adapter.setting_up() {
+                    self.later(SETUP_WAIT, Run::SetupExpired { process: child.id });
                 }
                 if message.is_none() {
                     self.later(
@@ -1187,10 +1189,7 @@ impl Engine {
                     adapter,
                     key,
                     text,
-                    message: message.unwrap_or_default().to_owned(),
                     resuming,
-                    reused: false,
-                    heard: false,
                 });
             }
             Err(error) => self.finish(true, Some(error.to_string()), out),
@@ -1301,6 +1300,13 @@ impl Engine {
             Run::Prepared { process, result } => self.prepared(process, result, out),
             Run::Line { process, line } => self.line(process, &line, out),
             Run::Exited { process, error } => self.exited(process, error, out),
+            Run::SetupExpired { process } => {
+                if self.process.as_ref().is_some_and(|running| {
+                    running.child.id == process && running.adapter.setting_up()
+                }) {
+                    self.finish(true, None, out);
+                }
+            }
             Run::Idle { process, turns } => {
                 if self.phase == Phase::Idle && self.current(process) && self.turns == turns {
                     self.end_process();
@@ -1394,7 +1400,7 @@ impl Engine {
         else {
             return;
         };
-        running.heard = true;
+        running.resuming = false;
         let events = running.adapter.parse(line);
         for event in events {
             self.event(event, out);
@@ -1419,27 +1425,15 @@ impl Engine {
                 }
             }
             Event::SessionMissing => {
-                let Some(mut running) = self.process.take() else {
-                    return;
-                };
-                running.child.end();
-                if let Some(saved) = self
-                    .saved
-                    .conversations
-                    .iter_mut()
-                    .find(|saved| running.key.matches(saved))
-                {
-                    saved.native_conversation_id = None;
-                }
-                self.save();
-                if self.phase == Phase::Working {
-                    let message = self.message(&running.key, &running.text, None);
-                    self.launch(running.key, Some(message), running.text, out);
+                if let Some(running) = self.process.take() {
+                    self.session_missing(running, out);
                 }
             }
             Event::Reply(line) => {
-                if let Some(running) = &self.process {
-                    running.child.write(line);
+                if let Some(running) = &self.process
+                    && !running.child.write(line)
+                {
+                    self.finish(true, None, out);
                 }
             }
             Event::TurnEnd { failed, message } => self.finish(failed, message, out),
@@ -1490,6 +1484,10 @@ impl Engine {
     }
 
     fn finish(&mut self, failed: bool, message: Option<String>, out: &mut Output) {
+        // A failed server can still send an idle event without a turn identifier.
+        if failed {
+            self.end_process();
+        }
         if self.phase == Phase::Idle {
             return;
         }
@@ -1562,6 +1560,27 @@ impl Engine {
         }
     }
 
+    fn session_missing(&mut self, mut running: Running, out: &mut Output) {
+        running.child.end();
+        if let Some(saved) = self
+            .saved
+            .conversations
+            .iter_mut()
+            .find(|saved| running.key.matches(saved))
+        {
+            saved.native_conversation_id = None;
+        }
+        self.save();
+        match self.phase {
+            Phase::Working => {
+                let message = self.message(&running.key, &running.text, None);
+                self.launch(running.key, Some(message), running.text, out);
+            }
+            Phase::Stopping => self.finish(false, None, out),
+            Phase::Idle => {}
+        }
+    }
+
     fn exited(&mut self, process: u64, error: Option<String>, out: &mut Output) {
         if !self.current(process) {
             return;
@@ -1572,32 +1591,25 @@ impl Engine {
         if self.phase == Phase::Idle {
             return;
         }
-        if running.reused && !running.heard && self.phase == Phase::Working {
-            self.launch(running.key, Some(running.message), running.text, out);
-            return;
-        }
         let missing = error.as_deref().is_some_and(|error| {
             let lower = error.to_ascii_lowercase();
             lower.contains("no conversation found") || lower.contains("session not found")
         });
-        if running.resuming && !running.heard && missing && self.phase == Phase::Working {
-            if let Some(saved) = self
-                .saved
-                .conversations
-                .iter_mut()
-                .find(|saved| running.key.matches(saved))
-            {
-                saved.native_conversation_id = None;
-            }
-            let message = self.message(&running.key, &running.text, None);
-            self.launch(running.key, Some(message), running.text, out);
-            return;
+        if running.resuming && missing {
+            return self.session_missing(running, out);
         }
         match running.adapter.ended() {
             Some(Event::TurnEnd { failed, message }) => {
                 self.finish(failed, message.or(error), out);
             }
-            _ => self.finish(true, error, out),
+            // A provider can run a prompt before sending its first reply.
+            _ => {
+                let reason = error.unwrap_or_else(|| {
+                    text!("Dosi lost contact with the agent. Check what ran before sending again.")
+                        .to_string()
+                });
+                self.finish(true, Some(reason), out);
+            }
         }
     }
 

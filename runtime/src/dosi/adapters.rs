@@ -77,6 +77,10 @@ impl Adapter {
         }
     }
 
+    pub(super) const fn setting_up(&self) -> bool {
+        matches!(self, Self::Copilot(copilot) if copilot.setup_id.is_some())
+    }
+
     pub(super) const fn per_turn(&self) -> bool {
         matches!(self, Self::Codex(_))
     }
@@ -573,7 +577,6 @@ pub(super) struct Copilot {
     pending_prompt: Option<String>,
     send_id: Option<u64>,
     in_turn: bool,
-    open_messages: HashSet<String>,
     open_reasonings: HashSet<String>,
 }
 
@@ -613,9 +616,12 @@ impl Copilot {
         self.pending_prompt = message.map(str::to_owned);
         let req = self.setup_request();
         Launch {
-            arguments: ["--server", "--stdio", "--no-auto-update", "--yolo"]
+            arguments: crate::agents::server::COPILOT_SERVER
+                .iter()
+                .copied()
+                .chain(["--yolo"])
                 .map(str::to_owned)
-                .to_vec(),
+                .collect(),
             framing: Framing::ContentLength,
             variables: vec![("COPILOT_AUTO_UPDATE".to_owned(), "false".to_owned())],
             input: None,
@@ -645,7 +651,6 @@ impl Copilot {
         let id = self.alloc_id();
         self.send_id = Some(id);
         self.in_turn = true;
-        self.open_messages.clear();
         self.open_reasonings.clear();
         Some(
             json!({
@@ -738,11 +743,19 @@ impl Copilot {
                 message: Some(message.to_owned()),
             }];
         }
-        let mut events = Vec::new();
-        if let Some(sid) = value.pointer("/result/sessionId").and_then(Value::as_str) {
-            self.session_id = Some(sid.to_owned());
-            events.push(Event::Conversation(sid.to_owned()));
-        }
+        let Some(sid) = value
+            .pointer("/result/sessionId")
+            .and_then(Value::as_str)
+            .filter(|sid| !sid.trim().is_empty())
+        else {
+            self.pending_prompt = None;
+            return vec![Event::TurnEnd {
+                failed: true,
+                message: None,
+            }];
+        };
+        self.session_id = Some(sid.to_owned());
+        let mut events = vec![Event::Conversation(sid.to_owned())];
         if let Some(prompt) = self.pending_prompt.take()
             && let Some(line) = self.message(&prompt)
         {
@@ -752,6 +765,9 @@ impl Copilot {
     }
 
     fn session_event(&mut self, params: &Value) -> Vec<Event> {
+        if !self.in_turn {
+            return Vec::new();
+        }
         if let (Some(expected), Some(actual)) = (
             self.session_id.as_deref(),
             params.get("sessionId").and_then(Value::as_str),
@@ -781,7 +797,6 @@ impl Copilot {
                 if id.is_empty() || delta.is_empty() {
                     return Vec::new();
                 }
-                self.open_messages.insert(id.clone());
                 vec![Event::TextDelta {
                     block: id,
                     text: delta,
@@ -790,11 +805,7 @@ impl Copilot {
             Some("assistant.message") => {
                 let id = field("messageId");
                 let content = field("content");
-                let had = self.open_messages.remove(&id);
-                if id.is_empty() || (content.is_empty() && !had) {
-                    return Vec::new();
-                }
-                if content.is_empty() {
+                if id.is_empty() || content.is_empty() {
                     return Vec::new();
                 }
                 vec![Event::TextDone {
@@ -862,10 +873,8 @@ impl Copilot {
                 vec![Event::ToolEnd { id, failed, output }]
             }
             Some("session.error") => {
-                if !self.in_turn {
-                    return Vec::new();
-                }
                 self.in_turn = false;
+                self.send_id = None;
                 let message = non_empty(data, "message").or_else(|| non_empty(data, "errorType"));
                 vec![Event::TurnEnd {
                     failed: true,
@@ -873,10 +882,8 @@ impl Copilot {
                 }]
             }
             Some("session.idle") => {
-                if !self.in_turn {
-                    return Vec::new();
-                }
                 self.in_turn = false;
+                self.send_id = None;
                 vec![Event::TurnEnd {
                     failed: false,
                     message: None,

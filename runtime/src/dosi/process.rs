@@ -7,13 +7,15 @@ use std::{
 
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
-    sync::{mpsc, oneshot},
+    sync::mpsc,
 };
 
+use tokio_util::sync::CancellationToken;
+
 use super::{chat::Message, engine::Run};
+use crate::agents::server::{encode_frame, read_frame};
 
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_HEADER_BYTES: usize = 1024;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 const INPUT_LINES: usize = 32;
 #[cfg(unix)]
@@ -39,7 +41,7 @@ pub(super) struct Child {
     pub id: u64,
     pid: Option<u32>,
     input: Option<mpsc::Sender<String>>,
-    end: Option<oneshot::Sender<()>>,
+    end: CancellationToken,
 }
 
 impl Child {
@@ -50,9 +52,7 @@ impl Child {
     }
 
     pub(super) fn end(&mut self) {
-        if let Some(end) = self.end.take() {
-            let _ = end.send(());
-        }
+        self.end.cancel();
     }
 
     pub(super) fn end_now(mut self) {
@@ -100,6 +100,7 @@ pub(super) fn spawn(
     let stderr = child.stderr.take();
     let mut stdin = child.stdin.take();
     let framing = spawn.framing;
+    let end = CancellationToken::new();
     let input = if let Some(text) = spawn.input {
         if let Some(mut writer) = stdin.take() {
             tokio::spawn(async move {
@@ -110,6 +111,7 @@ pub(super) fn spawn(
         None
     } else {
         stdin.map(|mut writer| {
+            let end = end.clone();
             let (sender, mut lines) = mpsc::channel::<String>(INPUT_LINES);
             tokio::spawn(async move {
                 while let Some(mut line) = lines.recv().await {
@@ -118,13 +120,12 @@ pub(super) fn spawn(
                             line.push('\n');
                             line
                         }
-                        Framing::ContentLength => {
-                            format!("Content-Length: {}\r\n\r\n{line}", line.len())
-                        }
+                        Framing::ContentLength => encode_frame(&line),
                     };
                     if writer.write_all(bytes.as_bytes()).await.is_err()
                         || writer.flush().await.is_err()
                     {
+                        end.cancel();
                         break;
                     }
                 }
@@ -132,9 +133,10 @@ pub(super) fn spawn(
             sender
         })
     };
-    let (end, ended) = oneshot::channel();
+    let ended = end.clone();
     let tail = tokio::spawn(stderr_tail(stderr));
     let reader = {
+        let end = end.clone();
         let messages = messages.clone();
         tokio::spawn(async move {
             if let Some(stdout) = stdout {
@@ -149,7 +151,15 @@ pub(super) fn spawn(
                 };
                 match framing {
                     Framing::Lines => read_lines(BufReader::new(stdout), deliver).await,
-                    Framing::ContentLength => read_frames(BufReader::new(stdout), deliver).await,
+                    Framing::ContentLength => {
+                        let mut reader = BufReader::new(stdout);
+                        while let Ok(Some(body)) = read_frame(&mut reader, MAX_LINE_BYTES).await {
+                            if !deliver(body).await {
+                                break;
+                            }
+                        }
+                        end.cancel();
+                    }
                 }
             }
         })
@@ -163,7 +173,7 @@ pub(super) fn spawn(
                 }
                 status.ok()
             }
-            _ = ended => {
+            _ = ended.cancelled() => {
                 stop(pid, &mut child).await;
                 None
             }
@@ -186,7 +196,7 @@ pub(super) fn spawn(
         id,
         pid,
         input,
-        end: Some(end),
+        end,
     })
 }
 
@@ -259,68 +269,6 @@ where
             {
                 return;
             }
-        }
-    }
-}
-
-async fn read_frames<R, F, Fut>(mut reader: R, mut deliver: F)
-where
-    R: AsyncBufRead + Unpin,
-    F: FnMut(String) -> Fut,
-    Fut: Future<Output = bool>,
-{
-    loop {
-        let mut length: Option<usize> = None;
-        loop {
-            let mut header = Vec::new();
-            let Ok(read) = (&mut reader)
-                .take(MAX_HEADER_BYTES as u64)
-                .read_until(b'\n', &mut header)
-                .await
-            else {
-                return;
-            };
-            if read == 0 {
-                return;
-            }
-            let text = String::from_utf8_lossy(&header);
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                if length.is_some() {
-                    break;
-                }
-                continue;
-            }
-            if let Some((name, value)) = trimmed.split_once(':')
-                && name.trim().eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse::<usize>().ok();
-            }
-        }
-        let Some(length) = length else {
-            return;
-        };
-        if length > MAX_LINE_BYTES {
-            let mut remaining = length;
-            let mut discard = [0_u8; 8192];
-            while remaining > 0 {
-                let want = remaining.min(discard.len());
-                let Ok(read) = reader.read(&mut discard[..want]).await else {
-                    return;
-                };
-                if read == 0 {
-                    return;
-                }
-                remaining -= read;
-            }
-            continue;
-        }
-        let mut body = vec![0_u8; length];
-        if reader.read_exact(&mut body).await.is_err() {
-            return;
-        }
-        if !deliver(String::from_utf8_lossy_owned(body)).await {
-            return;
         }
     }
 }

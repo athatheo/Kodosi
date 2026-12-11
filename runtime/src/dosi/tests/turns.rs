@@ -1568,8 +1568,15 @@ while True:
         sid = params.get("sessionId") or "cp-created"
         send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
     elif method == "session.send":
+        if params.get("prompt") == "ambiguous" and not os.path.exists(os.path.join(here, "accepted")):
+            open(os.path.join(here, "accepted"), "w").close()
+            sys.exit(1)
         send({"jsonrpc": "2.0", "id": rid, "result": {"messageId": "u1"}})
         prompt = params.get("prompt", "")
+        if prompt == "fail then idle":
+            for kind in ["session.error", "session.idle"]:
+                send({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":sid,"event":{"type":kind,"data":{"message":"provider error"}}}})
+            continue
         send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "assistant.message_delta", "data": {"messageId": "m1", "deltaContent": "Copilot: "}}}})
         send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "assistant.message", "data": {"messageId": "m1", "content": f"Copilot: {prompt}"}}}})
         send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "session.idle", "data": {}}}})
@@ -1611,88 +1618,176 @@ impl Runners for CopilotStub {
     }
 }
 
+impl Rig {
+    fn copilot_engine(base: &Path) -> (Engine, mpsc::Receiver<Message>) {
+        Engine::load(
+            &base.join("data"),
+            &base.join("home"),
+            Arc::new(CopilotStub {
+                program: base.join("copilot-stub"),
+            }),
+        )
+    }
+
+    fn copilot() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let base = kodosi_os::fs::canonicalize(root.path()).unwrap();
+        kodosi_os::process::write_program(&base.join("copilot-stub"), COPILOT_STUB).unwrap();
+        let (mut engine, messages) = Self::copilot_engine(&base);
+        engine
+            .configure(
+                &AgentChoiceChange::Tab {
+                    agent: Some(Agent::Copilot),
+                },
+                &mut Output::default(),
+            )
+            .unwrap();
+        Self {
+            engine,
+            messages,
+            base,
+            shared: None,
+            _root: root,
+        }
+    }
+
+    fn lose_copilot_session(&mut self) {
+        self.engine.shutdown();
+        std::fs::write(self.base.join("missing"), b"").unwrap();
+        (self.engine, self.messages) = Self::copilot_engine(&self.base);
+    }
+
+    fn copilot_prompts(&self) -> Vec<String> {
+        self.file("copilot_log")
+            .lines()
+            .filter_map(|line| {
+                let command: Value = serde_json::from_str(line).unwrap();
+                command
+                    .pointer("/params/prompt")?
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+}
+
 #[tokio::test]
 async fn copilot_server_runs_persistent_turns_and_recovers_missing_session() {
-    let root = tempfile::tempdir().unwrap();
-    let base = kodosi_os::fs::canonicalize(root.path()).unwrap();
-    let program = base.join("copilot-stub");
-    kodosi_os::process::write_program(&program, COPILOT_STUB).unwrap();
-    let (mut engine, mut messages) = Engine::load(
-        &base.join("data"),
-        &base.join("home"),
-        Arc::new(CopilotStub {
-            program: program.clone(),
-        }),
+    let mut rig = Rig::copilot();
+    rig.send("first turn");
+    rig.idle().await;
+    assert_eq!(
+        texts(&rig.items()),
+        [("Copilot: first turn".to_owned(), false)]
     );
-    let mut out = Output::default();
-    engine
-        .configure(
-            &AgentChoiceChange::Tab {
-                agent: Some(Agent::Copilot),
-            },
-            &mut out,
-        )
-        .unwrap();
-    engine
-        .send("first turn", Vec::new(), None, None, false, &mut out)
-        .unwrap();
-
-    // Drain until idle after first turn.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while engine.snapshot()["dosi"]["state"] != "idle" {
-        let msg = tokio::time::timeout_at(deadline, messages.recv())
-            .await
-            .expect("first turn finishes")
-            .expect("channel open");
-        let mut step = Output::default();
-        engine.handle(msg, &mut step);
-    }
-    let items: Vec<DosiItem> =
-        serde_json::from_value(engine.snapshot()["dosi"]["items"].clone()).unwrap();
-    assert_eq!(texts(&items), [("Copilot: first turn".to_owned(), false)]);
-
-    // Second turn reuses the persistent Copilot server process (only 1 session.create so far).
-    let mut out = Output::default();
-    engine
-        .send("second turn", Vec::new(), None, None, false, &mut out)
-        .unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while engine.snapshot()["dosi"]["state"] != "idle" {
-        let msg = tokio::time::timeout_at(deadline, messages.recv())
-            .await
-            .expect("second turn finishes")
-            .expect("channel open");
-        let mut step = Output::default();
-        engine.handle(msg, &mut step);
-    }
-    let log = std::fs::read_to_string(base.join("copilot_log")).unwrap();
-    assert_eq!(log.matches("\"session.create\"").count(), 1);
-    assert_eq!(log.matches("\"session.send\"").count(), 2);
-
-    // Restart engine with missing Copilot session -> recovers via fresh session.create + catch-up.
-    engine.shutdown();
-    std::fs::write(base.join("missing"), b"").unwrap();
-    let (mut engine, mut messages) = Engine::load(
-        &base.join("data"),
-        &base.join("home"),
-        Arc::new(CopilotStub { program }),
+    rig.send("second turn");
+    rig.idle().await;
+    assert_eq!(
+        rig.file("copilot_log")
+            .matches("\"session.create\"")
+            .count(),
+        1
     );
-    let mut out = Output::default();
-    engine
-        .send("after missing", Vec::new(), None, None, false, &mut out)
-        .unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while engine.snapshot()["dosi"]["state"] != "idle" {
-        let msg = tokio::time::timeout_at(deadline, messages.recv())
-            .await
-            .expect("recovery turn finishes")
-            .expect("channel open");
-        let mut step = Output::default();
-        engine.handle(msg, &mut step);
-    }
-    let log = std::fs::read_to_string(base.join("copilot_log")).unwrap();
+    assert_eq!(rig.copilot_prompts(), ["first turn", "second turn"]);
+
+    rig.lose_copilot_session();
+    rig.send("after missing");
+    rig.idle().await;
+    let log = rig.file("copilot_log");
     assert_eq!(log.matches("\"session.resume\"").count(), 1);
     assert_eq!(log.matches("\"session.create\"").count(), 2);
-    assert!(log.contains("first turn") && log.contains("after missing"));
-    engine.shutdown();
+    let prompts = rig.copilot_prompts();
+    assert_eq!(prompts.len(), 3);
+    let prompt = &prompts[2];
+    assert!(
+        prompt.contains("The person: first turn") && prompt.contains("You: Copilot: second turn")
+    );
+    assert!(prompt.ends_with("after missing"));
+}
+
+#[tokio::test]
+async fn a_late_idle_after_a_provider_error_cannot_end_the_queued_turn() {
+    let mut rig = Rig::copilot();
+    rig.send("fail then idle");
+    rig.send("second turn");
+    rig.idle().await;
+    assert_eq!(
+        texts(&rig.items()),
+        [("Copilot: second turn".to_owned(), false)]
+    );
+    assert_eq!(rig.copilot_prompts(), ["fail then idle", "second turn"]);
+}
+
+#[tokio::test]
+async fn a_late_session_after_setup_expired_cannot_send_the_failed_prompt() {
+    use crate::dosi::engine::Run;
+    let mut rig = Rig::copilot();
+    rig.send("expired");
+    rig.send("queued");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let message = tokio::time::timeout_at(deadline, rig.messages.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let Message::Run(Run::Line { process, .. }) = &message {
+            let expiry = Message::Run(Run::SetupExpired { process: *process });
+            rig.engine.handle(expiry, &mut Output::default());
+            rig.engine.handle(message, &mut Output::default());
+            break;
+        }
+        rig.engine.handle(message, &mut Output::default());
+    }
+    rig.idle().await;
+    assert_eq!(rig.copilot_prompts(), ["queued"]);
+}
+
+#[tokio::test]
+async fn stopping_during_provider_recovery_releases_the_queue_once() {
+    use crate::dosi::engine::Run;
+    let mut rig = Rig::copilot();
+    rig.send("first turn");
+    rig.idle().await;
+    rig.lose_copilot_session();
+    rig.send("interrupted");
+    rig.send("queued");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let message = tokio::time::timeout_at(deadline, rig.messages.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let missing = matches!(&message, Message::Run(Run::Line { line, .. }) if line.contains("Session not found"));
+        if missing {
+            rig.stop();
+        }
+        rig.engine.handle(message, &mut Output::default());
+        if missing {
+            break;
+        }
+    }
+    rig.idle().await;
+    let prompts = rig.copilot_prompts();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].ends_with("queued"));
+}
+
+#[tokio::test]
+async fn copilot_does_not_repeat_a_received_prompt_when_its_reply_is_lost() {
+    let mut rig = Rig::copilot();
+    rig.send("warm");
+    rig.idle().await;
+    rig.send("ambiguous");
+    rig.idle().await;
+    assert_eq!(rig.copilot_prompts(), ["warm", "ambiguous"]);
+    assert!(rig.items().iter().any(|item| matches!(
+        item.body,
+        DosiBody::Notice {
+            tone: DosiTone::Failed,
+            ..
+        }
+    )));
+    rig.send("next");
+    rig.idle().await;
+    assert_eq!(rig.copilot_prompts(), ["warm", "ambiguous", "next"]);
 }

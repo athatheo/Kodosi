@@ -10,7 +10,7 @@ mod models;
 #[cfg(feature = "host")]
 mod quiet;
 #[cfg(feature = "host")]
-mod server;
+pub(crate) mod server;
 #[cfg(feature = "host")]
 mod shell;
 #[cfg(feature = "host")]

@@ -1,8 +1,8 @@
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{io, path::Path, process::Stdio, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
+    io::{AsyncBufRead, AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
     process::{Child, ChildStdin, ChildStdout},
 };
 
@@ -11,7 +11,45 @@ use super::{Agent, Runner};
 const END_GRACE: Duration = Duration::from_secs(2);
 const MAX_MESSAGE: usize = 1024 * 1024;
 const MAX_HEADER: u64 = 1024;
-pub(super) const COPILOT_SERVER: &[&str] = &["--server", "--stdio", "--no-auto-update"];
+pub(crate) const COPILOT_SERVER: &[&str] = &["--server", "--stdio", "--no-auto-update"];
+
+pub(crate) fn encode_frame(body: &str) -> String {
+    format!("Content-Length: {}\r\n\r\n{body}", body.len())
+}
+
+pub(crate) async fn read_frame(
+    reader: &mut (impl AsyncBufRead + Unpin),
+    limit: usize,
+) -> io::Result<Option<String>> {
+    let mut length = None;
+    let mut headers = reader.take(MAX_HEADER);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if headers.read_line(&mut line).await? == 0 {
+            if headers.limit() == 0 || length.is_some() {
+                return Err(io::Error::from(io::ErrorKind::InvalidData));
+            }
+            return Ok(None);
+        }
+        let header = line.trim();
+        if header.is_empty() {
+            if let Some(length) = length {
+                let mut body = vec![0; length];
+                headers.into_inner().read_exact(&mut body).await?;
+                return String::from_utf8(body).map(Some).map_err(io::Error::other);
+            }
+        } else if let Some((name, value)) = header.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            let size = value.trim().parse::<usize>().map_err(io::Error::other)?;
+            if length.is_some() || size > limit {
+                return Err(io::Error::from(io::ErrorKind::InvalidData));
+            }
+            length = Some(size);
+        }
+    }
+}
 
 pub(super) struct Process {
     child: Child,
@@ -78,10 +116,13 @@ impl Process {
         method: &str,
     ) -> Result<Value, String> {
         let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": {}}).to_string();
-        self.send(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-            .await?;
+        self.send(encode_frame(&body).as_bytes()).await?;
         loop {
-            let message = self.frame().await?.ok_or_else(|| ended(agent))?;
+            let frame = read_frame(&mut self.output, MAX_MESSAGE)
+                .await
+                .map_err(|error| error.to_string())?
+                .ok_or_else(|| ended(agent))?;
+            let message = serde_json::from_str(&frame).map_err(|error| error.to_string())?;
             if let Some(result) = answer(&message, id)? {
                 return Ok(result);
             }
@@ -115,43 +156,6 @@ impl Process {
                 return Ok(Some(value));
             }
         }
-    }
-
-    async fn frame(&mut self) -> Result<Option<Value>, String> {
-        let mut length = None;
-        loop {
-            let mut header = Vec::new();
-            let read = (&mut self.output)
-                .take(MAX_HEADER)
-                .read_until(b'\n', &mut header)
-                .await
-                .map_err(|error| error.to_string())?;
-            if read == 0 {
-                return Ok(None);
-            }
-            let header = String::from_utf8_lossy(&header);
-            let header = header.trim();
-            if header.is_empty() {
-                if length.is_some() {
-                    break;
-                }
-                continue;
-            }
-            if let Some((name, value)) = header.split_once(':')
-                && name.trim().eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse::<usize>().ok();
-            }
-        }
-        let length = length
-            .filter(|length| *length <= MAX_MESSAGE)
-            .ok_or_else(|| "The agent sent a message that is too long.".to_owned())?;
-        let mut body = vec![0; length];
-        self.output
-            .read_exact(&mut body)
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok(Some(serde_json::from_slice(&body).unwrap_or_default()))
     }
 
     pub(super) async fn send_line(&mut self, message: &Value) -> Result<(), String> {
@@ -196,4 +200,27 @@ fn answer(message: &Value, id: u64) -> Result<Option<Value>, String> {
             .to_owned());
     }
     Ok(Some(message.get("result").cloned().unwrap_or_default()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn consecutive_replies_keep_their_byte_boundaries_and_respect_the_consumers_limit() {
+        let words = ["你好", "Ready ☀️", "γεια"];
+        let wire: String = words.iter().map(|text| encode_frame(text)).collect();
+        for capacity in 1..=wire.len() {
+            let mut input = BufReader::with_capacity(capacity, wire.as_bytes());
+            for text in words {
+                assert_eq!(
+                    read_frame(&mut input, text.len()).await.unwrap().as_deref(),
+                    Some(text)
+                );
+            }
+            assert!(read_frame(&mut input, 1024).await.unwrap().is_none());
+        }
+        let mut input = wire.as_bytes();
+        assert!(read_frame(&mut input, words[0].len() - 1).await.is_err());
+    }
 }

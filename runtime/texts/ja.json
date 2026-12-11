@@ -50,6 +50,7 @@
 "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down.": "Dosi はあなたのマイクを通して、この部屋にいる人の話を聞きました。部屋にいる全員が、Dosi が書き起こすことを知っています。",
 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.": "Dosi は {source} とあなたのマイクを聞きました。通話の参加者全員が、Dosi が書き起こすことを知っています。",
 "Dosi listens to a call already.": "Dosi はすでに通話を聞いています。",
+"Dosi lost contact with the agent. Check what ran before sending again.": "Dosi とエージェントの接続が切れました。再送する前に、何が実行されたか確認してください。",
 "Dosi runs on the computer that hosts your sessions.": "Dosi はセッションをホストしているコンピュータで動きます。",
 "Dosi's conversation is missing.": "Dosi の会話が見つかりません。",
 "Dosi's memory has at most {lines} lines and {kib} KB.": "Dosi の記憶は最大 {lines} 行、{kib} KB までです。",

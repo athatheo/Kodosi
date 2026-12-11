@@ -50,6 +50,7 @@
 "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down.": "Dosi escuchó a las personas de esta sala a través de tu micrófono. Todos en la sala saben que Dosi lo transcribe.",
 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.": "Dosi escuchó {source} y tu micrófono. Todos en la llamada saben que Dosi la transcribe.",
 "Dosi listens to a call already.": "Dosi ya está escuchando una llamada.",
+"Dosi lost contact with the agent. Check what ran before sending again.": "Dosi perdió la conexión con el agente. Comprueba qué se ejecutó antes de volver a enviar el mensaje.",
 "Dosi runs on the computer that hosts your sessions.": "Dosi se ejecuta en el ordenador que aloja tus sesiones.",
 "Dosi's conversation is missing.": "Falta la conversación de Dosi.",
 "Dosi's memory has at most {lines} lines and {kib} KB.": "La memoria de Dosi tiene como máximo {lines} líneas y {kib} KB.",
