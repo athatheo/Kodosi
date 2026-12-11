@@ -19,6 +19,7 @@ public final class ChatTalk {
 
     @ObservationIgnored private weak var chat: SessionChat?
     @ObservationIgnored private var append: ((String) -> Void)?
+    @ObservationIgnored private var onSend: ((String) -> Bool)?
     @ObservationIgnored private let input: any TalkInput.Type
     @ObservationIgnored private var listener: any TalkInput?
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -39,11 +40,19 @@ public final class ChatTalk {
     }
 
     var holds: Bool {
-        append != nil || chat?.question != nil
+        (append != nil && onSend == nil) || chat?.question != nil
     }
 
     public var words: String {
         turn.words.text
+    }
+
+    public var quietSince: Date? {
+        holds ? nil : turn.quietSince
+    }
+
+    public var sendAsked: Date? {
+        turn.sendAsked
     }
 
     public func findAvailable() async {
@@ -61,9 +70,10 @@ public final class ChatTalk {
         begin(names: names)
     }
 
-    public func dictate(names: [String], append: @escaping (String) -> Void) {
+    public func dictate(names: [String], append: @escaping (String) -> Void, send: ((String) -> Bool)? = nil) {
         guard phase == .off else { return }
         self.append = append
+        onSend = send
         begin(names: names)
     }
 
@@ -86,7 +96,7 @@ public final class ChatTalk {
         }
     }
 
-    func send() {
+    public func send() {
         guard phase == .listening else { return }
         let step = turn.askToSend(at: Date(), holding: holds)
         apply(step)
@@ -109,6 +119,7 @@ public final class ChatTalk {
             keep(words)
         }
         append = nil
+        onSend = nil
         chat = nil
         level = 0
         Self.closing = Task { [opening, listener] in
@@ -191,6 +202,15 @@ public final class ChatTalk {
     }
 
     private func deliver(_ message: String) {
+        if let onSend {
+            if onSend(message) {
+                sent += 1
+            } else {
+                keep(message)
+                end()
+            }
+            return
+        }
         guard let chat, chat.canWrite else {
             keep(message)
             end()

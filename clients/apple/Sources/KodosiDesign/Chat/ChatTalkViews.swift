@@ -235,20 +235,29 @@ public struct TalkLevel: View {
     }
 }
 
-private struct TalkSendKey: View {
+public struct TalkSendKey: View {
     @Environment(\.theme) private var theme
     let enabled: Bool
     let waiting: Bool
     let quietSince: Date?
+    let identifier: String
     let action: () -> Void
     @State private var filled = 0.0
     private static let ringDelay: TimeInterval = 0.8
+
+    public init(enabled: Bool, waiting: Bool, quietSince: Date?, identifier: String = "chat.talk.send", action: @escaping () -> Void) {
+        self.enabled = enabled
+        self.waiting = waiting
+        self.quietSince = quietSince
+        self.identifier = identifier
+        self.action = action
+    }
 
     private var countingFrom: Date? {
         enabled && !waiting ? quietSince : nil
     }
 
-    var body: some View {
+    public var body: some View {
         SendKey(enabled: enabled, working: waiting, action: action)
             .overlay {
                 Circle().trim(from: 0, to: filled)
@@ -260,7 +269,7 @@ private struct TalkSendKey: View {
             }
             .task(id: countingFrom) { await fill(from: countingFrom) }
             .accessibilityLabel(Text("Send", bundle: .module))
-            .accessibilityIdentifier("chat.talk.send")
+            .accessibilityIdentifier(identifier)
     }
 
     private func fill(from quietSince: Date?) async {

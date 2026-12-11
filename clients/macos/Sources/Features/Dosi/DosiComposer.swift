@@ -109,6 +109,7 @@ struct DosiComposer: View {
     private var action: some View {
         let talk = deps.dosiDictation
         if talk.phase != .off {
+            let heard = !talk.words.isEmpty
             HStack(spacing: 4) {
                 StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) {
                     talk.end()
@@ -116,8 +117,14 @@ struct DosiComposer: View {
                 }
                 .tip("Stop dictation")
                 .accessibilityIdentifier("dosi.dictate.stop")
-                SendKey(enabled: canSend, action: send)
-                    .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
+                TalkSendKey(
+                    enabled: canSend,
+                    waiting: talk.sendAsked != nil,
+                    quietSince: canSend ? talk.quietSince : nil,
+                    identifier: "dosi.send",
+                    action: heard ? talk.send : send,
+                )
+                .tip("Send")
             }
             .transition(AnyTransition.pop)
         } else if stops {
