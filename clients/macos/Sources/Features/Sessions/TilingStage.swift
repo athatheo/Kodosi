@@ -108,6 +108,7 @@ struct StageOverview: View {
         GeometryReader { proxy in
             AgentLauncher(centered: true, focus: deps.workbench.launcherFocus)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
                 .padding(.top, max(40, proxy.size.height / 2 - 150))
         }
     }

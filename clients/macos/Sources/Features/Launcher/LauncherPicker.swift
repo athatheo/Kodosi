@@ -44,14 +44,14 @@ struct PickerKey<Glyph: View, Accessory: View>: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 glyph().squash(trigger: title)
-                Text(verbatim: title)
-                    .fontWeight(.medium)
-                    .foregroundStyle(quiet ? theme.colors.inkMuted : theme.colors.ink)
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: 130, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.interpolate)
-                    .shimmer(loading)
+                MaxWidth(limit: 130) {
+                    Text(verbatim: title)
+                        .fontWeight(.medium)
+                        .foregroundStyle(quiet ? theme.colors.inkMuted : theme.colors.ink)
+                        .lineLimit(1).truncationMode(.middle)
+                        .contentTransition(.interpolate)
+                        .shimmer(loading)
+                }
                 accessory()
                 Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
@@ -104,14 +104,14 @@ struct LauncherPopKey<Glyph: View, Accessory: View>: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 glyph().squash(trigger: title)
-                Text(verbatim: title)
-                    .appTextStyle(monospaced ? .monoCaption : .footnote)
-                    .fontWeight(.medium)
-                    .foregroundStyle(theme.colors.ink)
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: maxWidth, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.interpolate)
+                MaxWidth(limit: maxWidth) {
+                    Text(verbatim: title)
+                        .appTextStyle(monospaced ? .monoCaption : .footnote)
+                        .fontWeight(.medium)
+                        .foregroundStyle(theme.colors.ink)
+                        .lineLimit(1).truncationMode(.middle)
+                        .contentTransition(.interpolate)
+                }
                 accessory()
                 Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
@@ -159,6 +159,7 @@ struct LauncherFactKey<Glyph: View, Accessory: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     var value: String?
+    var maxWidth: CGFloat = 165
     var caution = false
     var loading = false
     let open: Bool
@@ -173,15 +174,15 @@ struct LauncherFactKey<Glyph: View, Accessory: View>: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 glyph().squash(trigger: title)
-                Text(verbatim: title)
-                    .appTextStyle(.footnote)
-                    .fontWeight(.medium)
-                    .foregroundStyle(caution ? AnyShapeStyle(theme.colors.caution) : AnyShapeStyle(.primary))
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: 140, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.interpolate)
-                    .shimmer(loading)
+                MaxWidth(limit: maxWidth) {
+                    Text(verbatim: title)
+                        .appTextStyle(.footnote)
+                        .fontWeight(.medium)
+                        .foregroundStyle(caution ? AnyShapeStyle(theme.colors.caution) : AnyShapeStyle(.primary))
+                        .lineLimit(1).truncationMode(.middle)
+                        .contentTransition(.interpolate)
+                        .shimmer(loading)
+                }
                 accessory()
                 Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
@@ -197,6 +198,21 @@ struct LauncherFactKey<Glyph: View, Accessory: View>: View {
         .accessibilityValue(Text(verbatim: value ?? title))
         .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct MaxWidth: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = proposal.width.map { min($0, limit) } ?? limit
+        return child.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
