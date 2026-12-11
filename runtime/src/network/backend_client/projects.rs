@@ -1223,7 +1223,8 @@ impl BackendClient {
             .last_key_value()
             .ok_or_else(|| Error::Text(text!("Project keys are missing.")))?
             .1;
-        if previous.state.owner_user_id != credentials.user_id || previous.state.members.len() != 1 {
+        if previous.state.owner_user_id != credentials.user_id || previous.state.members.len() != 1
+        {
             return Ok(None);
         }
         let created = identity::now_ms().max(previous.state.created_at_ms);

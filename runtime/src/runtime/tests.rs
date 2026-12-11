@@ -4083,6 +4083,28 @@ async fn another_device_shares_a_terminal_of_this_computer_but_cannot_answer_its
 
 #[cfg(feature = "host")]
 #[tokio::test]
+async fn an_unreadable_session_list_cannot_discard_the_files_and_screen_of_a_session() {
+    let root = tempfile::tempdir().unwrap();
+    let id = Uuid::now_v7();
+    let folder = crate::terminal::files_root(root.path()).join(id.to_string());
+    std::fs::create_dir_all(&folder).unwrap();
+    restore::Restore::load(root.path())
+        .keep_returning(root.path())
+        .await;
+    assert!(folder.is_dir());
+    std::fs::write(root.path().join("terminals.json"), b"[{").unwrap();
+    let host = restore::Restore::load(root.path());
+    let screen = host.screen_file(id);
+    std::fs::create_dir_all(screen.parent().unwrap()).unwrap();
+    std::fs::write(&screen, b"work").unwrap();
+    host.keep_returning(root.path()).await;
+    host.keep_screens(Vec::new());
+    assert!(folder.is_dir());
+    assert!(screen.exists());
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
 async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_comes_back() {
     let root = tempfile::tempdir().unwrap();
     let files = crate::terminal::files_root(root.path());
@@ -4091,29 +4113,31 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         std::fs::create_dir_all(files.join(folder.to_string())).unwrap();
     }
     let mut host = restore::Restore::load(root.path());
-    host.save(vec![restore::Saved {
-        id: again,
+    let path = "/long-directory".repeat(58);
+    let sessions = (0..MAX_SESSIONS).map(|n| restore::Saved {
+        id: if n == 0 { again } else { Uuid::now_v7() },
         name: "Fix login".to_owned(),
         folder: None,
         sharing: None,
         owner: None,
         line: None,
         worktree: None,
-        files: Some(first),
-        canvas: Vec::new(),
+        files: (n == 0).then_some(first),
+        canvas: (0..crate::canvas::MOST_ITEMS)
+            .map(|index| format!("{path}/document-{index}.md"))
+            .collect(),
         browser: None,
         screen: false,
         chat: None,
         quiet_settings: None,
         busy: false,
-    }]);
+    });
+    host.save(sessions.collect());
     host.saved().await;
 
-    keep_files(
-        root.path(),
-        restore::Restore::load(root.path()).returning_files(),
-    )
-    .await;
+    let mut loaded = restore::Restore::load(root.path());
+    loaded.keep_returning(root.path()).await;
+    assert_eq!(loaded.take().len(), MAX_SESSIONS);
     let kept = files.join(first.to_string()).is_dir();
     let left = files.join(closed.to_string()).exists();
     drop(std::fs::remove_dir_all(&files));

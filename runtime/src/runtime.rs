@@ -1683,8 +1683,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     #[cfg(feature = "host")]
     {
         crate::canvas::close_left(&config.data_root).await;
-        crate::canvas::keep_profiles(&config.data_root, &restore.returning());
-        keep_files(&config.data_root, restore.returning_files()).await;
+        restore.keep_returning(&config.data_root).await;
         remove_files(crate::terminal::pictures_root(&config.data_root)).await;
     }
     pictures::forget_all(&config.data_root).await;
@@ -2691,6 +2690,7 @@ impl Runtime {
     const fn note_stop(&self, _update: bool) {}
 
     async fn stop(&mut self) {
+        let notes = self.notes.shutdown();
         self.jobs.abort_all();
         while let Some(job) = self.jobs.join_next().await {
             #[cfg(feature = "host")]
@@ -2758,6 +2758,7 @@ impl Runtime {
         self.faces.saved().await;
         self.order.saved().await;
         self.wakes.saved().await;
+        notes.await;
         self.network.shutdown().await;
     }
 

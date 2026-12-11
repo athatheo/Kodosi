@@ -92,7 +92,10 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
     .then((factory) => {
       editor = factory(element, client);
       client.use(editor);
-      if (waitingPipe) client.attach(waitingPipe);
+      if (waitingPipe) {
+        client.attach(waitingPipe);
+        waitingPipe = undefined;
+      }
     }, console.error);
   return {
     attach(pipe) {
@@ -100,6 +103,7 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
       else waitingPipe = pipe;
     },
     detach() {
+      waitingPipe = undefined;
       client.detach();
       away.textContent = say("The computer with this file is offline. Your edits wait here.");
       element.append(away);

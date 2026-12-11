@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -17,7 +17,7 @@ use super::{
     ChatFrame, ChatPerson, ChatRequest, MOST_MESSAGE, MOST_QUEUED,
     agent::{self, Agent, Stop},
     mention::{Message, Peer, Peers},
-    state::{Chat, ends_of},
+    state::Chat,
 };
 use crate::{
     canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
@@ -638,21 +638,7 @@ impl Room {
         if text.is_empty() && pictured.is_empty() && files.is_empty() {
             return Ok(());
         }
-        let inline_text = if !super::agent::is_command(text)
-            && is_long_message(text)
-            && files.len() < MOST_MESSAGE_FILES
-            && let Some(folder) = self.files.clone()
-        {
-            let full = text.to_owned();
-            if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || keep_long_text(&folder, full)).await {
-                files.push(saved);
-                long_message_preview(text)
-            } else {
-                ends_of(text, MOST_MESSAGE)
-            }
-        } else {
-            ends_of(text, MOST_MESSAGE)
-        };
+        let inline_text = message_text(text, self.files.as_deref(), &mut files).await?;
         let peers = self.peers();
         let message = Message::naming(inline_text, &peers).with_files(&files);
         let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
@@ -980,10 +966,8 @@ struct Kept {
     sizes: Vec<(String, (u32, u32))>,
 }
 
-fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
-    let kept = |file: &crate::terminal::SentFile| match keep_file(folder, file)
-        .map(|path| path.into_os_string().into_string())
-    {
+fn keep_path(folder: &Path, file: &SentFile) -> Option<String> {
+    match keep_file(folder, file).map(|path| path.into_os_string().into_string()) {
         Ok(Ok(path)) => Some(path),
         Ok(Err(_)) => {
             tracing::warn!("a file of a message has a path that is not UTF-8");
@@ -993,7 +977,10 @@ fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
             tracing::warn!(%error, "a file of a message was not kept");
             None
         }
-    };
+    }
+}
+
+fn keep(folder: &Path, attached: Attached) -> Option<Kept> {
     let sizes = attached
         .pictures
         .iter()
@@ -1002,9 +989,13 @@ fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
     let pictures = attached
         .pictures
         .into_iter()
-        .map(|picture| kept(&picture.into_file()))
+        .map(|picture| keep_path(folder, &picture.into_file()))
         .collect::<Option<_>>()?;
-    let files = attached.files.iter().map(kept).collect::<Option<_>>()?;
+    let files = attached
+        .files
+        .iter()
+        .map(|file| keep_path(folder, file))
+        .collect::<Option<_>>()?;
     Some(Kept {
         pictures,
         files,
@@ -1017,16 +1008,37 @@ fn is_long_message(text: &str) -> bool {
         || text.bytes().filter(|&b| b == b'\n').count() >= INLINE_MESSAGE_LINES
 }
 
-fn keep_long_text(folder: &std::path::Path, text: String) -> Option<String> {
-    let file = SentFile::new(Bytes::from(text), "message.txt".to_owned()).ok()?;
-    match keep_file(folder, &file).map(|path| path.into_os_string().into_string()) {
-        Ok(Ok(path)) => Some(path),
-        Ok(Err(_)) => None,
-        Err(error) => {
-            tracing::warn!(%error, "long message text could not be saved as a file");
-            None
+async fn message_text(
+    text: &str,
+    folder: Option<&Path>,
+    files: &mut Vec<String>,
+) -> Result<String, Text> {
+    if let Some(folder) = folder
+        && files.len() < MOST_MESSAGE_FILES
+        && !agent::is_command(text)
+        && is_long_message(text)
+    {
+        let folder = folder.to_owned();
+        let full = Bytes::copy_from_slice(text.as_bytes());
+        let saved = tokio::task::spawn_blocking(move || {
+            let file = SentFile::new(full, "message.txt".to_owned()).ok()?;
+            keep_path(&folder, &file)
+        })
+        .await;
+        if let Ok(Some(path)) = saved {
+            files.push(path);
+            return Ok(long_message_preview(text));
+        }
+        if text.len() > MOST_MESSAGE {
+            return Err(text!(
+                "Kodosi could not keep the files of this message. Send it again."
+            ));
         }
     }
+    if text.len() > MOST_MESSAGE {
+        return Err(text!("The text is empty or too long."));
+    }
+    Ok(text.to_owned())
 }
 
 fn long_message_preview(text: &str) -> String {
@@ -1085,23 +1097,46 @@ async fn changed(peers: Option<&mut watch::Receiver<Peers>>) -> bool {
 mod long_message_tests {
     use super::*;
 
-    #[test]
-    fn long_message_saves_full_text_and_keeps_head_and_tail_preview() {
+    #[tokio::test]
+    async fn long_message_saves_full_text_and_keeps_head_and_tail_preview() {
         let dir = tempfile::tempdir().unwrap();
         let files_dir = std::fs::canonicalize(dir.path()).unwrap().join("files");
         let body = format!(
             "crash report header\n{}\nclosing note with bug 18",
             "frame line 0x104e0c000\n".repeat(500)
         );
-        assert!(is_long_message(&body));
-        let path = keep_long_text(&files_dir, body.clone()).expect("saved txt file");
+        let mut files = Vec::new();
+        let preview = message_text(&body, Some(&files_dir), &mut files)
+            .await
+            .unwrap();
+        let path = files.pop().expect("saved txt file");
         assert!(path.ends_with(".txt"));
         let disk = std::fs::read_to_string(&path).unwrap();
         assert_eq!(disk, body);
 
-        let preview = long_message_preview(&body);
         assert!(preview.starts_with("crash report header"));
         assert!(preview.contains("closing note with bug 18"));
         assert!(preview.len() < 1400);
+    }
+
+    #[tokio::test]
+    async fn a_message_without_its_text_file_goes_whole_or_is_refused() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let folder = Some(file.path());
+        let mut files = Vec::new();
+        let fits = "a".repeat(MOST_MESSAGE);
+        assert_eq!(message_text(&fits, folder, &mut files).await.unwrap(), fits);
+        let too_long = format!("{fits}b");
+        assert!(message_text(&too_long, folder, &mut files).await.is_err());
+        assert!(files.is_empty());
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut full = vec!["note.txt".to_owned(); MOST_MESSAGE_FILES];
+        assert!(
+            message_text(&too_long, Some(dir.path()), &mut full)
+                .await
+                .is_err()
+        );
+        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
     }
 }

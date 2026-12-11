@@ -15,6 +15,12 @@ export interface Pipe {
   onMessage(handler: (frame: Uint8Array) => void): void;
 }
 
+interface Connection {
+  pipe: Pipe;
+  incoming: Promise<void>;
+  encodingChange: boolean;
+}
+
 export interface Person {
   id: string;
   name: string;
@@ -35,7 +41,7 @@ export interface Editor {
 export class Client {
   private readonly id = crypto.randomUUID();
   private editor: Editor | undefined;
-  private pipe: Pipe | undefined;
+  private connection: Connection | undefined;
   private epoch = 0;
   private rev = 0;
   private lastSeq = 0;
@@ -45,7 +51,6 @@ export class Client {
   private readonly peers = new Map<string, Peer>();
   private readonly assets = new Map<string, Uint8Array>();
   private readonly assetWaiters = new Map<string, ((bytes: Uint8Array) => void)[]>();
-  private incoming: Promise<void> = Promise.resolve();
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
   private nextPlace: { rev: number; body: ToDocumentBody } | undefined;
   private placeSentAt = 0;
@@ -60,10 +65,15 @@ export class Client {
   }
 
   attach(pipe: Pipe): void {
-    this.pipe = pipe;
+    this.detach();
+    const connection = { pipe, incoming: Promise.resolve(), encodingChange: false };
+    this.connection = connection;
     this.joining = true;
     pipe.onMessage((frame) => {
-      this.incoming = this.incoming.then(() => this.receive(frame)).catch(console.error);
+      if (this.connection !== connection) return;
+      connection.incoming = connection.incoming
+        .then(() => this.receive(connection, frame))
+        .catch(console.error);
     });
     this.join();
     for (const hash of this.assetWaiters.keys()) pipe.send(encodeAssetRequest(hash));
@@ -81,15 +91,36 @@ export class Client {
   }
 
   detach(): void {
-    this.pipe = undefined;
+    this.connection = undefined;
+    clearTimeout(this.placeTimer);
+    this.placeTimer = undefined;
+    this.nextPlace = undefined;
   }
 
-  private send(message: ToDocument): void {
-    encodeMessage(message).then((frame) => this.pipe?.send(frame), console.error);
+  private async send(message: ToDocument): Promise<void> {
+    const connection = this.connection;
+    if (!connection) return;
+    const change = message.type === "change";
+    if (change) connection.encodingChange = true;
+    try {
+      const frame = await encodeMessage(message);
+      if (this.connection !== connection) return;
+      if (change) {
+        this.waitingSeq = message.seq;
+        this.lastSeq = message.seq;
+      }
+      connection.pipe.send(frame);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      if (change) connection.encodingChange = false;
+    }
   }
 
-  private async receive(frame: Uint8Array): Promise<void> {
+  private async receive(connection: Connection, frame: Uint8Array): Promise<void> {
+    if (this.connection !== connection) return;
     const decoded = await decodeFrame(frame);
+    if (this.connection !== connection) return;
     if (decoded.kind === "asset") {
       this.assets.set(decoded.hash, decoded.bytes);
       for (const waiter of this.assetWaiters.get(decoded.hash) ?? []) waiter(decoded.bytes);
@@ -194,14 +225,18 @@ export class Client {
   }
 
   pull(): void {
-    if (this.joining || this.waitingSeq !== null || !this.pipe) return;
+    if (
+      this.joining ||
+      this.waitingSeq !== null ||
+      !this.connection ||
+      this.connection.encodingChange
+    )
+      return;
     const body = this.editor?.batch();
     if (body === null || body === undefined) return;
-    this.waitingSeq = this.lastSeq + 1;
-    this.lastSeq = this.waitingSeq;
     this.send({
       type: "change",
-      seq: this.waitingSeq,
+      seq: this.lastSeq + 1,
       base: this.rev,
       body: body as ToDocumentBody,
     });
@@ -228,7 +263,7 @@ export class Client {
         return;
       }
       this.assetWaiters.set(hash, [resolve]);
-      this.pipe?.send(encodeAssetRequest(hash));
+      this.connection?.pipe.send(encodeAssetRequest(hash));
     });
   }
 

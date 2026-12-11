@@ -104,3 +104,63 @@ test("a batch that the document took goes once, and what came after it goes on t
   ).toEqual(["join", "after"]);
   expect(editor.dropped).toBe(false);
 });
+
+test("an edit encoded during reconnect waits for the new document to join", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0));
+  editor.outbox.add("still mine");
+  client.pull();
+  client.detach();
+  const again = new TestPipe();
+  client.attach(again);
+  await settled();
+  expect(again.sent.map((message) => message.type)).toEqual(["join"]);
+  await again.deliver(joined(1, null, 8));
+  expect(
+    again.sent.map((message) => (message.type === "change" ? message.body : message.type)),
+  ).toEqual(["join", "still mine"]);
+});
+
+test("a sent edit is not replayed when the replacement host cannot confirm it", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0));
+  editor.outbox.add("possibly applied");
+  client.pull();
+  await settled();
+  expect(first.sent.map((message) => message.type)).toEqual(["join", "change"]);
+  client.detach();
+  const again = new TestPipe();
+  client.attach(again);
+  await again.deliver(joined(1, null, 8));
+  expect(again.sent.map((message) => message.type)).toEqual(["join"]);
+  expect(editor.dropped).toBe(true);
+});
+
+test("a late snapshot from a detached document cannot acknowledge a pending edit", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0));
+  editor.outbox.add("unanswered");
+  client.pull();
+  await settled();
+  const late = first.deliver(joined(1, 1));
+  client.detach();
+  const again = new TestPipe();
+  client.attach(again);
+  await late;
+  await again.deliver(joined(0, 0, 8));
+  expect(
+    again.sent.map((message) => (message.type === "change" ? message.body : message.type)),
+  ).toEqual(["join", "unanswered"]);
+});
