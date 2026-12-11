@@ -870,9 +870,7 @@ impl Browser {
 
     pub(super) async fn remove(&self) {
         self.end().await;
-        if *self.session.shared.borrow()
-            && let Err(problem) = self.host.remove_profile(&self.session.id.to_string()).await
-        {
+        if let Err(problem) = self.host.remove_profile(&self.session.id.to_string()).await {
             tracing::warn!(%problem, "the profile of a closed session stays");
         }
         self.forget_pages().await;
@@ -1535,16 +1533,16 @@ pub(super) async fn close_left(data_root: &Path) {
 
 pub(super) fn left_profiles(data_root: &Path, returning: &HashSet<Uuid>) -> Vec<PathBuf> {
     let profiles = data_root.join("browser").join("profiles");
-    std::fs::read_dir(profiles)
-        .into_iter()
-        .flatten()
-        .flatten()
+    let roots = std::iter::once(profiles.clone()).chain(shared_browser::profile_cache(&profiles));
+    roots
+        .flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten())
         .filter(|entry| {
-            entry
-                .file_name()
-                .to_str()
-                .and_then(|name| Uuid::parse_str(name).ok())
-                .is_some_and(|id| !returning.contains(&id))
+            entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| Uuid::parse_str(name).ok())
+                    .is_some_and(|id| !returning.contains(&id))
         })
         .map(|entry| entry.path())
         .collect()

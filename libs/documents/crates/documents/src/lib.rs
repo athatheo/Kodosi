@@ -63,9 +63,11 @@ pub struct Documents {
 impl Documents {
     pub fn new(state_folder: impl Into<PathBuf>, formats: Formats) -> Self {
         let state: PathBuf = state_folder.into();
+        let memory = Arc::new(Memory::new(state.clone()));
+        journal::sweep(&state, &memory);
         Self {
             shared: Arc::new(Shared {
-                memory: Arc::new(Memory::new(state.clone())),
+                memory,
                 state,
                 formats,
                 open: Mutex::default(),

@@ -285,6 +285,27 @@ async fn a_file_made_again_after_its_removal_opens_with_the_edits_that_waited() 
 }
 
 #[tokio::test]
+async fn removing_an_unedited_file_from_disk_leaves_no_journal() {
+    let rig = rig();
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await;
+    std::fs::remove_file(&rig.file).unwrap();
+    assert!(matches!(
+        message(&mut ana).await,
+        ToClient::Closed {
+            reason: ClosedReason::Removed
+        }
+    ));
+    while ana.receive().await.is_some() {}
+    let dirs: Vec<_> = std::fs::read_dir(&rig.state)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .collect();
+    assert!(dirs.is_empty(), "leftover journals: {dirs:?}");
+}
+
+#[tokio::test]
 async fn two_spellings_of_a_path_open_one_document() {
     let rig = rig();
     let folder = rig.file.parent().unwrap();
