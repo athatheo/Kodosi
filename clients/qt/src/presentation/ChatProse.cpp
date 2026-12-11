@@ -102,10 +102,8 @@ std::optional<Written> runtimeWritten(const QByteArray& words, const QString& fo
         .drawn = static_cast<qsizetype>(written.value(QStringLiteral("drawn")).toInteger()) };
 }
 
-QJsonArray runtimeRuns(const QString& text, const QStringList& names)
+QJsonArray runtimeRuns(const QByteArray& words, const QByteArray& named)
 {
-    const auto words = text.toUtf8();
-    const auto named = QJsonDocument(QJsonArray::fromStringList(names)).toJson(QJsonDocument::Compact);
     QByteArray runs(std::max<qsizetype>(4096, words.size() * 4), Qt::Uninitialized);
     const auto readInto = [&] {
         return kodosi_prose_inline(
@@ -120,7 +118,7 @@ QJsonArray runtimeRuns(const QString& text, const QStringList& names)
     }
     if (length < 0 || length > runs.size()) {
         qWarning().noquote() << QStringLiteral("The words of a person could not be read: error %1").arg(length);
-        return { QJsonObject { { QStringLiteral("text"), text } } };
+        return { QJsonObject { { QStringLiteral("text"), QString::fromUtf8(words) } } };
     }
     return QJsonDocument::fromJson(runs.first(static_cast<qsizetype>(length))).array();
 }
@@ -305,9 +303,11 @@ ChatProse::Lines ChatProse::lines(const QString& text, const QString& folder, co
     return { .rich = preWrapped(rich.join(u'\n')), .plain = plainLines.join(u'\n') };
 }
 
-QVariantList ChatProse::said(const QString& text, const QStringList& names)
+QVariantList ChatProse::said(const QString& text, const QJsonArray& names)
 {
-    const auto key = names.join(QChar(0)) + QChar(1) + text;
+    const auto message = text.toUtf8();
+    const auto named = QJsonDocument(names).toJson(QJsonDocument::Compact);
+    const auto key = named + message;
     if (const auto* kept = m_said.object(key))
         return *kept;
     QVariantList parts;
@@ -321,7 +321,7 @@ QVariantList ChatProse::said(const QString& text, const QStringList& names)
         words = {};
         plain.clear();
     };
-    const auto runs = runtimeRuns(text, names);
+    const auto runs = runtimeRuns(message, named);
     for (const auto& value : runs) {
         const auto run = value.toObject();
         const auto written = run.value(QStringLiteral("text")).toString();

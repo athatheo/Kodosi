@@ -82,7 +82,7 @@ public struct ProseRun: Equatable, Sendable {
     public let file: String?
     public let mention: Int?
 
-    public static func runs(of text: String, names: [String] = []) -> [ProseRun] {
+    public static func runs(of text: String, names: [[String]] = []) -> [ProseRun] {
         let words = Array(text.utf8)
         let names = (try? JSONEncoder().encode(names)).map(Array.init) ?? []
         var runs = [UInt8](repeating: 0, count: max(4096, words.count * 4))
