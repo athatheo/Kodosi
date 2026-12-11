@@ -78,7 +78,6 @@ struct MainTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
         .onChange(of: model.notes.raised) { _, raised in
             if !raised, key == .notes {
@@ -128,6 +127,9 @@ struct MainTabView: View {
         Binding(
             get: { key },
             set: { next in
+                if next != key {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
                 if narrow, next == key, next == last {
                     held.wrappedValue = NavigationPath()
                 }

@@ -1,6 +1,7 @@
 import KodosiBridge
 import KodosiDesign
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let rowSpacing: CGFloat = 2
 
@@ -115,12 +116,15 @@ private struct ArrangeDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        let landing = landing(info)
-        move = nil
+        let target = move ?? landing(info)
+        info.itemProviders(for: [.kodosiSession]).first?.loadDataRepresentation(forTypeIdentifier: UTType.kodosiSession.identifier) { _, _ in }
+        withTransaction(Transaction(animation: nil)) {
+            move = nil
+        }
         SessionDrag.current = nil
         SessionDrag.fromSidebar = false
-        guard let landing else { return false }
-        let arranged = landing.applied(to: sessions).map(\.id)
+        guard let target else { return false }
+        let arranged = target.applied(to: sessions).map(\.id)
         if arranged != sessions.map(\.id) {
             arrange(arranged)
         }
@@ -261,7 +265,10 @@ private struct ArrangeFoldersDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         if let dragged = draggedFolder(info) {
             let target = folderMove ?? folderLanding(info, dragged: dragged)
-            folderMove = nil
+            info.itemProviders(for: [.kodosiFolder]).first?.loadDataRepresentation(forTypeIdentifier: UTType.kodosiFolder.identifier) { _, _ in }
+            withTransaction(Transaction(animation: nil)) {
+                folderMove = nil
+            }
             FolderDrag.current = nil
             FolderDrag.computerId = nil
             let arranged = target.applied(to: namedFolders).map(\.id)
@@ -271,12 +278,15 @@ private struct ArrangeFoldersDrop: DropDelegate {
             return true
         }
         if let dragged = draggedSession(info) {
-            let landing = sessionLanding(info, dragged: dragged)
-            sessionMove = nil
+            let target = sessionMove ?? sessionLanding(info, dragged: dragged)
+            info.itemProviders(for: [.kodosiSession]).first?.loadDataRepresentation(forTypeIdentifier: UTType.kodosiSession.identifier) { _, _ in }
+            withTransaction(Transaction(animation: nil)) {
+                sessionMove = nil
+            }
             SessionDrag.current = nil
             SessionDrag.fromSidebar = false
-            guard let landing else { return false }
-            let arranged = landing.applied(to: dragged.folder.sessions).map(\.id)
+            guard let target else { return false }
+            let arranged = target.applied(to: dragged.folder.sessions).map(\.id)
             if arranged != dragged.folder.sessions.map(\.id) {
                 arrangeSessions(arranged)
             }
@@ -326,11 +336,12 @@ private struct ArrangeFoldersDrop: DropDelegate {
 
     private func sessionLanding(_ info: DropInfo, dragged: (id: String, folder: SessionFolderGroup)) -> SidebarMove? {
         guard let frame = rowFrames[dragged.folder.id],
-              info.location.y >= frame.minY, info.location.y <= frame.maxY
+              info.location.y >= frame.minY - 32, info.location.y <= frame.maxY + 24
         else { return nil }
+        let clampedY = min(max(info.location.y - frame.minY, 0), frame.height)
         return SidebarMove.landing(
             sessionId: dragged.id,
-            y: info.location.y - frame.minY,
+            y: clampedY,
             height: frame.height,
             count: dragged.folder.sessions.count,
         )

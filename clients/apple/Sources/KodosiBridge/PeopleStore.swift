@@ -81,9 +81,7 @@ public final class PeopleStore {
     }
 
     public func refresh() async {
-        let before = revision
-        commands.perform("friends.refresh")
-        await RefreshWait.until { revision != before }
+        _ = try? await commands.request("friends.refresh")
     }
 
     public func requestInvite() {

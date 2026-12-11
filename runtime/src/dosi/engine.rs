@@ -273,6 +273,9 @@ impl Engine {
             ..account
         });
         self.chat.share(account, out);
+        if self.agents.is_empty() {
+            self.refresh_agents();
+        }
         self.migrating_memory = local_memory;
         self.memory_edited = self.store.memory(self.chat.book()).is_some();
         if self.folder.exists() {

@@ -240,15 +240,18 @@ struct ChatDock<ModelKey: View>: View {
                     .tip(Text("Stop", bundle: .module))
                     .accessibilityIdentifier("chat.stop")
                     .transition(AnyTransition.pop)
-            } else if !chat.unsent, talk.available {
-                TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
-                    .transition(AnyTransition.pop)
             } else {
-                SendKey(enabled: chat.sendable, action: send)
-                    .tip(Text("Send", bundle: .module))
-                    .accessibilityLabel(Text("Send", bundle: .module))
-                    .accessibilityIdentifier("chat.send")
-                    .transition(AnyTransition.pop)
+                if talk.available {
+                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                        .transition(AnyTransition.pop)
+                }
+                if chat.unsent || !talk.available {
+                    SendKey(enabled: chat.sendable, action: send)
+                        .tip(Text("Send", bundle: .module))
+                        .accessibilityLabel(Text("Send", bundle: .module))
+                        .accessibilityIdentifier("chat.send")
+                        .transition(AnyTransition.pop)
+                }
             }
         }
         .background {

@@ -457,9 +457,7 @@ public final class AccountStore {
     }
 
     public func refreshDevices() async {
-        let revision = devicesRevision
-        commands.perform("devices.refresh")
-        await RefreshWait.until { devicesRevision != revision }
+        _ = try? await commands.request("devices.refresh")
     }
 
     public func checkDevice(code: String) {

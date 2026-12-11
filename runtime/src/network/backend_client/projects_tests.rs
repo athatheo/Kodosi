@@ -1294,3 +1294,166 @@ async fn a_project_that_this_device_cannot_read_stops_a_parting_only_when_the_ot
         ]
     );
 }
+
+#[tokio::test]
+async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked() {
+    use crate::identity::{
+        device_cert::build_cert_for,
+        keys::DeviceKeys,
+        pins::{CertificateEnvelope, DeviceListEnvelope, IdentityBundle},
+        signed_device_list::{DeviceListEntry, build_replacement_list},
+    };
+
+    let (old_keys, old_bundle) = person();
+    let user = old_bundle.user_id.clone();
+    let (project, mut cached, _old_key) = signed_project(&old_keys, old_bundle.clone());
+    // Simulate a new active device on the same account that does not hold epoch 1.
+    cached.keys.clear();
+
+    let new_keys = DeviceKeys::generate().unwrap();
+    let now = identity::now_ms();
+    let new_cert = build_cert_for(
+        &user,
+        &new_keys.device_id,
+        "New Mac",
+        new_keys.signing_public(),
+        &old_keys.device_id,
+        old_keys.signing_key(),
+        now.saturating_sub(1_000),
+        None,
+    )
+    .unwrap();
+    let new_cert_env = CertificateEnvelope {
+        certificate: BASE64.encode(&new_cert.body_bytes),
+        certificate_signature: BASE64.encode(&new_cert.signature),
+    };
+    let old_entry = DeviceListEntry {
+        device_id: old_keys.device_id.clone(),
+        signer_device_id: old_keys.device_id.clone(),
+    };
+    let new_entry = DeviceListEntry {
+        device_id: new_keys.device_id.clone(),
+        signer_device_id: old_keys.device_id.clone(),
+    };
+    let both_list = build_replacement_list(
+        &user,
+        1,
+        std::slice::from_ref(&old_entry),
+        vec![old_entry.clone(), new_entry.clone()],
+        &old_keys.device_id,
+        old_keys.signing_key(),
+        now.saturating_sub(500),
+        None,
+    )
+    .unwrap();
+    let revoked_list = build_replacement_list(
+        &user,
+        2,
+        &[old_entry, new_entry.clone()],
+        vec![new_entry],
+        &new_keys.device_id,
+        new_keys.signing_key(),
+        now,
+        None,
+    )
+    .unwrap();
+
+    let recipient_key = |keys: &DeviceKeys| {
+        let proof = project_key_proof(&user, &keys.device_id, keys.project_public()).unwrap();
+        let sig = crypto::sign(keys.signing_key(), &proof).unwrap();
+        RecipientKey {
+            user_id: user.clone(),
+            device_id: keys.device_id.clone(),
+            public_key: BASE64.encode(keys.project_public()),
+            signature: BASE64.encode(sig),
+        }
+    };
+
+    let storage = tempfile::tempdir().unwrap();
+    let network = BackendClient::new(BackendConfig {
+        api_url: "http://127.0.0.1:1/".parse().unwrap(),
+        issuer: "http://127.0.0.1:1".into(),
+        client_id: "test".into(),
+        scopes: vec![],
+        data_root: storage.path().to_owned(),
+        secret_service: "test".into(),
+        isolated: true,
+    })
+    .unwrap();
+    let credentials = Credentials {
+        user_id: user.clone(),
+        display_name: "You".to_owned(),
+        token: Zeroizing::new("token".into()),
+        keys: Arc::new(new_keys),
+        enrolled: true,
+        notice: None,
+        generation: network.generation(),
+        cancel: CancellationToken::new(),
+    };
+
+    // Case 1: old recipient device is STILL active -> must NOT reset epoch.
+    let both_bundle = IdentityBundle {
+        user_id: user.clone(),
+        identity_incarnation_id: old_bundle.identity_incarnation_id,
+        device_list: DeviceListEnvelope {
+            body: BASE64.encode(&both_list.body_bytes),
+            signature: BASE64.encode(&both_list.signature),
+        },
+        devices: vec![old_bundle.devices[0].clone(), new_cert_env.clone()],
+        certificate_chain: vec![],
+    };
+    let mut lookups_active = Lookups {
+        bundles: BTreeMap::from([(user.clone(), both_bundle)]),
+        keys: BTreeMap::from([(
+            user.clone(),
+            vec![recipient_key(&old_keys), recipient_key(&credentials.keys)],
+        )]),
+    };
+    let stayed = network
+        .recover_owner_project_state(&credentials, &cached, &mut lookups_active)
+        .await
+        .unwrap();
+    assert!(
+        stayed.is_none(),
+        "must not reset epoch while an active recipient still holds epoch 1"
+    );
+
+    // Case 2: old recipient device is revoked -> owner starts fresh epoch 2 wrapped to active device.
+    let revoked_bundle = IdentityBundle {
+        user_id: user.clone(),
+        identity_incarnation_id: old_bundle.identity_incarnation_id,
+        device_list: DeviceListEnvelope {
+            body: BASE64.encode(&revoked_list.body_bytes),
+            signature: BASE64.encode(&revoked_list.signature),
+        },
+        devices: vec![new_cert_env],
+        certificate_chain: vec![old_bundle.devices[0].clone()],
+    };
+    let mut lookups_revoked = Lookups {
+        bundles: BTreeMap::from([(user.clone(), revoked_bundle)]),
+        keys: BTreeMap::from([(user.clone(), vec![recipient_key(&credentials.keys)])]),
+    };
+    let recovered = network
+        .recover_owner_project_state(&credentials, &cached, &mut lookups_revoked)
+        .await
+        .unwrap()
+        .expect("expected fresh epoch when every prior recipient is revoked");
+    let signed = SignedState {
+        version: 2,
+        body: recovered["body"].as_str().unwrap().to_owned(),
+        signature: recovered["signature"].as_str().unwrap().to_owned(),
+    };
+    let first = cached.states[&1].clone();
+    let verified = project_crypto::verify_state(
+        &signed,
+        project,
+        &user,
+        &old_bundle.root().unwrap(),
+        Some(&first),
+    )
+    .unwrap();
+    assert_eq!(verified.state.version, 2);
+    assert_eq!(verified.state.epoch, 2);
+    assert!(verified.state.previous_key.is_none());
+    assert!(project_crypto::unwrap(&verified.state, &user, &credentials.keys).is_ok());
+}

@@ -20,6 +20,7 @@ export interface Options {
   send?(targetId: string, payload: SharePayload): Promise<boolean> | boolean | void;
   share?(payload: SharePayload): void;
   pickFile?(): Promise<readonly PickedFile[] | undefined>;
+  readClipboardImage?(): Promise<PickedFile | null | undefined>;
   importMarkdown?(): Promise<readonly ImportedMarkdown[] | undefined>;
   saveFile?(file: { name: string; mime: string; data: string }): void;
   showFile?(path: string): Promise<boolean> | boolean | void;

@@ -324,7 +324,7 @@ struct SidebarSessionRow: View {
         .animation(theme.motion.hover, value: hovered)
         .animation(theme.motion.snappy, value: deps.sign(of: session))
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
-        .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : session.statusLabel(online: deps.account.online))
+        .help(session.isConnected && !troubled ? (staged ? "" : String(localized: "Minimized")) : session.statusLabel(online: deps.account.online))
         .contextMenu { menu }
         .sessionDrag(session, fromSidebar: true)
         .confirmationDialog("Close \(session.name)?", isPresented: $confirmingClose, titleVisibility: .visible) {
@@ -437,19 +437,18 @@ struct SidebarSessionRow: View {
     @ContentBuilder
     private var menu: some View {
         Button("Open") { deps.activateSession(session.id) }
+        if staged {
+            Button("Minimize") { deps.dismissSession(session.id) }
+        }
+        Divider()
         Button(deps.workbench.isPinned(session.id) ? "Unpin" : "Pin") {
             withAnimation(theme.motion.spring) { deps.workbench.togglePin(session.id) }
         }
         Button(session.unseen ? "Mark as read" : "Mark as unread") { deps.markUnread(session, !session.unseen) }
         if session.isOwner {
             Button("Rename…") { draft = session.name; renaming = true; nameFocused = true }
-            Button("Share…") {
-                if deps.activateSession(session.id) {
-                    deps.workbench.sharingSessionId = session.id
-                }
-            }
         }
-        Button("Details") { deps.workbench.detailsSessionId = session.id }
+        Divider()
         if session.canControl, session.canOpen {
             Button("Open Browser") {
                 guard deps.activateSession(session.id) else { return }
@@ -462,9 +461,14 @@ struct SidebarSessionRow: View {
                 }
             }
         }
-        if staged {
-            Button("Minimize") { deps.dismissSession(session.id) }
+        if session.isOwner {
+            Button("Share…") {
+                if deps.activateSession(session.id) {
+                    deps.workbench.sharingSessionId = session.id
+                }
+            }
         }
+        Button("Details") { deps.workbench.detailsSessionId = session.id }
         Divider()
         Button("Close session", role: .destructive) { askToClose() }.disabled(!session.canClose)
     }

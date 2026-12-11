@@ -252,5 +252,7 @@ export function inDrawing(
   y: number,
   p: number,
 ): Point {
-  return { x: (x - box.left) * scale, y: (y - box.top) * scale, p };
+  const clampedX = Math.min(WIDE, Math.max(0, (x - box.left) * scale));
+  const clampedY = Math.max(0, (y - box.top) * scale);
+  return { x: clampedX, y: clampedY, p };
 }

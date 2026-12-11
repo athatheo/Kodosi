@@ -198,8 +198,8 @@ export function captureShape(
     waiting ??= soon(draw);
   };
   const stop = () => {
-    element.removeEventListener("pointermove", move);
-    for (const last of ENDS) element.removeEventListener(last, end);
+    window.removeEventListener("pointermove", move);
+    for (const last of ENDS) window.removeEventListener(last, end);
     waiting?.();
     live.remove();
   };
@@ -218,12 +218,16 @@ export function captureShape(
     }
     done(finished({ ...ink, height }, pts, nib, true));
   };
-  element.setPointerCapture(down.pointerId);
-  element.addEventListener("pointermove", move);
-  for (const last of ENDS) element.addEventListener(last, end);
+  try {
+    element.setPointerCapture(down.pointerId);
+  } catch {}
+  window.addEventListener("pointermove", move);
+  for (const last of ENDS) window.addEventListener(last, end);
   return () => {
     stop();
-    if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
+    try {
+      if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
+    } catch {}
   };
 }
 
@@ -311,9 +315,16 @@ export function capture(
       if (!kept.has(path.dataset.stroke ?? "")) path.remove();
     }
   };
+  const validEvent = (e: PointerEvent): boolean =>
+    Number.isFinite(e.clientX) &&
+    Number.isFinite(e.clientY) &&
+    !(e.clientX === 0 && e.clientY === 0 && (eventRef.clientX !== 0 || eventRef.clientY !== 0));
+  let eventRef = down;
   const move = (event: PointerEvent) => {
     if (event.pointerId !== down.pointerId) return;
-    const fresh = (event.getCoalescedEvents?.() ?? []).map(point);
+    eventRef = event;
+    const raw = event.getCoalescedEvents?.() ?? [];
+    const fresh = raw.filter(validEvent).map(point);
     const seen = fresh.length ? fresh : [point(event)];
     if (!nib) {
       seen.forEach(erase);
@@ -324,14 +335,18 @@ export function capture(
       points[1] = { ...last, p: points[1]?.p ?? last.p };
     } else {
       points.push(...seen);
-      ahead = (event.getPredictedEvents?.() ?? []).map(point);
+      const predicted = (event.getPredictedEvents?.() ?? []).filter(validEvent).map(point);
+      ahead = predicted;
     }
-    if (last) rest(last);
+    if (last) {
+      grow(last.y);
+      rest(last);
+    }
     waiting ??= soon(draw);
   };
   const stop = () => {
-    element.removeEventListener("pointermove", move);
-    for (const last of ENDS) element.removeEventListener(last, end);
+    window.removeEventListener("pointermove", move);
+    for (const last of ENDS) window.removeEventListener(last, end);
     waiting?.();
     clearTimeout(hold);
     live?.remove();
@@ -360,11 +375,15 @@ export function capture(
       );
     }
   };
-  element.setPointerCapture(down.pointerId);
-  element.addEventListener("pointermove", move);
-  for (const last of ENDS) element.addEventListener(last, end);
+  try {
+    element.setPointerCapture(down.pointerId);
+  } catch {}
+  window.addEventListener("pointermove", move);
+  for (const last of ENDS) window.addEventListener(last, end);
   return () => {
     stop();
-    if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
+    try {
+      if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
+    } catch {}
   };
 }

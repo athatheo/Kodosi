@@ -183,9 +183,7 @@ final class SessionStore {
     }
 
     func refresh() async {
-        let before = revision
-        commands.perform("session.list")
-        await RefreshWait.until { revision != before }
+        _ = try? await commands.request("session.list")
     }
 
     func notificationTarget(_ id: String) async -> RuntimeSession? {

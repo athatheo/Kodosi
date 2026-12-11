@@ -30,8 +30,10 @@ struct MachinesHome: View {
             }
             .settingsPage()
             .opacity(computers.isEmpty ? 0 : 1)
+            .animation(theme.motion.spring, value: computers)
         }
         .background(theme.colors.surface)
+        .refreshable { await model.account.refreshDevices() }
         .overlay {
             if computers.isEmpty {
                 EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers.") {
@@ -43,8 +45,6 @@ struct MachinesHome: View {
             }
         }
         .tabPage("Machines")
-        .animation(theme.motion.spring, value: computers)
-        .refreshable { await model.account.refreshDevices() }
     }
 }
 

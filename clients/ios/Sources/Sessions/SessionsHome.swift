@@ -46,6 +46,7 @@ struct SessionsHome: View {
         .scrollContentBackground(.hidden)
         .background(theme.colors.surface)
         .readableWidth()
+        .refreshable { await store.refresh() }
         .overlay { emptyContent(placeholder) }
         .animation(theme.motion.fade, value: placeholder)
         .animation(theme.motion.soft, value: computers.flatMap { $0.folders.map(\.id) })
@@ -59,7 +60,6 @@ struct SessionsHome: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .pageSearch($query, prompt: Text("Search sessions"))
-        .refreshable { await store.refresh() }
         .navigationDestination(for: SessionRoute.self) { route in
             SessionScreen(sessionId: route.sessionId)
         }
