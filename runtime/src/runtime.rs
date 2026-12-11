@@ -634,6 +634,19 @@ impl Local {
         true
     }
 
+    fn set_project(
+        &mut self,
+        id: Uuid,
+        project: Option<String>,
+        mentions: &mut messages::Mentions,
+    ) {
+        if self.entry.project_id != project {
+            mentions.forget(id);
+            self.entry.project_id = project;
+            self.entry.project_name = None;
+        }
+    }
+
     fn tell_canvas_who_shares(&self) {
         let shared = !self.entry.shared_with.is_empty() || self.entry.project_id.is_some();
         self.terminal.canvas.set_shared(shared);
@@ -820,7 +833,6 @@ enum Completion {
     #[cfg(feature = "host")]
     Told {
         id: Uuid,
-        mentions: Vec<messages::Mention>,
         result: Result<()>,
     },
     #[cfg(feature = "host")]
@@ -847,8 +859,8 @@ enum Completion {
     AgentChangeDue,
     #[cfg(feature = "host")]
     Mentioned {
-        mentions: Vec<(Uuid, messages::Mention)>,
-        later: Vec<messages::Unchecked>,
+        id: Uuid,
+        answers: messages::Answers,
     },
     Unpublished {
         id: Uuid,
@@ -3067,7 +3079,6 @@ impl Runtime {
                 self.mentions.keep(terminal, mention);
             } else {
                 self.mentions.wait_for_check(messages::Unchecked {
-                    project,
                     author,
                     terminal,
                     mention,
@@ -3084,39 +3095,26 @@ impl Runtime {
         if self.mentions.unchecked.is_empty() || self.job_capacity().is_err() {
             return;
         }
-        let checks = self.mentions.take_unchecked(tokio::time::Instant::now());
-        if checks.is_empty() {
+        let Some((id, authors)) = self.mentions.start_check(tokio::time::Instant::now()) else {
             return;
-        }
+        };
         let network = self.network.clone();
         self.spawn(async move {
             let mut answers = HashMap::new();
-            let (mut mentions, mut later) = (Vec::new(), Vec::new());
             if let Ok(credentials) = network.credentials() {
-                for check in checks {
-                    let asked = (check.project, check.author.clone());
-                    let answer = if let Some(answer) = answers.get(&asked).copied() {
-                        answer
-                    } else {
-                        let answer = match network
-                            .project_identity(&credentials, check.project, &check.author)
-                            .await
-                        {
-                            Ok(_) => Some(true),
-                            Err(error) if error.unanswered() => None,
-                            Err(_) => Some(false),
-                        };
-                        answers.insert(asked, answer);
-                        answer
+                for (project, author) in authors {
+                    let answer = match network
+                        .project_identity(&credentials, project, &author)
+                        .await
+                    {
+                        Ok(_) => Some(true),
+                        Err(error) if error.unanswered() => None,
+                        Err(_) => Some(false),
                     };
-                    match answer {
-                        Some(true) => mentions.push((check.terminal, check.mention)),
-                        Some(false) => {}
-                        None => later.push(check),
-                    }
+                    answers.insert((project, author), answer);
                 }
             }
-            Completion::Mentioned { mentions, later }
+            Completion::Mentioned { id, answers }
         });
     }
 
@@ -3207,7 +3205,7 @@ impl Runtime {
             .keys()
             .copied()
             .filter(|id| {
-                !self.mentions.telling.contains(id)
+                !self.mentions.telling.contains_key(id)
                     && self
                         .mentions
                         .told
@@ -3223,25 +3221,27 @@ impl Runtime {
             })
             .collect::<Vec<_>>();
         for id in ready {
-            let Some(waiting) = self.mentions.waiting.remove(&id) else {
+            let Some(mut waiting) = self.mentions.waiting.remove(&id) else {
                 continue;
             };
-            let project = waiting[0].project.clone();
-            let (now_told, later): (Vec<_>, Vec<_>) = waiting
-                .into_iter()
-                .partition(|mention| mention.project == project);
-            if !later.is_empty() {
-                self.mentions.waiting.insert(id, later);
-            }
-            let line = messages::mention_line(&project, &now_told);
-            let terminal = TerminalTarget::Local(self.local[&id].terminal.clone());
-            self.mentions.telling.insert(id);
+            let local = &self.local[&id];
+            let project = local
+                .entry
+                .project_id
+                .as_deref()
+                .and_then(|id| Uuid::parse_str(id).ok());
+            waiting.retain(|mention| Some(mention.project_id) == project);
+            let Some(first) = waiting.first() else {
+                continue;
+            };
+            let line = messages::mention_line(&first.project, &waiting);
+            let terminal = TerminalTarget::Local(local.terminal.clone());
+            let delivery = terminal.type_line(line, true);
+            self.mentions.telling.insert(id, waiting);
             self.spawn(async move {
-                let result = terminal.type_line(line, true).await;
                 Completion::Told {
                     id,
-                    mentions: now_told,
-                    result,
+                    result: delivery.await,
                 }
             });
         }
@@ -3393,9 +3393,11 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn told(&mut self, id: Uuid, told: Vec<messages::Mention>, result: Result<()>, current: bool) {
-        self.mentions.telling.remove(&id);
-        if !current || !self.local.contains_key(&id) {
+    fn told(&mut self, id: Uuid, result: Result<()>) {
+        let Some(told) = self.mentions.telling.remove(&id) else {
+            return;
+        };
+        if told.is_empty() || !self.local.contains_key(&id) {
             return;
         }
         match result {
@@ -3416,15 +3418,14 @@ impl Runtime {
         let Some(user) = self.scope.user.clone() else {
             return;
         };
-        for local in self.local.values_mut() {
+        for (&id, local) in &mut self.local {
             if let Some(sharing) = local.wanted.take_if(|sharing| sharing.owner == user) {
                 local.entry.shared_with = if sharing.project.is_some() {
                     Vec::new()
                 } else {
                     sharing.people
                 };
-                local.entry.project_id = sharing.project;
-                local.entry.project_name = None;
+                local.set_project(id, sharing.project, &mut self.mentions);
                 local.tell_canvas_who_shares();
             }
         }
@@ -4100,7 +4101,11 @@ impl Runtime {
         {
             local.entry.shared_with = users;
             if !administering {
-                local.entry.project_id = project.map(|project| project.to_string());
+                local.set_project(
+                    id,
+                    project.map(|project| project.to_string()),
+                    &mut self.mentions,
+                );
             }
             local.project_sequence = sequence;
             local.tell_canvas_who_shares();

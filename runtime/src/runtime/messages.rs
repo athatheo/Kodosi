@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::Value;
 use uuid::Uuid;
@@ -41,19 +41,22 @@ pub(super) struct Mention {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Unchecked {
-    pub project: Uuid,
     pub author: String,
     pub terminal: Uuid,
     pub mention: Mention,
     pub since: tokio::time::Instant,
 }
 
+pub(super) type Author = (Uuid, String);
+pub(super) type Answers = HashMap<Author, Option<bool>>;
+
 #[derive(Default)]
 pub(super) struct Mentions {
     seen: HashMap<String, u64>,
     pub waiting: HashMap<Uuid, Vec<Mention>>,
     pub told: HashMap<Uuid, tokio::time::Instant>,
-    pub telling: HashSet<Uuid>,
+    pub telling: HashMap<Uuid, Vec<Mention>>,
+    checking: HashMap<Uuid, Vec<Unchecked>>,
     pub unchecked: Vec<Unchecked>,
 }
 
@@ -96,15 +99,22 @@ impl Mentions {
     }
 
     pub(super) fn forget_deleted(&mut self, project: Uuid, positions: &HashSet<u64>) {
-        let deleted = |mention: &Mention| {
-            mention.project_id == project && positions.contains(&mention.position)
-        };
-        for waiting in self.waiting.values_mut() {
-            waiting.retain(|mention| !deleted(mention));
+        if positions.is_empty() {
+            return;
+        }
+        self.retain(|_, mention| {
+            mention.project_id != project || !positions.contains(&mention.position)
+        });
+    }
+
+    fn retain(&mut self, mut keep: impl FnMut(Uuid, &Mention) -> bool) {
+        for (&id, mentions) in self.waiting.iter_mut().chain(&mut self.telling) {
+            mentions.retain(|mention| keep(id, mention));
         }
         self.waiting.retain(|_, waiting| !waiting.is_empty());
-        self.unchecked
-            .retain(|unchecked| !deleted(&unchecked.mention));
+        for checks in self.checking.values_mut().chain([&mut self.unchecked]) {
+            checks.retain(|check| keep(check.terminal, &check.mention));
+        }
     }
 
     pub(super) fn wait_for_check(&mut self, unchecked: Unchecked) {
@@ -113,18 +123,40 @@ impl Mentions {
         self.unchecked.drain(..extra);
     }
 
-    pub(super) fn take_unchecked(&mut self, now: tokio::time::Instant) -> Vec<Unchecked> {
-        let mut unchecked = std::mem::take(&mut self.unchecked);
-        unchecked.retain(|waiting| now.duration_since(waiting.since) < CHECK_PATIENCE);
-        unchecked
+    pub(super) fn start_check(
+        &mut self,
+        now: tokio::time::Instant,
+    ) -> Option<(Uuid, BTreeSet<Author>)> {
+        let mut checks = std::mem::take(&mut self.unchecked);
+        checks.retain(|waiting| now.duration_since(waiting.since) < CHECK_PATIENCE);
+        if checks.is_empty() {
+            return None;
+        }
+        let authors = checks
+            .iter()
+            .map(|check| (check.mention.project_id, check.author.clone()))
+            .collect();
+        let id = Uuid::now_v7();
+        self.checking.insert(id, checks);
+        Some((id, authors))
+    }
+
+    pub(super) fn checked(&mut self, id: Uuid, answers: &Answers) {
+        let Some(checks) = self.checking.remove(&id) else {
+            return;
+        };
+        for check in checks {
+            match answers.get(&(check.mention.project_id, check.author.clone())) {
+                Some(Some(true)) => self.keep(check.terminal, check.mention),
+                Some(None) => self.wait_for_check(check),
+                _ => {}
+            }
+        }
     }
 
     pub(super) fn forget(&mut self, terminal: Uuid) {
-        self.waiting.remove(&terminal);
+        self.retain(|id, _| id != terminal);
         self.told.remove(&terminal);
-        self.telling.remove(&terminal);
-        self.unchecked
-            .retain(|waiting| waiting.terminal != terminal);
     }
 
     pub(super) fn clear(&mut self) {

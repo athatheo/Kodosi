@@ -4387,36 +4387,54 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
         runtime.mentions.waiting.is_empty(),
         "a mention waits for the signed records of its author"
     );
-    {
-        let checked = timeout(Duration::from_secs(10), runtime.jobs.join_next())
+    complete_next_job(&mut runtime).await;
+    assert!(
+        runtime.mentions.waiting.is_empty(),
+        "without the signed records, the agent gets nothing"
+    );
+
+    let approve = async |runtime: &mut Runtime| {
+        let mut job = timeout(Duration::from_secs(10), runtime.jobs.join_next())
             .await
             .unwrap()
             .unwrap()
             .unwrap();
-        assert!(
-            matches!(&checked.completion, Completion::Mentioned { mentions, later } if mentions.is_empty() && later.is_empty()),
-            "without the signed records, the agent gets nothing"
+        let Completion::Mentioned { answers, .. } = &mut job.completion else {
+            panic!("expected an identity check")
+        };
+        answers.insert(
+            (Uuid::parse_str(&project).unwrap(), "ana".to_owned()),
+            Some(true),
         );
-        runtime.complete(checked);
-    }
-    assert!(runtime.mentions.waiting.is_empty());
-    runtime.complete(Job {
-        scope: runtime.scope.clone(),
-        completion: Completion::Mentioned {
-            mentions: vec![(
-                id,
-                messages::Mention {
-                    project: "Launch".to_owned(),
-                    project_id: Uuid::parse_str(&project).unwrap(),
-                    from: messages::Sender::Person("Ana".to_owned()),
-                    text: "@Build please print came-through".to_owned(),
-                    position: 2,
-                },
-            )],
-            later: Vec::new(),
-        },
-    });
+        runtime.complete(job);
+    };
+    runtime.note_mentions(&snapshot(json!([
+        {"position": 5, "text": "@Build before move", "authorId": "ana", "authorName": "Ana"}
+    ])));
+    approve(&mut runtime).await;
     assert_eq!(runtime.mentions.waiting[&id].len(), 1);
+    runtime.note_mentions(&snapshot(json!([
+        {"position": 6, "text": "@Build checking during move", "authorId": "ana", "authorName": "Ana"}
+    ])));
+    let local = runtime.local.get_mut(&id).unwrap();
+    local.set_project(id, Some(Uuid::now_v7().to_string()), &mut runtime.mentions);
+    local.set_project(id, Some(project.clone()), &mut runtime.mentions);
+    approve(&mut runtime).await;
+    assert!(
+        runtime.mentions.waiting.is_empty(),
+        "rejoining does not revive earlier work"
+    );
+
+    runtime.note_mentions(&snapshot(json!([
+        {"position": 7, "text": "@Build deleted before approval", "authorId": "ana", "authorName": "Ana"},
+        {"position": 8, "text": "@Build please print came-through", "authorId": "ana", "authorName": "Ana"}
+    ])));
+    runtime.note_mentions(
+        &json!({"projectId":project, "replacements":[{"position":7, "deleted":true}]}),
+    );
+    approve(&mut runtime).await;
+    assert_eq!(runtime.mentions.waiting[&id].len(), 1);
+    assert_eq!(runtime.mentions.waiting[&id][0].position, 8);
     assert!(
         runtime.jobs.is_empty(),
         "an agent without a state gets nothing"
@@ -4493,7 +4511,6 @@ async fn a_mention_whose_check_gets_no_answer_waits_a_while_for_a_later_check() 
         enrolled: true,
     });
     let unchecked = messages::Unchecked {
-        project: Uuid::now_v7(),
         author: "ana".to_owned(),
         terminal: Uuid::now_v7(),
         mention: messages::Mention {
@@ -4513,17 +4530,20 @@ async fn a_mention_whose_check_gets_no_answer_waits_a_while_for_a_later_check() 
         .unwrap()
         .unwrap()
         .unwrap();
-    assert!(
-        matches!(&checked.completion, Completion::Mentioned { mentions, later }
-            if mentions.is_empty() && later.as_slice() == [unchecked.clone()]),
+    let Completion::Mentioned { id, answers } = checked.completion else {
+        panic!("expected an identity check")
+    };
+    runtime.mentions.checked(id, &answers);
+    assert_eq!(
+        runtime.mentions.unchecked,
+        [unchecked.clone()],
         "a mention whose check gets no answer comes back for a later check"
     );
-    runtime.mentions.wait_for_check(unchecked.clone());
     assert!(
         runtime
             .mentions
-            .take_unchecked(unchecked.since + messages::CHECK_PATIENCE)
-            .is_empty(),
+            .start_check(unchecked.since + messages::CHECK_PATIENCE)
+            .is_none(),
         "a mention waits only a while"
     );
 }
