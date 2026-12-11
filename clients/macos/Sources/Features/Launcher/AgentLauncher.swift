@@ -136,12 +136,10 @@ struct AgentLauncher: View {
                 ErrorNote(message: error).frame(maxWidth: Self.width).transition(.opacity)
             }
         }
-        .animation(theme.motion.spring, value: choice)
-        .animation(theme.motion.spring, value: launcher.catalog)
-        .animation(theme.motion.spring, value: launcher.usageRead)
-        .animation(theme.motion.spring, value: launcher.loadingUsage)
+        .frame(minHeight: close != nil ? 304 : nil, alignment: .top)
         .animation(theme.motion.snappy, value: projectId)
         .animation(theme.motion.fade, value: computer == nil)
+        .animation(theme.motion.fade, value: error)
         .task(id: computer ?? "") {
             await launcher.refresh()
             _ = try? await launcher.folders()
@@ -349,8 +347,11 @@ struct AgentLauncher: View {
     }
 
     private var bottomStrip: some View {
-        VStack(spacing: 0) {
-            if !deps.account.online, deps.account.hasOtherDevices {
+        let offline = !deps.account.online && deps.account.hasOtherDevices
+        let shared = projectName != nil && !sharedMembers.isEmpty
+        let separate = plan.offersBothViews
+        return VStack(spacing: 0) {
+            if offline {
                 HStack(spacing: 7) {
                     Image(icon: .warning).font(scaled: 12, weight: .semibold).foregroundStyle(ink.caution)
                     Text("Offline").appTextStyle(.footnote).foregroundStyle(ink.caution)
@@ -365,6 +366,7 @@ struct AgentLauncher: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(ink.band)
                 .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
+                .transition(.opacity)
             }
             if let projectName, !sharedMembers.isEmpty {
                 let names = sharedMembers.map(\.personName).formatted(.list(type: .and))
@@ -381,8 +383,9 @@ struct AgentLauncher: View {
                 .background(ink.accentSoft)
                 .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
                 .accessibilityIdentifier("launcher.project.shared")
+                .transition(.opacity)
             }
-            if plan.offersBothViews {
+            if separate {
                 Text("Terminal and chat use separate conversations.")
                     .appTextStyle(.footnote)
                     .foregroundStyle(ink.inkMuted)
@@ -393,8 +396,10 @@ struct AgentLauncher: View {
                     .background(ink.band)
                     .overlay(alignment: .top) { Rectangle().fill(ink.hairline.opacity(0.6)).frame(height: 0.5) }
                     .accessibilityIdentifier("launcher.start.note")
+                    .transition(.opacity)
             }
         }
+        .animation(theme.motion.fade, value: "\(offline)|\(shared)|\(separate)")
     }
 
     private var resumeKey: some View {

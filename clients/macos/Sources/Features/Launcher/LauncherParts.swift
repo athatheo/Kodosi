@@ -72,12 +72,13 @@ struct AgentTabs: View {
             }
         }
         .animation(theme.motion.spring, value: items.map(\.id))
+        .animation(theme.motion.snappy, value: selection)
     }
 
     private func mark(_ item: Item) -> some View {
         let selected = item.id == selection
         return Button {
-            withAnimation(theme.motion.snappy) { select(item.id) }
+            select(item.id)
         } label: {
             HStack(spacing: 7) {
                 AgentMark(kind: item.kind, size: 18, activity: item.installed ? .awake : .asleep)
