@@ -10,49 +10,30 @@ struct TilingStage: View {
     @Bindable var workbench: WorkbenchState
     @State private var dropTarget: String?
 
-    private var presentedSessionIds: [String] {
-        workbench.stagedSessionIds.filter { deps.session($0).map { $0.status != .closing } == true }
-    }
-
-    private var canvasSession: RuntimeSession? {
-        workbench.canvasSessionId.flatMap { id in
-            presentedSessionIds.contains(id) ? deps.session(id) : nil
-        }
-    }
-
-    private var activeSession: RuntimeSession? {
-        let presented: (String) -> RuntimeSession? = { id in
-            presentedSessionIds.contains(id) ? deps.session(id) : nil
-        }
-        return canvasSession
-            ?? workbench.focusedSessionId.flatMap(presented)
-            ?? workbench.selectedSessionId.flatMap(presented)
-            ?? presentedSessionIds.first.flatMap(deps.session)
-    }
-
-    private var canvasLook: TerminalLook {
-        activeSession?.terminalLook ?? .dark
-    }
-
     var body: some View {
-        if presentedSessionIds.isEmpty {
+        let ids = workbench.stagedSessionIds.filter { deps.session($0).map { $0.status != .closing } == true }
+        if ids.isEmpty {
             StageOverview().transition(.opacity)
                 .onGeometryChange(for: CGSize.self, of: \.size) { size in
                     workbench.tileRoom = CGSize(width: size.width - 2 * Self.edge, height: size.height - 2 * Self.edge)
                 }
         } else {
-            let alone = workbench.focusedSessionId != nil || presentedSessionIds.count == 1
+            let alone = workbench.focusedSessionId != nil || ids.count == 1
+            let presented: (String) -> RuntimeSession? = { ids.contains($0) ? deps.session($0) : nil }
+            let canvasSession = workbench.canvasSessionId.flatMap(presented)
+            let activeSession = canvasSession ?? workbench.focusedSessionId.flatMap(presented)
+                ?? workbench.selectedSessionId.flatMap(presented) ?? ids.first.flatMap(deps.session)
             let hide: @MainActor () -> Void = {
                 workbench.canvasSessionId.map(deps.canvas.closeCanvas)
                 workbench.hideCanvas()
             }
-            CanvasStage(canvas: canvasSession, look: canvasLook, wide: $workbench.canvasWide,
+            CanvasStage(canvas: canvasSession, look: activeSession?.terminalLook ?? .dark, wide: $workbench.canvasWide,
                         width: $workbench.canvasWidth, always: alone,
                         chat: activeSession.map(workbench.showsChat) ?? false,
                         isFocused: canvasSession.map { workbench.focusedSessionId == $0.id } ?? false,
                         hide: hide)
             {
-                tiles(alone: alone).onGeometryChange(for: CGSize.self, of: \.size) { workbench.tileRoom = $0 }
+                tiles(ids, alone: alone).onGeometryChange(for: CGSize.self, of: \.size) { workbench.tileRoom = $0 }
             }
             .padding(Self.edge)
             .environment(\.canvasPlace, CanvasPlace(open: canvasSession?.id, show: { session, section in
@@ -62,12 +43,13 @@ struct TilingStage: View {
         }
     }
 
-    private func tiles(alone: Bool) -> some View {
+    private func tiles(_ ids: [String], alone: Bool) -> some View {
         SessionTilesLayout {
-            ForEach(presentedSessionIds, id: \.self) { id in
+            ForEach(ids, id: \.self) { id in
                 if let session = deps.session(id) {
                     let visible = workbench.focusedSessionId == nil || workbench.focusedSessionId == id
                     SessionTileView(session: session, isFocused: workbench.focusedSessionId == id)
+                        .equatable()
                         .disabled(!visible)
                         .layoutValue(key: SessionTileID.self, value: id)
                         .layoutValue(key: SessionTileVisibility.self, value: visible)

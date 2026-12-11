@@ -282,14 +282,17 @@ extension AppDependencies {
     private func receiveSessions(_ event: RuntimeEvent) throws {
         guard event.type == "sessions.snapshot" else { return }
         var received: [RuntimeSession] = try event.value("sessions")
-        guard Set(received.map(\.id)).count == received.count else {
+        let ids = Set(received.lazy.map(\.id))
+        guard ids.count == received.count else {
             throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
         }
         if let arrangement {
             received = received.arranging(arrangement)
         }
         guard received != sessions else { return }
-        let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let previous = Dictionary(uniqueKeysWithValues: sessions.lazy.map {
+            ($0.id, (incarnationId: $0.incarnationId, hidden: $0.hidden))
+        })
         sessions = received
         observeCanvases()
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
@@ -299,7 +302,7 @@ extension AppDependencies {
             }
             sessionNotifications.withdrawEnded(value)
         }
-        for id in Set(previous.keys).subtracting(received.map(\.id)) {
+        for id in previous.keys where !ids.contains(id) {
             terminalFocus.releaseSession(sessionId: id)
         }
         for value in received where value.hidden && previous[value.id]?.hidden == false {

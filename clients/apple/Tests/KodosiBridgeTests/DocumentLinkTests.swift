@@ -66,6 +66,35 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    func show(_ plan: String) {
+        chat.receive(Data(#"""
+        {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],"asks":[
+            {"id":"plan","body":{"kind":"plan","text":"\#(plan)","choices":["go"]}}
+        ]}}
+        """#.utf8))
+    }
+    show("Read the report")
+    let earlier = try #require(chat.question)
+    show("Publish the report")
+    #expect(!chat.answer(earlier, .plan(.go)))
+    #expect(log.take("document.send") == nil)
+    let current = try #require(chat.question)
+    #expect(chat.answer(current, .plan(.go)))
+    #expect(log.take("document.send") != nil)
+}
+
+@MainActor
 @Test func `a refused answer keeps the question and draft until the person chooses to send it again`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

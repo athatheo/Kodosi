@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AgentProse: View {
     @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
     @Environment(\.proseFolder) private var folder
     @Environment(\.proseShown) private var shown
     @Environment(\.measuresProseBlocks) private var measuresBlocks
@@ -41,6 +42,11 @@ struct AgentProse: View {
             }
         }
         .animation(theme.motion.fade, value: live)
+        .onChange(of: written == nil ? nil : onScreen, initial: true) { _, visible in
+            if let visible {
+                reading.written.setVisible(visible)
+            }
+        }
         .onChange(of: words, initial: true) { _, next in
             if written == nil {
                 reading.read(next, cacheable: !live)
@@ -87,6 +93,7 @@ struct AgentLines: View {
 
 /// A thought while the agent writes it.
 struct LiveLines: View {
+    @Environment(\.onScreen) private var onScreen
     @Environment(\.proseFolder) private var folder
     @Environment(\.proseShown) private var shown
     let writing: ChatWriting
@@ -95,6 +102,7 @@ struct LiveLines: View {
     var body: some View {
         let _ = reading.rows(of: writing, folder: folder, shown: shown)
         LiveText(reading: reading, part: .lines, look: .thought)
+            .onChange(of: onScreen, initial: true) { _, visible in reading.setVisible(visible) }
             .onAppear { reading.resume(of: writing, folder: folder, shown: shown) }
             .onDisappear { reading.stop() }
     }

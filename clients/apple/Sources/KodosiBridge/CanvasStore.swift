@@ -15,6 +15,20 @@ public enum CanvasNews: Equatable, Sendable {
 @MainActor
 @Observable
 public final class CanvasStore {
+    struct FeedState {
+        let offline: Bool
+        let browser: CanvasBrowser.State?
+        let problem: String?
+        let screen: Bool?
+
+        init(_ session: RuntimeSession) {
+            offline = session.hostOffline
+            browser = session.canvas?.browser?.state
+            problem = session.canvas?.browser?.problem
+            screen = session.canvas?.screen?.shared
+        }
+    }
+
     private struct Stored: Hashable {
         let session: String
         let key: String
@@ -51,7 +65,7 @@ public final class CanvasStore {
     @ObservationIgnored private var reading: [Stored: Task<(UInt64, Data), any Error>] = [:]
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
-    @ObservationIgnored private var seen: [String: RuntimeSession] = [:]
+    @ObservationIgnored private var seen: [String: FeedState] = [:]
     @ObservationIgnored private var chats: [String: SessionChat] = [:]
     @ObservationIgnored private let documents = NSHashTable<DocumentLink>.weakObjects()
     @ObservationIgnored var hot = false {
@@ -86,7 +100,7 @@ public final class CanvasStore {
             }
         #endif
         pressure.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.forgetStills() }
+            MainActor.assumeIsolated { self?.releaseCachedContent() }
         }
         pressure.resume()
     }
@@ -106,7 +120,12 @@ public final class CanvasStore {
         }
     #endif
 
-    private func forgetStills() {
+    private func releaseCachedContent() {
+        stored.removeAll()
+        storedOrder.removeAll()
+        for chat in chats.values {
+            chat.releaseIdleHistory()
+        }
         for feed in feeds.values {
             feed.still = nil
         }
@@ -165,8 +184,8 @@ public final class CanvasStore {
     }
 
     public func observe(_ sessions: [RuntimeSession]) {
-        let ids = Set(sessions.map(\.id))
-        seen = Dictionary(sessions.map { ($0.id, $0) }) { _, last in last }
+        seen = Dictionary(sessions.lazy.map { ($0.id, FeedState($0)) }) { _, last in last }
+        let ids = Set(seen.keys)
         for session in sessions where firstSeen[session.id] == nil {
             firstSeen[session.id] = session.canvas?.newest?.changed ?? 0
         }
@@ -205,15 +224,23 @@ public final class CanvasStore {
         if !shelves.isSubset(of: ids) {
             shelves.formIntersection(ids)
         }
-        let browsing = Set(sessions.filter { $0.canvas?.browser != nil }.map(\.id))
-        feeds = feeds.filter { browsing.contains($0.key) }
-        let watching = Set(sessions.filter { $0.canvas?.screen != nil }.map(\.id))
-        screens = screens.filter { watching.contains($0.key) }
-        for session in sessions {
-            feeds[session.id]?.see(session)
-            screens[session.id]?.see(session)
+        for (id, feed) in feeds {
+            if let state = seen[id], state.browser != nil {
+                feed.see(state)
+            } else {
+                feeds[id] = nil
+            }
         }
-        chats = chats.filter { ids.contains($0.key) }
+        for (id, screen) in screens {
+            if let state = seen[id], state.screen != nil {
+                screen.see(state)
+            } else {
+                screens[id] = nil
+            }
+        }
+        for id in chats.keys where !ids.contains(id) {
+            chats[id] = nil
+        }
         for key in stored.keys where !ids.contains(key.session) {
             forget(key)
         }

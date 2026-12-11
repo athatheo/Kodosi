@@ -193,16 +193,16 @@ public final class ScreenFeed {
         here = try? await store.screenSharing().access
     }
 
-    func see(_ session: RuntimeSession) {
-        let shared = session.canvas?.screen?.shared ?? false
+    func see(_ state: CanvasStore.FeedState) {
+        let shared = state.screen ?? false
         if shared != self.shared {
             self.shared = shared
             if !shared {
                 channel.stop()
             }
         }
-        if session.hostOffline != offline {
-            offline = session.hostOffline
+        if state.offline != offline {
+            offline = state.offline
         }
     }
 

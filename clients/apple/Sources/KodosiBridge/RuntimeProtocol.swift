@@ -6,28 +6,26 @@ public struct RuntimeEvent: Decodable, Sendable {
     public let accountUserId: String?
     public let accountEpoch: UInt64
     public let payload: [String: JSONValue]
+    private let sessions: [RuntimeSession]?
 
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let fields = try container.decode([String: JSONValue].self)
         let envelope = try decoder.container(keyedBy: CodingKeys.self)
-        guard let type = fields["type"]?.stringValue, !type.isEmpty,
-              fields.keys.contains("accountUserId")
-        else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid runtime event envelope")
+        type = try envelope.decode(String.self, forKey: .type)
+        guard !type.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .type, in: envelope, debugDescription: "Invalid runtime event envelope")
         }
         accountEpoch = try envelope.decode(UInt64.self, forKey: .accountEpoch)
-        switch fields["accountUserId"] {
-        case .null?: accountUserId = nil
-        case let .string(id)?: accountUserId = id
-        default:
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid account identity")
+        accountUserId = try envelope.decode(String?.self, forKey: .accountUserId)
+        if type == "sessions.snapshot" {
+            sessions = try envelope.decode([RuntimeSession].self, forKey: .sessions)
+            payload = [:]
+        } else {
+            sessions = nil
+            payload = try decoder.singleValueContainer().decode([String: JSONValue].self)
         }
-        self.type = type
-        payload = fields
     }
 
-    private enum CodingKeys: String, CodingKey { case accountEpoch }
+    private enum CodingKeys: String, CodingKey { case type, accountUserId, accountEpoch, sessions }
 
     public func string(_ key: String) -> String? {
         payload[key]?.stringValue
@@ -42,6 +40,9 @@ public struct RuntimeEvent: Decodable, Sendable {
     }
 
     public func value<T: Decodable>(_ key: String, as type: T.Type = T.self) throws -> T {
+        if key == "sessions", let sessions, let value = sessions as? T {
+            return value
+        }
         guard let value = payload[key] else {
             throw RuntimeError.invalidResponse(String(localized: "Kodosi got an incomplete answer.", bundle: .module))
         }

@@ -15,6 +15,8 @@ final class LiveReading {
     }
 
     @ObservationIgnored private var source: Source?
+    @ObservationIgnored private var visible = true
+    @ObservationIgnored private var awaitingChange = false
     @ObservationIgnored private var watch = 0
     @ObservationIgnored private var rewritten = 0
     @ObservationIgnored private var from = 0
@@ -31,34 +33,44 @@ final class LiveReading {
 
     /// The blocks for SwiftUI to draw. The last one comes without its words when a page draws them.
     func rows(of writing: ChatWriting, folder: String?, shown: [String]) -> [ProseBlock] {
-        if source?.writing !== writing || source?.folder != folder || source?.shown != shown {
-            watch &+= 1
-            source = Source(writing: writing, folder: folder, shown: shown)
-            rewritten = writing.rewritten
-            start()
-            readMore(tells: false)
-            follow()
-        }
+        resume(of: writing, folder: folder, shown: shown, tells: false)
         access(keyPath: \.rows)
         return rows
     }
 
-    func resume(of writing: ChatWriting, folder: String?, shown: [String]) {
+    func resume(of writing: ChatWriting, folder: String?, shown: [String], tells: Bool = true) {
         guard source?.writing !== writing || source?.folder != folder || source?.shown != shown else { return }
         watch &+= 1
+        awaitingChange = false
         source = Source(writing: writing, folder: folder, shown: shown)
         rewritten = writing.rewritten
         start()
-        readMore(tells: true)
+        if tells {
+            grew()
+        } else {
+            readMore(tells: false)
+        }
         follow()
-        for page in pages.allObjects {
-            page.inked()
+    }
+
+    func setVisible(_ visible: Bool) {
+        guard self.visible != visible else { return }
+        self.visible = visible
+        if visible {
+            grew()
+            follow()
+        } else {
+            cancelTable()
         }
     }
 
     func stop() {
         watch &+= 1
         source = nil
+        cancelTable()
+    }
+
+    private func cancelTable() {
         tableDue?.cancel()
         tableDue = nil
     }
@@ -91,12 +103,12 @@ final class LiveReading {
         read = []
         rows = []
         toldTable = nil
-        tableDue?.cancel()
-        tableDue = nil
+        cancelTable()
     }
 
     private func follow() {
-        guard let writing = source?.writing else { return }
+        guard visible, !awaitingChange, let writing = source?.writing else { return }
+        awaitingChange = true
         let mine = watch
         withObservationTracking {
             _ = writing.text
@@ -104,6 +116,8 @@ final class LiveReading {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, watch == mine else { return }
+                awaitingChange = false
+                guard visible else { return }
                 grew()
                 follow()
             }

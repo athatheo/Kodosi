@@ -72,27 +72,53 @@ extension ChatRow {
 }
 
 struct ChatThread: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.onScreen) private var onScreen
-    @Environment(\.scenePhase) private var scenePhase
     let chat: SessionChat
     let agent: AgentKind
     let me: String?
     @Binding var wantsNextTurn: Bool
     @Binding var finding: Bool
     @State private var query = ""
+
+    var body: some View {
+        let starting = chat.queued.first(where: \.starting)
+        let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
+        let candidates = finding && !query.isEmpty ? rows.flatMap { $0.matches(query, includeLive: true) } : []
+        ChatTranscript(chat: chat, agent: agent, me: me,
+                       turns: ChatTurn.turns(rows, now: showsNow(rows)), starting: starting?.id,
+                       candidates: candidates, wantsNextTurn: $wantsNextTurn, finding: $finding, query: $query)
+    }
+
+    private func showsNow(_ rows: [ChatRow]) -> Bool {
+        guard chat.working, chat.asks.isEmpty else { return false }
+        switch rows.last?.kind {
+        case let .answer(_, live, _), let .plan(_, live, _), let .reasoning(_, live): return !live
+        default: return true
+        }
+    }
+}
+
+private struct ChatTranscript: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
+    let chat: SessionChat
+    let agent: AgentKind
+    let me: String?
+    let turns: [ChatTurn]
+    let starting: String?
+    let candidates: [ChatFindHit]
+    @Binding var wantsNextTurn: Bool
+    @Binding var finding: Bool
+    @Binding var query: String
     @State private var match = 0
     @State private var following = true
     @State private var endShown = true
     @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
-        let starting = chat.queued.first(where: \.starting)
-        let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
-        let turns = ChatTurn.turns(rows, now: showsNow(rows))
         let newest = turns.last?.lines.first?.person
         let working = chat.state == .working ? turns.last?.lines.last(where: \.lead)?.id : nil
-        let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
+        let hits = onScreen ? candidates.filter { chat.writing($0.target)?.text.localizedCaseInsensitiveContains(query) ?? true } : []
         let index = min(match, max(0, hits.count - 1))
         let hit = hits.indices.contains(index) ? hits[index] : nil
         return VStack(spacing: 0) {
@@ -109,7 +135,7 @@ struct ChatThread: View {
                         ForEach(turns) { turn in
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(turn.lines) { line in
-                                    lineView(line, working: line.id == working, waiting: line.id == starting?.id, latest: turn.id == turns.last?.id)
+                                    lineView(line, working: line.id == working, waiting: line.id == starting, latest: turn.id == turns.last?.id)
                                         .overlay {
                                             if hit?.row == line.id {
                                                 RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(theme.colors.accent, lineWidth: 1)
@@ -131,7 +157,7 @@ struct ChatThread: View {
                 .scrollIndicators(.automatic)
                 .scrollDismissesKeyboard(.interactively)
                 .overlay {
-                    let empty = chat.loaded && rows.isEmpty && !chat.working
+                    let empty = chat.loaded && turns.isEmpty && !chat.working
                     ZStack {
                         if empty {
                             AgentMark(kind: agent, size: 40).accessibilityHidden(true).transition(.opacity)
@@ -189,14 +215,6 @@ struct ChatThread: View {
                     }
                 }
             }
-        }
-    }
-
-    private func showsNow(_ rows: [ChatRow]) -> Bool {
-        guard chat.working, chat.asks.isEmpty else { return false }
-        switch rows.last?.kind {
-        case let .answer(_, live, _), let .plan(_, live, _), let .reasoning(_, live): return !live
-        default: return true
         }
     }
 

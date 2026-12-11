@@ -26,7 +26,10 @@ final class AppDependencies {
     let approvals: SharingApprovals
     let documentPages = CanvasDocumentPages()
     let notes: MyNotes
-    var sessions: [RuntimeSession] = []
+    var sessions: [RuntimeSession] = [] {
+        didSet { workbench.index(sessions) }
+    }
+
     @ObservationIgnored var arrangement: [String]?
     var inviteRequested: ContinuousClock.Instant?
     var inviteCopies = 0
@@ -324,7 +327,7 @@ final class AppDependencies {
     }
 
     func session(_ id: String) -> RuntimeSession? {
-        sessions.first { $0.id == id }
+        workbench.session(id)
     }
 
     var listedSessions: [RuntimeSession] {

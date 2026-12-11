@@ -136,6 +136,30 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     _ = await opening.result
 }
 
+@MainActor
+@Test func `discarding idle history keeps unsent work and resumes from a fresh snapshot`() {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    let snapshot = Data(#"""
+    {"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+        {"id":"a","at":1,"body":{"kind":"text","text":"First","live":true}}
+    ]}}
+    """#.utf8)
+    chat.receive(snapshot)
+    chat.quote = "A passage"
+    chat.write("An unfinished reply")
+    #expect(chat.writing("a")?.text == "First")
+    chat.releaseIdleHistory()
+    #expect(chat.items.isEmpty && chat.writing("a") == nil)
+    let update = Data(#"{"update":{"revision":2,"changes":[{"change":"text","id":"a","text":" part"}]}}"#.utf8)
+    chat.receive(update)
+    #expect(!chat.loaded)
+    chat.receive(snapshot)
+    chat.receive(update)
+    #expect(chat.writing("a")?.text == "First part")
+    #expect(chat.draft == "An unfinished reply" && chat.quote == "A passage")
+}
+
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
     func chatItem(_ id: String, _ at: UInt64, _ body: [String: JSONValue]) -> JSONValue {
         .object(["id": .string(id), "at": .uint(at), "body": .object(body)])

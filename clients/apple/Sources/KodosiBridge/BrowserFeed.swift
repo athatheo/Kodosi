@@ -145,17 +145,16 @@ public final class BrowserFeed {
         await run(.wake)
     }
 
-    func see(_ session: RuntimeSession) {
-        let browser = session.canvas?.browser
-        asleep = browser?.state == .asleep
+    func see(_ state: CanvasStore.FeedState) {
+        asleep = state.browser == .asleep
         if !asleep {
             woken = false
         }
-        if browser?.problem != problem {
-            problem = browser?.problem
+        if state.problem != problem {
+            problem = state.problem
         }
-        if session.hostOffline != offline {
-            offline = session.hostOffline
+        if state.offline != offline {
+            offline = state.offline
         }
     }
 
