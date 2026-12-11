@@ -108,31 +108,51 @@ public enum ProjectMentions {
     }
 
     public static func query(in draft: String) -> String? {
-        guard let at = draft.lastIndex(of: "@") else { return nil }
+        query(in: draft, upTo: draft.endIndex)
+    }
+
+    public static func query(in draft: String, upTo caret: String.Index) -> String? {
+        guard caret <= draft.endIndex else { return nil }
+        // Only scan at most 42 characters before the caret so mention lookup stays O(1) on huge drafts.
+        let lower = draft.index(caret, offsetBy: -42, limitedBy: draft.startIndex) ?? draft.startIndex
+        let window = draft[lower ..< caret]
+        guard let at = window.lastIndex(of: "@") else { return nil }
         if at != draft.startIndex, isWord(draft[draft.index(before: at)]) {
             return nil
         }
-        let tail = draft[draft.index(after: at)...]
+        let tail = draft[draft.index(after: at) ..< caret]
         guard tail.count <= 40, !tail.contains(where: \.isNewline),
               tail.split(separator: " ", omittingEmptySubsequences: false).count <= 3
         else { return nil }
         return String(tail)
     }
 
+    public static func index(utf16Offset: Int, in text: String) -> String.Index? {
+        guard utf16Offset >= 0, utf16Offset <= text.utf16.count else { return nil }
+        let utf16Index = text.utf16.index(text.utf16.startIndex, offsetBy: utf16Offset)
+        return String.Index(utf16Index, within: text)
+    }
+
+    public static func query(in draft: String, utf16Caret: Int?) -> String? {
+        guard let utf16Caret, let caret = index(utf16Offset: utf16Caret, in: draft) else { return nil }
+        return query(in: draft, upTo: caret)
+    }
+
     public static func complete(_ draft: String, with target: ProjectMention) -> String {
         completion(in: draft, at: draft.endIndex, with: target).text
     }
 
-    static func completion(in draft: String, at caret: String.Index, with target: ProjectMention) -> (text: String, offset: Int) {
-        guard let at = draft[..<caret].lastIndex(of: "@") else {
-            return (draft, draft.distance(from: draft.startIndex, to: caret))
+    public static func completion(in draft: String, at caret: String.Index, with target: ProjectMention) -> (text: String, offset: Int, utf16Offset: Int) {
+        let lower = draft.index(caret, offsetBy: -42, limitedBy: draft.startIndex) ?? draft.startIndex
+        guard let at = draft[lower ..< caret].lastIndex(of: "@") else {
+            return (draft, draft.distance(from: draft.startIndex, to: caret), draft[..<caret].utf16.count)
         }
         let suffix = draft[caret...]
         var prefix = String(draft[..<at]) + "@\(target.name)"
         if suffix.first.map(isWord) ?? true {
             prefix += " "
         }
-        return (prefix + suffix, prefix.count)
+        return (prefix + suffix, prefix.count, prefix.utf16.count)
     }
 
     public static func start(_ draft: String) -> String {

@@ -371,6 +371,25 @@ private fun readPickedFiles(context: Context, uris: List<Uri>): String {
     return JsonArray(list).toString()
 }
 
+private fun readClipboardImageJson(context: Context, uri: Uri): String {
+    val maxBytes = 25 * 1024 * 1024
+    val item = runCatching {
+        val (name, reportedSize) = queryNameAndSize(context, uri)
+        val mime = context.contentResolver.getType(uri) ?: "image/png"
+        if (!mime.startsWith("image/") || reportedSize > maxBytes) return@runCatching null
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, maxBytes) }
+            ?: return@runCatching null
+        val map = linkedMapOf<String, JsonElement>(
+            "name" to JsonPrimitive(name.ifEmpty { "pasted.png" }),
+            "mime" to JsonPrimitive(mime),
+            "size" to JsonPrimitive(bytes.size.toLong()),
+            "data" to JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP))
+        )
+        JsonObject(map)
+    }.getOrNull()
+    return item?.toString() ?: "null"
+}
+
 private fun readImportedDocs(context: Context, uris: List<Uri>): String {
     var budget = 2 * 1024 * 1024
     val list = uris.mapNotNull { uri ->
@@ -478,6 +497,7 @@ internal class NotesPage(
         """share: payload => tell("share", JSON.stringify(payload))""",
         """openUrl: url => tell("openUrl", url)""",
         """pickFile: () => new Promise(resolve => { window._notesPickResolve = resolve; tell("pickFile"); })""",
+        """readClipboardImage: () => new Promise(resolve => { window._notesPasteImageResolve = resolve; tell("readClipboardImage"); })""",
         """importMarkdown: () => new Promise(resolve => { window._notesImportResolve = resolve; tell("importMarkdown"); })""",
         """saveFile: file => tell("saveFile", JSON.stringify(file))""",
         """ink: state => tell("ink", state)""".takeIf { stylus },
@@ -510,6 +530,8 @@ internal class NotesPage(
             "openUrl" -> message.string("data")?.let(onOpenUrl)
 
             "pickFile" -> onPickFile()
+
+            "readClipboardImage" -> deliverClipboardImage()
 
             "importMarkdown" -> onImportMarkdown()
 
@@ -557,6 +579,35 @@ internal class NotesPage(
         val script =
             "if (window._notesPickResolve) { " +
                 "const r = window._notesPickResolve; window._notesPickResolve = undefined; " +
+                "r(JSON.parse($payload)); }"
+        web.evaluateJavascript(script, null)
+    }
+
+    private fun deliverClipboardImage() {
+        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+        val uri = clip?.let { data ->
+            (0 until data.itemCount).firstNotNullOfOrNull { idx ->
+                val itemUri = data.getItemAt(idx)?.uri ?: return@firstNotNullOfOrNull null
+                val mime = context.contentResolver.getType(itemUri)
+                itemUri.takeIf { mime?.startsWith("image/") == true }
+            }
+        }
+        if (uri == null) {
+            resolveClipboardImage("null")
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val payload = readClipboardImageJson(context, uri)
+            withContext(Dispatchers.Main) { resolveClipboardImage(payload) }
+        }
+    }
+
+    private fun resolveClipboardImage(json: String) {
+        if (!ready || closed) return
+        val payload = JsonPrimitive(json)
+        val script =
+            "if (window._notesPasteImageResolve) { " +
+                "const r = window._notesPasteImageResolve; window._notesPasteImageResolve = undefined; " +
                 "r(JSON.parse($payload)); }"
         web.evaluateJavascript(script, null)
     }

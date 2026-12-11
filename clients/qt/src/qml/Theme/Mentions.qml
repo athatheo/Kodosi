@@ -96,15 +96,32 @@ QtObject {
     }
 
     function query(text: string): string {
-        const at = text.lastIndexOf("@")
-        if (at < 0 || (at > 0 && wordCharacter(text[at - 1])))
+        const start = Math.max(0, text.length - 42)
+        const window = start > 0 ? text.slice(start) : text
+        const rel = window.lastIndexOf("@")
+        if (rel < 0)
+            return ""
+        const at = start + rel
+        if (at > 0 && wordCharacter(text[at - 1]))
             return ""
         const fragment = text.substring(at + 1)
         return fragment.length > 40 || fragment.indexOf("\n") >= 0 || fragment.split(" ").length > 3 ? "" : "@" + fragment
     }
 
     function queryAt(field: TextEdit): string {
-        return field.selectionStart === field.selectionEnd ? query(field.text.slice(0, field.cursorPosition)) : ""
+        if (field.selectionStart !== field.selectionEnd)
+            return ""
+        const pos = field.cursorPosition
+        const start = Math.max(0, pos - 42)
+        const window = field.text.slice(start, pos)
+        const rel = window.lastIndexOf("@")
+        if (rel < 0)
+            return ""
+        const at = start + rel
+        if (at > 0 && wordCharacter(field.text[at - 1]))
+            return ""
+        const fragment = window.substring(rel + 1)
+        return fragment.length > 40 || fragment.indexOf("\n") >= 0 || fragment.split(" ").length > 3 ? "" : "@" + fragment
     }
 
     function insertAt(field: TextEdit, target: var): void {

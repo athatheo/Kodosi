@@ -6,6 +6,12 @@ public struct DosiInput: View {
     @Environment(\.theme) private var theme
     @Binding private var text: String
     @State private var selection: TextSelection?
+    #if os(macOS)
+        @State private var caretUTF16: Int?
+        @State private var caretRequest: (utf16: Int, token: Int)?
+        @State private var caretToken = 0
+        @State private var focusRequest = 0
+    #endif
     @State private var mentions = ProjectMentionCompletion()
     private let prompt: String
     private let focused: FocusState<Bool>.Binding
@@ -25,15 +31,19 @@ public struct DosiInput: View {
     }
 
     private var caret: String.Index? {
-        ProjectMentionCompletion.caret(in: text, selection: selection)
-    }
-
-    private var prefix: String {
-        caret.map { String(text[..<$0]) } ?? ""
+        #if os(macOS)
+            caretUTF16.flatMap { ProjectMentions.index(utf16Offset: $0, in: text) } ?? text.endIndex
+        #else
+            ProjectMentionCompletion.caret(in: text, selection: selection)
+        #endif
     }
 
     public var body: some View {
-        let query = mentions.query(in: prefix, focused: focused.wrappedValue)
+        #if os(macOS)
+            let query = mentions.query(in: text, utf16Caret: caretUTF16 ?? text.utf16.count, focused: focused.wrappedValue)
+        #else
+            let query = mentions.query(in: text, upTo: caret, focused: focused.wrappedValue)
+        #endif
         let suggestions: [ProjectMention] = query.map { query in
             let targets = place.sessions().compactMap { session -> ProjectMention? in
                 guard !session.hidden, session.status == .running, session.agent.isAgent else { return nil }
@@ -45,39 +55,76 @@ public struct DosiInput: View {
             if !suggestions.isEmpty {
                 ProjectMentionSuggestions(suggestions: suggestions, highlighted: mentions.current(in: suggestions), identifier: "dosi.mention", pick: pick)
             }
-            TextField(prompt, text: $text, selection: $selection, axis: .vertical)
-                .textFieldStyle(.plain).tint(theme.colors.accent).focused(focused)
             #if os(macOS)
-                .lineLimit(1 ... 8).appTextStyle(.callout)
-            #else
-                .lineLimit(1 ... 6).appTextStyle(.body)
-            #endif
-                .foregroundStyle(theme.colors.ink).padding(.vertical, 7).disabled(!enabled)
-                .accessibilityIdentifier("dosi.input")
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
-                    if let target = mentions.current(in: suggestions) {
+                ComposerTextField(
+                    text: $text,
+                    placeholder: prompt,
+                    enabled: enabled,
+                    maxLines: 8,
+                    identifier: "dosi.input",
+                    isFocused: focused.wrappedValue,
+                    focusRequest: focusRequest,
+                    caretRequest: caretRequest,
+                    onFocusChange: { isFocused in
+                        if focused.wrappedValue != isFocused {
+                            focused.wrappedValue = isFocused
+                        }
+                    },
+                    onCaretChange: { caretUTF16 = $0 },
+                    onSubmit: {
+                        if let target = mentions.current(in: suggestions) {
+                            pick(target)
+                        } else {
+                            submit()
+                        }
+                    },
+                    onTab: {
+                        guard let target = mentions.current(in: suggestions) else { return false }
                         pick(target)
-                    } else {
-                        submit()
-                    }
-                    return .handled
-                }
-                .onKeyPress(.tab) {
-                    guard let target = mentions.current(in: suggestions) else { return .ignored }
-                    pick(target)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) { mentions.move(by: -1, in: suggestions) ? .handled : .ignored }
-                .onKeyPress(.downArrow) { mentions.move(by: 1, in: suggestions) ? .handled : .ignored }
-                .onKeyPress(.escape) {
-                    if mentions.dismiss(in: prefix, focused: focused.wrappedValue) {
+                        return true
+                    },
+                    onMove: { mentions.move(by: $0, in: suggestions) },
+                    onEscape: {
+                        if mentions.dismiss(query: query) {
+                            return true
+                        }
+                        guard let cancel else { return false }
+                        cancel()
+                        return true
+                    },
+                )
+                .padding(.vertical, 7)
+            #else
+                TextField(prompt, text: $text, selection: $selection, axis: .vertical)
+                    .textFieldStyle(.plain).tint(theme.colors.accent).focused(focused)
+                    .lineLimit(1 ... 6).appTextStyle(.body)
+                    .foregroundStyle(theme.colors.ink).padding(.vertical, 7).disabled(!enabled)
+                    .accessibilityIdentifier("dosi.input")
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
+                        if let target = mentions.current(in: suggestions) {
+                            pick(target)
+                        } else {
+                            submit()
+                        }
                         return .handled
                     }
-                    guard let cancel else { return .ignored }
-                    cancel()
-                    return .handled
-                }
+                    .onKeyPress(.tab) {
+                        guard let target = mentions.current(in: suggestions) else { return .ignored }
+                        pick(target)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) { mentions.move(by: -1, in: suggestions) ? .handled : .ignored }
+                    .onKeyPress(.downArrow) { mentions.move(by: 1, in: suggestions) ? .handled : .ignored }
+                    .onKeyPress(.escape) {
+                        if mentions.dismiss(query: query) {
+                            return .handled
+                        }
+                        guard let cancel else { return .ignored }
+                        cancel()
+                        return .handled
+                    }
+            #endif
         }
         .onChange(of: query) { mentions.queryChanged() }
     }
@@ -86,8 +133,15 @@ public struct DosiInput: View {
         guard let caret else { return }
         let picked = ProjectMentions.completion(in: text, at: caret, with: target)
         text = picked.text
-        selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: picked.offset))
-        _ = mentions.dismiss(in: String(text.prefix(picked.offset)), focused: true)
+        #if os(macOS)
+            caretToken += 1
+            caretRequest = (picked.utf16Offset, caretToken)
+            focusRequest += 1
+        #else
+            selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: picked.offset))
+        #endif
+        let pickedIndex = text.index(text.startIndex, offsetBy: picked.offset)
+        _ = mentions.dismiss(query: ProjectMentions.query(in: text, upTo: pickedIndex))
         focused.wrappedValue = true
     }
 }

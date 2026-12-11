@@ -931,6 +931,8 @@ void DosiModel::receiveError(const QJsonObject& event)
     }
     if (pending.operation == QStringLiteral("dosi.send") && m_draft.isEmpty())
         setDraft(pending.value);
+    if (event.value(QStringLiteral("refused")).toBool())
+        return;
     m_workspace.setError(message);
 }
 
@@ -940,6 +942,14 @@ void DosiModel::request(const QString& type, QJsonObject values, std::optional<Q
     if (id.isEmpty()) {
         if (type == QStringLiteral("dosi.send") && tracked && m_draft.isEmpty())
             setDraft(*tracked);
+        if (type.startsWith(QStringLiteral("dosi.instructions")) && m_instructions.value(QStringLiteral("saving")).toBool()) {
+            m_instructions.insert(QStringLiteral("saving"), false);
+            emit instructionsChanged();
+        }
+        if (type.startsWith(QStringLiteral("dosi.memory")) && m_memory.value(QStringLiteral("saving")).toBool()) {
+            m_memory.insert(QStringLiteral("saving"), false);
+            emit memoryChanged();
+        }
         return;
     }
     if (tracked)

@@ -70,11 +70,20 @@ internal object ChatMentionMatch {
     private const val MOST_SHOWN = 6
 
     fun query(draft: CharSequence, caret: Int): String? {
-        val at = draft.lastIndexOf('@', startIndex = caret - 1)
+        if (caret <= 0 || caret > draft.length) return null
+        val start = maxOf(0, caret - MOST_TYPED - 2)
+        var at = -1
+        for (i in (caret - 1) downTo start) {
+            val ch = draft[i]
+            if (ch == '\n' || ch == '\r') return null
+            if (ch == '@') {
+                at = i
+                break
+            }
+        }
         if (at < 0 || (at > 0 && draft[at - 1].inWord)) return null
         val typed = draft.substring(at + 1, caret)
         val fits = typed.codePointCount(0, typed.length) <= MOST_TYPED &&
-            typed.none { it == '\n' || it == '\r' } &&
             typed.count { it == ' ' } < MOST_WORDS
         return typed.takeIf { fits }
     }

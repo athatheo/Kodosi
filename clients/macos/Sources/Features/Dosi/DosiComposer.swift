@@ -18,7 +18,9 @@ struct DosiComposer: View {
     }
 
     private var typed: Bool {
-        !draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !deps.dosi.attachments.isEmpty
+        deps.dosi.draft.contains { !$0.isWhitespace }
+            || (deps.dosiDictation.phase != .off && deps.dosiDictation.words.contains { !$0.isWhitespace })
+            || !deps.dosi.attachments.isEmpty
     }
 
     private var canSend: Bool {
@@ -48,10 +50,13 @@ struct DosiComposer: View {
                     Text(talk.phase == .listening ? DosiFace.Mood.listening.label : String(localized: "Starting"))
                         .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     Spacer()
-                    Button("Cancel") { talk.end(keepingWords: false) }
-                        .buttonStyle(.kodosi(.secondary, size: .small))
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("dosi.dictate.cancel")
+                    Button("Cancel") {
+                        talk.end(keepingWords: false)
+                        focused.wrappedValue = true
+                    }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("dosi.dictate.cancel")
                 }
                 .padding(.horizontal, 5)
             }
@@ -115,10 +120,18 @@ struct DosiComposer: View {
             }
             .transition(AnyTransition.pop)
         } else if stops {
-            StopKey { deps.dosi.stop() }
-                .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
-                .accessibilityIdentifier("dosi.stop")
-                .transition(AnyTransition.pop)
+            HStack(spacing: 4) {
+                if talk.available, deps.canAskDosi {
+                    IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
+                        .accessibilityAddTraits(.startsMediaSession)
+                        .disabled(deps.listener.busy)
+                        .transition(AnyTransition.pop)
+                }
+                StopKey { deps.dosi.stop() }
+                    .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
+                    .accessibilityIdentifier("dosi.stop")
+                    .transition(AnyTransition.pop)
+            }
         } else {
             HStack(spacing: 4) {
                 if talk.available, deps.canAskDosi {
@@ -147,9 +160,12 @@ struct DosiVoiceKeys: View {
             HStack(spacing: 2) {
                 DosiListenKey()
                 if talk.phase != .off {
-                    StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) { talk.end() }
-                        .tip("Stop dictation")
-                        .accessibilityIdentifier("dosi.dictate.stop")
+                    StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) {
+                        talk.end()
+                        deps.workbench.askDosi()
+                    }
+                    .tip("Stop dictation")
+                    .accessibilityIdentifier("dosi.dictate.stop")
                 } else if talk.available {
                     IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
                         .accessibilityAddTraits(.startsMediaSession)

@@ -42,6 +42,11 @@ ApplicationWindow {
             : qsTr("This computer needs approval before it can share.");
     }
 
+    function clearNotice(): void {
+        Models.AppState.clearError();
+        Models.DesktopState.clearError();
+        Models.DesktopFiles.clearError();
+    }
     function openLauncher(projectId: string): void {
         const stage = stageLoader.item as SessionStage;
         if (!projectId && Models.DesktopState.activeView === Models.DesktopState.Sessions && !views.dosiCanvas && stage && stage.focusLauncher())
@@ -358,9 +363,26 @@ ApplicationWindow {
                             window.updateNoticeDismissed = true;
                             return;
                         }
-                        Models.AppState.clearError();
-                        Models.DesktopState.clearError();
-                        Models.DesktopFiles.clearError();
+                        window.clearNotice();
+                    }
+
+                    Timer {
+                        id: noticeDismissTimer
+                        interval: 8000
+                        running: !window.updateNotice && window.notice.length > 0
+                        onTriggered: window.clearNotice()
+                    }
+                    Connections {
+                        target: window
+                        function onNoticeChanged(): void {
+                            if (!window.updateNotice && window.notice.length > 0)
+                                noticeDismissTimer.restart();
+                        }
+                    }
+                    Connections {
+                        target: Models.DesktopState
+                        function onActiveViewChanged(): void { window.clearNotice(); }
+                        function onSelectedSessionIdChanged(): void { window.clearNotice(); }
                     }
                 }
                 NoticePill {

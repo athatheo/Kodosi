@@ -64,9 +64,11 @@ import com.kodosi.mobile.ui.snappy
 import kotlin.math.ceil
 
 internal object ChatCommandMatch {
-    fun commands(commands: List<ChatCommand>, draft: String): List<ChatCommand> {
-        if (!draft.startsWith("/") || draft.any { it.isWhitespace() }) return emptyList()
-        val typed = draft.drop(1).lowercase()
+    fun commands(commands: List<ChatCommand>, draft: CharSequence): List<ChatCommand> {
+        if (draft.isEmpty() || draft[0] != '/' || draft.length > 64 || draft.any { it.isWhitespace() }) {
+            return emptyList()
+        }
+        val typed = draft.substring(1).lowercase()
         val (starting, rest) = commands.partition { it.name.startsWith(typed, ignoreCase = true) }
         if (typed.isEmpty()) return starting
         val (named, described) = rest.partition { it.name.contains(typed, ignoreCase = true) }

@@ -420,7 +420,6 @@
 "You have too many sessions.": "你的会话过多。",
 "You own the most projects that you can own ({most}). Delete a project to make a new one.": "你拥有的项目数已达上限（{most}）。删除一个项目后才能新建。",
 "You reset your trusted devices on another device. Approve this device from that device, or start fresh here.": "你已在另一台设备上重置了受信任设备。请从那台设备批准此设备，或在这里重新开始。",
-"You sent that message already.": "你已经发送过这条消息。",
 "You started this host with `kodosi host`. Stop it from its terminal.": "此主机是用 `kodosi host` 启动的。请在它的终端中停止它。",
 "You tried too many user names. You can try another one in 30 minutes.": "你尝试的用户名过多。30 分钟后可以再试一个。",
 "Your other devices cannot do this on this computer.": "你的其他设备无法在这台电脑上执行此操作。",

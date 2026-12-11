@@ -215,9 +215,7 @@ public final class ChatTalk {
         guard self.attempt == attempt, phase != .off else { return }
         if let error, !(error is CancellationError) {
             Logger.app.error("Talking stopped: \(error.localizedDescription, privacy: .public)")
-            if append != nil {
-                trouble = .failed
-            }
+            trouble = .failed
         }
         end()
     }
@@ -307,11 +305,13 @@ private final class TalkListener: TalkInput {
     }
 
     static func available() async -> Bool {
-        if let knownAvailable {
-            return knownAvailable
+        if knownAvailable == true {
+            return true
         }
         let found = await TalkRecognizer.available(languages: Locale.preferredLanguages)
-        knownAvailable = found
+        if found {
+            knownAvailable = true
+        }
         return found
     }
 

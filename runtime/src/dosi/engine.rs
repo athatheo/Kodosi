@@ -1616,10 +1616,8 @@ impl Engine {
             out.snapshot = true;
             return Ok(());
         }
-        if self.chat.take_back(id, out) {
-            return Ok(());
-        }
-        Err(Error::Refused(text!("You sent that message already.")))
+        let _ = self.chat.take_back(id, out);
+        Ok(())
     }
 
     pub(crate) fn answer(

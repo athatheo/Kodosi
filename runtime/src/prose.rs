@@ -312,7 +312,7 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
         }
         let words = line.trim_end_matches([' ', '\t']);
         match (line_start, ampersand) {
-            (Some(line_start), Some(_)) if words.contains(MARKS) => {
+            (Some(line_start), Some(_)) if words.len() <= 2048 && words.contains(MARKS) => {
                 markdown.clear();
                 markdown.push(line_start);
                 markdown.push_str(words);

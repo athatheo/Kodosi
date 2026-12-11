@@ -420,7 +420,6 @@
 "You have too many sessions.": "Vous avez trop de sessions.",
 "You own the most projects that you can own ({most}). Delete a project to make a new one.": "Vous avez atteint le nombre maximal de projets ({most}). Supprimez un projet pour en créer un nouveau.",
 "You reset your trusted devices on another device. Approve this device from that device, or start fresh here.": "Vous avez réinitialisé vos appareils de confiance sur un autre appareil. Approuvez cet appareil depuis celui-ci, ou repartez de zéro ici.",
-"You sent that message already.": "Vous avez déjà envoyé ce message.",
 "You started this host with `kodosi host`. Stop it from its terminal.": "Vous avez lancé cet hôte avec `kodosi host`. Arrêtez-le depuis son terminal.",
 "You tried too many user names. You can try another one in 30 minutes.": "Vous avez essayé trop de noms d'utilisateur. Vous pourrez en essayer un autre dans 30 minutes.",
 "Your other devices cannot do this on this computer.": "Vos autres appareils ne peuvent pas faire cela sur cet ordinateur.",

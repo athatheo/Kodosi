@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -153,15 +154,23 @@ internal fun ChatDock(
             draft.setTextAndPlaceCursorAtEnd("/${command.name} ")
         }
     }
-    val typed = draft.text.toString()
-    val suggestions = ChatCommandMatch.commands(view.commands, typed)
+    val suggestions by remember(draft, view.commands) {
+        derivedStateOf { ChatCommandMatch.commands(view.commands, draft.text) }
+    }
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
     var handedOff by remember { mutableStateOf<String?>(null) }
-    val query = if (draft.selection.collapsed && suggestions.isEmpty() && typed != handedOff) {
-        ChatMentionMatch.query(typed, draft.selection.end)
-    } else {
-        null
+    val query by remember(draft, view.commands) {
+        derivedStateOf {
+            val text = draft.text
+            val caret = draft.selection.end
+            val sameAsHandedOff = handedOff != null && handedOff == text.toString()
+            if (draft.selection.collapsed && suggestions.isEmpty() && !sameAsHandedOff) {
+                ChatMentionMatch.query(text, caret)
+            } else {
+                null
+            }
+        }
     }
     val namedPeers = query?.let { ChatMentionMatch.peers(view.peers, it) }.orEmpty()
     val shownPeers = remember { mutableStateOf(namedPeers) }
@@ -285,7 +294,7 @@ internal fun ChatDock(
                     )
                 }
                 TalkNoteLine(talk.note, startTalk) { talk.note = null }
-                TalkBubble(talk, draft.text.toString(), type)
+                TalkBubble(talk, if (talk.on) draft.text.toString() else "", type)
                 AnimatedContent(
                     talk.on,
                     Modifier.navigationBarsPadding(),

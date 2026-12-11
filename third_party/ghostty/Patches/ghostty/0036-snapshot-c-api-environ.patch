@@ -1,0 +1,92 @@
+diff --git a/src/main_c.zig b/src/main_c.zig
+index 9cb6f80f2..5f347e85a 100644
+--- a/src/main_c.zig
++++ b/src/main_c.zig
+@@ -106,6 +106,36 @@ pub const String = extern struct {
+     }
+ };
+ 
++fn snapshotPosixEnviron(
++    alloc: std.mem.Allocator,
++    source: [*:null]const ?[*:0]const u8,
++) std.mem.Allocator.Error![:null]?[*:0]u8 {
++    var len: usize = 0;
++    while (source[len]) |_| : (len += 1) {}
++
++    const slice = try alloc.allocSentinel(?[*:0]u8, len, null);
++    var copied: usize = 0;
++    errdefer {
++        for (slice[0..copied]) |entry| {
++            if (entry) |ptr| alloc.free(std.mem.span(ptr));
++        }
++        alloc.free(slice);
++    }
++
++    while (copied < len) : (copied += 1) {
++        const duped = try alloc.dupeSentinel(u8, std.mem.span(source[copied].?), 0);
++        slice[copied] = duped.ptr;
++    }
++    return slice;
++}
++
++fn freePosixEnviron(alloc: std.mem.Allocator, slice: [:null]?[*:0]u8) void {
++    for (slice) |entry| {
++        if (entry) |ptr| alloc.free(std.mem.span(ptr));
++    }
++    alloc.free(slice);
++}
++
+ /// Initialize ghostty global state.
+ pub export fn ghostty_init(argc: usize, argv: [*][*:0]u8) c_int {
+     assert(builtin.link_libc);
+@@ -115,12 +145,12 @@ pub export fn ghostty_init(argc: usize, argv: [*][*:0]u8) c_int {
+             .argc = argc,
+             .argv = argv,
+             .environ = if (std.process.Environ.Block == std.process.Environ.PosixBlock)
+-                // Asserting libc means that we can fast-path all POSIX blocks
+-                .{ .block = .{ .slice = std.c.environ[0..env_len: {
+-                    var len: usize = 0;
+-                    while (std.c.environ[len]) |_| : (len += 1) {}
+-                    break :env_len len;
+-                } :null] } }
++                // Snapshot libc's environ into Ghostty-owned memory so later setenv/unsetenv
++                // calls from host frameworks cannot free the pointer array under Ghostty.
++                .{ .block = .{ .slice = snapshotPosixEnviron(std.heap.c_allocator, std.c.environ) catch |err| {
++                    std.log.err("failed to snapshot environ error={}", .{err});
++                    return 1;
++                } } }
+             else
+                 // Anything that is not using PosixBlock is a global block for
+                 // purposes of initialization.
+@@ -263,3 +293,31 @@ test "ghostty_string_s zig string" {
+     try testing.expect(zig_string.len == 5);
+     try testing.expect(zig_string.sentinel == false);
+ }
++
++test "c api environ snapshot survives source mutation" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    const first = try alloc.dupeSentinel(u8, "GHOSTTY_MAC_LAUNCH_SOURCE=app", 0);
++    const second = try alloc.dupeSentinel(u8, "KODOSI_ENV_TEST=1", 0);
++    const source = try alloc.allocSentinel(?[*:0]const u8, 2, null);
++    source[0] = first.ptr;
++    source[1] = second.ptr;
++
++    const snapshot = try snapshotPosixEnviron(alloc, source.ptr);
++    defer freePosixEnviron(alloc, snapshot);
++
++    // Overwrite and free the original environ array and strings to simulate libc setenv reallocation.
++    @memset(first, 'X');
++    @memset(second, 'Y');
++    source[0] = null;
++    source[1] = null;
++    alloc.free(first);
++    alloc.free(second);
++    alloc.free(source);
++
++    try testing.expectEqual(@as(usize, 2), snapshot.len);
++    try testing.expectEqualStrings("GHOSTTY_MAC_LAUNCH_SOURCE=app", std.mem.span(snapshot[0].?));
++    try testing.expectEqualStrings("KODOSI_ENV_TEST=1", std.mem.span(snapshot[1].?));
++    try testing.expect(snapshot[2] == null);
++}

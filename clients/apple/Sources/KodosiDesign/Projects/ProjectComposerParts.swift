@@ -9,18 +9,58 @@ public struct ProjectMentionCompletion: Equatable {
 
     static func caret(in text: String, selection: TextSelection?) -> String.Index? {
         guard let selection else { return text.endIndex }
-        guard case let .selection(range) = selection.indices, range.isEmpty,
-              let caret = range.lowerBound.samePosition(in: text), caret <= text.endIndex else { return nil }
-        return caret
+        guard case let .selection(range) = selection.indices, range.isEmpty else { return nil }
+        return safeIndex(range.lowerBound, in: text)
+    }
+
+    static func bounds(in text: String, selection: TextSelection?) -> Range<String.Index> {
+        guard let selection,
+              case let .selection(range) = selection.indices,
+              let lower = safeIndex(range.lowerBound, in: text),
+              let upper = safeIndex(range.upperBound, in: text),
+              lower <= upper
+        else { return text.endIndex ..< text.endIndex }
+        return lower ..< upper
+    }
+
+    /// Validates a `String.Index` from SwiftUI's `TextSelection` without trapping if the index
+    /// came from an earlier string or mismatched UTF-8/UTF-16 NSString backing.
+    static func safeIndex(_ index: String.Index, in text: String) -> String.Index? {
+        guard !text.isEmpty else { return index == text.startIndex ? text.startIndex : nil }
+        var utf8 = text
+        utf8.makeContiguousUTF8()
+        guard index >= utf8.startIndex, index <= utf8.endIndex else { return nil }
+        let utf16Cap = utf8.utf8.index(utf8.startIndex, offsetBy: utf8.utf16.count)
+        if index > utf16Cap, String(describing: index).contains("utf16") {
+            return nil
+        }
+        guard let pos = index.samePosition(in: utf8) else { return nil }
+        let byteOffset = utf8.utf8.distance(from: utf8.startIndex, to: pos)
+        guard byteOffset <= text.utf8.count else { return nil }
+        let target = text.utf8.index(text.startIndex, offsetBy: byteOffset)
+        return String.Index(target, within: text)
     }
 
     public func query(in draft: String, focused: Bool) -> String? {
-        guard focused, let query = ProjectMentions.query(in: draft), query != dismissed else { return nil }
+        query(in: draft, upTo: draft.endIndex, focused: focused)
+    }
+
+    public func query(in draft: String, upTo caret: String.Index?, focused: Bool) -> String? {
+        guard focused, let caret, let query = ProjectMentions.query(in: draft, upTo: caret), query != dismissed else { return nil }
+        return query
+    }
+
+    public func query(in draft: String, utf16Caret: Int?, focused: Bool) -> String? {
+        guard focused, let query = ProjectMentions.query(in: draft, utf16Caret: utf16Caret), query != dismissed else { return nil }
         return query
     }
 
     public func suggestions(in draft: String, focused: Bool, targets: [ProjectMention]) -> [ProjectMention] {
         query(in: draft, focused: focused).map { ProjectMentions.suggestions(for: $0, in: targets) } ?? []
+    }
+
+    public func suggestions(for query: String?, targets: [ProjectMention]) -> [ProjectMention] {
+        query.map { ProjectMentions.suggestions(for: $0, in: targets) } ?? []
     }
 
     public func current(in suggestions: [ProjectMention]) -> ProjectMention? {
@@ -48,20 +88,24 @@ public struct ProjectMentionCompletion: Equatable {
         highlighted = 0
     }
 
-    mutating func move(by offset: Int, in suggestions: [ProjectMention]) -> Bool {
+    public mutating func move(by offset: Int, in suggestions: [ProjectMention]) -> Bool {
         guard !suggestions.isEmpty else { return false }
         let count = suggestions.count
         highlighted = (min(highlighted, count - 1) + offset + count) % count
         return true
     }
 
-    mutating func dismiss(in draft: String, focused: Bool) -> Bool {
-        guard let query = query(in: draft, focused: focused) else { return false }
+    public mutating func dismiss(in draft: String, focused: Bool) -> Bool {
+        dismiss(query: query(in: draft, focused: focused))
+    }
+
+    public mutating func dismiss(query: String?) -> Bool {
+        guard let query else { return false }
         dismissed = query
         return true
     }
 
-    mutating func queryChanged() {
+    public mutating func queryChanged() {
         highlighted = 0
     }
 }

@@ -17,7 +17,7 @@ Item {
     property real room: 600
     readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
-    readonly property bool typed: chat.draft.trim().length > 0
+    readonly property bool typed: /\S/.test(chat.draft)
     readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
         && !chat.asking)
     readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
@@ -26,7 +26,7 @@ Item {
     readonly property real column: Math.min(760, width - 20)
     readonly property var suggestions: {
         const draft = chat.draft
-        if (!draft.startsWith("/") || /\s/.test(draft))
+        if (draft.length === 0 || draft[0] !== "/" || draft.length > 64 || /\s/.test(draft))
             return []
         const letters = draft.slice(1).toLowerCase()
         const starting = chat.commands.filter(command => command.name.toLowerCase().startsWith(letters))

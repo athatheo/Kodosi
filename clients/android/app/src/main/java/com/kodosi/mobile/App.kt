@@ -123,6 +123,7 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.groundBackdrop
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberLocalNetworkGate
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -132,7 +133,12 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     val phase by model.phase.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val notices = remember { SnackbarHostState() }
-    LaunchedEffect(model) { model.notices.collect { notices.showSnackbar(it) } }
+    LaunchedEffect(model) {
+        model.notices.collectLatest { message ->
+            notices.currentSnackbarData?.dismiss()
+            notices.showSnackbar(message)
+        }
+    }
     val locked by model.lock.locked.collectAsStateWithLifecycle()
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     var notesShown by rememberSaveable { mutableStateOf(false) }
