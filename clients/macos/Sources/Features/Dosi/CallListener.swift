@@ -218,7 +218,7 @@ final class CallListener {
         do {
             try Task.checkCancellation()
             MessageReader.shared.stop()
-            await ChatTalk.releaseMicrophone()
+            await TalkMicrophone.releaseCurrent()
             try Task.checkCancellation()
             try await driver.allowMicrophone()
             let chosen = language

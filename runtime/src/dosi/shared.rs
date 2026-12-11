@@ -1,13 +1,12 @@
-use std::{collections::VecDeque, time::Duration};
+use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::{DosiBody, DosiRecord, conversation::clip};
+use super::{DosiBody, DosiRecord, conversation::clip, outbox::Outbox};
 #[cfg(feature = "host")]
 use super::{SharedInstructions, SharedMemory};
 use crate::network::Backoff;
 
-const MAX_PENDING: usize = 512;
 const TEXT_BYTES: usize = 24 * 1024;
 const REASONING_BYTES: usize = 8 * 1024;
 const TOOL_BYTES: usize = 4 * 1024;
@@ -91,10 +90,10 @@ pub(super) struct Shared {
     )]
     pub computer: String,
     synced: Option<u64>,
+    pub sync_problem: Option<crate::text::Text>,
     heard: u64,
     reading: Reading,
-    writing: bool,
-    pending: VecDeque<DosiRecord>,
+    pub outbox: Outbox,
     #[cfg(feature = "host")]
     instructions: PendingSave<SharedInstructions>,
     #[cfg(feature = "host")]
@@ -105,15 +104,15 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    pub(super) fn new(user: Uuid, computer: String, synced: Option<u64>) -> Self {
+    pub(super) fn new(user: Uuid, computer: String, synced: Option<u64>, outbox: Outbox) -> Self {
         Self {
             user,
             computer,
             synced,
+            sync_problem: None,
             heard: 0,
             reading: Reading::Idle,
-            writing: false,
-            pending: VecDeque::new(),
+            outbox,
             #[cfg(feature = "host")]
             instructions: PendingSave::default(),
             #[cfg(feature = "host")]
@@ -128,43 +127,37 @@ impl Shared {
         self.synced
     }
 
-    pub(super) fn push(&mut self, record: DosiRecord) -> Option<DosiRecord> {
-        if self.pending.len() >= MAX_PENDING {
-            tracing::warn!("Dosi has too many records waiting for the server");
-            return None;
-        }
-        self.pending.push_back(fit(record));
-        self.next_write()
+    pub(super) fn begin_with(
+        &mut self,
+        id: String,
+        record: DosiRecord,
+    ) -> crate::Result<Option<DosiRecord>> {
+        self.outbox.begin_with(id, fit(record))
     }
 
-    fn next_write(&mut self) -> Option<DosiRecord> {
-        if self.writing {
-            return None;
-        }
-        let record = self.pending.front().cloned()?;
-        self.writing = true;
-        Some(record)
+    pub(super) fn push(&mut self, record: DosiRecord) -> crate::Result<Option<DosiRecord>> {
+        self.outbox.push(fit(record))
     }
 
     pub(super) fn written(&mut self, sequence: u64) -> Written {
-        self.writing = false;
         self.backoff.worked();
-        let record = self.pending.pop_front();
+        let record = self.outbox.complete(false);
         let follows = self.synced.is_some_and(|synced| synced + 1 == sequence);
         if follows {
             self.synced = Some(sequence);
         }
         self.heard = self.heard.max(sequence);
-        let write = self.next_write();
+        let write = self.outbox.next();
         Written {
             settled: record.filter(|_| follows),
             write,
-            sync: self.behind().then(|| self.sync()).flatten(),
+            sync: self.needs_sync().then(|| self.sync()).flatten(),
         }
     }
 
-    fn behind(&self) -> bool {
-        !self.writing && self.synced.is_some_and(|synced| self.heard > synced)
+    fn needs_sync(&self) -> bool {
+        self.synced
+            .is_none_or(|synced| !self.outbox.writing() && self.heard > synced)
     }
 
     pub(super) fn hear(&mut self, sequence: Option<u64>) -> Option<u64> {
@@ -172,16 +165,7 @@ impl Shared {
             return self.sync();
         };
         self.heard = self.heard.max(sequence);
-        self.behind().then(|| self.sync()).flatten()
-    }
-
-    pub(super) fn write_failed(&mut self, retry: bool) -> Option<DosiRecord> {
-        self.writing = false;
-        if retry {
-            return None;
-        }
-        self.pending.pop_front();
-        self.next_write()
+        self.needs_sync().then(|| self.sync()).flatten()
     }
 
     pub(super) fn sync(&mut self) -> Option<u64> {
@@ -197,12 +181,18 @@ impl Shared {
         let again = self.reading == Reading::Again;
         self.reading = Reading::Idle;
         self.backoff.worked();
+        self.sync_problem = None;
         self.synced = Some(self.synced.unwrap_or_default().max(sequence));
         again
     }
 
-    pub(super) const fn sync_failed(&mut self) {
+    pub(super) fn sync_failed(&mut self, problem: crate::text::Text) -> bool {
         self.reading = Reading::Wanted;
+        if self.synced.is_some() || self.sync_problem.as_ref() == Some(&problem) {
+            return false;
+        }
+        self.sync_problem = Some(problem);
+        true
     }
 
     pub(super) const fn reset(&mut self) {
@@ -255,9 +245,9 @@ impl Shared {
     }
 
     pub(super) fn retry(&mut self) -> Again {
-        let write = self.next_write();
-        let wanted = self.reading == Reading::Wanted
-            || (self.reading == Reading::Idle && (self.synced.is_none() || self.behind()));
+        let write = self.outbox.next();
+        let wanted =
+            self.reading == Reading::Wanted || (self.reading == Reading::Idle && self.needs_sync());
         let sync = wanted.then(|| self.sync()).flatten();
         Again {
             write,

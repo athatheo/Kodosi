@@ -13,6 +13,7 @@ public struct DosiSnapshot: Decodable, Equatable, Sendable {
     public var memoryEdited: Bool
     public var folder: String
     public var shared: Bool
+    public var syncProblem: String?
     public var remote: DosiRemote?
     public var conversation: DosiConversation?
     public var items: [DosiItem]

@@ -738,6 +738,46 @@ async fn a_stream_of_document_parts_leaves_room_for_the_requests_of_its_client()
 }
 
 #[tokio::test]
+async fn dosi_reaches_the_new_account_only_after_the_app_can_accept_its_events() {
+    for initializing in [false, true] {
+        let (mut runtime, _root) = registry_fixture();
+        runtime.initializing = initializing;
+        let user = Uuid::now_v7().to_string();
+        let mut events = runtime.events.subscribe();
+        runtime.network.assume_identity(crate::network::Identity {
+            user_id: user.clone(),
+            device_id: "phone".to_owned(),
+            display_name: "You".to_owned(),
+            enrolled: true,
+        });
+        for reconnecting in [false, true] {
+            if reconnecting {
+                runtime.scope.network_generation = runtime.network.generation().wrapping_sub(1);
+            }
+            runtime.network_event(BackendEvent {
+                generation: runtime.network.generation(),
+                user_id: Some(user.clone()),
+                event: runtime.network.ready_event(&user, true),
+            });
+            let mut ready = None;
+            let mut snapshots = 0;
+            while let Ok(event) = events.try_recv() {
+                match event.event.kind() {
+                    "auth.ready" => ready = Some(event.account_epoch),
+                    "dosi.snapshot" => {
+                        assert_eq!(event.account_user_id.as_ref(), Some(&user));
+                        assert_eq!(Some(event.account_epoch), ready);
+                        snapshots += 1;
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(snapshots, 1);
+        }
+    }
+}
+
+#[tokio::test]
 async fn an_app_that_fell_behind_gets_the_whole_state_again_also_after_an_account_change() {
     let (mut runtime, _root) = registry_fixture();
     let mut events = runtime.events.subscribe();

@@ -106,7 +106,7 @@ final class AppDependencies {
         show: { [weak self] in self?.show($0, on: $1) },
         answer: { [weak self] in self?.answerDosi($0, $1) },
         send: { [weak self] in self?.sendToDosi($0) },
-        canSend: { [weak self] in self?.dosi.state != .unavailable },
+        canSend: { [weak self] in self?.canAskDosi == true },
         openSettings: { [weak self] in self?.workbench.showDosiSettings() },
     )
     @ObservationIgnored var otherLaunchers: [String: LauncherState] = [:]

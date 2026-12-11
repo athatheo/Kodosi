@@ -23018,6 +23018,16 @@
                   }
                 ]
               },
+              "syncProblem": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "workingHere": {
                 "type": "boolean"
               }

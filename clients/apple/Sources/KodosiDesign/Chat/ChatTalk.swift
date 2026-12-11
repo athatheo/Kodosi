@@ -27,14 +27,7 @@ public final class ChatTalk {
     @ObservationIgnored private var pacing: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
 
-    private weak static var current: ChatTalk?
-    /// Permission can arrive after a composer closes. The next owner waits for that input to stop.
-    private static var closing: Task<Void, Never>?
-    private static var closingToken = 0
-
-    static var hasActiveMicrophone: Bool {
-        current != nil || closing != nil
-    }
+    @ObservationIgnored private let microphone = TalkMicrophone()
 
     init(input: any TalkInput.Type) {
         self.input = input
@@ -65,11 +58,6 @@ public final class ChatTalk {
         available = await input.available()
     }
 
-    public static func releaseMicrophone() async {
-        current?.end()
-        await closing?.value
-    }
-
     func begin(in chat: SessionChat, names: [String]) {
         guard phase == .off else { return }
         self.chat = chat
@@ -84,10 +72,7 @@ public final class ChatTalk {
     }
 
     private func begin(names: [String]) {
-        MessageReader.shared.stop()
-        Self.current?.end()
-        Self.current = self
-        let earlier = Self.closing
+        let earlier = microphone.claim { [weak self] in self?.end() }
         trouble = nil
         resetTurn()
         phase = .starting
@@ -114,9 +99,6 @@ public final class ChatTalk {
     public func end(keepingWords: Bool = true) {
         guard phase != .off else { return }
         phase = .off
-        if Self.current === self {
-            Self.current = nil
-        }
         opening?.cancel()
         pacing?.cancel()
         let words = engineTurn.takeUnsent()
@@ -128,18 +110,9 @@ public final class ChatTalk {
         onSend = nil
         chat = nil
         level = 0
-        Self.closingToken &+= 1
-        let token = Self.closingToken
-        let task = Task { [opening, listener] in
+        microphone.release { [opening, listener] in
             await opening?.value
             await listener?.stop()
-        }
-        Self.closing = task
-        Task {
-            await task.value
-            if Self.closingToken == token {
-                Self.closing = nil
-            }
         }
         opening = nil
         listener = nil
@@ -392,14 +365,9 @@ private final class Microphone: @unchecked Sendable {
     private let format: AVAudioFormat
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
-    private var tappedFormat: AVAudioFormat?
-    private var converter: TalkConverter?
     private var tapped = false
     private var audioTaken = false
     private var closed = false
-    private var lastLoudnessAt: CFAbsoluteTime = 0
-    private var peakDecibels = -Double.infinity
-    private static let loudnessInterval: CFAbsoluteTime = 1.0 / 15.0
 
     init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void) {
         self.format = format
@@ -477,36 +445,7 @@ private final class Microphone: @unchecked Sendable {
     private func startOnQueue() throws -> AVAudioEngine {
         let engine = engine ?? AVAudioEngine()
         self.engine = engine
-        let node = engine.inputNode
-        let hardware = node.outputFormat(forBus: 0)
-        guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
-        tappedFormat = nil
-        converter = nil
-        lastLoudnessAt = 0
-        peakDecibels = -Double.infinity
-        let bufferSize = AVAudioFrameCount(max(hardware.sampleRate / 50, 256))
-        // A tap with another format than its microphone ends the app, and the format read here can be the one
-        // before a change of the audio device.
-        node.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable [weak self] buffer, _ in
-            guard let self else { return }
-            let now = CFAbsoluteTimeGetCurrent()
-            let db = buffer.decibelsBelowFullScale
-            if db > peakDecibels {
-                peakDecibels = db
-            }
-            if now - lastLoudnessAt >= Self.loudnessInterval {
-                let emit = peakDecibels
-                lastLoudnessAt = now
-                peakDecibels = -Double.infinity
-                loudness(emit)
-            }
-            if buffer.format != tappedFormat {
-                tappedFormat = buffer.format
-                converter = TalkConverter(from: buffer.format, to: format)
-            }
-            guard let converted = converter?.convert(buffer) else { return }
-            feed(converted)
-        }
+        try engine.inputNode.installTalkTap(words: format, feed: feed, loudness: loudness)
         tapped = true
         engine.prepare()
         try engine.start()

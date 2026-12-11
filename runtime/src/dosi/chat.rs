@@ -26,7 +26,7 @@ pub(super) const MAX_WAITING: usize = 8;
 
 pub(crate) struct Failure {
     pub retry: bool,
-    pub message: String,
+    pub message: crate::text::Text,
 }
 
 pub(crate) enum Message {
@@ -154,6 +154,7 @@ impl Remote {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Asked {
     Waiting,
+    Failed,
     Taken,
     Withdrawn,
 }
@@ -174,10 +175,6 @@ pub(super) struct Ask {
         expect(dead_code, reason = "only a computer answers")
     )]
     pub context: Option<String>,
-    #[cfg_attr(
-        not(feature = "host"),
-        expect(dead_code, reason = "only a computer answers")
-    )]
     pub spoken: bool,
     state: Asked,
 }
@@ -203,6 +200,21 @@ pub(super) struct Chat {
     marks_unsaved: bool,
     holding: bool,
     devices: Option<BTreeSet<String>>,
+}
+
+impl DosiItem {
+    pub(super) fn failure(turn: &str, reason: &crate::text::Text) -> Self {
+        Self {
+            id: Uuid::now_v7().to_string(),
+            turn: turn.to_owned(),
+            at: conversation::now(),
+            body: DosiBody::Notice {
+                tone: super::DosiTone::Failed,
+                text: Some(conversation::clip(&reason.to_string(), 2000)),
+            },
+            computer: None,
+        }
+    }
 }
 
 impl Chat {
@@ -278,6 +290,7 @@ impl Chat {
                 account.user,
                 account.computer,
                 (log.sequence > 0).then_some(log.sequence),
+                self.store.outbox(account.user, &self.device),
             )),
             None => Log::Local {
                 next: log.sequence + 1,
@@ -292,7 +305,72 @@ impl Chat {
             for entry in log.entries {
                 chat.record(entry, true, &mut out);
             }
+            chat.restore_requests(&mut out);
         });
+    }
+
+    fn restore_requests(&mut self, out: &mut Output) {
+        let Log::Shared(shared) = &self.log else {
+            return;
+        };
+        for failed in shared.outbox.failures() {
+            if self.marks.below(&failed.conversation) {
+                continue;
+            }
+            let current = self.conversation.get_or_insert_with(|| {
+                Conversation::new(failed.conversation.clone(), failed.item.at)
+            });
+            if current.id == failed.conversation {
+                current.show_failure(failed.item.clone(), failed.notice.clone());
+            }
+        }
+        let requests = shared.outbox.requests().cloned().collect::<Vec<_>>();
+        for record in requests {
+            let DosiRecord::Ask {
+                conversation,
+                computer,
+                context,
+                spoken,
+                item,
+            } = record
+            else {
+                continue;
+            };
+            if self.marks.below(&conversation)
+                || self.marks.settled(&item.turn)
+                || self.marks.withdrawn(&item.turn)
+                || self
+                    .conversation
+                    .as_ref()
+                    .is_some_and(|current| current.id > conversation)
+            {
+                self.retract(&item.turn);
+                continue;
+            }
+            if self
+                .conversation
+                .as_ref()
+                .is_none_or(|current| current.id != conversation)
+            {
+                self.conversation = Some(Conversation::new(conversation, item.at));
+                self.asks.clear();
+                self.remote = None;
+            }
+            self.record_ask(
+                (computer, self.device.clone()),
+                (context, spoken),
+                item,
+                None,
+                out,
+            );
+        }
+    }
+
+    fn retract(&mut self, turn: &str) -> bool {
+        match &mut self.log {
+            Log::Shared(shared) => shared.outbox.retract(turn),
+            Log::Local { .. } => false,
+        }
     }
 
     fn hold<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
@@ -338,6 +416,9 @@ impl Chat {
 
     fn raise_floor(&mut self, conversation: &str) {
         if self.marks.raise(conversation) {
+            if let Log::Shared(shared) = &mut self.log {
+                shared.outbox.discard_before(conversation);
+            }
             self.marked();
         }
     }
@@ -367,6 +448,13 @@ impl Chat {
         match &self.log {
             Log::Local { .. } => true,
             Log::Shared(shared) => shared.synced().is_some(),
+        }
+    }
+
+    pub(super) fn sync_problem(&self) -> Option<crate::text::Text> {
+        match &self.log {
+            Log::Local { .. } => None,
+            Log::Shared(shared) => shared.sync_problem.clone(),
         }
     }
 
@@ -404,6 +492,7 @@ impl Chat {
         self.conversation.as_mut()
     }
 
+    #[cfg(feature = "host")]
     pub(super) fn current(&mut self, out: &mut Output) -> &mut Conversation {
         if self.conversation.is_none() {
             self.renew(out);
@@ -565,44 +654,48 @@ impl Chat {
         if !self.ready() || self.waiting().len() >= MAX_WAITING {
             return Err(Error::Busy);
         }
-        let turn = Uuid::now_v7().to_string();
-        let conversation = self.current(out);
+        let id = self
+            .conversation
+            .as_ref()
+            .map_or_else(|| self.fresh_id(), |current| current.id.clone());
         let item = DosiItem {
             id: Uuid::now_v7().to_string(),
-            turn: turn.clone(),
+            turn: Uuid::now_v7().to_string(),
             at: conversation::now(),
             body: DosiBody::Person {
                 text: text.to_owned(),
-                attachments: attachments.clone(),
+                attachments,
             },
             computer: None,
         };
-        conversation.place(item.clone());
-        let id = conversation.id.clone();
-        self.asks.push(Ask {
-            turn,
-            item: item.id.clone(),
+        let request = DosiRecord::Ask {
+            conversation: id.clone(),
             computer: computer.clone(),
-            from: self.device.clone(),
-            text: text.to_owned(),
-            attachments,
             context: context.clone(),
             spoken,
-            state: Asked::Waiting,
-        });
-        self.bound_asks();
-        out.item(&item);
-        self.append(
-            DosiRecord::Ask {
-                conversation: id,
-                computer,
-                context,
-                spoken,
-                item,
-            },
+            item: item.clone(),
+        };
+        let Log::Shared(shared) = &mut self.log else {
+            return Err(Error::Stale);
+        };
+        let write = if self.conversation.is_none() {
+            let write = shared.begin_with(id.clone(), request)?;
+            self.raise_floor(&id);
+            self.conversation = Some(Conversation::begun(id));
+            write
+        } else {
+            shared.push(request)?
+        };
+        if write.is_some() {
+            out.write = write;
+        }
+        self.record_ask(
+            (computer, self.device.clone()),
+            (context, spoken),
+            item,
+            None,
             out,
         );
-        out.snapshot = true;
         Ok(())
     }
 
@@ -625,14 +718,19 @@ impl Chat {
             .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)?
             .text
             .clone();
-        self.withdrawn(turn, out);
-        self.settle_turn(turn);
-        self.append(
-            DosiRecord::Stop {
-                turn: turn.to_owned(),
-            },
-            out,
-        );
+        let sent = self.retract(turn);
+        self.hold(|chat| {
+            chat.withdrawn(turn, out);
+            chat.settle_turn(turn);
+        });
+        if sent {
+            self.append(
+                DosiRecord::Stop {
+                    turn: turn.to_owned(),
+                },
+                out,
+            );
+        }
         Some(text)
     }
 
@@ -723,11 +821,11 @@ impl Chat {
                 self.store.append(Book::Local, std::slice::from_ref(&entry));
                 self.settle(entry);
             }
-            Log::Shared(shared) => {
-                if let Some(record) = shared.push(record) {
-                    out.write = Some(record);
-                }
-            }
+            Log::Shared(shared) => match shared.push(record) {
+                Ok(Some(record)) => out.write = Some(record),
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, "Dosi could not queue a conversation update"),
+            },
         }
     }
 
@@ -855,18 +953,48 @@ impl Chat {
                 }
             }
             Err(failure) => {
-                tracing::debug!(
-                    message = failure.message,
-                    "a Dosi record waits for the server"
-                );
-                if let Some(next) = shared.write_failed(failure.retry) {
-                    out.write = Some(next);
-                }
-                if failure.retry {
+                let rejected = shared.outbox.complete(failure.retry);
+                if failure.retry && shared.outbox.retrying() {
                     self.retry_later();
+                    return;
+                }
+                out.write = shared.outbox.next();
+                if let Some(DosiRecord::Ask { item, .. }) = rejected {
+                    self.failed_request(&item.turn, failure.message, out);
                 }
             }
         }
+    }
+
+    fn failed_request(&mut self, turn: &str, reason: crate::text::Text, out: &mut Output) {
+        let Some(ask) = self
+            .asks
+            .iter_mut()
+            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)
+        else {
+            return;
+        };
+        ask.state = Asked::Failed;
+        let Some(conversation) = self.conversation.as_mut() else {
+            return;
+        };
+        let notice = DosiItem::failure(turn, &reason);
+        if let Some(item) = conversation.item(&ask.item).cloned() {
+            if !ask.spoken
+                && let Log::Shared(shared) = &mut self.log
+            {
+                shared.outbox.failed(super::outbox::Failed {
+                    conversation: conversation.id.clone(),
+                    item: item.clone(),
+                    notice: notice.clone(),
+                });
+            }
+            conversation.show_failure(item, notice.clone());
+        } else {
+            conversation.place(notice.clone());
+        }
+        out.item(&notice);
+        out.snapshot = true;
     }
 
     pub(super) fn synced(
@@ -885,10 +1013,10 @@ impl Chat {
             Ok(log) => log,
             Err(failure) => {
                 tracing::debug!(
-                    message = failure.message,
+                    message = %failure.message,
                     "Dosi's conversation waits for the server"
                 );
-                shared.sync_failed();
+                out.snapshot |= shared.sync_failed(failure.message);
                 self.retry_later();
                 return None;
             }
@@ -900,6 +1028,7 @@ impl Chat {
             self.conversation = None;
             self.remote = None;
             self.asks.clear();
+            self.restore_requests(out);
             out.snapshot = true;
             self.request_sync(out);
             return Some(Synced {
@@ -963,6 +1092,24 @@ impl Chat {
             heard
         });
         self.drop_strangers(out);
+        if let Log::Shared(shared) = &mut self.log
+            && shared.outbox.recovering()
+        {
+            let begin = self
+                .conversation
+                .as_ref()
+                .filter(|current| !current.confirmed)
+                .map(|current| current.id.clone());
+            let uncertain = shared.outbox.recovered(begin);
+            out.write = shared.outbox.next();
+            if let Some(turn) = uncertain {
+                self.failed_request(
+                    &turn,
+                    text!("Dosi could not confirm delivery. Check before sending again."),
+                    out,
+                );
+            }
+        }
         if again {
             self.request_sync(out);
         }
@@ -1004,7 +1151,7 @@ impl Chat {
             }
             Err(failure) => {
                 tracing::warn!(
-                    message = failure.message,
+                    message = %failure.message,
                     "Dosi's instructions were not shared"
                 );
                 out.save = shared.saved(None);
@@ -1041,7 +1188,7 @@ impl Chat {
                 self.retry_later();
             }
             Err(failure) => {
-                tracing::warn!(message = failure.message, "Dosi's memory was not shared");
+                tracing::warn!(message = %failure.message, "Dosi's memory was not shared");
                 out.save_memory = shared.saved_memory(None);
             }
         }
@@ -1065,6 +1212,19 @@ impl Chat {
         let Some(devices) = &self.devices else {
             return;
         };
+        let Log::Shared(shared) = &self.log else {
+            return;
+        };
+        let removed = shared
+            .outbox
+            .requests()
+            .filter_map(|record| match record {
+                DosiRecord::Ask { computer, item, .. } if !devices.contains(&computer.device) => {
+                    Some(item.turn.clone())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
         let strangers = self
             .asks
             .iter()
@@ -1075,6 +1235,10 @@ impl Chat {
             })
             .map(|ask| ask.turn.clone())
             .collect::<Vec<_>>();
+        for turn in removed {
+            self.retract(&turn);
+            self.failed_request(&turn, text!("Choose one of your computers for Dosi."), out);
+        }
         for turn in strangers {
             self.withdrawn(&turn, out);
             self.settle_turn(&turn);
@@ -1141,9 +1305,19 @@ impl Chat {
                 spoken,
                 item,
             } => {
+                if seen.mine
+                    && let Log::Shared(shared) = &mut self.log
+                    && shared.outbox.confirmed(&item.turn)
+                {
+                    self.asks
+                        .retain(|ask| ask.turn != item.turn || ask.state != Asked::Failed);
+                    if let Some(current) = &mut self.conversation {
+                        current.clear_failure(&item.turn);
+                    }
+                }
                 if self.belongs(&conversation, out, &mut heard) {
                     let from = entry.device;
-                    self.record_ask((computer, from), (context, spoken), item, seen, out);
+                    self.record_ask((computer, from), (context, spoken), item, Some(seen), out);
                 }
             }
         }
@@ -1260,7 +1434,7 @@ impl Chat {
         (computer, from): (DosiComputer, String),
         (context, spoken): (Option<String>, bool),
         item: DosiItem,
-        seen: Seen,
+        seen: Option<Seen>,
         out: &mut Output,
     ) {
         let DosiBody::Person { text, attachments } = &item.body else {
@@ -1291,7 +1465,12 @@ impl Chat {
             self.bound_asks();
             out.snapshot = true;
         }
-        self.upsert(item, seen, out);
+        if let Some(seen) = seen {
+            self.upsert(item, seen, out);
+        } else if let Some(current) = self.conversation.as_mut() {
+            current.place(item.clone());
+            out.item(&item);
+        }
     }
 
     fn upsert(&mut self, item: DosiItem, seen: Seen, out: &mut Output) {

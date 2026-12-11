@@ -34,3 +34,39 @@ public struct DosiQueue: View {
         }
     }
 }
+
+public struct DosiConnectionNote: View {
+    @Environment(\.theme) private var theme
+    let dosi: DosiStore
+    let account: AccountStore
+    let connecting: String
+
+    public init(_ dosi: DosiStore, account: AccountStore, connecting: String) {
+        self.dosi = dosi
+        self.account = account
+        self.connecting = connecting
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            if !account.online {
+                Label { Text("Offline", bundle: .module) } icon: { Image(icon: .offline) }
+            } else if let problem = dosi.snapshot?.syncProblem {
+                Text(verbatim: problem).fixedSize(horizontal: false, vertical: true)
+            } else {
+                ProgressCaption(text: connecting)
+            }
+            Spacer(minLength: 0)
+            Button {
+                account.retryConnection()
+            } label: {
+                Text("Try again", bundle: .module)
+            }
+            .buttonStyle(.kodosi(.secondary, size: .small))
+            .accessibilityIdentifier("dosi.retry")
+        }
+        .appTextStyle(.footnote)
+        .foregroundStyle(theme.colors.inkMuted)
+        .accessibilityIdentifier("dosi.connecting")
+    }
+}

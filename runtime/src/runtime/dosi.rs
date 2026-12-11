@@ -57,7 +57,7 @@ pub(super) struct Watch {
 fn failure(error: &network::Error) -> Failure {
     Failure {
         retry: !error.never_taken(),
-        message: error.to_string(),
+        message: error.text(),
     }
 }
 
@@ -389,9 +389,12 @@ impl Runtime {
         }
     }
 
-    pub(super) fn dosi_account(&mut self) {
+    pub(super) fn dosi_account(&mut self, new_scope: bool) {
         let account = self.approved_account();
-        let mut out = Output::default();
+        let mut out = Output {
+            snapshot: new_scope,
+            ..Output::default()
+        };
         #[cfg(feature = "host")]
         self.dosi.share(account, network::host_label, &mut out);
         #[cfg(not(feature = "host"))]

@@ -35,8 +35,7 @@ struct DosiComposer: View {
             if !connected || chooses {
                 ZStack(alignment: .leading) {
                     if !connected {
-                        ProgressCaption(text: String(localized: "Connecting…"))
-                            .accessibilityIdentifier("dosi.connecting")
+                        DosiConnectionNote(dosi, account: model.account, connecting: String(localized: "Connecting…"))
                             .transition(.opacity)
                     } else if let computer {
                         DosiComputerMenu(computer: computer)
@@ -88,16 +87,7 @@ struct DosiComposer: View {
         .animation(theme.motion.fade, value: talk.available)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .task { await talk.findAvailable() }
-        .onChange(of: model.talkGranted && connected && computer != nil && talk.available, initial: true) { _, starts in
-            if starts, let computer {
-                model.talkAsWanted(with: computer)
-            }
-        }
-        .onChange(of: connected && computer != nil) { _, can in
-            if !can {
-                talk.end()
-            }
-        }
+        .onChange(of: model.talkGranted, initial: true) { model.talkAsWanted() }
     }
 
     private func field(connected: Bool, computer: DosiComputer?) -> some View {
@@ -108,28 +98,21 @@ struct DosiComposer: View {
             DosiInput(String(localized: "Ask Dosi"), text: $dosi.draft, focused: focused, enabled: connected, submit: send)
             ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
                 .id(ObjectIdentifier(dosi.attachments))
+            if model.dosiTalk.available, computer != nil {
+                TalkKey(enabled: model.dosiTalkComputer != nil, identifier: "dosi.talk", action: model.talkWithDosi)
+                    .frame(width: 34, height: 34)
+                    .transition(AnyTransition.pop)
+            }
             if stops {
-                if model.dosiTalk.available, let computer {
-                    TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
-                        .frame(width: 34, height: 34)
-                        .transition(AnyTransition.pop)
-                }
                 StopKey(size: 34) { model.dosi.stop() }
                     .accessibilityIdentifier("dosi.stop")
                     .disabled(dosi.state == .stopping)
                     .transition(AnyTransition.pop)
-            } else {
-                if model.dosiTalk.available, let computer {
-                    TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
-                        .frame(width: 34, height: 34)
-                        .transition(AnyTransition.pop)
-                }
-                if typed || !model.dosiTalk.available || computer == nil {
-                    SendKey(enabled: canSend, size: 34, action: send)
-                        .accessibilityLabel(Text("Send"))
-                        .accessibilityIdentifier("dosi.send")
-                        .transition(AnyTransition.pop)
-                }
+            } else if typed || !model.dosiTalk.available || computer == nil {
+                SendKey(enabled: canSend, size: 34, action: send)
+                    .accessibilityLabel(Text("Send"))
+                    .accessibilityIdentifier("dosi.send")
+                    .transition(AnyTransition.pop)
             }
         }
         .composerField(focused: focused.wrappedValue)
@@ -149,7 +132,7 @@ private struct DosiTalking: View {
     let mood: DosiFace.Mood
 
     var body: some View {
-        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level) { talk.end() }
+        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level, end: talk.end)
     }
 }
 

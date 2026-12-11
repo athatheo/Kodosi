@@ -38,6 +38,9 @@ struct DosiComposer: View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             DosiQueue(dosi)
+            if dosi.state == .connecting {
+                DosiConnectionNote(dosi, account: deps.account, connecting: String(localized: "Connecting"))
+            }
             DraftAttachmentError(dosi.attachments)
             if !dosi.attachments.isEmpty {
                 ChatDraftFiles(dosi.attachments, identifier: "dosi").disabled(dosi.sending)
@@ -127,19 +130,6 @@ struct DosiComposer: View {
                 .tip("Send")
             }
             .transition(AnyTransition.pop)
-        } else if stops {
-            HStack(spacing: 4) {
-                if talk.available, deps.canAskDosi {
-                    IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
-                        .accessibilityAddTraits(.startsMediaSession)
-                        .disabled(deps.listener.busy)
-                        .transition(AnyTransition.pop)
-                }
-                StopKey { deps.dosi.stop() }
-                    .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
-                    .accessibilityIdentifier("dosi.stop")
-                    .transition(AnyTransition.pop)
-            }
         } else {
             HStack(spacing: 4) {
                 if talk.available, deps.canAskDosi {
@@ -148,7 +138,12 @@ struct DosiComposer: View {
                         .disabled(deps.listener.busy)
                         .transition(AnyTransition.pop)
                 }
-                if typed || !talk.available || !deps.canAskDosi {
+                if stops {
+                    StopKey { deps.dosi.stop() }
+                        .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
+                        .accessibilityIdentifier("dosi.stop")
+                        .transition(AnyTransition.pop)
+                } else if typed || !talk.available || !deps.canAskDosi {
                     SendKey(enabled: canSend, action: send)
                         .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
                         .transition(AnyTransition.pop)

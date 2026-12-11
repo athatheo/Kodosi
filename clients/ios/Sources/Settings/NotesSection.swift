@@ -97,7 +97,7 @@ private struct NotesHostView: View {
 
     private var shareTargets: [NotesTarget] {
         var list: [NotesTarget] = []
-        if model.dosi.state != .unavailable, model.dosi.state != .off, model.dosiConnected, let computer = model.dosiComputer {
+        if model.dosiConnected, let computer = model.dosiComputer {
             let state = model.dosi.state == .working ? "working" : "idle"
             list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: computer.name, kind: "dosi", state: state))
         }
@@ -129,7 +129,7 @@ private struct NotesHostView: View {
         guard !text.isEmpty else { return false }
         if targetId == "dosi" {
             if immediate {
-                guard let computer = model.dosiComputer else { return false }
+                guard model.dosiConnected, let computer = model.dosiComputer else { return false }
                 do {
                     try await model.dosi.send(text, context: DosiContext(), to: computer)
                     return true

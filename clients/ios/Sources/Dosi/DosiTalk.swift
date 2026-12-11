@@ -28,6 +28,7 @@ final class DosiTalk {
     }
 
     private(set) var phase = Phase.off
+    private(set) var computer: DosiComputer?
     private(set) var shown: Shown?
     private(set) var level = 0.0
     var trouble: TalkTrouble?
@@ -40,7 +41,7 @@ final class DosiTalk {
     @ObservationIgnored private let runtime: RuntimeHandle
     @ObservationIgnored private var recognizer: TalkRecognizer?
     @ObservationIgnored private var sound: DosiTalkSound?
-    @ObservationIgnored private var audio: TalkAudio?
+    @ObservationIgnored private let microphone = TalkMicrophone()
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
@@ -51,7 +52,6 @@ final class DosiTalk {
     @ObservationIgnored private var settled = false
     @ObservationIgnored private var heardWords = false
     @ObservationIgnored private var ending = false
-    @ObservationIgnored private var startingTalk = false
 
     /// Final words can reach the app a moment after the recognizer says that it settled them.
     private static let lateWords = Duration.milliseconds(80)
@@ -79,15 +79,14 @@ final class DosiTalk {
     func begin(with computer: DosiComputer, names: [String]) {
         guard phase == .off else { return }
         trouble = nil
+        self.computer = computer
         phase = .starting
         attempt += 1
         let attempt = attempt
-        // The talk before this one lets go of the microphone and the audio first.
-        let earlier = [opening, stopping]
+        let earlier = microphone.claim { [weak self] in self?.end() }
         opening = Task {
-            for task in earlier {
-                await task?.value
-            }
+            await earlier?.value
+            guard current(attempt) else { return }
             await open(with: computer, names: names, attempt: attempt)
         }
         changed()
@@ -105,21 +104,16 @@ final class DosiTalk {
 
     func receive(_ event: RuntimeEvent) throws {
         switch event.type {
-        case "talk.result":
-            if phase == .starting, startingTalk, event.string("operation") == "talk.start" {
-                startingTalk = false
-                phase = .on
-            }
-        case "talk.state":
+        case "talk.state" where phase == .on:
             if let problem = event.string("problem") {
                 notify(problem)
             }
-            // Before the runtime has this talk, an end is the end of the talk before it.
-            guard phase == .on else { return }
             guard let shown = try event.value("talk", as: Shown?.self) else { return close() }
+            readyLimit?.cancel()
+            readyLimit = nil
             self.shown = shown
             sound?.lower(shown.low)
-        case "talk.finish":
+        case "talk.finish" where phase == .on:
             settle()
         default:
             break
@@ -137,45 +131,51 @@ final class DosiTalk {
 
     private func open(with computer: DosiComputer, names: [String], attempt: Int) async {
         do {
-            MessageReader.shared.stop()
-            await ChatTalk.releaseMicrophone()
-            guard current(attempt) else { return }
+            guard let models = Self.models else { throw Failure.noModels }
             guard await AVAudioApplication.requestRecordPermission() else {
                 return fail(.microphone, attempt: attempt)
             }
             guard current(attempt) else { return }
-            DosiTalkPresence.show()
-            guard let models = Self.models else { throw Failure.noModels }
-            let words = try await TalkRecognizer.prepare(languages: Self.languages, names: names)
-            guard current(attempt) else { return await words.stop() }
-            recognizer = words
             readyLimit = Task { [weak self] in
                 try? await Task.sleep(for: Self.mostToGetReady)
                 guard !Task.isCancelled else { return }
                 self?.notReady(attempt)
             }
-            try await words.start(heard: { [weak self] in self?.hear($0) }, ended: { [weak self] in self?.recognizerEnded($0) })
-            guard current(attempt) else { return }
-            let session = TalkAudio()
-            audio = session
+            let words = try await TalkRecognizer.prepare(languages: Self.languages, names: names)
+            guard current(attempt) else { return await words.stop() }
+            recognizer = words
+            let audio = TalkAudio()
             let voice = try DosiTalkSound(
-                runtime: runtime, words: words.format, hearWords: { words.hear($0) },
-                loudness: { [weak self] decibels in Task { @MainActor in self?.hearSound(decibels) } },
+                audio: audio, runtime: runtime, words: words.format, hearWords: { words.hear($0) },
+                loudness: { [weak self] decibels in
+                    Task { @MainActor in
+                        guard let self, self.current(attempt) else { return }
+                        self.hearSound(decibels)
+                    }
+                },
             )
             sound = voice
-            watch(voice, session)
-            try await voice.start(audio: session)
+            watch(voice, audio, attempt: attempt)
+            DosiTalkPresence.show()
+            async let running: Void = voice.start()
+            try await words.start(heard: { [weak self] result in
+                guard let self, current(attempt) else { return }
+                hear(result)
+            }, ended: { [weak self] error in
+                guard let self, current(attempt) else { return }
+                recognizerEnded(error)
+            })
+            try await running
             guard current(attempt) else { return }
             guard runtime.talkPlay(through: voice) else { throw Failure.noRuntime }
             ScreenAwake.talk(on: true)
-            startingTalk = true
-            _ = try await commands.request("talk.start", ["device": .string(computer.device), "models": .string(models.path)])
-            startingTalk = false
-            guard current(attempt) else {
-                commands.send("talk.stop")
-                return
+            commands.request("talk.start", ["device": .string(computer.device), "models": .string(models.path)]) { [weak self] result in
+                guard let self, current(attempt) else { return }
+                switch result {
+                case .success: phase = .on
+                case .failure: fail(.failed, attempt: attempt)
+                }
             }
-            phase = .on
         } catch TalkRecognizer.Failure.unsupported {
             fail(.unsupported, attempt: attempt)
         } catch {
@@ -215,15 +215,17 @@ final class DosiTalk {
 
     private func close() {
         phase = .off
+        computer = nil
         shown = nil
         level = 0
         pending = ""
         settled = false
         heardWords = false
         ending = false
-        startingTalk = false
         opening?.cancel()
+        opening = nil
         readyLimit?.cancel()
+        readyLimit = nil
         settling?.cancel()
         settling = nil
         for observer in observers {
@@ -231,25 +233,19 @@ final class DosiTalk {
         }
         observers = []
         ScreenAwake.talk(on: false)
-        let (recognizer, sound, audio) = (recognizer, sound, audio)
-        (self.recognizer, self.sound, self.audio) = (nil, nil, nil)
         runtime.talkPlayEnded()
-        let (earlier, presence) = (stopping, DosiTalkPresence.end())
-        stopping = Task {
-            await earlier?.value
-            if let sound {
-                await sound.stop(audio: audio)
-            } else if let audio {
-                await Task.detached { audio.restore() }.value
-            }
+        let presence = DosiTalkPresence.end()
+        stopping = microphone.release { [recognizer, sound] in
+            await sound?.stop()
             await recognizer?.stop()
             await presence.value
         }
+        recognizer = nil
+        sound = nil
         changed()
     }
 
     private func hear(_ result: TalkResult) {
-        guard phase != .off else { return }
         heardWords = heardWords || result.words.contains { $0.isLetter || $0.isNumber }
         if result.final {
             // A recognizer can settle speech as punctuation alone; the words that it heard stay.
@@ -286,7 +282,6 @@ final class DosiTalk {
     }
 
     private func hearSound(_ decibels: Double) {
-        guard phase != .off else { return }
         level = min(max((decibels + 50) / 45, 0), 1)
     }
 
@@ -295,23 +290,26 @@ final class DosiTalk {
         lose(audible: true)
     }
 
-    private func watch(_ sound: DosiTalkSound, _ audio: TalkAudio) {
-        observers = audio.watch { [weak self] _ in self?.end() }
+    private func watch(_ sound: DosiTalkSound, _ audio: TalkAudio, attempt: Int) {
+        observers = audio.watch { [weak self] _ in
+            guard let self, current(attempt) else { return }
+            end()
+        }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
-            let gone = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            guard (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
             MainActor.assumeIsolated {
-                if gone {
-                    self?.end()
-                }
+                guard let self, self.current(attempt) else { return }
+                self.end()
             }
         })
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: sound.engine, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let sound = self.sound else { return }
+                guard let self, current(attempt), let sound = self.sound else { return }
                 do {
                     try await sound.restart()
                 } catch {
+                    guard current(attempt) else { return }
                     Logger.app.error("A talk with Dosi lost its audio: \(error.localizedDescription, privacy: .public)")
                     lose(audible: false)
                 }

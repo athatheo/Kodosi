@@ -2,10 +2,22 @@ import Foundation
 import KodosiBridge
 
 extension AppModel {
+    private func trustedDosiComputer(_ device: String) -> MyDeviceEntry? {
+        guard device != account.selfDeviceId else { return nil }
+        return account.devices.first { $0.deviceId == device && !$0.recoveryKey }
+    }
+
+    func checkDosiTalkAccess() {
+        guard account.isReady else { return endDosiTalk() }
+        if let current = dosiTalk.computer, trustedDosiComputer(current.device) == nil {
+            endDosiTalk()
+        }
+    }
+
     var dosiComputers: [DosiComputer] {
         var computers = account.computers.map { DosiComputer(device: $0.deviceId, name: $0.label) }
         if let last = dosi.snapshot?.last, !computers.contains(where: { $0.device == last.device }),
-           let device = account.devices.first(where: { $0.deviceId == last.device && !$0.recoveryKey })
+           let device = trustedDosiComputer(last.device)
         {
             computers.append(DosiComputer(device: device.deviceId, name: device.label))
         }
@@ -13,6 +25,9 @@ extension AppModel {
     }
 
     var dosiComputer: DosiComputer? {
+        if let current = dosiTalk.computer {
+            return current
+        }
         let computers = dosiComputers
         return computers.first { $0.device == dosiDevice }
             ?? computers.first { $0.device == dosi.snapshot?.last?.device }
@@ -42,12 +57,16 @@ extension AppModel {
     }
 
     func dosiAway(_ computer: DosiComputer) -> Bool {
-        !account.computers.contains { $0.deviceId == computer.device }
+        !account.onlineHosts.contains(computer.device)
     }
 
     var dosiConnected: Bool {
-        guard let snapshot = dosi.snapshot else { return false }
-        return snapshot.shared && snapshot.state != .connecting
+        account.isReady && dosi.snapshot?.shared == true && dosi.canSend
+    }
+
+    var dosiTalkComputer: DosiComputer? {
+        guard dosiConnected, account.online, let computer = dosiComputer, !dosiAway(computer) else { return nil }
+        return computer
     }
 
     func dosiTakesFiles(on computer: DosiComputer) -> Bool {
@@ -56,10 +75,10 @@ extension AppModel {
     }
 
     func sendToDosi(_ text: String? = nil, sent: (() -> Void)? = nil) {
-        guard let computer = dosiComputer else { return }
+        guard dosiConnected, let computer = dosiComputer else { return }
         let epoch = accountEpoch
         Task {
-            guard accountEpoch == epoch, !lock.locked else { return }
+            guard accountEpoch == epoch, !lock.locked, dosiConnected else { return }
             if text == nil, !dosi.attachments.isEmpty, !dosiTakesFiles(on: computer) {
                 return
             }
@@ -79,7 +98,8 @@ extension AppModel {
         }
     }
 
-    func talkWithDosi(_ computer: DosiComputer) {
+    func talkWithDosi() {
+        guard inFront, dosiTalk.available, let computer = dosiTalkComputer else { return }
         let names = ["Dosi", "Kodosi"] + sessions.entries.filter { !$0.hidden }.map(\.name) + projects.entries.map(\.name)
         dosiTalk.begin(with: computer, names: names)
     }

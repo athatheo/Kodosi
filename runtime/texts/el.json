@@ -44,6 +44,7 @@
 "Disconnected from the session.": "Η σύνδεση με τη συνεδρία διακόπηκε.",
 "Do this on the computer itself.": "Κάντε το στον ίδιο τον υπολογιστή.",
 "Dosi cannot run on that agent.": "Το Dosi δεν μπορεί να τρέξει με αυτόν τον agent.",
+"Dosi could not confirm delivery. Check before sending again.": "Το Dosi δεν μπόρεσε να επιβεβαιώσει την παράδοση. Έλεγξε αν το μήνυμα έφτασε πριν το στείλεις ξανά.",
 "Dosi has no conversation.": "Το Dosi δεν έχει συζήτηση.",
 "Dosi is off on this computer. Turn it on in Settings.": "Ο Dosi είναι απενεργοποιημένος σε αυτόν τον υπολογιστή. Ενεργοποιήστε τον στις Ρυθμίσεις.",
 "Dosi is off on {computer}. Turn it on in Settings there.": "Ο Dosi είναι απενεργοποιημένος στο {computer}. Ενεργοποιήστε τον στις Ρυθμίσεις εκεί.",

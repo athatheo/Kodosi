@@ -273,6 +273,15 @@ impl Store {
         }
     }
 
+    pub(super) fn outbox(&self, user: Uuid, device: &str) -> super::outbox::Outbox {
+        let device = crate::hex::hex(device.as_bytes());
+        let path = self
+            .root
+            .join(SHARED)
+            .join(format!("{user}.{device}.outbox.json"));
+        super::outbox::Outbox::open(path)
+    }
+
     fn marks_path(&self, user: Uuid) -> PathBuf {
         self.root.join(SHARED).join(format!("{user}.marks.json"))
     }

@@ -25,10 +25,11 @@ public final class MessageReader: NSObject {
         guard !words.isEmpty else { return }
         request &+= 1
         let mine = request
-        if ChatTalk.hasActiveMicrophone {
+        if TalkMicrophone.busy {
             reading = text
             Task {
-                await ChatTalk.releaseMicrophone()
+                guard self.request == mine else { return }
+                await TalkMicrophone.releaseCurrent()
                 guard self.request == mine else { return }
                 self.startSpeaking(words, text: text)
             }
