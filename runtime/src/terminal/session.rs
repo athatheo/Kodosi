@@ -26,7 +26,7 @@ use super::{
 use super::{Paste, SentFile};
 use crate::{
     Error, Result,
-    canvas::{Canvas, CanvasHandle},
+    canvas::{Canvas, CanvasHandle, CanvasView},
     chat::{ChatHandle, SessionChat},
     network::{CheckpointCut, FileUse, HostFile, HostRequest, PublishedFrame, TerminalControl},
     text::Text,
@@ -264,6 +264,7 @@ impl TerminalSession {
             canvas,
             canvas_state,
             canvas_due: false,
+            published_canvas: CanvasView::default(),
             screen_available,
             chat_linked: chat.linked(),
             published_chat: (None, 0, None),
@@ -784,6 +785,7 @@ struct LocalActor {
     canvas: CanvasHandle,
     canvas_state: watch::Receiver<Canvas>,
     canvas_due: bool,
+    published_canvas: CanvasView,
     screen_available: watch::Receiver<bool>,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
@@ -967,13 +969,18 @@ impl LocalActor {
         if !self.canvas_due && !self.canvas_state.has_changed().unwrap_or(false) {
             return;
         }
+        self.published_canvas = self.canvas_state.borrow_and_update().view();
         self.metadata_dirty = true;
         self.canvas_due = self
             .changes
             .try_send(SessionChange::Canvas { id: self.id })
             .is_err();
-        if !self.canvas_due {
-            self.canvas_state.mark_unchanged();
+    }
+
+    fn publish_metadata(&mut self) {
+        if self.metadata_dirty {
+            self.metadata_dirty = false;
+            drop(self.output.send(PublishedFrame::Metadata(self.metadata())));
         }
     }
 
@@ -1413,10 +1420,7 @@ impl LocalActor {
         {
             self.published_title.clone_from(&self.title);
         }
-        if self.metadata_dirty {
-            self.metadata_dirty = false;
-            drop(self.output.send(PublishedFrame::Metadata(self.metadata())));
-        }
+        self.publish_metadata();
         let expired = self
             .focused
             .iter()
@@ -2317,14 +2321,22 @@ impl LocalActor {
                     false
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
-                changed = self.canvas_state.changed(), if canvas_open => { if changed.is_ok() { self.canvas_due = true; } else { canvas_open = false; } false }
-                changed = self.chat_linked.changed(), if chat_open => {
-                    if changed.is_ok() {
-                        if self.face() != self.published_chat.0 {
-                            self.publish_chat();
+                changed = self.canvas_state.changed(), if canvas_open => {
+                    canvas_open = changed.is_ok();
+                    if canvas_open {
+                        self.canvas_due = true;
+                        if self.canvas_state.borrow().view() != self.published_canvas {
+                            self.publish_canvas();
+                            self.publish_metadata();
                         }
-                    } else {
-                        chat_open = false;
+                    }
+                    false
+                }
+                changed = self.chat_linked.changed(), if chat_open => {
+                    chat_open = changed.is_ok();
+                    if chat_open && self.face() != self.published_chat.0 {
+                        self.publish_chat();
+                        self.publish_metadata();
                     }
                     false
                 }

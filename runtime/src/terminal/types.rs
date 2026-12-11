@@ -195,6 +195,21 @@ pub enum TerminalFace {
     Chat,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct SessionView {
+    face: Option<TerminalFace>,
+    canvas: crate::canvas::CanvasView,
+}
+
+impl SessionView {
+    pub(crate) fn new(face: Option<TerminalFace>, canvas: Option<&crate::canvas::Canvas>) -> Self {
+        Self {
+            face,
+            canvas: canvas.map_or_default(crate::canvas::Canvas::view),
+        }
+    }
+}
+
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChatAgent {
@@ -250,6 +265,11 @@ pub struct TerminalMetadata {
 }
 
 impl TerminalMetadata {
+    #[cfg(feature = "host")]
+    pub(crate) fn view(&self) -> SessionView {
+        SessionView::new(self.face, self.canvas.as_deref())
+    }
+
     pub fn is_valid(&self) -> bool {
         self.connected_users.len() <= crate::protocol::TERMINAL_VIEWERS_MOST
             && self

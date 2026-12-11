@@ -64,7 +64,7 @@ pub use types::{
 pub(crate) use types::snapshot_limits;
 #[cfg(feature = "host")]
 pub(crate) use types::{AgentRuns, ChatAgent};
-pub(crate) use types::{is_valid_folder, no_helpers};
+pub(crate) use types::{SessionView, is_valid_folder, no_helpers};
 
 pub(crate) struct PicturePart {
     pub(crate) name: String,
