@@ -99,6 +99,7 @@
 "Kodosi could not get its browser. Check the network and open it again.": "Kodosi はブラウザをダウンロードできませんでした。ネットワークを確認して、もう一度開いてください。",
 "Kodosi could not keep the files of this message. Send it again.": "Kodosi はこのメッセージのファイルを保存できませんでした。もう一度送信してください。",
 "Kodosi could not reach the connection service.": "Kodosi は接続サービスにアクセスできませんでした。",
+"Kodosi could not restore this document's edit history.": "Kodosi はこの書類の編集履歴を復元できませんでした。",
 "Kodosi could not sign you in": "Kodosi はサインインできませんでした",
 "Kodosi could not trust this device after the reset.": "リセット後、Kodosi はこのデバイスを信頼できませんでした。",
 "Kodosi did not get your OK in time.": "Kodosi は時間内に OK を受け取れませんでした。",

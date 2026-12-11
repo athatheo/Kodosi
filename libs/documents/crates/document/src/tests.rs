@@ -264,6 +264,74 @@ fn another_contract_number_cannot_join_and_learns_which_side_to_update() {
 }
 
 #[test]
+fn reopening_keeps_the_same_merge_history_for_a_late_external_write() {
+    let mut world = World::new(1);
+    connect(&mut world.document, 1, "ana");
+    let mut old = Vec::new();
+    for rev in 1..=40 {
+        let change = change_frame(rev, rev - 1, &set("a1", &rev.to_string()));
+        let effects = message_to(&mut world.document, 1, change);
+        world.run_effects(effects);
+        world.save();
+        if rev == 1 {
+            old.clone_from(&world.disk);
+        }
+    }
+    let external = Input::FileChanged {
+        file: old,
+        writer: "script".to_owned(),
+    };
+    let mut reopened = Document::<Sheet>::restore(
+        world.original,
+        Restored {
+            epoch: 1,
+            first_rev: 0,
+            seqs: HashMap::new(),
+            saved: world.saved,
+        },
+        &world.records,
+    )
+    .unwrap();
+    world.document.step(external.clone());
+    reopened.step(external);
+    assert_eq!(world.document.model().cells["a1"], "1");
+    assert_eq!(reopened.model(), world.document.model());
+}
+
+#[test]
+fn restoring_a_rebased_document_rejects_gaps_and_impossible_save_markers() {
+    let record = |rev| {
+        serde_json::to_vec(&Changed {
+            rev,
+            author: "Ana".to_owned(),
+            client: "view".to_owned(),
+            seq: rev,
+            body: serde_json::to_value(set("a1", "edited")).unwrap(),
+        })
+        .unwrap()
+    };
+    let recover = |revisions: &[Rev], saved| {
+        Document::<Sheet>::restore(
+            file_of(&Model::default()),
+            Restored {
+                epoch: 2,
+                first_rev: 7,
+                seqs: HashMap::new(),
+                saved,
+            },
+            &revisions.iter().copied().map(record).collect::<Vec<_>>(),
+        )
+    };
+    let good = recover(&[8, 9], vec![8]).unwrap();
+    assert_eq!(good.model().cells["a1"], "edited");
+    assert_eq!((good.rev(), good.saved_rev()), (9, 8));
+    assert!(recover(&[9], vec![]).is_err());
+    assert!(recover(&[8, 8], vec![]).is_err());
+    assert!(recover(&[8], vec![9]).is_err());
+    assert!(recover(&[8, 9], vec![9, 8]).is_err());
+}
+
+#[test]
 fn a_late_write_keeps_the_edits_made_while_the_program_worked() {
     let mut document = opened();
     connect(&mut document, 1, "ana");

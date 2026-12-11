@@ -49,12 +49,12 @@ class OutboxEditor implements Editor {
   closed(): void {}
 }
 
-function joined(rev: number, seq: number | null = 0, epoch = 7): ToClient {
+function joined(rev: number, seq: number | null = 0, epoch = 7, canEdit = true): ToClient {
   return {
     type: "joined",
     id: "ana",
     name: "Ana",
-    canEdit: true,
+    canEdit,
     epoch,
     rev,
     seq,
@@ -163,4 +163,26 @@ test("a late snapshot from a detached document cannot acknowledge a pending edit
   expect(
     again.sent.map((message) => (message.type === "change" ? message.body : message.type)),
   ).toEqual(["join", "unanswered"]);
+});
+
+test("an unsent edit waits through a read-only recovery view", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0));
+  editor.outbox.add("still mine");
+  const recovery = new TestPipe();
+  client.attach(recovery);
+  await recovery.deliver(joined(0, null, 8, false));
+  client.pull();
+  await settled();
+  expect(recovery.sent.map((message) => message.type)).toEqual(["join"]);
+  const editable = new TestPipe();
+  client.attach(editable);
+  await editable.deliver(joined(1, null, 9));
+  expect(
+    editable.sent.map((message) => (message.type === "change" ? message.body : message.type)),
+  ).toEqual(["join", "still mine"]);
 });

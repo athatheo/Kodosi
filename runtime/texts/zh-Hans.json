@@ -99,6 +99,7 @@
 "Kodosi could not get its browser. Check the network and open it again.": "Kodosi 无法下载其浏览器。请检查网络后重新打开。",
 "Kodosi could not keep the files of this message. Send it again.": "Kodosi 无法保存此消息的文件。请重新发送。",
 "Kodosi could not reach the connection service.": "Kodosi 无法访问连接服务。",
+"Kodosi could not restore this document's edit history.": "Kodosi 无法恢复此文档的编辑历史记录。",
 "Kodosi could not sign you in": "Kodosi 无法完成登录",
 "Kodosi could not trust this device after the reset.": "重置后 Kodosi 无法信任此设备。",
 "Kodosi did not get your OK in time.": "Kodosi 没有及时收到你的确认。",

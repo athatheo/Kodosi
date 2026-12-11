@@ -331,6 +331,7 @@ fn random_client() -> Result<String, Failed> {
 
 struct Seat {
     pipe: Pipe,
+    can_edit: bool,
     client: String,
     seq: u64,
     next_query: u64,
@@ -352,12 +353,14 @@ impl Seat {
         loop {
             match message(&mut pipe).await? {
                 ToClient::Joined {
+                    can_edit,
                     seq,
                     catchup: Catchup::Snapshot { .. } | Catchup::Missed { .. },
                     ..
                 } => {
                     return Ok(Self {
                         pipe,
+                        can_edit,
                         client,
                         seq: seq.unwrap_or(0),
                         next_query: 1,
@@ -518,8 +521,13 @@ impl Agents {
                 let mut seat = seat.lock().await;
                 let (rev, answer) = seat.query(body).await?;
                 seat.used_at = Instant::now();
+                let editable = seat.can_edit;
                 drop(seat);
-                Ok(pretty(&json!({ "rev": rev, "content": answer })))
+                let mut response = json!({ "rev": rev, "content": answer });
+                if !editable {
+                    response["readOnly"] = Value::Bool(true);
+                }
+                Ok(pretty(&response))
             }
             Command::Check(arguments) => {
                 kind_of(&arguments.file)?;

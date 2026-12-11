@@ -69,6 +69,7 @@ friendship.
 ### Canvas
 Every session has a canvas beside it where the agent can display files and use a shared browser.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
+If the edit history cannot be recovered, Kodosi keeps it intact and opens the saved file read-only.
 A computer can also show its screen on the canvas of its sessions, where its owner watches and
 controls it from their other devices. Only the person at the computer turns this on, except on a
 Linux account with no display, where the owner's devices start the account's desktop on a virtual

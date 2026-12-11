@@ -59,7 +59,12 @@ impl DocumentHost {
             .documents
             .open(path, viewer)
             .await
-            .map_err(|error| Text::plain(error.to_string()))?;
+            .map_err(|error| match error {
+                documents::OpenError::Recovery(_) => {
+                    text!("Kodosi could not restore this document's edit history.")
+                }
+                _ => Text::plain(error.to_string()),
+            })?;
         Ok(ends_of(pipe))
     }
 

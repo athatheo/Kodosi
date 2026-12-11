@@ -34,6 +34,8 @@ pub enum OpenError {
     UnknownKind,
     #[error(transparent)]
     Unreadable(#[from] document::Unreadable),
+    #[error("The document's edit history could not be restored: {0}")]
+    Recovery(#[source] io::Error),
     #[error(transparent)]
     Io(#[from] io::Error),
 }

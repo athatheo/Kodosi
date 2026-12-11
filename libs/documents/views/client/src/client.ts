@@ -47,6 +47,7 @@ export class Client {
   private lastSeq = 0;
   private waitingSeq: number | null = null;
   private joining = false;
+  private canEdit = false;
   private refused = false;
   private readonly peers = new Map<string, Peer>();
   private readonly assets = new Map<string, Uint8Array>();
@@ -136,6 +137,7 @@ export class Client {
       case "joined": {
         const sent = this.sentOf(message.seq);
         this.epoch = message.epoch;
+        this.canEdit = message.canEdit;
         this.peers.clear();
         for (const peer of message.peers) this.peers.set(peer.id, peer);
         try {
@@ -226,6 +228,7 @@ export class Client {
 
   pull(): void {
     if (
+      !this.canEdit ||
       this.joining ||
       this.waitingSeq !== null ||
       !this.connection ||
