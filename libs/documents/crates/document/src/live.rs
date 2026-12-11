@@ -86,12 +86,12 @@ impl<F: Format> Document<F> {
         taken: HashMap<String, Seq>,
     ) -> Result<Self, Unreadable> {
         F::opens(&file)?;
-        let mut document = Self::start(file, epoch)?;
+        let mut document = Self::start(file, epoch, 0)?;
         document.seqs = taken;
         Ok(document)
     }
 
-    fn start(file: Vec<u8>, epoch: u64) -> Result<Self, Unreadable> {
+    fn start(file: Vec<u8>, epoch: u64, first_rev: Rev) -> Result<Self, Unreadable> {
         let mut assets = Assets::default();
         let model = F::read(&file, &mut assets)?;
         Ok(Self {
@@ -99,13 +99,13 @@ impl<F: Format> Document<F> {
             assets,
             original: file,
             epoch,
-            first_rev: 0,
-            rev: 0,
+            first_rev,
+            rev: first_rev,
             log: Vec::new(),
             seqs: HashMap::new(),
             seats: BTreeMap::new(),
-            saved_rev: 0,
-            saved_states: vec![0],
+            saved_rev: first_rev,
+            saved_states: vec![first_rev],
             waits: false,
         })
     }
@@ -115,22 +115,30 @@ impl<F: Format> Document<F> {
         restored: Restored,
         records: &[Vec<u8>],
     ) -> Result<Self, Unreadable> {
-        let mut document = Self::start(original, restored.epoch)?;
-        document.first_rev = restored.first_rev;
-        document.rev = restored.first_rev;
-        document.saved_rev = restored.saved.last().copied().unwrap_or(restored.first_rev);
-        document.saved_states = restored.saved;
-        document.saved_states.insert(0, restored.first_rev);
+        let mut document = Self::start(original, restored.epoch, restored.first_rev)?;
         document.seqs = restored.seqs;
         for record in records {
             let changed: Changed = serde_json::from_slice(record)
                 .map_err(|error| Unreadable(format!("the journal is broken: {error}")))?;
             document.replay(changed)?;
         }
+        for saved in restored.saved {
+            if !(document.saved_rev..=document.rev).contains(&saved) {
+                return Err(Unreadable(
+                    "the journal has an invalid saved revision".to_owned(),
+                ));
+            }
+            document.remember_save(saved);
+        }
         Ok(document)
     }
 
     fn replay(&mut self, changed: Changed) -> Result<(), Unreadable> {
+        if self.rev.checked_add(1) != Some(changed.rev) {
+            return Err(Unreadable(
+                "the journal has a break in its revision history".to_owned(),
+            ));
+        }
         let change: F::Change = serde_json::from_value(changed.body)
             .map_err(|error| Unreadable(format!("the journal is broken: {error}")))?;
         let change = F::apply(&mut self.model, change, &[], &mut self.assets)
@@ -555,15 +563,19 @@ impl<F: Format> Document<F> {
         }
     }
 
-    fn saved(&mut self, rev: Rev) -> Vec<Effect> {
+    fn remember_save(&mut self, rev: Rev) {
         self.saved_rev = rev;
-        self.waits = false;
         if self.saved_states.last() != Some(&rev) {
             self.saved_states.push(rev);
         }
         if self.saved_states.len() > MOST_SAVED_STATES {
             self.saved_states.remove(1);
         }
+    }
+
+    fn saved(&mut self, rev: Rev) -> Vec<Effect> {
+        self.remember_save(rev);
+        self.waits = false;
         let saved = ToClient::Saved { rev, waits: false };
         vec![send_to(self.joined_pipes().collect(), &saved)]
     }

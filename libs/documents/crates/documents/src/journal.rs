@@ -32,6 +32,7 @@ pub(crate) struct Found {
     pub restored: Restored,
     pub records: Vec<Vec<u8>>,
     pub saved_hash: Option<Hash>,
+    pub whole: u64,
 }
 
 pub(crate) struct Journal {
@@ -96,68 +97,61 @@ impl Journal {
             seqs,
         };
         write_replacing(&folder.join(META), &serde_json::to_vec(&meta)?)?;
-        Ok(Self {
-            folder: folder.to_owned(),
-            records: Some(open_records(folder)?),
-            bytes: 0,
-        })
+        Self::resume(folder, 0)
     }
 
-    pub(crate) fn find(folder: &Path, path: &Path) -> Option<(Self, Found)> {
-        let meta: Meta = serde_json::from_slice(&std::fs::read(folder.join(META)).ok()?).ok()?;
+    pub(crate) fn find(folder: &Path, path: &Path) -> io::Result<Option<Found>> {
+        let meta = match std::fs::read(folder.join(META)) {
+            Ok(bytes) => serde_json::from_slice::<Meta>(&bytes)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
         if meta.path != path {
-            return None;
+            return Err(io::ErrorKind::InvalidData.into());
         }
-        let original = std::fs::read(folder.join(ORIGINAL)).ok()?;
-        let bytes = std::fs::read(folder.join(RECORDS)).unwrap_or_default();
+        let original = std::fs::read(folder.join(ORIGINAL))?;
+        let bytes = read_log(folder)?;
         let mut records = Vec::new();
         let mut saved = Vec::new();
         let mut saved_hash = None;
-        let mut rest = bytes.as_slice();
-        while let Some((&[kind, a, b, c, d], tail)) = rest.split_first_chunk::<HEADER>() {
-            let length = u32::from_be_bytes([a, b, c, d]) as usize;
-            let Some((body, tail)) = tail.split_at_checked(length) else {
-                break;
-            };
-            match kind {
-                CHANGE => records.push(body.to_vec()),
-                SAVED => {
-                    if let Some((rev, hash)) = body.split_first_chunk::<8>() {
-                        saved.push(Rev::from_be_bytes(*rev));
-                        saved_hash = Hash::try_from(hash).ok();
-                    }
+        let whole = scan(&bytes, meta.first_rev, |record| {
+            match record {
+                Record::Change { body, .. } => records.push(body.to_vec()),
+                Record::Saved { rev, hash } => {
+                    saved.push(rev);
+                    saved_hash = Some(hash);
                 }
-                _ => return None,
             }
-            rest = tail;
-        }
-        let whole = bytes.len() - rest.len();
-        let records_file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(folder.join(RECORDS))
-            .ok();
-        if let Some(file) = records_file {
-            drop(file.set_len(whole as u64));
-        }
-        let journal = Self {
-            folder: folder.to_owned(),
-            records: Some(open_records(folder).ok()?),
-            bytes: whole as u64,
-        };
-        Some((
-            journal,
-            Found {
-                original,
-                restored: Restored {
-                    epoch: meta.epoch,
-                    first_rev: meta.first_rev,
-                    seqs: meta.seqs,
-                    saved,
-                },
-                records,
-                saved_hash,
+            Ok(())
+        })?;
+        Ok(Some(Found {
+            whole: whole as u64,
+            original,
+            restored: Restored {
+                epoch: meta.epoch,
+                first_rev: meta.first_rev,
+                seqs: meta.seqs,
+                saved,
             },
-        ))
+            records,
+            saved_hash,
+        }))
+    }
+
+    pub(crate) fn resume(folder: &Path, whole: u64) -> io::Result<Self> {
+        let file = open_records(folder)?;
+        if file.metadata()?.len() > whole {
+            // Windows needs a write handle to truncate the incomplete tail.
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(folder.join(RECORDS))?
+                .set_len(whole)?;
+        }
+        Ok(Self {
+            folder: folder.to_owned(),
+            records: Some(file),
+            bytes: whole,
+        })
     }
 
     fn record(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
@@ -200,6 +194,57 @@ impl Journal {
             tracing::warn!(%problem, "a journal did not go away completely");
         }
     }
+}
+
+fn read_log(folder: &Path) -> io::Result<Vec<u8>> {
+    match std::fs::read(folder.join(RECORDS)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        result => result,
+    }
+}
+
+enum Record<'a> {
+    Change { rev: Rev, body: &'a [u8] },
+    Saved { rev: Rev, hash: Hash },
+}
+
+// Only an incomplete tail can be left by an interrupted write.
+fn scan(
+    bytes: &[u8],
+    first: Rev,
+    mut visit: impl FnMut(Record<'_>) -> io::Result<()>,
+) -> io::Result<usize> {
+    let mut rest = bytes;
+    let mut rev = first;
+    let mut saved = first;
+    let invalid = io::ErrorKind::InvalidData;
+    while let Some((&[kind, a, b, c, d], tail)) = rest.split_first_chunk::<HEADER>() {
+        let length = u32::from_be_bytes([a, b, c, d]) as usize;
+        let Some((body, tail)) = tail.split_at_checked(length) else {
+            break;
+        };
+        match kind {
+            CHANGE => {
+                rev = rev.checked_add(1).ok_or(invalid)?;
+                visit(Record::Change { rev, body })?;
+            }
+            SAVED => {
+                let (stamp, hash) = body.split_first_chunk::<8>().ok_or(invalid)?;
+                let stamp = Rev::from_be_bytes(*stamp);
+                if !(saved..=rev).contains(&stamp) {
+                    return Err(invalid.into());
+                }
+                saved = stamp;
+                visit(Record::Saved {
+                    rev: saved,
+                    hash: Hash::try_from(hash).map_err(|_| invalid)?,
+                })?;
+            }
+            _ => return Err(invalid.into()),
+        }
+        rest = tail;
+    }
+    Ok(bytes.len() - rest.len())
 }
 
 #[derive(Deserialize)]
@@ -268,47 +313,43 @@ fn inspect(folder: &Path, now: SystemTime) -> Inspection {
         Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Inspection::Discard,
         Err(_) => return Inspection::Keep,
     };
+    let Ok(bytes) = read_log(folder) else {
+        return Inspection::Keep;
+    };
     let Ok(meta) = serde_json::from_slice::<Meta>(&meta_bytes) else {
-        return Inspection::Discard;
+        return if bytes.is_empty() {
+            Inspection::Discard
+        } else {
+            Inspection::Keep
+        };
     };
-    match std::fs::metadata(folder.join(ORIGINAL)) {
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Inspection::Discard,
-        Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Inspection::Discard,
-        Err(_) => return Inspection::Keep,
+    if !folder.join(ORIGINAL).is_file() {
+        return Inspection::Keep;
     }
-    let bytes = match std::fs::read(folder.join(RECORDS)) {
-        Ok(bytes) => bytes,
-        Err(problem) if problem.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(_) => return Inspection::Keep,
-    };
     let mut rev = meta.first_rev;
     let mut saved_rev = meta.first_rev;
     let mut seqs = meta.seqs;
-    let mut rest = bytes.as_slice();
-    while let Some((&[kind, a, b, c, d], tail)) = rest.split_first_chunk::<HEADER>() {
-        let length = u32::from_be_bytes([a, b, c, d]) as usize;
-        let Some((body, tail)) = tail.split_at_checked(length) else {
-            break;
-        };
-        match kind {
-            CHANGE => {
-                let Ok(changed) = serde_json::from_slice::<ChangeHead>(body) else {
-                    return Inspection::Discard;
-                };
+    let scanned = scan(&bytes, meta.first_rev, |record| {
+        match record {
+            Record::Change {
+                rev: expected,
+                body,
+            } => {
+                let changed: ChangeHead = serde_json::from_slice(body)?;
+                if changed.rev != expected {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
                 rev = changed.rev;
                 if changed.seq > 0 {
                     seqs.insert(changed.client, changed.seq);
                 }
             }
-            SAVED => {
-                if let Some((saved, _hash)) = body.split_first_chunk::<8>() {
-                    saved_rev = Rev::from_be_bytes(*saved);
-                }
-            }
-            _ => return Inspection::Discard,
+            Record::Saved { rev, .. } => saved_rev = rev,
         }
-        rest = tail;
+        Ok(())
+    });
+    if scanned.is_err() {
+        return Inspection::Keep;
     }
     if rev == saved_rev {
         return Inspection::Clean {
@@ -355,7 +396,7 @@ mod tests {
         journal.sync().unwrap();
         drop(journal);
 
-        let (_journal, found) = Journal::find(&folder, path).unwrap();
+        let found = Journal::find(&folder, path).unwrap().unwrap();
         assert_eq!(found.original, b"file");
         assert_eq!(found.restored.epoch, 7);
         assert_eq!(found.restored.saved, [1]);
@@ -380,13 +421,36 @@ mod tests {
         bytes.extend_from_slice(&[CHANGE, 0, 0, 0, 200, 1, 2]);
         std::fs::write(&records, bytes).unwrap();
 
-        let (mut journal, found) = Journal::find(&folder, path).unwrap();
+        let found = Journal::find(&folder, path).unwrap().unwrap();
         assert_eq!(found.records, [b"whole".to_vec()]);
+        let mut journal = Journal::resume(&folder, found.whole).unwrap();
         journal.append(b"next").unwrap();
         journal.sync().unwrap();
         drop(journal);
-        let (_journal, found) = Journal::find(&folder, path).unwrap();
+        let found = Journal::find(&folder, path).unwrap().unwrap();
         assert_eq!(found.records, [b"whole".to_vec(), b"next".to_vec()]);
+    }
+
+    #[test]
+    fn an_impossible_save_is_preserved_even_if_later_changes_reach_its_revision() {
+        let state = tempfile::tempdir().unwrap();
+        let folder = state.path().join("one");
+        let path = Path::new("/files/a.docx");
+        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
+        journal.saved(1, &[9; 32]).unwrap();
+        journal
+            .append(br#"{"rev":1,"client":"ana","seq":4,"body":[]}"#)
+            .unwrap();
+        journal.sync().unwrap();
+        drop(journal);
+        let before = std::fs::read(folder.join(RECORDS)).unwrap();
+
+        assert!(matches!(
+            inspect(&folder, SystemTime::now()),
+            Inspection::Keep
+        ));
+        assert!(Journal::find(&folder, path).is_err());
+        assert_eq!(std::fs::read(folder.join(RECORDS)).unwrap(), before);
     }
 
     #[cfg(unix)]
@@ -424,9 +488,9 @@ mod tests {
             1,
             HashMap::new(),
         ));
-        let found = Journal::find(&folder, path);
+        let found = Journal::find(&folder, path).unwrap();
         loose(&stuck);
-        assert!(found.is_none_or(|(_, found)| found.records.is_empty()));
+        assert!(found.is_none_or(|found| found.records.is_empty()));
     }
 
     #[test]
@@ -451,6 +515,11 @@ mod tests {
             Journal::start(&saved, &gone_saved, b"pdf", 2, 0, HashMap::new()).unwrap();
         journal.append(change_one).unwrap();
         journal.saved(1, &[7; 32]).unwrap();
+        drop(journal);
+
+        let gap = state.join("gap");
+        let mut journal = Journal::start(&gap, &existing, b"old", 5, 1, HashMap::new()).unwrap();
+        journal.append(change_one).unwrap();
         drop(journal);
 
         let broken = state.join("broken");
@@ -481,6 +550,7 @@ mod tests {
         assert!(!unedited.exists());
         assert!(!saved.exists());
         assert!(!broken.exists());
+        assert!(gap.exists());
         assert!(live_unsaved.exists());
         assert!(missing_unsaved.exists());
         assert_eq!(

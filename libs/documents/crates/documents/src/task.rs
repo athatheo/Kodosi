@@ -139,25 +139,25 @@ fn open_or_restore(
     format: &dyn Opener,
     memory: &Memory,
 ) -> Result<Opened, OpenError> {
-    if let Some((mut journal, found)) = Journal::find(folder, path) {
+    if let Some(found) = Journal::find(folder, path).map_err(OpenError::Recovery)? {
         let Found {
             original,
             restored,
             records,
             saved_hash,
+            whole,
         } = found;
         let known = saved_hash.unwrap_or_else(|| hash_of(&original));
         let journaled = (hash_of(disk) != known).then(|| original.clone());
-        match format.restore(original, restored, &records) {
-            Ok(document) => {
-                memory.forget(path)?;
-                return Ok((document, journal, journaled, HashMap::new()));
-            }
-            Err(problem) => {
-                tracing::warn!(%problem, "the journal is not usable, so the file opens as it is");
-                journal.remove();
-            }
-        }
+        // Starting over would discard the only copy of uncommitted edits.
+        let document = format
+            .restore(original, restored, &records)
+            .map_err(|problem| {
+                OpenError::Recovery(io::Error::new(io::ErrorKind::InvalidData, problem))
+            })?;
+        let journal = Journal::resume(folder, whole).map_err(OpenError::Recovery)?;
+        memory.forget(path)?;
+        return Ok((document, journal, journaled, HashMap::new()));
     }
     let epoch = new_epoch()?;
     let remembered = memory.recall(path);
