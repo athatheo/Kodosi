@@ -104,7 +104,7 @@ fn read_small_text(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-pub(crate) fn branch_name(name: &str) -> Result<()> {
+pub(crate) fn check_branch_text(name: &str) -> Result<()> {
     let plain = !name.is_empty()
         && name.len() <= 100
         && name
@@ -127,7 +127,8 @@ pub(crate) async fn create(
     branch: &str,
     place: Option<&Path>,
 ) -> Result<Worktree> {
-    branch_name(branch)?;
+    check_branch_text(branch)?;
+    git(directory, &["check-ref-format", "--branch", branch]).await?;
     let folder = git(directory, &["rev-parse", "--show-toplevel"])
         .await
         .map(PathBuf::from)
