@@ -643,17 +643,20 @@ svg {
 }
 
 .cat-menu-main {
+  position: relative;
   flex: 1;
   min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   block-size: var(--row);
-  padding: 0 0.5625rem;
-  border-radius: 0.5rem;
+  padding: 0 0.625rem 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5625rem;
   color: var(--ink);
   font: 500 0.8125rem / 1 var(--sans);
   text-align: start;
+  transition: background-color 110ms ease;
 }
 
 .cat-menu-main svg {
@@ -668,8 +671,22 @@ svg {
 }
 
 .cat-menu-main.is-chosen {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background:
+    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    var(--bevel) border-box,
+    var(--lifted);
+  box-shadow: var(--shade-low);
+  color: var(--ink);
+}
+
+.cat-menu-main.is-chosen::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.4375rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 3px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .cat-menu-main.is-chosen svg {
@@ -692,7 +709,7 @@ svg {
 }
 
 .cat-menu-main.is-chosen .cat-menu-count {
-  color: var(--accent);
+  color: var(--ink-soft);
 }
 
 .cat-menu-del {
@@ -746,10 +763,10 @@ svg {
 
 @media (hover: hover) and (pointer: fine) {
   .cat-menu-main:not(.is-chosen):hover {
-    background: var(--raised);
+    background: color-mix(in srgb, var(--lifted) 65%, transparent);
   }
   .cat-menu-del:hover {
-    background: var(--raised);
+    background: var(--lifted);
     color: var(--danger);
   }
 }
@@ -1112,8 +1129,22 @@ svg {
 }
 
 .share-action.is-chosen {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background:
+    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    var(--bevel) border-box,
+    var(--lifted);
+  box-shadow: var(--shade-low);
+  color: var(--ink);
+}
+
+.share-action.is-chosen::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.4375rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 3px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .share-action.is-chosen svg {
@@ -1138,16 +1169,48 @@ svg {
   color: var(--ink);
   font: 400 0.78125rem / 1.2 var(--sans);
   outline: none;
+  transition: box-shadow 110ms ease;
+}
+
+.cat-add-input:focus {
+  box-shadow:
+    var(--well-inset),
+    0 0 0 1.5px var(--accent);
 }
 
 .cat-add-submit {
   flex: none;
   block-size: 1.875rem;
-  padding: 0 0.6875rem;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
   border-radius: 0.5rem;
-  background: var(--accent);
+  background:
+    linear-gradient(var(--accent), var(--accent)) padding-box,
+    linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.28),
+      transparent 45%,
+      transparent 60%,
+      rgb(0 0 0 / 0.24)
+    )
+    border-box,
+    var(--accent);
+  box-shadow: var(--shade-low);
   color: var(--on-accent);
-  font: 600 0.75rem / 1 var(--sans);
+  font: 600 0.78125rem / 1 var(--sans);
+  transition:
+    filter 110ms ease,
+    transform 100ms var(--out);
+}
+
+.cat-add-submit:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cat-add-submit:hover {
+    filter: brightness(1.07);
+  }
 }
 
 /* ── Sidebar rail ────────────────────────────────────────────────────────── */
@@ -3189,9 +3252,9 @@ svg {
   border: 1px solid transparent;
   border-radius: 0.875rem;
   background:
-    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    linear-gradient(var(--raised), var(--raised)) padding-box,
     var(--bevel) border-box,
-    var(--lifted);
+    var(--raised);
   box-shadow:
     0 0 0 0.5px var(--edge),
     var(--shade-high);
@@ -3248,9 +3311,9 @@ svg {
   border: 1px solid transparent;
   border-radius: 0.875rem;
   background:
-    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    linear-gradient(var(--raised), var(--raised)) padding-box,
     var(--bevel) border-box,
-    var(--lifted);
+    var(--raised);
   box-shadow:
     0 0 0 0.5px var(--edge),
     var(--shade-high);
@@ -3328,10 +3391,8 @@ svg {
 
 .pop-heading {
   padding: 0.125rem 0.25rem;
-  color: var(--ink-soft);
-  font: 600 0.71875rem / 1.2 var(--sans);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  color: var(--ink-faint);
+  font: 600 0.75rem / 1.2 var(--sans);
 }
 
 .pop-empty {
@@ -3350,9 +3411,12 @@ svg {
 .pill {
   block-size: 1.75rem;
   padding: 0 0.625rem;
+  border: 1px solid transparent;
   border-radius: 99px;
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  background:
+    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    var(--bevel) border-box,
+    var(--lifted);
   color: var(--ink-soft);
   font: 500 0.75rem / 1 var(--sans);
   transition:
@@ -3361,8 +3425,18 @@ svg {
 }
 
 .pill[aria-pressed="true"] {
-  background: var(--accent);
-  box-shadow: none;
+  background:
+    linear-gradient(var(--accent), var(--accent)) padding-box,
+    linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.28),
+      transparent 45%,
+      transparent 60%,
+      rgb(0 0 0 / 0.24)
+    )
+    border-box,
+    var(--accent);
+  box-shadow: var(--shade-low);
   color: var(--on-accent);
 }
 
@@ -3512,24 +3586,27 @@ svg {
 
 @media (hover: hover) and (pointer: fine) {
   .target-main:hover {
-    background: var(--raised);
+    background: color-mix(in srgb, var(--lifted) 65%, transparent);
   }
   .target-now:hover {
-    background: var(--accent-soft);
+    background: var(--lifted);
     color: var(--accent);
   }
 }
 
 .share-action {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5625rem;
   block-size: var(--row);
-  padding: 0 0.5625rem;
-  border-radius: 0.5rem;
+  padding: 0 0.625rem 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5625rem;
   color: var(--ink);
   font: 500 0.8125rem / 1 var(--sans);
   text-align: start;
+  transition: background-color 110ms ease;
 }
 
 .share-action svg {
@@ -3552,8 +3629,8 @@ svg {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .share-action:hover {
-    background: var(--raised);
+  .share-action:not(.is-chosen):hover {
+    background: color-mix(in srgb, var(--lifted) 65%, transparent);
   }
 }
 

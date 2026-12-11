@@ -66,10 +66,10 @@ struct MachinesSheet: View {
                         MachinePage(machine: shown).id(shown.id).padding(.horizontal, 22).padding(.bottom, 22)
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: 620)
+                    .frame(minHeight: listed ? 580 : nil, maxHeight: 620)
                 }
             }
-            .frame(minHeight: listed ? 220 : nil, alignment: .top)
+            .frame(minHeight: listed ? 580 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
         .onAppear {
@@ -93,7 +93,7 @@ private struct MachineList: View {
             ForEach(machines) { machine in
                 let selected = machine.id == shown
                 Button {
-                    withAnimation(theme.motion.snappy) { deps.workbench.shownMachine = machine.id }
+                    deps.workbench.shownMachine = machine.id
                 } label: {
                     HStack(spacing: 10) {
                         IconTile(symbol: machine.symbol, tint: machine.tint, size: 26)
@@ -119,6 +119,7 @@ private struct MachineList: View {
         .padding(6)
         .frame(width: 228)
         .well(Radius.xl)
+        .animation(theme.motion.snappy, value: shown)
         .padding(.leading, 14)
     }
 }
