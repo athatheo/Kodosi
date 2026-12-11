@@ -387,20 +387,58 @@ impl Phone {
         self.apply(out);
     }
 
+    fn restart(&mut self) {
+        (self.viewer, _) = Viewer::load(self._root.path());
+        self.join();
+    }
+
+    fn submit(&mut self, text: &str, target: &Rig, spoken: bool) -> Output {
+        let mut out = Output::default();
+        self.viewer
+            .send(
+                text,
+                vec![],
+                None,
+                Some(target.computer("Studio")),
+                spoken,
+                &mut out,
+            )
+            .unwrap();
+        out
+    }
+
+    fn store(&self, record: DosiRecord) -> u64 {
+        let mut server = self.server.lock().unwrap();
+        server.records.push((self.device, record));
+        server.records.len() as u64
+    }
+
+    fn written(&mut self, result: Result<u64, Failure>) -> Output {
+        let mut out = Output::default();
+        let generation = self.viewer.generation();
+        self.viewer
+            .handle(Message::Written { generation, result }, &mut out);
+        out
+    }
+
+    fn accept(&mut self, record: DosiRecord) -> Output {
+        let sequence = self.store(record);
+        self.written(Ok(sequence))
+    }
+
+    fn reject(&mut self, retry: bool) -> Output {
+        self.written(Err(Failure {
+            retry,
+            message: crate::text::Text::plain("Delivery failed"),
+        }))
+    }
+
     fn apply(&mut self, mut out: Output) {
         loop {
             let generation = self.viewer.generation();
             let mut next = Output::default();
             if let Some(record) = out.write.take() {
-                let mut server = self.server.lock().unwrap();
-                server.records.push((self.device, record));
-                let sequence = server.records.len() as u64;
-                drop(server);
-                let written = Message::Written {
-                    generation,
-                    result: Ok(sequence),
-                };
-                self.viewer.handle(written, &mut next);
+                next = self.accept(record);
             }
             if let Some(after) = out.sync.take() {
                 let log = self.server.lock().unwrap().read(self.device, after);
@@ -498,6 +536,356 @@ fn running(rig: &Rig) -> bool {
             }
         )
     })
+}
+
+fn failed(item: &DosiItem) -> bool {
+    matches!(
+        &item.body,
+        DosiBody::Notice {
+            tone: DosiTone::Failed,
+            ..
+        }
+    )
+}
+
+#[tokio::test]
+async fn withdrawal_before_dispatch_keeps_typed_and_spoken_prompts_off_the_mac() {
+    for spoken in [true, false] {
+        let server = Arc::new(Mutex::new(Server::default()));
+        let user = Uuid::now_v7();
+        let mut studio = Rig::shared(&server, user, "Studio");
+        let mut phone = Phone::new(&server, user);
+        let mut out = phone.submit("withdraw this", &studio, spoken);
+        let id = phone.items()[0].id.clone();
+        phone.act(|v, out| v.unqueue(&id, out).unwrap());
+        assert!(phone.waiting().is_empty());
+        while let Some(record) = out.write.take() {
+            out = phone.accept(record);
+            studio.nudge();
+            studio.idle().await;
+        }
+        assert!(!studio.file("input").contains("withdraw this"));
+        assert!(people(&studio.items()).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn withdrawal_during_a_write_or_backoff_does_not_retry_the_old_prompt_or_lose_the_next() {
+    for cancel_first in [false, true] {
+        let server = Arc::new(Mutex::new(Server::default()));
+        let user = Uuid::now_v7();
+        let mut studio = Rig::shared(&server, user, "Studio");
+        let mut phone = Phone::new(&server, user);
+        let begin = phone.submit("cancel me", &studio, true).write.unwrap();
+        let writing = phone.accept(begin);
+        assert!(matches!(writing.write, Some(DosiRecord::Ask { .. })));
+        let id = phone.items()[0].id.clone();
+        if !cancel_first {
+            assert!(phone.reject(true).write.is_none());
+        }
+        phone.act(|v, out| v.unqueue(&id, out).unwrap());
+        if cancel_first {
+            let stop = phone.reject(true);
+            phone.apply(stop);
+        }
+        phone.ask("keep me", studio.computer("Studio"));
+        phone.act(Viewer::retry_now);
+        studio.nudge();
+        studio.idle().await;
+        assert_eq!(people(&studio.items()), ["keep me"]);
+        assert!(!studio.file("input").contains("cancel me"));
+        assert_eq!(studio.file("input").matches("keep me").count(), 1);
+    }
+}
+
+#[tokio::test]
+async fn permanent_rejections_release_the_slot_and_keep_each_message_with_its_failure() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    for i in 0..crate::dosi::chat::MAX_WAITING {
+        let mut out = phone.submit(&format!("rejected {i}"), &studio, false);
+        if matches!(out.write, Some(DosiRecord::Begin { .. })) {
+            out = phone.accept(out.write.unwrap());
+        }
+        let Some(DosiRecord::Ask { item, .. }) = out.write else {
+            panic!("missing request")
+        };
+        let refused = phone.reject(false);
+        assert!(refused.snapshot);
+        phone.act(Viewer::retry_now);
+        phone.nudge();
+        assert!(phone.waiting().is_empty());
+        assert!(phone.items().iter().any(|found| *found == item));
+        assert!(
+            phone
+                .items()
+                .iter()
+                .any(|notice| failed(notice) && notice.turn == item.turn)
+        );
+    }
+    phone.ask("hi", studio.computer("Studio"));
+    studio.nudge();
+    studio.idle().await;
+    assert_eq!(people(&studio.items()), ["hi"]);
+}
+
+#[tokio::test]
+async fn offline_requests_recover_in_order_only_for_the_sending_account_and_device() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    phone.submit("one", &studio, false);
+    phone.submit("two", &studio, false);
+    assert!(phone.reject(true).write.is_none());
+    let device = phone.device;
+    phone.device = Server::device(&server);
+    phone.restart();
+    assert!(phone.items().is_empty());
+    phone.device = device;
+    phone.user = Uuid::now_v7();
+    phone.restart();
+    assert!(phone.items().is_empty());
+    assert!(server.lock().unwrap().records.is_empty());
+    phone.user = user;
+    phone.restart();
+    assert_eq!(phone.waiting(), ["Studio", "Studio"]);
+    phone.restart();
+    studio.nudge();
+    studio.idle().await;
+    assert_eq!(people(&studio.items()), ["one", "two"]);
+    phone.nudge();
+    assert!(phone.waiting().is_empty());
+}
+
+#[tokio::test]
+async fn restarting_during_a_write_reconciles_a_receipt_or_shows_uncertainty_without_replaying() {
+    for received in [true, false] {
+        let server = Arc::new(Mutex::new(Server::default()));
+        let user = Uuid::now_v7();
+        let mut studio = Rig::shared(&server, user, "Studio");
+        let mut phone = Phone::new(&server, user);
+        let begin = phone.submit("uncertain", &studio, false).write.unwrap();
+        let request = phone.accept(begin).write.unwrap();
+        if received {
+            phone.store(request);
+        }
+        phone.submit("next", &studio, false);
+        phone.restart();
+        assert_eq!(people(&phone.items()), ["uncertain", "next"]);
+        assert_eq!(phone.items().iter().any(failed), !received);
+        assert_eq!(phone.waiting().len(), 1 + usize::from(received));
+        studio.nudge();
+        studio.idle().await;
+        let expected = if received {
+            vec!["uncertain", "next"]
+        } else {
+            vec!["next"]
+        };
+        assert_eq!(people(&studio.items()), expected);
+        phone.restart();
+        assert_eq!(phone.items().iter().any(failed), !received);
+        assert_eq!(people(&phone.items()), ["uncertain", "next"]);
+        let remote = server.lock().unwrap();
+        let count = remote
+            .records
+            .iter()
+            .filter(|(_, r)| matches!(r, DosiRecord::Ask { .. }))
+            .count();
+        assert_eq!(count, expected.len());
+    }
+}
+
+#[tokio::test]
+async fn a_failed_local_save_keeps_the_draft_out_of_both_the_log_and_the_queue() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let shared = phone._root.path().join("dosi/shared");
+    let saved = shared.with_extension("saved");
+    std::fs::rename(&shared, &saved).unwrap();
+    std::fs::write(&shared, b"unavailable").unwrap();
+    let mut out = Output::default();
+    let result = phone.viewer.send(
+        "draft",
+        vec![],
+        None,
+        Some(studio.computer("Studio")),
+        false,
+        &mut out,
+    );
+    assert!(result.is_err());
+    assert!(out.write.is_none());
+    assert!(phone.items().is_empty() && phone.waiting().is_empty());
+
+    std::fs::remove_file(&shared).unwrap();
+    std::fs::rename(saved, shared).unwrap();
+    phone.ask("retry", studio.computer("Studio"));
+    phone.restart();
+    assert_eq!(people(&phone.items()), ["retry"]);
+    assert_eq!(server.lock().unwrap().records.len(), 2);
+}
+
+#[tokio::test]
+async fn a_computer_removed_while_offline_never_receives_the_restored_request() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    phone.submit("private request", &studio, false);
+    phone.reject(true);
+    server
+        .lock()
+        .unwrap()
+        .devices
+        .remove(&studio.computer("Studio").device);
+    phone.restart();
+    phone.act(Viewer::retry_now);
+    assert!(phone.waiting().is_empty());
+    assert_eq!(people(&phone.items()), ["private request"]);
+    assert!(phone.items().iter().any(failed));
+    assert!(server.lock().unwrap().records.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_conversation_supersedes_undispatched_requests() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let pending = phone.submit("old request", &studio, false);
+    phone.act(Viewer::renew);
+    phone.apply(pending);
+    phone.ask("new request", studio.computer("Studio"));
+    let log = server.lock().unwrap().read(phone.device, 0);
+    assert_eq!(
+        log.entries
+            .iter()
+            .filter(|e| matches!(&e.record, DosiRecord::Ask { .. }))
+            .count(),
+        1
+    );
+    studio.nudge();
+    studio.idle().await;
+    assert_eq!(people(&studio.items()), ["new request"]);
+}
+
+#[tokio::test]
+async fn a_late_receipt_clears_the_local_failure_and_uses_the_original_turn() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let begin = phone.submit("late receipt", &studio, false).write.unwrap();
+    let request = phone.accept(begin).write.unwrap();
+    let turn = phone.items()[0].turn.clone();
+    phone.restart();
+    assert!(phone.items().iter().any(failed));
+    phone.store(request);
+    phone.nudge();
+    assert_eq!(phone.waiting(), ["Studio"]);
+    assert_eq!(phone.items().len(), 1);
+    assert_eq!(phone.items()[0].turn, turn);
+    phone.restart();
+    assert!(!phone.items().iter().any(failed));
+}
+
+#[tokio::test]
+async fn a_failed_request_is_visible_here_but_never_part_of_another_agents_context() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+    let mut out = Output::default();
+    laptop
+        .engine
+        .send(
+            "never sent",
+            vec![],
+            None,
+            Some(studio.computer("Studio")),
+            false,
+            &mut out,
+        )
+        .unwrap();
+    let mut next = Output::default();
+    let generation = laptop.engine.generation();
+    let sequence = {
+        let mut remote = server.lock().unwrap();
+        let device = laptop.shared.as_ref().unwrap().device;
+        remote.records.push((device, out.write.unwrap()));
+        remote.records.len() as u64
+    };
+    laptop.engine.handle(
+        Message::Written {
+            generation,
+            result: Ok(sequence),
+        },
+        &mut next,
+    );
+    laptop.engine.handle(
+        Message::Written {
+            generation,
+            result: Err(Failure {
+                retry: false,
+                message: crate::text::Text::plain("Rejected"),
+            }),
+        },
+        &mut Output::default(),
+    );
+    laptop.restart("Laptop");
+    assert_eq!(people(&laptop.items()), ["never sent"]);
+    laptop.send("current");
+    laptop.idle().await;
+    assert!(laptop.file("input").contains("current"));
+    assert!(!laptop.file("input").contains("never sent"));
+}
+
+#[tokio::test]
+async fn a_change_during_initial_sync_releases_a_queued_message_once() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let device = Server::device(&server);
+    let mut rig = Rig::new();
+    rig.shared = Some(Shared {
+        server: Arc::clone(&server),
+        user,
+        device,
+    });
+    let mut out = Output::default();
+    rig.engine
+        .share(Some((user, device.to_string())), || "Mac".into(), &mut out);
+    assert_eq!(out.sync, Some(0));
+    let generation = rig.engine.generation();
+    let mut failed = Output::default();
+    rig.engine.handle(
+        Message::Synced {
+            generation,
+            result: Err(Failure {
+                message: text!("Project keys are still arriving."),
+                retry: true,
+            }),
+        },
+        &mut failed,
+    );
+    assert!(failed.snapshot);
+    rig.send("hi");
+    assert!(rig.snapshot()["syncProblem"].is_object());
+    assert_eq!(rig.snapshot()["queued"][0]["text"], "hi");
+
+    let mut changed = Output::default();
+    rig.engine.nudge(Some(1), &mut changed);
+    assert_eq!(changed.sync, Some(0));
+    rig.apply(changed);
+    rig.idle().await;
+    rig.nudge();
+    assert_eq!(rig.snapshot()["queued"], json!([]));
+    assert!(rig.snapshot()["syncProblem"].is_null());
+    assert_eq!(people(&rig.items()), ["hi"]);
+    assert_eq!(rig.file("input").lines().count(), 1);
 }
 
 #[tokio::test]
@@ -862,7 +1250,7 @@ async fn words_that_did_not_reach_the_server_go_at_once_when_the_network_is_back
         generation: phone.viewer.generation(),
         result: Err(Failure {
             retry: true,
-            message: "The network is not there.".to_owned(),
+            message: crate::text::Text::plain("The network is not there."),
         }),
     };
     let mut out = Output::default();

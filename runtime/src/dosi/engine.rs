@@ -378,6 +378,7 @@ impl Engine {
             memory_edited: self.memory_edited,
             folder: self.folder.to_string_lossy().into_owned(),
             shared: self.chat.shared(),
+            sync_problem: self.chat.sync_problem(),
             remote: self.chat.remote_snapshot(),
             conversation,
             items,
@@ -826,16 +827,7 @@ impl Engine {
         let computer = self.chat.computer();
         let conversation = self.chat.current(out);
         let id = conversation.id.clone();
-        let notice = DosiItem {
-            id: Uuid::now_v7().to_string(),
-            turn: turn.to_owned(),
-            at: conversation::now(),
-            body: DosiBody::Notice {
-                tone: DosiTone::Failed,
-                text: Some(reason.to_string()),
-            },
-            computer: None,
-        };
+        let notice = DosiItem::failure(turn, reason);
         conversation.place(notice.clone());
         for open in [true, false] {
             if !open {

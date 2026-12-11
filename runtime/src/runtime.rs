@@ -2421,17 +2421,15 @@ impl Runtime {
         if let Some(event) = &self.latest_auth {
             return event.clone();
         }
-        if self.initializing {
-            return json!({"type":"auth.finalizing"});
-        }
         match self.network.identity() {
-            Some(identity) => self
+            Some(identity) if self.scope.user.as_ref() == Some(&identity.user_id) => self
                 .network
                 .ready_event(&identity.user_id, identity.enrolled),
-            None => self
+            None if !self.initializing => self
                 .network
                 .restoring_event()
                 .unwrap_or_else(|| json!({"type":"auth.required", "reason":"signedOut"})),
+            _ => json!({"type":"auth.finalizing"}),
         }
     }
 
@@ -3840,21 +3838,19 @@ impl Runtime {
         self.emit(self.auth_event());
         self.publish_catalog();
         self.publish_power();
-        self.dosi_account();
+        self.dosi_account(true);
         self.notes_account();
         Ok(())
     }
 
     fn approved_account(&self) -> Option<(Uuid, String)> {
-        let identity = self
-            .network
-            .identity()
-            .filter(|identity| identity.enrolled)?;
+        let identity = self.network.identity().filter(|identity| {
+            identity.enrolled && self.scope.user.as_ref() == Some(&identity.user_id)
+        })?;
         Some((Uuid::parse_str(&identity.user_id).ok()?, identity.device_id))
     }
 
     fn network_event(&mut self, event: BackendEvent) {
-        self.dosi_account();
         if event.event.get("requestId").is_some() {
             let ends_sign_in = matches!(
                 event.event.get("type").and_then(Value::as_str),
@@ -3877,6 +3873,7 @@ impl Runtime {
         if event.event["type"] == "auth.required" && event.event["reason"] == "accountDeleted" {
             self.notes_orphan();
         }
+        self.dosi_account(false);
         self.notes_account();
         let kind = event
             .event

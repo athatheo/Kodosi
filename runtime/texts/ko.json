@@ -44,6 +44,7 @@
 "Disconnected from the session.": "세션과 연결이 끊겼어요.",
 "Do this on the computer itself.": "그 컴퓨터에서 직접 하세요.",
 "Dosi cannot run on that agent.": "Dosi는 그 에이전트에서 실행할 수 없어요.",
+"Dosi could not confirm delivery. Check before sending again.": "Dosi가 전송 여부를 확인하지 못했습니다. 다시 보내기 전에 메시지가 도착했는지 확인하세요.",
 "Dosi has no conversation.": "Dosi에 진행 중인 대화가 없어요.",
 "Dosi is off on this computer. Turn it on in Settings.": "이 컴퓨터에서 Dosi가 꺼져 있습니다. 설정에서 켜세요.",
 "Dosi is off on {computer}. Turn it on in Settings there.": "{computer}에서 Dosi가 꺼져 있습니다. 그 컴퓨터의 설정에서 켜세요.",

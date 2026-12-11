@@ -74,7 +74,7 @@ struct NotesWindowView: View {
 
     private var shareTargets: [NotesTarget] {
         var list: [NotesTarget] = []
-        if deps.dosi.state != .unavailable, deps.dosi.state != .off {
+        if deps.canAskDosi {
             let state = deps.dosi.state == .working ? "working" : "idle"
             list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: deps.dosiLine, kind: "dosi", state: state))
         }
@@ -105,6 +105,7 @@ struct NotesWindowView: View {
         guard !text.isEmpty else { return false }
         if targetId == "dosi" {
             if immediate {
+                guard deps.canAskDosi else { return false }
                 do {
                     try await deps.dosi.send(text, context: deps.dosiContext)
                     return true

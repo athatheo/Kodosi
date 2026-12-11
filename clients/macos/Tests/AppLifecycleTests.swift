@@ -223,32 +223,48 @@ private func testApp(prefix: String) throws -> AppDependencies {
     #expect(shown == 2)
 }
 
+private func dosiSnapshot(state: String, workingHere: Bool, remote: String? = nil) throws -> RuntimeEvent {
+    var dosi: [String: JSONValue] = [
+        "state": .string(state),
+        "workingHere": .bool(workingHere),
+        "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
+        "agents": .array([]),
+        "instructionsEdited": .bool(false),
+        "memoryEdited": .bool(false),
+        "folder": .string("/tmp/dosi"),
+        "shared": .bool(true),
+        "items": .array([]),
+        "earlier": .bool(false),
+        "queued": .array([]),
+        "asks": .array([]),
+    ]
+    if let remote {
+        dosi["remote"] = .object(["computer": .string(remote)])
+    }
+    return try runtimeEvent("dosi.snapshot", fields: ["dosi": .object(dosi)])
+}
+
+@Test func `a Mac keeps the draft until sync and still accepts a follow up while Dosi works`() throws {
+    let app = try testApp(prefix: "DosiDraft")
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    try app.receive(dosiSnapshot(state: "idle", workingHere: false))
+    app.dosi.draft = "hi"
+    for next in ["idle", "working", "stopping"] {
+        try app.receive(dosiSnapshot(state: "connecting", workingHere: false))
+        #expect(!app.canAskDosi)
+        try app.receive(dosiSnapshot(state: next, workingHere: next != "idle"))
+        #expect(app.canAskDosi)
+        #expect(app.dosi.draft == "hi")
+    }
+}
+
 @Test func `ordinary quit warns for local Dosi work and listening without false warnings for remote work or foreground hosts`() throws {
     let app = try testApp(prefix: "DosiQuitWarning")
     defer { app.shutdownProcess() }
     app.commandSink.transport = { _ in 0 }
     try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
-
-    func dosiSnapshot(state: String, workingHere: Bool, remote: String? = nil) throws -> RuntimeEvent {
-        var dosi: [String: JSONValue] = [
-            "state": .string(state),
-            "workingHere": .bool(workingHere),
-            "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
-            "agents": .array([]),
-            "instructionsEdited": .bool(false),
-            "memoryEdited": .bool(false),
-            "folder": .string("/tmp/dosi"),
-            "shared": .bool(true),
-            "items": .array([]),
-            "earlier": .bool(false),
-            "queued": .array([]),
-            "asks": .array([]),
-        ]
-        if let remote {
-            dosi["remote"] = .object(["computer": .string(remote)])
-        }
-        return try runtimeEvent("dosi.snapshot", fields: ["dosi": .object(dosi)])
-    }
 
     try app.receive(dosiSnapshot(state: "working", workingHere: false, remote: "Tower"))
     #expect(app.dosi.busy)

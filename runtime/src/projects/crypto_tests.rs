@@ -498,6 +498,24 @@ fn only_the_owner_gives_a_member_a_new_identity_and_only_with_new_project_keys()
         "the project keys did not change"
     );
     replaced.epoch = 2;
+    assert!(
+        check(&replaced, &alice.0).is_err(),
+        "a shared project cannot start fresh"
+    );
+    let previous = unwrap(&verified.state, &owner, &alice.0).unwrap();
+    let current = secret().unwrap();
+    replaced.previous_key =
+        Some(seal_previous(replaced.project_id, 2, &current, &previous).unwrap());
+    replaced.recipients = vec![
+        wrap(
+            &replaced,
+            &owner,
+            &alice.0.device_id,
+            alice.0.project_public(),
+            &current,
+        )
+        .unwrap(),
+    ];
     let mut by_member = replaced.clone();
     by_member.author_id.clone_from(&bob.user_id);
     by_member.device_id.clone_from(&bob_keys.device_id);

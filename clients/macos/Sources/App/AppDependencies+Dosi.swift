@@ -37,7 +37,8 @@ extension AppDependencies {
                 return String(localized: "Dosi is working on \(remote.computer)")
             }
             return String(localized: "Dosi is working")
-        case .idle, .connecting, .off:
+        case .connecting: return String(localized: "Connecting")
+        case .idle, .off:
             if !dosi.openQuestions.isEmpty {
                 return String(localized: "Dosi has a question")
             }
@@ -62,7 +63,7 @@ extension AppDependencies {
     }
 
     var canAskDosi: Bool {
-        workbench.dosiOn && dosi.state != .unavailable && dosi.state != .off
+        workbench.dosiOn && dosi.canSend
     }
 
     func dictateToDosi() {
@@ -88,7 +89,7 @@ extension AppDependencies {
         let context = dosiContext
         let epoch = accountEpoch
         Task {
-            guard accountEpoch == epoch else { return }
+            guard accountEpoch == epoch, canAskDosi else { return }
             do {
                 if let text {
                     try await dosi.send(text, context: context)

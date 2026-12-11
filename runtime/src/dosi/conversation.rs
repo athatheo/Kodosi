@@ -32,6 +32,7 @@ struct Entry {
     item: DosiItem,
     sequence: Option<u64>,
     mine: bool,
+    unsent: bool,
 }
 
 pub(super) struct Conversation {
@@ -144,7 +145,9 @@ impl Conversation {
 
     #[cfg(feature = "host")]
     pub(super) fn items(&self) -> impl DoubleEndedIterator<Item = &DosiItem> {
-        self.shown().map(|entry| &entry.item)
+        self.shown()
+            .filter(|entry| !entry.unsent)
+            .map(|entry| &entry.item)
     }
 
     #[cfg(feature = "host")]
@@ -297,11 +300,38 @@ impl Conversation {
         item
     }
 
+    pub(super) fn clear_failure(&mut self, turn: &str) {
+        self.entries
+            .retain(|entry| !entry.unsent || entry.item.turn != turn);
+    }
+
+    pub(super) fn show_failure(&mut self, item: DosiItem, notice: DosiItem) {
+        self.entries.retain(|entry| entry.item.id != item.id);
+        let at = self
+            .entries
+            .iter()
+            .position(|entry| entry.item.id > item.id)
+            .unwrap_or(self.entries.len());
+        for (index, item) in [item, notice].into_iter().enumerate() {
+            self.entries.insert(
+                at + index,
+                Entry {
+                    item,
+                    sequence: None,
+                    mine: true,
+                    unsent: true,
+                },
+            );
+        }
+        self.bound();
+    }
+
     pub(super) fn place(&mut self, item: DosiItem) {
         self.entries.push_back(Entry {
             item,
             sequence: None,
             mine: true,
+            unsent: false,
         });
         self.bound();
     }
@@ -358,6 +388,7 @@ impl Conversation {
                 item,
                 sequence: Some(sequence),
                 mine,
+                unsent: false,
             },
         );
         self.bound();

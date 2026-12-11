@@ -145,7 +145,7 @@ private struct DosiScreen: View {
             .onDisappear {
                 shown = false
                 view(canvas, while: false)
-                model.dosiTalk.end()
+                model.endDosiTalk()
             }
             .onChange(of: model.dosi.items.last?.id) { see() }
             .onChange(of: scenePhase) { _, _ in

@@ -44,6 +44,7 @@
 "Disconnected from the session.": "セッションから切断されました。",
 "Do this on the computer itself.": "この操作は、そのコンピュータで直接行ってください。",
 "Dosi cannot run on that agent.": "Dosi はそのエージェントでは動きません。",
+"Dosi could not confirm delivery. Check before sending again.": "Dosi はメッセージの配信を確認できませんでした。再送する前に届いているか確認してください。",
 "Dosi has no conversation.": "Dosi には会話がありません。",
 "Dosi is off on this computer. Turn it on in Settings.": "このコンピュータでは Dosi がオフです。設定でオンにしてください。",
 "Dosi is off on {computer}. Turn it on in Settings there.": "{computer} では Dosi がオフです。そのコンピュータの設定でオンにしてください。",

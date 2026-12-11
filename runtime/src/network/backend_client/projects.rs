@@ -1039,7 +1039,7 @@ impl BackendClient {
         );
         kodosi_os::fs::write_private(&path, &serde_json::to_vec(&heads)?)?;
         for state in cached.states.values().rev() {
-            if state.state.epoch > 1
+            if state.state.previous_key.is_some()
                 && let Some(current) = cached.keys.get(&state.state.epoch)
             {
                 let previous = project_crypto::open_previous(&state.state, current)?;
@@ -1234,17 +1234,7 @@ impl BackendClient {
         let recipients = self
             .project_recipients(credentials, &standing, lookups)
             .await?;
-        if recipients.is_empty() {
-            return Ok(None);
-        }
-        // Only start a fresh epoch when every recipient device of the previous epoch is revoked.
-        let any_active_recipient = previous.state.recipients.iter().any(|recipient| {
-            standing
-                .identities
-                .get(&recipient.user_id)
-                .is_some_and(|identity| identity.devices.contains_key(&recipient.device_id))
-        });
-        if any_active_recipient {
+        if recipients.is_empty() || !previous.state.can_start_fresh(&standing.identities) {
             return Ok(None);
         }
         let mut state = previous.state.clone();
@@ -2304,16 +2294,12 @@ impl BackendClient {
         listed: BTreeSet<Uuid>,
         scope: Option<&BTreeSet<Uuid>>,
     ) -> BTreeSet<Uuid> {
-        let mut projects = self
-            .inner
-            .projects
-            .lock()
-            .await
-            .projects
-            .keys()
-            .copied()
-            .collect::<BTreeSet<_>>();
-        projects.extend(listed);
+        let mut projects = listed;
+        {
+            let cache = self.inner.projects.lock().await;
+            projects.extend(cache.projects.keys().copied());
+            projects.extend(cache.hidden.values().copied());
+        }
         if let Some(scope) = scope {
             projects.retain(|project| scope.contains(project));
         }

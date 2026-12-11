@@ -13,6 +13,7 @@ mod folder;
 #[cfg(feature = "host")]
 mod listen;
 mod live;
+mod outbox;
 #[cfg(feature = "host")]
 mod process;
 #[cfg(feature = "host")]
@@ -88,6 +89,8 @@ pub struct DosiSnapshot {
     pub memory_edited: bool,
     pub folder: String,
     pub shared: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_problem: Option<crate::text::Text>,
     pub remote: Option<DosiRemote>,
     pub conversation: Option<DosiConversation>,
     pub items: Vec<DosiItem>,

@@ -1322,6 +1322,31 @@ async fn a_project_that_this_device_cannot_read_stops_a_parting_only_when_the_ot
 }
 
 #[tokio::test]
+async fn key_refresh_includes_dosi_before_the_computer_has_read_the_conversation() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let project = fake.project;
+    network.inner.projects.lock().await.projects.clear();
+    let mut catalog = json!({"dosi": project, "projects": []});
+    network.learn_hidden(&credentials, &mut catalog).await;
+    let (listed, _) = BackendClient::listed_projects(&catalog).unwrap();
+    assert!(listed.is_empty());
+    let changed = BTreeSet::from([project]);
+    for scope in [None, Some(&changed)] {
+        assert_eq!(
+            network.projects_to_refresh(listed.clone(), scope).await,
+            changed
+        );
+    }
+    let other = BTreeSet::from([Uuid::now_v7()]);
+    assert!(
+        network
+            .projects_to_refresh(listed, Some(&other))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked() {
     use crate::identity::{
         device_cert::build_cert_for,
@@ -1332,8 +1357,8 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
 
     let (old_keys, old_bundle) = person();
     let user = old_bundle.user_id.clone();
-    let (project, mut cached, _old_key) = signed_project(&old_keys, old_bundle.clone());
-    // Simulate a new active device on the same account that does not hold epoch 1.
+    let (project, mut cached, old_key) = signed_project(&old_keys, old_bundle.clone());
+    let computer = cached.clone();
     cached.keys.clear();
 
     let new_keys = DeviceKeys::generate().unwrap();
@@ -1384,17 +1409,6 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
     )
     .unwrap();
 
-    let recipient_key = |keys: &DeviceKeys| {
-        let proof = project_key_proof(&user, &keys.device_id, keys.project_public()).unwrap();
-        let sig = crypto::sign(keys.signing_key(), &proof).unwrap();
-        RecipientKey {
-            user_id: user.clone(),
-            device_id: keys.device_id.clone(),
-            public_key: BASE64.encode(keys.project_public()),
-            signature: BASE64.encode(sig),
-        }
-    };
-
     let storage = tempfile::tempdir().unwrap();
     let network = BackendClient::new(BackendConfig {
         api_url: "http://127.0.0.1:1/".parse().unwrap(),
@@ -1417,7 +1431,6 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
         cancel: CancellationToken::new(),
     };
 
-    // Case 1: old recipient device is STILL active -> must NOT reset epoch.
     let both_bundle = IdentityBundle {
         user_id: user.clone(),
         identity_incarnation_id: old_bundle.identity_incarnation_id,
@@ -1432,7 +1445,10 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
         bundles: BTreeMap::from([(user.clone(), both_bundle)]),
         keys: BTreeMap::from([(
             user.clone(),
-            vec![recipient_key(&old_keys), recipient_key(&credentials.keys)],
+            vec![
+                recipient_key(&old_keys, &user),
+                recipient_key(&credentials.keys, &user),
+            ],
         )]),
     };
     let stayed = network
@@ -1444,7 +1460,51 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
         "must not reset epoch while an active recipient still holds epoch 1"
     );
 
-    // Case 2: old recipient device is revoked -> owner starts fresh epoch 2 wrapped to active device.
+    let mac = Credentials {
+        keys: Arc::new(old_keys),
+        ..credentials.clone()
+    };
+    let shared = network
+        .next_project_state(&mac, project, &computer, None, None, &mut lookups_active)
+        .await
+        .unwrap()
+        .unwrap();
+    let wrapped = SignedState {
+        version: 2,
+        body: shared["body"].as_str().unwrap().to_owned(),
+        signature: shared["signature"].as_str().unwrap().to_owned(),
+    };
+    let granted = project_crypto::verify_state(
+        &wrapped,
+        project,
+        &user,
+        &old_bundle.root().unwrap(),
+        cached.states.get(&1),
+    )
+    .unwrap();
+    let phone_key = project_crypto::unwrap(&granted.state, &user, &credentials.keys).unwrap();
+    assert_eq!(phone_key.as_ref(), old_key.as_ref());
+
+    let mut broken = granted.state;
+    broken.epoch += 1;
+    let (body, signature) =
+        project_crypto::sign(project_crypto::STATE_DOMAIN, &mac.keys, &broken).unwrap();
+    let broken = SignedState {
+        version: 2,
+        body,
+        signature,
+    };
+    assert!(
+        project_crypto::verify_state(
+            &broken,
+            project,
+            &user,
+            &old_bundle.root().unwrap(),
+            cached.states.get(&1),
+        )
+        .is_err()
+    );
+
     let revoked_bundle = IdentityBundle {
         user_id: user.clone(),
         identity_incarnation_id: old_bundle.identity_incarnation_id,
@@ -1457,7 +1517,7 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
     };
     let mut lookups_revoked = Lookups {
         bundles: BTreeMap::from([(user.clone(), revoked_bundle)]),
-        keys: BTreeMap::from([(user.clone(), vec![recipient_key(&credentials.keys)])]),
+        keys: BTreeMap::from([(user.clone(), vec![recipient_key(&credentials.keys, &user)])]),
     };
     let recovered = network
         .recover_owner_project_state(&credentials, &cached, &mut lookups_revoked)
@@ -1481,5 +1541,22 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
     assert_eq!(verified.state.version, 2);
     assert_eq!(verified.state.epoch, 2);
     assert!(verified.state.previous_key.is_none());
-    assert!(project_crypto::unwrap(&verified.state, &user, &credentials.keys).is_ok());
+    let key = project_crypto::unwrap(&verified.state, &user, &credentials.keys).unwrap();
+    cached.keys.insert(verified.state.epoch, key.clone());
+    cached.states.insert(verified.state.version, verified);
+    network.inner.projects.lock().await.generation = credentials.generation;
+    let kept = network
+        .remember_project(&credentials, project, cached)
+        .await
+        .unwrap();
+    assert!(!kept.keys.contains_key(&1));
+    let (_, epoch, writable) = network
+        .inner
+        .projects
+        .lock()
+        .await
+        .writing_key(&credentials, project)
+        .unwrap();
+    assert_eq!(epoch, 2);
+    assert_eq!(writable.as_ref(), key.as_ref());
 }

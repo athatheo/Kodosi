@@ -277,6 +277,7 @@ final class AppModel {
     }
 
     private func shutdown(completion: @escaping @MainActor () -> Void = {}) {
+        endDosiTalk()
         resetActivity()
         sessions.releaseAll()
         approvals.reset()
@@ -301,10 +302,6 @@ final class AppModel {
         sendingShare = nil
         shareRoute = nil
         lastShareTargets = nil
-        dosiTalk.end()
-        talkWish?.cancel()
-        talkWish = nil
-        talkWanted = false
         push.opened = nil
         MessageReader.shared.stop()
         approvals.reset()
@@ -316,6 +313,9 @@ final class AppModel {
         if !accountKnown || event.accountEpoch > accountEpoch {
             guard establishes else { return false }
             let before = accountKnown ? account.userId : nil
+            if before != nil {
+                endDosiTalk()
+            }
             accountKnown = true
             accountEpoch = event.accountEpoch
             resetStores(userId: event.accountUserId)
@@ -354,7 +354,7 @@ final class AppModel {
     }
 
     var talkGranted: Bool {
-        talkWanted && inFront
+        talkWanted && inFront && dosiTalk.available && dosiTalkComputer != nil
     }
 
     func wantTalk() {
@@ -367,12 +367,21 @@ final class AppModel {
         }
     }
 
-    func talkAsWanted(with computer: DosiComputer) {
+    func endDosiTalk() {
+        cancelTalkWish()
+        dosiTalk.end()
+    }
+
+    private func cancelTalkWish() {
         talkWish?.cancel()
+        talkWish = nil
         talkWanted = false
-        if dosiTalk.phase == .off {
-            talkWithDosi(computer)
-        }
+    }
+
+    func talkAsWanted() {
+        guard talkGranted else { return }
+        cancelTalkWish()
+        talkWithDosi()
     }
 
     private func joinOpened() {
@@ -389,6 +398,7 @@ final class AppModel {
         case "devices":
             try account.receiveDevices(event)
             if event.type == "devices.list" {
+                checkDosiTalkAccess()
                 syncShareTargets()
                 dispatchPendingShares()
             }
@@ -403,6 +413,9 @@ final class AppModel {
                 sessions.observe(dosiCanvases: dosi.canvases)
             }
             if event.type == "dosi.snapshot" {
+                if !dosiConnected {
+                    dosiTalk.end()
+                }
                 syncShareTargets()
                 dispatchPendingShares()
             }
@@ -446,12 +459,14 @@ final class AppModel {
         try account.receiveAuth(event)
         switch event.type {
         case "auth.ready":
+            checkDosiTalkAccess()
             bindShares(to: account.isReady ? account.userId : nil)
             sessions.list()
             commands.perform("friends.refresh")
             commands.perform("devices.refresh")
             commands.perform("project.list")
         case "auth.required":
+            endDosiTalk()
             bindShares(to: nil)
             sessions.list()
         case "auth.restoring", "auth.finalizing":

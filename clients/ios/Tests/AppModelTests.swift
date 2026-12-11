@@ -29,6 +29,42 @@ struct AppModelTests {
         try model.receive(JSONDecoder().decode(RuntimeEvent.self, from: data))
     }
 
+    @Test func `a talk from a cold launch waits for sync and a live trusted computer in the same account`() throws {
+        model.wantTalk()
+        try deliver("system.ready", userId: nil, epoch: 0, ["protocolVersion": RuntimeHandle.expectedProtocolVersion])
+        try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
+        #expect(model.talkWanted)
+        let mac = ["device": "mac", "name": "Mac"]
+        try deliver("devices.list", [
+            "selfDeviceId": "iphone", "localDeviceEnrolled": true,
+            "devices": [["deviceId": "mac", "label": "Mac", "certIssuedAtMs": 1, "recoveryKey": false]],
+        ])
+        var snapshot: [String: Any] = [
+            "state": "connecting", "shared": true, "last": mac, "workingHere": false,
+            "setup": ["picks": [], "viewChosen": false], "agents": [], "instructionsEdited": false,
+            "memoryEdited": false, "folder": "", "items": [], "earlier": false, "queued": [], "asks": [],
+            "syncProblem": "Project keys are still arriving.",
+        ]
+        try deliver("dosi.snapshot", ["dosi": snapshot])
+        #expect(model.dosi.snapshot?.syncProblem != nil)
+        #expect(!model.dosiConnected && model.dosiTalkComputer == nil)
+        try deliver("devices.hosts", ["deviceIds": ["mac"]])
+        #expect(model.dosiTalkComputer == nil)
+        snapshot["state"] = "idle"
+        snapshot["syncProblem"] = nil
+        try deliver("dosi.snapshot", ["dosi": snapshot])
+        #expect(model.dosi.snapshot?.syncProblem == nil)
+        #expect(model.dosiTalkComputer?.device == "mac")
+        try deliver("connection.state", ["online": false])
+        #expect(model.dosiTalkComputer == nil)
+        try deliver("devices.hosts", ["deviceIds": []])
+        try deliver("connection.state", ["online": true])
+        #expect(model.dosiComputer?.device == "mac" && model.dosiTalkComputer == nil)
+        try deliver("auth.ready", userId: "user-2", epoch: 2, ["userId": "user-2", "enrolled": true])
+        try deliver("dosi.snapshot", ["dosi": snapshot])
+        #expect(!model.talkWanted && model.dosi.snapshot == nil && model.dosiTalkComputer == nil)
+    }
+
     @Test func `sign in opens only secure pages and gives the answer back`() throws {
         try deliver("auth.required", userId: nil)
         model.account.signIn()

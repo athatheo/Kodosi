@@ -39,6 +39,10 @@ public final class DosiStore {
         snapshot?.state ?? .unavailable
     }
 
+    public var canSend: Bool {
+        state == .idle || busy
+    }
+
     public var busy: Bool {
         state == .working || state == .stopping
     }

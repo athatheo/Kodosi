@@ -44,6 +44,7 @@
 "Disconnected from the session.": "已与会话断开连接。",
 "Do this on the computer itself.": "请在那台电脑上直接操作。",
 "Dosi cannot run on that agent.": "Dosi 无法在该 Agent 上运行。",
+"Dosi could not confirm delivery. Check before sending again.": "Dosi 无法确认消息是否送达。请在重新发送前确认消息是否已送达。",
 "Dosi has no conversation.": "Dosi 没有对话。",
 "Dosi is off on this computer. Turn it on in Settings.": "此电脑上的 Dosi 已关闭。请在设置中打开。",
 "Dosi is off on {computer}. Turn it on in Settings there.": "{computer} 上的 Dosi 已关闭。请在那台电脑的设置中打开。",

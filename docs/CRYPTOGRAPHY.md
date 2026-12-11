@@ -122,8 +122,10 @@ they detect rollbacks or forks.
 ### Project keys
 Each epoch uses a random 32-byte symmetric key, wrapped per member device with AES-256-GCM under a
 key derived via HKDF from a fresh ML-KEM-768 encapsulation plus X25519 agreement against that
-device's signed project public key. Every epoch key also encrypts the previous epoch key, allowing
-the latest key to decrypt full history.
+device's signed project public key. Each new key encrypts the previous key so approved devices
+can read the history. A sole owner who has revoked every recipient of the last key can start a
+fresh epoch without that key. The signed history stays intact, but the new key cannot decrypt
+content from before recovery.
 
 A new epoch starts whenever a member or device leaves, when the member who created the current key
 has left, or when the owner trusts a member's new identity root (until then, that member receives

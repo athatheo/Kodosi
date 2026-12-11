@@ -261,6 +261,7 @@ impl Runtime {
                 self.network.retry_now();
                 self.retry_views_now();
                 self.dosi_retry_now();
+                self.emit(self.dosi.snapshot());
                 self.result(command);
             }
             Command::Lifecycle {

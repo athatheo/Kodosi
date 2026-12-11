@@ -97,6 +97,12 @@ hash enter the conversation log; the receiving computer resolves
 its own path when it starts the turn. No sender-side path or attachment bytes are replayed from
 the synced log.
 
+The sending device keeps typed requests for another computer in a private outbox for the
+current account. On restart it checks the shared conversation and the current devices before
+sending queued messages. If a request might already have reached the computer, Dosi keeps the
+text visible for review until it can confirm delivery. Failed messages stay out of the agent's
+context. Spoken requests belong to the live talk and are never replayed on restart.
+
 On a phone or tablet, a person can talk with Dosi, their own agent on one of their computers. The
 device's runtime runs the whole talk, so that every app takes turns, lets the person cut in, and
 speaks in the same way. A voice detector and a turn model decide from the sound when a thought is

@@ -44,6 +44,7 @@
 "Disconnected from the session.": "Disconnesso dalla sessione.",
 "Do this on the computer itself.": "Fallo direttamente sul computer.",
 "Dosi cannot run on that agent.": "Dosi non può funzionare con quell'agente.",
+"Dosi could not confirm delivery. Check before sending again.": "Dosi non ha potuto confermare la consegna. Verifica se il messaggio è arrivato prima di inviarlo di nuovo.",
 "Dosi has no conversation.": "Dosi non ha alcuna conversazione.",
 "Dosi is off on this computer. Turn it on in Settings.": "Dosi è disattivato su questo computer. Attivalo nelle Impostazioni.",
 "Dosi is off on {computer}. Turn it on in Settings there.": "Dosi è disattivato su {computer}. Attivalo lì nelle Impostazioni.",

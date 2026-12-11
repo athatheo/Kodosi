@@ -65,6 +65,20 @@ pub(crate) struct State {
     pub previous_key: Option<Sealed>,
 }
 
+impl State {
+    // The only legitimate break in the key chain is recovery by a sole owner
+    // after all devices that could unwrap the old key have been revoked.
+    pub(crate) fn can_start_fresh(&self, identities: &BTreeMap<String, VerifiedIdentity>) -> bool {
+        self.members.len() == 1
+            && identities.len() == 1
+            && identities.get(&self.owner_user_id).is_some_and(|owner| {
+                self.recipients
+                    .iter()
+                    .all(|recipient| !owner.devices.contains_key(&recipient.device_id))
+            })
+    }
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SignedState {
@@ -208,6 +222,12 @@ pub(crate) fn verify_state(
         }
         if !removed.is_empty() && state.epoch != previous.state.epoch + 1 {
             return Err(invalid("Project keys did not change with membership."));
+        }
+        if state.epoch > previous.state.epoch
+            && state.previous_key.is_none()
+            && !previous.state.can_start_fresh(&identities)
+        {
+            return Err(invalid("Project history keys are incomplete."));
         }
         if state.epoch == previous.state.epoch && state.previous_key != previous.state.previous_key
         {

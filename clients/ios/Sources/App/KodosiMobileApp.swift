@@ -20,9 +20,12 @@ struct KodosiMobileApp: App {
         _model = State(initialValue: model)
         TalkWithDosi.start = { model.wantTalk() }
         EndDosiTalk.end = {
-            model.dosiTalk.end()
+            let inactive = model.dosiTalk.phase == .off
+            model.endDosiTalk()
+            if inactive {
+                await DosiTalkPresence.end().value
+            }
             await model.dosiTalk.finished()
-            await DosiTalkPresence.end().value
         }
         BarAppearance.apply(AppFont(rawValue: appFont) ?? .system)
         FileCopy.removeLeft()
