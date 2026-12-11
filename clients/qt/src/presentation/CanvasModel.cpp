@@ -662,7 +662,10 @@ void CanvasModel::receivePart(const Request& request, const QJsonObject& answer)
     const auto offset = answer.value(QStringLiteral("offset")).toInteger(-1);
     const auto total = answer.value(QStringLiteral("total")).toInteger(-1);
     const auto part = decoded(answer.value(QStringLiteral("data")));
-    if (kind != QStringLiteral("part") || offset != reading.data.size() || total < 0 || total > mostItemBytes || !part
+    if (kind != QStringLiteral("part") || answer.value(QStringLiteral("key")).toString() != reading.key
+        || answer.value(QStringLiteral("revision")).toInteger(-1) != static_cast<qint64>(reading.revision)
+        || offset != reading.data.size() || total < 0 || total > mostItemBytes
+        || (reading.total && *reading.total != static_cast<quint64>(total)) || !part
         || reading.data.size() + part->size() > total || (part->isEmpty() && total != reading.data.size())) {
         endReading(id, tr("Kodosi got a canvas answer it cannot read."));
         return;

@@ -569,8 +569,9 @@ public final class CanvasStore {
         var total: UInt64?
         for _ in 0 ..< 4 {
             while total.map({ UInt64(data.count) < $0 }) ?? true {
+                let offset = UInt64(data.count)
                 let answer = try await ask(session, .object([
-                    "type": .string("read"), "key": .string(item.key), "revision": .uint(revision), "offset": .uint(UInt64(data.count)),
+                    "type": .string("read"), "key": .string(item.key), "revision": .uint(revision), "offset": .uint(offset),
                 ]))
                 if answer.answer == "stale", let newer = answer.revision {
                     revision = newer
@@ -578,9 +579,10 @@ public final class CanvasStore {
                     total = nil
                     break
                 }
-                guard answer.answer == "part", answer.offset == UInt64(data.count), let size = answer.total,
+                guard answer.answer == "part", answer.key == item.key, answer.revision == revision,
+                      answer.offset == offset, let size = answer.total, total == nil || total == size,
                       let encoded = answer.data, let part = Data(base64Encoded: encoded),
-                      !part.isEmpty || size == UInt64(data.count)
+                      offset + UInt64(part.count) <= size, !part.isEmpty || size == offset
                 else { throw CanvasError.unreadable }
                 data.append(part)
                 total = size

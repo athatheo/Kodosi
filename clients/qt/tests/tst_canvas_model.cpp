@@ -158,6 +158,28 @@ private slots:
         QCOMPARE(commands.values.size(), before);
     }
 
+    void aPartFromADifferentFileOrRevisionCannotFinishARead()
+    {
+        const auto id = test::id(1);
+        const auto key = QStringLiteral("/work/plan.html");
+        for (const auto& last : {
+                 part(QStringLiteral("/work/other.html"), 1, 2, 4, QByteArrayLiteral("cd")),
+                 part(key, 2, 2, 4, QByteArrayLiteral("cd")),
+                 part(key, 1, 2, 5, QByteArrayLiteral("cde")),
+             }) {
+            Commands commands;
+            kodosi::SessionCatalogModel sessions;
+            kodosi::CanvasModel model(commands, sessions);
+            sessions.apply(test::snapshot({ terminal(canvas(1, { item(QStringLiteral("plan.html"), 1) })) }));
+            QSignalSpy failed(&model, &kodosi::CanvasModel::failed);
+            QVERIFY(!model.load(id, key));
+            model.apply(answer(commands, part(key, 1, 0, 4, QByteArrayLiteral("ab"))));
+            model.apply(answer(commands, last));
+            QCOMPARE(failed.size(), 1);
+            QVERIFY(!model.stored(id, key));
+        }
+    }
+
     void askAboutThisTypesOneLineForThePersonToFinish()
     {
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("/work/plan.md"), {}), QStringLiteral("About /work/plan.md: "));
