@@ -175,7 +175,7 @@ private struct SessionScreenContent: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .modifier(CanvasFilePicker(isPresented: $addingFile, session: session) { canvasOpen = true })
         .onAppear {
             controller.appear(active: scenePhase == .active)

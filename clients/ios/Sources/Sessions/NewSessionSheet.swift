@@ -128,6 +128,7 @@ struct NewSessionSheet: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 programs(launcher, chosen: agent)
+                    .animation(theme.motion.spring, value: launcher.catalog)
                 ListGroup {
                     computerRow(launcher)
                     folderRow(launcher)
@@ -145,6 +146,7 @@ struct NewSessionSheet: View {
                         agentRows(agent, plan: plan, launcher: launcher)
                     }
                 }
+                .animation(theme.motion.spring, value: agent?.agent)
                 if let failure = draft.failure {
                     ErrorNote(message: failure)
                         .transition(AnyTransition.rise)
@@ -157,9 +159,6 @@ struct NewSessionSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { startBar(launcher, agent: agent) }
-        .animation(theme.motion.spring, value: agent?.agent)
-        .animation(theme.motion.spring, value: draft.failure)
-        .animation(theme.motion.spring, value: launcher.catalog)
         .task(id: launcher.computer) { await load(launcher) }
         .task(id: "\(launcher.computer ?? "")|\(agent?.agent ?? "")") {
             if let agent {

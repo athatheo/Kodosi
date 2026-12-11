@@ -148,8 +148,6 @@ private struct FriendDetailList: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .animation(theme.motion.spring, value: friend)
-        .animation(theme.motion.spring, value: shared.map(\.id))
         .sensoryFeedback(.success, trigger: friend.isVerified) { _, verified in verified }
     }
 }
@@ -171,6 +169,7 @@ private struct FriendHero: View {
                             .transition(AnyTransition.pop)
                     }
                 }
+                .animation(theme.motion.spring, value: friend.isVerified)
                 .arrive()
             VStack(spacing: 4) {
                 Text(friend.personName)

@@ -10,6 +10,7 @@ public final class MessageReader: NSObject {
     private(set) var reading: String?
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private var current: AVSpeechUtterance?
+    @ObservationIgnored private var request = 0
     #if os(iOS)
         @ObservationIgnored private var audioBefore: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     #endif
@@ -20,6 +21,23 @@ public final class MessageReader: NSObject {
     }
 
     func read(_ text: String) {
+        let words = ProseBlock.blocks(of: text).spoken
+        guard !words.isEmpty else { return }
+        request &+= 1
+        let mine = request
+        if ChatTalk.hasActiveMicrophone {
+            reading = text
+            Task {
+                await ChatTalk.releaseMicrophone()
+                guard self.request == mine else { return }
+                self.startSpeaking(words, text: text)
+            }
+        } else {
+            startSpeaking(words, text: text)
+        }
+    }
+
+    private func startSpeaking(_ words: String, text: String) {
         #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             if audioBefore == nil {
@@ -28,8 +46,6 @@ public final class MessageReader: NSObject {
             try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
             try? session.setActive(true)
         #endif
-        let words = ProseBlock.blocks(of: text).spoken
-        guard !words.isEmpty else { return }
         let utterance = AVSpeechUtterance(string: words)
         if let language = NLLanguageRecognizer.dominantLanguage(for: words) {
             utterance.voice = AVSpeechSynthesisVoice(language: language.rawValue)
@@ -41,6 +57,7 @@ public final class MessageReader: NSObject {
     }
 
     public func stop() {
+        request &+= 1
         current = nil
         voice.stopSpeaking(at: .immediate)
         ended()

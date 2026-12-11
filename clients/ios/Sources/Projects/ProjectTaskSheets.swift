@@ -70,7 +70,6 @@ struct ProjectTaskSheet: View {
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .animation(theme.motion.spring, value: failure)
     }
 
     private func status(_ task: ProjectTask) -> some View {
@@ -234,6 +233,7 @@ struct ProjectTaskComposer: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(theme.colors.surface)
             .navigationTitle("New task")
             .navigationBarTitleDisplayMode(.inline)

@@ -49,9 +49,6 @@ struct ProjectsHome: View {
         }
         .pageSearch($query, prompt: Text("Find a project"))
         .task(id: projects.entries.map(\.id)) { await projects.prefetchDetails() }
-        .animation(theme.motion.fade, value: placeholder)
-        .animation(theme.motion.spring, value: projects.entries.map(\.id))
-        .animation(theme.motion.spring, value: projects.invitations.map(\.id))
         .sheet(isPresented: $showsNewProject, onDismiss: openCreated) {
             ProjectCreateSheet { created = $0 }
         }

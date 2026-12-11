@@ -17,6 +17,7 @@ public final class ChatTalk {
     public var trouble: TalkTrouble?
     public private(set) var available: Bool
 
+    @ObservationIgnored private var engineTurn = TalkTurn(at: Date())
     @ObservationIgnored private weak var chat: SessionChat?
     @ObservationIgnored private var append: ((String) -> Void)?
     @ObservationIgnored private var onSend: ((String) -> Bool)?
@@ -29,6 +30,11 @@ public final class ChatTalk {
     private weak static var current: ChatTalk?
     /// Permission can arrive after a composer closes. The next owner waits for that input to stop.
     private static var closing: Task<Void, Never>?
+    private static var closingToken = 0
+
+    static var hasActiveMicrophone: Bool {
+        current != nil || closing != nil
+    }
 
     init(input: any TalkInput.Type) {
         self.input = input
@@ -83,7 +89,7 @@ public final class ChatTalk {
         Self.current = self
         let earlier = Self.closing
         trouble = nil
-        turn = TalkTurn(at: Date())
+        resetTurn()
         phase = .starting
         attempt += 1
         let attempt = attempt
@@ -96,9 +102,10 @@ public final class ChatTalk {
 
     public func send() {
         guard phase == .listening else { return }
-        let step = turn.askToSend(at: Date(), holding: holds)
+        let step = engineTurn.askToSend(at: Date(), holding: holds)
+        syncTurn()
         apply(step)
-        if step == .wait, turn.sendAsked != nil {
+        if step == .wait, engineTurn.sendAsked != nil {
             let listener = listener
             Task { await listener?.settle() }
         }
@@ -112,7 +119,8 @@ public final class ChatTalk {
         }
         opening?.cancel()
         pacing?.cancel()
-        let words = turn.takeUnsent()
+        let words = engineTurn.takeUnsent()
+        syncTurn()
         if keepingWords {
             keep(words)
         }
@@ -120,9 +128,18 @@ public final class ChatTalk {
         onSend = nil
         chat = nil
         level = 0
-        Self.closing = Task { [opening, listener] in
+        Self.closingToken &+= 1
+        let token = Self.closingToken
+        let task = Task { [opening, listener] in
             await opening?.value
             await listener?.stop()
+        }
+        Self.closing = task
+        Task {
+            await task.value
+            if Self.closingToken == token {
+                Self.closing = nil
+            }
         }
         opening = nil
         listener = nil
@@ -142,7 +159,7 @@ public final class ChatTalk {
                 return
             }
             self.listener = listener
-            turn = TalkTurn(at: Date())
+            resetTurn()
             phase = .listening
             pacing = Task { await pace() }
         } catch is CancellationError {
@@ -163,25 +180,43 @@ public final class ChatTalk {
         self.attempt == attempt && phase == .starting
     }
 
+    private func resetTurn() {
+        engineTurn = TalkTurn(at: Date())
+        turn = engineTurn
+    }
+
+    private func syncTurn() {
+        if engineTurn.words != turn.words || engineTurn.quietSince != turn.quietSince || engineTurn.sendAsked != turn.sendAsked {
+            turn = engineTurn
+        }
+    }
+
     private func hear(_ result: TalkResult, attempt: Int) {
         guard self.attempt == attempt, phase == .listening else { return }
-        apply(turn.hear(result, at: Date(), holding: holds))
+        let step = engineTurn.hear(result, at: Date(), holding: holds)
+        syncTurn()
+        apply(step)
     }
 
     private func hearSound(_ decibels: Double, attempt: Int) {
         guard self.attempt == attempt, phase == .listening else { return }
-        level = min(max((decibels + 50) / 45, 0), 1)
-        turn.sound(decibels, at: Date())
+        let nextLevel = min(max((decibels + 50) / 45, 0), 1)
+        if abs(nextLevel - level) > 0.01 || (nextLevel == 0 && level != 0) {
+            level = nextLevel
+        }
+        engineTurn.sound(decibels, at: Date())
+        syncTurn()
     }
 
     private func pace() async {
         while phase == .listening, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             guard phase == .listening, !Task.isCancelled else { return }
-            let askedBefore = turn.sendAsked
-            let step = turn.tick(at: Date(), holding: holds)
+            let askedBefore = engineTurn.sendAsked
+            let step = engineTurn.tick(at: Date(), holding: holds)
+            syncTurn()
             apply(step)
-            if step == .wait, askedBefore == nil, turn.sendAsked != nil {
+            if step == .wait, askedBefore == nil, engineTurn.sendAsked != nil {
                 let listener = listener
                 Task { await listener?.settle() }
             }
@@ -362,6 +397,9 @@ private final class Microphone: @unchecked Sendable {
     private var tapped = false
     private var audioTaken = false
     private var closed = false
+    private var lastLoudnessAt: CFAbsoluteTime = 0
+    private var peakDecibels = -Double.infinity
+    private static let loudnessInterval: CFAbsoluteTime = 1.0 / 15.0
 
     init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void) {
         self.format = format
@@ -444,12 +482,24 @@ private final class Microphone: @unchecked Sendable {
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
         tappedFormat = nil
         converter = nil
+        lastLoudnessAt = 0
+        peakDecibels = -Double.infinity
         let bufferSize = AVAudioFrameCount(max(hardware.sampleRate / 50, 256))
         // A tap with another format than its microphone ends the app, and the format read here can be the one
         // before a change of the audio device.
         node.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable [weak self] buffer, _ in
             guard let self else { return }
-            loudness(buffer.decibelsBelowFullScale)
+            let now = CFAbsoluteTimeGetCurrent()
+            let db = buffer.decibelsBelowFullScale
+            if db > peakDecibels {
+                peakDecibels = db
+            }
+            if now - lastLoudnessAt >= Self.loudnessInterval {
+                let emit = peakDecibels
+                lastLoudnessAt = now
+                peakDecibels = -Double.infinity
+                loudness(emit)
+            }
             if buffer.format != tappedFormat {
                 tappedFormat = buffer.format
                 converter = TalkConverter(from: buffer.format, to: format)

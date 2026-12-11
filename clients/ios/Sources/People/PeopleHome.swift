@@ -60,12 +60,6 @@ struct PeopleHome: View {
                 people.requestInvite()
             }
         }
-        .animation(theme.motion.spring, value: people.friends.map(\.id))
-        .animation(theme.motion.spring, value: people.incoming.map(\.id))
-        .animation(theme.motion.spring, value: people.outgoing.map(\.id))
-        .animation(theme.motion.spring, value: people.blocked.map(\.id))
-        .animation(theme.motion.soft, value: people.loaded)
-        .animation(theme.motion.snappy, value: people.sendingRequest)
         .sensoryFeedback(trigger: FriendTally(loaded: people.loaded, count: people.friends.count)) { old, new in
             old.loaded && new.count > old.count ? .success : nil
         }

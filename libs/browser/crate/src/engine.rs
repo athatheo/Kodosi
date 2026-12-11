@@ -489,6 +489,8 @@ impl Engine {
                 "Emulation.setFocusEmulationEnabled",
                 json!({ "enabled": true }),
             ),
+            // Windowless CEF 158 opens an invisible WebAuthn modal that locks page input; suppress its UI.
+            ("WebAuthn.enable", json!({ "enableUI": false })),
         ] {
             self.devtools.send(method, &params, Some(session));
         }
@@ -731,6 +733,8 @@ fn arguments(
         format!("--kodosi-link={}", link.display()),
         format!("--kodosi-debug-port={port}"),
         format!("--disable-features={}", features_off(privacy).join(",")),
+        // Windowless CEF cannot show WebAuthn prompts; hide PublicKeyCredential so sites offer other 2FA methods.
+        "--disable-blink-features=WebAuth".to_owned(),
     ];
     if !privacy.cross_site_cookies {
         arguments.push("--enable-features=ForceThirdPartyCookieBlockingEnabled".to_owned());
@@ -745,7 +749,8 @@ fn arguments(
 }
 
 fn features_off(privacy: &Privacy) -> Vec<&'static str> {
-    let mut features = vec!["AimEnabled", "PreconnectToSearch"];
+    // FedCm crashes Alloy-style CEF 158 via null BrowserWindowInterface (CEF #4373).
+    let mut features = vec!["AimEnabled", "FedCm", "PreconnectToSearch"];
     if !privacy.form_predictions {
         features.push("AutofillServerCommunication");
     }

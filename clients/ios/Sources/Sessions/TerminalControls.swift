@@ -134,7 +134,7 @@ private struct TerminalAsk: View {
             .accessibilityIdentifier("terminal.continue")
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
-        .background(theme.colors.raised, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .raised(Radius.lg, fill: theme.colors.raised)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.stopped")
     }
@@ -162,7 +162,7 @@ private struct TerminalAsk: View {
         .padding(.leading, 12)
         .padding(.trailing, answers ? 6 : 12)
         .padding(.vertical, answers ? 6 : 8)
-        .background(theme.colors.accentSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .raised(Radius.lg, fill: theme.colors.accentSoft)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal.ask")
     }

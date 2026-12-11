@@ -227,7 +227,8 @@ private struct ProjectSessions: View {
     @ContentBuilder
     private func removeButton(_ session: RuntimeSession) -> some View {
         if session.isOwner {
-            Button("Remove from project") { remove(session) }
+            Divider()
+            Button("Remove from project", role: .destructive) { remove(session) }
         }
     }
 

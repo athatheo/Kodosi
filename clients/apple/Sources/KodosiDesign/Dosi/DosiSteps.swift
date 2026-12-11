@@ -375,17 +375,8 @@ struct DosiWork: View {
                     }
 
                     if thoughtOpen, !reasoningTexts.isEmpty {
-                        SteadyScrollView {
-                            Text(reasoningTexts.joined(separator: "\n\n"))
-                                .font(mac: 12, ios: .footnote).lineSpacing(2)
-                                .foregroundStyle(theme.colors.inkMuted)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                        }
-                        .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
-                        .well(Radius.sm)
-                        .transition(.opacity)
+                        ReasoningBox(texts: reasoningTexts)
+                            .transition(.opacity)
                     }
 
                     if decisionsOpen, !decisions.isEmpty {

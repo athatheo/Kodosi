@@ -38,6 +38,8 @@ struct ApproveDeviceSheet: View {
                         form
                     }
                 }
+                .animation(theme.motion.spring, value: account.approval)
+                .animation(theme.motion.spring, value: scanning)
                 .frame(maxWidth: 460)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
@@ -56,9 +58,6 @@ struct ApproveDeviceSheet: View {
         }
         .presentationDetents([.large])
         .kodosiSheet()
-        .animation(theme.motion.spring, value: account.approval)
-        .animation(theme.motion.spring, value: account.deviceRequests)
-        .animation(theme.motion.spring, value: scanning)
         .sensoryFeedback(trigger: account.approval) { _, approval in
             switch approval {
             case .approved: .success

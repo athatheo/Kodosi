@@ -352,6 +352,7 @@ public struct DosiThread: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if place.dosi.earlier, let first = items.first {
                                 Button {
+                                    following = false
                                     let anchor = first.id
                                     Task {
                                         try? await place.dosi.loadEarlier()
@@ -392,7 +393,7 @@ public struct DosiThread: View {
                         }
                         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
                         .frame(minHeight: max(viewport - 1, 0), alignment: .bottom)
-                        .animation(theme.motion.spring, value: rows.map(\.id))
+                        .animation(theme.motion.spring, value: rows.last?.id)
                         .animation(theme.motion.spring, value: place.dosi.pending)
                         Color.clear.frame(height: 1).id("latest")
                     }

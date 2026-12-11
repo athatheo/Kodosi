@@ -133,7 +133,6 @@ struct ProjectInfoSheet: View {
         .presentationDetents([.medium, .large])
         .kodosiSheet()
         .sensoryFeedback(.success, trigger: done)
-        .animation(theme.motion.spring, value: failure)
     }
 
     @ContentBuilder

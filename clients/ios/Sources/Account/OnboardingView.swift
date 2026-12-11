@@ -49,40 +49,39 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: compactHeight ? 20 : 32) {
-                    if !(compactHeight && showsTrack) {
-                        KodosiWordmark(size: compactHeight ? 22 : 30)
-                            .padding(.top, compactHeight ? 0 : 12)
-                            .transition(.opacity)
-                    }
-                    if showsTrack {
-                        SignInTrack(
-                            completed: stage.completedSteps, working: stage.isPending,
-                            device: ThisDevice.title, symbol: .phone,
-                        )
-                        .transition(.opacity.combined(with: .offset(y: -10)))
-                    }
-                    ZStack {
-                        stageContent
-                            .frame(maxWidth: compactHeight ? 760 : 440)
-                            .id(stageKey)
-                            .transition(.asymmetric(
-                                insertion: .opacity.combined(with: .offset(y: 14)),
-                                removal: .opacity,
-                            ))
-                    }
+        ScrollView {
+            VStack(spacing: compactHeight ? 20 : 32) {
+                if !(compactHeight && showsTrack) {
+                    KodosiWordmark(size: compactHeight ? 22 : 30)
+                        .padding(.top, compactHeight ? 0 : 12)
+                        .transition(.opacity)
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, compactHeight ? 16 : 32)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                if showsTrack {
+                    SignInTrack(
+                        completed: stage.completedSteps, working: stage.isPending,
+                        device: ThisDevice.title, symbol: .phone,
+                    )
+                    .transition(.opacity.combined(with: .offset(y: -10)))
+                }
+                ZStack {
+                    stageContent
+                        .frame(maxWidth: compactHeight ? 760 : 440)
+                        .id(stageKey)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: 14)),
+                            removal: .opacity,
+                        ))
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
+            .animation(theme.motion.soft, value: stageKey)
+            .animation(theme.motion.soft, value: showsTrack)
+            .padding(.horizontal, 24)
+            .padding(.vertical, compactHeight ? 16 : 32)
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical, alignment: .center)
         }
-        .animation(theme.motion.soft, value: stageKey)
-        .animation(theme.motion.soft, value: showsTrack)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .onChange(of: account.stage, initial: true) { _, stage in onboarding.follow(stage) }
         .sensoryFeedback(.success, trigger: account.stage == .signedIn) { _, signedIn in signedIn }
         .sensoryFeedback(.error, trigger: failed) { _, failed in failed }

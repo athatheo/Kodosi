@@ -21,8 +21,8 @@ struct ProjectTasks: View {
         Group {
             if let snapshot = projects.snapshots[projectId] {
                 list(snapshot, state: state)
-            } else if let failure = state.readFailure, !state.loading {
-                ProjectRecovery(message: failure) { Task { await projects.read(projectId) } }
+            } else if !state.loading, state.readFailure != nil || state.readAttempted {
+                ProjectRecovery(message: state.readFailure ?? "") { Task { await projects.read(projectId) } }
             } else {
                 ProjectSkeleton()
             }
@@ -55,8 +55,6 @@ struct ProjectTasks: View {
         .scrollContentBackground(.hidden)
         .readableWidth()
         .refreshable { await model.projects.read(projectId) }
-        .animation(theme.motion.spring, value: lanes.tasks.map { "\($0.id):\($0.version)" })
-        .animation(theme.motion.spring, value: state.showsDone)
     }
 
     private func header(_ repositories: [ProjectRepository], state: ProjectViewState) -> some View {

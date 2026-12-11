@@ -137,7 +137,6 @@ struct AgentLauncher: View {
                 ErrorNote(message: error).frame(maxWidth: Self.width).transition(.opacity)
             }
         }
-        .frame(minHeight: close != nil ? 304 : nil, alignment: .top)
         .animation(theme.motion.snappy, value: projectId)
         .animation(theme.motion.fade, value: computer == nil)
         .animation(theme.motion.fade, value: error)

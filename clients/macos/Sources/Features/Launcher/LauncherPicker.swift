@@ -302,7 +302,7 @@ struct PickerList: View {
                 }
                 .scrollIndicators(matches.count > Self.visibleRows ? .automatic : .never)
                 .scrollDisabled(matches.count <= Self.visibleRows)
-                .frame(height: CGFloat(min(max(matches.count, 1), Self.visibleRows)) * (rowHeight + 2) + 10)
+                .frame(height: CGFloat(min(max(rows.count, 1), Self.visibleRows)) * (rowHeight + 2) + 10)
                 .onChange(of: highlighted) { _, id in
                     if let id {
                         proxy.scrollTo(id)

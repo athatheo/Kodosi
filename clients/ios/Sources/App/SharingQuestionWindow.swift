@@ -110,16 +110,15 @@ private struct SharingQuestionLayer: View {
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .transition(.opacity)
-                GeometryReader { screen in
-                    ScrollView {
-                        SharingQuestionPanel(approval: approval, covered: lock.locked) { allow in
-                            approvals.answer(approval, allow: allow)
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, minHeight: screen.size.height)
+                ScrollView {
+                    SharingQuestionPanel(approval: approval, covered: lock.locked) { allow in
+                        approvals.answer(approval, allow: allow)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .containerRelativeFrame(.vertical, alignment: .center)
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .id(approval.id)
                 .transition(.asymmetric(
                     insertion: .scale(scale: 0.95).combined(with: .offset(y: 18)).combined(with: .opacity),

@@ -302,32 +302,42 @@ struct ChatRowView: View, Equatable {
                     .padding(.top, 18)
             }
         case let .answer(text, live, end):
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 AgentProse(text: text, live: live, writing: chat?.writing(row.id))
                     .transition(.identity)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .copiesMessage(live ? nil : text)
-                if let end {
-                    ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
-                        .focused($actionsFocused)
+                ZStack(alignment: .leading) {
+                    if let end {
+                        ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
+                            .focused($actionsFocused)
+                            .padding(.top, 2)
+                            .transition(.opacity)
+                    }
                 }
+                .animation(theme.motion.fade, value: end)
             }
-            .animation(theme.motion.fade, value: end)
             .padding(.top, 6)
             .onHover { hovered = $0 }
         case let .plan(text, live, end):
-            VStack(alignment: .leading, spacing: 6) {
-                Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
-                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
-                AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .raised(Radius.lg, fill: theme.colors.raised)
-                    .copiesMessage(live ? nil : text)
-                if let end {
-                    ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
-                        .focused($actionsFocused)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
+                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                    AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .raised(Radius.lg, fill: theme.colors.raised)
+                        .copiesMessage(live ? nil : text)
                 }
+                ZStack(alignment: .leading) {
+                    if let end {
+                        ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
+                            .focused($actionsFocused)
+                            .padding(.top, 6)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(theme.motion.fade, value: end)
             }
-            .animation(theme.motion.fade, value: end)
             .padding(.top, 8)
             .onHover { hovered = $0 }
         case let .reasoning(text, live):

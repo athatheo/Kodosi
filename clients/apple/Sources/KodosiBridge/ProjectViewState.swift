@@ -23,6 +23,7 @@ public final class ProjectViewState {
     public internal(set) var sent = 0
     public var failure: String?
     public internal(set) var loading = false
+    public internal(set) var readAttempted = false
     public var readFailure: String?
     public private(set) var shown: Set<ProjectPart> = [] {
         didSet {

@@ -61,7 +61,7 @@ struct ProjectSessions: View {
                 }
             }
         }
-        .animation(theme.motion.spring, value: sessions.map(\.id))
+        .animation(theme.motion.fade, value: sessions.isEmpty)
         .sensoryFeedback(.success, trigger: added)
         .newSessionSheet($newSession)
     }

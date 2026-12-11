@@ -107,6 +107,16 @@ struct ProjectHeader: View {
                         .textFieldStyle(.plain).appTextStyle(.headline).focused($nameFocused).frame(maxWidth: 260)
                         .onSubmit { run { try await $0.rename(projectId, to: name) } }
                         .onExitCommand { workspace.renaming = false }
+                        .onChange(of: nameFocused) { _, focused in
+                            if !focused {
+                                workspace.renaming = false
+                            }
+                        }
+                        .task(id: workspace.renaming) {
+                            if workspace.renaming {
+                                nameFocused = true
+                            }
+                        }
                         .accessibilityIdentifier("project.name.input")
                 } else {
                     Text(detail.project.name).appTextStyle(.headline).foregroundStyle(theme.colors.ink).lineLimit(1)
@@ -156,7 +166,7 @@ struct ProjectHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if isOwner {
                         PanelMenuRow(Text("Rename"), icon: .symbol(.edit), identifier: "project.options.rename") {
-                            name = detail.project.name; workspace.renaming = true; nameFocused = true
+                            name = detail.project.name; workspace.renaming = true
                         }
                     }
                     PanelMenuRow(Text("Refresh"), icon: .symbol(.refresh), identifier: "project.options.refresh") {

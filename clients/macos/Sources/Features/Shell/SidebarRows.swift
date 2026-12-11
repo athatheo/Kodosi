@@ -115,12 +115,7 @@ struct SidebarInvitationRow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.accentSoft.mix(with: theme.colors.ground, by: 0.45),
-                    in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .strokeBorder(theme.colors.accent.mix(with: theme.colors.ground, by: 0.55), lineWidth: 1)
-        }
+        .raised(Radius.lg, fill: theme.colors.raised)
         .padding(.vertical, 2)
     }
 }
@@ -145,62 +140,82 @@ struct SidebarFolderHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            Button(action: toggle) {
-                HStack(spacing: 6) {
-                    Image(icon: .folder.fill)
-                        .font(scaled: 10, weight: .medium).foregroundStyle(theme.colors.inkFaint).frame(width: 13)
-                    Text(group.name)
-                        .appTextStyle(.caption).foregroundStyle(hovered ? theme.colors.inkMuted : theme.colors.inkFaint)
-                        .lineLimit(1).layoutPriority(1)
-                    FoldTriangle(collapsed: collapsed)
-                    Spacer(minLength: 4)
-                    if collapsed {
-                        SessionFoldMarks(sessions: group.sessions)
-                    }
-                }
-                .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(group.directory ?? group.name)
-            .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
-            .accessibilityIdentifier("sidebar.folder.\(AccessibilityIdentifier.token(group.id))")
-            .contextMenu {
-                if group.canStartTerminal, let directory = group.directory {
-                    if let like = group.newestAgentTerminal {
-                        Button(newTitle) { deps.openSession(in: directory, computer: group.computerId, like: like.id) }
-                    }
-                    Button("New session here") { deps.openSession(in: directory, computer: group.computerId) }
-                    if branches {
-                        Button("New session on a new branch…") { branching = true }
-                    }
-                }
-                if group.away {
-                    Button("Close sessions", role: .destructive) { choosingOffline = true }
+        let showingActions = (group.away && (hovered || choosingOffline))
+            || (group.canStartTerminal && group.directory != nil && (hovered || branching))
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Image(icon: .folder.fill)
+                    .font(scaled: 10, weight: .medium).foregroundStyle(theme.colors.inkFaint).frame(width: 13)
+                Text(group.name)
+                    .appTextStyle(.caption).foregroundStyle(hovered ? theme.colors.inkMuted : theme.colors.inkFaint)
+                    .lineLimit(1).layoutPriority(1)
+                FoldTriangle(collapsed: collapsed)
+                Spacer(minLength: 4)
+                if collapsed {
+                    SessionFoldMarks(sessions: group.sessions)
+                        .opacity(showingActions ? 0 : 1)
                 }
             }
-            if group.away, hovered || choosingOffline {
-                IconButton(title: "Close sessions", symbol: .close,
-                           identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
-                {
-                    choosingOffline = true
-                }
-            }
+            .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(group.directory ?? group.name)
+        .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
+        .accessibilityIdentifier("sidebar.folder.\(AccessibilityIdentifier.token(group.id))")
+        .contextMenu {
             if group.canStartTerminal, let directory = group.directory {
-                if branches, hovered || branching {
-                    IconButton(title: "New session on a new branch", symbol: .branch,
-                               identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).branch", size: 20, open: branching)
-                    {
-                        branching = true
-                    }
-                    .kodosiPopover(isPresented: $branching, arrowEdge: .trailing) { NewBranchPopover(directory: directory) }
+                if let like = group.newestAgentTerminal {
+                    Button(newTitle) { deps.openSession(in: directory, computer: group.computerId, like: like.id) }
                 }
-                if hovered {
-                    IconButton(title: newTitle, symbol: .add,
-                               identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).new", size: 20)
-                    {
-                        deps.openSession(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
+                Button("New session here") { deps.openSession(in: directory, computer: group.computerId) }
+                if branches {
+                    Button("New session on a new branch…") { branching = true }
+                }
+            }
+            if group.away {
+                if group.canStartTerminal, group.directory != nil {
+                    Divider()
+                }
+                Button("Close sessions", role: .destructive) { choosingOffline = true }
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if showingActions {
+                HStack(spacing: 2) {
+                    if group.away, hovered || choosingOffline {
+                        IconButton(title: "Close sessions", symbol: .close,
+                                   identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
+                        {
+                            choosingOffline = true
+                        }
+                    }
+                    if group.canStartTerminal, let directory = group.directory {
+                        if branches, hovered || branching {
+                            IconButton(title: "New session on a new branch", symbol: .branch,
+                                       identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).branch", size: 20, open: branching)
+                            {
+                                branching = true
+                            }
+                            .kodosiPopover(isPresented: $branching, arrowEdge: .trailing) { NewBranchPopover(directory: directory) }
+                        }
+                        if hovered {
+                            IconButton(title: newTitle, symbol: .add,
+                                       identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).new", size: 20)
+                            {
+                                deps.openSession(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
+                            }
+                        }
                     }
                 }
+                .padding(.leading, 14)
+                .background(
+                    LinearGradient(
+                        stops: [
+                            .init(color: theme.colors.ground.opacity(0), location: 0),
+                            .init(color: theme.colors.ground, location: 0.28),
+                        ],
+                        startPoint: .leading, endPoint: .trailing,
+                    ),
+                )
             }
         }
         .padding(.top, underCaption ? 1 : 8)
@@ -305,15 +320,41 @@ struct SidebarSessionRow: View {
     }
 
     var body: some View {
+        let showingHoverActions = hovered && !renaming
         HStack(spacing: 4) {
-            Button { deps.activateSession(session.id) } label: { label }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(AccessibilityIdentifier.sidebarSession(session.id))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityValue(Text(sharing ?? ""))
-            trailing
+            if renaming {
+                label
+            } else {
+                Button { deps.activateSession(session.id) } label: { label }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(AccessibilityIdentifier.sidebarSession(session.id))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityValue(Text(sharing ?? ""))
+            }
+            statusMarks
+                .opacity(showingHoverActions ? 0 : 1)
         }
         .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 38)
+        .overlay(alignment: .trailing) {
+            if showingHoverActions {
+                let rowFill = selected ? theme.colors.raised : theme.colors.ground.mix(with: theme.colors.ink, by: 0.06)
+                hoverActions
+                    .padding(.trailing, 4)
+                    .padding(.leading, 18)
+                    .frame(maxHeight: .infinity)
+                    .background(
+                        LinearGradient(
+                            stops: [
+                                .init(color: rowFill.opacity(0), location: 0),
+                                .init(color: rowFill, location: 0.3),
+                            ],
+                            startPoint: .leading, endPoint: .trailing,
+                        ),
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                    .transition(.opacity)
+            }
+        }
         .background {
             if selected {
                 SelectionPill(namespace: pill)
@@ -321,6 +362,11 @@ struct SidebarSessionRow: View {
         }
         .hoverRow(selected: selected)
         .onHover { hovered = $0 }
+        .task(id: renaming) {
+            if renaming {
+                nameFocused = true
+            }
+        }
         .animation(theme.motion.hover, value: hovered)
         .animation(theme.motion.snappy, value: deps.sign(of: session))
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
@@ -395,43 +441,41 @@ struct SidebarSessionRow: View {
         .contentShape(Rectangle())
     }
 
-    @ContentBuilder
-    private var trailing: some View {
-        if hovered, !renaming {
-            HStack(spacing: 0) {
-                if staged {
-                    IconButton(title: "Minimize", symbol: .minimize,
-                               identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).minimize", size: 22)
-                    {
-                        deps.dismissSession(session.id)
-                    }
-                }
-                IconButton(title: "Close session", symbol: .close,
-                           identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).close", size: 22, destructive: true)
+    private var hoverActions: some View {
+        HStack(spacing: 0) {
+            if staged {
+                IconButton(title: "Minimize", symbol: .minimize,
+                           identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).minimize", size: 22)
                 {
-                    askToClose()
-                }.disabled(!session.canClose)
-            }
-            .transition(.opacity)
-        } else {
-            HStack(spacing: 5) {
-                let viewers = deps.viewers(of: session)
-                if !viewers.isEmpty {
-                    AvatarStack(people: viewers, size: 15, limit: 2, ring: selected ? theme.colors.raised : theme.colors.ground)
-                }
-                if session.workingHelpers > 0 {
-                    HelperMarks(session: session).transition(AnyTransition.pop)
-                }
-                if let sign = deps.sign(of: session) {
-                    StatusSign(form: sign).transition(AnyTransition.pop)
-                } else if troubled {
-                    Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
-                } else if showsOwner, !session.isOwner, let owner = session.ownerName {
-                    PersonAvatar(name: owner, key: session.ownerUserId, size: 15).help(String(localized: "Shared by \(owner)"))
+                    deps.dismissSession(session.id)
                 }
             }
-            .padding(.trailing, 6)
+            IconButton(title: "Close session", symbol: .close,
+                       identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).close", size: 22, destructive: true)
+            {
+                askToClose()
+            }.disabled(!session.canClose)
         }
+    }
+
+    private var statusMarks: some View {
+        HStack(spacing: 5) {
+            let viewers = deps.viewers(of: session)
+            if !viewers.isEmpty {
+                AvatarStack(people: viewers, size: 15, limit: 2, ring: selected ? theme.colors.raised : theme.colors.ground)
+            }
+            if session.workingHelpers > 0 {
+                HelperMarks(session: session).transition(AnyTransition.pop)
+            }
+            if let sign = deps.sign(of: session) {
+                StatusSign(form: sign).transition(AnyTransition.pop)
+            } else if troubled {
+                Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
+            } else if showsOwner, !session.isOwner, let owner = session.ownerName {
+                PersonAvatar(name: owner, key: session.ownerUserId, size: 15).help(String(localized: "Shared by \(owner)"))
+            }
+        }
+        .padding(.trailing, 6)
     }
 
     @ContentBuilder
@@ -446,7 +490,7 @@ struct SidebarSessionRow: View {
         }
         Button(session.unseen ? "Mark as read" : "Mark as unread") { deps.markUnread(session, !session.unseen) }
         if session.isOwner {
-            Button("Rename…") { draft = session.name; renaming = true; nameFocused = true }
+            Button("Rename…") { draft = session.name; renaming = true }
         }
         Divider()
         if session.canControl, session.canOpen {

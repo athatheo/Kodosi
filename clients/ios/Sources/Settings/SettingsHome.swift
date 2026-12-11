@@ -40,11 +40,6 @@ struct SettingsHome: View {
                     .padding(.vertical, 8)
             }
             .settingsPage()
-            .animation(theme.motion.spring, value: account.devices)
-            .animation(theme.motion.spring, value: account.deviceRequests)
-            .animation(theme.motion.spring, value: account.pendingReset)
-            .animation(theme.motion.spring, value: account.deletion)
-            .animation(theme.motion.snappy, value: account.creatingRecoveryKey)
         }
         .background(theme.colors.surface)
         .tabPage("Settings")

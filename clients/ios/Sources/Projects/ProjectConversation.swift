@@ -28,8 +28,8 @@ struct ProjectConversation: View {
             if let snapshot = projects.snapshots[projectId] {
                 transcript(snapshot, state: state, targets: targets)
                     .safeAreaInset(edge: .bottom) { ProjectComposer(projectId: projectId, targets: targets) }
-            } else if let failure = state.readFailure, !state.loading {
-                ProjectRecovery(message: failure) { Task { await projects.read(projectId) } }
+            } else if !state.loading, state.readFailure != nil || state.readAttempted {
+                ProjectRecovery(message: state.readFailure ?? "") { Task { await projects.read(projectId) } }
             } else {
                 ProjectSkeleton()
             }
@@ -52,9 +52,12 @@ struct ProjectConversation: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if snapshot.hasOlder, let first = messages.first {
                     ProjectEarlierKey(loading: state.loading, identifier: "projects.messages.earlier") {
+                        state.followsLatest = false
                         Task {
                             await projects.read(projectId, before: first.position)
-                            position.scrollTo(id: first.id, anchor: .top)
+                            withTransaction(\.disablesAnimations, true) {
+                                position.scrollTo(id: first.id, anchor: .top)
+                            }
                         }
                     }
                     .padding(.bottom, 8)
@@ -69,7 +72,6 @@ struct ProjectConversation: View {
                         next: index + 1 < messages.count ? messages[index + 1] : nil,
                         targets: targets,
                     )
-                    .transition(AnyTransition.rise)
                 }
             }
             .scrollTargetLayout()
@@ -78,30 +80,33 @@ struct ProjectConversation: View {
             .padding(.bottom, 8)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-            .animation(theme.motion.spring, value: messages.last?.id)
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { _, phase in
-            touching = phase == .interacting || phase == .decelerating
+            touching = phase == .tracking || phase == .interacting || phase == .decelerating
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            let visible = max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
-            let end = max(0, geometry.contentSize.height - visible)
-            return geometry.contentOffset.y + geometry.contentInsets.top >= end - 40
-        } action: { _, bottom in
-            if bottom {
-                state.followsLatest = true
-            } else if touching {
+        .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
+            let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
+            let end = max(0, new.contentSize.height - visible)
+            let offset = new.contentOffset.y + new.contentInsets.top
+            let sizeChanged = new.contentSize != old.contentSize
+                || new.containerSize != old.containerSize
+                || new.contentInsets != old.contentInsets
+            if touching, old.contentOffset.y - new.contentOffset.y > 0.5 {
                 state.followsLatest = false
+            } else if sizeChanged {
+                if state.followsLatest, !touching, abs(offset - end) > 0.5 {
+                    withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+                }
+            } else if offset >= end - 40, new.contentOffset.y >= old.contentOffset.y {
+                state.followsLatest = true
             }
         }
-        .onScrollGeometryChange(for: [CGFloat].self) { geometry in
-            [geometry.contentSize.height, geometry.containerSize.height]
-        } action: { old, new in
-            if state.followsLatest, old != new {
-                position.scrollTo(edge: .bottom)
+        .onChange(of: messages.last?.id) { _, _ in
+            if state.followsLatest, !touching {
+                withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
             }
         }
         .overlay {

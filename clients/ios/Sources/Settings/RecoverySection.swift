@@ -74,6 +74,7 @@ struct RecoverySection: View {
             }
         }
         .disabled(account.creatingRecoveryKey)
+        .animation(theme.motion.snappy, value: account.creatingRecoveryKey)
         .accessibilityIdentifier("settings.devices.recoveryKey")
     }
 }

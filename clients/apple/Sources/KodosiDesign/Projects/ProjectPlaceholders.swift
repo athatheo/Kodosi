@@ -46,11 +46,13 @@ public struct ProjectRecovery: View {
                 Text("This did not load", bundle: .module)
                     .appTextStyle(.headline)
                     .foregroundStyle(theme.colors.ink)
-                Text(verbatim: message)
-                    .appTextStyle(.footnote)
-                    .foregroundStyle(theme.colors.inkMuted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 320)
+                if !message.isEmpty {
+                    Text(verbatim: message)
+                        .appTextStyle(.footnote)
+                        .foregroundStyle(theme.colors.inkMuted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 320)
+                }
             }
             .arrive(delay: 0.05)
             Button(action: retry) { Text("Try again", bundle: .module) }

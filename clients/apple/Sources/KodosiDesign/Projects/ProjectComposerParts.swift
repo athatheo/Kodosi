@@ -181,9 +181,9 @@ public struct ProjectMentionSuggestions: View {
                     .accessibilityIdentifier("\(identifier).\(AccessibilityIdentifier.token(target.id))")
             }
         }
+        .animation(theme.motion.snappy, value: highlighted?.id)
         .padding(5)
         .raised(Radius.lg, fill: theme.colors.lifted, elevation: .lifted)
-        .animation(theme.motion.snappy, value: highlighted?.id)
         .transition(.scale(scale: 0.96, anchor: .bottomLeading).combined(with: .opacity))
     }
 
@@ -208,7 +208,7 @@ public struct ProjectMentionSuggestions: View {
         .frame(minHeight: Self.height)
         .background {
             if highlighted {
-                SelectionPill(namespace: pill, radius: Radius.sm)
+                SelectionPill(namespace: pill, radius: Radius.lg - 5)
             }
         }
         .contentShape(Rectangle())

@@ -66,10 +66,10 @@ struct MachinesSheet: View {
                         MachinePage(machine: shown).id(shown.id).padding(.horizontal, 22).padding(.bottom, 22)
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(minHeight: listed ? 580 : nil, maxHeight: 620)
+                    .frame(height: listed ? 600 : 540)
                 }
             }
-            .frame(minHeight: listed ? 580 : nil, alignment: .top)
+            .frame(height: listed ? 600 : 540, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
         .onAppear {
@@ -105,10 +105,10 @@ private struct MachineList: View {
                     .padding(.leading, 10).padding(.trailing, 12).frame(height: 44)
                     .background {
                         if selected {
-                            SelectionPill(namespace: pill, radius: Radius.lg)
+                            SelectionPill(namespace: pill, radius: Radius.tile)
                         }
                     }
-                    .hoverRow(radius: Radius.lg, selected: selected)
+                    .hoverRow(radius: Radius.tile, selected: selected)
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(Text(verbatim: machine.power?.busy?.label ?? machine.power?.kind ?? ""))

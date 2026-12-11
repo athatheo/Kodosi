@@ -7,9 +7,13 @@ struct HistoryMessageView: View {
     let agent: AgentKind
     @State private var expanded = false
     @State private var toolFull = false
+    @State private var cachedPreview: String?
+    @State private var cachedChunks: [String]?
+    @State private var cachedTruncated = false
 
     private static let previewLimit = 2000
     private static let toolPreviewLimit = 4000
+    private static let maxExpandedBytes = 128_000
     private static let chunkBytes = 2400
 
     private var isLarge: Bool {
@@ -34,13 +38,7 @@ struct HistoryMessageView: View {
         } else if isUser {
             HStack {
                 Spacer(minLength: 60)
-                text.padding(.horizontal, 13).padding(.vertical, 9)
-                    .background {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 6, topTrailingRadius: 16, style: .continuous,
-                        )
-                        .fill(theme.colors.accentSoft)
-                    }
+                text.projectBubble()
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
@@ -53,27 +51,35 @@ struct HistoryMessageView: View {
     private var text: some View {
         VStack(alignment: .leading, spacing: 6) {
             if expanded, isLarge {
-                let chunks = Self.chunks(of: entry.content)
-                let body = LazyVStack(alignment: .leading, spacing: 2) {
+                let chunks = cachedChunks ?? Self.splitCapped(entry.content).chunks
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(chunks.indices, id: \.self) { index in
                         Text(verbatim: chunks[index])
                             .appTextStyle(.body).lineSpacing(3).foregroundStyle(theme.colors.ink).textSelection(.enabled)
                     }
-                }
-                if chunks.count > 3 {
-                    SteadyScrollView {
-                        body.frame(maxWidth: .infinity, alignment: .leading)
+                    if cachedTruncated {
+                        Text(verbatim: "…").appTextStyle(.body).foregroundStyle(theme.colors.inkFaint)
                     }
-                    .frame(maxHeight: 520)
-                } else {
-                    body
                 }
             } else {
-                Text(isLarge ? Self.prefix(entry.content, maxBytes: Self.previewLimit) + "…" : entry.content)
+                Text(verbatim: isLarge ? (cachedPreview ?? Self.prefix(entry.content, maxBytes: Self.previewLimit) + "…") : entry.content)
                     .appTextStyle(.body).lineSpacing(3).foregroundStyle(theme.colors.ink).textSelection(.enabled)
             }
             if isLarge {
-                Button(expanded ? "Show less" : "Show all") { expanded.toggle() }.buttonStyle(.kodosi(.ghost, size: .small))
+                Button(expanded ? "Show less" : "Show all") {
+                    if !expanded, cachedChunks == nil {
+                        let split = Self.splitCapped(entry.content)
+                        cachedChunks = split.chunks
+                        cachedTruncated = split.truncated
+                    }
+                    expanded.toggle()
+                }
+                .buttonStyle(.kodosi(.ghost, size: .small))
+            }
+        }
+        .onAppear {
+            if isLarge, cachedPreview == nil {
+                cachedPreview = Self.prefix(entry.content, maxBytes: Self.previewLimit) + "…"
             }
         }
     }
@@ -93,24 +99,36 @@ struct HistoryMessageView: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
                     if toolFull, isToolLarge {
-                        let chunks = Self.chunks(of: entry.content)
-                        SteadyScrollView {
-                            LazyVStack(alignment: .leading, spacing: 2) {
-                                ForEach(chunks.indices, id: \.self) { index in
-                                    Text(verbatim: chunks[index])
-                                        .appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
-                                }
+                        let chunks = cachedChunks ?? Self.splitCapped(entry.content).chunks
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(chunks.indices, id: \.self) { index in
+                                Text(verbatim: chunks[index])
+                                    .appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if cachedTruncated {
+                                Text(verbatim: "…").appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkFaint)
+                            }
                         }
-                        .frame(maxHeight: 420)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        Text(isToolLarge ? Self.prefix(entry.content, maxBytes: Self.toolPreviewLimit) + "…" : entry.content)
+                        Text(verbatim: isToolLarge ? (cachedPreview ?? Self.prefix(entry.content, maxBytes: Self.toolPreviewLimit) + "…") : entry.content)
                             .appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
                     }
                     if isToolLarge {
-                        Button(toolFull ? "Show less" : "Show all") { toolFull.toggle() }
-                            .buttonStyle(.kodosi(.ghost, size: .small))
+                        Button(toolFull ? "Show less" : "Show all") {
+                            if !toolFull, cachedChunks == nil {
+                                let split = Self.splitCapped(entry.content)
+                                cachedChunks = split.chunks
+                                cachedTruncated = split.truncated
+                            }
+                            toolFull.toggle()
+                        }
+                        .buttonStyle(.kodosi(.ghost, size: .small))
+                    }
+                }
+                .onAppear {
+                    if isToolLarge, cachedPreview == nil {
+                        cachedPreview = Self.prefix(entry.content, maxBytes: Self.toolPreviewLimit) + "…"
                     }
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading).well(Radius.md)
@@ -132,6 +150,12 @@ struct HistoryMessageView: View {
             index = text.index(after: index)
         }
         return String(text[..<index])
+    }
+
+    private static func splitCapped(_ text: String) -> (chunks: [String], truncated: Bool) {
+        let truncated = text.utf8.count > maxExpandedBytes
+        let bounded = truncated ? prefix(text, maxBytes: maxExpandedBytes) : text
+        return (chunks(of: bounded), truncated)
     }
 
     private static func chunks(of text: String) -> [String] {

@@ -10,9 +10,14 @@ nonisolated struct LicenseFile: Identifiable, Hashable, Sendable {
     }
 }
 
-nonisolated enum LicenseBlock: Hashable, Sendable {
-    case heading(String)
-    case text(AttributedString)
+nonisolated struct LicenseBlock: Identifiable, Hashable, Sendable {
+    enum Kind: Hashable, Sendable {
+        case heading(String)
+        case text(AttributedString)
+    }
+
+    let id: Int
+    let kind: Kind
 }
 
 nonisolated enum LicenseShelf {
@@ -45,10 +50,12 @@ nonisolated enum LicenseShelf {
     @concurrent static func blocks(of file: LicenseFile) async -> [LicenseBlock]? {
         guard let data = try? Data(contentsOf: file.url), let text = String(data: data, encoding: .utf8) else { return nil }
         let markdown = ["md", "markdown"].contains(file.url.pathExtension.lowercased())
-        return paragraphs(in: text).map { block($0, markdown: markdown) }
+        return paragraphs(in: text).enumerated().map { index, paragraph in
+            LicenseBlock(id: index, kind: block(paragraph, markdown: markdown))
+        }
     }
 
-    static func block(_ paragraph: String, markdown: Bool) -> LicenseBlock {
+    static func block(_ paragraph: String, markdown: Bool) -> LicenseBlock.Kind {
         guard markdown else { return .text(AttributedString(paragraph)) }
         if paragraph.hasPrefix("#"), !paragraph.contains("\n") {
             return .heading(String(paragraph.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces))

@@ -38,11 +38,11 @@ struct LicensesView: View {
                 }
             }
             .settingsPage()
+            .animation(theme.motion.soft, value: files)
         }
         .background(theme.colors.surface)
         .navigationTitle("Open-source licenses")
         .navigationBarTitleDisplayMode(.inline)
-        .animation(theme.motion.soft, value: files)
         .task {
             files = await LicenseShelf.files(in: LicenseShelf.bundledFolder)
         }
@@ -60,8 +60,8 @@ struct LicenseTextView: View {
             Group {
                 if let blocks {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(blocks.enumerated(), id: \.offset) { _, block in
-                            switch block {
+                        ForEach(blocks) { block in
+                            switch block.kind {
                             case let .heading(title):
                                 Text(verbatim: title)
                                     .appTextStyle(.headline)
@@ -83,6 +83,7 @@ struct LicenseTextView: View {
                     Spinner(size: 22).frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
+            .animation(theme.motion.fade, value: blocks)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
@@ -91,7 +92,6 @@ struct LicenseTextView: View {
         .background(theme.colors.surface)
         .navigationTitle(file.title)
         .navigationBarTitleDisplayMode(.inline)
-        .animation(theme.motion.fade, value: blocks)
         .task {
             blocks = await LicenseShelf.blocks(of: file)
             failed = blocks == nil

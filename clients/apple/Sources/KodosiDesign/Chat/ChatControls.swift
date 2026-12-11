@@ -20,6 +20,7 @@ struct ChatCommandList: View {
     let commands: [ChatCommand]
     @Binding var picked: Int
     let choose: (ChatCommand) -> Void
+    @State private var fromHover = false
 
     private static let rowHeight: CGFloat = 30
     private static let visibleRows = 6.5
@@ -34,6 +35,7 @@ struct ChatCommandList: View {
                         row(command, at: index, picked: index == picked).id(command.id)
                     }
                 }
+                .animation(theme.motion.snappy, value: picked)
                 .padding(4)
             }
             .scrollIndicators(scrolls ? .automatic : .never)
@@ -41,13 +43,14 @@ struct ChatCommandList: View {
             .frame(maxHeight: Self.rowHeight * Self.visibleRows)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: picked) { _, picked in
-                if commands.indices.contains(picked) {
+                if fromHover {
+                    fromHover = false
+                } else if commands.indices.contains(picked) {
                     proxy.scrollTo(commands[picked].id)
                 }
             }
         }
         .raised(Radius.lg, fill: theme.colors.raised)
-        .animation(theme.motion.snappy, value: picked)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Commands", bundle: .module))
         .accessibilityIdentifier("chat.commands")
@@ -79,7 +82,7 @@ struct ChatCommandList: View {
             .frame(minHeight: twoLine ? 42 : Self.rowHeight)
             .background {
                 if picked {
-                    SelectionPill(namespace: pill, radius: Radius.sm)
+                    SelectionPill(namespace: pill, radius: Radius.md)
                 }
             }
             .touchTarget(Rectangle())
@@ -87,6 +90,7 @@ struct ChatCommandList: View {
         .buttonStyle(.plain)
         .onHover { inside in
             if inside, !picked {
+                fromHover = true
                 self.picked = index
             }
         }

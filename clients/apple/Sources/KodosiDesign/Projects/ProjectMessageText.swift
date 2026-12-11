@@ -89,17 +89,7 @@ public struct ProjectMessageText: View {
     }
 
     private static func isLong(_ text: String) -> Bool {
-        if text.utf8.count > maxInlineBytes {
-            return true
-        }
-        var lines = 1
-        for byte in text.utf8 where byte == 0x0A {
-            lines += 1
-            if lines > maxInlineLines {
-                return true
-            }
-        }
-        return false
+        TextChunks.exceeds(text, lines: maxInlineLines, bytes: maxInlineBytes)
     }
 
     private static func preview(of text: String) -> String {
@@ -126,35 +116,7 @@ public struct ProjectMessageText: View {
     }
 
     private static func chunks(of text: String) -> [String] {
-        var result: [String] = []
-        var chunkStart = text.startIndex
-        var cursor = text.startIndex
-        var lines = 0
-        var bytes = 0
-        while cursor < text.endIndex {
-            let next = text.index(after: cursor)
-            let char = text[cursor]
-            bytes += char.utf8.count
-            if char == "\n" {
-                lines += 1
-                if lines >= chunkLines || bytes >= chunkBytes {
-                    result.append(String(text[chunkStart ..< cursor]))
-                    chunkStart = next
-                    lines = 0
-                    bytes = 0
-                }
-            } else if bytes >= chunkBytes {
-                result.append(String(text[chunkStart ..< next]))
-                chunkStart = next
-                lines = 0
-                bytes = 0
-            }
-            cursor = next
-        }
-        if chunkStart < text.endIndex {
-            result.append(String(text[chunkStart...]))
-        }
-        return result
+        TextChunks.split(text, chunkLines: chunkLines, chunkBytes: chunkBytes)
     }
 
     private func words(_ runs: [ProseRun], named: ProjectMentions.Named, code: Color) -> Text {
@@ -263,5 +225,92 @@ private struct MentionRenderer: TextRenderer {
                 context.draw(run)
             }
         }
+    }
+}
+
+enum TextChunks {
+    static let maxChunkLines = 40
+    static let maxChunkBytes = 2400
+
+    static func exceeds(_ text: String, lines maxLines: Int, bytes maxBytes: Int) -> Bool {
+        if text.utf8.count > maxBytes {
+            return true
+        }
+        var lines = 1
+        for byte in text.utf8 where byte == 0x0A {
+            lines += 1
+            if lines > maxLines {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func cappedHead(_ text: String, maxBytes: Int) -> (text: String, truncated: Bool) {
+        guard text.utf8.count > maxBytes else { return (text, false) }
+        var index = text.startIndex
+        var bytes = 0
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            bytes += text[index].utf8.count
+            if bytes >= maxBytes {
+                break
+            }
+            index = next
+        }
+        return (String(text[..<index]), true)
+    }
+
+    static func cappedTail(_ text: String, maxBytes: Int) -> (text: String, truncated: Bool) {
+        guard text.utf8.count > maxBytes else { return (text, false) }
+        var index = text.endIndex
+        var bytes = 0
+        while index > text.startIndex {
+            let prev = text.index(before: index)
+            bytes += text[prev].utf8.count
+            if bytes >= maxBytes {
+                break
+            }
+            index = prev
+        }
+        if let newline = text[index...].firstIndex(of: "\n"), text.distance(from: index, to: newline) < 200 {
+            let after = text.index(after: newline)
+            if after < text.endIndex {
+                index = after
+            }
+        }
+        return (String(text[index...]), true)
+    }
+
+    static func split(_ text: String, chunkLines: Int = maxChunkLines, chunkBytes: Int = maxChunkBytes) -> [String] {
+        var result: [String] = []
+        var chunkStart = text.startIndex
+        var cursor = text.startIndex
+        var lines = 0
+        var bytes = 0
+        while cursor < text.endIndex {
+            let next = text.index(after: cursor)
+            let char = text[cursor]
+            bytes += char.utf8.count
+            if char == "\n" {
+                lines += 1
+                if lines >= chunkLines || bytes >= chunkBytes {
+                    result.append(String(text[chunkStart ..< cursor]))
+                    chunkStart = next
+                    lines = 0
+                    bytes = 0
+                }
+            } else if bytes >= chunkBytes {
+                result.append(String(text[chunkStart ..< next]))
+                chunkStart = next
+                lines = 0
+                bytes = 0
+            }
+            cursor = next
+        }
+        if chunkStart < text.endIndex {
+            result.append(String(text[chunkStart...]))
+        }
+        return result
     }
 }

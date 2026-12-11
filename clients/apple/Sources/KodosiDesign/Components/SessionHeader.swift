@@ -125,8 +125,13 @@ public struct ActionsKey: View {
             .foregroundStyle(theme.colors.accentStrong)
             .frame(width: 26, height: 26)
             .background {
-                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
-                    .fill(lit ? theme.colors.accentSoft : .clear)
+                if lit {
+                    BezelBackground(
+                        shape: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous),
+                        fill: theme.colors.accentSoft,
+                        bezel: .quiet,
+                    )
+                }
             }
             .contentShape(Rectangle())
     }

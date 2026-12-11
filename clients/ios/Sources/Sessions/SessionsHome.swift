@@ -47,9 +47,10 @@ struct SessionsHome: View {
         .background(theme.colors.surface)
         .readableWidth()
         .refreshable { await store.refresh() }
-        .overlay { emptyContent(placeholder) }
-        .animation(theme.motion.fade, value: placeholder)
-        .animation(theme.motion.soft, value: computers.flatMap { $0.folders.map(\.id) })
+        .overlay {
+            emptyContent(placeholder)
+                .animation(theme.motion.fade, value: placeholder)
+        }
         .tabPage("Sessions")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

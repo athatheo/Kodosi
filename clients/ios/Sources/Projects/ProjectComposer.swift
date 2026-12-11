@@ -43,6 +43,7 @@ struct ProjectComposer: View {
                     .accessibilityIdentifier("projects.composer.send")
             }
             .composerField(focused: focused)
+            .animation(theme.motion.hover, value: focused)
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
@@ -50,7 +51,6 @@ struct ProjectComposer: View {
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .animation(theme.motion.snappy, value: suggestions)
-        .animation(theme.motion.hover, value: focused)
         .animation(theme.motion.snappy, value: state.canPost)
         .animation(theme.motion.spring, value: state.failure)
         .sensoryFeedback(.impact(weight: .light), trigger: state.sent)

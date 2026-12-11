@@ -324,17 +324,8 @@ struct ChatWork: View {
                     }
 
                     if thoughtOpen, !reasoningTexts.isEmpty {
-                        SteadyScrollView {
-                            Text(reasoningTexts.joined(separator: "\n\n"))
-                                .font(mac: 12, ios: .footnote).lineSpacing(2)
-                                .foregroundStyle(theme.colors.inkMuted)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                        }
-                        .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
-                        .well(Radius.sm)
-                        .transition(.opacity)
+                        ReasoningBox(texts: reasoningTexts)
+                            .transition(.opacity)
                     }
 
                     if filesOpen, !changedFiles.isEmpty {
@@ -938,28 +929,113 @@ struct ChatStepDetail: View {
     }
 }
 
+struct ReasoningBox: View {
+    @Environment(\.theme) private var theme
+    let texts: [String]
+
+    private static let maxBytes = 128_000
+
+    var body: some View {
+        let joined = texts.joined(separator: "\n\n")
+        if TextChunks.exceeds(joined, lines: 12, bytes: 2000) {
+            let capped = TextChunks.cappedHead(joined, maxBytes: Self.maxBytes)
+            let chunks = TextChunks.split(capped.text)
+            SteadyScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(chunks.indices, id: \.self) { index in
+                        Text(verbatim: chunks[index])
+                    }
+                    if capped.truncated {
+                        Text(verbatim: "…").foregroundStyle(theme.colors.inkFaint)
+                    }
+                }
+                .font(mac: 12, ios: .footnote).lineSpacing(2)
+                .foregroundStyle(theme.colors.inkMuted)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+            }
+            .frame(height: 160)
+            .well(Radius.sm)
+        } else {
+            SteadyScrollView {
+                Text(verbatim: joined)
+                    .font(mac: 12, ios: .footnote).lineSpacing(2)
+                    .foregroundStyle(theme.colors.inkMuted)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+            }
+            .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
+            .well(Radius.sm)
+        }
+    }
+}
+
 struct CodeTile: View {
     @Environment(\.theme) private var theme
     let text: String
     var output = ""
     var most: CGFloat = 180
 
+    private static let maxTextBytes = 64000
+    private static let maxOutputBytes = 128_000
+
+    private var isLong: Bool {
+        TextChunks.exceeds(text, lines: 14, bytes: 2000) || TextChunks.exceeds(output, lines: 14, bytes: 2000)
+    }
+
     var body: some View {
-        SteadyScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                if !text.isEmpty {
-                    Text(verbatim: text).foregroundStyle(theme.colors.ink)
+        if isLong {
+            let cappedText = TextChunks.cappedHead(text, maxBytes: Self.maxTextBytes)
+            let cappedOutput = TextChunks.cappedTail(output, maxBytes: Self.maxOutputBytes)
+            let textChunks = cappedText.text.isEmpty ? [] : TextChunks.split(cappedText.text)
+            let outputChunks = cappedOutput.text.isEmpty ? [] : TextChunks.split(cappedOutput.text)
+            SteadyScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if !textChunks.isEmpty {
+                        ForEach(textChunks.indices, id: \.self) { index in
+                            Text(verbatim: textChunks[index]).foregroundStyle(theme.colors.ink)
+                        }
+                        if cappedText.truncated {
+                            Text(verbatim: "…").foregroundStyle(theme.colors.inkFaint)
+                        }
+                    }
+                    if !outputChunks.isEmpty {
+                        if !textChunks.isEmpty {
+                            Spacer(minLength: 4)
+                        }
+                        if cappedOutput.truncated {
+                            Text(verbatim: "…").foregroundStyle(theme.colors.inkFaint)
+                        }
+                        ForEach(outputChunks.indices, id: \.self) { index in
+                            Text(verbatim: outputChunks[index]).foregroundStyle(theme.colors.inkMuted)
+                        }
+                    }
                 }
-                if !output.isEmpty {
-                    Text(verbatim: output).foregroundStyle(theme.colors.inkMuted)
-                }
+                .appTextStyle(.monoCaption).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
-            .appTextStyle(.monoCaption).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .defaultScrollAnchor(output.isEmpty ? .top : .bottom)
+            .frame(height: most)
+            .well(Radius.md)
+        } else {
+            SteadyScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !text.isEmpty {
+                        Text(verbatim: text).foregroundStyle(theme.colors.ink)
+                    }
+                    if !output.isEmpty {
+                        Text(verbatim: output).foregroundStyle(theme.colors.inkMuted)
+                    }
+                }
+                .appTextStyle(.monoCaption).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .defaultScrollAnchor(output.isEmpty ? .top : .bottom)
+            .frame(maxHeight: most).fixedSize(horizontal: false, vertical: true)
+            .well(Radius.md)
         }
-        .defaultScrollAnchor(output.isEmpty ? .top : .bottom)
-        .frame(maxHeight: most).fixedSize(horizontal: false, vertical: true)
-        .well(Radius.md)
     }
 }
 

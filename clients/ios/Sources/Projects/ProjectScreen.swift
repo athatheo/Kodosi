@@ -66,7 +66,11 @@ struct ProjectScreen: View {
             return projects.detailFailures[projectId].map(ContentKind.failed) ?? .loading
         }
         let drawsSnapshot = wide || screen.section != .sessions
-        if drawsSnapshot, projects.snapshots[projectId] == nil, projects.view(projectId).readFailure == nil {
+        let state = projects.view(projectId)
+        if drawsSnapshot, projects.snapshots[projectId] == nil {
+            if !state.loading, state.readFailure != nil || state.readAttempted {
+                return .failed(state.readFailure ?? "")
+            }
             return .loading
         }
         return .sections

@@ -110,7 +110,9 @@
             if !coordinator.updatingFromView, view.string != text {
                 coordinator.updatingFromBinding = true
                 view.string = text
-                coordinator.undo.removeAllActions()
+                if text.isEmpty {
+                    coordinator.undo.removeAllActions()
+                }
                 let end = (text as NSString).length
                 view.setSelectedRange(NSRange(location: end, length: 0))
                 coordinator.updatingFromBinding = false
@@ -311,7 +313,14 @@
             }
         }
 
-        var placeholderColor = NSColor.secondaryLabelColor
+        var placeholderColor = NSColor.secondaryLabelColor {
+            didSet {
+                if placeholderColor != oldValue {
+                    needsDisplay = true
+                }
+            }
+        }
+
         private var fittedFont: NSFont?
         private var lineHeight: CGFloat = 18
 
@@ -357,9 +366,18 @@
         func exactHeight(forWidth width: CGFloat) -> CGFloat {
             let inset = textContainerInset.height * 2
             guard let layoutManager, let textContainer else { return lineHeight + inset }
-            textContainer.containerSize = NSSize(width: max(20, width), height: .greatestFiniteMagnitude)
+            let previousSize = textContainer.containerSize
+            let targetWidth = max(20, width)
+            let changed = abs(previousSize.width - targetWidth) > 0.5 || previousSize.height != .greatestFiniteMagnitude
+            if changed {
+                textContainer.containerSize = NSSize(width: targetWidth, height: .greatestFiniteMagnitude)
+            }
             layoutManager.ensureLayout(for: textContainer)
-            return max(lineHeight, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
+            let height = max(lineHeight, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
+            if changed, previousSize.width > 0 {
+                textContainer.containerSize = previousSize
+            }
+            return height
         }
 
         override public func becomeFirstResponder() -> Bool {

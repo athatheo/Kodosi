@@ -195,13 +195,16 @@ public final class ProjectStore {
         let state = view(projectId)
         guard !state.loading else { return }
         state.loading = true
+        state.readAttempted = false
         state.readFailure = nil
         defer { state.loading = false }
         do {
             try await act(projectId, ProjectAction.read(before: before))
+            state.readAttempted = true
         } catch is CancellationError {
             return
         } catch {
+            state.readAttempted = true
             state.readFailure = error.localizedDescription
         }
     }

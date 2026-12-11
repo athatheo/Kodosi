@@ -260,14 +260,21 @@ struct FollowsEnd: ViewModifier {
                 let end = max(0, new.contentSize.height - visible)
                 let offset = new.contentOffset.y + new.contentInsets.top
                 atEnd?.wrappedValue = offset >= end - 40
-                if new.contentSize != old.contentSize || new.containerSize != old.containerSize || new.contentInsets != old.contentInsets {
-                    if following, abs(offset - end) > 0.5 {
+                let sizeChanged = new.contentSize != old.contentSize
+                    || new.containerSize != old.containerSize
+                    || new.contentInsets != old.contentInsets
+                let movedUp = old.contentOffset.y - new.contentOffset.y
+                let userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+                if userScrolling || !sizeChanged, movedUp > Self.leaves(phase) {
+                    following = false
+                } else if sizeChanged {
+                    if following, phase == .idle, abs(offset - end) > 0.5 {
                         withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
                     }
-                } else if offset >= end - 40, !holding || phase == .interacting || phase == .decelerating {
+                } else if offset >= end - 40, new.contentOffset.y >= old.contentOffset.y,
+                          !holding || phase == .interacting || phase == .decelerating
+                {
                     following = true
-                } else if old.contentOffset.y - new.contentOffset.y > Self.leaves(phase) {
-                    following = false
                 }
             }
             .onScrollPhaseChange { _, new in phase = new }
@@ -278,14 +285,14 @@ struct FollowsEnd: ViewModifier {
         switch phase {
         case .tracking, .interacting, .decelerating:
             0.5
+        case .animating:
+            8
         case .idle:
             #if os(iOS)
                 .infinity
             #else
                 8
             #endif
-        default:
-            .infinity
         }
     }
 }

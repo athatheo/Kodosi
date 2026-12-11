@@ -37,7 +37,7 @@ struct ComputerDetailView: View {
                 theme.colors.surface
             }
         }
-        .onChange(of: device == nil) { _, gone in
+        .onChange(of: device == nil, initial: true) { _, gone in
             if gone {
                 dismiss()
             }
@@ -130,9 +130,6 @@ struct ComputerDetailView: View {
         .background(theme.colors.surface)
         .navigationTitle(device.title)
         .navigationBarTitleDisplayMode(.inline)
-        .animation(theme.motion.fade, value: power?.problem != nil)
-        .animation(theme.motion.fade, value: online)
-        .animation(theme.motion.fade, value: launcher.catalog)
         .task(id: "\(deviceId) \(online)") {
             guard online else { return }
             async let catalog: Void = launcher.refresh()

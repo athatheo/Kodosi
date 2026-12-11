@@ -141,11 +141,11 @@ struct HistoryView: View {
                         .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                         .background {
                             if selected {
-                                RaisedBackground(shape: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous),
+                                RaisedBackground(shape: RoundedRectangle(cornerRadius: Radius.md, style: .continuous),
                                                  fill: theme.colors.raised, elevation: .resting)
                             }
                         }
-                        .hoverRow(radius: Radius.lg, selected: selected)
+                        .hoverRow(radius: Radius.md, selected: selected)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("panel.resume.conversation.\(AccessibilityIdentifier.token(conversation.id))")
