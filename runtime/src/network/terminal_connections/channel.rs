@@ -272,7 +272,9 @@ impl<T: Transport> Channel<T> {
                 if !self.tls.wants_write() {
                     return Ok(());
                 }
-                let mut wire = Vec::with_capacity(MESSAGE_BYTES);
+                // The route retains this allocation until acknowledged. Size it
+                // for the actual TLS record, including tiny keystrokes and ACKs.
+                let mut wire = Vec::new();
                 while self.tls.wants_write() && wire.len() < MESSAGE_BYTES {
                     self.tls
                         .write_tls(&mut Message(&mut wire))
@@ -290,6 +292,9 @@ struct Message<'a>(&'a mut Vec<u8>);
 impl std::io::Write for Message<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let taken = bytes.len().min(MESSAGE_BYTES.saturating_sub(self.0.len()));
+        if self.0.is_empty() && taken >= 16 * 1024 {
+            self.0.reserve(MESSAGE_BYTES);
+        }
         self.0.extend_from_slice(&bytes[..taken]);
         Ok(taken)
     }
@@ -522,6 +527,18 @@ pub(super) mod tests {
         async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
             Ok(self.incoming.recv().await)
         }
+    }
+
+    #[test]
+    fn a_short_record_keeps_only_a_small_allocation_and_a_large_one_is_bounded() {
+        let mut wire = Vec::new();
+        Message(&mut wire).write_all(&[0; 86]).unwrap();
+        assert!(wire.capacity() < 256);
+        let mut wire = Vec::new();
+        let written = Message(&mut wire)
+            .write(&vec![0; MESSAGE_BYTES + 1])
+            .unwrap();
+        assert_eq!((written, wire.len()), (MESSAGE_BYTES, MESSAGE_BYTES));
     }
 
     pub(in crate::network::terminal_connections) fn pipes() -> (Pipe, Pipe) {

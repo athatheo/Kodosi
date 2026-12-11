@@ -107,6 +107,35 @@ impl View {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_short_output_tail_is_acknowledged_within_one_batch_interval() {
+    let mut view = view().await;
+    let initial = view.keyframe(7, 200).await;
+    assert!(matches!(
+        view.updates.recv().await,
+        Some(RemoteUpdate::Checkpoint { .. })
+    ));
+    assert!(matches!(view.sent_by_view().await, Frame::Ack { received } if received == initial));
+    let start = tokio::time::Instant::now();
+    let mut total = initial;
+    for sequence in 7..=8 {
+        total += view
+            .host
+            .send(&Frame::Output {
+                first_sequence: sequence,
+                chunks: vec![Bytes::from_static(b"a")],
+            })
+            .await
+            .unwrap() as u64;
+        assert!(matches!(
+            view.updates.recv().await,
+            Some(RemoteUpdate::Raw { .. })
+        ));
+    }
+    assert!(matches!(view.sent_by_view().await, Frame::Ack { received } if received == total));
+    assert!(start.elapsed() <= Duration::from_millis(21));
+}
+
 #[tokio::test]
 async fn a_view_installs_each_whole_snapshot_and_acknowledges_what_it_received() {
     let mut view = view().await;

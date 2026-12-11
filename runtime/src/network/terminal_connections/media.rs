@@ -63,7 +63,7 @@ async fn unpack(
             }
         };
         for frame in handed {
-            if frames.send(frame.to_vec()).await.is_err() {
+            if frames.send(frame.into()).await.is_err() {
                 return;
             }
         }

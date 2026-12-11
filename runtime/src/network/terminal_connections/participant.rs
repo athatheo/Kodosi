@@ -14,7 +14,9 @@ use crate::network::untrusted;
 use crate::text::Text;
 
 const ACKNOWLEDGE_BYTES: u64 = 4 * 1024;
-const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(100);
+// Coalesce small writes but settle a quiet tail promptly so recovery can
+// start as soon as the sender's in-flight count reaches zero.
+const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(20);
 const UNCONFIRMED_INPUT: u64 = 64 * 1024;
 const PROGRESS_SPACING: Duration = Duration::from_millis(100);
 const FILE_TRANSIT_SECONDS: f64 = 0.5;

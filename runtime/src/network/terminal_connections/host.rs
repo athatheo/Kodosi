@@ -23,6 +23,8 @@ use crate::{
 const VIEWERS: usize = crate::protocol::TERMINAL_VIEWERS_MOST;
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const LATE_HEARTBEATS: u32 = 2;
+// Recheck input and revocation between output bursts even on a wide open path.
+const SEND_BURST: usize = 4;
 const KEYFRAME_SPACING: Duration = Duration::from_millis(500);
 const EXACT_AFTER_QUIET: Duration = Duration::from_secs(1);
 const UNCONFIRMED_INPUT: u64 = 256 * 1024;
@@ -751,10 +753,12 @@ impl<'a, T: Transport> Stream<'a, T> {
         let mut metadata = tokio::time::interval(Duration::from_secs(1));
         metadata.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            if let Some(end) = self.advance().await? {
+            let mut remaining = SEND_BURST;
+            if let Some(end) = self.advance_terminal(&mut remaining).await? {
                 self.channel.send(&Frame::End(end)).await?;
                 return Ok(());
             }
+            self.send_pipe_parts(&mut remaining).await?;
             let idle = self.parts.is_empty() && self.pacer.in_transit() == 0;
             let switching = self
                 .metadata
@@ -816,6 +820,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                     None => return Err(Error::Closed),
                 },
+                () = std::future::ready(()), if remaining == 0 => continue,
                 mut published = self.output.recv() => {
                     for count in 1..=wire::RAW_BATCH_LIMIT {
                         if let Some(end) = self.published(published) {
@@ -851,19 +856,12 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
     }
 
-    async fn advance(&mut self) -> Result<Option<End>> {
-        let end = self.advance_terminal().await?;
-        if end.is_none() {
-            self.send_pipe_parts().await?;
-        }
-        Ok(end)
-    }
-
-    async fn send_pipe_parts(&mut self) -> Result<()> {
+    async fn send_pipe_parts(&mut self, remaining: &mut usize) -> Result<()> {
         let typing = self
             .typed_at
             .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
-        while !self.pipe_parts.is_empty()
+        while *remaining > 0
+            && !self.pipe_parts.is_empty()
             && self.parts.is_empty()
             && (!self.live || self.waiting.is_empty())
             && if typing {
@@ -876,6 +874,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 break;
             };
             let sent = self.channel.send(&frame).await?;
+            *remaining -= 1;
             if frame.carries_output() {
                 self.pacer.sent(sent as u64, tokio::time::Instant::now());
             }
@@ -997,8 +996,8 @@ impl<'a, T: Transport> Stream<'a, T> {
         Ok(())
     }
 
-    async fn advance_terminal(&mut self) -> Result<Option<End>> {
-        loop {
+    async fn advance_terminal(&mut self, remaining: &mut usize) -> Result<Option<End>> {
+        while *remaining > 0 {
             if !self.live && self.parts.is_empty() && self.pacer.in_transit() == 0 {
                 self.pacer.idle();
                 if self
@@ -1028,7 +1027,9 @@ impl<'a, T: Transport> Stream<'a, T> {
                 return Ok(None);
             }
             self.send_next().await?;
+            *remaining -= 1;
         }
+        Ok(None)
     }
 
     async fn send_next(&mut self) -> Result<()> {
