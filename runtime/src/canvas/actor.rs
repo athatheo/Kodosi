@@ -809,7 +809,13 @@ impl Actor {
                 revision,
                 offset,
             } => {
-                let answer = self.files.read(&key, revision, offset).await;
+                let before = self.stamp.now();
+                let answer = self.files.read(&key, revision, offset, &self.stamp).await;
+                if matches!(&answer, Ok(CanvasAnswer::Stale { revision, .. }) if *revision > before)
+                {
+                    self.change = Some(self.mark(key));
+                    self.publish();
+                }
                 drop(reply.send(answer));
             }
             CanvasRequest::Remove { keys } => {

@@ -132,7 +132,7 @@ async fn a_large_file_comes_in_parts_of_one_revision() {
     loop {
         let CanvasAnswer::Part {
             total, data, kind, ..
-        } = files.read(&key, 1, offset).await.unwrap()
+        } = files.read(&key, 1, offset, &stamp).await.unwrap()
         else {
             panic!("expected a part");
         };
@@ -148,11 +148,86 @@ async fn a_large_file_comes_in_parts_of_one_revision() {
         }
     }
     assert_eq!(read, content);
-    assert!(files.read(&key, 1, offset).await.is_err());
+    assert!(files.read(&key, 1, offset, &stamp).await.is_err());
     assert_eq!(
-        files.read(&key, 7, 0).await.unwrap(),
+        files.read(&key, 7, 0, &stamp).await.unwrap(),
         CanvasAnswer::Stale { key, revision: 1 }
     );
+}
+
+#[tokio::test]
+async fn interleaving_files_cannot_splice_different_versions_of_one_page() {
+    let folder = tempfile::tempdir().unwrap();
+    let page = folder.path().join("report.html");
+    let other = folder.path().join("other.html");
+    std::fs::write(&page, vec![b'a'; PART_BYTES + 1]).unwrap();
+    std::fs::write(&other, b"other").unwrap();
+    let stamp = Stamp::default();
+    let mut files = Files::default();
+    show(&mut files, vec![page.clone(), other], &stamp)
+        .await
+        .unwrap();
+    let items = files.items();
+    let (a, b) = (&items[1], &items[0]);
+    let read = async |files: &mut Files, item: &super::CanvasItem, offset| {
+        files
+            .read(&item.key, item.revision, offset, &stamp)
+            .await
+            .unwrap()
+    };
+    assert!(matches!(
+        read(&mut files, a, 0).await,
+        CanvasAnswer::Part { .. }
+    ));
+    read(&mut files, b, 0).await;
+    assert!(matches!(
+        read(&mut files, a, PART_BYTES as u64).await,
+        CanvasAnswer::Part { .. }
+    ));
+    read(&mut files, b, 0).await;
+    std::fs::write(page, vec![b'b'; PART_BYTES + 1]).unwrap();
+    let CanvasAnswer::Stale { revision, .. } = read(&mut files, a, PART_BYTES as u64).await else {
+        panic!("an edited page needs a fresh read");
+    };
+    assert!(revision > a.revision);
+    let current = &files.items()[1];
+    assert_eq!(current.revision, revision);
+    let CanvasAnswer::Part { data, .. } = read(&mut files, current, 0).await else {
+        panic!("expected the new page");
+    };
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .unwrap(),
+        vec![b'b'; PART_BYTES]
+    );
+}
+
+#[tokio::test]
+async fn a_file_that_returns_with_unchanged_metadata_becomes_readable_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("report.html");
+    let away = folder.path().join("away.html");
+    std::fs::write(&path, b"report").unwrap();
+    let mut files = Files::default();
+    let stamp = Stamp::default();
+    show(&mut files, vec![path.clone()], &stamp).await.unwrap();
+    let before = &files.items()[0];
+    std::fs::rename(&path, &away).unwrap();
+    files.check(&stamp).await;
+    assert!(files.items()[0].missing);
+    std::fs::rename(away, path).unwrap();
+    let checked = files.check(&stamp).await;
+    let item = &files.items()[0];
+    assert_eq!(checked.changed, [item.key.clone()]);
+    assert!(!item.missing && item.revision > before.revision);
+    assert!(matches!(
+        files
+            .read(&item.key, item.revision, 0, &stamp)
+            .await
+            .unwrap(),
+        CanvasAnswer::Part { .. }
+    ));
 }
 
 #[test]
