@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -33,8 +35,8 @@ import com.kodosi.mobile.R
 import kotlinx.coroutines.launch
 
 @Stable
-internal class EndFollowing(private val list: LazyListState) : NestedScrollConnection {
-    var on by mutableStateOf(true)
+internal class EndFollowing(private val list: LazyListState, state: MutableState<Boolean>) : NestedScrollConnection {
+    var on by state
 
     val behind: Boolean get() = !on && list.canScrollForward
 
@@ -46,10 +48,12 @@ internal class EndFollowing(private val list: LazyListState) : NestedScrollConne
 
 @Composable
 internal fun rememberEndFollowing(list: LazyListState, end: Int): EndFollowing {
-    val following = remember(list) { EndFollowing(list) }
+    val on = rememberSaveable(list) { mutableStateOf(true) }
+    val following = remember(list) { EndFollowing(list, on) }
     val last by rememberUpdatedState(end)
     LaunchedEffect(list) {
-        snapshotFlow { list.canScrollForward }.collect { if (!it) following.on = true }
+        snapshotFlow { !list.canScrollForward && list.layoutInfo.totalItemsCount > 0 }
+            .collect { if (it) following.on = true }
     }
     LaunchedEffect(list) {
         snapshotFlow { following.on && list.canScrollForward && !list.isScrollInProgress }.collect {

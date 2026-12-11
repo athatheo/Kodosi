@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -216,6 +218,10 @@ internal fun ChatThread(
     closeFind: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (view.chat == null) {
+        Spacer(modifier)
+        return
+    }
     val starting = remember(view.queued) { view.queued.firstOrNull { it.starting } }
     val rows = remember(view.items, view.working, starting) { ChatRow.rows(view.items, view.working, starting) }
     val working = view.state == ChatState.WORKING
@@ -225,8 +231,9 @@ internal fun ChatThread(
     val following = rememberEndFollowing(list, entries.size)
     val query = rememberTextFieldState()
     val needle = if (finding) query.text.trim().toString() else ""
-    val matches = remember(entries, needle) {
-        if (needle.isEmpty()) {
+    val writings = LocalChatWritings.current
+    val matches by remember(entries, needle, writings) {
+        val candidates = if (needle.isEmpty()) {
             emptyList()
         } else {
             entries.flatMapIndexed { index, entry ->
@@ -235,8 +242,11 @@ internal fun ChatThread(
                     is ThreadEntry.Person -> entry.row
                     else -> null
                 }
-                row?.matchTargets(needle)?.map { ChatFindHit(index, it) }.orEmpty()
+                row?.matchTargets(needle, includeLive = true)?.map { ChatFindHit(index, it) }.orEmpty()
             }
+        }
+        derivedStateOf(structuralEqualityPolicy()) {
+            candidates.filter { writings(it.targetId)?.text?.contains(needle, ignoreCase = true) != false }
         }
     }
     var match by rememberSaveable(needle) { mutableIntStateOf(0) }
@@ -261,8 +271,7 @@ internal fun ChatThread(
     }
     val end by rememberUpdatedState(entries.size)
     val arrived = remember { Arrived() }
-    val loaded = view.chat != null
-    SideEffect { if (loaded) arrived.settle(entries) }
+    SideEffect { arrived.settle(entries) }
     LaunchedEffect(sent) {
         if (sent == 0) return@LaunchedEffect
         following.on = true
@@ -298,7 +307,11 @@ internal fun ChatThread(
             }
         ) {
             LazyColumn(Modifier.fillMaxSize().nestedScroll(following), state = list) {
-                items(entries, key = { it.key }) { entry ->
+                items(
+                    entries,
+                    key = { it.key },
+                    contentType = { if (it is ThreadEntry.Agent) it.row.kind::class else it::class }
+                ) { entry ->
                     val fresh = remember { arrived.fresh(entry.key) }
                     SideEffect { arrived.keys += entry.key }
                     val selected = matchHit != null && entries[matchHit.entryIndex].key == entry.key
@@ -318,7 +331,7 @@ internal fun ChatThread(
                     Spacer(Modifier.height(16.dp))
                 }
             }
-            if (loaded && rows.isEmpty() && view.state != ChatState.WORKING) {
+            if (rows.isEmpty() && view.state != ChatState.WORKING) {
                 AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
             }
             LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))

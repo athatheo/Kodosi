@@ -78,7 +78,7 @@ fun SessionChatView(
         launch { chat.attempt.collect { unsentMessage = it?.saved() } }
         snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
     }
-    var sent by rememberSaveable(session.id) { mutableIntStateOf(0) }
+    var sent by remember(session.id) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
