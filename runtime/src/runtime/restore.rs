@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, HashSet},
-    io::Read as _,
+    io::{self, Read as _},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -20,7 +20,7 @@ use super::saver::Saver;
 const FILE: &str = "terminals.json";
 const UPDATING: &str = "updating.json";
 const UPDATE_RETURN: Duration = Duration::from_mins(10);
-const MOST_BYTES: usize = 1024 * 1024;
+const MOST_BYTES: usize = super::MAX_SESSIONS * 64 * 1024;
 const SCREENS: &str = "screens";
 const SCREEN_MOST_BYTES: usize = 1024 * 1024;
 const RESTORED: &[u8] = b"\x1b]8;;\x1b\\\x1b[0m\r\n\x1b[2mRestored\x1b[0m\r\n";
@@ -99,20 +99,38 @@ pub(super) struct Restore {
     screens: PathBuf,
     updating: PathBuf,
     updated: bool,
+    can_prune: bool,
     pending: Vec<Saved>,
     pub starting: BTreeMap<Uuid, Saved>,
     written: Vec<Saved>,
     saver: Saver,
 }
 
+fn read_terminals(path: &Path) -> io::Result<Vec<Saved>> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(MOST_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > MOST_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the list of terminals is too large",
+        ));
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
 impl Restore {
     pub(super) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
-        let pending: Vec<Saved> = std::fs::read(&file)
-            .ok()
-            .filter(|bytes| bytes.len() <= MOST_BYTES)
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (pending, can_prune) = match read_terminals(&file) {
+            Ok(saved) => (saved, true),
+            Err(error) => {
+                if error.kind() != io::ErrorKind::NotFound {
+                    tracing::warn!(%error, "could not read the terminals that come back");
+                }
+                (Vec::new(), false)
+            }
+        };
         let updating = data_root.join(UPDATING);
         let updated = std::fs::read(&updating)
             .ok()
@@ -123,6 +141,7 @@ impl Restore {
             screens: data_root.join(SCREENS),
             updating,
             updated,
+            can_prune,
             written: pending.clone(),
             pending,
             starting: BTreeMap::new(),
@@ -160,15 +179,18 @@ impl Restore {
             .find_map(|terminal| terminal.owner.clone())
     }
 
-    pub(super) fn returning(&self) -> HashSet<Uuid> {
-        self.pending.iter().map(|terminal| terminal.id).collect()
-    }
-
-    pub(super) fn returning_files(&self) -> HashSet<Uuid> {
-        self.pending
+    pub(super) async fn keep_returning(&self, data_root: &Path) {
+        if !self.can_prune {
+            return;
+        }
+        let sessions = self.pending.iter().map(|terminal| terminal.id).collect();
+        crate::canvas::keep_profiles(data_root, &sessions);
+        let files = self
+            .pending
             .iter()
             .map(|terminal| terminal.files.unwrap_or(terminal.id))
-            .collect()
+            .collect();
+        super::keep_files(data_root, files).await;
     }
 
     pub(super) fn save(&mut self, live: Vec<Saved>) {
@@ -183,6 +205,12 @@ impl Restore {
             return;
         }
         match serde_json::to_vec(&terminals) {
+            Ok(bytes) if bytes.len() > MOST_BYTES => {
+                tracing::warn!(
+                    bytes = bytes.len(),
+                    "the list of terminals is too large to save"
+                );
+            }
             Ok(bytes) => {
                 self.saver.save(bytes);
                 self.written = terminals;
@@ -199,7 +227,7 @@ impl Restore {
         self.screens.join(id.to_string())
     }
 
-    pub(super) fn keep_screens(&self, screens: Vec<(Uuid, Vec<u8>)>) {
+    fn prune_screens(&self) {
         let saved = self
             .written
             .iter()
@@ -217,6 +245,12 @@ impl Restore {
             if !id.is_some_and(|id| saved.contains(&id)) {
                 drop(std::fs::remove_file(file.path()));
             }
+        }
+    }
+
+    pub(super) fn keep_screens(&self, screens: Vec<(Uuid, Vec<u8>)>) {
+        if self.can_prune {
+            self.prune_screens();
         }
         for (id, screen) in screens {
             let screen = newest_lines(&screen, SCREEN_MOST_BYTES);

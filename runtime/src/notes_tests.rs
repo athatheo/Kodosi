@@ -63,14 +63,6 @@ impl Device {
         self.notebook.frame(notebook, &frame.to_string());
     }
 
-    async fn close(&mut self) {
-        let Open {
-            desk, ended, trade, ..
-        } = self.notebook.open.take().expect("no notebook is open");
-        drop((desk, trade));
-        drop(ended.await);
-    }
-
     async fn hear(&mut self, wanted: impl Fn(&Value) -> bool + Send + Sync) -> Value {
         let heard = timeout(PATIENCE, async {
             loop {
@@ -145,11 +137,10 @@ impl Device {
     }
 
     async fn start_again_without_the_notebook(&mut self, server: &NotesServer) {
-        if self.notebook.open.is_some() {
-            self.close().await;
-        }
-        let folder = self.root.path().join(FOLDER);
-        std::fs::remove_dir_all(folder.join(server.user().to_string())).unwrap();
+        self.notebook.shutdown().await;
+        let root = kodosi_os::fs::canonicalize(self.root.path()).unwrap();
+        std::fs::remove_dir_all(root.join(FOLDER).join(server.user().to_string())).unwrap();
+        self.notebook = Notebook::load(&root, false);
         self.signed_in(server);
         self.day().await;
     }
@@ -317,7 +308,7 @@ async fn a_note_that_a_device_heard_of_and_has_no_longer_merges_with_what_the_pe
     until("the phone kept how far it read", || file.exists()).await;
     let mut heard: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     heard["units"] = json!(0);
-    phone.close().await;
+    phone.notebook.shutdown().await;
     std::fs::write(&file, heard.to_string()).unwrap();
     phone.start_again_without_the_notebook(&server).await;
     phone.write("Gift cards are not coupons").await;
@@ -526,8 +517,28 @@ async fn a_phone_has_a_notebook_only_after_an_account_brought_one() {
     assert_eq!(phone.text().await, "Finish the total");
 
     let root = kodosi_os::fs::canonicalize(phone.root.path()).unwrap();
-    phone.close().await;
+    phone.notebook.shutdown().await;
     phone.notebook = Notebook::load(&root, false);
     phone.signed_out();
     assert_eq!(phone.text().await, "Finish the total");
+}
+
+#[tokio::test]
+async fn shutdown_keeps_queued_edits_even_when_the_view_stopped_reading() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::without_account(&server, true);
+    let book = mac.book().await;
+    for _ in 0..=SAID {
+        mac.send(&json!({"type": "open", "view": "view", "today": TODAY}));
+    }
+    mac.send(&json!({
+        "type": "edit", "view": "view", "leaf": DAY, "seq": 1,
+        "epoch": book["epoch"], "base": 1,
+        "change": {"text": {"at": 0, "remove": 0, "insert": "Before quitting"}}
+    }));
+    timeout(PATIENCE, mac.notebook.shutdown()).await.unwrap();
+    let root = kodosi_os::fs::canonicalize(mac.root.path()).unwrap();
+    mac.notebook = Notebook::load(&root, true);
+    mac.signed_out();
+    assert_eq!(mac.text().await, "Before quitting");
 }

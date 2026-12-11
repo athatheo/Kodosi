@@ -433,6 +433,16 @@ impl Notebook {
         }
     }
 
+    pub(crate) fn shutdown(&mut self) -> impl Future<Output = ()> + use<> {
+        self.sayings.close();
+        let ended = self.open.take().map(|open| open.ended);
+        async move {
+            if let Some(ended) = ended {
+                drop(ended.await);
+            }
+        }
+    }
+
     pub(crate) async fn said(&mut self) -> Vec<String> {
         while let Some(said) = self.sayings.recv().await {
             if said.generation == self.generation {
