@@ -1516,22 +1516,31 @@ async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_correcte
 }
 
 #[tokio::test]
-async fn a_message_sent_again_through_a_new_pipe_reaches_the_agent_once() {
-    let (chat, mut viewer) = chat_with_a_queue().await;
-    send(&viewer, &message("m", "Fix the login test")).await;
-    answered_and_waiting(&mut viewer, 1, 1).await;
-    drop(viewer);
-    let mut viewer = chat
-        .attach("sam".to_owned(), "Sam".to_owned())
-        .await
-        .expect("the chat opens again");
-
-    send(&viewer, &message("m", "Fix the login test")).await;
-    send(&viewer, &message("n", "Then run it")).await;
-
-    let (heard, queued) = answered_and_waiting(&mut viewer, 2, 2).await;
-    assert_eq!(heard, [("m".to_owned(), None), ("n".to_owned(), None)]);
-    assert_eq!(queued, ["Fix the login test", "Then run it"]);
+async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_messages() {
+    let words = ["first", "second", "first"];
+    for retries in 0..1 << words.len() {
+        let (chat, mut viewer) = chat_with_a_queue().await;
+        for (index, text) in words.iter().enumerate() {
+            send(&viewer, &message(&index.to_string(), text)).await;
+        }
+        let (_, queued) = answered_and_waiting(&mut viewer, words.len(), words.len()).await;
+        assert_eq!(queued, words);
+        drop(viewer);
+        let mut again = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+        let mut expected = Vec::new();
+        for index in (0..words.len()).rev() {
+            if retries & (1 << index) != 0 {
+                send(&again, &message(&index.to_string(), words[index])).await;
+                expected.push((index.to_string(), None));
+            }
+        }
+        send(&again, &message("new", "last")).await;
+        expected.push(("new".to_owned(), None));
+        let (heard, queued) =
+            answered_and_waiting(&mut again, expected.len(), words.len() + 1).await;
+        assert_eq!(heard, expected);
+        assert_eq!(queued, ["first", "second", "first", "last"]);
+    }
 }
 
 #[tokio::test]
@@ -1689,66 +1698,54 @@ fn parses_kodosi_agent_project_and_person_relayed_messages_strictly() {
 
 #[test]
 fn copilot_multi_file_apply_patch_preserves_every_changed_file() {
-    let mut play = Play::copilot("", &[]);
-    let patch = concat!(
-        "*** Begin Patch\n",
-        "*** Update File: /work/a.py\n",
-        "*** Update File: /work/b.py\n",
-        "*** End Patch",
-    );
-    let diff = concat!(
-        "\ndiff --git a/work/a.py b/work/a.py\n",
-        "--- a/work/a.py\n",
-        "+++ b/work/a.py\n",
-        "@@ -1,2 +1,2 @@\n",
-        "-x = 1\n",
-        "+x = 2\n",
-        "\ndiff --git a/work/b.py b/work/b.py\n",
-        "--- a/work/b.py\n",
-        "+++ b/work/b.py\n",
-        "@@ -1,1 +1,2 @@\n",
-        " y = 1\n",
-        "+y = 2\n",
-    );
-    play.take(&json!({
-        "k": "event",
-        "type": "tool.execution_start",
-        "at": 1000,
-        "data": {
-            "toolCallId": "p1",
-            "toolName": "apply_patch",
-            "arguments": patch
+    for count in [2_u32, 3, 8, 16, 64] {
+        let paths: Vec<_> = (0..count).map(|i| format!("/work/α {i}.py")).collect();
+        let mut patch = String::from("*** Begin Patch\n");
+        let mut diff = String::new();
+        for (index, path) in paths.iter().enumerate() {
+            patch.push_str(&format!("*** Update File: {path}\n"));
+            diff.push_str(&format!(
+                "\ndiff --git a{path} b{path}\n--- a{path}\n+++ b{path}\n"
+            ));
+            if index % 2 == 0 {
+                diff.push_str("@@ -1,1 +1,1 @@\n-x = 1\n+x = 2\n");
+            } else {
+                diff.push_str("@@ -1,1 +1,2 @@\n y = 1\n+y = 2\n");
+            }
         }
-    }));
-    play.take(&json!({
-        "k": "event",
-        "type": "tool.execution_complete",
-        "at": 1100,
-        "data": {
-            "toolCallId": "p1",
-            "success": true,
-            "result": { "content": "Modified 2 file(s)", "detailedContent": diff }
+        patch.push_str("*** End Patch");
+        let mut play = Play::copilot("", &[]);
+        play.take(&json!({
+            "k": "event", "type": "tool.execution_start", "at": 1000,
+            "data": { "toolCallId": "p1", "toolName": "apply_patch", "arguments": patch }
+        }));
+        play.take(&json!({
+            "k": "event", "type": "tool.execution_complete", "at": 1100,
+            "data": {
+                "toolCallId": "p1", "success": true,
+                "result": { "content": format!("Modified {count} file(s)"), "detailedContent": diff }
+            }
+        }));
+        let tools = play.tools();
+        let tool = tools.last().expect("patch tool");
+        let Some(ToolDetail::Change {
+            path,
+            added,
+            removed,
+            files,
+            ..
+        }) = &tool.detail
+        else {
+            panic!("expected a patch, got {:?}", tool.detail);
+        };
+        assert_eq!(path, &paths[0]);
+        assert_eq!(files.len(), paths.len());
+        assert_eq!((*added, *removed), (count, count.div_ceil(2)));
+        for (index, file) in files.iter().enumerate() {
+            assert_eq!(file.path, paths[index]);
+            assert_eq!((file.added, file.removed), (1, u32::from(index % 2 == 0)));
         }
-    }));
-    let tools = play.tools();
-    let tool = tools.last().expect("patch tool");
-    let Some(ToolDetail::Change {
-        path,
-        added,
-        removed,
-        files,
-        ..
-    }) = &tool.detail
-    else {
-        panic!("expected ToolDetail::Change, got {:?}", tool.detail);
-    };
-    assert_eq!(path, "/work/a.py");
-    assert_eq!((*added, *removed), (2, 1));
-    assert_eq!(files.len(), 2);
-    assert_eq!(files[0].path, "/work/a.py");
-    assert_eq!((files[0].added, files[0].removed), (1, 1));
-    assert_eq!(files[1].path, "/work/b.py");
-    assert_eq!((files[1].added, files[1].removed), (1, 0));
+    }
 }
 
 #[test]
@@ -1857,7 +1854,7 @@ fn a_clipped_chat_message_fits_with_its_separator_and_keeps_both_ends() {
 
 #[test]
 fn transcript_truncation_preserves_opening_prompt_and_latest_tail() {
-    let mut items = vec![ChatItem {
+    let items = vec![ChatItem {
         id: "open".to_owned(),
         at: 0,
         body: ChatBody::Person {
@@ -1870,32 +1867,36 @@ fn transcript_truncation_preserves_opening_prompt_and_latest_tail() {
             mentions: Vec::new(),
         },
     }];
-    let filler = "x".repeat(4096);
-    for i in 0..24 {
+    for symbol in ["x", "β", "界", "🟢"] {
+        let mut items = items.clone();
+        let filler = symbol.repeat(4096 / symbol.len());
+        for i in 0..24 {
+            items.push(ChatItem {
+                id: format!("mid-{i}"),
+                at: u64::try_from(i + 1).unwrap(),
+                body: ChatBody::Text {
+                    text: format!("Middle update {i}: {filler}"),
+                    live: false,
+                },
+            });
+        }
         items.push(ChatItem {
-            id: format!("mid-{i}"),
-            at: u64::try_from(i + 1).unwrap(),
+            id: "end".to_owned(),
+            at: 25,
             body: ChatBody::Text {
-                text: format!("Middle update {i}: {filler}"),
+                text: "Final result: all 14 auth tests pass.".to_owned(),
                 live: false,
             },
         });
+        let snapshot = ChatSnapshot {
+            items,
+            ..ChatSnapshot::default()
+        };
+        let rendered = transcript(&snapshot, &[]).expect("non-empty transcript");
+        assert!(rendered.contains("Original task: fix login refresh token race."));
+        assert!(rendered.contains("middle of conversation omitted"));
+        assert!(rendered.contains("Final result: all 14 auth tests pass."));
+        assert!(rendered.len() < 70 * 1024);
+        assert!(!rendered.contains('�'));
     }
-    items.push(ChatItem {
-        id: "end".to_owned(),
-        at: 25,
-        body: ChatBody::Text {
-            text: "Final result: all 14 auth tests pass.".to_owned(),
-            live: false,
-        },
-    });
-    let snapshot = ChatSnapshot {
-        items,
-        ..ChatSnapshot::default()
-    };
-    let rendered = transcript(&snapshot, &[]).expect("non-empty transcript");
-    assert!(rendered.contains("Original task: fix login refresh token race."));
-    assert!(rendered.contains("middle of conversation omitted"));
-    assert!(rendered.contains("Final result: all 14 auth tests pass."));
-    assert!(rendered.len() < 70 * 1024);
 }

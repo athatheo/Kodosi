@@ -2,22 +2,32 @@ use super::super::tests::listed_session as kept;
 use super::*;
 
 #[test]
-fn a_restart_is_quiet_only_while_no_task_runs_and_nobody_else_is_in() {
-    let me = Some("ana");
-    let resting = [
-        kept(json!({"prompt": true, "connectedUsers": ["ana"]})),
-        kept(json!({"program": "claude", "programStatus": {"state": "idle"}})),
-    ];
-    assert_eq!(cost(&resting, me), (0, false));
-    for used in [
+fn restart_cost_counts_each_stopped_process_and_any_busy_or_shared_session() {
+    let mine = kept(json!({"prompt": true, "connectedUsers": ["ana"]}));
+    let idle = kept(json!({"program": "claude", "programStatus": {"state": "idle"}}));
+    let process = kept(json!({"program": "sleep"}));
+    let blockers = [
         json!({"program": "claude", "programStatus": {"state": "working"}}),
         json!({"program": "claude", "programStatus": {"state": "blocked", "kind": "permission"}}),
         json!({"program": "claude", "programStatus": {"state": "idle"}, "helpers": 1}),
         json!({"prompt": true, "connectedUsers": ["ana", "ben"]}),
-    ] {
-        assert_eq!(cost([&kept(used)], me), (0, true));
+    ]
+    .map(kept);
+    for count in 0..=4 {
+        for mask in 0..1 << blockers.len() {
+            let mut entries = vec![&process; count];
+            entries.extend([&mine, &idle]);
+            for (index, blocker) in blockers.iter().enumerate() {
+                if mask & (1 << index) != 0 {
+                    entries.push(blocker);
+                }
+            }
+            let expected = (count as u32, mask != 0);
+            assert_eq!(cost(entries.iter().copied(), Some("ana")), expected);
+            assert_eq!(cost(entries.iter().copied().rev(), Some("ana")), expected);
+            assert_eq!(cost(entries, None), (count as u32, true));
+        }
     }
-    assert_eq!(cost([&kept(json!({"program": "sleep"}))], me), (1, false));
 }
 
 #[test]

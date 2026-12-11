@@ -197,11 +197,21 @@ fn revocation_and_generation_survive_reload() {
     .unwrap();
     let bad = IdentityBundle {
         device_list: list(&readded),
-        devices: vec![fixture.cert_a, fixture.cert_b],
+        devices: vec![fixture.cert_a.clone(), fixture.cert_b.clone()],
         certificate_chain: vec![],
-        ..removed
+        ..removed.clone()
     };
-    assert!(pins.verify(&bad, Anchor::Pinned, 2000).is_err());
+    for previous in [&fixture.bundle, &fixture.with_both(), &bad] {
+        for reload in [false, true] {
+            if reload {
+                pins = fixture.pins();
+            }
+            assert!(pins.verify(previous, Anchor::Pinned, 2000).is_err());
+            assert!(pins.is_revoked(user, a));
+            assert_eq!(pins.devices(user).collect::<Vec<_>>(), [b]);
+            pins.verify(&removed, Anchor::Pinned, 2000).unwrap();
+        }
+    }
 }
 
 #[test]

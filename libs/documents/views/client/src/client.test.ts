@@ -1,18 +1,25 @@
 import { expect, test } from "bun:test";
 import type { Changed, ToClient, ToDocument } from "@documents/contract";
 import { Client, type Editor, type Pipe, type Sent } from "./client";
+import { encodeAssetRequest } from "./frame";
 import { batchOf, Outbox } from "./outbox";
 
 class TestPipe implements Pipe {
   readonly sent: ToDocument[] = [];
+  readonly requested: Uint8Array[] = [];
   private handler: (frame: Uint8Array) => void = () => {};
 
   send(frame: Uint8Array): void {
-    this.sent.push(JSON.parse(new TextDecoder().decode(frame.subarray(1))));
+    if (frame[0] === 2) this.requested.push(frame);
+    else this.sent.push(JSON.parse(new TextDecoder().decode(frame.subarray(1))));
   }
 
   onMessage(handler: (frame: Uint8Array) => void): void {
     this.handler = handler;
+  }
+
+  deliverAsset(hash: string, bytes: number[]): void {
+    this.handler(new Uint8Array([...encodeAssetRequest(hash), ...bytes]));
   }
 
   async deliver(message: ToClient): Promise<void> {
@@ -185,4 +192,33 @@ test("an unsent edit waits through a read-only recovery view", async () => {
   expect(
     editable.sent.map((message) => (message.type === "change" ? message.body : message.type)),
   ).toEqual(["join", "still mine"]);
+});
+
+test("reconnecting requests each missing asset once and keeps every pending reader", async () => {
+  const hashes = ["01", "ab", "ff"].map((pair) => pair.repeat(32));
+  for (let delivered = 0; delivered < 1 << hashes.length; delivered++) {
+    const client = new Client();
+    client.use(new OutboxEditor());
+    const first = new TestPipe();
+    client.attach(first);
+    const reads = hashes.map((hash) => Promise.all([client.asset(hash), client.asset(hash)]));
+    expect(first.requested).toEqual(hashes.map(encodeAssetRequest));
+    const pending = hashes.filter((_, index) => (delivered & (1 << index)) === 0);
+    for (const [index, hash] of hashes.entries()) {
+      if (!pending.includes(hash)) first.deliverAsset(hash, [index]);
+    }
+    await settled();
+    let pipe = first;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      client.detach();
+      pipe = new TestPipe();
+      client.attach(pipe);
+      expect(pipe.requested).toEqual(pending.map(encodeAssetRequest));
+    }
+    for (const hash of pending) pipe.deliverAsset(hash, [hashes.indexOf(hash)]);
+    for (const [index, read] of reads.entries()) {
+      const expected = new Uint8Array([index]);
+      expect(await read).toEqual([expected, expected]);
+    }
+  }
 });

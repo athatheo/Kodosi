@@ -55,20 +55,29 @@ class CanvasStoreTest {
 
     @Test
     fun restartsAStaleReadWithoutMixingRevisionsAndCachesTheResult() = runTest {
-        val reading = async(start = CoroutineStart.UNDISPATCHED) { store.content("terminal", item) }
-        part(1, 0, "o")
-        runCurrent()
-        assertEquals("1", sent.last("canvas.request")["request"]!!.jsonObject["offset"].toString())
-        sent.reply("canvas.request", """"answer":{"answer":"stale","revision":2}""")
-        runCurrent()
-        val restarted = sent.last("canvas.request")["request"]!!.jsonObject
-        assertEquals("0", restarted["offset"].toString())
-        assertEquals("2", restarted["revision"].toString())
-        part(2, 0, "new")
-        assertEquals("new", reading.await().decodeToString())
-        val count = sent.commands.size
-        assertEquals("new", store.content("terminal", item.copy(revision = 2)).decodeToString())
-        assertEquals(count, sent.commands.size)
+        for (oldBytes in 1..2) {
+            for (newBytes in 1..3) {
+                val session = "terminal-$oldBytes-$newBytes"
+                val reading = async(start = CoroutineStart.UNDISPATCHED) { store.content(session, item) }
+                part(1, 0, "old".take(oldBytes))
+                runCurrent()
+                assertEquals(oldBytes.toString(), sent.last("canvas.request")["request"]!!.jsonObject["offset"].toString())
+                sent.reply("canvas.request", """"answer":{"answer":"stale","revision":2}""")
+                runCurrent()
+                val restarted = sent.last("canvas.request")["request"]!!.jsonObject
+                assertEquals("0", restarted["offset"].toString())
+                assertEquals("2", restarted["revision"].toString())
+                part(2, 0, "new".take(newBytes))
+                if (newBytes < 3) {
+                    runCurrent()
+                    part(2, newBytes, "new".drop(newBytes))
+                }
+                assertEquals("new", reading.await().decodeToString())
+                val count = sent.commands.size
+                assertEquals("new", store.content(session, item.copy(revision = 2)).decodeToString())
+                assertEquals(count, sent.commands.size)
+            }
+        }
     }
 
     @Test

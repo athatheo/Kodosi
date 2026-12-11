@@ -751,19 +751,32 @@ fn every_view_ends_equal_and_no_answered_change_is_lost() {
 }
 
 #[test]
-fn a_restart_keeps_seqs_so_a_batch_sent_again_applies_once() {
-    let mut world = World::new(9);
-    world.connect(0);
-    world.deliver_to_server();
-    world.deliver_to_view(0);
-    world.edit(0);
-    world.deliver_to_server();
-    let rev = world.document.rev();
-    let seq = world.views[0].pending.as_ref().unwrap().0;
-    world.restart();
-    assert_eq!(world.document.rev(), rev);
-    world.connect(0);
-    world.settle();
-    assert_eq!(world.document.rev(), rev);
-    assert_eq!(world.views[0].next_seq, seq + 1);
+fn a_restart_before_or_after_delivery_never_loses_or_duplicates_a_pending_edit() {
+    for seed in 1..=12 {
+        for delivered in [false, true] {
+            for saved in [false, true] {
+                let mut world = World::new(seed);
+                world.connect(0);
+                world.deliver_to_server();
+                world.deliver_to_view(0);
+                world.edit(0);
+                let seq = world.views[0].pending.as_ref().unwrap().0;
+                if delivered {
+                    world.deliver_to_server();
+                }
+                if saved {
+                    world.save();
+                }
+                let rev = world.document.rev();
+                world.restart();
+                assert_eq!(world.document.rev(), rev);
+                world.connect(0);
+                world.settle();
+                assert_eq!(world.document.rev(), 1);
+                assert_eq!(world.answered.len(), 1);
+                assert_eq!(world.views[0].next_seq, seq + 1);
+                assert_eq!(&world.views[0].model, world.document.model());
+            }
+        }
+    }
 }

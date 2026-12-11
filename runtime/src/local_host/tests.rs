@@ -1,23 +1,30 @@
 use super::*;
+
 #[tokio::test]
-async fn interrupted_frame_read_keeps_consumed_prefix_and_body() {
-    let (mut writer, input) = tokio::io::duplex(64);
-    let mut reader = FrameReader::new(input);
-    writer.write_all(&[0, 0]).await.unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(5), read_frame(&mut reader))
-            .await
-            .is_err()
-    );
-    writer.write_all(&[0, 5, b'h', b'e']).await.unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(5), read_frame(&mut reader))
-            .await
-            .is_err()
-    );
-    writer.write_all(b"llo").await.unwrap();
-    assert_eq!(read_frame(&mut reader).await.unwrap(), b"hello");
+async fn cancelling_reads_at_any_pair_of_cuts_preserves_both_frames() {
+    use futures_util::FutureExt as _;
+
+    let payload = b"hello";
+    let mut wire = Vec::new();
+    write_frame(&mut wire, payload).await.unwrap();
+    let first_frame = wire.len();
+    write_frame(&mut wire, b"next").await.unwrap();
+    for first in 0..first_frame {
+        for second in first..first_frame {
+            let (mut writer, input) = tokio::io::duplex(wire.len());
+            let mut reader = FrameReader::new(input);
+            for part in [&wire[..first], &wire[first..second]] {
+                writer.write_all(part).await.unwrap();
+                assert!(read_frame(&mut reader).now_or_never().is_none());
+            }
+            writer.write_all(&wire[second..]).await.unwrap();
+            drop(writer);
+            assert_eq!(read_frame(&mut reader).await.unwrap(), payload);
+            assert_eq!(read_frame(&mut reader).await.unwrap(), b"next");
+        }
+    }
 }
+
 #[tokio::test]
 async fn a_host_names_itself_to_another_version_and_stops_for_it() {
     let (_storage, root, handle) = hosted(HostKind::Background).await;
@@ -256,16 +263,19 @@ fn a_started_host_gets_the_session_environment_and_this_commands_settings() {
     );
 }
 
-#[tokio::test]
-async fn lock_data_root_waits_for_stopping_host_without_endpoint() {
+#[tokio::test(start_paused = true)]
+async fn a_restarting_host_waits_for_the_previous_writer_and_keeps_exclusive_access() {
     let storage = tempfile::tempdir().unwrap();
     let root = kodosi_os::fs::canonicalize(storage.path()).unwrap();
-    let held = lock_root(&root).unwrap();
-    let release = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(120)).await;
-        drop(held);
-    });
-    let acquired = lock_data_root(&root).await;
-    release.await.unwrap();
-    assert!(acquired.is_ok());
+    for delay in [Duration::ZERO, LOCK_RETRY / 2, LOCK_RETRY, LOCK_RETRY * 3] {
+        let held = lock_root(&root).unwrap();
+        let release = async {
+            tokio::time::sleep(delay).await;
+            drop(held);
+        };
+        let (acquired, ()) = tokio::join!(biased; lock_data_root(&root), release);
+        let acquired = acquired.unwrap();
+        assert!(matches!(lock_root(&root), Err(Error::HostBusy(_))));
+        drop(acquired);
+    }
 }

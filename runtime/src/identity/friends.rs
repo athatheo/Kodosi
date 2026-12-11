@@ -415,16 +415,35 @@ mod tests {
             )
             .is_err()
         );
-        let mut changed = list.clone();
-        changed.friends.clear();
-        let forged = SignedFriendList {
-            body: BASE64.encode(serde_json::to_vec(&changed).unwrap()),
-            ..signed_list
-        };
-        assert!(matches!(
-            open(&forged, USER, &device(&keys)),
-            Err(Error::Trust(_))
-        ));
+        let mut removed = list.clone();
+        removed.friends.clear();
+        let mut edited = vec![removed];
+        for root in [None, Some(hex(&[8; 32])), Some(hex(&[9; 32]))] {
+            for handle in ["bob", "carol"] {
+                for verified in [false, true] {
+                    let mut changed = list.clone();
+                    let friend = changed.friends.values_mut().next().unwrap();
+                    *friend = Friend {
+                        root: root.clone(),
+                        handle: handle.into(),
+                        verified,
+                    };
+                    if changed != list {
+                        edited.push(changed);
+                    }
+                }
+            }
+        }
+        for changed in edited {
+            let forged = SignedFriendList {
+                body: BASE64.encode(serde_json::to_vec(&changed).unwrap()),
+                ..signed_list.clone()
+            };
+            assert!(
+                matches!(open(&forged, USER, &device(&keys)), Err(Error::Trust(_))),
+                "accepted an altered friend list: {changed:?}"
+            );
+        }
     }
 
     #[test]

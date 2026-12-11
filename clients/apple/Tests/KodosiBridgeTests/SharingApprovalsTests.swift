@@ -22,10 +22,13 @@ struct SharingApprovalsTests {
         approvals = SharingApprovals(commands: commands)
     }
 
-    @Test func `a question that comes again is asked once, in the place where it first came`() throws {
+    @Test(arguments: 0 ..< 16)
+    func duplicateApprovalsKeepTheirFirstPosition(_ pattern: Int) throws {
         try ask(first)
+        for bit in 0 ..< 4 {
+            try ask(pattern & (1 << bit) == 0 ? first : second)
+        }
         try ask(second)
-        try ask(first)
         #expect(approvals.waiting.map(\.id) == [first, second])
         #expect(approvals.current?.title == "Share “build” with Ana?")
         #expect(approvals.current?.asker == "The kodosi command asked for this.")
@@ -40,16 +43,17 @@ struct SharingApprovalsTests {
         #expect(approvals.current == nil)
     }
 
-    @Test func `the answer goes to the runtime once, and a copy that arrives meanwhile is not asked`() async throws {
+    @Test(arguments: [true, false], [true, false])
+    func onlyTheFirstAnswerToAnApprovalReachesTheRuntime(_ allow: Bool, _ repeated: Bool) async throws {
         try ask(first)
         try ask(second)
         let question = try #require(approvals.current)
-        approvals.answer(question, allow: true)
-        approvals.answer(question, allow: false)
+        approvals.answer(question, allow: allow)
+        approvals.answer(question, allow: repeated)
         #expect(approvals.current?.id == second)
         let answer = try await log.next("sharing.answer")
         #expect(answer["approvalId"] as? String == first)
-        #expect(answer["allow"] as? Bool == true)
+        #expect(answer["allow"] as? Bool == allow)
         try ask(first)
         #expect(approvals.waiting.map(\.id) == [second])
         try deliver("sharing.result", ["requestId": answer["requestId"] ?? "", "operation": "sharing.answer"])

@@ -1350,6 +1350,38 @@ mod tests {
         assert_eq!(computer.capture().await, (1170, 760, Codec::Hevc));
     }
 
+    #[test]
+    fn disconnect_releases_each_still_held_key_once_after_repeats_and_partial_chords() {
+        let keys = [
+            ("Shift", "ShiftLeft", 16),
+            ("Shift", "ShiftRight", 16),
+            ("a", "KeyA", 65),
+        ];
+        for lifted in 0..1 << keys.len() {
+            let mut pressed = Pressed::default();
+            let mut expected = Vec::new();
+            for (index, (key, code, key_code)) in keys.iter().enumerate() {
+                let event = |action| Input::Key {
+                    action,
+                    key: key.to_string(),
+                    code: code.to_string(),
+                    key_code: *key_code,
+                    text: None,
+                    modifiers: 0,
+                };
+                pressed.note(&event(KeyAction::Down));
+                pressed.note(&event(KeyAction::Down));
+                if lifted & (1 << index) != 0 {
+                    pressed.note(&event(KeyAction::Up));
+                } else {
+                    expected.push(event(KeyAction::Up));
+                }
+            }
+            expected.reverse();
+            assert_eq!(pressed.released().collect::<Vec<_>>(), expected);
+        }
+    }
+
     #[tokio::test]
     async fn a_viewer_that_goes_while_holding_a_button_and_a_key_lets_go_of_both() {
         let mut computer = Computer::start().await;

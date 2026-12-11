@@ -312,29 +312,66 @@ mod tests {
     }
 
     #[cfg(feature = "host")]
+    #[tokio::test]
+    async fn one_missing_file_refuses_the_paste_regardless_of_its_position() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = ["α", "two words", "file.txt"].map(|name| root.path().join(name));
+        for path in &paths {
+            std::fs::write(path, b"present").unwrap();
+        }
+        for missing in 0..1 << paths.len() {
+            let batch = paths
+                .iter()
+                .enumerate()
+                .map(|(index, path)| {
+                    if missing & (1 << index) == 0 {
+                        path.clone()
+                    } else {
+                        path.with_extension("missing")
+                    }
+                })
+                .collect();
+            assert_eq!(all_there(batch).await.is_ok(), missing == 0);
+        }
+    }
+
+    #[cfg(feature = "host")]
     #[test]
     fn a_file_is_kept_once_and_a_file_of_the_same_name_beside_it() {
         let root = tempfile::tempdir().unwrap();
         let folder = kodosi_os::fs::canonicalize(root.path())
             .unwrap()
             .join("session");
-        let file = |bytes: &'static [u8]| {
-            SentFile::new(Bytes::from_static(bytes), "notes.txt".to_owned()).unwrap()
-        };
-        let first = keep(&folder, &file(b"first")).unwrap();
-        assert_eq!(first, folder.join("notes.txt"));
-        assert_eq!(keep(&folder, &file(b"first")).unwrap(), first);
-        let second = file(b"second");
-        assert_eq!(keep(&folder, &second).unwrap(), folder.join("notes 2.txt"));
+        for name in ["notes.txt", "α β.tar.gz", ".env", "plain"] {
+            let payloads = ["first", "second", "third"];
+            let mut paths = Vec::new();
+            for payload in payloads {
+                let file =
+                    SentFile::new(Bytes::from_static(payload.as_bytes()), name.into()).unwrap();
+                assert_eq!(
+                    kept(&folder, name, payload.len() as u64, &file.digest),
+                    None
+                );
+                let path = keep(&folder, &file).unwrap();
+                assert!(!paths.contains(&path));
+                paths.push(path);
+            }
+            assert_eq!(paths[0], folder.join(name));
+            for (path, payload) in paths.iter().zip(payloads).rev() {
+                let file =
+                    SentFile::new(Bytes::from_static(payload.as_bytes()), name.into()).unwrap();
+                assert_eq!(&keep(&folder, &file).unwrap(), path);
+                assert_eq!(
+                    kept(&folder, name, payload.len() as u64, &file.digest).as_ref(),
+                    Some(path)
+                );
+                assert_eq!(std::fs::read_to_string(path).unwrap(), payload);
+            }
+        }
         assert_eq!(
             std::fs::read(folder.join("notes 2.txt")).unwrap(),
             b"second"
         );
-        assert_eq!(
-            kept(&folder, "notes.txt", 6, &second.digest),
-            Some(folder.join("notes 2.txt"))
-        );
-        assert_eq!(kept(&folder, "notes.txt", 5, &file(b"third").digest), None);
     }
 
     #[cfg(all(feature = "host", unix))]

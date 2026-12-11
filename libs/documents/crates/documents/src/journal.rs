@@ -417,27 +417,39 @@ mod tests {
     }
 
     #[test]
-    fn a_torn_record_goes_and_the_journal_goes_on() {
+    fn a_torn_change_or_save_keeps_every_complete_record_and_allows_new_edits() {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");
         let path = Path::new("/files/a.docx");
         let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
         journal.append(b"whole").unwrap();
-        journal.sync().unwrap();
+        let first = journal.bytes() as usize;
+        journal.append(b"second").unwrap();
+        let second = journal.bytes() as usize;
+        journal.saved(2, &[9; 32]).unwrap();
         drop(journal);
-        let records = folder.join(RECORDS);
-        let mut bytes = std::fs::read(&records).unwrap();
-        bytes.extend_from_slice(&[CHANGE, 0, 0, 0, 200, 1, 2]);
-        std::fs::write(&records, bytes).unwrap();
 
-        let found = Journal::find(&folder, path).unwrap().unwrap();
-        assert_eq!(found.records, [b"whole".to_vec()]);
-        let mut journal = Journal::resume(&folder, found.whole).unwrap();
-        journal.append(b"next").unwrap();
-        journal.sync().unwrap();
-        drop(journal);
-        let found = Journal::find(&folder, path).unwrap().unwrap();
-        assert_eq!(found.records, [b"whole".to_vec(), b"next".to_vec()]);
+        let records = folder.join(RECORDS);
+        let bytes = std::fs::read(&records).unwrap();
+        for cut in 0..=bytes.len() {
+            std::fs::write(&records, &bytes[..cut]).unwrap();
+            let mut expected = Vec::new();
+            if cut >= first {
+                expected.push(b"whole".to_vec());
+            }
+            if cut >= second {
+                expected.push(b"second".to_vec());
+            }
+            let found = Journal::find(&folder, path).unwrap().unwrap();
+            let mut journal = Journal::resume(&folder, found.whole).unwrap();
+            assert_eq!(found.records, expected, "cut {cut}");
+            assert_eq!(found.saved_hash, (cut == bytes.len()).then_some([9; 32]));
+            journal.append(b"next").unwrap();
+            drop(journal);
+            expected.push(b"next".to_vec());
+            let reopened = Journal::find(&folder, path).unwrap().unwrap();
+            assert_eq!(reopened.records, expected, "cut {cut}");
+        }
     }
 
     #[test]
@@ -573,12 +585,19 @@ mod tests {
             Some(&4)
         );
 
-        sweep_at(
-            &state,
-            &memory,
-            now + ORPHANED_UNSAVED_KEPT + Duration::from_secs(60),
-        );
-        assert!(live_unsaved.exists());
-        assert!(!missing_unsaved.exists());
+        let expiry = journal_modified(&missing_unsaved).unwrap() + ORPHANED_UNSAVED_KEPT;
+        for time in [
+            expiry - Duration::from_nanos(1),
+            expiry,
+            expiry + Duration::from_secs(60),
+        ] {
+            sweep_at(&state, &memory, time);
+            assert!(live_unsaved.exists());
+            assert_eq!(missing_unsaved.exists(), time < expiry);
+            assert_eq!(
+                memory::seqs_of(&memory.recall(&gone_saved)).get("ana"),
+                Some(&4)
+            );
+        }
     }
 }

@@ -58,14 +58,21 @@ fn a_file_keeps_its_bytes_through_a_read_and_a_write() {
 
 #[test]
 fn a_save_keeps_the_mark_the_line_endings_and_the_last_line_ending() {
-    let file = "\u{feff}a: 1\r\nb: 2";
-    let mut model = read(file);
-    ops(
-        &mut model,
-        json!([{ "op": "insertLines", "text": "c: 3\nd: 4\n" }]),
-    )
-    .unwrap();
-    assert_eq!(saved(&model, file), "\u{feff}a: 1\r\nb: 2\r\nc: 3\r\nd: 4");
+    for mark in ["", "\u{feff}"] {
+        for newline in ["\n", "\r\n"] {
+            for ending in ["", newline] {
+                let file = format!("{mark}a: 1{newline}b: 2{ending}");
+                let mut model = read(&file);
+                ops(
+                    &mut model,
+                    json!([{ "op": "insertLines", "text": "c: 3\nd: 4\n" }]),
+                )
+                .unwrap();
+                let expected = format!("{mark}a: 1{newline}b: 2{newline}c: 3{newline}d: 4{ending}");
+                assert_eq!(saved(&model, &file), expected);
+            }
+        }
+    }
 }
 
 #[test]

@@ -65,12 +65,19 @@ test("markdown import strips frontmatter and extracts H1 title", () => {
 });
 
 test("table cells preserve literal pipes and backslashes", () => {
-  const original = {
-    headers: ["A|B", "Path\\Dir"],
-    rows: [["x|y", "keep"]],
-  };
-  const parsed = parseTable(printTable(original));
-  expect(parsed).toEqual(original);
+  for (let width = 0; width <= 6; width++) {
+    for (let mask = 0; mask < 1 << width; mask++) {
+      const cell = Array.from({ length: width }, (_, i) => (mask & (1 << i) ? "|" : "\\")).join("");
+      const original = {
+        headers: ["A" + cell + "B", "Path\\Dir"],
+        rows: [
+          [cell, "keep"],
+          ["x|y", "λ" + cell],
+        ],
+      };
+      expect(parseTable(printTable(original))).toEqual(original);
+    }
+  }
 });
 
 test("standard markdown checklists parse and cut preserves list metadata", () => {

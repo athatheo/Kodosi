@@ -655,6 +655,7 @@ fn exact(body: &[u8], length: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::strategy::Strategy as _;
 
     fn round_trip(frame: &Frame) -> Frame {
         let mut encoded = frame.encode().unwrap();
@@ -665,15 +666,50 @@ mod tests {
         decoded
     }
 
+    proptest::proptest! {
+        #[test]
+        fn terminal_writes_survive_batching_compression_and_fragmentation(
+            first_sequence in proptest::num::u64::ANY,
+            writes in proptest::collection::vec(proptest::prop_oneof![
+                proptest::collection::vec(proptest::num::u8::ANY, 1..128),
+                (1..2048usize).prop_map(|size| vec![b'x'; size]),
+            ], 1..12),
+            cut in 0..4096usize,
+        ) {
+            let chunks: Vec<_> = writes.into_iter().map(Bytes::from).collect();
+            let frame = Frame::Output { first_sequence, chunks: chunks.clone() };
+            let encoded = frame.encode().unwrap();
+            let cut = cut % encoded.len();
+            let mut received = encoded[..cut].to_vec();
+            assert!(Frame::take(&mut received).unwrap().is_none());
+            assert_eq!(received, &encoded[..cut]);
+            received.extend_from_slice(&encoded[cut..]);
+            let next = Frame::Ack { received: first_sequence }.encode().unwrap();
+            received.extend_from_slice(&next);
+            let (decoded, used) = Frame::take(&mut received).unwrap().unwrap();
+            assert_eq!(used, encoded.len());
+            assert_eq!(received, next);
+            let Frame::Output { first_sequence: start, chunks: actual } = decoded else {
+                panic!("lost terminal output");
+            };
+            assert_eq!(start, first_sequence);
+            assert_eq!(actual, chunks);
+        }
+    }
+
     #[test]
     fn a_frame_is_complete_only_with_all_its_bytes_and_zero_padding() {
-        let mut encoded = Frame::Ack { received: 5 }.encode().unwrap();
-        assert_eq!(encoded.len(), 64);
-        let mut partial = encoded[..40].to_vec();
-        assert!(Frame::take(&mut partial).unwrap().is_none());
-        assert_eq!(partial.len(), 40);
-        encoded[63] = 1;
-        assert!(Frame::take(&mut encoded).is_err());
+        let encoded = Frame::Ack { received: 5 }.encode().unwrap();
+        for cut in 0..encoded.len() {
+            let mut partial = encoded[..cut].to_vec();
+            assert!(Frame::take(&mut partial).unwrap().is_none());
+            assert_eq!(partial, &encoded[..cut]);
+        }
+        for index in HEADER + 8..encoded.len() {
+            let mut damaged = encoded.clone();
+            damaged[index] = 1;
+            assert!(Frame::take(&mut damaged).is_err());
+        }
         assert!(Frame::take(&mut vec![0, 0, 1, 10]).is_err());
         assert!(
             Frame::Control {
@@ -730,12 +766,14 @@ mod tests {
             (padded(1), padded(64), padded(65), padded(1024)),
             (64, 64, 128, 1024)
         );
-        for length in [1025, 1500, 4096, 4097, 33_000, 262_153, 1_000_000] {
-            let padded = padded(length);
+        for length in 1025..=FRAME_LIMIT {
+            let bucket = padded(length);
             assert!(
-                padded >= length && padded - length <= length / 8,
+                bucket >= length && bucket - length <= length / 8,
                 "{length}"
             );
+            assert_eq!(padded(bucket), bucket);
+            assert!(padded(length - 1) <= bucket);
         }
         assert_eq!(padded(1025), padded(1030));
     }

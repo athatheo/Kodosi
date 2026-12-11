@@ -411,35 +411,46 @@ async fn copilot_resume_rejects_records_after_an_old_shutdown() {
 }
 
 #[test]
-fn paging_is_byte_based_and_does_not_repeat_records() {
+fn paging_by_any_record_or_byte_boundary_reads_every_message_exactly_once() {
     let file = tempfile::NamedTempFile::new().unwrap();
-    let records = ["one", "two", "three"]
-        .map(|text| format!("{{\"type\":\"user\",\"message\":{{\"content\":\"{text}\"}}}}\n"));
-    fs::write(file.path(), records.concat()).unwrap();
-    let mut cursor = None;
-    for text in ["three", "two", "one"] {
-        let page = read::page(
-            File::open(file.path()).unwrap(),
-            Provider::Claude,
-            cursor,
-            Some(1),
-            Some(4096),
-        )
-        .unwrap();
-        assert_eq!(page.entries.len(), 1);
-        assert_eq!(page.entries[0].content, text);
-        cursor = page.next_before_byte;
+    let words = ["one", "δύο", "three 🚀", "四"];
+    let records =
+        words.map(|text| format!("{{\"type\":\"user\",\"message\":{{\"content\":\"{text}\"}}}}\n"));
+    let source = records.concat();
+    let largest = records.iter().map(String::len).max().unwrap();
+    for transcript in [source.as_str(), source.trim_end()] {
+        fs::write(file.path(), transcript).unwrap();
+        for limit in 1..=words.len() {
+            for bytes in largest..=transcript.len() {
+                let mut cursor = None;
+                let mut seen = Vec::new();
+                loop {
+                    let page = read::page(
+                        file.reopen().unwrap(),
+                        Provider::Claude,
+                        cursor,
+                        Some(limit),
+                        Some(bytes),
+                    )
+                    .unwrap();
+                    assert!(page.degraded_reason.is_none());
+                    assert!((1..=limit).contains(&page.entries.len()));
+                    seen.extend(page.entries.into_iter().rev().map(|entry| entry.content));
+                    let Some(next) = page.next_before_byte else {
+                        break;
+                    };
+                    assert!(next < cursor.unwrap_or(transcript.len() as u64));
+                    cursor = Some(next);
+                }
+                assert_eq!(
+                    seen,
+                    words.into_iter().rev().collect::<Vec<_>>(),
+                    "limit {limit}, bytes {bytes}"
+                );
+            }
+        }
+        assert_eq!(fs::read_to_string(file.path()).unwrap(), transcript);
     }
-    assert!(cursor.is_none());
-    let page = read::page(
-        File::open(file.path()).unwrap(),
-        Provider::Claude,
-        None,
-        Some(1),
-        Some(records[2].len()),
-    )
-    .unwrap();
-    assert_eq!(page.entries[0].content, "three");
 }
 
 #[test]
@@ -511,8 +522,6 @@ fn decoders_preserve_native_content_and_bound_tool_summaries() {
     assert!(rows[0].content.len() <= 1027);
     assert!(rows[0].content.ends_with('…'));
 }
-
-use std::fs::File;
 
 #[test]
 fn a_conversation_that_a_job_of_the_background_runs_is_held_there_and_not_by_a_terminal() {

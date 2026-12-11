@@ -345,18 +345,32 @@ mod tests {
 
     #[test]
     fn a_link_that_can_look_like_another_one_does_not_open() {
-        for value in [
-            "https://example.com/\u{202E}gpj.exe",
-            "https://exa\u{200B}mple.com",
-            "https://example.com/%E2%80%AEgpj.exe",
-            "https://example.com/\u{E0041}",
-            "https://example.com/a\nb",
+        let url = "https://example.com/file";
+        for hidden in [
+            '\0',
+            '\n',
+            '\u{1b}',
+            '\u{200b}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{202e}',
+            '\u{e0041}',
         ] {
-            assert_eq!(
-                refusal(value, None),
-                Some((LinkRefusal::HiddenCharacters, None)),
-                "{value:?}"
-            );
+            let raw = hidden.to_string();
+            let encoded =
+                percent_encoding::utf8_percent_encode(&raw, percent_encoding::NON_ALPHANUMERIC)
+                    .to_string();
+            for at in 0..=url.len() {
+                for marker in [&raw, &encoded] {
+                    let mut value = url.to_owned();
+                    value.insert_str(at, marker);
+                    assert_eq!(
+                        refusal(&value, None),
+                        Some((LinkRefusal::HiddenCharacters, None)),
+                        "{value:?}"
+                    );
+                }
+            }
         }
         assert!(
             decide("https://example.com/\u{202E}x", None)

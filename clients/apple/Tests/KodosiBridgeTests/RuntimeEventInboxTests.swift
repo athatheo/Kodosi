@@ -25,14 +25,20 @@ import Testing
     #expect(await inbox.next() == .data(Data("restarted".utf8)))
 }
 
-@Test func `a full inbox drops all that waits and says so before the newer data`() async {
-    let inbox = RuntimeEventInbox(maximumBytes: 8, maximumCount: 2)
-    #expect(inbox.push(Data([1, 2, 3, 4])))
-    #expect(inbox.push(Data([5, 6, 7, 8])))
-    #expect(!inbox.push(Data([9])))
+@Test(arguments: 1 ... 5, 1 ... 5)
+func overflowReportsEveryUnreadByteBeforeTheNextEvent(_ capacity: Int, _ eventSize: Int) async {
+    let inbox = RuntimeEventInbox(maximumBytes: 8, maximumCount: capacity)
+    let payload = Data(repeating: 1, count: eventSize)
+    let fits = min(capacity, 8 / eventSize)
+    for _ in 0 ..< fits {
+        #expect(inbox.push(payload))
+    }
+    #expect(await inbox.next() == .data(payload))
+    #expect(inbox.push(payload))
+    #expect(!inbox.push(payload))
     #expect(inbox.push(Data([10])))
     guard case let .behind(first)? = await inbox.next() else { Issue.record("no drop"); return }
-    #expect(first.events == 3 && first.bytes == 9)
+    #expect(first.events == fits + 1 && first.bytes == eventSize * (fits + 1))
     #expect(await inbox.next() == .data(Data([10])))
     #expect(!inbox.push(Data(repeating: 0, count: 9)))
     guard case let .behind(second)? = await inbox.next() else { Issue.record("no drop"); return }

@@ -5,7 +5,11 @@ import Synchronization
 import Testing
 
 struct TerminalInputTests {
-    @Test func `typing is delivered in order in bounded chunks`() async {
+    @Test(arguments: [
+        1, 40 * 1024, TerminalInputQueue.chunkBytes / 2, TerminalInputQueue.chunkBytes / 2 + 1,
+        TerminalInputQueue.chunkBytes - 1, TerminalInputQueue.chunkBytes, TerminalInputQueue.chunkBytes + 1,
+    ])
+    func typingKeepsItsOrderAcrossChunkBoundaries(_ pieceSize: Int) async {
         let queue = TerminalInputQueue(
             perSessionBudget: 1 << 20, globalBudget: 1 << 21,
             coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.milliseconds(1)],
@@ -13,7 +17,7 @@ struct TerminalInputTests {
         let sent = TerminalChunkRecorder()
         var expected = Data()
         for index in 0 ..< 6 {
-            let piece = Data(repeating: UInt8(index), count: 40 * 1024)
+            let piece = Data(repeating: UInt8(index), count: pieceSize)
             expected.append(piece)
             queue.enqueue(piece, sessionId: "s1", coalescingToken: 1, send: { data in
                 sent.append(data)
@@ -22,7 +26,12 @@ struct TerminalInputTests {
         }
         await sent.waitFor(bytes: expected.count)
         #expect(sent.joined == expected)
-        #expect(sent.chunks.allSatisfy { $0.count <= TerminalInputQueue.chunkBytes })
+        for chunk in sent.chunks {
+            #expect(chunk.count.isMultiple(of: pieceSize))
+            if chunk.count > pieceSize {
+                #expect(chunk.count <= TerminalInputQueue.chunkBytes)
+            }
+        }
     }
 
     @Test func `a busy runtime gets the same chunk again without loss or repeat`() async {

@@ -163,12 +163,28 @@ mod tests {
         }
     }
 
+    proptest::proptest! {
+        #[test]
+        fn recovery_text_preserves_every_bit_across_typing_variations(
+            secret in proptest::arbitrary::any::<[u8; SECRET_BYTES]>(),
+            position in 0..SYMBOLS,
+        ) {
+            let text = text_of(&secret);
+            let compact = text.replace('-', "");
+            let typed = text.to_lowercase().replace('-', " \n").replace('0', "o").replace('1', "l");
+            for input in [text.as_str(), &compact, &typed] {
+                assert_eq!(secret_of(input).unwrap().as_ref(), &secret);
+            }
+            for invalid in ["", "00", "U"] {
+                let mut broken = compact.clone();
+                broken.replace_range(position..=position, invalid);
+                assert!(secret_of(&broken).is_none());
+            }
+        }
+    }
+
     #[test]
-    fn the_key_text_keeps_all_its_bits_and_refuses_other_text() {
-        let secret: [u8; SECRET_BYTES] =
-            std::array::from_fn(|index| u8::try_from(index * 13 + 7).unwrap_or(0));
-        let text = text_of(&secret);
-        assert_eq!(secret_of(&text).unwrap().as_ref(), &secret);
+    fn recovery_text_distinguishes_opposite_bit_patterns() {
         assert_eq!(
             text_of(&[0xff; SECRET_BYTES]).replace('-', ""),
             "Z".repeat(SYMBOLS)
@@ -177,9 +193,6 @@ mod tests {
             secret_of(&"o".repeat(SYMBOLS)).unwrap().as_ref(),
             &[0; SECRET_BYTES]
         );
-        assert!(secret_of(&text[..text.len() - 1]).is_none());
-        assert!(secret_of(&format!("{}0", text.as_str())).is_none());
-        assert!(secret_of(&text.replace(|c: char| c.is_ascii_alphanumeric(), "U")).is_none());
     }
 
     #[test]
@@ -190,8 +203,19 @@ mod tests {
         assert_eq!(key.open(&sealed).unwrap().public(), project.public());
         let other = RecoveryKey::derive(&new_text().unwrap(), USER, &[1; 32]).unwrap();
         assert!(matches!(other.open(&sealed), Err(Error::Trust(_))));
-        let mut changed = sealed;
-        changed[20] ^= 1;
-        assert!(key.open(&changed).is_err());
+        let mut changed = sealed.clone();
+        for index in 0..sealed.len() {
+            changed[index] ^= 1;
+            assert!(key.open(&changed).is_err(), "changed byte {index}");
+            changed[index] ^= 1;
+        }
+        for cut in [
+            0,
+            crypto::NONCE_BYTES - 1,
+            crypto::NONCE_BYTES,
+            sealed.len() - 1,
+        ] {
+            assert!(key.open(&sealed[..cut]).is_err());
+        }
     }
 }

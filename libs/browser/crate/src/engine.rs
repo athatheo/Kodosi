@@ -841,15 +841,24 @@ mod tests {
 
     #[test]
     fn only_the_engine_line_for_its_own_port_gives_the_debug_address() {
-        let address = "ws://127.0.0.1:34387/devtools/browser/e81b9d87-9ad6-4c2b-8509-7f09dc467d48";
-        let line = format!("DevTools listening on {address}\n");
-        assert_eq!(debug_address(&line, 34387).as_deref(), Some(address));
-        assert_eq!(debug_address(&line, 34388), None);
-        let fallback = "ws://[::1]:34387/devtools/browser/79590703-47df-4aaf-8c11-287032c0d5e2";
-        assert_eq!(
-            debug_address(&format!("DevTools listening on {fallback}"), 34387).as_deref(),
-            Some(fallback)
-        );
+        for host in ["127.0.0.1", "[::1]"] {
+            for port in [1_u16, 80, 34387, u16::MAX] {
+                let address = format!(
+                    "ws://{host}:{port}/devtools/browser/e81b9d87-9ad6-4c2b-8509-7f09dc467d48"
+                );
+                let line = format!("DevTools listening on {address}\n");
+                assert_eq!(debug_address(&line, port).as_ref(), Some(&address));
+                for bit in 0..u16::BITS {
+                    assert_eq!(debug_address(&line, port ^ (1 << bit)), None);
+                }
+                for extra in ["/page", "?x=1", "#fragment", "@peer", " more"] {
+                    assert_eq!(
+                        debug_address(&format!("{}{extra}", line.trim_end()), port),
+                        None
+                    );
+                }
+            }
+        }
         for other in [
             "DevTools listening on ws://10.0.0.1:34387/devtools/browser/e81b9d87",
             "DevTools listening on ws://127.0.0.1:34387/devtools/page/e81b9d87",

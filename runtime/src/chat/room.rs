@@ -1101,22 +1101,28 @@ mod long_message_tests {
     async fn long_message_saves_full_text_and_keeps_head_and_tail_preview() {
         let dir = tempfile::tempdir().unwrap();
         let files_dir = std::fs::canonicalize(dir.path()).unwrap().join("files");
-        let body = format!(
-            "crash report header\n{}\nclosing note with bug 18",
-            "frame line 0x104e0c000\n".repeat(500)
-        );
-        let mut files = Vec::new();
-        let preview = message_text(&body, Some(&files_dir), &mut files)
-            .await
-            .unwrap();
-        let path = files.pop().expect("saved txt file");
-        assert!(path.ends_with(".txt"));
-        let disk = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(disk, body);
+        for line in ["frame line 0x104e0c000\n", "字\n", "🌍", "α", "x"] {
+            let head = "crash report header\n";
+            let tail = "\nclosing note with bug 18";
+            let repeats = if line.ends_with('\n') {
+                INLINE_MESSAGE_LINES
+            } else {
+                INLINE_MESSAGE_BYTES / line.len()
+            };
+            let body = format!("{head}{}{tail}", line.repeat(repeats));
+            let mut files = Vec::new();
+            let preview = message_text(&body, Some(&files_dir), &mut files)
+                .await
+                .unwrap();
+            let path = files.pop().expect("saved txt file");
+            assert!(path.ends_with(".txt"));
+            assert_eq!(std::fs::read_to_string(path).unwrap(), body);
 
-        assert!(preview.starts_with("crash report header"));
-        assert!(preview.contains("closing note with bug 18"));
-        assert!(preview.len() < 1400);
+            let (start, end) = preview.split_once("\n…\n").unwrap();
+            assert!(start.starts_with(head) && body.starts_with(start));
+            assert!(end.ends_with(tail) && body.ends_with(end));
+            assert!(preview.len() < 1400);
+        }
     }
 
     #[tokio::test]

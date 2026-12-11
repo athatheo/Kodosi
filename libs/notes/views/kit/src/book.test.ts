@@ -73,6 +73,27 @@ test("editing a large leaf sends just the changed Unicode range or new stroke", 
   book.close();
 });
 
+test("edits across every Unicode boundary reconstruct the note without a split surrogate", () => {
+  const glyphs = ["α", "🖊", "🖋", "漢", "e\u0301"];
+  const before = glyphs.join("");
+  for (let left = 0; left <= glyphs.length; left++) {
+    for (let right = left; right <= glyphs.length; right++) {
+      const after = glyphs.slice(0, left).join("") + "🖌" + glyphs.slice(right).join("");
+      const { book, leaf, sent } = opened({ text: before, ink: {}, files: {} });
+      book.edited(leaf, after, {}, {});
+      book.flush(leaf);
+      const splice = sent[0]?.change.text;
+      if (!splice) throw new Error("No text edit");
+      const { at, remove, insert } = splice;
+      const start = before.slice(0, at);
+      const end = before.slice(at + remove);
+      expect([start, insert, end].every((part) => part.isWellFormed())).toBe(true);
+      expect(start + insert + end).toBe(after);
+      book.close();
+    }
+  }
+});
+
 test("a forced save whose predecessor lost its acknowledgement recovers against the accepted writing", () => {
   const body = { text: "start", ink: {}, files: {} };
   const { book, leaf, sent } = opened(body);

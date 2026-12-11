@@ -216,11 +216,36 @@ fn main_repository_ignores_untrusted_or_missing_commondir_targets() {
     let fake_gitdir = root.path().join("meta");
     std::fs::create_dir_all(&fake_wt).expect("wt");
     std::fs::create_dir_all(&fake_gitdir).expect("meta");
-    std::fs::write(fake_wt.join(".git"), "gitdir: ../meta\n").expect("git pointer");
-    std::fs::write(fake_gitdir.join("commondir"), "/nonexistent/evil/.git\n").expect("commondir");
-
-    let canonical_wt = kodosi_os::fs::canonicalize(&fake_wt).expect("canonical wt");
-    assert_eq!(main_repository(&fake_wt), Some(canonical_wt));
+    let main = root.path().join("main folder");
+    std::fs::create_dir_all(main.join(".git")).unwrap();
+    let canonical_wt = kodosi_os::fs::canonicalize(&fake_wt).unwrap();
+    let canonical_main = kodosi_os::fs::canonicalize(&main).unwrap();
+    for gitdir in [PathBuf::from("../meta"), fake_gitdir.clone()] {
+        std::fs::write(
+            fake_wt.join(".git"),
+            format!("gitdir: {}\n", gitdir.display()),
+        )
+        .unwrap();
+        for (common, expected) in [
+            (PathBuf::from("../main folder/.git"), &canonical_main),
+            (main.join(".git"), &canonical_main),
+            (PathBuf::from("../main folder"), &canonical_wt),
+            (main.clone(), &canonical_wt),
+            (root.path().join("missing/.git"), &canonical_wt),
+            (PathBuf::new(), &canonical_wt),
+        ] {
+            std::fs::write(
+                fake_gitdir.join("commondir"),
+                format!("{}\n", common.display()),
+            )
+            .unwrap();
+            assert_eq!(
+                main_repository(&fake_wt).as_ref(),
+                Some(expected),
+                "{gitdir:?}, {common:?}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

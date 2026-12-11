@@ -1033,6 +1033,32 @@ fn message_at(position: u64, deleted: bool) -> projects::Message {
 }
 
 #[test]
+fn old_pages_cannot_resurrect_cleared_or_deleted_messages() {
+    let project = Uuid::now_v7();
+    for cleared in 0..=5 {
+        for deleted in 0..32 {
+            let mut content = Content::default();
+            let was_deleted = |position: u64| deleted & (1 << (position - 1)) != 0;
+            for position in 1..=5 {
+                content.keep(message_at(position, false));
+            }
+            content.show(project);
+            for position in (1..=5).filter(|&p| was_deleted(p)) {
+                content.keep(message_at(position, true));
+            }
+            content.clear(cleared);
+            for position in (1..=5).rev() {
+                content.keep(message_at(position, false));
+            }
+            let page = content.show(project);
+            let messages = page.messages.iter().map(|m| (m.position, m.deleted));
+            assert!(messages.eq((cleared + 1..=5).map(|p| (p, was_deleted(p)))));
+            assert!(page.replacements.is_empty());
+        }
+    }
+}
+
+#[test]
 fn a_deletion_changes_only_the_message_of_its_own_id_and_author() {
     let project = Uuid::now_v7();
     let mut content = Content {
