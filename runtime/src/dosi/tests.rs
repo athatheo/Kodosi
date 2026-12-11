@@ -354,6 +354,20 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
         system_prompt: "You are Dosi.",
         directory: dir,
     };
+    for result in [
+        json!({}),
+        json!({"sessionId": " "}),
+        json!({"sessionId": null}),
+    ] {
+        let mut adapter = Adapter::new(Agent::Copilot).unwrap();
+        let launch = adapter.launch(&choice, Some("Check api"));
+        let setup: Value = serde_json::from_str(&launch.initial[0]).unwrap();
+        let response = json!({"jsonrpc":"2.0", "id":setup["id"], "result":result});
+        assert!(matches!(
+            adapter.parse(&response.to_string()).as_slice(),
+            [Event::TurnEnd { failed: true, .. }]
+        ));
+    }
     let mut adapter = Adapter::new(Agent::Copilot).unwrap();
     let launch = adapter.launch(&choice, Some("Check api"));
     assert_eq!(launch.framing, super::process::Framing::ContentLength);

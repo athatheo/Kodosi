@@ -45,6 +45,7 @@ struct Answer {
 
 struct Newest {
     at: Instant,
+    copilot: Option<CopilotSource>,
     installed: Option<String>,
     version: Option<String>,
 }
@@ -158,7 +159,8 @@ enum InstallRoute {
     Winget,
 }
 
-fn detect_route(canonical: &Path) -> InstallRoute {
+fn detect_route(executable: &Path) -> InstallRoute {
+    let canonical = std::fs::canonicalize(executable).unwrap_or_else(|_| executable.to_path_buf());
     let lowered = canonical
         .to_string_lossy()
         .replace('\\', "/")
@@ -333,8 +335,7 @@ fn update_spec(
     executable: &Path,
     installed: Option<&str>,
 ) -> Result<CommandSpec, Text> {
-    let canonical = std::fs::canonicalize(executable).unwrap_or_else(|_| executable.to_path_buf());
-    let route = detect_route(&canonical);
+    let route = detect_route(executable);
     match agent {
         Agent::Claude => match route {
             InstallRoute::HomebrewCask => brew_spec(facts, &["upgrade", "--cask", "claude-code"]),
@@ -356,16 +357,11 @@ fn update_spec(
                 Ok(CommandSpec::new(agent.program(), executable, &["update"]))
             }
         },
-        Agent::Copilot => match route {
-            InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
-                let package = if copilot_prerelease(home, installed) {
-                    "@github/copilot@prerelease"
-                } else {
-                    "@github/copilot@latest"
-                };
-                node_package_spec(route, package, facts)
+        Agent::Copilot => match copilot_source(route, home, installed) {
+            CopilotSource::Package(tag) => {
+                node_package_spec(route, &format!("@github/copilot@{tag}"), facts)
             }
-            InstallRoute::Winget => {
+            _ if route == InstallRoute::Winget => {
                 let winget = facts.executable("winget").ok_or_else(|| {
                     text!("Install {tool} on this computer first.", tool = "winget")
                 })?;
@@ -383,9 +379,7 @@ fn update_spec(
                 ))
             }
             // Copilot self-updates into its own cache even on Homebrew Cask installs.
-            InstallRoute::Native | InstallRoute::HomebrewCask | InstallRoute::HomebrewFormula => {
-                Ok(CommandSpec::new(agent.program(), executable, &["update"]))
-            }
+            _ => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
         },
         Agent::Antigravity => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
         Agent::Cursor => install_spec(Agent::Cursor, home, facts),
@@ -428,6 +422,24 @@ async fn newest_tag(web: &Client, releases: &str) -> Option<String> {
     let mut parts = newest.url().path_segments()?.rev();
     let tag = parts.next()?;
     (parts.next() == Some("tag")).then(|| tag.to_owned())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CopilotSource {
+    Stable,
+    Prerelease,
+    Package(&'static str),
+}
+
+fn copilot_source(route: InstallRoute, home: &Path, installed: Option<&str>) -> CopilotSource {
+    let prerelease = copilot_prerelease(home, installed);
+    match route {
+        InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
+            CopilotSource::Package(if prerelease { "prerelease" } else { "latest" })
+        }
+        _ if prerelease => CopilotSource::Prerelease,
+        _ => CopilotSource::Stable,
+    }
 }
 
 fn copilot_prerelease(home: &Path, installed: Option<&str>) -> bool {
@@ -551,11 +563,19 @@ fn antigravity_platform() -> Option<&'static str> {
     }
 }
 
+async fn npm_version(web: &Client, agent: Agent, package: &str, tag: &str) -> Option<String> {
+    let url = format!("https://registry.npmjs.org/{package}/{tag}");
+    let body = read_body(web.get(url).send().await.ok()?).await?;
+    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    parse_version(agent, json.get("version")?.as_str()?)
+}
+
 async fn read_newest(
     web: &Client,
     home: &Path,
     agent: Agent,
     installed: Option<&str>,
+    copilot: Option<CopilotSource>,
 ) -> Option<String> {
     match agent {
         Agent::Claude => {
@@ -570,8 +590,9 @@ async fn read_newest(
             let tag = newest_tag(web, "https://github.com/openai/codex/releases/latest").await?;
             parse_version(Agent::Codex, &tag)
         }
-        Agent::Copilot => {
-            if copilot_prerelease(home, installed) {
+        Agent::Copilot => match copilot? {
+            CopilotSource::Package(tag) => npm_version(web, agent, "@github/copilot", tag).await,
+            CopilotSource::Prerelease => {
                 let body = read_body(
                     web.get("https://github.com/github/copilot-cli/releases.atom")
                         .send()
@@ -580,12 +601,13 @@ async fn read_newest(
                 )
                 .await?;
                 newest_copilot_prerelease(&body, installed)
-            } else {
+            }
+            CopilotSource::Stable => {
                 let tag = newest_tag(web, "https://github.com/github/copilot-cli/releases/latest")
                     .await?;
                 parse_version(Agent::Copilot, &tag)
             }
-        }
+        },
         Agent::Antigravity => {
             let platform = antigravity_platform()?;
             let url = format!(
@@ -601,16 +623,15 @@ async fn read_newest(
         }
         Agent::Opencode => {
             let package = if major_of(installed) == Some(1) {
-                "https://registry.npmjs.org/opencode-ai/latest"
+                "opencode-ai"
             } else {
-                "https://registry.npmjs.org/@opencode/cli/latest"
+                "@opencode/cli"
             };
             tokio::time::timeout(HTTP_TIMEOUT, async {
-                let listed = tokio::time::timeout(Duration::from_secs(4), async {
-                    let body = read_body(web.get(package).send().await.ok()?).await?;
-                    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
-                    parse_version(Agent::Opencode, json.get("version")?.as_str()?)
-                })
+                let listed = tokio::time::timeout(
+                    Duration::from_secs(4),
+                    npm_version(web, agent, package, "latest"),
+                )
                 .await
                 .ok()
                 .flatten();
@@ -767,20 +788,30 @@ impl AgentManager {
         home: &Path,
         agent: Agent,
         installed: Option<&str>,
+        program: Option<&Path>,
         asked: bool,
     ) -> Option<String> {
+        let copilot = (agent == Agent::Copilot).then(|| {
+            copilot_source(
+                program.map_or(InstallRoute::Native, detect_route),
+                home,
+                installed,
+            )
+        });
         if !asked
             && let Some(newest) = self.known_newest().get(&agent)
             && newest.at.elapsed() < NEWEST_LIFE
             && newest.installed.as_deref() == installed
+            && newest.copilot == copilot
         {
             return newest.version.clone();
         }
-        let version = read_newest(self.web()?, home, agent, installed).await;
+        let version = read_newest(self.web()?, home, agent, installed, copilot).await;
         self.known_newest().insert(
             agent,
             Newest {
                 at: Instant::now(),
+                copilot,
                 installed: installed.map(str::to_owned),
                 version: version.clone(),
             },
@@ -804,8 +835,14 @@ impl AgentManager {
             let installed = program.is_some() || facts.defines(agent.program());
             let installed_version = self.installed_version(home, facts, agent).await;
             let latest_version = if installed {
-                self.newest(home, agent, installed_version.as_deref(), asked)
-                    .await
+                self.newest(
+                    home,
+                    agent,
+                    installed_version.as_deref(),
+                    program.as_deref(),
+                    asked,
+                )
+                .await
             } else {
                 None
             };
@@ -1195,6 +1232,42 @@ fn shown(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn copilot_package_checks_follow_the_tag_the_installer_will_use() {
+        let home = tempfile::tempdir().unwrap();
+        let base = home.path();
+        let config = base.join(".copilot");
+        std::fs::create_dir(&config).unwrap();
+        let facts = Facts {
+            path: Some(base.as_os_str().to_owned()),
+            ..Facts::default()
+        };
+        for (bin, relative) in [("npm", "node_modules"), ("pnpm", ".pnpm"), ("bun", ".bun")] {
+            std::os::unix::fs::symlink(std::env::current_exe().unwrap(), base.join(bin)).unwrap();
+            let program = base.join(relative).join("copilot");
+            for (channel, expected) in [("prerelease", "prerelease"), ("stable", "latest")] {
+                std::fs::write(
+                    config.join("config.json"),
+                    format!(r#"{{"autoUpdatesChannel":"{channel}"}}"#),
+                )
+                .unwrap();
+                let installed = Some("1.0.125-5");
+                let source = copilot_source(detect_route(&program), base, installed);
+                let CopilotSource::Package(tag) = source else {
+                    panic!("expected a registry check")
+                };
+                assert_eq!(tag, expected);
+                let update =
+                    update_spec(Agent::Copilot, base, &facts, &program, installed).unwrap();
+                assert_eq!(
+                    update.args.last().unwrap(),
+                    &OsString::from(format!("@github/copilot@{tag}"))
+                );
+            }
+        }
+    }
 
     #[test]
     fn copilot_prerelease_tracks_prereleases_without_offering_stable_downgrade() {

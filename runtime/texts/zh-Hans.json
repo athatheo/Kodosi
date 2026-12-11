@@ -50,6 +50,7 @@
 "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down.": "Dosi 通过你的麦克风收听了这个房间里的人说的话。房间里的每个人都知道 Dosi 会记录下来。",
 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.": "Dosi 收听了 {source} 和你的麦克风。通话中的每个人都知道 Dosi 会记录下来。",
 "Dosi listens to a call already.": "Dosi 已经在收听一个通话。",
+"Dosi lost contact with the agent. Check what ran before sending again.": "Dosi 与智能体的连接已断开。请在重新发送前确认已执行的操作。",
 "Dosi runs on the computer that hosts your sessions.": "Dosi 运行在你的会话所在的电脑上。",
 "Dosi's conversation is missing.": "找不到 Dosi 的对话。",
 "Dosi's memory has at most {lines} lines and {kib} KB.": "Dosi 的记忆最多 {lines} 行、{kib} KB。",

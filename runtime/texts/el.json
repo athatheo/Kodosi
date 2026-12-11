@@ -50,6 +50,7 @@
 "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down.": "Το Dosi άκουσε τα άτομα σε αυτό το δωμάτιο μέσω του μικροφώνου σας. Όλοι στο δωμάτιο γνωρίζουν ότι το Dosi καταγράφει όσα λέγονται.",
 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.": "Το Dosi άκουσε {source} και το μικρόφωνό σας. Όλοι στην κλήση γνωρίζουν ότι το Dosi την καταγράφει.",
 "Dosi listens to a call already.": "Το Dosi ακούει ήδη μια κλήση.",
+"Dosi lost contact with the agent. Check what ran before sending again.": "Το Dosi έχασε τη σύνδεση με τον agent. Έλεγξε τι εκτελέστηκε πριν στείλεις ξανά το μήνυμα.",
 "Dosi runs on the computer that hosts your sessions.": "Το Dosi τρέχει στον υπολογιστή που φιλοξενεί τις συνεδρίες σας.",
 "Dosi's conversation is missing.": "Η συζήτηση του Dosi λείπει.",
 "Dosi's memory has at most {lines} lines and {kib} KB.": "Η μνήμη του Dosi έχει έως {lines} γραμμές και {kib} KB.",

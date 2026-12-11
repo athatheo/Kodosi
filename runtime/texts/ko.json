@@ -50,6 +50,7 @@
 "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down.": "Dosi가 내 마이크로 이 방에 있는 사람들의 말을 들었어요. 방에 있는 모두가 Dosi가 기록한다는 것을 알고 있어요.",
 "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.": "Dosi가 {source}와(과) 내 마이크를 들었어요. 통화 참가자 모두가 Dosi가 기록한다는 것을 알고 있어요.",
 "Dosi listens to a call already.": "Dosi가 이미 통화를 듣고 있어요.",
+"Dosi lost contact with the agent. Check what ran before sending again.": "Dosi와 에이전트의 연결이 끊어졌습니다. 다시 보내기 전에 어떤 작업이 실행되었는지 확인하세요.",
 "Dosi runs on the computer that hosts your sessions.": "Dosi는 세션을 호스팅하는 컴퓨터에서 실행돼요.",
 "Dosi's conversation is missing.": "Dosi의 대화를 찾을 수 없어요.",
 "Dosi's memory has at most {lines} lines and {kib} KB.": "Dosi의 기억은 최대 {lines}줄, {kib}KB까지 쓸 수 있어요.",

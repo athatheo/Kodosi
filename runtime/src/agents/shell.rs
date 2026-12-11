@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{Arc, LazyLock, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -16,6 +16,7 @@ const END: &str = "\u{1e}end";
 #[cfg(unix)]
 const PROBE_TIME: Duration = Duration::from_secs(10);
 const REUSE_TIME: Duration = Duration::from_secs(600);
+const RETRY_WAIT: Duration = Duration::from_secs(5);
 #[cfg(unix)]
 const MAX_OUTPUT: usize = 512 * 1024;
 
@@ -127,38 +128,39 @@ fn fallback_facts() -> Facts {
     }
 }
 
-static REMEMBERED: Mutex<Option<HashMap<PathBuf, (Instant, Facts)>>> = Mutex::new(None);
-static PROBING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-fn remembered(shell: &Path, usable: impl Fn(Instant) -> bool) -> Option<Facts> {
-    REMEMBERED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()?
-        .get(shell)
-        .filter(|(at, _)| usable(*at))
-        .map(|(_, facts)| facts.clone())
+#[derive(Default)]
+struct Probe {
+    checked: Option<Instant>,
+    reuse: Duration,
+    last_good: Option<Facts>,
 }
 
+type ShellProbe = Arc<tokio::sync::Mutex<Probe>>;
+static PROBES: LazyLock<Mutex<HashMap<PathBuf, ShellProbe>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub(super) async fn facts(shell: &Path, fresh: bool) -> Facts {
-    if !fresh && let Some(facts) = remembered(shell, |at| at.elapsed() < REUSE_TIME) {
-        return facts;
-    }
     let asked = Instant::now();
-    let _probing = PROBING.lock().await;
-    if let Some(facts) = remembered(shell, |at| at >= asked) {
-        return facts;
+    let cache = PROBES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(shell.to_owned())
+        .or_default()
+        .clone();
+    let mut cache = cache.lock().await;
+    let usable = cache
+        .checked
+        .is_some_and(|at| at >= asked || (!fresh && at.elapsed() < cache.reuse));
+    if !usable {
+        if let Some(facts) = probe(shell).await {
+            cache.last_good = Some(facts);
+            cache.reuse = REUSE_TIME;
+        } else {
+            cache.reuse = RETRY_WAIT;
+        }
+        cache.checked = Some(Instant::now());
     }
-    if let Some(facts) = probe(shell).await {
-        REMEMBERED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_with(HashMap::new)
-            .insert(shell.to_owned(), (Instant::now(), facts.clone()));
-        return facts;
-    }
-    // Keep the last successful probe if a transient timeout hits; never cache a failed empty probe.
-    remembered(shell, |_| true).unwrap_or_else(fallback_facts)
+    cache.last_good.clone().unwrap_or_else(fallback_facts)
 }
 
 #[cfg(unix)]
@@ -458,7 +460,7 @@ mod tests {
         kodosi_os::process::write_program(
             &shell,
             &format!(
-                "#!/bin/sh\nif [ -e '{}' ]; then exit 1; fi\nprintf '\\036kodosi-agents\\npath\\t%s\\n\\036end\\n' '{}'\n",
+                "#!/bin/sh\nif [ -e '{0}' ]; then printf x >> '{0}'; exit 1; fi\nprintf '\\036kodosi-agents\\npath\\t%s\\n\\036end\\n' '{1}'\n",
                 flag.display(),
                 programs.display(),
             ),
@@ -476,5 +478,7 @@ mod tests {
         std::fs::write(&flag, b"").unwrap();
         let after_failure = facts(&shell, true).await;
         assert_eq!(after_failure, first);
+        assert_eq!(facts(&shell, false).await, first);
+        assert_eq!(std::fs::read(&flag).unwrap(), b"x");
     }
 }
