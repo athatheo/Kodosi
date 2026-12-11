@@ -56,11 +56,27 @@ fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_leg
         std::fs::read_to_string(root.join("MEMORY.md")).unwrap(),
         super::folder::DEFAULT_MEMORY
     );
-    for bundled in ["kodosi", "kodosi-canvas", "kodosi-documents", "kodosi-dosi"] {
+    let index = super::folder::skills(&root);
+    for bundled in [
+        "kodosi",
+        "kodosi-canvas",
+        "kodosi-documents",
+        "kodosi-dosi",
+        "kodosi-call-notes",
+        "kodosi-end-of-day",
+        "kodosi-hand-off",
+        "kodosi-morning-brief",
+        "kodosi-review-session",
+        "kodosi-tidy-up",
+    ] {
+        let path = format!("skills/{bundled}/SKILL.md");
         assert!(
-            root.join("skills").join(bundled).join("SKILL.md").is_file(),
-            "missing bundled skill {bundled}"
+            index.contains(&format!("`{path}`: ")),
+            "missing from skill index: {path}"
         );
+        let file = std::fs::read_to_string(root.join(&path)).unwrap();
+        let (_, body) = file.split_once("\n---\n").unwrap();
+        assert!(!body.trim().is_empty(), "empty guide: {path}");
     }
 
     // User edits to AGENTS.md and CLAUDE.md are never overwritten by later prepares.

@@ -2399,3 +2399,6 @@ async fn open_remote(
     .await
     .map(drop)
 }
+
+#[cfg(test)]
+mod tests;

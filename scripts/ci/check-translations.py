@@ -226,7 +226,30 @@ def check_backend_refusals() -> None:
             report(http, f"the backend does not refuse with {match.group(1)!r}")
 
 
+def check_guides() -> None:
+    def structure(path: Path) -> tuple[list[str], set[str]]:
+        text = path.read_text(encoding="utf-8")
+        headings = re.findall(r"^(#{1,6}) ", text, re.MULTILINE)
+        commands = set(re.findall(r"`kodosi ((?:--json )?[a-z-]+(?: [a-z-]+)?)", text))
+        return headings, commands
+
+    docs = ROOT / "docs"
+    for source in (ROOT / "README.md", docs / "GETTING_STARTED.md", docs / "SECURITY.md"):
+        headings, commands = structure(source)
+        for language in LANGUAGES:
+            path = docs / language / source.name
+            if not path.is_file():
+                report(path, "missing translation")
+                continue
+            translated, examples = structure(path)
+            if translated != headings:
+                report(path, "section outline differs from the English guide")
+            for command in sorted(commands ^ examples):
+                report(path, f"check translation of `kodosi {command}` against the English guide")
+
+
 def main() -> int:
+    check_guides()
     english = runtime_texts()
     for language in LANGUAGES:
         compare_table(ROOT / f"runtime/texts/{language}.json", english)

@@ -1,19 +1,30 @@
 # Kodosi
 
-Native app for people and coding agents sharing terminals, canvas, and projects. Read [PRODUCT.md](docs/PRODUCT.md); before editing a client UI, read its `PRODUCT.md` and `DESIGN.md`.
+Read the [product decisions](docs/PRODUCT.md) first. For UI changes, read the client's
+`PRODUCT.md` and `DESIGN.md`. For Ghostty, start with its [provenance](third_party/ghostty/PROVENANCE.md).
+Kodosi ships the manuals and workspace templates in `runtime/skills/` to customers.
 
-See the [repository layout](docs/DEVELOPMENT.md#repository-layout). Shared app logic belongs in `runtime/`; libraries in `libs/` never import Kodosi. Read [Ghostty provenance](third_party/ghostty/PROVENANCE.md) before changing Ghostty.
+A Kodosi session has a terminal. A provider owns a conversation. A device session is a sign-in.
 
-## Rules
+## Product boundaries
 
-- Full terminal control: no permission tiers, sandboxing, or agent workflow machinery.
-- Sharing means trust, except any change letting someone new in asks the owner in-app first. Preserve E2E encryption, explicit sharing, identity continuity, bounded resources, and ordered terminal state.
-- Keep provider execution, permissions, settings, and conversation storage with the provider. Never reset live DBs or touch real provider credentials, conversations, memory, or working files.
-- Lockstep releases: no backward-compatibility shims for old builds, saved data, or protocol versions. Live DB changes still require a new EF Core migration.
-- Terminology: `session` = Kodosi session, `terminal` = its screen/process, `conversation` = provider session, `device session` = device sign-in.
-- Keep code self-explanatory (comment only platform bugs or security invariants). Delete unused code, settings, strings, assets, scripts, and tests.
-- Keep tests only for security, encryption, consent, auth/sharing boundaries, protocol/FFI contracts, provider-data safety, or data loss. No smoke drivers, constant/default/mock tests, or slow timing tests.
-- Keep dependencies project-local. After an edit, run one affected native check. Before handoff, check a user-facing change in the running app on its target platform and a changed contract with its consumer. Do not repeat checks on unchanged inputs. See [commands](docs/DEVELOPMENT.md#commands).
-- Translate new user-facing strings into all 8 languages before merge ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#texts-and-languages)); run `python3 scripts/ci/check-translations.py` when ready.
-- Stop simulators/emulators/containers you start. Reuse your own idle worktree only after its work has merged, with no unpublished commits or changes and no process still using it. Fetch and start the next branch at `origin/main`. Otherwise use a new worktree. Keep at most four idle worktrees per machine; never take over or remove someone else's.
-- State each doc fact once without walkthroughs or changelogs: user docs + `docs/<lang>/` (`README.md`, `docs/GETTING_STARTED.md`, `docs/SECURITY.md`), design (`docs/PRODUCT.md`, client `PRODUCT.md`/`DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/CRYPTOGRAPHY.md`), dev (`docs/DEVELOPMENT.md`, `docs/SELF-HOSTING.md`, subproject `README.md`).
+- Keep shared behavior in `runtime/` and standalone libraries independent of Kodosi.
+- Keep full terminal control without sandboxing or permission tiers. Trust participants and their
+  agents. Ask the owner in the app before giving anyone new access. Preserve end-to-end encryption,
+  identity continuity, bounded resource use and ordered terminal state.
+- Leave execution, permissions, settings and conversation storage to the provider. Use disposable
+  data for validation. Never reset live databases or touch real provider data or working files.
+- Devices update together. Skip compatibility shims for old builds, saved data and protocol
+  versions. Add a new EF Core migration for live database changes.
+
+## Working here
+
+- Keep dependencies local to the project. Use a fresh worktree from `origin/main` unless your own
+  is clean, merged and idle with no unpublished work. Keep at most four idle worktrees per machine.
+  Leave other people's worktrees alone. Stop simulators, emulators and containers you start.
+- Use the [affected checks](docs/DEVELOPMENT.md#commands). Verify UI changes in the target app
+  and contract changes with a consumer. Test risks such as lost data, broken consent or incompatible
+  protocols. Avoid smoke drivers and timing-dependent tests.
+- Translate new [user-facing text](docs/DEVELOPMENT.md#texts-and-languages) and update translated
+  guides with the originals. Keep design rationale in the relevant document and implementation
+  details in code.
