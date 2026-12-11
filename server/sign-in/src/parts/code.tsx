@@ -42,17 +42,19 @@ export function CodeCells({
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const sent = useRef(false);
-  const [sendsGiven] = useState(() => Boolean(given) && send && value.length === length);
 
   useEffect(() => {
-    if (!sendsGiven || sent.current) return;
-    sent.current = true;
-    const timer = window.setTimeout(() => field.current?.form?.requestSubmit(), 760);
-    return () => {
-      clearTimeout(timer);
-      sent.current = false;
-    };
-  }, [sendsGiven]);
+    if (!send || value.length !== length) return;
+    const timer = window.setTimeout(
+      () => {
+        if (sent.current) return;
+        sent.current = true;
+        field.current?.form?.requestSubmit();
+      },
+      given ? 760 : 180,
+    );
+    return () => clearTimeout(timer);
+  }, [send, value, length, given]);
 
   const at = Math.min(value.length, length - 1);
   const middle = length / 2;
@@ -108,19 +110,14 @@ export function CodeCells({
         onKeyDown={(event) => {
           if (!send || event.key !== "Enter" || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          if (sent.current) return;
+          if (value.length !== length || sent.current) return;
           sent.current = true;
           event.currentTarget.form?.requestSubmit();
         }}
         onChange={(event) => {
           const next = event.target.value.replace(strip, "").slice(0, length).toUpperCase();
+          if (next !== value) sent.current = false;
           setValue(next);
-          if (send && next.length === length && !sent.current) {
-            sent.current = true;
-            const form = event.target.form;
-            window.setTimeout(() => form?.requestSubmit(), 180);
-          }
-          if (next.length < length) sent.current = false;
         }}
         className="code-input absolute inset-0 size-full cursor-text opacity-0"
       />
