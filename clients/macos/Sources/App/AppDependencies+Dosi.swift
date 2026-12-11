@@ -69,10 +69,19 @@ extension AppDependencies {
         guard canAskDosi, dosiDictation.available, !listener.busy else { return }
         openDosi()
         let names = ["Dosi"] + listedSessions.map(\.name) + projects.entries.map(\.name)
-        dosiDictation.dictate(names: names) { [weak dosi] words in
-            guard let dosi else { return }
-            dosi.draft = TalkWords.joined(dosi.draft, words)
-        }
+        dosiDictation.dictate(
+            names: names,
+            append: { [weak dosi] words in
+                guard let dosi else { return }
+                dosi.draft = TalkWords.joined(dosi.draft, words)
+            },
+            send: { [weak self] words in
+                guard let self, canAskDosi, dosi.attachments.preparing == 0, !dosi.sending else { return false }
+                dosi.draft = TalkWords.joined(dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines), words)
+                sendToDosi()
+                return true
+            },
+        )
     }
 
     func sendToDosi(_ text: String? = nil) {
