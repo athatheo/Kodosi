@@ -118,8 +118,10 @@ struct ChatDock<ModelKey: View>: View {
                             .buttonStyle(.kodosi(.secondary, size: .small))
                     }
                 }
-            } else if let ask, chat.unsentAnswer == ask {
-                ChatDockFailure(text: chat.linked ? Text("Your answer was not sent. Try again.", bundle: .module) : Text("Reconnecting", bundle: .module))
+            } else if let ask, chat.unconfirmedAnswer == ask {
+                ChatDockFailure(text: chat.linked
+                    ? Text("Your answer was not confirmed. Check before sending again.", bundle: .module)
+                    : Text("Reconnecting", bundle: .module))
             }
             DraftAttachmentError(chat.attachments).accessibilityIdentifier("chat.refusal")
             if away {

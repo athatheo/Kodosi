@@ -90,20 +90,39 @@ func `a rejected part retires the whole pipe before another edit can complete th
     }
     #expect(!chat.submit())
     #expect(chat.draft == "Wait for me" && chat.question?.id == "question")
-    #expect(chat.unsentAnswer == chat.question)
+    #expect(chat.unconfirmedAnswer == chat.question)
     #expect(chat.answers.isEmpty && !chat.canWrite)
     #expect(log.take("document.send") != nil)
     commands.transport = { data in
         log.append(data)
         return 0
     }
-    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
     #expect(!chat.submit())
     chat.receive(snapshot)
     #expect(log.take("document.send") == nil)
     #expect(chat.submit())
-    #expect(chat.question == nil && chat.draft.isEmpty && chat.unsentAnswer == nil)
+    #expect(chat.question == nil && chat.draft.isEmpty && chat.unconfirmedAnswer == nil)
     #expect(log.take("document.send") != nil)
+    #expect(log.take("document.send") == nil)
+
+    // Acceptance by the bridge leaves the outcome at the host unknown until the next snapshot.
+    try store.receive(documentEvent("document.lost", ["pipe": pipe]))
+    try store.receive(documentEvent("document.opened", ["pipe": pipe]))
+    chat.receive(snapshot)
+    #expect(chat.unconfirmedAnswer == chat.question)
+    #expect(chat.draft == "Wait for me" && chat.question?.id == "question")
+    #expect(log.take("document.send") == nil)
+    #expect(chat.submit())
+    #expect(log.take("document.send") != nil)
+    chat.draft = "A newer thought"
+    chat.receive(snapshot)
+    #expect(chat.draft == "A newer thought")
+    #expect(log.take("document.send") == nil)
+    #expect(chat.submit())
+    #expect(log.take("document.send") != nil)
+    chat.receive(Data(#"{"snapshot":{"revision":2,"state":"working","facts":{},"items":[]}}"#.utf8))
+    #expect(chat.unconfirmedAnswer == nil && chat.question == nil && chat.draft.isEmpty)
     #expect(log.take("document.send") == nil)
 }
 

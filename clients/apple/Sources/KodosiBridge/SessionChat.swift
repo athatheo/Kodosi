@@ -45,7 +45,7 @@ public final class SessionChat {
     public private(set) var peers: [ChatPeer] = []
     public private(set) var linked = false
     public private(set) var failure: String?
-    public private(set) var unsentAnswer: ChatAsk?
+    public private(set) var unconfirmedAnswer: ChatAsk?
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
         didSet {
@@ -337,10 +337,10 @@ public final class SessionChat {
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
         guard canWrite, answers[ask.id] == nil, asks.contains(ask) else { return false }
         guard request(.answer(ask: ask.id, answer)) else {
-            unsentAnswer = ask
+            unconfirmedAnswer = ask
             return false
         }
-        unsentAnswer = nil
+        unconfirmedAnswer = nil
         answers[ask.id] = answer
         return true
     }
@@ -394,6 +394,12 @@ public final class SessionChat {
         }
         switch decoded {
         case let .snapshot(snapshot):
+            if let ask = snapshot.asks.first, asks.contains(ask), let answer = answers[ask.id] {
+                unconfirmedAnswer = ask
+                if draft.isEmpty, case let .deny(text?) = answer {
+                    draft = text
+                }
+            }
             awaitsSnapshot = false
             show(snapshot)
             answers = [:]
@@ -416,8 +422,8 @@ public final class SessionChat {
                 answers = answers.filter { answered in asks.contains { $0.id == answered.key } }
             }
         }
-        if let unsentAnswer, !asks.contains(unsentAnswer) {
-            self.unsentAnswer = nil
+        if let unconfirmedAnswer, !asks.contains(unconfirmedAnswer) {
+            self.unconfirmedAnswer = nil
         }
     }
 
