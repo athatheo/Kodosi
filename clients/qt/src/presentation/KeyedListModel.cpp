@@ -24,18 +24,42 @@ void KeyedListModel::setValues(const QVariantList& next)
 {
     if (next == m_values)
         return;
+    if (m_values.isEmpty() || next.isEmpty()) {
+        setValuesFrom(0, next);
+        return;
+    }
     const auto before = m_values.size();
     QSet<QString> kept;
+    kept.reserve(next.size());
     for (const auto& value : next)
         kept.insert(keyOf(value));
-    for (auto row = m_values.size() - 1; row >= 0; --row) {
-        if (kept.contains(keyOf(m_values.at(row))))
-            continue;
-        beginRemoveRows({}, static_cast<int>(row), static_cast<int>(row));
-        m_values.removeAt(row);
-        endRemoveRows();
+    if (std::ranges::none_of(m_values, [&](const QVariant& item) { return kept.contains(keyOf(item)); })) {
+        beginResetModel();
+        m_values = next;
+        endResetModel();
+        emit valuesChanged();
+        if (m_values.size() != before)
+            emit countChanged();
+        return;
+    }
+    for (auto end = before; end > 0;) {
+        auto start = end;
+        while (start > 0 && !kept.contains(keyOf(m_values.at(start - 1))))
+            --start;
+        if (start < end) {
+            beginRemoveRows({}, static_cast<int>(start), static_cast<int>(end - 1));
+            m_values.remove(start, end - start);
+            endRemoveRows();
+        }
+        end = start - 1;
     }
     for (int row = 0; row < next.size(); ++row) {
+        if (row == m_values.size()) {
+            beginInsertRows({}, row, static_cast<int>(next.size() - 1));
+            m_values.append(next.sliced(row));
+            endInsertRows();
+            break;
+        }
         const auto key = keyOf(next.at(row));
         auto found = row;
         while (found < m_values.size() && keyOf(m_values.at(found)) != key)

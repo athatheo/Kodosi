@@ -564,23 +564,62 @@ void SessionChat::write(const QString& words)
     setDraft(m_draft.isEmpty() || m_draft.back().isSpace() ? m_draft + words : m_draft + u' ' + words);
 }
 
-void SessionChat::watch()
+void SessionChat::watch(bool shown)
 {
     ++m_watchers;
+    if (shown && ++m_visible == 1) {
+        if (m_needsShape)
+            shape();
+        else
+            flushText();
+    }
     if (!m_pipe.isEmpty() || !m_documents)
         return;
     m_awaitsSnapshot = true;
     m_pipe = m_documents->open(m_sessionId, chatKey);
 }
 
-void SessionChat::unwatch()
+void SessionChat::unwatch(bool shown)
 {
-    if (m_watchers == 0 || --m_watchers > 0)
+    if (m_watchers == 0)
+        return;
+    if (shown)
+        --m_visible;
+    --m_watchers;
+    closeIfIdle();
+}
+
+void SessionChat::closeIfIdle()
+{
+    if (watched() || sending())
         return;
     if (m_documents && !m_pipe.isEmpty())
         m_documents->close(m_pipe);
     m_pipe.clear();
     setLinked(false);
+}
+
+void SessionChat::releaseIdleHistory()
+{
+    if (watched() || sending() || !m_chat)
+        return;
+    m_chat.reset();
+    m_needsShape = false;
+    m_thread.setValues({});
+    m_written.clear();
+    retainProse({});
+    m_answers.clear();
+    m_ask.clear();
+    m_tasks.clear();
+    m_queued.clear();
+    m_album.clear();
+    m_helpers.clear();
+    m_facts.clear();
+    m_commands.clear();
+    m_settings.clear();
+    m_peers.clear();
+    m_empty = false;
+    emit threadChanged();
 }
 
 bool SessionChat::submit()
@@ -589,10 +628,9 @@ bool SessionChat::submit()
     if (!canWrite())
         return false;
     if (const auto waiting = question(); !waiting.isEmpty()) {
-        if (words.isEmpty())
+        if (words.isEmpty() || !sendAnswer(waiting, { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } }))
             return false;
         setDraft({});
-        answer(waiting, { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } });
         return true;
     }
     if ((words.isEmpty() && m_pictures.isEmpty() && m_files.isEmpty()) || !m_waiting.isEmpty() || sending() || !m_documents
@@ -630,7 +668,7 @@ void SessionChat::sendAlone(const QString& words, const QString& agent, const QS
     }
     m_alone = Alone { .words = words, .agent = agent, .incarnation = incarnation, .request = {}, .done = std::move(done) };
     m_aloneWait.start();
-    watch();
+    watch(false);
     deliverAlone();
 }
 
@@ -662,7 +700,7 @@ void SessionChat::finishAlone(const bool sent)
         return;
     m_aloneWait.stop();
     const auto done = std::exchange(m_alone, std::nullopt)->done;
-    unwatch();
+    unwatch(false);
     done(sent);
 }
 
@@ -689,6 +727,7 @@ bool SessionChat::answered(const QJsonObject& event)
     } else {
         m_refusal = event.value(QStringLiteral("message")).toString();
     }
+    closeIfIdle();
     emit sendingChanged();
     emit attachedChanged();
     return true;
@@ -701,6 +740,7 @@ void SessionChat::abandonSend(const QString& reason)
         return;
     m_sent = {};
     m_refusal = reason;
+    closeIfIdle();
     emit sendingChanged();
     emit attachedChanged();
 }
@@ -871,10 +911,17 @@ void SessionChat::removeFile(int index)
     emit attachedChanged();
 }
 
-void SessionChat::answer(const QString& ask, const QVariantMap& answer)
+void SessionChat::answer(quint32 version, const QVariantMap& answer)
 {
-    if (m_answers.contains(ask) || !m_linked)
+    if (version != m_askVersion || m_ask.isEmpty() || !m_visible)
         return;
+    sendAnswer(m_ask.value(QStringLiteral("id")).toString(), answer);
+}
+
+bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
+{
+    if (m_answers.contains(ask) || !canWrite())
+        return false;
     const auto kind = answer.value(QStringLiteral("kind")).toString();
     QJsonObject given { { QStringLiteral("kind"), kind } };
     if (kind == QStringLiteral("deny") && !answer.value(QStringLiteral("text")).toString().isEmpty())
@@ -884,10 +931,12 @@ void SessionChat::answer(const QString& ask, const QVariantMap& answer)
     else if (kind == QStringLiteral("plan"))
         given.insert(QStringLiteral("choice"), answer.value(QStringLiteral("choice")).toString());
     else if (kind != QStringLiteral("allow") && kind != QStringLiteral("always") && kind != QStringLiteral("deny"))
-        return;
+        return false;
+    if (!request({ { QStringLiteral("do"), QStringLiteral("answer") }, { QStringLiteral("ask"), ask }, { QStringLiteral("answer"), given } }))
+        return false;
     m_answers.insert(ask, given);
-    request({ { QStringLiteral("do"), QStringLiteral("answer") }, { QStringLiteral("ask"), ask }, { QStringLiteral("answer"), given } });
     emit asksChanged();
+    return true;
 }
 
 void SessionChat::unqueue(const QString& id)
@@ -903,7 +952,8 @@ void SessionChat::handOff(const QString& sessionId)
 
 void SessionChat::stop()
 {
-    request({ { QStringLiteral("do"), QStringLiteral("stop") } });
+    if (canWrite())
+        request({ { QStringLiteral("do"), QStringLiteral("stop") } });
 }
 
 void SessionChat::askSettings()
@@ -943,16 +993,20 @@ void SessionChat::ensureOpen(const QString& id)
     emit openedChanged();
 }
 
-void SessionChat::request(const QJsonObject& request)
+bool SessionChat::request(const QJsonObject& request)
 {
     if (!m_documents || m_pipe.isEmpty())
-        return;
-    m_documents->send(m_pipe, QString::fromLatin1(QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64()));
+        return false;
+    if (m_documents->send(m_pipe, QString::fromLatin1(QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64())))
+        return true;
+    setLinked(false);
+    return false;
 }
 
 void SessionChat::pipeOpened()
 {
     m_awaitsSnapshot = true;
+    setLinked(false);
 }
 
 void SessionChat::lose(const QString& reason)
@@ -1012,34 +1066,38 @@ std::optional<SessionChat::Snapshot> SessionChat::snapshotFrom(const QJsonObject
     return chat;
 }
 
+QJsonObject* SessionChat::Snapshot::lastItem(const QString& id)
+{
+    const auto item = std::find_if(items.rbegin(), items.rend(),
+        [&id](const QJsonObject& known) { return text(known, "id") == id; });
+    return item == items.rend() ? nullptr : &*item;
+}
+
+QString SessionChat::Snapshot::appendText(const QString& id, const QString& more)
+{
+    auto* item = lastItem(id);
+    if (!item || (kindOf(*item) != QStringLiteral("text") && kindOf(*item) != QStringLiteral("reasoning")))
+        return {};
+    auto values = body(*item);
+    const auto words = text(values, "text") + more;
+    values.insert(QStringLiteral("text"), words);
+    item->insert(QStringLiteral("body"), values);
+    return words;
+}
+
 bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
 {
     const auto kind = change.value(QStringLiteral("change")).toString();
-    const auto lastOf = [&chat](const QString& id) {
-        for (auto index = chat.items.size() - 1; index >= 0; --index) {
-            if (text(chat.items.at(index), "id") == id)
-                return index;
-        }
-        return qsizetype(-1);
-    };
     if (kind == QStringLiteral("item")) {
         const auto item = change.value(QStringLiteral("item"));
         if (!knownItem(item))
             return false;
-        const auto found = lastOf(text(item.toObject(), "id"));
-        if (found >= 0)
-            chat.items[found] = item.toObject();
+        if (auto* found = chat.lastItem(text(item.toObject(), "id")))
+            *found = item.toObject();
         else
             chat.items.append(item.toObject());
     } else if (kind == QStringLiteral("text")) {
-        const auto found = lastOf(text(change, "id"));
-        if (found >= 0 && (kindOf(chat.items.at(found)) == QStringLiteral("text")
-                || kindOf(chat.items.at(found)) == QStringLiteral("reasoning"))) {
-            auto& item = chat.items[found];
-            auto values = body(item);
-            values.insert(QStringLiteral("text"), text(values, "text") + text(change, "text"));
-            item.insert(QStringLiteral("body"), values);
-        }
+        chat.appendText(text(change, "id"), text(change, "text"));
     } else if (kind == QStringLiteral("remove")) {
         const auto id = text(change, "id");
         chat.items.removeIf([&id](const QJsonObject& item) { return text(item, "id") == id; });
@@ -1087,6 +1145,7 @@ void SessionChat::receive(const QByteArray& frame)
             return;
         }
         m_awaitsSnapshot = false;
+        ++m_askVersion;
         m_chat = std::move(chat);
         m_answers.clear();
         m_failure.clear();
@@ -1125,13 +1184,16 @@ void SessionChat::receive(const QByteArray& frame)
     }
     chat.revision = revision;
     const bool stateMoved = chat.state != m_chat->state;
-    m_chat = std::move(chat);
     const auto before = m_answers.size();
-    m_answers.removeIf([this](const auto& answered) {
-        return std::ranges::none_of(m_chat->asks, [&answered](const QJsonValue& ask) {
-            return text(ask.toObject(), "id") == answered.key();
+    if (chat.asks != m_chat->asks) {
+        ++m_askVersion;
+        m_answers.removeIf([&](const auto& answered) {
+            return std::ranges::none_of(chat.asks, [&](const QJsonValue& ask) {
+                return text(ask.toObject(), "id") == answered.key() && m_chat->asks.contains(ask);
+            });
         });
-    });
+    }
+    m_chat = std::move(chat);
     if (m_answers.size() != before)
         emit asksChanged();
     shape();
@@ -1143,28 +1205,44 @@ bool SessionChat::grow(const QJsonArray& changes)
 {
     for (const auto& value : changes) {
         const auto change = value.toObject();
-        if (text(change, "change") != QStringLiteral("text") || !m_written.contains(text(change, "id")))
+        if (text(change, "change") != QStringLiteral("text") || (!m_needsShape && !m_written.contains(text(change, "id"))))
             return false;
     }
     for (const auto& value : changes) {
         const auto change = value.toObject();
         const auto id = text(change, "id");
-        const auto item = std::find_if(m_chat->items.rbegin(), m_chat->items.rend(),
-            [&id](const QJsonObject& known) { return text(known, "id") == id; });
-        if (item == m_chat->items.rend())
+        const auto words = m_chat->appendText(id, text(change, "text"));
+        if (!m_needsShape)
+            m_written[id].pending = words;
+    }
+    if (m_visible)
+        flushText();
+    return true;
+}
+
+void SessionChat::flushText()
+{
+    for (auto [id, written] : m_written.asKeyValueRange()) {
+        if (written.pending.isNull())
             continue;
-        auto values = body(*item);
-        const auto words = text(values, "text") + text(change, "text");
-        values.insert(QStringLiteral("text"), words);
-        item->insert(QStringLiteral("body"), values);
-        const auto written = m_written.value(id);
+        const auto words = std::exchange(written.pending, {});
         auto line = m_thread.value(written.line).toMap();
         line.insert(QStringLiteral("text"), words);
         m_thread.setValue(written.line, line);
         if (written.answer)
             showProse(id, words);
     }
-    return true;
+}
+
+void SessionChat::retainProse(const QSet<QString>& kept)
+{
+    m_prose.removeIf([&kept](const auto& entry) {
+        if (kept.contains(entry.key()))
+            return false;
+        if (entry.value().rows)
+            entry.value().rows->deleteLater();
+        return true;
+    });
 }
 
 QVariantList SessionChat::blocks(const QString& id, const QString& text)
@@ -1320,7 +1398,8 @@ QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
 {
     const auto values = ask.value(QStringLiteral("body")).toObject();
     const auto kind = text(values, "kind");
-    QVariantMap shaped { { QStringLiteral("id"), text(ask, "id") }, { QStringLiteral("kind"), kind } };
+    QVariantMap shaped { { QStringLiteral("id"), text(ask, "id") }, { QStringLiteral("kind"), kind },
+        { QStringLiteral("version"), m_askVersion } };
     if (kind == QStringLiteral("permission")) {
         const auto tool = values.value(QStringLiteral("tool")).toObject();
         const auto target = text(tool, "target");
@@ -1409,6 +1488,9 @@ QVariantMap SessionChat::shapedFacts() const
 
 void SessionChat::shape()
 {
+    m_needsShape = m_visible == 0;
+    if (m_needsShape)
+        return;
     QVariantList peers;
     for (const auto& value : m_chat->peers) {
         const auto peer = value.toObject();
@@ -1863,13 +1945,7 @@ void SessionChat::shape()
                 { QStringLiteral("target"), text(doing, "target") }, { QStringLiteral("icon"), ChatWords::icon(text(doing, "kind")) } });
         helpers.append(helper);
     }
-    m_prose.removeIf([&kept](const auto& entry) {
-        if (kept.contains(entry.key()))
-            return false;
-        if (entry.value().rows)
-            entry.value().rows->deleteLater();
-        return true;
-    });
+    retainProse(kept);
     if (helpers != m_helpers) {
         m_helpers = helpers;
         emit helpersChanged();
@@ -2070,10 +2146,11 @@ SessionChat* SessionChats::byPipe(const QString& pipe) const
 void SessionChats::forgetClosed()
 {
     for (auto entry = m_chats.begin(); entry != m_chats.end();) {
-        if (!m_sessions.containsSession(entry.key()) && !entry.value()->watched()) {
+        if (!m_sessions.containsSession(entry.key()) && !entry.value()->watched() && !entry.value()->sending()) {
             entry.value()->deleteLater();
             entry = m_chats.erase(entry);
         } else {
+            entry.value()->releaseIdleHistory();
             ++entry;
         }
     }

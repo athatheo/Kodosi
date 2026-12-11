@@ -130,10 +130,14 @@ void CanvasDocuments::registerPipe(const QString& pipe, Pipe& open)
         m_opening.insert(request, pipe);
 }
 
-void CanvasDocuments::send(const QString& pipe, const QString& frame)
+bool CanvasDocuments::send(const QString& pipe, const QString& frame)
 {
-    if (m_pipes.contains(pipe) && !sendPipeFrame(m_commands, pipe, frame))
-        renew(pipe);
+    if (!m_pipes.contains(pipe))
+        return false;
+    if (sendPipeFrame(m_commands, pipe, frame))
+        return true;
+    renew(pipe);
+    return false;
 }
 
 void CanvasDocuments::close(const QString& pipe)

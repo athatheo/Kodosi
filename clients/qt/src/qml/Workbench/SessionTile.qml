@@ -616,6 +616,7 @@ Item {
                 visible: active
                 sourceComponent: SessionChatView {
                     sessionId: root.sessionId
+                    shown: root.shown
                     session: root.session
                     look: root.look
                     otherComputer: terminal.otherComputer

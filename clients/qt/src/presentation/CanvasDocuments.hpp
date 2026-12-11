@@ -44,7 +44,7 @@ public:
     Q_INVOKABLE [[nodiscard]] QString open(const QString& sessionId, const QString& key);
     [[nodiscard]] QString openVideo(const QString& sessionId, const QString& key, std::shared_ptr<VideoSink> sink);
     [[nodiscard]] CommandDispatcher& commands() const { return m_commands; }
-    Q_INVOKABLE void send(const QString& pipe, const QString& frame);
+    Q_INVOKABLE bool send(const QString& pipe, const QString& frame);
     Q_INVOKABLE void close(const QString& pipe);
     void renew(const QString& pipe);
     void apply(const QJsonObject& event);

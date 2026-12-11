@@ -353,6 +353,7 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
         qml/Chat/ChatFindBar.qml
+        qml/Chat/ChatList.qml
         qml/Chat/ChatMessageMenu.qml
         qml/Chat/ChatTrace.qml
         qml/Chat/ChatThread.qml

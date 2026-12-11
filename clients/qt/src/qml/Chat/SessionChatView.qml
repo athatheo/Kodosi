@@ -13,10 +13,12 @@ FocusScope {
     signal linkRefused(string target, string reason)
 
     required property string sessionId
+    required property bool shown
     required property var session
     required property Look look
     property string otherComputer: ""
     property Models.SessionChat watched: null
+    property bool presenting: false
     readonly property Models.SessionChat chat: Models.Chats.chat(sessionId)
     readonly property string agent: Models.DesktopSettings.agentLabel(session.program || "")
     readonly property string writer: chat.facts.agent || session.program || ""
@@ -30,13 +32,14 @@ FocusScope {
         thread.find()
     }
     function follow(): void {
-        if (watched === chat)
+        if (watched === chat && presenting === shown)
             return
+        if (chat)
+            chat.watch(shown)
         if (watched)
-            watched.unwatch()
+            watched.unwatch(presenting)
         watched = chat
-        if (watched)
-            watched.watch()
+        presenting = shown
     }
     function open(link: string): void {
         const terminal = Mentions.terminal(link)
@@ -65,13 +68,14 @@ FocusScope {
         chat.showFiles(shownFiles)
     }
     onShownFilesChanged: chat.showFiles(shownFiles)
+    onShownChanged: follow()
     Component.onCompleted: {
         follow()
         chat.showFiles(shownFiles)
     }
     Component.onDestruction: {
         if (watched)
-            watched.unwatch()
+            watched.unwatch(presenting)
     }
 
     Connections {
@@ -95,6 +99,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             chat: root.chat
+            shown: root.shown
             session: root.session
             look: root.look
             agent: Models.DesktopSettings.agentLabel(root.writer)

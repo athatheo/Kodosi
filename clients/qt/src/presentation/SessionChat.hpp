@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
@@ -55,6 +56,7 @@ class SessionChat final : public QObject {
     Q_PROPERTY(bool sending READ sending NOTIFY sendingChanged FINAL)
     Q_PROPERTY(QString refusal READ refusal NOTIFY attachedChanged FINAL)
     Q_PROPERTY(QStringList opened READ opened NOTIFY openedChanged FINAL)
+    Q_PROPERTY(QVariantMap reading MEMBER m_reading FINAL)
 
 public:
     SessionChat(CanvasDocuments& documents, QString sessionId, QObject* parent = nullptr);
@@ -93,15 +95,16 @@ public:
     [[nodiscard]] QString refusal() const { return m_refusal; }
     [[nodiscard]] QStringList opened() const { return m_opened; }
 
-    Q_INVOKABLE void watch();
-    Q_INVOKABLE void unwatch();
+    Q_INVOKABLE void watch(bool shown = true);
+    Q_INVOKABLE void unwatch(bool shown = true);
+    void releaseIdleHistory();
     Q_INVOKABLE bool submit();
     void sendAlone(const QString& words, const QString& agent, const QString& incarnation, std::function<void(bool)> done);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE void addFiles(const QList<QUrl>& files);
     Q_INVOKABLE void removePicture(int index);
     Q_INVOKABLE void removeFile(int index);
-    Q_INVOKABLE void answer(const QString& ask, const QVariantMap& answer);
+    Q_INVOKABLE void answer(quint32 version, const QVariantMap& answer);
     Q_INVOKABLE void unqueue(const QString& id);
     Q_INVOKABLE void handOff(const QString& sessionId);
     Q_INVOKABLE void stop();
@@ -153,6 +156,9 @@ private:
         QJsonArray commands;
         QJsonArray settings;
         QJsonArray peers;
+
+        QJsonObject* lastItem(const QString& id);
+        QString appendText(const QString& id, const QString& more);
     };
     struct Prose {
         ProseReading reading;
@@ -165,6 +171,7 @@ private:
     struct Written {
         qsizetype line = 0;
         bool answer = false;
+        QString pending = {};
     };
     struct Picture {
         QString file;
@@ -197,6 +204,7 @@ private:
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
     [[nodiscard]] bool grow(const QJsonArray& changes);
+    void flushText();
     [[nodiscard]] bool addFilesOf(const QMimeData& mime);
     void prepare(Waiting waiting);
     void prepareNext();
@@ -205,7 +213,9 @@ private:
     [[nodiscard]] qsizetype attached() const;
     [[nodiscard]] qint64 attachedBytes() const;
     [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
-    void request(const QJsonObject& request);
+    bool request(const QJsonObject& request);
+    bool sendAnswer(const QString& ask, const QVariantMap& answer);
+    void closeIfIdle();
     void renew();
     void shape();
     void setLinked(bool linked);
@@ -213,6 +223,7 @@ private:
     void finishAlone(bool sent);
     [[nodiscard]] QVariantList blocks(const QString& id, const QString& text);
     void showProse(const QString& id, const QString& text);
+    void retainProse(const QSet<QString>& kept);
     [[nodiscard]] ChatProse::Lines said(const QString& id, const QString& text);
     [[nodiscard]] QVariantMap shapedAsk(const QJsonObject& ask);
     [[nodiscard]] QVariantMap shapedFacts() const;
@@ -224,6 +235,9 @@ private:
     QString m_sessionId;
     QString m_pipe;
     int m_watchers = 0;
+    int m_visible = 0;
+    bool m_needsShape = false;
+    QVariantMap m_reading;
     std::optional<Snapshot> m_chat;
     bool m_awaitsSnapshot = true;
     bool m_linked = false;
@@ -245,6 +259,7 @@ private:
     KeyedListModel m_thread;
     bool m_empty = false;
     QVariantMap m_ask;
+    quint32 m_askVersion = 0;
     QVariantList m_queued;
     QVariantList m_album;
     QVariantList m_tasks;

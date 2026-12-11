@@ -16,6 +16,7 @@ Item {
     signal pictureOpened(string name)
 
     required property Models.SessionChat chat
+    required property bool shown
     required property var session
     required property Look look
     required property string agent
@@ -24,7 +25,6 @@ Item {
     readonly property real column: Math.min(760, width - 28)
     readonly property real side: (width - column) / 2
     property bool following: true
-    property bool endShown: true
     property bool settled: false
     required property bool acceptsFindShortcut
 
@@ -99,7 +99,7 @@ Item {
 
     function toEnd(animated: bool): void {
         following = true
-        measure()
+        chat.reading = {}
         const end = Math.max(list.originY, list.originY + list.contentHeight - list.height)
         if (animated && !KodosiTheme.reduceMotion) {
             latest.from = list.contentY
@@ -113,15 +113,49 @@ Item {
         following = false
     }
     function measure(): void {
-        const last = list.count > 0 ? list.itemAtIndex(list.count - 1) : null
-        endShown = !last || last.y + last.height <= list.contentY + list.height + 1
-        if (following && !latest.running && !findBar.visible)
+        if (shown && following && !list.atYEnd && !latest.running && !findBar.visible)
             list.positionViewAtEnd()
+    }
+    function remember(): void {
+        if (!chat || !chat.loaded || !list.count)
+            return
+        if (following) {
+            chat.reading = {}
+            return
+        }
+        const position = list.readingPosition(chat.thread.values)
+        if (position)
+            chat.reading = position
+    }
+    function finishScroll(): void {
+        if (shown) {
+            following = list.atYEnd
+            remember()
+        }
+    }
+    function restore(): void {
+        if (!shown || !chat || !chat.loaded || !list.count || list.moving || findBar.visible)
+            return
+        list.forceLayout()
+        const position = chat.reading
+        following = !position.id || !list.restorePosition(chat.thread.values, position.id, position.offset, index =>
+            root.shown && !root.following && root.chat.thread.values[index]?.id === position.id)
+        if (following) {
+            chat.reading = {}
+            measure()
+        }
     }
 
     objectName: "chat.thread"
     Accessible.role: Accessible.List
     Accessible.name: agent
+    onChatChanged: Qt.callLater(root.restore)
+    onShownChanged: {
+        if (shown)
+            Qt.callLater(root.restore)
+        else
+            remember()
+    }
 
     Shortcut {
         sequence: "Ctrl+Shift+F"
@@ -135,7 +169,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: root.column
         look: root.look
-        rows: visible ? root.chat.thread.values : []
+        thread: root.chat.thread
         hitsOf: root.rowHits
         onClosed: root.finishedFinding()
         onCurrentHitChanged: {
@@ -155,6 +189,9 @@ Item {
     }
 
     Connections {
+        function onRenewed() {
+            Qt.callLater(root.restore)
+        }
         function onThreadChanged() {
             Qt.callLater(root.measure)
             if (root.chat.loaded && !root.settled)
@@ -211,16 +248,19 @@ Item {
         }
     }
 
-    ListView {
+    ChatList {
         id: list
 
         anchors.fill: parent
         anchors.topMargin: findBar.visible ? findBar.height + 4 : 0
         clip: true
-        cacheBuffer: 2400
+        cacheBuffer: root.shown ? height : 0
         boundsBehavior: Flickable.StopAtBounds
-        model: root.chat.thread
-        ScrollBar.vertical: KScrollBar {}
+        thread: root.chat.thread
+        ScrollBar.vertical: KScrollBar {
+            id: bar
+            onPressedChanged: if (!pressed) root.finishScroll()
+        }
 
         TapHandler {
             onTapped: root.tapped()
@@ -229,16 +269,8 @@ Item {
         onContentHeightChanged: Qt.callLater(root.measure)
         onHeightChanged: Qt.callLater(root.measure)
         onCountChanged: Qt.callLater(root.measure)
-        onContentYChanged: {
-            if (movingVertically && !atYEnd)
-                root.following = false
-            const last = count > 0 ? itemAtIndex(count - 1) : null
-            root.endShown = !last || last.y + last.height <= contentY + height + 1
-        }
-        onAtYEndChanged: {
-            if (atYEnd && !findBar.visible)
-                root.following = true
-        }
+        onContentYChanged: if (movingVertically || bar.pressed) root.following = atYEnd
+        onMovementEnded: root.finishScroll()
 
         NumberAnimation {
             id: latest
@@ -287,7 +319,7 @@ Item {
                 }
             }
             ListView.onAdd: {
-                if (root.settled)
+                if (root.shown && root.settled)
                     arrive.restart()
             }
 
@@ -1031,7 +1063,7 @@ Item {
         Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
     }
     LatestKey {
-        shown: !root.following && !root.endShown
+        shown: !root.following && !list.atYEnd
         terminalLook: root.look
         objectName: "chat.latest"
         onClicked: root.toEnd(true)

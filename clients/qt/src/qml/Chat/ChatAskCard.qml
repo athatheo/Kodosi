@@ -70,20 +70,17 @@ Item {
     component AnswerKey: KButton {
         id: key
 
-        required property Models.SessionChat chat
-        required property string askId
-        required property string given
         property string answer: ""
         property var payload: ({ kind: answer })
-        readonly property bool chosen: given.length > 0 && given === answer
+        readonly property bool chosen: root.given.length > 0 && root.given === answer
 
         compact: true
-        enabled: given.length === 0 || chosen
+        enabled: root.given.length === 0 || chosen
         scale: chosen || pressed ? 0.97 : 1
         Accessible.checked: chosen
         onClicked: {
-            if (given.length === 0)
-                chat.answer(askId, payload)
+            if (root.given.length === 0)
+                root.chat.answer(root.ask.version, payload)
         }
     }
 
@@ -192,9 +189,6 @@ Item {
                 AnswerKey {
                     id: allow
 
-                    chat: root.chat
-                    askId: root.ask.id
-                    given: root.given
                     terminalLook: root.look
                     answer: "allow"
                     variant: KButton.Primary
@@ -205,9 +199,6 @@ Item {
                     id: deny
 
                     x: allow.width + 6
-                    chat: root.chat
-                    askId: root.ask.id
-                    given: root.given
                     terminalLook: root.look
                     answer: "deny"
                     text: qsTr("Deny")
@@ -223,9 +214,6 @@ Item {
                     width: Math.min(implicitWidth, keys.width)
                     implicitWidth: offerBox.implicitWidth + leftPadding + rightPadding
                     visible: (root.ask.always || "").length > 0
-                    chat: root.chat
-                    askId: root.ask.id
-                    given: root.given
                     terminalLook: root.look
                     answer: "always"
                     text: qsTr("Always %1").arg(root.ask.always || "")
@@ -313,7 +301,7 @@ Item {
 
             function choose(label: string, index: int): void {
                 if (root.ask.direct) {
-                    root.chat.answer(root.ask.id, { kind: "answers", answers: [[label]] })
+                    root.chat.answer(root.ask.version, { kind: "answers", answers: [[label]] })
                     return
                 }
                 const next = Object.assign({}, picked)
@@ -499,7 +487,7 @@ Item {
                 text: qsTr("Send")
                 enabled: !card.sent && card.complete
                 objectName: "chat.ask.send"
-                onClicked: root.chat.answer(root.ask.id, { kind: "answers", answers: card.questions.map((entry, index) => card.picked[index] || []) })
+                onClicked: root.chat.answer(root.ask.version, { kind: "answers", answers: card.questions.map((entry, index) => card.picked[index] || []) })
             }
         }
     }
@@ -571,9 +559,6 @@ Item {
                         required property var modelData
                         required property int index
 
-                        chat: root.chat
-                        askId: root.ask.id
-                        given: root.given
                         terminalLook: root.look
                         answer: "plan." + modelData.choice
                         payload: ({ kind: "plan", choice: modelData.choice })
@@ -583,9 +568,6 @@ Item {
                     }
                 }
                 AnswerKey {
-                    chat: root.chat
-                    askId: root.ask.id
-                    given: root.given
                     terminalLook: root.look
                     answer: "deny"
                     text: qsTr("Keep planning")

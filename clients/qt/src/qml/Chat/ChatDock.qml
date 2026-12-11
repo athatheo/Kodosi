@@ -726,12 +726,13 @@ Item {
                 }
             }
         }
-        Loader {
-            Layout.fillWidth: true
-            active: (root.chat.ask.id || "").length > 0
-            visible: active
-            sourceComponent: ChatAskCard {
-                ask: root.chat.ask
+        Repeater {
+            model: root.chat.ask.id ? [root.chat.ask] : []
+            ChatAskCard {
+                required property var modelData
+                Layout.fillWidth: true
+                enabled: root.chat.canWrite
+                ask: modelData
                 chat: root.chat
                 session: root.session
                 look: root.look
@@ -1202,6 +1203,7 @@ Item {
 
                 StopKey {
                     anchors.fill: parent
+                    enabled: root.chat.canWrite
                     visible: opacity > 0
                     opacity: root.stops ? 1 : 0
                     look: root.look
