@@ -453,7 +453,7 @@ Item {
                             anchors.centerIn: parent
                             text: adblockKey.badgeText
                             color: adblockKey.open ? KodosiTheme.accentInk : KodosiTheme.ink
-                            font.pixelSize: 8.5
+                            font.pixelSize: 9
                             font.weight: Font.Bold
                         }
                     }
