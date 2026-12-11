@@ -2564,6 +2564,7 @@ impl Runtime {
         mut dosi_messages: mpsc::Receiver<DosiMessage>,
         #[cfg(feature = "host")] server: Option<crate::local_host::LocalServer>,
     ) {
+        let mut for_update = false;
         let mut dosi_open = true;
         let mut sign_ins = self.network.hear_sign_ins();
         #[cfg(feature = "host")]
@@ -2597,7 +2598,7 @@ impl Runtime {
                     match request {
                         None => break,
                         Some(Request::Shutdown { update }) => {
-                            self.note_stop(update);
+                            for_update = update;
                             break;
                         }
                         Some(Request::Command { envelope, consumer, lifetime, origin }) => {
@@ -2671,7 +2672,7 @@ impl Runtime {
             server.shutdown().await;
         }
         requests.close();
-        if tokio::time::timeout(Duration::from_secs(12), self.stop())
+        if tokio::time::timeout(Duration::from_secs(12), self.stop(for_update))
             .await
             .is_err()
         {
@@ -2679,17 +2680,7 @@ impl Runtime {
         }
     }
 
-    #[cfg(feature = "host")]
-    fn note_stop(&self, update: bool) {
-        if update {
-            self.restore.stop_for_update();
-        }
-    }
-
-    #[cfg(not(feature = "host"))]
-    const fn note_stop(&self, _update: bool) {}
-
-    async fn stop(&mut self) {
+    async fn stop(&mut self, _for_update: bool) {
         let notes = self.notes.shutdown();
         self.jobs.abort_all();
         while let Some(job) = self.jobs.join_next().await {
@@ -2747,7 +2738,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         remove_files(crate::terminal::pictures_root(&self.config.data_root)).await;
         #[cfg(feature = "host")]
-        self.restore.saved().await;
+        self.restore.finish(_for_update).await;
         #[cfg(feature = "host")]
         self.dosi_shown.saved().await;
         #[cfg(feature = "host")]

@@ -15,7 +15,7 @@ use crate::{
     worktree::Worktree,
 };
 
-use super::saver::Saver;
+use super::saver::{SaveState, Saver};
 
 const FILE: &str = "terminals.json";
 const UPDATING: &str = "updating.json";
@@ -65,9 +65,14 @@ pub(super) enum Unfinished {
     Offer,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Updating {
     at: u64,
+    manifest: String,
+}
+
+fn fingerprint(sessions: &[Saved]) -> serde_json::Result<String> {
+    serde_json::to_vec(sessions).map(|bytes| crate::hex::sha256_hex(&bytes))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +107,8 @@ pub(super) struct Restore {
     can_prune: bool,
     pending: Vec<Saved>,
     pub starting: BTreeMap<Uuid, Saved>,
-    written: Vec<Saved>,
+    requested: Vec<Saved>,
+    rejected: bool,
     saver: Saver,
 }
 
@@ -122,38 +128,56 @@ fn read_terminals(path: &Path) -> io::Result<Vec<Saved>> {
 impl Restore {
     pub(super) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
-        let (pending, can_prune) = match read_terminals(&file) {
-            Ok(saved) => (saved, true),
+        let (pending, can_prune, rejected) = match read_terminals(&file) {
+            Ok(saved) => (saved, true, false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), false, false),
             Err(error) => {
-                if error.kind() != io::ErrorKind::NotFound {
-                    tracing::warn!(%error, "could not read the terminals that come back");
-                }
-                (Vec::new(), false)
+                tracing::warn!(%error, "could not read the terminals that come back");
+                (Vec::new(), false, true)
             }
         };
         let updating = data_root.join(UPDATING);
-        let updated = std::fs::read(&updating)
+        let marker = std::fs::File::open(&updating)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Updating>(&bytes).ok())
-            .is_some_and(|updating| came_back(updating.at, crate::identity::now_ms()));
-        drop(std::fs::remove_file(&updating));
+            .and_then(|file| serde_json::from_reader::<_, Updating>(file.take(1024)).ok());
+        let updated = std::fs::remove_file(&updating).is_ok()
+            && can_prune
+            && marker.is_some_and(|record| {
+                came_back(record.at, crate::identity::now_ms())
+                    && fingerprint(&pending).is_ok_and(|id| id == record.manifest)
+            });
         Self {
             screens: data_root.join(SCREENS),
             updating,
             updated,
             can_prune,
-            written: pending.clone(),
+            requested: pending.clone(),
+            rejected,
             pending,
             starting: BTreeMap::new(),
             saver: Saver::file(file, "the terminals that come back"),
         }
     }
 
-    pub(super) fn stop_for_update(&self) {
-        let record = Updating {
-            at: crate::identity::now_ms(),
-        };
-        let written = serde_json::to_vec(&record)
+    pub(super) fn ready_for_update(&self) -> bool {
+        !self.rejected && self.saver.state() == SaveState::Saved
+    }
+
+    pub(super) async fn finish(&self, update: bool) {
+        self.saver.saved().await;
+        if !self.rejected && self.saver.retry_failed() {
+            self.saver.saved().await;
+        }
+        if !update || !self.ready_for_update() || self.requested.is_empty() {
+            return;
+        }
+        let written = fingerprint(&self.requested)
+            .and_then(|manifest| {
+                serde_json::to_vec(&Updating {
+                    at: crate::identity::now_ms(),
+                    manifest,
+                })
+            })
             .map_err(std::io::Error::other)
             .and_then(|bytes| kodosi_os::fs::write_private(&self.updating, &bytes));
         if let Err(error) = written {
@@ -201,10 +225,15 @@ impl Restore {
             .cloned()
             .chain(live)
             .collect::<Vec<_>>();
-        if terminals == self.written && !self.saver.failed() {
+        if terminals == self.requested {
+            if !self.rejected {
+                self.saver.retry_failed();
+            }
             return;
         }
-        match serde_json::to_vec(&terminals) {
+        self.requested = terminals;
+        self.rejected = true;
+        match serde_json::to_vec(&self.requested) {
             Ok(bytes) if bytes.len() > MOST_BYTES => {
                 tracing::warn!(
                     bytes = bytes.len(),
@@ -213,14 +242,10 @@ impl Restore {
             }
             Ok(bytes) => {
                 self.saver.save(bytes);
-                self.written = terminals;
+                self.rejected = false;
             }
             Err(error) => tracing::warn!(%error, "could not save the terminals that come back"),
         }
-    }
-
-    pub(super) async fn saved(&self) {
-        self.saver.saved().await;
     }
 
     pub(super) fn screen_file(&self, id: Uuid) -> PathBuf {
@@ -229,7 +254,7 @@ impl Restore {
 
     fn prune_screens(&self) {
         let saved = self
-            .written
+            .requested
             .iter()
             .map(|terminal| terminal.id)
             .collect::<HashSet<_>>();
@@ -249,7 +274,7 @@ impl Restore {
     }
 
     pub(super) fn keep_screens(&self, screens: Vec<(Uuid, Vec<u8>)>) {
-        if self.can_prune {
+        if self.can_prune && self.ready_for_update() {
             self.prune_screens();
         }
         for (id, screen) in screens {
@@ -650,7 +675,8 @@ pub(super) fn resume_words(agent: Agent, conversation: Option<&str>) -> Option<V
 }
 
 fn came_back(stopped: u64, now: u64) -> bool {
-    u128::from(now.abs_diff(stopped)) <= UPDATE_RETURN.as_millis()
+    now.checked_sub(stopped)
+        .is_some_and(|age| u128::from(age) <= UPDATE_RETURN.as_millis())
 }
 
 pub(super) fn nearest_folder(folder: Option<&str>) -> Option<String> {
@@ -659,4 +685,77 @@ pub(super) fn nearest_folder(folder: Option<&str>) -> Option<String> {
         .find(|folder| folder.is_dir())
         .and_then(Path::to_str)
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn busy_session() -> Saved {
+        serde_json::from_value(serde_json::json!({
+            "id": Uuid::now_v7(), "name": "Build", "busy": true, "line": "agent"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_an_update_in_the_recent_past_can_resume_an_agent() {
+        let window = u64::try_from(UPDATE_RETURN.as_millis()).unwrap();
+        let now = window * 2;
+        assert!(came_back(now, now));
+        assert!(came_back(now - window, now));
+        assert!(!came_back(now - window - 1, now));
+        assert!(!came_back(now + 1, now));
+    }
+
+    #[tokio::test]
+    async fn an_update_only_continues_the_exact_saved_sessions_once() {
+        let root = tempfile::tempdir().unwrap();
+        let session = busy_session();
+        let mut host = Restore::load(root.path());
+        host.save(vec![session.clone()]);
+        host.finish(true).await;
+        let restored = Restore::load(root.path());
+        assert_eq!(restored.unfinished(&session), Some(Unfinished::Continue));
+        let ordinary = Restore::load(root.path());
+        assert_eq!(ordinary.unfinished(&session), Some(Unfinished::Offer));
+
+        host.finish(true).await;
+        let other = busy_session();
+        host.save(vec![other.clone()]);
+        host.finish(false).await;
+        let replaced = Restore::load(root.path());
+        assert_eq!(replaced.unfinished(&other), Some(Unfinished::Offer));
+    }
+
+    #[tokio::test]
+    async fn a_failed_session_save_defers_updates_and_recovers_without_a_new_edit() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(FILE);
+        let mut host = Restore::load(root.path());
+        std::fs::create_dir(&path).unwrap();
+        let session = busy_session();
+        host.save(vec![session.clone()]);
+        host.finish(true).await;
+        assert!(!host.ready_for_update());
+        assert!(!root.path().join(UPDATING).exists());
+
+        std::fs::remove_dir(&path).unwrap();
+        host.save(vec![session.clone()]);
+        host.finish(false).await;
+        assert!(host.ready_for_update());
+        assert_eq!(read_terminals(&path).unwrap(), vec![session.clone()]);
+        let mut too_big = session.clone();
+        too_big.line = Some("x".repeat(MOST_BYTES));
+        host.save(vec![too_big]);
+        host.finish(true).await;
+        assert!(!host.ready_for_update());
+        assert_eq!(read_terminals(&path).unwrap(), vec![session]);
+        assert!(!root.path().join(UPDATING).exists());
+
+        host.save(Vec::new());
+        host.finish(true).await;
+        assert!(host.ready_for_update());
+        assert!(read_terminals(&path).unwrap().is_empty());
+    }
 }

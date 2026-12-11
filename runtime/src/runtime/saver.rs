@@ -3,6 +3,14 @@ use std::{io, path::PathBuf, sync::Arc};
 use bytes::Bytes;
 use tokio::sync::watch;
 
+#[cfg(feature = "host")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SaveState {
+    Pending,
+    Saved,
+    Failed,
+}
+
 pub(crate) struct Saver {
     newest: watch::Sender<(u64, Bytes)>,
     done: watch::Receiver<(u64, bool)>,
@@ -47,8 +55,25 @@ impl Saver {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn failed(&self) -> bool {
-        self.done.borrow().1
+    pub(super) fn state(&self) -> SaveState {
+        let number = self.newest.borrow().0;
+        let (done, failed) = *self.done.borrow();
+        if done < number {
+            SaveState::Pending
+        } else if failed {
+            SaveState::Failed
+        } else {
+            SaveState::Saved
+        }
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn retry_failed(&self) -> bool {
+        if self.state() != SaveState::Failed {
+            return false;
+        }
+        self.newest.send_modify(|(number, _)| *number += 1);
+        true
     }
 
     pub(crate) async fn saved(&self) {
@@ -86,6 +111,8 @@ mod tests {
         for number in 2..=9 {
             saver.save(number.to_string().into_bytes());
         }
+        #[cfg(feature = "host")]
+        assert_eq!(saver.state(), SaveState::Pending);
         release.send(()).unwrap();
         saver.saved().await;
         assert_eq!(*written.lock().unwrap(), [b"1".to_vec(), b"9".to_vec()]);
@@ -99,9 +126,9 @@ mod tests {
         });
         saver.save(b"full".to_vec());
         saver.saved().await;
-        assert!(saver.failed());
+        assert_eq!(saver.state(), SaveState::Failed);
         saver.save(b"1".to_vec());
         saver.saved().await;
-        assert!(!saver.failed());
+        assert_eq!(saver.state(), SaveState::Saved);
     }
 }

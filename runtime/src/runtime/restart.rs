@@ -41,7 +41,7 @@ enum Next {
 fn next(state: Option<ProgramState>, takes_messages: bool, late: bool) -> Next {
     match state {
         Some(ProgramState::Error) => Next::Forget,
-        Some(ProgramState::Idle | ProgramState::Done) if takes_messages => Next::GoOn,
+        Some(ProgramState::Idle | ProgramState::Done) if takes_messages && !late => Next::GoOn,
         Some(ProgramState::Working) if late => Next::Forget,
         _ if late => Next::Offer,
         _ => Next::Wait,
@@ -103,11 +103,12 @@ impl Runtime {
         }
         for id in going_on {
             let terminal = TerminalTarget::Local(self.local[&id].terminal.clone());
+            let delivery = terminal.type_line(super::commands::GO_ON.to_owned(), true);
             self.spawn(async move {
-                let result = terminal
-                    .type_line(super::commands::GO_ON.to_owned(), true)
-                    .await;
-                Completion::WentOn { id, result }
+                Completion::WentOn {
+                    id,
+                    result: delivery.await,
+                }
             });
         }
     }
@@ -147,6 +148,7 @@ impl Runtime {
             self.restart.quiet_since = None;
             false
         };
+        let quiet = quiet && self.restore.ready_for_update();
         if self.restart.told == Some((quiet, stopping)) {
             return;
         }
