@@ -233,8 +233,8 @@ Reconnecting restores current state without disrupting other viewers and without
 whose delivery is uncertain. A stale connection can never control a replacement session, and
 dropping offline doesn't alter sharing permissions. After you quit and reopen the app, your
 sessions come back with their previous screen contents. An agent that a restart stopped in the
-middle of a task goes on by itself after an update, and otherwise waits until someone continues it,
-so nobody comes back to agents that started working on their own.
+middle of a task goes on by itself only after a recent update, when the saved sessions match
+that update and the agent is ready in time. Otherwise the session waits for someone to continue it.
 
 ### Calm error handling
 Kodosi recovers automatically wherever possible. When something does need user action, it reports

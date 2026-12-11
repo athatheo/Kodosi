@@ -4144,7 +4144,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         busy: false,
     });
     host.save(sessions.collect());
-    host.saved().await;
+    host.finish(false).await;
 
     let mut loaded = restore::Restore::load(root.path());
     loaded.keep_returning(root.path()).await;
