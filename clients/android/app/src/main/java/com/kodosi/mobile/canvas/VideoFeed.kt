@@ -117,6 +117,17 @@ abstract class VideoFeed(
         detached.await(DETACH_MS, TimeUnit.MILLISECONDS)
     }
 
+    fun detachAsync(onDetached: () -> Unit = {}) {
+        pipes.execute {
+            surface = null
+            resetDecoder()
+            picture.value = false
+            live.value = false
+            undecodable.value = false
+            onDetached()
+        }
+    }
+
     private fun resetDecoder() {
         decoder?.close()
         decoder = null

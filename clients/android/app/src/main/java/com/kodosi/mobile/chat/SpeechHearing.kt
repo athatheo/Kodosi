@@ -105,6 +105,10 @@ internal class SpeechHearing(
         if (retry != null && now >= retry) restart()
     }
 
+    fun flush() {
+        if (ready) recognizer?.stopListening()
+    }
+
     fun restart() {
         if (recognizer == null) return
         retryAt = null

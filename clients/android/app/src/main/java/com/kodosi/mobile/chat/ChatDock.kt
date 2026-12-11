@@ -3,6 +3,7 @@ package com.kodosi.mobile.chat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,6 +101,7 @@ import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
+import com.kodosi.mobile.ui.reducedMotion
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.delay
 
@@ -205,6 +207,7 @@ internal fun ChatDock(
     val ready = !sending && (attachments.preparing == 0 || view.question != null)
     val ask = view.asks.firstOrNull()
     val fading = fade<Float>()
+    val exitFade = if (reducedMotion()) snap<Float>() else tween(120)
     val rising = snappy<IntOffset>()
     val sizing = snappy<IntSize>()
     val drop = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -227,7 +230,7 @@ internal fun ChatDock(
                 ask,
                 transitionSpec = {
                     (fadeIn(fading) + slideInVertically(rising) { it / 3 }) togetherWith
-                        (fadeOut(tween(120)) + slideOutVertically(rising) { drop }) using
+                        (fadeOut(exitFade) + slideOutVertically(rising) { drop }) using
                         SizeTransform(clip = false) { _, _ -> sizing }
                 },
                 contentKey = { it?.id },

@@ -144,8 +144,14 @@ class SessionChat internal constructor(
     suspend fun watch() {
         watchers++
         try {
-            if (link == null) connect()
-            awaitCancellation()
+            while (true) {
+                if (link == null) {
+                    connect()
+                    if (link == null) awaitCancellation()
+                }
+                val generation = openings.value
+                openings.first { it != generation && link == null && view.value.failure == null }
+            }
         } finally {
             watchers--
             if (watchers == 0) close()
@@ -186,6 +192,11 @@ class SessionChat internal constructor(
         try {
             next.open()
         } catch (cancelled: CancellationException) {
+            if (link === next) {
+                link = null
+                next.close()
+            }
+            openings.update { it + 1 }
             throw cancelled
         } catch (failure: Exception) {
             if (link === next) {
@@ -193,6 +204,7 @@ class SessionChat internal constructor(
                 next.close()
             }
             view.update { it.copy(failure = failure.message) }
+            openings.update { it + 1 }
         }
     }
 

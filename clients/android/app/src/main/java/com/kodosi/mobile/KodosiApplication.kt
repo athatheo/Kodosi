@@ -32,6 +32,7 @@ class KodosiApplication : Application() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && made.isInitialized()) {
             model.video.trim()
+            model.documents.trim()
             model.canvas.pictures.clear()
             model.releaseKeptTerminals()
         }

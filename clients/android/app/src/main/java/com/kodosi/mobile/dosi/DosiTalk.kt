@@ -97,6 +97,7 @@ internal class DosiTalk(
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
         if (phase != Phase.OFF) return
+        com.kodosi.mobile.chat.MessageReader.stop()
         phase = Phase.STARTING
         note = null
         changed()
@@ -109,6 +110,7 @@ internal class DosiTalk(
             }
         }
         opening = scope.launch {
+            DosiTalkSound.awaitPreviousStop()
             val models = try {
                 withContext(Dispatchers.IO) { TalkModels.folder(context) }
             } catch (cancelled: CancellationException) {
@@ -172,9 +174,13 @@ internal class DosiTalk(
         runtime.talkSpeaker = device
         opening = scope.launch {
             device.routed()
-            phase = Phase.ON
             try {
                 commands.request("talk.start", fields("device" to computer.device, "models" to models.path))
+                if (phase != Phase.STARTING) {
+                    commands.perform("talk.stop")
+                    return@launch
+                }
+                phase = Phase.ON
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

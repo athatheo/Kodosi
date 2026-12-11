@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.input.delete
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -169,6 +170,7 @@ fun KodosiButton(
         ) {
             Row(
                 modifier
+                    .minimumInteractiveComponentSize()
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
@@ -308,7 +310,7 @@ private fun ComposerKey(
         label = "composer key press"
     )
     Box(
-        modifier.size(44.dp).graphicsLayer {
+        modifier.size(48.dp).graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
@@ -417,7 +419,7 @@ fun KodosiSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: St
         label = "switch"
     )
     Box(
-        Modifier.size(46.dp, 28.dp).semantics { contentDescription = label }
+        Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = label }
             .toggleable(
                 checked,
                 interaction,

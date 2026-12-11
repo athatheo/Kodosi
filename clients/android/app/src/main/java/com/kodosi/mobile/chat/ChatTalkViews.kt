@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -165,24 +166,29 @@ private fun PauseRing(talk: ChatTalk?) {
             delay(RING_STEP_MILLIS)
         }
     }
-    Canvas(Modifier.size(38.dp)) {
-        if (filled <= 0f) return@Canvas
-        val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-        val inset = line.width / 2
-        val radius = 13.dp.toPx()
-        val track = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(Offset(inset, inset), Size(size.width - line.width, size.height - line.width)),
-                    cornerRadius = CornerRadius(radius, radius)
+    Box(
+        Modifier.size(38.dp).drawWithCache {
+            val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+            val inset = line.width / 2
+            val radius = 13.dp.toPx()
+            val track = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        rect = Rect(Offset(inset, inset), Size(size.width - line.width, size.height - line.width)),
+                        cornerRadius = CornerRadius(radius, radius)
+                    )
                 )
-            )
+            }
+            val segment = Path()
+            val measure = PathMeasure().apply { setPath(track, false) }
+            onDrawBehind {
+                if (filled <= 0f) return@onDrawBehind
+                segment.reset()
+                measure.getSegment(0f, measure.length * filled.coerceIn(0f, 1f), segment, true)
+                drawPath(segment, color = colors.accent, style = line)
+            }
         }
-        val segment = Path()
-        val measure = PathMeasure().apply { setPath(track, false) }
-        measure.getSegment(0f, measure.length * filled.coerceIn(0f, 1f), segment, true)
-        drawPath(segment, color = colors.accent, style = line)
-    }
+    )
 }
 
 @Composable

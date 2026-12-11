@@ -250,7 +250,18 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (away.value != null || access.value?.screen == false) stale()
         control.value = message.flag("control")
         val arrived = message.objects("shapes").mapNotNull(::shape)
-        if (arrived.isNotEmpty()) shapes.value = shapes.value + arrived
+        if (arrived.isNotEmpty()) {
+            val next = LinkedHashMap(shapes.value)
+            for ((id, picture) in arrived) {
+                next.remove(id)
+                next[id] = picture
+            }
+            while (next.size > MAX_SHAPES) {
+                val oldest = next.keys.firstOrNull() ?: break
+                next.remove(oldest)
+            }
+            shapes.value = next
+        }
     }
 
     fun clipboard(text: String) = execute {
@@ -288,10 +299,12 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private fun release() {
         val kept = texture ?: return
         texture = null
-        detach()
-        output?.release()
+        val oldOutput = output
         output = null
-        kept.release()
+        detachAsync {
+            oldOutput?.release()
+            kept.release()
+        }
     }
 
     private fun shape(shape: JsonObject): Pair<String, Shape>? {
@@ -316,5 +329,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         const val LOOK_MS = 200L
 
         const val CLOSEST = 8f
+
+        const val MAX_SHAPES = 256
     }
 }

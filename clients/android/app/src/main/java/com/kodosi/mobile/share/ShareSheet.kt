@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -49,6 +48,7 @@ import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiSheet
+import com.kodosi.mobile.ui.KodosiSpinner
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
@@ -237,7 +237,7 @@ private fun DosiTargetRow(
             }
         }
         if (sending) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accentStrong)
+            KodosiSpinner(Modifier.size(18.dp))
         } else {
             AppIcon(AppSymbol.SEND, Modifier.size(18.dp), tint = colors.accentStrong)
         }
@@ -287,7 +287,7 @@ private fun SessionTargetRow(session: RuntimeSession, sending: Boolean, enabled:
         }
         Spacer(Modifier.size(0.dp))
         if (sending) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accentStrong)
+            KodosiSpinner(Modifier.size(18.dp))
         } else {
             AppIcon(AppSymbol.SEND, Modifier.size(18.dp), tint = colors.accentStrong)
         }

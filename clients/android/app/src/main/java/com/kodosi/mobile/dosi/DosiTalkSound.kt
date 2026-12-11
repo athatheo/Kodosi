@@ -21,9 +21,11 @@ import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.TalkRuntime
 import com.kodosi.mobile.runtime.TalkSpeaker
 import kotlin.concurrent.thread
+import kotlin.coroutines.resume
 import kotlin.math.log10
 import kotlin.math.sqrt
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "Kodosi"
@@ -39,7 +41,6 @@ private const val AWAKE_MILLIS = 4 * 60 * 60 * 1_000L
 private const val FRESH_NANOS = NANOS_IN_SECOND / 2
 
 private const val ROUTE_MILLIS = 3_000L
-private const val ROUTE_CHECK_MILLIS = 50L
 private const val JOIN_MILLIS = 500L
 
 internal class DosiTalkSound(
@@ -159,8 +160,21 @@ internal class DosiTalkSound(
     // A Bluetooth headset takes a moment to carry the talk, and the first sound must not come before it.
     suspend fun routed() {
         val device = worn ?: return
+        if (audio.communicationDevice?.id == device.id) return
         withTimeoutOrNull(ROUTE_MILLIS) {
-            while (audio.communicationDevice?.id != device.id) delay(ROUTE_CHECK_MILLIS)
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val listener = AudioManager.OnCommunicationDeviceChangedListener { active ->
+                    if (active?.id == device.id && continuation.isActive) {
+                        continuation.resume(Unit)
+                    }
+                }
+                audio.addOnCommunicationDeviceChangedListener(context.mainExecutor, listener)
+                continuation.invokeOnCancellation { audio.removeOnCommunicationDeviceChangedListener(listener) }
+                if (audio.communicationDevice?.id == device.id && continuation.isActive) {
+                    audio.removeOnCommunicationDeviceChangedListener(listener)
+                    continuation.resume(Unit)
+                }
+            }
         }
     }
 
@@ -179,23 +193,34 @@ internal class DosiTalkSound(
         loudspeaker = null
         // The thread of the microphone waits for sound until the microphone stops.
         runCatching { stoppingMic?.stop() }
+        runCatching { stoppingTrack?.stop() }
         level = 0f
         audio.unregisterAudioDeviceCallback(devices)
         if (awake.isHeld) awake.release()
         worn = null
-        audio.clearCommunicationDevice()
-        audio.mode = AudioManager.MODE_NORMAL
-        audio.abandonAudioFocusRequest(focus)
         if (stoppingThreads.isNotEmpty() || stoppingEcho != null || stoppingNoise != null ||
             stoppingMic != null || stoppingTrack != null
         ) {
+            val done = CompletableDeferred<Unit>()
+            lastStop = done
             thread(name = "kodosi-talk-stop", isDaemon = true) {
-                stoppingThreads.forEach { runCatching { it.join(JOIN_MILLIS) } }
-                runCatching { stoppingEcho?.release() }
-                runCatching { stoppingNoise?.release() }
-                runCatching { stoppingMic?.release() }
-                runCatching { stoppingTrack?.release() }
+                try {
+                    stoppingThreads.forEach { runCatching { it.join(JOIN_MILLIS) } }
+                    runCatching { stoppingEcho?.release() }
+                    runCatching { stoppingNoise?.release() }
+                    runCatching { stoppingMic?.release() }
+                    runCatching { stoppingTrack?.release() }
+                    audio.clearCommunicationDevice()
+                    audio.mode = AudioManager.MODE_NORMAL
+                    audio.abandonAudioFocusRequest(focus)
+                } finally {
+                    done.complete(Unit)
+                }
             }
+        } else {
+            audio.clearCommunicationDevice()
+            audio.mode = AudioManager.MODE_NORMAL
+            audio.abandonAudioFocusRequest(focus)
         }
     }
 
@@ -211,9 +236,10 @@ internal class DosiTalkSound(
 
     private fun route() {
         val devices = audio.availableCommunicationDevices
-        worn = devices.firstOrNull { it.type in WORN }
-        (worn ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER })
-            ?.let(audio::setCommunicationDevice)
+        val headset = devices.firstOrNull { it.type in WORN }
+        val chosen = headset ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val routed = chosen?.let(audio::setCommunicationDevice) == true
+        worn = if (routed) headset else null
     }
 
     private val devices = object : AudioDeviceCallback() {
@@ -296,7 +322,14 @@ internal class DosiTalkSound(
         return minOf(taken, stamp.framePosition + age * Ffi.TALK_VOICE_RATE / NANOS_IN_SECOND)
     }
 
-    private companion object {
+    internal companion object {
+        @Volatile
+        private var lastStop: CompletableDeferred<Unit>? = null
+
+        suspend fun awaitPreviousStop() {
+            lastStop?.await()
+        }
+
         const val FULL_SCALE = 32_768f
         const val QUIETEST = 0.000_01f
         val WORN = setOf(

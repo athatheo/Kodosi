@@ -318,9 +318,11 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
     val blocks = if (writing != null) {
         val growing = remember(writing, folder, shown) { GrowingProse(folder, shown) }
         val grownText = if (paper) stepped(writing) else writing.text
-        growing.read(grownText, writing.rewritten).also {
-            if (!live) ProseBlocks.remember(grownText, folder, shown, it)
+        val current = growing.read(grownText, writing.rewritten)
+        LaunchedEffect(grownText, folder, shown, live) {
+            if (!live) ProseBlocks.remember(grownText, folder, shown, current)
         }
+        current
     } else {
         rememberBlocks(if (live && paper) stepped(text) else text, folder, shown)
     }
@@ -370,14 +372,8 @@ private fun rememberBlocks(text: String, folder: String?, shown: List<String>): 
         val initial = ProseBlocks.cached(text, folder, shown)
             ?: if (text.length <= SYNC_PROSE_LIMIT) ProseBlocks.of(text, folder, shown) else null
         mutableStateOf(
-            if (initial !=
-                null
-            ) {
-                words to initial
-            } else {
-                null to
-                    listOf(ProseBlock(ProseBlock.Kind.TEXT, runs = listOf(ProseRun(text))))
-            }
+            initial?.let { words to it }
+                ?: (null to listOf(ProseBlock(ProseBlock.Kind.TEXT, runs = listOf(ProseRun(text)))))
         )
     }
     LaunchedEffect(words) {

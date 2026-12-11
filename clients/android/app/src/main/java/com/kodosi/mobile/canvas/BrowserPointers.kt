@@ -223,7 +223,7 @@ private fun AgentHighlight(
     val paper = KodosiTheme.colors.paper
     val alpha by animateFloatAsState(
         if (shown != null) 1f else 0f,
-        if (paper) snap() else tween(160),
+        if (reducedMotion() || paper) snap() else tween(160),
         label = "highlight fade"
     )
     val active = shown ?: lastVisible.takeIf { alpha > 0.01f } ?: return

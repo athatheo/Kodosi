@@ -42,6 +42,7 @@ internal object MessageReader {
             ?: Locale.getDefault()
         val limit = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1000)
         val chunks = split(words, limit)
+        if (chunks.isEmpty()) return
         reading = text
         for ((index, chunk) in chunks.withIndex()) {
             val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
@@ -88,7 +89,7 @@ internal object MessageReader {
 
             override fun onDone(utteranceId: String?) = ended(utteranceId)
 
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = ended(utteranceId)
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = stopped(utteranceId)
 
             override fun onError(utteranceId: String?, errorCode: Int) = failed(utteranceId)
 
@@ -104,10 +105,20 @@ internal object MessageReader {
         }
     }
 
-    private fun failed(utteranceId: String?) {
+    private fun stopped(utteranceId: String?) {
         main.post {
             val current = said.toString()
             if (utteranceId == current || utteranceId?.startsWith("$current:") == true) reading = null
+        }
+    }
+
+    private fun failed(utteranceId: String?) {
+        main.post {
+            val current = said.toString()
+            if (utteranceId == current || utteranceId?.startsWith("$current:") == true) {
+                reading = null
+                voice?.stop()
+            }
         }
     }
 

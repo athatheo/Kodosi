@@ -298,10 +298,6 @@ internal fun DosiWork(
     open: (DosiItem) -> Unit,
     openTarget: (String, String) -> Unit
 ) {
-    val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
-    val projectsState by model.projects.state.collectAsStateWithLifecycle()
-    val sessions = sessionsState.sessions
-    val projects = projectsState.projects
     val colors = KodosiTheme.colors
     var openStage by rememberSaveable(rowKey) { mutableStateOf(false) }
     var railOpen by rememberSaveable(rowKey) { mutableStateOf(false) }
@@ -341,6 +337,9 @@ internal fun DosiWork(
         }
         seen.toList()
     }
+    val needsCatalog = touched.isNotEmpty() || openStage
+    val sessions = if (needsCatalog) model.sessions.state.collectAsStateWithLifecycle().value.sessions else emptyList()
+    val projects = if (needsCatalog) model.projects.state.collectAsStateWithLifecycle().value.projects else emptyList()
     val running = remember(tools) { tools.any { it.body.string("status") == "running" } }
     val failedCount = remember(tools) { tools.count { it.body.string("status") == "failed" } }
     val seconds = remember(items) {
