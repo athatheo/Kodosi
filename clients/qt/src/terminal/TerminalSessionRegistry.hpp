@@ -49,7 +49,7 @@ public:
         std::function<void(std::int32_t)> connectionCompleted;
         std::function<void(TerminalFocusOutcome)> focusCompleted;
         std::function<void(TerminalResizeOutcome)> resizeCompleted;
-        std::function<void()> closed;
+        std::function<void(QString)> closed;
         std::function<void(TerminalClipboardOperations)> clipboard;
     };
 

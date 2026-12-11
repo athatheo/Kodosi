@@ -768,10 +768,11 @@ void TerminalSessionRegistry::receiveControl(TerminalControl control) noexcept
             });
             return;
         }
+        const auto reason = object.value(QStringLiteral("reason")).toString();
         for (const auto& entry : entries) {
             std::scoped_lock lock(entry->listenerMutex);
             if (entry->active && entry->listener.closed) {
-                entry->listener.closed();
+                entry->listener.closed(reason);
             }
         }
     } else if (type == QStringLiteral("term.focusApplied")

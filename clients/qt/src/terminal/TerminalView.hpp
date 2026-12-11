@@ -145,7 +145,7 @@ signals:
     void operationError(QString message);
     void contextMenuRequested(qreal x, qreal y);
     void connectionCompleted(bool connected, std::int32_t result);
-    void terminalClosed();
+    void terminalClosed(QString reason);
     void clipboardReadRequested();
     void linkQuestionRequested(QUrl link, QString target);
     void linkRefused(QString target, QString reason);
@@ -253,7 +253,9 @@ private:
     std::uint8_t m_inputBackoffStep = 0;
     std::atomic<std::uint64_t> m_attachmentEpoch {0};
     detail::TerminalFrameMailbox m_frameMailbox;
-    struct Closed {};
+    struct Closed {
+        QString reason;
+    };
     using GuiEvent = std::variant<GhosttyTerminalKernel::Failure, std::int32_t,
         TerminalFocusOutcome, TerminalResizeOutcome, TerminalClipboardOperations, Closed>;
     std::mutex m_guiEventMutex;

@@ -605,7 +605,7 @@ Item {
                 onOperationError: message => root.terminalOperationError = message
                 onPicturePasted: path => Models.SessionActions.pastePicture(root.sessionId, path)
                 onFilesPasted: paths => Models.SessionActions.pasteFiles(root.sessionId, paths)
-                onTerminalClosed: root.terminalError = qsTr("The session closed.")
+                onTerminalClosed: reason => root.terminalError = reason || qsTr("The session closed.")
                 onTerminalError: message => root.terminalError = message
             }
             Loader {
