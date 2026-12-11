@@ -108,7 +108,17 @@ pub(crate) async fn start(
     let file = tokio::fs::read(&path).await?;
     let stamp = stamp_of(&tokio::fs::metadata(&path).await?);
     let (document, journal, journaled, remembered) =
-        open_or_restore(&path, &folder, &file, format.as_ref(), &memory)?;
+        match open_or_restore(&path, &folder, &file, format.as_ref(), &memory) {
+            Ok(opened) => opened,
+            Err(error @ OpenError::Recovery(_)) => {
+                tracing::warn!(%error, "showing the saved file read-only");
+                let document = format
+                    .open(file.clone(), new_epoch()?, HashMap::new())
+                    .map_err(|_| error)?;
+                (document, None, None, HashMap::new())
+            }
+            Err(error) => return Err(error),
+        };
     let (disk, stamp) = journaled.map_or((file, Some(stamp)), |original| (original, None));
     let unsaved = (document.rev() != document.saved_rev()).then(Instant::now);
     let (commands, incoming) = mpsc::channel(COMMANDS);
@@ -157,7 +167,7 @@ fn open_or_restore(
             })?;
         let journal = Journal::resume(folder, whole).map_err(OpenError::Recovery)?;
         memory.forget(path)?;
-        return Ok((document, journal, journaled, HashMap::new()));
+        return Ok((document, Some(journal), journaled, HashMap::new()));
     }
     let epoch = new_epoch()?;
     let remembered = memory.recall(path);
@@ -165,19 +175,19 @@ fn open_or_restore(
     let document = format.open(disk.to_vec(), epoch, seqs.clone())?;
     let journal = Journal::start(folder, path, disk, epoch, 0, seqs)?;
     memory.forget(path)?;
-    Ok((document, journal, None, remembered))
+    Ok((document, Some(journal), None, remembered))
 }
 
 type Opened = (
     Box<dyn Live>,
-    Journal,
+    Option<Journal>,
     Option<Vec<u8>>,
     HashMap<String, Remembered>,
 );
 
 struct Task {
     document: Box<dyn Live>,
-    journal: Journal,
+    journal: Option<Journal>,
     path: PathBuf,
     folder: PathBuf,
     disk: Vec<u8>,
@@ -236,7 +246,7 @@ impl Task {
             match command {
                 Command::Connect {
                     pipe,
-                    viewer,
+                    mut viewer,
                     outgoing,
                     waiting,
                 } => {
@@ -248,6 +258,7 @@ impl Task {
                             waiting,
                         },
                     );
+                    viewer.can_edit &= self.journal.is_some();
                     effects.extend(self.document.step(Input::Connected { pipe, viewer }));
                 }
                 Command::Input(input) => {
@@ -266,7 +277,12 @@ impl Task {
         }
         self.run_effects(effects).await;
         if self.document.is_empty() && self.close_at.is_none() {
-            self.close_at = Some(Instant::now() + CLOSE_AFTER);
+            let wait = if self.journal.is_some() {
+                CLOSE_AFTER
+            } else {
+                Duration::ZERO
+            };
+            self.close_at = Some(Instant::now() + wait);
         }
         false
     }
@@ -299,7 +315,10 @@ impl Task {
         for effect in effects {
             match effect {
                 Effect::Append(record) => {
-                    if let Err(problem) = self.journal.append(&record) {
+                    let Some(journal) = &mut self.journal else {
+                        continue;
+                    };
+                    if let Err(problem) = journal.append(&record) {
                         tracing::warn!(%problem, "the journal cannot grow");
                     }
                     appended = true;
@@ -313,7 +332,10 @@ impl Task {
                 other => sends.push(other),
             }
         }
-        if appended && let Err(problem) = self.journal.sync() {
+        if appended
+            && let Some(journal) = &self.journal
+            && let Err(problem) = journal.sync()
+        {
             tracing::warn!(%problem, "the journal did not reach the disk");
         }
         for effect in sends {
@@ -328,7 +350,11 @@ impl Task {
                 _ => {}
             }
         }
-        if self.sealing || self.journal.bytes() > MOST_JOURNAL {
+        if self
+            .journal
+            .as_ref()
+            .is_some_and(|journal| self.sealing || journal.bytes() > MOST_JOURNAL)
+        {
             self.sealing = false;
             self.save().await;
             if self.document.rev() == self.document.saved_rev() {
@@ -386,10 +412,13 @@ impl Task {
     }
 
     async fn write(&mut self, rev: Rev, file: Vec<u8>) {
+        let Some(journal) = &mut self.journal else {
+            return;
+        };
         match write_whole(&self.path, &file).await {
             Ok(metadata) => {
                 self.stamp = Some(stamp_of(&metadata));
-                if let Err(problem) = self.journal.saved(rev, &hash_of(&file)) {
+                if let Err(problem) = journal.saved(rev, &hash_of(&file)) {
                     tracing::warn!(%problem, "the journal missed a save");
                 }
                 self.disk = file;
@@ -419,7 +448,7 @@ impl Task {
         );
         match started {
             Ok(journal) => {
-                self.journal = journal;
+                self.journal = Some(journal);
                 let file = self.disk.clone();
                 let effects = self.document.step(Input::Rebased { file, epoch });
                 self.send_all(effects);
@@ -438,7 +467,7 @@ impl Task {
             Err(_) => return false,
         };
         let stamp = Some(stamp_of(&metadata));
-        if stamp == self.stamp {
+        if self.journal.is_none() || stamp == self.stamp {
             return false;
         }
         let Ok(file) = tokio::fs::read(&self.path).await else {
@@ -480,9 +509,12 @@ impl Task {
     }
 
     fn remove_clean_journal(&mut self) {
+        let Some(journal) = &mut self.journal else {
+            return;
+        };
         let clients = memory::remembered(&self.remembered, self.document.seqs());
         match self.memory.keep(&self.path, clients) {
-            Ok(()) => self.journal.remove(),
+            Ok(()) => journal.remove(),
             Err(problem) => {
                 tracing::warn!(%problem, "the journal stays, as only it knows what the document took");
             }

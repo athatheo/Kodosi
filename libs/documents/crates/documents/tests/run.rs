@@ -213,13 +213,12 @@ fn a1_comes_back(state: &Path, file: &Path) {
     });
 }
 
-#[test]
-fn a_restart_keeps_each_change_that_got_an_answer() {
-    let folder = tempfile::tempdir().unwrap();
+fn interrupted_edit() -> std::io::Result<(tempfile::TempDir, PathBuf, PathBuf)> {
+    let folder = tempfile::tempdir()?;
     let state = folder.path().join("state");
     let file = folder.path().join("a.notes");
-    std::fs::write(&file, "{}").unwrap();
-    let crashed = tokio::runtime::Runtime::new().unwrap();
+    std::fs::write(&file, "{}")?;
+    let crashed = tokio::runtime::Runtime::new()?;
     crashed.block_on(async {
         let documents = Documents::new(&state, formats());
         let mut ana = joined(&documents, &file, "ana").await;
@@ -229,6 +228,61 @@ fn a_restart_keeps_each_change_that_got_an_answer() {
         std::mem::forget(documents);
     });
     crashed.shutdown_background();
+    Ok((folder, state, file))
+}
+
+#[test]
+fn a_restart_keeps_each_change_that_got_an_answer() {
+    let (_folder, state, file) = interrupted_edit().unwrap();
+    a1_comes_back(&state, &file);
+}
+
+#[test]
+fn an_unreplayable_edit_leaves_the_saved_file_readable_and_the_history_untouched() {
+    let (_folder, state, file) = interrupted_edit().unwrap();
+    let records = std::fs::read_dir(&state)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path().join("records"))
+        .find(|path| path.is_file())
+        .unwrap();
+    let original = std::fs::read(&records).unwrap();
+    let mut gap = original.clone();
+    let rev = br#""rev":1"#;
+    let at = gap.windows(rev.len()).position(|part| part == rev).unwrap();
+    gap[at + rev.len() - 1] = b'2';
+    gap.extend_from_slice(&[0, 0]);
+    std::fs::write(&records, &gap).unwrap();
+    let restarted = tokio::runtime::Runtime::new().unwrap();
+    restarted.block_on(async {
+        for name in ["ana", "ben"] {
+            let documents = Documents::new(&state, formats());
+            let mut pipe = documents.open(&file, viewer(name)).await.unwrap();
+            pipe.send(contract::encode_message(&ToDocument::Join {
+                contract: CONTRACT,
+                client: name.into(),
+                epoch: 0,
+                rev: 0,
+                fresh: true,
+            }))
+            .await
+            .unwrap();
+            assert!(matches!(
+                message(&mut pipe).await,
+                ToClient::Joined {
+                    can_edit: false,
+                    rev: 0,
+                    ..
+                }
+            ));
+            change(&pipe, 1, 0, "a1", "replacement").await;
+            assert!(matches!(message(&mut pipe).await, ToClient::Refused { .. }));
+            documents.close().await;
+            assert_eq!(std::fs::read(&records).unwrap(), gap);
+            assert_eq!(file_value(&file, "a1"), None);
+        }
+    });
+    std::fs::write(&records, original).unwrap();
     a1_comes_back(&state, &file);
 }
 

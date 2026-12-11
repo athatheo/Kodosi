@@ -59,10 +59,12 @@ fn open_records(folder: &Path) -> io::Result<std::fs::File> {
 }
 
 fn discard(folder: &Path) -> io::Result<()> {
-    if let Err(problem) = std::fs::remove_file(folder.join(META))
-        && problem.kind() != io::ErrorKind::NotFound
-    {
-        return Err(problem);
+    for name in [META, RECORDS] {
+        if let Err(problem) = std::fs::remove_file(folder.join(name))
+            && problem.kind() != io::ErrorKind::NotFound
+        {
+            return Err(problem);
+        }
     }
     match std::fs::remove_dir_all(folder) {
         Err(problem) if problem.kind() != io::ErrorKind::NotFound => Err(problem),
@@ -101,10 +103,8 @@ impl Journal {
     }
 
     pub(crate) fn find(folder: &Path, path: &Path) -> io::Result<Option<Found>> {
-        let meta = match std::fs::read(folder.join(META)) {
-            Ok(bytes) => serde_json::from_slice::<Meta>(&bytes)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
+        let Some(meta) = read_meta(folder)? else {
+            return Ok(None);
         };
         if meta.path != path {
             return Err(io::ErrorKind::InvalidData.into());
@@ -193,6 +193,22 @@ impl Journal {
         if let Err(problem) = discard(&self.folder) {
             tracing::warn!(%problem, "a journal did not go away completely");
         }
+    }
+}
+
+fn read_meta(folder: &Path) -> io::Result<Option<Meta>> {
+    let bytes = match std::fs::read(folder.join(META)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) => match std::fs::metadata(folder.join(RECORDS)) {
+            Ok(records) if records.len() == 0 => Ok(None),
+            Err(missing) if missing.kind() == io::ErrorKind::NotFound => Ok(None),
+            _ => Err(error.into()),
+        },
     }
 }
 
@@ -308,20 +324,13 @@ fn sweep_at(state_folder: &Path, memory: &Memory, now: SystemTime) {
 }
 
 fn inspect(folder: &Path, now: SystemTime) -> Inspection {
-    let meta_bytes = match std::fs::read(folder.join(META)) {
-        Ok(bytes) => bytes,
-        Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Inspection::Discard,
+    let meta = match read_meta(folder) {
+        Ok(Some(meta)) => meta,
+        Ok(None) => return Inspection::Discard,
         Err(_) => return Inspection::Keep,
     };
     let Ok(bytes) = read_log(folder) else {
         return Inspection::Keep;
-    };
-    let Ok(meta) = serde_json::from_slice::<Meta>(&meta_bytes) else {
-        return if bytes.is_empty() {
-            Inspection::Discard
-        } else {
-            Inspection::Keep
-        };
     };
     if !folder.join(ORIGINAL).is_file() {
         return Inspection::Keep;
@@ -522,6 +531,10 @@ mod tests {
         journal.append(change_one).unwrap();
         drop(journal);
 
+        let orphan = state.join("orphan");
+        std::fs::create_dir_all(&orphan).unwrap();
+        std::fs::write(orphan.join(RECORDS), change_one).unwrap();
+
         let broken = state.join("broken");
         std::fs::create_dir_all(&broken).unwrap();
         std::fs::write(broken.join(META), b"{}").unwrap();
@@ -551,6 +564,8 @@ mod tests {
         assert!(!saved.exists());
         assert!(!broken.exists());
         assert!(gap.exists());
+        assert!(Journal::find(&orphan, &existing).is_err());
+        assert_eq!(std::fs::read(orphan.join(RECORDS)).unwrap(), change_one);
         assert!(live_unsaved.exists());
         assert!(missing_unsaved.exists());
         assert_eq!(
