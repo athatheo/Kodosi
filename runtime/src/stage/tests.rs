@@ -24,13 +24,9 @@ impl App {
     }
 
     fn account(&mut self, saved: &Saved) {
-        self.act(json!({
-            "type": "account",
-            "terminals": saved.terminals,
-            "selected": saved.selected,
-            "pins": saved.pins,
-            "folderOrder": saved.folder_order,
-        }));
+        let mut action = json!(saved);
+        action["type"] = json!("account");
+        self.act(action);
     }
 
     fn list(&mut self, sessions: &[Value]) -> Vec<String> {
@@ -127,6 +123,61 @@ fn empty_canvas_opens_on_demand_and_stays_open_until_hidden_or_switched() {
     assert_eq!(app.stage["canvas"].as_str(), Some("b"));
     app.act(json!({"type": "hideCanvas"}));
     assert_eq!(app.stage["canvas"].as_str(), None);
+}
+
+#[test]
+fn restarting_restores_the_selected_sessions_canvas_before_its_contents_arrive() {
+    for layout in ["single", "grid"] {
+        let mut app = App::new();
+        app.account(&Saved::default());
+        app.act(json!({"type": "layout", "layout": layout}));
+        app.list(&[on_mini("other"), on_mini("work")]);
+        app.show("other");
+        app.show("work");
+        app.act(json!({"type": "canvas", "id": "work", "showsCanvas": true}));
+
+        let mut restarted = App::new();
+        restarted.act(json!({"type": "layout", "layout": layout}));
+        restarted.account(&app.saved);
+        restarted.list(&[on_mini("other")]);
+        assert!(restarted.stage["canvas"].is_null());
+
+        let mut work = again("work 2", "work");
+        work["local"] = json!(true);
+        restarted.list(&[on_mini("other"), work.clone()]);
+        assert_eq!(restarted.selected(), Some("work 2"));
+        assert_eq!(restarted.stage["canvas"], "work 2");
+        assert_eq!(restarted.stage["focused"], "work 2");
+        work["showsCanvas"] = json!(true);
+        restarted.list(&[on_mini("other"), work.clone()]);
+        assert_eq!(restarted.stage["canvas"], "work 2");
+
+        restarted.act(json!({"type": "hideCanvas"}));
+        let mut closed = App::new();
+        closed.account(&restarted.saved);
+        closed.list(&[work]);
+        assert!(closed.stage["canvas"].is_null());
+    }
+}
+
+#[test]
+fn an_open_canvas_follows_its_restarted_host_unless_another_session_was_chosen() {
+    for switch_away in [false, true] {
+        let mut app = App::new();
+        app.list(&[on_mini("work"), on_mini("other")]);
+        app.show("other");
+        app.show("work");
+        app.does("canvas", "work");
+        app.list(&[on_mini("other")]);
+        if switch_away {
+            app.does("select", "other");
+        }
+        app.list(&[on_mini("other"), again("work 2", "work")]);
+        assert_eq!(
+            app.stage["canvas"].as_str(),
+            (!switch_away).then_some("work 2")
+        );
+    }
 }
 
 #[test]

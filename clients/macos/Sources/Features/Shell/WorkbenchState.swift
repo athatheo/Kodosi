@@ -262,6 +262,7 @@ final class WorkbenchState {
         step([
             "type": "account", "terminals": defaults.stringArray(forKey: key) ?? [],
             "selected": defaults.string(forKey: key + ".selected") as Any? ?? NSNull(),
+            "canvasOpen": defaults.bool(forKey: key + ".canvasOpen"),
             "pins": defaults.stringArray(forKey: key + ".pins") ?? [],
             "folderOrder": defaults.stringArray(forKey: key + ".folders") ?? [],
         ])
@@ -457,6 +458,7 @@ final class WorkbenchState {
         } else {
             defaults.removeObject(forKey: accountKey + ".selected")
         }
+        defaults.set(saved["canvasOpen"] as? Bool ?? false, forKey: accountKey + ".canvasOpen")
         defaults.set(saved["pins"] as? [String] ?? [], forKey: accountKey + ".pins")
         defaults.set(saved["folderOrder"] as? [String] ?? [], forKey: accountKey + ".folders")
     }

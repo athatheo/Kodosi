@@ -354,6 +354,8 @@ void DesktopStateModel::save(const QJsonObject& saved)
         m_settings->setValue(QStringLiteral("pins/") + m_account, saved[QStringLiteral("pins")].toVariant().toStringList());
     if (changed(QLatin1StringView("folderOrder")))
         m_settings->setValue(QStringLiteral("folders/") + m_account, saved[QStringLiteral("folderOrder")].toVariant().toStringList());
+    if (changed(QLatin1StringView("canvasOpen")))
+        m_settings->setValue(QStringLiteral("canvasOpen/") + m_account, saved[QStringLiteral("canvasOpen")].toBool());
     if (!changed(QLatin1StringView("selected")))
         return;
     if (const auto selected = saved[QStringLiteral("selected")].toString(); selected.isEmpty())
@@ -442,6 +444,7 @@ void DesktopStateModel::switchAccount(const QString& userId)
         { QStringLiteral("terminals"),
             QJsonArray::fromStringList(m_settings->value(QStringLiteral("stage/") + account).toStringList()) },
         { QStringLiteral("selected"), selected.isEmpty() ? QJsonValue() : QJsonValue(selected) },
+        { QStringLiteral("canvasOpen"), m_settings->value(QStringLiteral("canvasOpen/") + account).toBool() },
         { QStringLiteral("pins"),
             QJsonArray::fromStringList(m_settings->value(QStringLiteral("pins/") + account).toStringList()) },
         { QStringLiteral("folderOrder"),

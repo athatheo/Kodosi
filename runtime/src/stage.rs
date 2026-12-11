@@ -28,7 +28,7 @@ pub struct Stage {
     pub folder_order: Vec<String>,
     looks: Vec<String>,
     waiting: Vec<String>,
-    waiting_selected: Option<String>,
+    waiting_selected: Option<Selection>,
     saved_order: Vec<String>,
     stand_in: Option<String>,
     canvases_left_open: BTreeSet<String>,
@@ -46,6 +46,13 @@ pub struct Origin {
     pub host: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Selection {
+    id: String,
+    canvas_open: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Departure {
@@ -53,6 +60,7 @@ struct Departure {
     origin: Origin,
     place: usize,
     selected: bool,
+    canvas_open: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -79,17 +87,7 @@ impl Listed {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
-    #[serde(rename_all = "camelCase")]
-    Account {
-        #[serde(default)]
-        terminals: Vec<String>,
-        #[serde(default)]
-        selected: Option<String>,
-        #[serde(default)]
-        pins: Vec<String>,
-        #[serde(default)]
-        folder_order: Vec<String>,
-    },
+    Account(Saved),
     Sessions {
         sessions: Vec<Listed>,
     },
@@ -156,11 +154,12 @@ pub enum Effect {
     Full,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Saved {
     pub terminals: Vec<String>,
     pub selected: Option<String>,
+    pub canvas_open: bool,
     pub pins: Vec<String>,
     pub folder_order: Vec<String>,
 }
@@ -176,16 +175,17 @@ pub struct Step {
 pub fn step(mut stage: Stage, action: Action) -> Step {
     let mut effects = Vec::new();
     match action {
-        Action::Account {
+        Action::Account(Saved {
             terminals: sessions,
             selected,
+            canvas_open,
             pins,
             folder_order,
-        } => {
+        }) => {
             stage = Stage {
                 layout: stage.layout,
                 waiting: sessions.clone(),
-                waiting_selected: selected,
+                waiting_selected: selected.map(|id| Selection { id, canvas_open }),
                 saved_order: sessions,
                 pins,
                 folder_order,
@@ -213,9 +213,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
         Action::Canvas { id, shows_canvas } => {
             stage.note_canvas(&id, shows_canvas);
             stage.choose(&id);
-            stage.focused = Some(id.clone());
-            stage.canvases_left_open.remove(&id);
-            stage.canvas = Some(id);
+            stage.show_canvas(&id);
         }
         Action::HideCanvas => stage.hide_canvas(),
         Action::Pin { id, origin } => {
@@ -295,6 +293,20 @@ impl Stage {
         }
     }
 
+    fn show_canvas(&mut self, id: &str) {
+        self.focused = Some(id.to_owned());
+        self.canvases_left_open.remove(id);
+        self.canvas = Some(id.to_owned());
+    }
+
+    fn restore_view(&mut self, id: &str, canvas_open: bool) {
+        if canvas_open {
+            self.show_canvas(id);
+        } else if self.single() {
+            self.stand_alone(id);
+        }
+    }
+
     fn hide_canvas(&mut self) {
         self.canvas = None;
         if self.layout == Layout::Grid {
@@ -358,7 +370,11 @@ impl Stage {
         self.looks.retain(|looked| looked != id);
         self.staged.retain(|staged| staged != id);
         self.origins.remove(id);
-        if self.waiting_selected.as_deref() == Some(id) {
+        if self
+            .waiting_selected
+            .as_ref()
+            .is_some_and(|target| target.id == id)
+        {
             self.waiting_selected = None;
         }
         self.canvases_left_open.remove(id);
@@ -505,7 +521,9 @@ impl Stage {
         let now =
             |id: &String| restart(id, None).map_or_else(|| id.clone(), |next| next.id.clone());
         self.waiting = self.waiting.iter().map(now).collect();
-        self.waiting_selected = self.waiting_selected.as_ref().map(now);
+        if let Some(target) = &mut self.waiting_selected {
+            target.id = now(&target.id);
+        }
 
         for place in (0..self.staged.len()).rev() {
             let id = self.staged[place].clone();
@@ -570,9 +588,7 @@ impl Stage {
             if departure.selected && (self.selected.is_none() || self.selected == self.stand_in) {
                 self.stand_in = None;
                 self.select(Some(next.id.clone()));
-                if self.single() {
-                    self.stand_alone(&next.id);
-                }
+                self.restore_view(&next.id, departure.canvas_open);
             }
             arrived.push(next.id.clone());
         }
@@ -619,6 +635,7 @@ impl Stage {
                 origin,
                 place,
                 selected: selected && self.stand_in.as_deref() != Some(id),
+                canvas_open: self.canvas.as_deref() == Some(id),
             });
             let extra = self.departures.len().saturating_sub(MOST_DEPARTURES);
             self.departures.drain(..extra);
@@ -633,12 +650,10 @@ impl Stage {
         if let Some(target) = self
             .waiting_selected
             .clone()
-            .filter(|target| self.on_stage(target))
+            .filter(|target| self.on_stage(&target.id))
         {
-            self.choose(&target);
-            if self.single() {
-                self.stand_alone(&target);
-            }
+            self.choose(&target.id);
+            self.restore_view(&target.id, target.canvas_open);
         } else if self.selected.is_none() && restored {
             self.select(self.staged.first().cloned());
         }
@@ -662,12 +677,17 @@ impl Stage {
         let mut sessions = self.staged.clone();
         sessions.extend(self.waiting.iter().filter(|id| !self.on_stage(id)).cloned());
         sessions.truncate(MOST_SAVED_SESSIONS);
+        let (selected, canvas_open) = match &self.waiting_selected {
+            Some(target) => (Some(target.id.clone()), target.canvas_open),
+            None => (
+                self.canvas.clone().or_else(|| self.selected.clone()),
+                self.canvas.is_some(),
+            ),
+        };
         Saved {
             terminals: sessions,
-            selected: self
-                .waiting_selected
-                .clone()
-                .or_else(|| self.selected.clone()),
+            selected,
+            canvas_open,
             pins: self.pins[self.pins.len().saturating_sub(MOST_SAVED_PINS)..].to_vec(),
             folder_order: self.folder_order[..self.folder_order.len().min(MOST_SAVED_FOLDERS)]
                 .to_vec(),
