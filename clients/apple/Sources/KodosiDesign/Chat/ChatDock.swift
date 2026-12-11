@@ -102,6 +102,7 @@ struct ChatDock<ModelKey: View>: View {
             }
             if let ask {
                 ChatAskCard(chat: chat, ask: ask, agent: agent).id(ask.id).transition(AnyTransition.rise)
+                    .disabled(!chat.canWrite)
                     .layoutPriority(1)
             } else if let goOn, !chat.working {
                 Button(action: goOn) { Text("Continue", bundle: .module) }
@@ -110,7 +111,15 @@ struct ChatDock<ModelKey: View>: View {
                     .transition(AnyTransition.rise)
             }
             if let failure = chat.failure {
-                ChatDockFailure(text: Text(failure))
+                HStack {
+                    ChatDockFailure(text: Text(failure))
+                    if chat.canReopen {
+                        Button { chat.reopenIfNeeded() } label: { Text("Try again", bundle: .module) }
+                            .buttonStyle(.kodosi(.secondary, size: .small))
+                    }
+                }
+            } else if let ask, chat.unsentAnswer == ask {
+                ChatDockFailure(text: chat.linked ? Text("Your answer was not sent. Try again.", bundle: .module) : Text("Reconnecting", bundle: .module))
             }
             DraftAttachmentError(chat.attachments).accessibilityIdentifier("chat.refusal")
             if away {

@@ -22,10 +22,11 @@ public final class CommandSink {
         let operation: String
     }
 
+    typealias Account = (userId: String?, epoch: UInt64)
+
     private struct Line {
         var transport: Transport?
-        var accountUserId: String?
-        var accountEpoch: UInt64 = 0
+        var account: Account = (nil, 0)
     }
 
     private static let mostAbandoned = 64
@@ -44,11 +45,14 @@ public final class CommandSink {
         set { line.withLock { $0.transport = newValue } }
     }
 
+    nonisolated var account: Account {
+        line.withLock { $0.account }
+    }
+
     public func setAccount(userId: String?, epoch: UInt64) {
         let changed = line.withLock {
-            guard epoch != $0.accountEpoch || userId != $0.accountUserId else { return false }
-            $0.accountUserId = userId
-            $0.accountEpoch = epoch
+            guard $0.account != (userId, epoch) else { return false }
+            $0.account = (userId, epoch)
             return true
         }
         if changed {
@@ -71,20 +75,23 @@ public final class CommandSink {
         }
     }
 
-    nonisolated func post(_ type: String, _ fields: [String: JSONValue]) -> Int32? {
+    nonisolated func post(_ type: String, _ fields: [String: JSONValue], for account: Account) -> Int32? {
         do {
-            return try post(Self.command(type, fields))
+            return try post(Self.command(type, fields), for: account)
         } catch {
             return Int32(KODOSI_FFI_DESER_FAILED)
         }
     }
 
-    private nonisolated func post(_ command: some Encodable) throws -> Int32? {
+    private nonisolated func post(_ command: some Encodable, for account: Account? = nil) throws -> Int32? {
         let line = line.withLock { $0 }
+        if let account, account != line.account {
+            return nil
+        }
         guard let transport = line.transport else { return nil }
         return try transport(JSONEncoder().encode(RuntimeCommandEnvelope(
-            accountUserId: line.accountUserId,
-            accountEpoch: line.accountEpoch,
+            accountUserId: line.account.userId,
+            accountEpoch: line.account.epoch,
             command: command,
         )))
     }
@@ -215,7 +222,7 @@ public final class CommandSink {
         }
     }
 
-    public static func didAcceptSynchronously(_ result: Int32?) -> Bool {
+    public nonisolated static func didAcceptSynchronously(_ result: Int32?) -> Bool {
         result == Int32(KODOSI_FFI_OK)
     }
 

@@ -1,0 +1,141 @@
+import Foundation
+@testable import KodosiBridge
+import KodosiKit
+import Testing
+
+private func documentEvent(_ type: String, _ fields: [String: Any]) throws -> RuntimeEvent {
+    var payload = fields
+    payload["type"] = type
+    payload["accountEpoch"] = 0
+    payload["accountUserId"] = NSNull()
+    return try JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: payload))
+}
+
+@MainActor
+private func opened(_ command: [String: Any], on commands: CommandSink, in store: CanvasStore) throws -> String {
+    let pipe = try #require(command["pipe"] as? String)
+    let reply = try documentEvent("document.result", ["operation": "document.open", "requestId": #require(command["requestId"])])
+    #expect(commands.receive(reply) == .caller)
+    try store.receive(documentEvent("document.opened", ["pipe": pipe]))
+    return pipe
+}
+
+@MainActor
+@Test(arguments: [1, 2, 3])
+func `a rejected part retires the whole pipe before another edit can complete the broken frame`(part: Int) async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        RuntimeContract.verify(data)
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let link = store.document(CanvasItem(key: "draft", name: "draft", kind: .document, view: .text, revision: 1, bytes: 4, changed: 1), in: "session")
+    defer { link.close() }
+    nonisolated(unsafe) var news: [DocumentLink.News] = []
+    link.onNews = { news.append($0) }
+    let opening = Task { try await link.open() }
+    let old = try await opened(log.next("document.open"), on: commands, in: store)
+    try await opening.value
+
+    var attempt = 0
+    commands.transport = { data in
+        log.append(data)
+        return MainActor.assumeIsolated {
+            attempt += 1
+            return attempt == part || attempt == part + 1 ? Int32(KODOSI_FFI_BUSY) : 0
+        }
+    }
+    #expect(!link.send(Data(repeating: 1, count: 2 * 256 * 1024 + 1)))
+    #expect(!link.send(Data([2])))
+    for index in 1 ... part {
+        #expect(log.take("document.send")?["more"] as? Bool == (index < 3))
+    }
+    #expect(log.take("document.send") == nil)
+    let reopening = try await log.next("document.open")
+    #expect(log.take("document.close")?["pipe"] as? String == old)
+    #expect(log.take("document.close")?["pipe"] as? String == old)
+    try store.receive(documentEvent("document.opened", ["pipe": old]))
+    #expect(!link.send(Data([3])))
+    let fresh = try opened(reopening, on: commands, in: store)
+    #expect(fresh != old)
+    #expect(news == [.open, .lost(nil), .open])
+    #expect(link.send(Data([4])))
+    #expect(log.take("document.send")?["pipe"] as? String == fresh)
+    #expect(log.take("document.send") == nil)
+}
+
+@MainActor
+@Test func `a refused answer keeps the question and draft until the person chooses to send it again`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        RuntimeContract.verify(data)
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    let snapshot = Data("""
+    {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],
+    "asks":[{"id":"question","body":{"kind":"question","questions":[]}}]}}
+    """.utf8)
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    chat.receive(snapshot)
+    chat.draft = "Wait for me"
+    commands.transport = { data in
+        log.append(data)
+        return Int32(KODOSI_FFI_BUSY)
+    }
+    #expect(!chat.submit())
+    #expect(chat.draft == "Wait for me" && chat.question?.id == "question")
+    #expect(chat.unsentAnswer == chat.question)
+    #expect(chat.answers.isEmpty && !chat.canWrite)
+    #expect(log.take("document.send") != nil)
+    commands.transport = { data in
+        log.append(data)
+        return 0
+    }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    #expect(!chat.submit())
+    chat.receive(snapshot)
+    #expect(log.take("document.send") == nil)
+    #expect(chat.submit())
+    #expect(chat.question == nil && chat.draft.isEmpty && chat.unsentAnswer == nil)
+    #expect(log.take("document.send") != nil)
+    #expect(log.take("document.send") == nil)
+}
+
+@MainActor
+@Test func `losing the transport while changing a setting never reopens the old chat on another account`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    chat.receive(Data("""
+    {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],
+    "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}}
+    """.utf8))
+    let setting = try #require(chat.settings.first)
+    commands.transport = nil
+    chat.set(setting, to: "auto")
+    #expect(chat.settings.first?.value == "ask")
+    commands.setAccount(userId: "another", epoch: 1)
+    commands.transport = { data in
+        log.append(data)
+        return 0
+    }
+    for _ in 0 ..< 100 where !chat.canReopen {
+        await Task.yield()
+    }
+    #expect(chat.canReopen && !chat.linked)
+    #expect(log.take("document.open") == nil)
+    #expect(log.take("document.send") == nil)
+}
