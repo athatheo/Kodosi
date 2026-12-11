@@ -240,8 +240,16 @@ struct SidebarView: View {
                     }
                 }
                 if !collapsed {
-                    ArrangedFolders(computerId: computer.id, folders: computer.folders, arrange: deps.workbench.arrangeFolders) { group, isFirst in
-                        folder(group, computerId: computer.id, reorderable: computer.folders.count { $0.directory != nil } > 1, underCaption: titled && isFirst)
+                    ArrangedFolders(
+                        computerId: computer.id,
+                        folders: computer.folders,
+                        collapsed: collapsedFolders,
+                        arrangeFolders: deps.workbench.arrangeFolders,
+                        arrangeSessions: deps.arrange,
+                    ) { group, isFirst in
+                        folderHeader(group, computerId: computer.id, reorderable: computer.folders.count { $0.directory != nil } > 1, underCaption: titled && isFirst)
+                    } row: { session in
+                        SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
                     }
                 }
             }
@@ -249,16 +257,12 @@ struct SidebarView: View {
     }
 
     @ContentBuilder
-    private func folder(_ group: SessionFolderGroup, computerId: String, reorderable: Bool, underCaption: Bool) -> some View {
-        let collapsed = group.directory != nil && collapsedFolders.contains(group.id)
+    private func folderHeader(_ group: SessionFolderGroup, computerId: String, reorderable: Bool, underCaption: Bool) -> some View {
         if group.directory != nil {
+            let collapsed = collapsedFolders.contains(group.id)
             SidebarFolderHeader(group: group, collapsed: collapsed, underCaption: underCaption) {
                 withAnimation(theme.motion.spring) {
-                    if collapsed {
-                        collapsedFolders.remove(group.id)
-                    } else {
-                        collapsedFolders.insert(group.id)
-                    }
+                    collapsedFolders.formSymmetricDifference([group.id])
                 }
             }
             .folderDrag(group, computerId: computerId, when: reorderable)
@@ -267,12 +271,6 @@ struct SidebarView: View {
                     foldMarks(group.sessions)
                 }
             }
-        }
-        if !collapsed {
-            ArrangedRows(sessions: group.sessions, arrange: deps.arrange) { session in
-                SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
-            }
-            .transition(AnyTransition.rise)
         }
     }
 

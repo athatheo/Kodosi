@@ -20,6 +20,8 @@ struct SessionDrag: Codable, Transferable {
     }
 
     @MainActor static func starting(_ sessionId: String, fromSidebar: Bool) -> SessionDrag {
+        FolderDrag.current = nil
+        FolderDrag.computerId = nil
         current = sessionId
         self.fromSidebar = fromSidebar
         return SessionDrag(sessionId: sessionId)
@@ -37,6 +39,8 @@ struct FolderDrag: Codable, Transferable {
     }
 
     @MainActor static func starting(_ folderId: String, computerId: String) -> FolderDrag {
+        SessionDrag.current = nil
+        SessionDrag.fromSidebar = false
         current = folderId
         self.computerId = computerId
         return FolderDrag(folderId: folderId)
