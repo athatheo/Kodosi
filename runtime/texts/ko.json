@@ -60,7 +60,7 @@
 "I trust the members of {project} with my computer.": "{project}의 멤버에게 내 컴퓨터를 맡겨도 된다고 믿어요.",
 "I trust {people} with my computer.": "{people}에게 내 컴퓨터를 맡겨도 된다고 믿어요.",
 "Import issues from a computer.": "이슈는 컴퓨터에서 가져오세요.",
-"Install Claude Code or Codex, then choose it for Dosi in Settings.": "Claude Code나 Codex를 설치한 뒤 설정에서 Dosi용으로 고르세요.",
+"Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings.": "Claude Code, Codex 또는 Copilot CLI를 설치한 뒤 설정에서 Dosi용으로 고르세요.",
 "Invalid device code.": "기기 코드가 올바르지 않아요.",
 "Invite": "초대",
 "Invite an accepted friend.": "수락된 친구를 초대하세요.",

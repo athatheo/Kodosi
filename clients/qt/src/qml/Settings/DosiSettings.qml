@@ -228,10 +228,10 @@ ColumnLayout {
     ListGroup {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn && root.agent.length === 0
-        footer: qsTr("Dosi runs on Claude Code or Codex. Install one, then come back.")
+        footer: qsTr("Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back.")
 
         Repeater {
-            model: Models.Launcher.agents.filter(entry => entry.agent === "claude" || entry.agent === "codex")
+            model: Models.Launcher.agents.filter(entry => entry.dosi === true)
 
             ListRow {
                 id: offer

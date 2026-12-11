@@ -167,7 +167,7 @@ Claude Code、Copilot CLI、Antigravity CLI は手動で起動してもキャン
 
 ## 5. Dosi に聞く
 
-Dosi は、ほかのエージェントをまとめるためのあなたのエージェントです。サイドバー下部の Dosi の顔をクリックするか、⌘J を押して開きます。Dosi は Claude Code または Codex 上で動作し、使用するエージェント、アカウント、モデル、推論レベルは **設定 › Dosi** で設定できます。
+Dosi は、ほかのエージェントをまとめるためのあなたのエージェントです。サイドバー下部の Dosi の顔をクリックするか、⌘J を押して開きます。Dosi は Claude Code、Codex、または Copilot CLI 上で動作し、使用するエージェント、アカウント、モデル、推論レベルは **設定 › Dosi** で設定できます。
 
 <p align="center">
   <picture>

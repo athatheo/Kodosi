@@ -10691,54 +10691,54 @@
         }
       }
     },
-    "Dosi runs on Claude Code or Codex. Install one, then come back." : {
+    "Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi läuft mit Claude Code oder Codex. Installiere eins davon und komm dann zurück."
+            "value" : "Dosi läuft mit Claude Code, Codex oder Copilot CLI. Installiere eins davon und komm dann zurück."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Dosi λειτουργεί με το Claude Code ή το Codex. Εγκαταστήστε ένα από τα δύο και επιστρέψτε."
+            "value" : "Το Dosi λειτουργεί με το Claude Code, το Codex ή το Copilot CLI. Εγκαταστήστε ένα από αυτά και επιστρέψτε."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi funciona con Claude Code o Codex. Instala uno y vuelve."
+            "value" : "Dosi funciona con Claude Code, Codex o Copilot CLI. Instala uno y vuelve."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi fonctionne avec Claude Code ou Codex. Installez l'un des deux, puis revenez."
+            "value" : "Dosi fonctionne avec Claude Code, Codex ou Copilot CLI. Installez-en un, puis revenez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi funziona con Claude Code o Codex. Installane uno, poi torna qui."
+            "value" : "Dosi funziona con Claude Code, Codex o Copilot CLI. Installane uno, poi torna qui."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi は Claude Code か Codex で動きます。どちらかをインストールしてから戻ってきてください。"
+            "value" : "Dosi は Claude Code、Codex、または Copilot CLI で動きます。いずれかをインストールしてから戻ってきてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi는 Claude Code나 Codex로 동작해요. 둘 중 하나를 설치한 뒤 다시 와 주세요."
+            "value" : "Dosi는 Claude Code, Codex 또는 Copilot CLI로 동작해요. 하나를 설치한 뒤 다시 와 주세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi 运行在 Claude Code 或 Codex 上。请先安装其中一个，再回到这里。"
+            "value" : "Dosi 运行在 Claude Code、Codex 或 Copilot CLI 上。请先安装其中一个，再回到这里。"
           }
         }
       }

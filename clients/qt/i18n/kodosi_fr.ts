@@ -2033,8 +2033,8 @@
         <translation>Enregistré</translation>
     </message>
     <message>
-        <source>Dosi runs on Claude Code or Codex. Install one, then come back.</source>
-        <translation>Dosi fonctionne avec Claude Code ou Codex. Installez l&apos;un des deux, puis revenez.</translation>
+        <source>Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back.</source>
+        <translation>Dosi fonctionne avec Claude Code, Codex ou Copilot CLI. Installez-en un, puis revenez.</translation>
     </message>
     <message>
         <source>Copy</source>

@@ -60,7 +60,7 @@
 "I trust the members of {project} with my computer.": "{project} のメンバーを信頼して、自分のコンピュータを任せます。",
 "I trust {people} with my computer.": "{people} を信頼して、自分のコンピュータを任せます。",
 "Import issues from a computer.": "Issue はコンピュータから取り込んでください。",
-"Install Claude Code or Codex, then choose it for Dosi in Settings.": "Claude Code か Codex をインストールしてから、設定で Dosi 用に選んでください。",
+"Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings.": "Claude Code、Codex、または Copilot CLI をインストールしてから、設定で Dosi 用に選んでください。",
 "Invalid device code.": "デバイスのコードが正しくありません。",
 "Invite": "招待",
 "Invite an accepted friend.": "承認済みのフレンドを招待してください。",

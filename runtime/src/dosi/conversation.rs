@@ -417,7 +417,10 @@ impl Conversation {
             Event::ToolEnd { id, failed, output } => {
                 self.tool_end(&id, failed, &output).map(Applied::Item)
             }
-            Event::Conversation(_) | Event::TurnEnd { .. } | Event::Reply(_) => None,
+            Event::Conversation(_)
+            | Event::SessionMissing
+            | Event::TurnEnd { .. }
+            | Event::Reply(_) => None,
         }
     }
 

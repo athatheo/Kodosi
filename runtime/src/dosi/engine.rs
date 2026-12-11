@@ -675,7 +675,7 @@ impl Engine {
         }
         if self.agent().is_none() {
             return Err(Error::Refused(text!(
-                "Install Claude Code or Codex, then choose it for Dosi in Settings."
+                "Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings."
             )));
         }
         if !self.free() {
@@ -814,9 +814,11 @@ impl Engine {
                 computer = self.chat.computer()
             ));
         }
-        self.agent()
-            .is_none()
-            .then(|| text!("Install Claude Code or Codex, then choose it for Dosi in Settings."))
+        self.agent().is_none().then(|| {
+            text!(
+                "Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings."
+            )
+        })
     }
 
     fn refuse(&mut self, turn: &str, reason: &crate::text::Text, out: &mut Output) {
@@ -936,7 +938,7 @@ impl Engine {
             effort,
         };
         let message = self.message(&key, &text, Some(TurnTime::began(at)));
-        let reused = self.process.as_ref().is_some_and(|running| {
+        let reused = self.process.as_mut().is_some_and(|running| {
             running.key == key
                 && !running.adapter.per_turn()
                 && running
@@ -1092,7 +1094,7 @@ impl Engine {
         text: String,
         out: &mut Output,
     ) {
-        let Some(adapter) = Adapter::new(key.agent) else {
+        let Some(mut adapter) = Adapter::new(key.agent) else {
             self.finish(true, None, out);
             return;
         };
@@ -1129,12 +1131,14 @@ impl Engine {
                 model: pick.model.as_deref(),
                 effort: key.effort.as_deref(),
                 system_prompt: &system_prompt,
+                directory: &self.folder,
             },
-            message.unwrap_or_default(),
+            message,
         );
         let mut variables = runner
             .variables
             .into_iter()
+            .chain(launch.variables)
             .map(|(name, value)| (name, OsString::from(value)))
             .collect::<Vec<_>>();
         variables.push((TOKEN_VARIABLE.to_owned(), OsString::from(&self.token)));
@@ -1159,24 +1163,24 @@ impl Engine {
                 directory: &self.folder,
                 path,
                 variables,
+                framing: launch.framing,
                 input: launch.input,
             },
             self.chat.sender(),
         );
         match spawned {
             Ok(child) => {
-                match message.map(|message| adapter.message(message)) {
-                    Some(Some(line)) => {
-                        child.write(line);
-                    }
-                    Some(None) => {}
-                    None => self.later(
+                for line in launch.initial {
+                    child.write(line);
+                }
+                if message.is_none() {
+                    self.later(
                         IDLE_LIFE,
                         Run::Idle {
                             process: child.id,
                             turns: self.turns,
                         },
-                    ),
+                    );
                 }
                 self.process = Some(Running {
                     child,
@@ -1412,6 +1416,25 @@ impl Engine {
                 {
                     known.native_conversation_id = Some(id);
                     self.save();
+                }
+            }
+            Event::SessionMissing => {
+                let Some(mut running) = self.process.take() else {
+                    return;
+                };
+                running.child.end();
+                if let Some(saved) = self
+                    .saved
+                    .conversations
+                    .iter_mut()
+                    .find(|saved| running.key.matches(saved))
+                {
+                    saved.native_conversation_id = None;
+                }
+                self.save();
+                if self.phase == Phase::Working {
+                    let message = self.message(&running.key, &running.text, None);
+                    self.launch(running.key, Some(message), running.text, out);
                 }
             }
             Event::Reply(line) => {
@@ -1875,7 +1898,7 @@ impl Engine {
         }
         if self.agent().is_none() {
             return Err(Error::Refused(text!(
-                "Install Claude Code or Codex, then choose it for Dosi in Settings."
+                "Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings."
             )));
         }
         if self.listening.is_some() {

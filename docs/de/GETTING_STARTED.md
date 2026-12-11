@@ -397,7 +397,7 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 ## 5. Dosi fragen
 
 Dosi ist dein Agent zum Koordinieren deiner anderen Agents. Klicke unten in der Seitenleiste auf
-Dosis Gesicht (oder drücke ⌘J). Dosi läuft über Claude Code oder Codex; den Anbieter sowie Konto,
+Dosis Gesicht (oder drücke ⌘J). Dosi läuft über Claude Code, Codex oder Copilot CLI; den Anbieter sowie Konto,
 Modell und Denkaufwand legst du unter **Einstellungen › Dosi** fest.
 
 <p align="center">

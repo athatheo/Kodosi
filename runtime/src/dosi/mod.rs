@@ -55,7 +55,7 @@ pub const MAX_LISTEN_WORD_BYTES: usize = 400;
 pub const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
 pub const TOKEN_VARIABLE: &str = "KODOSI_DOSI_TOKEN";
 
-pub const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
+pub const AGENTS: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Copilot];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

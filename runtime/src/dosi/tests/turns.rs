@@ -1520,3 +1520,179 @@ async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_ac
         crate::dosi::folder::DEFAULT_MEMORY
     );
 }
+
+const COPILOT_STUB: &str = r#"#!/usr/bin/env python3
+import json, os, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+
+def send(obj):
+    b = json.dumps(obj).encode()
+    sys.stdout.buffer.write(f"Content-Length: {len(b)}\r\n\r\n".encode() + b)
+    sys.stdout.buffer.flush()
+
+def recv():
+    length = None
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line:
+            return None
+        s = line.decode().strip()
+        if not s:
+            if length is not None:
+                break
+            continue
+        if s.lower().startswith("content-length:"):
+            length = int(s.split(":", 1)[1].strip())
+    return json.loads(sys.stdin.buffer.read(length).decode())
+
+sid = None
+while True:
+    msg = recv()
+    if msg is None:
+        break
+    with open(os.path.join(here, "copilot_log"), "a") as f:
+        f.write(json.dumps(msg) + "\n")
+    method = msg.get("method")
+    rid = msg.get("id")
+    params = msg.get("params") or {}
+    if method == "session.resume":
+        missing = os.path.join(here, "missing")
+        if os.path.exists(missing):
+            os.remove(missing)
+            send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": f"Session not found: {params.get('sessionId')}"}})
+            continue
+        sid = params.get("sessionId")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method == "session.create":
+        sid = params.get("sessionId") or "cp-created"
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method == "session.send":
+        send({"jsonrpc": "2.0", "id": rid, "result": {"messageId": "u1"}})
+        prompt = params.get("prompt", "")
+        send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "assistant.message_delta", "data": {"messageId": "m1", "deltaContent": "Copilot: "}}}})
+        send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "assistant.message", "data": {"messageId": "m1", "content": f"Copilot: {prompt}"}}}})
+        send({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": {"type": "session.idle", "data": {}}}})
+"#;
+
+struct CopilotStub {
+    program: PathBuf,
+}
+
+impl Runners for CopilotStub {
+    fn installed(&self) -> Answer<Option<Vec<DosiAgent>>> {
+        Box::pin(async {
+            Some(vec![
+                DosiAgent {
+                    agent: Agent::Claude,
+                    installed: false,
+                },
+                DosiAgent {
+                    agent: Agent::Codex,
+                    installed: false,
+                },
+                DosiAgent {
+                    agent: Agent::Copilot,
+                    installed: true,
+                },
+            ])
+        })
+    }
+
+    fn runner(&self, _: Agent, _: Option<String>) -> Answer<Result<Runner, String>> {
+        let program = self.program.clone();
+        Box::pin(async move {
+            Ok(Runner {
+                program,
+                path: std::env::var_os("PATH"),
+                variables: Vec::new(),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn copilot_server_runs_persistent_turns_and_recovers_missing_session() {
+    let root = tempfile::tempdir().unwrap();
+    let base = kodosi_os::fs::canonicalize(root.path()).unwrap();
+    let program = base.join("copilot-stub");
+    kodosi_os::process::write_program(&program, COPILOT_STUB).unwrap();
+    let (mut engine, mut messages) = Engine::load(
+        &base.join("data"),
+        &base.join("home"),
+        Arc::new(CopilotStub {
+            program: program.clone(),
+        }),
+    );
+    let mut out = Output::default();
+    engine
+        .configure(
+            &AgentChoiceChange::Tab {
+                agent: Some(Agent::Copilot),
+            },
+            &mut out,
+        )
+        .unwrap();
+    engine
+        .send("first turn", Vec::new(), None, None, false, &mut out)
+        .unwrap();
+
+    // Drain until idle after first turn.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while engine.snapshot()["dosi"]["state"] != "idle" {
+        let msg = tokio::time::timeout_at(deadline, messages.recv())
+            .await
+            .expect("first turn finishes")
+            .expect("channel open");
+        let mut step = Output::default();
+        engine.handle(msg, &mut step);
+    }
+    let items: Vec<DosiItem> =
+        serde_json::from_value(engine.snapshot()["dosi"]["items"].clone()).unwrap();
+    assert_eq!(texts(&items), [("Copilot: first turn".to_owned(), false)]);
+
+    // Second turn reuses the persistent Copilot server process (only 1 session.create so far).
+    let mut out = Output::default();
+    engine
+        .send("second turn", Vec::new(), None, None, false, &mut out)
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while engine.snapshot()["dosi"]["state"] != "idle" {
+        let msg = tokio::time::timeout_at(deadline, messages.recv())
+            .await
+            .expect("second turn finishes")
+            .expect("channel open");
+        let mut step = Output::default();
+        engine.handle(msg, &mut step);
+    }
+    let log = std::fs::read_to_string(base.join("copilot_log")).unwrap();
+    assert_eq!(log.matches("\"session.create\"").count(), 1);
+    assert_eq!(log.matches("\"session.send\"").count(), 2);
+
+    // Restart engine with missing Copilot session -> recovers via fresh session.create + catch-up.
+    engine.shutdown();
+    std::fs::write(base.join("missing"), b"").unwrap();
+    let (mut engine, mut messages) = Engine::load(
+        &base.join("data"),
+        &base.join("home"),
+        Arc::new(CopilotStub { program }),
+    );
+    let mut out = Output::default();
+    engine
+        .send("after missing", Vec::new(), None, None, false, &mut out)
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while engine.snapshot()["dosi"]["state"] != "idle" {
+        let msg = tokio::time::timeout_at(deadline, messages.recv())
+            .await
+            .expect("recovery turn finishes")
+            .expect("channel open");
+        let mut step = Output::default();
+        engine.handle(msg, &mut step);
+    }
+    let log = std::fs::read_to_string(base.join("copilot_log")).unwrap();
+    assert_eq!(log.matches("\"session.resume\"").count(), 1);
+    assert_eq!(log.matches("\"session.create\"").count(), 2);
+    assert!(log.contains("first turn") && log.contains("after missing"));
+    engine.shutdown();
+}

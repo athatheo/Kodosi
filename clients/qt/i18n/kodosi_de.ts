@@ -2033,8 +2033,8 @@
         <translation>Gespeichert</translation>
     </message>
     <message>
-        <source>Dosi runs on Claude Code or Codex. Install one, then come back.</source>
-        <translation>Dosi läuft mit Claude Code oder Codex. Installiere eins davon und komm dann zurück.</translation>
+        <source>Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back.</source>
+        <translation>Dosi läuft mit Claude Code, Codex oder Copilot CLI. Installiere eins davon und komm dann zurück.</translation>
     </message>
     <message>
         <source>Copy</source>

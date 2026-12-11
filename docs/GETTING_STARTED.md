@@ -346,7 +346,7 @@ copper dot whenever something is new:
 ## 5. Ask Dosi
 
 Dosi is your agent for coordinating your other agents. Click Dosi's face at the bottom of the
-sidebar (or press ⌘J). Dosi runs on Claude Code or Codex, configured along with its account,
+sidebar (or press ⌘J). Dosi runs on Claude Code, Codex, or Copilot CLI, configured along with its account,
 model, and effort in **Settings › Dosi**.
 
 <p align="center">

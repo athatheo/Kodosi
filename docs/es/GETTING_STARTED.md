@@ -382,7 +382,7 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 ## 5. Pregúntale a Dosi
 
 Dosi es tu agente para coordinar a tus otros agentes. Haz clic en la cara de Dosi, en la parte
-inferior de la barra lateral (o pulsa ⌘J). Dosi funciona con Claude Code o Codex, que puedes
+inferior de la barra lateral (o pulsa ⌘J). Dosi funciona con Claude Code, Codex o Copilot CLI, que puedes
 configurar junto con su cuenta, modelo y esfuerzo en **Ajustes › Dosi**.
 
 <p align="center">

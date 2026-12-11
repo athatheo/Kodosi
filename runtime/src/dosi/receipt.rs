@@ -26,20 +26,20 @@ pub(super) fn of(name: &str, input: &Value) -> Shown {
         })
     };
     match name {
-        "Bash" | "shell" => field("command").map_or_else(
+        "Bash" | "shell" | "bash" | "powershell" => field("command").map_or_else(
             || receipt(DosiAction::Run, DosiTargetKind::Command, None, None),
             |command| command_receipt(&command, field("description")),
         ),
-        "Read" => receipt(
+        "Read" | "view" => receipt(
             DosiAction::Read,
             DosiTargetKind::File,
-            field("file_path"),
+            field("file_path").or_else(|| field("path")),
             None,
         ),
-        "Write" => receipt(
+        "Write" | "create" => receipt(
             DosiAction::Write,
             DosiTargetKind::File,
-            field("file_path"),
+            field("file_path").or_else(|| field("path")),
             None,
         ),
         "Edit" | "MultiEdit" => receipt(
@@ -63,10 +63,30 @@ pub(super) fn of(name: &str, input: &Value) -> Shown {
                 .and_then(|changes| changes.first())
                 .and_then(|change| change.get("path"))
                 .and_then(Value::as_str)
-                .map(str::to_owned),
+                .map(str::to_owned)
+                .or_else(|| field("path")),
             None,
         ),
-        "Glob" | "Grep" => receipt(
+        "apply_patch" => {
+            let patch = input.as_str().unwrap_or_default();
+            let action = if patch.contains("*** Add File:") {
+                DosiAction::Write
+            } else {
+                DosiAction::Edit
+            };
+            let path = patch
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("*** Update File: ")
+                        .or_else(|| line.strip_prefix("*** Add File: "))
+                        .or_else(|| line.strip_prefix("*** Delete File: "))
+                })
+                .map(str::trim)
+                .filter(|path| !path.is_empty())
+                .map(str::to_owned);
+            receipt(action, DosiTargetKind::File, path, None)
+        }
+        "Glob" | "Grep" | "glob" | "grep" | "rg" => receipt(
             DosiAction::Look,
             DosiTargetKind::Query,
             field("pattern"),
@@ -78,11 +98,13 @@ pub(super) fn of(name: &str, input: &Value) -> Shown {
             field("query"),
             None,
         ),
-        "WebFetch" => receipt(DosiAction::Fetch, DosiTargetKind::Url, field("url"), None),
-        "Task" | "Agent" => receipt(
+        "WebFetch" | "web_fetch" => {
+            receipt(DosiAction::Fetch, DosiTargetKind::Url, field("url"), None)
+        }
+        "Task" | "Agent" | "task" => receipt(
             DosiAction::Delegate,
             DosiTargetKind::Agent,
-            field("subagent_type"),
+            field("subagent_type").or_else(|| field("agent_type")),
             field("description"),
         ),
         "TodoWrite" | "plan" => receipt(DosiAction::Plan, DosiTargetKind::Tool, None, None),

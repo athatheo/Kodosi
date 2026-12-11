@@ -171,7 +171,7 @@ brings back the notes it kept.
 
 Your conversation with Dosi, Dosi's instructions, and Dosi's memory file are stored the same way:
 the backend keeps only ciphertext, and only your approved devices read them. The agent that Dosi
-runs on, Claude Code or Codex, gets Dosi's instructions and memory with each conversation, as it
+runs on, Claude Code, Codex, or Copilot CLI, gets Dosi's instructions and memory with each conversation, as it
 gets your messages.
 
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs

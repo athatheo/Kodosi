@@ -192,7 +192,7 @@ notes qu'il a gardées.
 
 Votre conversation avec Dosi, les instructions de Dosi et le fichier de mémoire de Dosi sont
 stockés de la même façon : le backend ne conserve que le texte chiffré, et seuls vos appareils
-approuvés les lisent. L'agent sur lequel Dosi fonctionne, Claude Code ou Codex, reçoit les
+approuvés les lisent. L'agent sur lequel Dosi fonctionne, Claude Code, Codex ou Copilot CLI, reçoit les
 instructions et la mémoire de Dosi avec chaque conversation, comme il reçoit vos messages.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs

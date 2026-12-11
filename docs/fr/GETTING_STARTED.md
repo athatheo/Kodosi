@@ -399,7 +399,7 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 ## 5. Demander à Dosi
 
 Dosi est l'agent chargé de coordonner vos autres agents. Cliquez sur le visage de Dosi en bas de la
-barre latérale (ou appuyez sur ⌘J). Dosi s'appuie sur Claude Code ou Codex, que vous pouvez
+barre latérale (ou appuyez sur ⌘J). Dosi s'appuie sur Claude Code, Codex ou Copilot CLI, que vous pouvez
 configurer avec son compte, son modèle et son niveau d'effort dans **Réglages › Dosi**.
 
 <p align="center">

@@ -101,15 +101,19 @@ fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_leg
 #[test]
 fn providers_receive_builtin_instructions_outside_writable_markdown_files() {
     let prompt = "Soul line.\n\nBuilt-in Kodosi instructions.";
+    let dir = std::path::Path::new("/tmp/dosi");
     let choice = super::adapters::Choice {
         conversation: Some("conv-1"),
         resume: false,
         model: None,
         effort: None,
         system_prompt: prompt,
+        directory: dir,
     };
 
-    let claude = Adapter::new(Agent::Claude).unwrap().launch(&choice, "hi");
+    let claude = Adapter::new(Agent::Claude)
+        .unwrap()
+        .launch(&choice, Some("hi"));
     assert!(
         claude
             .arguments
@@ -123,11 +127,22 @@ fn providers_receive_builtin_instructions_outside_writable_markdown_files() {
             .any(|pair| pair[0] == "--system-prompt-snapshot" && pair[1] == "off")
     );
 
-    let codex = Adapter::new(Agent::Codex).unwrap().launch(&choice, "hi");
+    let codex = Adapter::new(Agent::Codex)
+        .unwrap()
+        .launch(&choice, Some("hi"));
     assert!(codex.arguments.windows(2).any(|pair| {
         pair[0] == "-c"
             && pair[1] == "developer_instructions=\"Soul line.\\n\\nBuilt-in Kodosi instructions.\""
     }));
+
+    let copilot = Adapter::new(Agent::Copilot)
+        .unwrap()
+        .launch(&choice, Some("hi"));
+    assert_eq!(copilot.initial.len(), 1);
+    let setup: Value = serde_json::from_str(&copilot.initial[0]).unwrap();
+    assert_eq!(setup["method"], "session.create");
+    assert_eq!(setup["params"]["systemMessage"]["mode"], "append");
+    assert_eq!(setup["params"]["systemMessage"]["content"], prompt);
 }
 
 #[test]
@@ -326,6 +341,167 @@ fn codex_items_become_tools_and_text_and_an_unfinished_turn_fails() {
             message: Some("stream disconnected".to_owned())
         })
     );
+}
+
+#[test]
+fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort() {
+    let dir = std::path::Path::new("/tmp/dosi");
+    let choice = super::adapters::Choice {
+        conversation: Some("conv-cp"),
+        resume: false,
+        model: Some("claude-haiku-4.5"),
+        effort: Some("low"),
+        system_prompt: "You are Dosi.",
+        directory: dir,
+    };
+    let mut adapter = Adapter::new(Agent::Copilot).unwrap();
+    let launch = adapter.launch(&choice, Some("Check api"));
+    assert_eq!(launch.framing, super::process::Framing::ContentLength);
+    let setup: Value = serde_json::from_str(&launch.initial[0]).unwrap();
+    assert_eq!(setup["method"], "session.create");
+    assert_eq!(setup["params"]["reasoningEffort"], "low");
+
+    // Model rejects reasoningEffort -> adapter retries automatically without reasoningEffort.
+    let retry = adapter.parse(
+        &json!({
+            "jsonrpc": "2.0",
+            "id": setup["id"],
+            "error": {"code": -32603, "message": "Model does not support reasoning effort configuration"}
+        })
+        .to_string(),
+    );
+    let [Event::Reply(retry_req)] = retry.as_slice() else {
+        panic!("expected retry reply, got {retry:?}");
+    };
+    let retry_req: Value = serde_json::from_str(retry_req).unwrap();
+    assert_eq!(retry_req["method"], "session.create");
+    assert!(retry_req["params"].get("reasoningEffort").is_none());
+
+    // Session created -> emits Conversation + session.send reply.
+    let created = adapter.parse(
+        &json!({
+            "jsonrpc": "2.0",
+            "id": retry_req["id"],
+            "result": {"sessionId": "conv-cp"}
+        })
+        .to_string(),
+    );
+    assert_eq!(created[0], Event::Conversation("conv-cp".to_owned()));
+    let Event::Reply(send_req) = &created[1] else {
+        panic!("expected session.send reply");
+    };
+    let send_req: Value = serde_json::from_str(send_req).unwrap();
+    assert_eq!(send_req["method"], "session.send");
+    assert_eq!(send_req["params"]["prompt"], "Check api");
+
+    // Streaming reasoning, tool execution, permission auto-approval, text, and idle.
+    let events = [
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"r-empty","content":""}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning_delta","data":{"reasoningId":"r1","deltaContent":"Checking"}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"r1","content":"Checking api"}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"tool.execution_start","data":{"toolCallId":"t1","toolName":"bash","arguments":{"command":"kodosi show report.html"}}}}}),
+        json!({"jsonrpc":"2.0","id":99,"method":"permission.request","params":{"kind":"shell"}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":true,"result":{"content":"shown"}}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.message_delta","data":{"messageId":"m1","deltaContent":"All "}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.message","data":{"messageId":"m1","content":"All good."}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"session.idle","data":{}}}}),
+    ]
+    .iter()
+    .flat_map(|line| adapter.parse(&line.to_string()))
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        events[0],
+        Event::ReasoningDelta {
+            block: "r1".to_owned(),
+            text: "Checking".to_owned()
+        }
+    );
+    assert_eq!(
+        events[1],
+        Event::ReasoningDone {
+            block: "r1".to_owned(),
+            text: "Checking api".to_owned()
+        }
+    );
+    assert!(
+        matches!(&events[2], Event::ToolStart { id, name, .. } if id == "t1" && name == "bash")
+    );
+    let Event::Reply(perm) = &events[3] else {
+        panic!("expected permission approval reply");
+    };
+    let perm: Value = serde_json::from_str(perm).unwrap();
+    assert_eq!(perm["id"], 99);
+    assert_eq!(perm["result"]["kind"], "approved");
+    assert_eq!(
+        events[4],
+        Event::ToolEnd {
+            id: "t1".to_owned(),
+            failed: false,
+            output: "shown".to_owned()
+        }
+    );
+    assert_eq!(
+        events[5],
+        Event::TextDelta {
+            block: "m1".to_owned(),
+            text: "All ".to_owned()
+        }
+    );
+    assert_eq!(
+        events[6],
+        Event::TextDone {
+            block: "m1".to_owned(),
+            text: "All good.".to_owned()
+        }
+    );
+    assert_eq!(
+        events[7],
+        Event::TurnEnd {
+            failed: false,
+            message: None
+        }
+    );
+
+    // Interrupt sends session.abort.
+    let abort: Value = serde_json::from_str(&adapter.interrupt().unwrap()).unwrap();
+    assert_eq!(abort["method"], "session.abort");
+    assert_eq!(abort["params"]["sessionId"], "conv-cp");
+
+    // Missing session on resume emits SessionMissing.
+    let mut resuming = Adapter::new(Agent::Copilot).unwrap();
+    let resume_choice = super::adapters::Choice {
+        resume: true,
+        ..choice
+    };
+    let resume_launch = resuming.launch(&resume_choice, Some("hi"));
+    let resume_req: Value = serde_json::from_str(&resume_launch.initial[0]).unwrap();
+    assert_eq!(resume_req["method"], "session.resume");
+    let missing = resuming.parse(
+        &json!({
+            "jsonrpc": "2.0",
+            "id": resume_req["id"],
+            "error": {"code": -32603, "message": "Session not found: conv-cp"}
+        })
+        .to_string(),
+    );
+    assert_eq!(missing, vec![Event::SessionMissing]);
+
+    // Copilot tool receipts map cleanly.
+    let super::receipt::Shown::Receipt(view_receipt) =
+        super::receipt::of("view", &json!({"path": "SOUL.md"}))
+    else {
+        panic!("view receipt");
+    };
+    assert_eq!(view_receipt.action, super::DosiAction::Read);
+    assert_eq!(view_receipt.target.unwrap().value, "SOUL.md");
+    let super::receipt::Shown::Receipt(show_receipt) =
+        super::receipt::of("bash", &json!({"command": "kodosi show report.html"}))
+    else {
+        panic!("bash show receipt");
+    };
+    assert_eq!(show_receipt.action, super::DosiAction::Show);
+    assert_eq!(show_receipt.target.unwrap().value, "report.html");
 }
 
 #[test]

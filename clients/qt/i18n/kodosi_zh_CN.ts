@@ -2021,8 +2021,8 @@
         <translation>已保存</translation>
     </message>
     <message>
-        <source>Dosi runs on Claude Code or Codex. Install one, then come back.</source>
-        <translation>Dosi 运行在 Claude Code 或 Codex 上。请先安装其中一个，再回到这里。</translation>
+        <source>Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back.</source>
+        <translation>Dosi 运行在 Claude Code、Codex 或 Copilot CLI 上。请先安装其中一个，再回到这里。</translation>
     </message>
     <message>
         <source>Copy</source>

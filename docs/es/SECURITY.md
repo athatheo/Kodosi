@@ -186,7 +186,7 @@ las elimina, y cada dispositivo que vuelvas a aprobar trae de vuelta las notas q
 
 Tu conversación con Dosi, las instrucciones de Dosi y el archivo de memoria de Dosi se guardan de
 la misma forma: el servidor solo conserva el texto cifrado, y solo tus dispositivos aprobados pueden
-leerlos. El agente con el que funciona Dosi, Claude Code o Codex, recibe las instrucciones y la
+leerlos. El agente con el que funciona Dosi, Claude Code, Codex o Copilot CLI, recibe las instrucciones y la
 memoria de Dosi con cada conversación, igual que recibe tus mensajes.
 
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores

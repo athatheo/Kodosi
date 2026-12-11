@@ -2033,8 +2033,8 @@
         <translation>Αποθηκεύτηκε</translation>
     </message>
     <message>
-        <source>Dosi runs on Claude Code or Codex. Install one, then come back.</source>
-        <translation>Το Dosi λειτουργεί με το Claude Code ή το Codex. Εγκαταστήστε ένα από τα δύο και επιστρέψτε.</translation>
+        <source>Dosi runs on Claude Code, Codex, or Copilot CLI. Install one, then come back.</source>
+        <translation>Το Dosi λειτουργεί με το Claude Code, το Codex ή το Copilot CLI. Εγκαταστήστε ένα από αυτά και επιστρέψτε.</translation>
     </message>
     <message>
         <source>Copy</source>

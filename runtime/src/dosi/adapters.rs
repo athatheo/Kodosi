@@ -1,13 +1,15 @@
-use std::{collections::HashSet, fmt::Write as _};
+use std::{collections::HashSet, fmt::Write as _, path::Path};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::process::Framing;
 use crate::agents::Agent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Event {
     Conversation(String),
+    SessionMissing,
     TextDelta {
         block: String,
         text: String,
@@ -44,7 +46,10 @@ pub(super) enum Event {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Launch {
     pub arguments: Vec<String>,
+    pub framing: Framing,
+    pub variables: Vec<(String, String)>,
     pub input: Option<String>,
+    pub initial: Vec<String>,
 }
 
 pub(super) struct Choice<'a> {
@@ -53,11 +58,13 @@ pub(super) struct Choice<'a> {
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub system_prompt: &'a str,
+    pub directory: &'a Path,
 }
 
 pub(super) enum Adapter {
     Claude(Claude),
     Codex(Codex),
+    Copilot(Copilot),
 }
 
 impl Adapter {
@@ -65,6 +72,7 @@ impl Adapter {
         match agent {
             Agent::Claude => Some(Self::Claude(Claude::default())),
             Agent::Codex => Some(Self::Codex(Codex::default())),
+            Agent::Copilot => Some(Self::Copilot(Copilot::default())),
             _ => None,
         }
     }
@@ -73,29 +81,30 @@ impl Adapter {
         matches!(self, Self::Codex(_))
     }
 
-    pub(super) fn launch(&self, choice: &Choice<'_>, message: &str) -> Launch {
+    pub(super) fn launch(&mut self, choice: &Choice<'_>, message: Option<&str>) -> Launch {
         match self {
-            Self::Claude(_) => Claude::launch(choice),
-            Self::Codex(_) => Codex::launch(choice, message),
+            Self::Claude(_) => Claude::launch(choice, message),
+            Self::Codex(_) => Codex::launch(choice, message.unwrap_or_default()),
+            Self::Copilot(copilot) => copilot.launch(choice, message),
         }
     }
 
-    pub(super) fn message(&self, text: &str) -> Option<String> {
+    pub(super) fn message(&mut self, text: &str) -> Option<String> {
         match self {
-            Self::Claude(_) => {
-                Some(json!({"type":"user","message":{"role":"user","content":text}}).to_string())
-            }
+            Self::Claude(_) => Some(claude_user_message(text)),
             Self::Codex(_) => None,
+            Self::Copilot(copilot) => copilot.message(text),
         }
     }
 
-    pub(super) fn interrupt(&self) -> Option<String> {
+    pub(super) fn interrupt(&mut self) -> Option<String> {
         match self {
             Self::Claude(_) => Some(
                 json!({"type":"control_request","request_id":Uuid::now_v7().to_string(),"request":{"subtype":"interrupt"}})
                     .to_string(),
             ),
             Self::Codex(_) => None,
+            Self::Copilot(copilot) => copilot.interrupt(),
         }
     }
 
@@ -106,15 +115,20 @@ impl Adapter {
         match self {
             Self::Claude(claude) => claude.parse(&value),
             Self::Codex(codex) => codex.parse(&value),
+            Self::Copilot(copilot) => copilot.parse(&value),
         }
     }
 
     pub(super) fn ended(&mut self) -> Option<Event> {
         match self {
-            Self::Claude(_) => None,
+            Self::Claude(_) | Self::Copilot(_) => None,
             Self::Codex(codex) => codex.ended(),
         }
     }
+}
+
+fn claude_user_message(text: &str) -> String {
+    json!({"type":"user","message":{"role":"user","content":text}}).to_string()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -138,7 +152,7 @@ pub(super) struct Claude {
 }
 
 impl Claude {
-    fn launch(choice: &Choice<'_>) -> Launch {
+    fn launch(choice: &Choice<'_>, message: Option<&str>) -> Launch {
         let mut arguments = [
             "-p",
             "--input-format",
@@ -183,7 +197,10 @@ impl Claude {
         }
         Launch {
             arguments,
+            framing: Framing::Lines,
+            variables: Vec::new(),
             input: None,
+            initial: message.map(claude_user_message).into_iter().collect(),
         }
     }
 
@@ -409,7 +426,10 @@ impl Codex {
         arguments.push("-".to_owned());
         Launch {
             arguments,
+            framing: Framing::Lines,
+            variables: Vec::new(),
             input: Some(message.to_owned()),
+            initial: Vec::new(),
         }
     }
 
@@ -540,4 +560,350 @@ fn toml_string(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[derive(Default)]
+pub(super) struct Copilot {
+    next_id: u64,
+    session_id: Option<String>,
+    setup_id: Option<u64>,
+    setup_resuming: bool,
+    setup_sent_effort: bool,
+    setup_params: Value,
+    pending_prompt: Option<String>,
+    send_id: Option<u64>,
+    in_turn: bool,
+    open_messages: HashSet<String>,
+    open_reasonings: HashSet<String>,
+}
+
+impl Copilot {
+    fn alloc_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn launch(&mut self, choice: &Choice<'_>, message: Option<&str>) -> Launch {
+        let mut params = serde_json::Map::new();
+        if let Some(conversation) = choice.conversation {
+            params.insert("sessionId".to_owned(), json!(conversation));
+        }
+        params.insert(
+            "workingDirectory".to_owned(),
+            json!(choice.directory.to_string_lossy()),
+        );
+        params.insert("streaming".to_owned(), json!(true));
+        params.insert("requestPermission".to_owned(), json!(false));
+        params.insert("requestUserInput".to_owned(), json!(false));
+        if let Some(model) = choice.model {
+            params.insert("model".to_owned(), json!(model));
+        }
+        if let Some(effort) = choice.effort {
+            params.insert("reasoningEffort".to_owned(), json!(effort));
+        }
+        if !choice.system_prompt.is_empty() {
+            params.insert(
+                "systemMessage".to_owned(),
+                json!({"mode": "append", "content": choice.system_prompt}),
+            );
+        }
+        self.setup_params = Value::Object(params);
+        self.setup_resuming = choice.resume && choice.conversation.is_some();
+        self.setup_sent_effort = choice.effort.is_some();
+        self.pending_prompt = message.map(str::to_owned);
+        let req = self.setup_request();
+        Launch {
+            arguments: ["--server", "--stdio", "--no-auto-update", "--yolo"]
+                .map(str::to_owned)
+                .to_vec(),
+            framing: Framing::ContentLength,
+            variables: vec![("COPILOT_AUTO_UPDATE".to_owned(), "false".to_owned())],
+            input: None,
+            initial: vec![req],
+        }
+    }
+
+    fn setup_request(&mut self) -> String {
+        let id = self.alloc_id();
+        self.setup_id = Some(id);
+        let method = if self.setup_resuming {
+            "session.resume"
+        } else {
+            "session.create"
+        };
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": self.setup_params,
+        })
+        .to_string()
+    }
+
+    fn message(&mut self, text: &str) -> Option<String> {
+        let sid = self.session_id.clone()?;
+        let id = self.alloc_id();
+        self.send_id = Some(id);
+        self.in_turn = true;
+        self.open_messages.clear();
+        self.open_reasonings.clear();
+        Some(
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session.send",
+                "params": {
+                    "sessionId": sid,
+                    "prompt": text,
+                }
+            })
+            .to_string(),
+        )
+    }
+
+    fn interrupt(&mut self) -> Option<String> {
+        let sid = self.session_id.clone()?;
+        let id = self.alloc_id();
+        Some(
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session.abort",
+                "params": { "sessionId": sid }
+            })
+            .to_string(),
+        )
+    }
+
+    fn parse(&mut self, value: &Value) -> Vec<Event> {
+        if let Some(method) = value.get("method").and_then(Value::as_str) {
+            if let Some(id) = value.get("id") {
+                return vec![Event::Reply(copilot_server_reply(id, method))];
+            }
+            if method == "session.event" {
+                return self.session_event(value.get("params").unwrap_or(&Value::Null));
+            }
+            return Vec::new();
+        }
+        let Some(id) = value.get("id").and_then(Value::as_u64) else {
+            return Vec::new();
+        };
+        if Some(id) == self.setup_id {
+            self.setup_id = None;
+            return self.setup_response(value);
+        }
+        if Some(id) == self.send_id {
+            self.send_id = None;
+            if let Some(error) = value.get("error") {
+                self.in_turn = false;
+                let message = error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                return vec![Event::TurnEnd {
+                    failed: true,
+                    message,
+                }];
+            }
+        }
+        Vec::new()
+    }
+
+    fn setup_response(&mut self, value: &Value) -> Vec<Event> {
+        if let Some(error) = value.get("error") {
+            let message = error
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("Copilot CLI failed to start a session.");
+            let lower = message.to_ascii_lowercase();
+            // Models that do not support reasoningEffort reject session.create/resume when it is set.
+            if self.setup_sent_effort && lower.contains("reasoning effort") {
+                if let Some(params) = self.setup_params.as_object_mut() {
+                    params.remove("reasoningEffort");
+                }
+                self.setup_sent_effort = false;
+                return vec![Event::Reply(self.setup_request())];
+            }
+            if self.setup_resuming
+                && (lower.contains("session not found")
+                    || lower.contains("failed to load session")
+                    || lower.contains("no conversation found"))
+            {
+                self.pending_prompt = None;
+                return vec![Event::SessionMissing];
+            }
+            self.pending_prompt = None;
+            return vec![Event::TurnEnd {
+                failed: true,
+                message: Some(message.to_owned()),
+            }];
+        }
+        let mut events = Vec::new();
+        if let Some(sid) = value.pointer("/result/sessionId").and_then(Value::as_str) {
+            self.session_id = Some(sid.to_owned());
+            events.push(Event::Conversation(sid.to_owned()));
+        }
+        if let Some(prompt) = self.pending_prompt.take()
+            && let Some(line) = self.message(&prompt)
+        {
+            events.push(Event::Reply(line));
+        }
+        events
+    }
+
+    fn session_event(&mut self, params: &Value) -> Vec<Event> {
+        if let (Some(expected), Some(actual)) = (
+            self.session_id.as_deref(),
+            params.get("sessionId").and_then(Value::as_str),
+        ) && expected != actual
+        {
+            return Vec::new();
+        }
+        let event = params.get("event").unwrap_or(&Value::Null);
+        if event
+            .get("agent")
+            .and_then(Value::as_str)
+            .is_some_and(|agent| !agent.is_empty())
+        {
+            return Vec::new();
+        }
+        let data = event.get("data").unwrap_or(&Value::Null);
+        let field = |key: &str| {
+            data.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        match event.get("type").and_then(Value::as_str) {
+            Some("assistant.message_delta") => {
+                let id = field("messageId");
+                let delta = field("deltaContent");
+                if id.is_empty() || delta.is_empty() {
+                    return Vec::new();
+                }
+                self.open_messages.insert(id.clone());
+                vec![Event::TextDelta {
+                    block: id,
+                    text: delta,
+                }]
+            }
+            Some("assistant.message") => {
+                let id = field("messageId");
+                let content = field("content");
+                let had = self.open_messages.remove(&id);
+                if id.is_empty() || (content.is_empty() && !had) {
+                    return Vec::new();
+                }
+                if content.is_empty() {
+                    return Vec::new();
+                }
+                vec![Event::TextDone {
+                    block: id,
+                    text: content,
+                }]
+            }
+            Some("assistant.reasoning_delta") => {
+                let id = field("reasoningId");
+                let delta = field("deltaContent");
+                if id.is_empty() || delta.is_empty() {
+                    return Vec::new();
+                }
+                self.open_reasonings.insert(id.clone());
+                vec![Event::ReasoningDelta {
+                    block: id,
+                    text: delta,
+                }]
+            }
+            Some("assistant.reasoning") => {
+                let id = field("reasoningId");
+                let content = field("content");
+                let had = self.open_reasonings.remove(&id);
+                if id.is_empty() || (content.is_empty() && !had) {
+                    return Vec::new();
+                }
+                vec![Event::ReasoningDone {
+                    block: id,
+                    text: content,
+                }]
+            }
+            Some("tool.execution_start") => {
+                let id = field("toolCallId");
+                if id.is_empty() {
+                    return Vec::new();
+                }
+                let mcp_tool = field("mcpToolName");
+                let name = if !mcp_tool.is_empty() {
+                    let server = non_empty(data, "mcpServerDisplayName")
+                        .or_else(|| non_empty(data, "mcpServerName"))
+                        .unwrap_or_else(|| "mcp".to_owned());
+                    format!("mcp__{server}__{mcp_tool}")
+                } else {
+                    field("toolName")
+                };
+                let input = data.get("arguments").cloned().unwrap_or(Value::Null);
+                vec![Event::ToolStart { id, name, input }]
+            }
+            Some("tool.execution_complete") => {
+                let id = field("toolCallId");
+                if id.is_empty() {
+                    return Vec::new();
+                }
+                let failed = data.get("success").and_then(Value::as_bool) != Some(true);
+                let result = data.get("result").unwrap_or(&Value::Null);
+                let output = non_empty(result, "detailedContent")
+                    .or_else(|| non_empty(result, "content"))
+                    .or_else(|| {
+                        data.pointer("/error/message")
+                            .and_then(Value::as_str)
+                            .filter(|text| !text.is_empty())
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+                vec![Event::ToolEnd { id, failed, output }]
+            }
+            Some("session.error") => {
+                if !self.in_turn {
+                    return Vec::new();
+                }
+                self.in_turn = false;
+                let message = non_empty(data, "message").or_else(|| non_empty(data, "errorType"));
+                vec![Event::TurnEnd {
+                    failed: true,
+                    message,
+                }]
+            }
+            Some("session.idle") => {
+                if !self.in_turn {
+                    return Vec::new();
+                }
+                self.in_turn = false;
+                vec![Event::TurnEnd {
+                    failed: false,
+                    message: None,
+                }]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn non_empty(value: &Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn copilot_server_reply(id: &Value, method: &str) -> String {
+    if method == "permission.request" {
+        json!({"jsonrpc": "2.0", "id": id, "result": {"kind": "approved"}}).to_string()
+    } else {
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {"code": -32601, "message": "Kodosi does not answer this request."}
+        })
+        .to_string()
+    }
 }

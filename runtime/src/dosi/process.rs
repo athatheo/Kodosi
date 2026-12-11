@@ -13,10 +13,17 @@ use tokio::{
 use super::{chat::Message, engine::Run};
 
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_HEADER_BYTES: usize = 1024;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 const INPUT_LINES: usize = 32;
 #[cfg(unix)]
 const END_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Framing {
+    Lines,
+    ContentLength,
+}
 
 pub(super) struct Spawn<'a> {
     pub program: &'a Path,
@@ -24,6 +31,7 @@ pub(super) struct Spawn<'a> {
     pub directory: &'a Path,
     pub path: Option<OsString>,
     pub variables: Vec<(String, OsString)>,
+    pub framing: Framing,
     pub input: Option<String>,
 }
 
@@ -91,6 +99,7 @@ pub(super) fn spawn(
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let mut stdin = child.stdin.take();
+    let framing = spawn.framing;
     let input = if let Some(text) = spawn.input {
         if let Some(mut writer) = stdin.take() {
             tokio::spawn(async move {
@@ -104,8 +113,16 @@ pub(super) fn spawn(
             let (sender, mut lines) = mpsc::channel::<String>(INPUT_LINES);
             tokio::spawn(async move {
                 while let Some(mut line) = lines.recv().await {
-                    line.push('\n');
-                    if writer.write_all(line.as_bytes()).await.is_err()
+                    let bytes = match framing {
+                        Framing::Lines => {
+                            line.push('\n');
+                            line
+                        }
+                        Framing::ContentLength => {
+                            format!("Content-Length: {}\r\n\r\n{line}", line.len())
+                        }
+                    };
+                    if writer.write_all(bytes.as_bytes()).await.is_err()
                         || writer.flush().await.is_err()
                     {
                         break;
@@ -121,7 +138,7 @@ pub(super) fn spawn(
         let messages = messages.clone();
         tokio::spawn(async move {
             if let Some(stdout) = stdout {
-                read_lines(BufReader::new(stdout), |line| {
+                let deliver = |line| {
                     let messages = messages.clone();
                     async move {
                         messages
@@ -129,8 +146,11 @@ pub(super) fn spawn(
                             .await
                             .is_ok()
                     }
-                })
-                .await;
+                };
+                match framing {
+                    Framing::Lines => read_lines(BufReader::new(stdout), deliver).await,
+                    Framing::ContentLength => read_frames(BufReader::new(stdout), deliver).await,
+                }
             }
         })
     };
@@ -239,6 +259,68 @@ where
             {
                 return;
             }
+        }
+    }
+}
+
+async fn read_frames<R, F, Fut>(mut reader: R, mut deliver: F)
+where
+    R: AsyncBufRead + Unpin,
+    F: FnMut(String) -> Fut,
+    Fut: Future<Output = bool>,
+{
+    loop {
+        let mut length: Option<usize> = None;
+        loop {
+            let mut header = Vec::new();
+            let Ok(read) = (&mut reader)
+                .take(MAX_HEADER_BYTES as u64)
+                .read_until(b'\n', &mut header)
+                .await
+            else {
+                return;
+            };
+            if read == 0 {
+                return;
+            }
+            let text = String::from_utf8_lossy(&header);
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                if length.is_some() {
+                    break;
+                }
+                continue;
+            }
+            if let Some((name, value)) = trimmed.split_once(':')
+                && name.trim().eq_ignore_ascii_case("content-length")
+            {
+                length = value.trim().parse::<usize>().ok();
+            }
+        }
+        let Some(length) = length else {
+            return;
+        };
+        if length > MAX_LINE_BYTES {
+            let mut remaining = length;
+            let mut discard = [0_u8; 8192];
+            while remaining > 0 {
+                let want = remaining.min(discard.len());
+                let Ok(read) = reader.read(&mut discard[..want]).await else {
+                    return;
+                };
+                if read == 0 {
+                    return;
+                }
+                remaining -= read;
+            }
+            continue;
+        }
+        let mut body = vec![0_u8; length];
+        if reader.read_exact(&mut body).await.is_err() {
+            return;
+        }
+        if !deliver(String::from_utf8_lossy_owned(body)).await {
+            return;
         }
     }
 }

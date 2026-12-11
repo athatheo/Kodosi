@@ -317,7 +317,7 @@ Codex, Cursor, OpenCode(macOS 및 Linux)는 Kodosi로 시작했을 때 사용법
 ## 5. Dosi에게 묻기
 
 Dosi는 다른 에이전트들을 조율해 주는 에이전트예요. 사이드바 아래쪽의 Dosi 얼굴을 클릭하거나 ⌘J를
-눌러 열어 보세요. Dosi는 Claude Code 또는 Codex로 실행되며, 사용할 에이전트와 계정, 모델, 추론
+눌러 열어 보세요. Dosi는 Claude Code, Codex 또는 Copilot CLI로 실행되며, 사용할 에이전트와 계정, 모델, 추론
 수준은 **설정 › Dosi**에서 설정할 수 있어요.
 
 <p align="center">

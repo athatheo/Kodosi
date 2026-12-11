@@ -167,7 +167,7 @@ Claude Code、Copilot CLI 和 Antigravity CLI 即使由你手动启动也了解�
 
 ## 5. 问问 Dosi
 
-Dosi 是帮你统筹其他 Agent 的 Agent。点击侧边栏底部的 Dosi 头像（或按 ⌘J）即可打开。Dosi 基于 Claude Code 或 Codex 运行，你可以在 **设置 › Dosi** 中配置它所用的 Agent、账号、模型和推理强度。
+Dosi 是帮你统筹其他 Agent 的 Agent。点击侧边栏底部的 Dosi 头像（或按 ⌘J）即可打开。Dosi 基于 Claude Code、Codex 或 Copilot CLI 运行，你可以在 **设置 › Dosi** 中配置它所用的 Agent、账号、模型和推理强度。
 
 <p align="center">
   <picture>

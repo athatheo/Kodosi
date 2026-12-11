@@ -358,7 +358,12 @@ fn update_spec(
         },
         Agent::Copilot => match route {
             InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
-                node_package_spec(route, "@github/copilot@latest", facts)
+                let package = if copilot_prerelease(home, installed) {
+                    "@github/copilot@prerelease"
+                } else {
+                    "@github/copilot@latest"
+                };
+                node_package_spec(route, package, facts)
             }
             InstallRoute::Winget => {
                 let winget = facts.executable("winget").ok_or_else(|| {
@@ -423,6 +428,63 @@ async fn newest_tag(web: &Client, releases: &str) -> Option<String> {
     let mut parts = newest.url().path_segments()?.rev();
     let tag = parts.next()?;
     (parts.next() == Some("tag")).then(|| tag.to_owned())
+}
+
+fn copilot_prerelease(home: &Path, installed: Option<&str>) -> bool {
+    let config = home.join(".copilot").join("config.json");
+    let channel = std::fs::read_to_string(config)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("autoUpdatesChannel")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        });
+    match channel.as_deref() {
+        Some("stable") => false,
+        Some("prerelease") => true,
+        _ => installed
+            .and_then(|version| Version::parse(version).ok())
+            .is_some_and(|version| !version.pre.is_empty()),
+    }
+}
+
+fn newest_copilot_prerelease(atom: &str, installed: Option<&str>) -> Option<String> {
+    let current = installed.and_then(|version| Version::parse(version).ok());
+    let mut best: Option<(Version, String)> = None;
+    let marker = "/releases/tag/";
+    let mut rest = atom;
+    while let Some(pos) = rest.find(marker) {
+        rest = &rest[pos + marker.len()..];
+        let end = rest
+            .find(|ch: char| matches!(ch, '"' | '\'' | '<' | '&' | ' ' | '\n' | '\r'))
+            .unwrap_or(rest.len());
+        let tag = &rest[..end];
+        rest = &rest[end..];
+        let Some(raw) = parse_version(Agent::Copilot, tag) else {
+            continue;
+        };
+        let Ok(version) = Version::parse(&raw) else {
+            continue;
+        };
+        // On the prerelease channel, never suggest replacing a prerelease build with the stable
+        // release of the same major.minor.patch (e.g. 1.0.125-5 -> 1.0.125).
+        let eligible = !version.pre.is_empty()
+            || current.as_ref().is_some_and(|current| {
+                (version.major, version.minor, version.patch)
+                    > (current.major, current.minor, current.patch)
+            });
+        if !eligible {
+            continue;
+        }
+        if best.as_ref().is_none_or(|(best_version, _)| {
+            version.cmp_precedence(best_version) == Ordering::Greater
+        }) {
+            best = Some((version, raw));
+        }
+    }
+    best.map(|(_, raw)| raw)
 }
 
 fn claude_channel(home: &Path) -> &'static str {
@@ -509,9 +571,20 @@ async fn read_newest(
             parse_version(Agent::Codex, &tag)
         }
         Agent::Copilot => {
-            let tag =
-                newest_tag(web, "https://github.com/github/copilot-cli/releases/latest").await?;
-            parse_version(Agent::Copilot, &tag)
+            if copilot_prerelease(home, installed) {
+                let body = read_body(
+                    web.get("https://github.com/github/copilot-cli/releases.atom")
+                        .send()
+                        .await
+                        .ok()?,
+                )
+                .await?;
+                newest_copilot_prerelease(&body, installed)
+            } else {
+                let tag = newest_tag(web, "https://github.com/github/copilot-cli/releases/latest")
+                    .await?;
+                parse_version(Agent::Copilot, &tag)
+            }
         }
         Agent::Antigravity => {
             let platform = antigravity_platform()?;
@@ -1116,5 +1189,52 @@ fn shown(line: &str) -> String {
         format!("{}…", &plain[..plain.floor_char_boundary(MOST_SAID)])
     } else {
         plain.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copilot_prerelease_tracks_prereleases_without_offering_stable_downgrade() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(copilot_prerelease(home.path(), Some("1.0.125-5")));
+        assert!(!copilot_prerelease(home.path(), Some("1.0.125")));
+
+        let atom_before_next_pre = r#"
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.125"/>
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.125-5"/>
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.125-4"/>
+        "#;
+        let newest = newest_copilot_prerelease(atom_before_next_pre, Some("1.0.125-5")).unwrap();
+        assert_eq!(newest, "1.0.125-5");
+        assert!(!is_newer(Agent::Copilot, "1.0.125-5", &newest));
+
+        let atom_with_next_pre = r#"
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.126-0"/>
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.125"/>
+            <link href="https://github.com/github/copilot-cli/releases/tag/v1.0.125-5"/>
+        "#;
+        let newest = newest_copilot_prerelease(atom_with_next_pre, Some("1.0.125-5")).unwrap();
+        assert_eq!(newest, "1.0.126-0");
+        assert!(is_newer(Agent::Copilot, "1.0.125-5", &newest));
+        assert!(!is_newer(Agent::Copilot, "1.0.126-0", &newest));
+
+        let copilot_dir = home.path().join(".copilot");
+        std::fs::create_dir_all(&copilot_dir).unwrap();
+        std::fs::write(
+            copilot_dir.join("config.json"),
+            r#"{"autoUpdatesChannel":"stable"}"#,
+        )
+        .unwrap();
+        assert!(!copilot_prerelease(home.path(), Some("1.0.125-5")));
+
+        std::fs::write(
+            copilot_dir.join("config.json"),
+            r#"{"autoUpdatesChannel":"prerelease"}"#,
+        )
+        .unwrap();
+        assert!(copilot_prerelease(home.path(), Some("1.0.125")));
     }
 }

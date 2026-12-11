@@ -189,7 +189,7 @@ erneut genehmigst, bringt die Notizen zurück, die es behalten hat.
 
 Deine Unterhaltung mit Dosi, die Anweisungen von Dosi und die Gedächtnisdatei von Dosi werden
 genauso gespeichert: Das Backend bewahrt nur den Chiffretext auf, und nur deine genehmigten Geräte
-lesen sie. Der Agent, auf dem Dosi läuft, Claude Code oder Codex, bekommt die Anweisungen und das
+lesen sie. Der Agent, auf dem Dosi läuft, Claude Code, Codex oder Copilot CLI, bekommt die Anweisungen und das
 Gedächtnis von Dosi mit jeder Unterhaltung, so wie er deine Nachrichten bekommt.
 
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die

@@ -385,7 +385,7 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 ## 5. Chiedi a Dosi
 
 Dosi è il tuo agente per coordinare tutti gli altri agenti. Fai clic sul volto di Dosi in fondo
-alla barra laterale (o premi ⌘J). Dosi si appoggia a Claude Code o Codex, che puoi configurare
+alla barra laterale (o premi ⌘J). Dosi si appoggia a Claude Code, Codex o Copilot CLI, che puoi configurare
 insieme a account, modello e livello di ragionamento in **Impostazioni › Dosi**.
 
 <p align="center">

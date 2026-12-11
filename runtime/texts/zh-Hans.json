@@ -60,7 +60,7 @@
 "I trust the members of {project} with my computer.": "我信任 {project} 的成员，愿意让他们使用我的电脑。",
 "I trust {people} with my computer.": "我信任 {people}，愿意让其使用我的电脑。",
 "Import issues from a computer.": "请在电脑上导入 Issue。",
-"Install Claude Code or Codex, then choose it for Dosi in Settings.": "请安装 Claude Code 或 Codex，然后在设置中为 Dosi 选择它。",
+"Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings.": "请安装 Claude Code、Codex 或 Copilot CLI，然后在设置中为 Dosi 选择它。",
 "Invalid device code.": "设备验证码无效。",
 "Invite": "邀请",
 "Invite an accepted friend.": "请邀请已确认的好友。",

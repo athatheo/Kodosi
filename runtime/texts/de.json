@@ -60,7 +60,7 @@
 "I trust the members of {project} with my computer.": "Ich vertraue den Mitgliedern von {project} meinen Computer an.",
 "I trust {people} with my computer.": "Ich vertraue {people} meinen Computer an.",
 "Import issues from a computer.": "Importiere Issues an einem Computer.",
-"Install Claude Code or Codex, then choose it for Dosi in Settings.": "Installiere Claude Code oder Codex und wähle es dann in den Einstellungen für Dosi aus.",
+"Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings.": "Installiere Claude Code, Codex oder Copilot CLI und wähle es dann in den Einstellungen für Dosi aus.",
 "Invalid device code.": "Dieser Gerätecode ist ungültig.",
 "Invite": "Einladen",
 "Invite an accepted friend.": "Lade einen bestätigten Freund ein.",
