@@ -50,8 +50,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         var status = report.Status;
         lock (sync)
         {
-            var waited = waiting.GetValueOrDefault(report.SessionId);
-            waiting.Remove(report.SessionId);
+            waiting.Remove(report.SessionId, out var waited);
             unconfirmed.Remove(report.SessionId);
             var push = pushed.GetValueOrDefault(report.OwnerId)?.GetValueOrDefault(report.SessionId);
             if (push is not null && !Holds(status, push))
@@ -122,6 +121,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
 
     public List<PushNotice> Take()
     {
+        List<PushNotice> taken;
         lock (sync)
         {
             var now = clock.GetUtcNow();
@@ -131,10 +131,13 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
                 if (directory.Live(sessionId) == (true, wait.Status) && directory.Away(wait.OwnerId)) Send(sessionId, wait.OwnerId, wait.Status, now, wait.Reason);
             }
             ForgetOld(now);
-            var taken = outbox;
+            taken = outbox;
             outbox = [];
-            return [.. taken.Where((notice, index) => notice.Alert is not null || !taken.Skip(index + 1).Any(later => later.OwnerId == notice.OwnerId))];
         }
+        if (taken.Count < 2 || taken.TrueForAll(notice => notice.Alert is not null)) return taken;
+        Dictionary<Guid, int> last = [];
+        for (var i = 0; i < taken.Count; i++) last[taken[i].OwnerId] = i;
+        return [.. taken.Where((notice, index) => notice.Alert is not null || last[notice.OwnerId] == index)];
     }
 
     public IReadOnlyList<PushedSession> PushedOf(Guid ownerId)

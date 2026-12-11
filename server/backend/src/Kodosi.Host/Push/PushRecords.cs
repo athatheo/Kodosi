@@ -39,7 +39,7 @@ internal sealed partial class PushRecords(IServiceScopeFactory scopes, ILogger<P
             if (kept.Count > 0)
             {
                 var pushed = kept.Select(record => record.SessionId).ToArray();
-                var live = await db.Sessions.Where(session => pushed.Contains(session.Id) && !session.Ended).Select(session => session.Id).ToListAsync(ct);
+                var live = await db.Sessions.Where(session => pushed.Contains(session.Id) && !session.Ended).Select(session => session.Id).ToHashSetAsync(ct);
                 db.TerminalPushes.AddRange(kept.Where(record => live.Contains(record.SessionId)).Select(record => new TerminalPush
                 {
                     SessionId = record.SessionId,
