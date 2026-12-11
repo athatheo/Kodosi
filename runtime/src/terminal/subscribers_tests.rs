@@ -137,6 +137,46 @@ async fn replay_preflights_capacity_without_partially_enqueuing() {
 }
 
 #[tokio::test]
+async fn replay_counts_output_already_waiting_for_the_reader() {
+    let mut subscribers = Subscribers::default();
+    let mut view = subscribers
+        .subscribe(Uuid::now_v7(), checkpoint(), 0)
+        .unwrap();
+    let frame = |sequence| DataFrame {
+        sequence,
+        bytes: Bytes::from(vec![0; MAX_RAW_BYTES]),
+    };
+    let last = (DATA_BYTES / MAX_RAW_BYTES - 1) as u64;
+    for sequence in 0..last {
+        subscribers.data(&frame(sequence));
+    }
+    let batch = [frame(last), frame(last + 1)];
+    assert!(!subscribers.replay(view.connection_id, &batch));
+    assert_eq!(view.data.len(), last as usize);
+    assert_eq!(next(&mut view).await, "data 0");
+    assert!(subscribers.replay(view.connection_id, &batch));
+}
+
+#[tokio::test]
+async fn closing_with_a_full_control_queue_drains_accepted_output() {
+    let mut subscribers = Subscribers::default();
+    let mut view = subscribers
+        .subscribe(Uuid::now_v7(), checkpoint(), 0)
+        .unwrap();
+    for _ in 0..CONTROL_CAPACITY {
+        resize(&mut subscribers, 0);
+    }
+    output(&mut subscribers, 0);
+    subscribers.close(&crate::text::Text::plain("done"), 1);
+    for _ in 0..CONTROL_CAPACITY {
+        assert_eq!(next(&mut view).await, "resize 0");
+    }
+    assert_eq!(next(&mut view).await, "data 0");
+    assert_eq!(next(&mut view).await, "closed 1 done");
+    assert_eq!(next(&mut view).await, "ended");
+}
+
+#[tokio::test]
 async fn a_view_with_a_full_control_queue_stays_open_and_gets_a_snapshot_when_it_has_room() {
     let mut subscribers = Subscribers::default();
     let mut subscriber = subscribers
