@@ -174,6 +174,27 @@ async fn resize_after_initial_checkpoint_forces_fresh_capture() {
 }
 
 #[tokio::test]
+async fn a_remote_close_carries_the_hosts_final_sequence_even_when_output_is_missing() {
+    let (_terminal, mut view, _requests, updates, _changes) = start().await;
+    updates
+        .send(RemoteUpdate::Ended(TerminalEnd {
+            final_sequence: 3,
+            reason: Text::plain("Exited."),
+        }))
+        .await
+        .expect("host end");
+    let Some(crate::terminal::Frame::Control(ControlFrame::Closed {
+        reason,
+        final_sequence,
+    })) = view.recv().await.expect("close")
+    else {
+        panic!("missing close")
+    };
+    assert_eq!(final_sequence, 3);
+    assert_eq!(reason.to_string(), "Exited. Some output is missing.");
+}
+
+#[tokio::test]
 async fn raw_before_a_checkpoint_does_not_connect() {
     let (connection, mut requests, updates) = test_remote_connection(session());
     let (changes, _receiver) = mpsc::channel(16);

@@ -30,7 +30,7 @@ use crate::{
     Error, Result,
     network::{
         CONTROL_TIMEOUT, CheckpointCut, FileUse, RECONNECT_WAIT, RemoteConnection, RemoteControl,
-        RemoteUpdate, TerminalControl,
+        RemoteUpdate, TerminalControl, TerminalEnd,
     },
     protocol::FileState,
     text::Text,
@@ -530,7 +530,7 @@ enum Step {
     Next,
     Failed(Text),
     Stop(Text),
-    Ended,
+    Ended(TerminalEnd),
 }
 
 impl From<Result<()>> for Step {
@@ -1153,7 +1153,7 @@ impl RemoteActor {
                 self.direct.store(direct, Ordering::Release);
                 self.tell_route();
             }
-            RemoteUpdate::Ended | RemoteUpdate::Closed { .. } => return Err(Error::Stopped),
+            RemoteUpdate::Ended(_) | RemoteUpdate::Closed { .. } => return Err(Error::Stopped),
         }
         Ok(())
     }
@@ -1670,7 +1670,7 @@ impl RemoteActor {
     fn connection_update(&mut self, update: Option<RemoteUpdate>) -> Step {
         if matches!(
             &update,
-            None | Some(RemoteUpdate::Closed { .. } | RemoteUpdate::Ended)
+            None | Some(RemoteUpdate::Closed { .. } | RemoteUpdate::Ended(_))
         ) && let Some(result) = self
             .in_flight
             .as_mut()
@@ -1680,7 +1680,7 @@ impl RemoteActor {
             return Step::Failed(error.text());
         }
         match update {
-            Some(RemoteUpdate::Ended) => Step::Ended,
+            Some(RemoteUpdate::Ended(end)) => Step::Ended(end),
             Some(RemoteUpdate::Closed { reason }) => Step::Failed(reason),
             Some(update) => Step::from(self.update(update)),
             None => Step::Failed(text!("The remote host disconnected.")),
@@ -1884,7 +1884,7 @@ impl RemoteActor {
     async fn run(mut self) {
         let timer = tokio::time::sleep_until(tokio::time::Instant::now());
         tokio::pin!(timer);
-        let mut ended = false;
+        let mut ended = None;
         let reason = loop {
             if self.cancellation.is_cancelled() {
                 break text!("Disconnected from the session.");
@@ -1897,9 +1897,9 @@ impl RemoteActor {
                     }
                 }
                 Step::Stop(reason) => break reason,
-                Step::Ended => {
-                    ended = true;
-                    break text!("The host stopped this session.");
+                Step::Ended(end) => {
+                    ended = Some(end.final_sequence);
+                    break end.reason;
                 }
             }
             if self.link == Link::Lost && self.subscribers.is_empty() {
@@ -1909,8 +1909,10 @@ impl RemoteActor {
         self.cancellation.cancel();
         self.connection.disconnect();
         self.requests.close();
-        self.subscribers
-            .close(&reason, self.next_sequence.unwrap_or(self.delivered));
+        self.subscribers.close(
+            &reason,
+            ended.or(self.next_sequence).unwrap_or(self.delivered),
+        );
         if let Some(sending) = self.sending.take() {
             self.sent(sending, Err(reason.clone())).await;
         }
@@ -1943,7 +1945,7 @@ impl RemoteActor {
         for request in self.held {
             reject(request, Error::Text(reason.clone()));
         }
-        if ended {
+        if ended.is_some() {
             drop(
                 self.changes
                     .send(SessionChange::RemoteEnded {

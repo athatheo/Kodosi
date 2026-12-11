@@ -528,7 +528,7 @@ pub(crate) enum PublishedFrame {
 }
 
 pub(crate) enum RemoteUpdate {
-    Ended,
+    Ended(TerminalEnd),
     Checkpoint {
         checkpoint: crate::terminal::Checkpoint,
         next_sequence: u64,
@@ -709,8 +709,8 @@ pub(crate) use terminal_connections::RemoteRequest as TestRemoteRequest;
 pub(crate) use terminal_connections::{
     CONTROL_TIMEOUT, RECONNECT_WAIT, STABLE_CONNECTION, input_not_sent,
 };
-pub(crate) use wire::Elsewhere;
 pub(crate) use wire::FileUse;
+pub(crate) use wire::{Elsewhere, End as TerminalEnd};
 
 #[cfg(test)]
 pub(crate) fn test_remote_connection(

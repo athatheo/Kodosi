@@ -111,7 +111,11 @@ impl Subscription {
                     Some(_) => return Err(invalid("terminal output needs a fresh snapshot")),
                     None => {
                         return Ok(self.closing.take().map(|(reason, final_sequence)| {
-                            Frame::Control(ControlFrame::Closed { reason, final_sequence })
+                            // ready() already consumed an exact close or rejected a regression.
+                            Frame::Control(ControlFrame::Closed {
+                                reason: text!("{reason} Some output is missing.", reason = reason),
+                                final_sequence,
+                            })
                         }));
                     }
                 },
@@ -210,16 +214,20 @@ struct Subscriber {
 }
 
 impl Subscriber {
-    fn send(&mut self, frame: &DataFrame) -> bool {
+    fn remaining_bytes(&mut self) -> usize {
         let waiting = self.data.max_capacity() - self.data.capacity();
         while self.unread.len() > waiting
             && let Some(read) = self.unread.pop_front()
         {
             self.unread_bytes -= read;
         }
+        DATA_BYTES - self.unread_bytes
+    }
+
+    fn send(&mut self, frame: &DataFrame) -> bool {
         let size = frame.bytes.len();
         if size > MAX_RAW_BYTES
-            || self.unread_bytes + size > DATA_BYTES
+            || size > self.remaining_bytes()
             || self.data.try_send(frame.clone()).is_err()
         {
             return false;
@@ -242,20 +250,19 @@ impl Subscriber {
     }
 
     fn deliver(&mut self, frame: ControlFrame) -> bool {
-        let snapshot = matches!(frame, ControlFrame::Snapshot { .. });
-        match self.control.try_send(frame) {
-            Ok(()) => {
-                if snapshot {
-                    self.behind = false;
-                }
-                true
-            }
-            Err(mpsc::error::TrySendError::Full(_)) => {
-                self.behind = true;
-                true
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => false,
+        // Only close may consume the last slot, even when the reader needs a snapshot.
+        if self.control.capacity() <= 1 {
+            self.behind = true;
+            return !self.control.is_closed();
         }
+        let snapshot = matches!(frame, ControlFrame::Snapshot { .. });
+        if self.control.try_send(frame).is_err() {
+            return false;
+        }
+        if snapshot {
+            self.behind = false;
+        }
+        true
     }
 }
 
@@ -283,7 +290,7 @@ impl Subscribers {
         }
         let connection_id = Uuid::now_v7();
         let (data_tx, data) = mpsc::channel(DATA_CAPACITY);
-        let (control_tx, control) = mpsc::channel(CONTROL_CAPACITY);
+        let (control_tx, control) = mpsc::channel(CONTROL_CAPACITY + 1);
         let lifetime = CancellationToken::new();
         self.entries.insert(
             connection_id,
@@ -351,7 +358,7 @@ impl Subscribers {
         };
         if frames.len() > entry.data.capacity()
             || frames.iter().any(|frame| frame.bytes.len() > MAX_RAW_BYTES)
-            || frames.iter().map(|frame| frame.bytes.len()).sum::<usize>() > DATA_BYTES
+            || frames.iter().map(|frame| frame.bytes.len()).sum::<usize>() > entry.remaining_bytes()
         {
             return false;
         }

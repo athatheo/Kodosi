@@ -45,6 +45,19 @@ struct Item {
     path: PathBuf,
     listed: CanvasItem,
     seen: Option<Seen>,
+    digest: Option<String>,
+}
+
+impl Item {
+    fn changed(&self, seen: &Seen) -> bool {
+        self.listed.missing || self.seen.as_ref() != Some(seen)
+    }
+
+    fn revise(&mut self, revision: u64) {
+        self.listed.revision = revision;
+        self.listed.changed = revision;
+        self.digest = None;
+    }
 }
 
 pub(super) struct Checked {
@@ -140,8 +153,8 @@ impl Files {
             let item = match self.items.iter().position(|item| item.listed.key == key) {
                 Some(at) => {
                     let mut item = self.items.remove(at);
-                    if item.seen.as_ref() != Some(&seen) {
-                        item.listed.revision = changed;
+                    if item.changed(&seen) {
+                        item.revise(changed);
                     }
                     item.listed.view = view;
                     item.listed.bytes = seen.bytes;
@@ -163,6 +176,7 @@ impl Files {
                     },
                     path,
                     seen: Some(seen),
+                    digest: None,
                 },
             };
             shown.push(Shown {
@@ -202,6 +216,7 @@ impl Files {
                 },
                 path,
                 seen: None,
+                digest: None,
             });
         }
     }
@@ -224,11 +239,9 @@ impl Files {
                     item.listed.changed = stamp.next();
                     any = true;
                 }
-                Some(seen) if item.seen.as_ref() != Some(&seen) => {
+                Some(seen) if item.changed(&seen) => {
                     if item.seen.is_some() || item.listed.missing {
-                        let at = stamp.next();
-                        item.listed.revision = at;
-                        item.listed.changed = at;
+                        item.revise(stamp.next());
                         changed.push(item.listed.key.clone());
                     }
                     item.listed.view = view_of(&item.path, seen.bytes).await;
@@ -270,10 +283,11 @@ impl Files {
         key: &str,
         revision: u64,
         offset: u64,
+        stamp: &Stamp,
     ) -> Result<CanvasAnswer, Text> {
         let item = self
             .items
-            .iter()
+            .iter_mut()
             .find(|item| item.listed.key == key)
             .ok_or_else(|| text!("This item is no longer on the canvas."))?;
         if item.listed.missing {
@@ -282,28 +296,32 @@ impl Files {
                 name = &item.listed.name
             ));
         }
-        if item.listed.revision != revision {
-            return Ok(CanvasAnswer::Stale {
-                key: key.to_owned(),
-                revision: item.listed.revision,
-            });
-        }
-        let (name, kind, path) = (
-            item.listed.name.clone(),
-            item.listed.kind,
-            item.path.clone(),
-        );
         let fresh = self
             .snapshot
             .as_ref()
             .is_some_and(|snapshot| snapshot.key == key && snapshot.revision == revision);
-        if !fresh {
-            let bytes = load(path, name.clone()).await?;
+        if item.listed.revision == revision && !fresh {
+            let (bytes, digest) = load(item.path.clone(), item.listed.name.clone()).await?;
+            // Another reader can evict our snapshot before the metadata poll sees an edit.
+            if item
+                .digest
+                .as_ref()
+                .is_some_and(|previous| previous != &digest)
+            {
+                item.revise(stamp.next());
+            }
+            item.digest = Some(digest);
             self.snapshot = Some(Snapshot {
                 key: key.to_owned(),
-                revision,
+                revision: item.listed.revision,
                 bytes,
                 used: tokio::time::Instant::now(),
+            });
+        }
+        if item.listed.revision != revision {
+            return Ok(CanvasAnswer::Stale {
+                key: key.to_owned(),
+                revision: item.listed.revision,
             });
         }
         let snapshot = self
@@ -320,8 +338,8 @@ impl Files {
         let end = (start + PART_BYTES).min(total);
         Ok(CanvasAnswer::Part {
             key: key.to_owned(),
-            name,
-            kind,
+            name: item.listed.name.clone(),
+            kind: item.listed.kind,
             revision,
             offset,
             total: total as u64,
@@ -393,7 +411,7 @@ async fn view_of(path: &Path, bytes: u64) -> Option<DocumentView> {
     FORMATS.opens(path, &file).then_some(view)
 }
 
-async fn load(path: PathBuf, name: String) -> Result<Bytes, Text> {
+async fn load(path: PathBuf, name: String) -> Result<(Bytes, String), Text> {
     tokio::task::spawn_blocking(move || {
         let most = if page_source(&path) {
             MOST_PAGE_SOURCE
@@ -412,11 +430,13 @@ async fn load(path: PathBuf, name: String) -> Result<Bytes, Text> {
                 most = most / 1024 / 1024
             ));
         }
-        Ok(Bytes::from(if page_source(&path) {
+        let bytes = if page_source(&path) {
             page::page(&name, &source)
         } else {
             source
-        }))
+        };
+        let digest = crate::hex::sha256_hex(&bytes);
+        Ok((Bytes::from(bytes), digest))
     })
     .await
     .map_err(|_| text!("The canvas could not read the file."))?

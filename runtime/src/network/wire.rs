@@ -15,9 +15,9 @@ pub(crate) use frame::MOST_DIRECT_ADDRESSES;
 #[cfg(feature = "host")]
 pub(crate) use frame::answer_fits;
 #[cfg(feature = "host")]
-pub(crate) use frame::{Accept, End, OUTPUT_FRAME, Refuse};
+pub(crate) use frame::{Accept, OUTPUT_FRAME, Refuse};
 pub(crate) use frame::{
-    ControlResult, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame, PIPE_PART,
+    ControlResult, End, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame, PIPE_PART,
 };
 
 pub(crate) const RAW_CHUNK_LIMIT: usize = 64 * 1024;
