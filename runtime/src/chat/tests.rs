@@ -1503,6 +1503,19 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
 }
 
 #[tokio::test]
+async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_corrected() {
+    let (_chat, mut viewer) = chat_with_a_queue().await;
+    send(&viewer, &message("m", &"x".repeat(MOST_MESSAGE + 1))).await;
+    let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+    assert!(answers[0].1.is_some());
+
+    send(&viewer, &message("m", "A shorter message")).await;
+    let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
+    assert!(answers[0].1.is_none());
+    assert_eq!(queued, ["A shorter message"]);
+}
+
+#[tokio::test]
 async fn a_message_sent_again_through_a_new_pipe_reaches_the_agent_once() {
     let (chat, mut viewer) = chat_with_a_queue().await;
     send(&viewer, &message("m", "Fix the login test")).await;
