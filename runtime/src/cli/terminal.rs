@@ -91,8 +91,9 @@ pub(super) async fn attach(root: &Path, session: Uuid) -> Result<()> {
                     drop(mirror.resize(cols,rows,cell.width,cell.height).map_err(|e|Error::Other(e.to_string()))?);dirty=true;
                 }
                 TerminalFrame::Closed{reason,final_sequence}=>{
-                    if next!=final_sequence{return Err(Error::Other(format!("terminal ended before final output: {reason}")));}
-                    if dirty{render(&mut mirror)?;}return Ok(());
+                    if dirty { render(&mut mirror)?; }
+                    if next != final_sequence { return Err(Error::Text(reason)); }
+                    return Ok(());
                 }
                 TerminalFrame::Answer(_)=>{}
             },

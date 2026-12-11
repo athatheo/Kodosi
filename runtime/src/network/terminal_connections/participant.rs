@@ -808,7 +808,7 @@ impl<T: Transport> Viewer<T> {
                     })
                     .await?;
             }
-            Frame::End(_) => {
+            Frame::End(end) => {
                 self.ended = true;
                 self.input_confirmed = self.input_sent;
                 while let Ok(request) = self.commands.try_recv() {
@@ -817,7 +817,7 @@ impl<T: Transport> Viewer<T> {
                     }
                 }
                 self.confirm_deliveries();
-                self.update(RemoteUpdate::Ended).await?;
+                self.update(RemoteUpdate::Ended(end)).await?;
                 return Err(Error::Closed);
             }
             Frame::InputAck { offset } => {

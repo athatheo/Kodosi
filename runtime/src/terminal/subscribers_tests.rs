@@ -315,6 +315,35 @@ async fn a_refreshed_snapshot_waits_for_the_output_before_it() {
 }
 
 #[tokio::test]
+async fn only_the_view_that_fell_behind_reports_missing_output() {
+    let mut subscribers = Subscribers::default();
+    let mut slow = subscribers
+        .subscribe(Uuid::now_v7(), checkpoint(), 0)
+        .unwrap();
+    let mut current = subscribers
+        .subscribe(Uuid::now_v7(), checkpoint(), 0)
+        .unwrap();
+    let last = DATA_CAPACITY as u64;
+    for sequence in 0..=last {
+        output(&mut subscribers, sequence);
+        assert_eq!(next(&mut current).await, format!("data {sequence}"));
+    }
+    subscribers.close(&crate::text::Text::plain("Exited."), last + 1);
+    assert_eq!(
+        next(&mut current).await,
+        format!("closed {} Exited.", last + 1)
+    );
+    for sequence in 0..last {
+        assert_eq!(next(&mut slow).await, format!("data {sequence}"));
+    }
+    assert_eq!(
+        next(&mut slow).await,
+        format!("closed {} Exited. Some output is missing.", last + 1)
+    );
+    assert_eq!(next(&mut slow).await, "ended");
+}
+
+#[tokio::test]
 async fn a_view_fails_on_lost_output_and_reports_a_close_before_its_last_output() {
     let mut subscribers = Subscribers::default();
     let mut view = subscribers
@@ -332,7 +361,10 @@ async fn a_view_fails_on_lost_output_and_reports_a_close_before_its_last_output(
     output(&mut subscribers, 0);
     subscribers.close(&crate::text::Text::plain("ended"), 3);
     assert_eq!(next(&mut view).await, "data 0");
-    assert_eq!(next(&mut view).await, "closed 3 ended");
+    assert_eq!(
+        next(&mut view).await,
+        "closed 3 ended Some output is missing."
+    );
 
     let mut view = subscribers
         .subscribe(Uuid::now_v7(), checkpoint(), 0)

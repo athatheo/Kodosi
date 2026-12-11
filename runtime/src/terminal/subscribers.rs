@@ -111,7 +111,11 @@ impl Subscription {
                     Some(_) => return Err(invalid("terminal output needs a fresh snapshot")),
                     None => {
                         return Ok(self.closing.take().map(|(reason, final_sequence)| {
-                            Frame::Control(ControlFrame::Closed { reason, final_sequence })
+                            // ready() already consumed an exact close or rejected a regression.
+                            Frame::Control(ControlFrame::Closed {
+                                reason: text!("{reason} Some output is missing.", reason = reason),
+                                final_sequence,
+                            })
                         }));
                     }
                 },
