@@ -10,7 +10,7 @@ internal sealed partial class PushNotices(SessionAlerts alerts, PushDelivery del
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SaveRetry = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LastSave = TimeSpan.FromSeconds(5);
-    private readonly Channel<PushNotice>[] lanes = [.. Enumerable.Range(0, MostSending).Select(_ => Channel.CreateBounded<PushNotice>(
+    private readonly Channel<PushWork>[] lanes = [.. Enumerable.Range(0, MostSending).Select(_ => Channel.CreateBounded<PushWork>(
         new BoundedChannelOptions(MostQueued / MostSending) { SingleReader = true, SingleWriter = true }))];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -67,34 +67,32 @@ internal sealed partial class PushNotices(SessionAlerts alerts, PushDelivery del
         using var timer = new PeriodicTimer(Tick, clock);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var notice in alerts.Take()) Queue(notice);
-            foreach (var (ownerId, deviceId) in delivery.Released()) Queue(new PushNotice(ownerId, alerts.PushedOf(ownerId), DeviceId: deviceId));
+            alerts.QueueDue(Queue);
+            delivery.QueueWithdrawals(Queue);
         }
     }
 
-    private void Queue(PushNotice notice)
-    {
-        if (!lanes[(uint)notice.OwnerId.GetHashCode() % MostSending].Writer.TryWrite(notice)) Dropped(logger);
-    }
+    private bool Queue(PushWork work) => lanes[(uint)work.OwnerId.GetHashCode() % MostSending].Writer.TryWrite(work);
 
-    private async Task SendAsync(Channel<PushNotice> lane, CancellationToken ct)
+    private async Task SendAsync(Channel<PushWork> lane, CancellationToken ct)
     {
-        await foreach (var notice in lane.Reader.ReadAllAsync(ct))
+        await foreach (var work in lane.Reader.ReadAllAsync(ct))
             try
             {
-                await delivery.DeliverAsync(notice, ct);
+                await delivery.DeliverAsync(work, ct);
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
                 if (Failures.IsDatabaseUnavailable(error)) Unreachable(logger, Failures.Describe(error));
                 else Failed(logger, error);
             }
+            finally
+            {
+                alerts.Finish(work);
+            }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A push notification was dropped, because too many wait to be sent")]
-    private static partial void Dropped(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A push notification was dropped, because the database was not reachable: {Failure}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The database was not reachable during push delivery: {Failure}")]
     private static partial void Unreachable(ILogger logger, string failure);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A push notification failed")]

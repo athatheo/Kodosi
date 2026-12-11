@@ -29,7 +29,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         if (notice.Alert is { } alert)
         {
             request.Headers.Add("apns-push-type", "alert");
-            request.Headers.Add("apns-priority", alert.Status.State == "blocked" ? "10" : "5");
+            request.Headers.Add("apns-priority", alert.Sound ? "10" : "5");
             request.Headers.Add("apns-collapse-id", alert.SessionId.ToString());
             request.Headers.Add("apns-expiration", (clock.GetUtcNow() + Expiry).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         }
@@ -66,7 +66,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         }
         catch (Exception error) when (error is HttpRequestException or IOException || (error is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            return new(Delivered.Retry, error.GetType().Name);
+            return Delivery.Interrupted(error, notice.Alert is not null);
         }
     }
 
@@ -113,7 +113,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         json.WriteEndObject();
         if (alert.Sound) json.WriteString("sound", "default");
         json.WriteNumber("mutable-content", 1);
-        json.WriteString("interruption-level", state == "blocked" ? "active" : "passive");
+        json.WriteString("interruption-level", alert.Sound ? "active" : "passive");
         json.WritePropertyName("relevance-score");
         json.WriteRawValue(state switch { "blocked" => "1.0", "error" => "0.6", _ => "0.3" });
         // A badge of 0 makes iOS clear all of the app's notifications, including this one.
