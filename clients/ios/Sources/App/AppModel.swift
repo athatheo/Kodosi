@@ -56,9 +56,8 @@ final class AppModel {
     @ObservationIgnored private var launchers: [String: LauncherState] = [:]
     @ObservationIgnored private var projectScreens: [String: ProjectScreenState] = [:]
     private var scene = ScenePhase.active
-    @ObservationIgnored private var reportedPresence: String?
-    @ObservationIgnored private var reportedLifecycle: String?
-    @ObservationIgnored private var pausing: Task<Void, Never>?
+    private let presence = ActivityReport("app.presence")
+    private let lifecycle = ActivityReport("app.lifecycle")
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let network = NetworkWatch()
 
@@ -176,36 +175,32 @@ final class AppModel {
     }
 
     private func reportPresence() {
-        let state = scene == .background ? "away" : "kodosi"
-        guard phase == .ready, state != reportedPresence,
-              CommandSink.didAcceptSynchronously(commands.send("app.presence", ["state": .string(state)]))
-        else { return }
-        reportedPresence = state
+        guard phase == .ready else { return }
+        presence.report(scene == .background ? "away" : "kodosi", via: commands)
     }
 
     private func reportLifecycle() {
-        let away = scene == .background && dosiTalk.phase == .off
-        let state = away ? "background" : "foreground"
-        guard phase == .ready, state != reportedLifecycle else { return }
-        reportedLifecycle = state
-        pausing?.cancel()
-        pausing = nil
-        guard away else {
+        guard phase == .ready else { return }
+        guard scene == .background, dosiTalk.phase == .off else {
             endBackgroundTask()
-            commands.send("app.lifecycle", ["state": .string(state)])
+            lifecycle.report("foreground", via: commands)
             return
         }
-        if backgroundTask == .invalid {
-            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kodosi connections") { [weak self] in
-                self?.endBackgroundTask()
+        lifecycle.report("background", via: commands, prepare: { [weak self] in
+            guard let self else { return }
+            if backgroundTask == .invalid {
+                backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kodosi connections") { [weak self] in
+                    self?.endBackgroundTask()
+                }
             }
-        }
-        pausing = Task { [weak self, commands, dosiTalk] in
             await dosiTalk.finished()
-            _ = try? await commands.request("app.lifecycle", ["state": .string(state)])
-            guard !Task.isCancelled else { return }
-            self?.endBackgroundTask()
-        }
+        }, finished: { [weak self] in self?.endBackgroundTask() })
+    }
+
+    private func resetActivity() {
+        presence.reset()
+        lifecycle.reset()
+        endBackgroundTask()
     }
 
     private func endBackgroundTask() {
@@ -282,11 +277,7 @@ final class AppModel {
     }
 
     private func shutdown(completion: @escaping @MainActor () -> Void = {}) {
-        reportedPresence = nil
-        reportedLifecycle = nil
-        pausing?.cancel()
-        pausing = nil
-        endBackgroundTask()
+        resetActivity()
         sessions.releaseAll()
         approvals.reset()
         notes.release()
@@ -329,6 +320,11 @@ final class AppModel {
             accountEpoch = event.accountEpoch
             resetStores(userId: event.accountUserId)
             commands.setAccount(userId: event.accountUserId, epoch: event.accountEpoch)
+            if event.type != "system.ready" {
+                resetActivity()
+                reportPresence()
+                reportLifecycle()
+            }
             if let before, before != event.accountUserId {
                 push.forgetDelivered()
             }
@@ -439,9 +435,8 @@ final class AppModel {
             return
         }
         phase = .ready
-        reportedPresence = nil
+        resetActivity()
         reportPresence()
-        reportedLifecycle = nil
         reportLifecycle()
         sessions.reportVisible()
         refresh()

@@ -94,14 +94,39 @@ public sealed class PushTokenTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, await SendAsync(bob, HttpMethod.Put, new { platform = "fcm", token = "fcm:token-1" }));
         Assert.Equal(HttpStatusCode.NoContent, await SendAsync(carol, HttpMethod.Put, new { platform = "apns", token = kept, environment = "development" }));
 
-        var delivery = app.Services.GetRequiredService<PushDelivery>();
-        var status = new SessionStatus("claude", "done", Attention: true);
+        var clock = new ManualClock();
+        var directory = new ConnectionDirectory(clock);
+        var alerts = new SessionAlerts(directory, clock, NullLogger<SessionAlerts>.Instance);
+        alerts.Follow();
+        var delivery = ActivatorUtilities.CreateInstance<PushDelivery>(app.Services, alerts);
         foreach (var actor in new[] { alice, bob, carol })
-            await delivery.DeliverAsync(new PushNotice(actor.Fixture.UserId, [], new PushAlert(Guid.CreateVersion7(), status, false, 0)), ct);
+        {
+            await using var host = new DeviceConnection(new FakeSocket(), actor.Fixture.UserId, "computer", directory.Relays, clock, true);
+            directory.Register(host);
+            directory.Ready(host);
+            for (var i = 0; i < 2; i++)
+            {
+                var session = new Session { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7() };
+                directory.Host(host, session);
+                directory.Share(host, session.Id, session.IncarnationId, new SessionStatus("claude", "blocked", Attention: true));
+            }
+            clock.Advance(SessionAlerts.Delay);
+            List<PushWork> queued = [];
+            alerts.QueueDue(work => { queued.Add(work); return true; });
+            var work = Assert.Single(queued);
+            await delivery.DeliverAsync(work, ct);
+            alerts.Finish(work);
+        }
+        alerts.Unfollow();
 
         Assert.Equal(carol.Fixture.DeviceId, Assert.Single(await TokensAsync(app)).DeviceId);
-        Assert.Equal(2, apple.Sent.Count);
-        Assert.Single(google.Sent, sent => sent.Uri.Host == "fcm.googleapis.com");
+        Assert.Equal(3, apple.Sent.Count);
+        Assert.Contains("\"interruption-level\":\"active\"", apple.Sent[1].Body, StringComparison.Ordinal);
+        Assert.Contains("\"interruption-level\":\"passive\"", apple.Sent[2].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"sound\"", apple.Sent[2].Body, StringComparison.Ordinal);
+        Assert.Equal("5", apple.Sent[2].Headers["apns-priority"]);
+        var sent = Assert.Single(google.Sent, sent => sent.Uri.Host == "fcm.googleapis.com");
+        Assert.Contains(":blocked::1", sent.Body, StringComparison.Ordinal);
+        Assert.Contains(":blocked::0", sent.Body, StringComparison.Ordinal);
     }
-
 }

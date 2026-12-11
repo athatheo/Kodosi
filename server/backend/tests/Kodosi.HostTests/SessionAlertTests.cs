@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Kodosi.Data;
 using Kodosi.Push;
 using Kodosi.TerminalConnections;
@@ -41,7 +42,15 @@ public sealed class SessionAlertTests
     private List<PushNotice> After(TimeSpan time)
     {
         clock.Advance(time);
-        return alerts.Take();
+        List<PushWork> queued = [];
+        alerts.QueueDue(work => { queued.Add(work); return true; });
+        List<PushNotice> notices = [];
+        foreach (var work in queued)
+        {
+            notices.AddRange(alerts.Take(work, hasDevices: true));
+            alerts.Finish(work);
+        }
+        return notices;
     }
 
     private static PushAlert Alert(List<PushNotice> notices) => Assert.Single(notices).Alert!;
@@ -61,6 +70,138 @@ public sealed class SessionAlertTests
         var notice = Assert.Single(notices);
         Assert.Null(notice.Alert);
         return [.. notice.Pushed.Select(x => x.SessionId)];
+    }
+
+    [Fact]
+    public async Task AFullQueueKeepsOnlyCurrentWorkAndNeverChargesThePersonForTheWait()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        var waiting = Hosted(computer);
+        var seen = Hosted(computer);
+        var changed = Hosted(computer);
+        Report(computer, waiting, "blocked", kind: "permission");
+        Report(computer, seen, "done");
+        Report(computer, changed, "error");
+        clock.Advance(SessionAlerts.Delay);
+
+        var lane = Channel.CreateBounded<PushWork>(1);
+        Assert.True(lane.Writer.TryWrite(new PushWork(Guid.CreateVersion7(), [])));
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.Empty(alerts.TakeUnsaved());
+        Assert.True(lane.Reader.TryRead(out _));
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var work));
+        Assert.Equal(3, work.Sessions.Count);
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.False(lane.Reader.TryRead(out _));
+        Assert.Empty(alerts.TakeUnsaved());
+
+        Report(computer, seen, "done", attention: false);
+        Report(computer, changed, "working", attention: false);
+        var alert = Alert(alerts.Take(work, hasDevices: true));
+        alerts.Finish(work);
+        Assert.True(alert.Sound);
+        Assert.Equal(waiting.Id, alert.SessionId);
+        Assert.Equal([waiting.Id], alerts.TakeUnsaved().Keys);
+        Assert.Empty(After(SessionAlerts.Delay));
+    }
+
+    [Fact]
+    public async Task APersonReturningOnAnotherDeviceStopsTheQueuedAlertAndAWithdrawalSurvivesAFullQueue()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        await using var phone = Connect("phone");
+        var session = Hosted(computer);
+        Report(computer, session, "blocked");
+        clock.Advance(SessionAlerts.Delay);
+        var lane = Channel.CreateBounded<PushWork>(1);
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var work));
+        directory.Present(phone, Presence.Here);
+        Assert.Empty(alerts.Take(work, hasDevices: true));
+        alerts.Finish(work);
+        Assert.Empty(alerts.TakeUnsaved());
+        directory.Present(phone, Presence.Away);
+        Assert.True(Alert(After(SessionAlerts.Delay)).Sound);
+        Report(computer, session, "blocked", attention: false);
+        alerts.QueueDue(_ => false);
+        Assert.Empty(Withdrawn(After(TimeSpan.Zero)));
+        Assert.Empty(After(TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task AGroupOfChangesHasOneInterruptionAndOneConsistentListOfSessions()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        Report(computer, Hosted(computer), "done");
+        Report(computer, Hosted(computer), "error");
+        var first = Hosted(computer);
+        Report(computer, first, "blocked", kind: "permission");
+        Report(computer, Hosted(computer), "blocked", kind: "question");
+        var notices = After(SessionAlerts.Delay);
+        Assert.Equal(4, notices.Count);
+        Assert.True(notices[0].Alert!.Sound);
+        Assert.Equal("blocked", notices[0].Alert!.Status.State);
+        Assert.Single(notices, notice => notice.Alert!.Sound);
+        Assert.All(notices, notice =>
+        {
+            Assert.Equal(2, notice.Alert!.Waits);
+            Assert.Equal(4, notice.Pushed.Count);
+            Assert.Equal(notices[0].Pushed, notice.Pushed);
+        });
+        Assert.Empty(After(SessionAlerts.Delay));
+        Report(computer, first, "blocked", attention: false);
+        Assert.Null(alerts.Current(notices[0]));
+        var remaining = alerts.Current(notices[1]);
+        Assert.NotNull(remaining);
+        Assert.Equal(1, remaining.Alert!.Waits);
+        Assert.False(remaining.Alert.Sound);
+        Assert.DoesNotContain(remaining.Pushed, push => push.SessionId == first.Id);
+    }
+
+    [Fact]
+    public async Task ABacklogGivesPriorityToAWaitingSessionAndDoesNotRingAgainForTheRest()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        for (var i = 0; i < SessionAlerts.MostListed; i++) Report(computer, Hosted(computer), "done");
+        var first = Hosted(computer);
+        Report(computer, first, "blocked", kind: "question");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Report(computer, Hosted(computer), "blocked", kind: "permission");
+        var batch = After(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
+        Assert.Equal(SessionAlerts.MostListed, batch.Count);
+        Assert.Equal(first.Id, batch[0].Alert!.SessionId);
+        Assert.True(batch[0].Alert!.Sound);
+        Assert.Contains(batch[0].Pushed, pushed => pushed.SessionId == first.Id);
+        var rest = After(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, rest.Count);
+        Assert.All(rest, notice => Assert.False(notice.Alert!.Sound));
+        Assert.Empty(After(SessionAlerts.Delay));
+    }
+
+    [Fact]
+    public async Task NoDeviceOrAnExpiredQueueItemDoesNotUseTheNextInterruption()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        var lane = Channel.CreateBounded<PushWork>(1);
+        Report(computer, Hosted(computer), "done");
+        clock.Advance(SessionAlerts.Delay);
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var stale));
+        clock.Advance(SessionAlerts.Hour);
+        Assert.Empty(alerts.Take(stale, hasDevices: true));
+        alerts.Finish(stale);
+
+        Report(computer, Hosted(computer), "blocked");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Report(computer, Hosted(computer), "blocked");
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var noDevice));
+        Assert.Empty(alerts.Take(noDevice, hasDevices: false));
+        alerts.Finish(noDevice);
+        Assert.Empty(alerts.TakeUnsaved());
+        Assert.True(Alert(After(TimeSpan.FromSeconds(1))).Sound);
     }
 
     [Fact]
@@ -108,12 +249,12 @@ public sealed class SessionAlertTests
         Hosted(again, waiting); Hosted(again, seen);
         Report(again, seen, "done", attention: false);
         alerts.Restore(saved);
-        Assert.Equal([waiting.Id], Withdrawn(alerts.Take()));
+        Assert.Equal([waiting.Id], Withdrawn(After(TimeSpan.Zero)));
         Assert.Equal([seen.Id], alerts.TakeUnsaved().Keys);
         Report(again, waiting, "blocked");
         Assert.Empty(After(SessionAlerts.Delay));
         Report(again, waiting, "done");
-        Assert.Empty(Withdrawn(alerts.Take()));
+        Assert.Empty(Withdrawn(After(TimeSpan.Zero)));
         var alert = Alert(After(SessionAlerts.Delay));
         Assert.Equal((waiting.Id, "done"), (alert.SessionId, alert.Status.State));
     }
@@ -130,16 +271,16 @@ public sealed class SessionAlertTests
         }
 
         Report(computer, seen, "blocked", attention: false);
-        Assert.Equal([ended.Id, closed.Id, changed.Id], Withdrawn(alerts.Take()));
+        Assert.Equal([ended.Id, closed.Id, changed.Id], Withdrawn(After(TimeSpan.Zero)));
         Report(computer, changed, "working", attention: false);
-        Assert.Equal([ended.Id, closed.Id], Withdrawn(alerts.Take()));
+        Assert.Equal([ended.Id, closed.Id], Withdrawn(After(TimeSpan.Zero)));
         directory.Unhost(computer, closed.Id);
-        Assert.Equal([ended.Id], Withdrawn(alerts.Take()));
+        Assert.Equal([ended.Id], Withdrawn(After(TimeSpan.Zero)));
         directory.Remove(computer);
         await computer.DisposeAsync();
-        Assert.Empty(alerts.Take());
+        Assert.Empty(After(TimeSpan.Zero));
         directory.RemoveSession(ended.Id, owner);
-        Assert.Empty(Withdrawn(alerts.Take()));
+        Assert.Empty(Withdrawn(After(TimeSpan.Zero)));
     }
 
     [Fact]
@@ -149,9 +290,13 @@ public sealed class SessionAlertTests
         var sessions = Enumerable.Range(0, SessionAlerts.MostEachHour + 1).Select(_ => Hosted(computer)).ToArray();
         int Wait(IEnumerable<Session> some)
         {
-            foreach (var session in some) Report(computer, session, "blocked");
-            var pushed = After(SessionAlerts.Delay).Count(x => x.Alert is not null);
-            foreach (var session in some) Report(computer, session, "working", attention: false);
+            var pushed = 0;
+            foreach (var group in some.Chunk(SessionAlerts.MostListed))
+            {
+                foreach (var session in group) Report(computer, session, "blocked");
+                pushed += After(SessionAlerts.Delay).Count(x => x.Alert is not null);
+                foreach (var session in group) Report(computer, session, "working", attention: false);
+            }
             return pushed;
         }
         var half = SessionAlerts.MostEachHour / 2;

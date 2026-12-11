@@ -19038,6 +19038,58 @@
         }
       }
     },
+    "Your answer was not confirmed. Check before sending again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort wurde nicht bestätigt. Prüfe sie vor dem erneuten Senden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η απάντησή σας δεν επιβεβαιώθηκε. Ελέγξτε την πριν τη στείλετε ξανά."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se confirmó tu respuesta. Compruébala antes de volver a enviarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre réponse n’a pas été confirmée. Vérifiez-la avant de la renvoyer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La risposta non è stata confermata. Controlla prima di inviarla di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答を確認できませんでした。再送する前にご確認ください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변이 확인되지 않았어요. 다시 보내기 전에 확인해 주세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的回答尚未确认。请核实后再发送。"
+          }
+        }
+      }
+    },
     "Your message, not sent yet" : {
       "localizations" : {
         "de" : {

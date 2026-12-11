@@ -1,4 +1,5 @@
 import Foundation
+import KodosiKit
 import Synchronization
 
 struct VideoCalls {
@@ -22,6 +23,13 @@ public final class DocumentLink: Sendable {
         var onFrame: @Sendable (Data) -> Void = { _ in }
         var onNews: @Sendable (News) -> Void = { _ in }
         var video = VideoCalls()
+
+        mutating func prepare(_ pipe: String) {
+            self.pipe = pipe
+            filling = Data()
+            next = nil
+            registering = pipe
+        }
     }
 
     private enum Heard {
@@ -31,9 +39,11 @@ public final class DocumentLink: Sendable {
         case broken
     }
 
+    private static let retryDelays: [Duration] = [50, 100, 200, 400, 800, 1600].map { .milliseconds($0) }
     private static let partBytes = 256 * 1024
 
     private let commands: CommandSink
+    private let account: CommandSink.Account
     let session: String
     private let key: String
     private let videoPipes: VideoPipes?
@@ -41,6 +51,7 @@ public final class DocumentLink: Sendable {
 
     init(commands: CommandSink, session: String, key: String, videoPipes: VideoPipes? = nil) {
         self.commands = commands
+        account = commands.account
         self.session = session
         self.key = key
         self.videoPipes = videoPipes
@@ -48,6 +59,10 @@ public final class DocumentLink: Sendable {
 
     public var pipe: String? {
         state.withLock { $0.pipe }
+    }
+
+    private var readyPipe: String? {
+        state.withLock { $0.next == nil ? nil : $0.pipe }
     }
 
     public var onFrame: @Sendable (Data) -> Void {
@@ -87,47 +102,56 @@ public final class DocumentLink: Sendable {
     public func open() async throws {
         let opening = UUIDv7.generate()
         let earlier = state.withLock { state in
-            defer {
-                state.pipe = opening
-                state.filling = Data()
-                state.next = nil
-            }
+            defer { state.prepare(opening) }
             return state.pipe
         }
         if let earlier {
-            videoPipes?.unwatch(earlier)
-            _ = commands.post("document.close", ["pipe": .string(earlier)])
+            retire(earlier)
         }
         do {
             try await register(opening)
         } catch {
             if forget(opening) {
-                videoPipes?.unwatch(opening)
-                _ = commands.post("document.close", ["pipe": .string(opening)])
+                retire(opening)
             }
             throw error
         }
     }
 
-    public func send(_ frame: Data) {
-        state.withLock { state in
-            guard let pipe = state.pipe else { return }
-            var offset = 0
-            while offset < frame.count {
-                let end = min(offset + Self.partBytes, frame.count)
-                _ = commands.post("document.send", [
-                    "pipe": .string(pipe), "more": .bool(end < frame.count),
+    @discardableResult
+    public func send(_ frame: Data) -> Bool {
+        var broken: (String, String)?
+        let sent = state.withLock { state in
+            guard let pipe = state.pipe, state.next != nil else { return false }
+            var offset = frame.startIndex
+            while offset < frame.endIndex {
+                let end = min(offset + Self.partBytes, frame.endIndex)
+                let result = commands.post("document.send", [
+                    "pipe": .string(pipe), "more": .bool(end < frame.endIndex),
                     "data": .string(frame[offset ..< end].base64EncodedString()),
-                ])
+                ], for: account)
+                guard CommandSink.didAcceptSynchronously(result) else {
+                    // The runtime may already hold a prefix. No later input can finish that frame.
+                    let replacement = UUIDv7.generate()
+                    state.prepare(replacement)
+                    broken = (pipe, replacement)
+                    return false
+                }
                 offset = end
             }
+            return true
         }
+        if let (pipe, replacement) = broken {
+            reopen(pipe, as: replacement)
+        }
+        return sent
     }
 
     @MainActor
     public func sendMessage(_ id: String, _ text: String, pictures: [Data], files: [URL], promptFor: (agent: String, incarnation: String)? = nil) async throws {
-        guard let pipe else { throw RuntimeError.unavailable }
+        guard let pipe = readyPipe, commands.account == account else { throw RuntimeError.unavailable }
         @MainActor func send(_ written: [URL]) async throws {
+            guard readyPipe == pipe, commands.account == account else { throw RuntimeError.unavailable }
             var fields: [String: JSONValue] = [
                 "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
                 "pictures": .array(written.map { .string($0.path) }), "files": .array(files.map { .string($0.path) }),
@@ -144,7 +168,7 @@ public final class DocumentLink: Sendable {
 
     @MainActor
     func picture(_ name: String, small: Bool) async throws -> URL {
-        guard let pipe else { throw RuntimeError.unavailable }
+        guard let pipe = readyPipe, commands.account == account else { throw RuntimeError.unavailable }
         let answer = try await commands.request("chat.picture", [
             "pipe": .string(pipe), "name": .string(name), "small": .bool(small),
         ])
@@ -156,12 +180,28 @@ public final class DocumentLink: Sendable {
 
     public func close() {
         let pipe = state.withLock { state in
-            defer { state.pipe = nil }
+            defer {
+                state.pipe = nil
+                state.filling = Data()
+                state.next = nil
+            }
             return state.pipe
         }
         guard let pipe else { return }
+        retire(pipe)
+    }
+
+    @discardableResult
+    private func retire(_ pipe: String) -> Task<Void, Never>? {
         videoPipes?.unwatch(pipe)
-        _ = commands.post("document.close", ["pipe": .string(pipe)])
+        let fields = ["pipe": JSONValue.string(pipe)]
+        guard commands.post("document.close", fields, for: account) == Int32(KODOSI_FFI_BUSY) else { return nil }
+        return Task { @MainActor [commands, account] in
+            for delay in Self.retryDelays {
+                try? await Task.sleep(for: delay)
+                guard commands.post("document.close", fields, for: account) == Int32(KODOSI_FFI_BUSY) else { return }
+            }
+        }
     }
 
     func renewAfterLoss() {
@@ -198,6 +238,7 @@ public final class DocumentLink: Sendable {
                 return .news(.open, state.onNews)
             case "document.lost":
                 state.filling = Data()
+                state.next = nil
                 return .news(.lost(event.string("message")), state.onNews)
             case "document.closed":
                 state.pipe = nil
@@ -225,7 +266,6 @@ public final class DocumentLink: Sendable {
 
     @MainActor
     private func register(_ pipe: String) async throws {
-        state.withLock { $0.registering = pipe }
         defer {
             state.withLock { state in
                 if state.registering == pipe {
@@ -233,7 +273,9 @@ public final class DocumentLink: Sendable {
                 }
             }
         }
-        while true {
+        var delays = Self.retryDelays.makeIterator()
+        while self.pipe == pipe {
+            guard account == commands.account else { throw RuntimeError.accountChanged }
             do {
                 _ = try await commands.request("document.open", [
                     "sessionId": .string(session), "pipe": .string(pipe), "key": .string(key),
@@ -243,7 +285,10 @@ public final class DocumentLink: Sendable {
                 }
                 return
             } catch RuntimeError.timedOut where self.pipe == pipe {
-                _ = commands.post("document.close", ["pipe": .string(pipe)])
+                await retire(pipe)?.value
+            } catch let error as RuntimeError where error == .rejected(Int32(KODOSI_FFI_BUSY)) || error == .unavailable {
+                guard let delay = delays.next() else { throw error }
+                try await Task.sleep(for: delay)
             }
         }
     }
@@ -251,15 +296,23 @@ public final class DocumentLink: Sendable {
     private func renew(_ pipe: String) {
         let renews = state.withLock { state in
             guard state.pipe == pipe else { return false }
-            state.filling = Data()
-            state.next = nil
-            state.registering = pipe
+            state.prepare(pipe)
             return true
         }
-        guard renews else { return }
-        _ = commands.post("document.close", ["pipe": .string(pipe)])
+        if renews {
+            reopen(pipe, as: pipe)
+        }
+    }
+
+    private func reopen(_ old: String, as pipe: String) {
+        let closing = retire(old)
         Task { @MainActor [weak self] in
             guard let self, self.pipe == pipe else { return }
+            if old != pipe {
+                onNews(.lost(nil))
+            }
+            await closing?.value
+            guard self.pipe == pipe else { return }
             do {
                 try await register(pipe)
             } catch {

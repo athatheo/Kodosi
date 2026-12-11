@@ -17,8 +17,11 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
             if enabled {
                 refresh(registering: true)
-            } else if ready {
-                commands.perform("push.unregister")
+            } else {
+                UIApplication.shared.unregisterForRemoteNotifications()
+                if ready {
+                    commands.perform("push.unregister")
+                }
                 forgetDelivered()
             }
         }
@@ -42,6 +45,9 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         self.ready = ready
         lastSettled = nil
         if ready {
+            if !enabled {
+                commands.perform("push.unregister")
+            }
             refresh(registering: true)
         } else {
             names = nil
@@ -105,7 +111,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func received(token: Data) {
-        guard ready, enabled else { return }
+        guard ready, enabled, permission == .allowed else { return }
         commands.perform("push.register", [
             "platform": .string("apns"),
             "token": .string(token.map { String(format: "%02x", $0) }.joined()),
@@ -131,6 +137,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func settle(_ sessions: [RuntimeSession]) {
+        guard enabled else { return }
         let attention = Set(sessions.filter(\.attention).map(\.id))
         let waiting = SessionCatalog.unseenWaits(sessions)
         if let lastSettled, lastSettled.attention == attention, lastSettled.waiting == waiting {
@@ -141,6 +148,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         Task {
             let center = UNUserNotificationCenter.current()
             let delivered = await center.deliveredNotifications()
+            guard enabled, lastSettled?.attention == attention, lastSettled?.waiting == waiting else { return }
             center.removeDeliveredNotifications(withIdentifiers: marked.withdrawn(from: delivered.map(\.request)))
             try? await center.setBadgeCount(waiting)
         }
@@ -200,7 +208,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     ) async -> UIBackgroundFetchResult {
-        guard SessionAlert(userInfo) == nil, let pushed = KeptSessions(pushed: userInfo) else { return .noData }
+        guard Self.push?.enabled != false, SessionAlert(userInfo) == nil, let pushed = KeptSessions(pushed: userInfo) else { return .noData }
         let changed = await PushNotifications.takeBack(keeping: pushed, countsBadge: application.applicationState != .active)
         return changed ? .newData : .noData
     }

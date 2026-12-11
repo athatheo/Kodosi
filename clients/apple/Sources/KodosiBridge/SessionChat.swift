@@ -45,6 +45,7 @@ public final class SessionChat {
     public private(set) var peers: [ChatPeer] = []
     public private(set) var linked = false
     public private(set) var failure: String?
+    public private(set) var unconfirmedAnswer: ChatAsk?
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
         didSet {
@@ -117,8 +118,12 @@ public final class SessionChat {
         linked && state != .away
     }
 
+    public var canReopen: Bool {
+        watchers > 0 && link == nil && openTask == nil
+    }
+
     public func reopenIfNeeded() {
-        guard watchers > 0, link == nil, openTask == nil else { return }
+        guard canReopen else { return }
         startOpen()
     }
 
@@ -177,6 +182,7 @@ public final class SessionChat {
         guard self.link === link else { return }
         switch news {
         case .open:
+            linked = false
             awaitsSnapshot = true
         case let .lost(reason):
             linked = false
@@ -184,6 +190,7 @@ public final class SessionChat {
         case .closed:
             self.link = nil
             linked = false
+            failure = RuntimeError.unavailable.localizedDescription
         }
     }
 
@@ -192,9 +199,8 @@ public final class SessionChat {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canWrite else { return false }
         if let question {
-            guard !text.isEmpty else { return false }
+            guard !text.isEmpty, answer(question, .deny(text)) else { return false }
             draft = ""
-            answer(question, .deny(text))
             return true
         }
         guard !text.isEmpty || quote != nil || !attachments.isEmpty, attachments.preparing == 0, !sending, let link else { return false }
@@ -327,10 +333,16 @@ public final class SessionChat {
         }
     }
 
-    public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) {
-        guard answers[ask.id] == nil, linked else { return }
+    @discardableResult
+    public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
+        guard canWrite, answers[ask.id] == nil, asks.contains(ask) else { return false }
+        guard request(.answer(ask: ask.id, answer)) else {
+            unconfirmedAnswer = ask
+            return false
+        }
+        unconfirmedAnswer = nil
         answers[ask.id] = answer
-        request(.answer(ask: ask.id, answer))
+        return true
     }
 
     public func unqueue(_ queued: ChatQueued) {
@@ -351,16 +363,22 @@ public final class SessionChat {
     }
 
     public func set(_ setting: ChatSetting, to value: String) {
+        guard request(.set(key: setting.key, value: value)) else { return }
         if let index = settings.firstIndex(where: { $0.key == setting.key }) {
             settings[index].value = value
             settings[index].refusal = nil
         }
-        request(.set(key: setting.key, value: value))
     }
 
-    private func request(_ request: ChatRequest) {
-        guard let link, let frame = try? JSONEncoder().encode(request.json) else { return }
-        link.send(frame)
+    @discardableResult
+    private func request(_ request: ChatRequest) -> Bool {
+        guard linked, let link, let frame = try? JSONEncoder().encode(request.json) else { return false }
+        guard link.send(frame) else {
+            linked = false
+            awaitsSnapshot = true
+            return false
+        }
+        return true
     }
 
     func receive(_ frame: Data) {
@@ -376,6 +394,12 @@ public final class SessionChat {
         }
         switch decoded {
         case let .snapshot(snapshot):
+            if let ask = snapshot.asks.first, asks.contains(ask), let answer = answers[ask.id] {
+                unconfirmedAnswer = ask
+                if draft.isEmpty, case let .deny(text?) = answer {
+                    draft = text
+                }
+            }
             awaitsSnapshot = false
             show(snapshot)
             answers = [:]
@@ -397,6 +421,9 @@ public final class SessionChat {
             if !answers.isEmpty {
                 answers = answers.filter { answered in asks.contains { $0.id == answered.key } }
             }
+        }
+        if let unconfirmedAnswer, !asks.contains(unconfirmedAnswer) {
+            self.unconfirmedAnswer = nil
         }
     }
 

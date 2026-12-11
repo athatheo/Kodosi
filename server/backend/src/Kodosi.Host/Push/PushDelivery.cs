@@ -8,16 +8,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kodosi.Push;
 
-internal enum Delivered { Sent, Gone, Retry, Refused }
+internal enum Delivered { Sent, Gone, Retry, Refused, Unknown }
 
-internal readonly record struct Delivery(Delivered Outcome, string Detail = "");
+internal readonly record struct Delivery(Delivered Outcome, string Detail = "")
+{
+    public static Delivery Interrupted(Exception error, bool attemptedAlert)
+    {
+        var beforeSend = error is HttpRequestException
+        {
+            HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError
+        };
+        return new(attemptedAlert && !beforeSend ? Delivered.Unknown : Delivered.Retry, error.GetType().Name);
+    }
+}
 
 internal interface IPushService
 {
     Task<Delivery> SendAsync(PushToken token, PushNotice notice, CancellationToken ct);
 }
 
-internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSettings settings, IHttpClientFactory http, TimeProvider clock,
+internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionAlerts alerts, PushSettings settings, IHttpClientFactory http, TimeProvider clock,
     ILogger<PushDelivery> logger)
 {
     internal const int Attempts = 3;
@@ -26,7 +36,7 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
     private readonly Lock sync = new();
     private readonly Dictionary<string, Background> backgrounds = new(StringComparer.Ordinal);
 
-    public async Task DeliverAsync(PushNotice notice, CancellationToken ct)
+    public async Task DeliverAsync(PushWork work, CancellationToken ct)
     {
         List<PushToken> owned;
         await using (var scope = scopes.CreateAsyncScope())
@@ -34,18 +44,15 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
             var db = scope.ServiceProvider.GetRequiredService<KodosiDbContext>();
             var tokens = from token in db.PushTokens.AsNoTracking()
                          join device in db.Devices on token.DeviceId equals device.Id
-                         where token.UserId == notice.OwnerId && !device.Revoked
+                         where token.UserId == work.OwnerId && !device.Revoked
                          select token;
-            if (notice.DeviceId is { } only) tokens = tokens.Where(token => token.DeviceId == only);
+            if (work.DeviceId is { } only) tokens = tokens.Where(token => token.DeviceId == only);
             owned = await tokens.ToListAsync(ct);
         }
-        List<PushToken> sending = [];
-        foreach (var token in owned)
-            if (services.ContainsKey(token.Platform) && (token.Platform != "apns" || notice.Alert is not null || TakeWithdrawal(token.DeviceId, notice)))
-                sending.Add(token);
-        var outcomes = await Task.WhenAll(sending.Select(token => SendAsync(token, notice, ct)));
-        foreach (var (token, outcome) in sending.Zip(outcomes))
-            if (token.Platform == "apns" && outcome == Delivered.Sent) Got(token.DeviceId, notice);
+        var sending = owned.Where(token => services.ContainsKey(token.Platform)).ToList();
+        var notices = alerts.Take(work, sending.Count > 0);
+        if (notices.Count == 0) return;
+        var outcomes = await Task.WhenAll(sending.Select(token => DeliverToAsync(token, notices, ct)));
         var gone = sending.Where((_, index) => outcomes[index] == Delivered.Gone).ToList();
         if (gone.Count == 0) return;
         await using var cleanup = scopes.CreateAsyncScope();
@@ -54,11 +61,28 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
             await kept.Where(x => x.DeviceId == token.DeviceId && x.Token == token.Token).ExecuteDeleteAsync(ct);
     }
 
+    private async Task<Delivered> DeliverToAsync(PushToken token, List<PushNotice> notices, CancellationToken ct)
+    {
+        // Android reconciles the whole list in one message. Apple links each alert to its own session.
+        var outcome = Delivered.Refused;
+        foreach (var notice in notices)
+        {
+            if (alerts.Current(notice) is not { } current) continue;
+            if (token.Platform == "fcm") return await SendAsync(token, current, ct);
+            if (current.Alert is null && !TakeWithdrawal(token.DeviceId, current)) continue;
+            outcome = await SendAsync(token, current, ct);
+            if (outcome == Delivered.Gone) break;
+        }
+        return outcome;
+    }
+
     private async Task<Delivered> SendAsync(PushToken token, PushNotice notice, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
             var delivery = await services[token.Platform].SendAsync(token, notice, ct);
+            if (delivery.Outcome == Delivered.Sent && token.Platform == "apns") Got(token.DeviceId, notice);
+            if (delivery.Outcome == Delivered.Unknown) Unconfirmed(logger, token.Platform, delivery.Detail);
             if (delivery.Outcome == Delivered.Refused) Refused(logger, token.Platform, delivery.Detail);
             if (delivery.Outcome != Delivered.Retry) return delivery.Outcome;
             if (attempt == Attempts)
@@ -67,23 +91,25 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
                 return delivery.Outcome;
             }
             await Task.Delay(TimeSpan.FromSeconds(1 << (attempt - 1)), clock, ct);
+            if (alerts.Current(notice) is not { } current) return Delivered.Refused;
+            notice = current;
         }
     }
 
-    internal List<(Guid OwnerId, string DeviceId)> Released()
+    internal void QueueWithdrawals(Func<PushWork, bool> enqueue)
     {
         lock (sync)
         {
             var now = clock.GetUtcNow();
-            List<(Guid, string)> released = [];
             foreach (var (deviceId, background) in backgrounds.ToArray())
             {
                 if (background.Sent is { } sent && now - sent < BackgroundSpacing) continue;
-                if (background.HeldFor is { } ownerId) released.Add((ownerId, deviceId));
+                if (background.HeldFor is { } ownerId)
+                {
+                    if (enqueue(new PushWork(ownerId, [], deviceId))) background.HeldFor = null;
+                }
                 else if (now - background.Got >= BackgroundSpacing) backgrounds.Remove(deviceId);
-                background.HeldFor = null;
             }
-            return released;
         }
     }
 
@@ -139,6 +165,9 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
         public DateTimeOffset? Sent { get; set; }
         public Guid? HeldFor { get; set; }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Platform} did not confirm a push notification: {Detail}")]
+    private static partial void Unconfirmed(ILogger logger, string platform, string detail);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Platform} refused a push notification: {Detail}")]
     private static partial void Refused(ILogger logger, string platform, string detail);

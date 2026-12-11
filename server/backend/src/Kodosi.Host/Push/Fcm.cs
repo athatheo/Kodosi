@@ -17,11 +17,13 @@ internal sealed class Fcm(FcmSettings settings, IHttpClientFactory http, TimePro
 
     public async Task<Delivery> SendAsync(PushToken device, PushNotice notice, CancellationToken ct)
     {
+        var sending = false;
         try
         {
             var client = http.CreateClient(nameof(Fcm));
             using var request = new HttpRequestMessage(HttpMethod.Post, messages) { Content = PushJson.Content(Payload(device.Token, notice)) };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AccessAsync(client, ct));
+            sending = true;
             using var response = await client.SendAsync(request, ct);
             if (response.IsSuccessStatusCode) return new(Delivered.Sent);
             var code = await ErrorAsync(response, ct);
@@ -46,7 +48,7 @@ internal sealed class Fcm(FcmSettings settings, IHttpClientFactory http, TimePro
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException
                                       || (error is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            return new(Delivered.Retry, error.GetType().Name);
+            return Delivery.Interrupted(error, sending && notice.Alert is not null);
         }
     }
 
