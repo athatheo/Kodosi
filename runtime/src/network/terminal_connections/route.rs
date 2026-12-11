@@ -122,8 +122,12 @@ impl Route {
 }
 
 impl Transport for Route {
-    async fn send(&mut self, bytes: Vec<u8>) -> Result<()> {
-        self.outgoing.send(bytes).await.map_err(|_| Error::Closed)
+    async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
+        let permit = self.outgoing.reserve().await.map_err(|_| Error::Closed)?;
+        if let Some(payload) = bytes.take() {
+            permit.send(payload);
+        }
+        Ok(())
     }
 
     async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
@@ -349,7 +353,7 @@ impl<R: Transport> Actor<R> {
 
     async fn write(&mut self, to: Carrier, message: Vec<u8>) -> Result<()> {
         match to {
-            Carrier::Relay => self.relay.send(message).await,
+            Carrier::Relay => self.relay.send(&mut Some(message)).await,
             Carrier::Lane => {
                 let written = match self.lane.as_mut() {
                     Some(lane) => tokio::time::timeout(STALL, lane.write(&message)).await,
@@ -718,7 +722,7 @@ async fn look(
             Vec::new()
         };
         while answers.try_recv().is_ok() {}
-        if own && addresses.is_empty() {
+        if own && addresses.is_empty() && !relays {
             if changes.changed().await.is_err() {
                 return;
             }
@@ -732,12 +736,15 @@ async fn look(
             return;
         }
         let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
-            Ok(Some(theirs)) if own && !theirs.is_empty() => theirs,
+            Ok(None) => return,
+            Ok(Some(theirs)) if own => theirs,
             // Another person's host does not learn this device's address, whatever it answers.
-            Ok(Some(_)) | Err(_) if !own => Vec::new(),
-            Ok(_) => return,
-            Err(_) => Vec::new(),
+            Ok(Some(_)) | Err(_) => Vec::new(),
         };
+        if own && theirs.is_empty() && !relays {
+            failures = failures.saturating_add(1);
+            continue;
+        }
         let reached = match peers.reach(&host_key, &theirs, pipe).await {
             Some(lane) => paths.attach(lane) && paths.went_direct().await,
             None => false,

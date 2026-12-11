@@ -685,30 +685,41 @@ fn strings(bytes: &[u8]) -> Vec<String> {
 
 #[cfg(target_os = "macos")]
 fn process_arguments(pid: u32) -> Option<Vec<String>> {
-    process_strings(pid).map(|(arguments, _)| arguments)
+    process_strings(pid, false).map(|(arguments, _)| arguments)
 }
 
 #[cfg(target_os = "macos")]
 fn process_environment(pid: u32) -> Option<Vec<String>> {
-    process_strings(pid).map(|(_, environment)| environment)
+    process_strings(pid, true).map(|(_, environment)| environment)
 }
 
 #[cfg(target_os = "macos")]
-fn process_strings(pid: u32) -> Option<(Vec<String>, Vec<String>)> {
+fn process_strings(pid: u32, include_environment: bool) -> Option<(Vec<String>, Vec<String>)> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as i32];
-    let mut bytes = vec![0_u8; 256 * 1024];
-    let mut length = bytes.len();
-    let result = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            bytes.as_mut_ptr().cast(),
-            &raw mut length,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if result != 0 || length < 4 {
+    let mut bytes = Vec::new();
+    let mut length = 0;
+    for capacity in [16 * 1024, 256 * 1024] {
+        bytes.resize(capacity, 0);
+        length = bytes.len();
+        let result = unsafe {
+            libc::sysctl(
+                mib.as_mut_ptr(),
+                3,
+                bytes.as_mut_ptr().cast(),
+                &raw mut length,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if result == 0 {
+            break;
+        }
+        if std::io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
+            return None;
+        }
+        length = 0;
+    }
+    if length < 4 {
         return None;
     }
     bytes.truncate(length);
@@ -720,11 +731,14 @@ fn process_strings(pid: u32) -> Option<(Vec<String>, Vec<String>)> {
     while bytes.get(cursor) == Some(&0) {
         cursor += 1;
     }
-    let mut arguments = Vec::new();
+    let mut arguments = Vec::with_capacity(usize::try_from(count).ok()?);
     for _ in 0..count {
         let end = cursor + bytes.get(cursor..)?.iter().position(|byte| *byte == 0)?;
         arguments.push(String::from_utf8_lossy(&bytes[cursor..end]).into_owned());
         cursor = end + 1;
+    }
+    if !include_environment {
+        return Some((arguments, Vec::new()));
     }
     let mut environment = Vec::new();
     while let Some(rest) = bytes.get(cursor..) {

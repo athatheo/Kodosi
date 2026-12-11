@@ -79,7 +79,6 @@ struct State {
     stack: Vec<SavedState>,
     text: Matrix,
     line: Matrix,
-    /// Conservative horizontal cursor span along the current text line in text-matrix space.
     x_min: f64,
     x_max: f64,
     font_size: f64,
@@ -217,6 +216,8 @@ impl State {
                     self.char_space = saved.char_space;
                     self.word_space = saved.word_space;
                     self.h_scale = saved.h_scale;
+                } else {
+                    return true;
                 }
             }
             "cm" => {
@@ -334,10 +335,30 @@ fn xobject(document: &Document, resources: &Dictionary, name: &[u8]) -> Option<O
     objects.as_dict().ok()?.get(name).ok()?.as_reference().ok()
 }
 
+fn xobject_names(document: &Document, resources: &Dictionary) -> HashSet<Vec<u8>> {
+    resources
+        .get(b"XObject")
+        .ok()
+        .and_then(|object| dictionary_of(document, object))
+        .map(|dict| dict.iter().map(|(name, _)| name.clone()).collect())
+        .unwrap_or_default()
+}
+
+fn fresh_xobject_name(used: &mut HashSet<Vec<u8>>, counter: &mut usize) -> Vec<u8> {
+    loop {
+        let candidate = format!("FmR{}", *counter).into_bytes();
+        *counter += 1;
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+}
+
 fn with_replaced_xobjects(
     document: &mut Document,
     resources: &Dictionary,
     replacements: &[(Vec<u8>, ObjectId)],
+    removed: &[Vec<u8>],
 ) -> Dictionary {
     let mut next_resources = resources.clone();
     let mut xobjects = resources
@@ -345,6 +366,9 @@ fn with_replaced_xobjects(
         .ok()
         .and_then(|object| dictionary_of(document, object))
         .unwrap_or_default();
+    for name in removed {
+        xobjects.remove(name);
+    }
     for (name, new_id) in replacements {
         xobjects.set(name.clone(), Object::Reference(*new_id));
     }
@@ -356,6 +380,7 @@ struct OperationsResult {
     kept: Vec<Operation>,
     modified: bool,
     replacements: Vec<(Vec<u8>, ObjectId)>,
+    removed_xobjects: Vec<Vec<u8>>,
     unclosed_q: usize,
 }
 
@@ -375,6 +400,10 @@ impl Redaction<'_> {
         let mut kept = Vec::with_capacity(operations.len());
         let mut modified = false;
         let mut replacements: Vec<(Vec<u8>, ObjectId)> = Vec::new();
+        let mut used_xobjects = xobject_names(self.document, resources);
+        let mut kept_xobjects: HashSet<Vec<u8>> = HashSet::new();
+        let mut dropped_xobjects: HashSet<Vec<u8>> = HashSet::new();
+        let mut next_xobject = 0usize;
         let mut path_ops: Vec<Operation> = Vec::new();
         let mut path_points: Vec<(f64, f64)> = Vec::new();
         let mut path_has_clip = false;
@@ -421,13 +450,36 @@ impl Redaction<'_> {
             }
 
             if operation.operator == "Do" {
+                let original_name = operation
+                    .operands
+                    .first()
+                    .and_then(|name| name.as_name().ok())
+                    .map(ToOwned::to_owned);
                 match self.object(&operation, resources, &state, depth)? {
-                    ObjectOutcome::Keep => kept.push(operation),
-                    ObjectOutcome::Remove => modified = true,
-                    ObjectOutcome::ReplaceForm { name, new_id } => {
-                        modified = true;
-                        replacements.push((name, new_id));
+                    ObjectOutcome::Keep => {
+                        if let Some(name) = original_name {
+                            kept_xobjects.insert(name);
+                        }
                         kept.push(operation);
+                    }
+                    ObjectOutcome::Remove => {
+                        if let Some(name) = original_name {
+                            dropped_xobjects.insert(name);
+                        }
+                        modified = true;
+                    }
+                    ObjectOutcome::ReplaceForm { new_id } => {
+                        if let Some(name) = original_name {
+                            dropped_xobjects.insert(name);
+                        }
+                        modified = true;
+                        let fresh = fresh_xobject_name(&mut used_xobjects, &mut next_xobject);
+                        replacements.push((fresh.clone(), new_id));
+                        let mut rewritten = operation;
+                        if let Some(first) = rewritten.operands.first_mut() {
+                            *first = Object::Name(fresh);
+                        }
+                        kept.push(rewritten);
                     }
                 }
             } else if state.step(&operation, self.rects) {
@@ -439,10 +491,15 @@ impl Redaction<'_> {
         if !path_ops.is_empty() {
             kept.append(&mut path_ops);
         }
+        let removed_xobjects = dropped_xobjects
+            .into_iter()
+            .filter(|name| !kept_xobjects.contains(name))
+            .collect();
         Ok(OperationsResult {
             kept,
             modified,
             replacements,
+            removed_xobjects,
             unclosed_q: state.stack.len(),
         })
     }
@@ -475,10 +532,7 @@ impl Redaction<'_> {
             }),
             b"Form" if depth < DEEPEST_FORM => {
                 if let Some(new_id) = self.form(id, resources, state, depth + 1)? {
-                    Ok(ObjectOutcome::ReplaceForm {
-                        name: name.to_vec(),
-                        new_id,
-                    })
+                    Ok(ObjectOutcome::ReplaceForm { new_id })
                 } else {
                     Ok(ObjectOutcome::Keep)
                 }
@@ -543,10 +597,14 @@ impl Redaction<'_> {
         }
         .encode()
         .map_err(failed)?;
-        // Clone the Form XObject so redacting one page never alters another page sharing it.
         let mut cloned = stream;
-        if !result.replacements.is_empty() {
-            let updated = with_replaced_xobjects(self.document, &resources, &result.replacements);
+        if !result.replacements.is_empty() || !result.removed_xobjects.is_empty() {
+            let updated = with_replaced_xobjects(
+                self.document,
+                &resources,
+                &result.replacements,
+                &result.removed_xobjects,
+            );
             cloned.dict.set("Resources", Object::Dictionary(updated));
         }
         cloned.set_plain_content(content);
@@ -557,7 +615,7 @@ impl Redaction<'_> {
 enum ObjectOutcome {
     Keep,
     Remove,
-    ReplaceForm { name: Vec<u8>, new_id: ObjectId },
+    ReplaceForm { new_id: ObjectId },
 }
 
 fn black_boxes(rects: &[[f64; 4]]) -> Vec<Operation> {
@@ -601,7 +659,6 @@ pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<
     };
     let start = State::new(IDENTITY, 12.0, 0.0, 0.0, 0.0, 1.0);
     let result = redaction.operations(operations, &resources, start, 0)?;
-    // Isolate existing page graphics state (including any unbalanced cm/q) before painting black boxes.
     let mut wrapped =
         Vec::with_capacity(result.kept.len() + result.unclosed_q + 2 + rects.len() * 2 + 3);
     wrapped.push(Operation::new("q", Vec::new()));
@@ -616,8 +673,13 @@ pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<
     .encode()
     .map_err(failed)?;
     let added = document.add_object(Stream::new(Dictionary::new(), content));
-    if !result.replacements.is_empty() {
-        let updated = with_replaced_xobjects(&mut document, &resources, &result.replacements);
+    if !result.replacements.is_empty() || !result.removed_xobjects.is_empty() {
+        let updated = with_replaced_xobjects(
+            &mut document,
+            &resources,
+            &result.replacements,
+            &result.removed_xobjects,
+        );
         let dictionary = document.get_dictionary_mut(page).map_err(failed)?;
         dictionary.set("Resources", Object::Dictionary(updated));
     }
@@ -675,18 +737,22 @@ fn strip_redacted_metadata(document: &mut Document, removed_annots: &HashSet<Obj
     if removed_annots.is_empty() {
         return;
     }
-    let acro_id = document
+    let acro_entry = document
         .get_dictionary(catalog_id)
         .ok()
-        .and_then(|catalog| catalog.get(b"AcroForm").ok())
+        .and_then(|catalog| catalog.get(b"AcroForm").ok().cloned());
+    let acro_id = acro_entry
+        .as_ref()
         .and_then(|form| form.as_reference().ok());
-    let mut field_ids = Vec::new();
-    if let Some(form_dict) = document
-        .get_dictionary(catalog_id)
-        .ok()
-        .and_then(|catalog| catalog.get(b"AcroForm").ok())
+    let fields_entry = acro_entry
+        .as_ref()
         .and_then(|form| dictionary_of(document, form))
-        && let Ok(fields) = form_dict.get(b"Fields")
+        .and_then(|form| form.get(b"Fields").ok().cloned());
+    let fields_id = fields_entry
+        .as_ref()
+        .and_then(|fields| fields.as_reference().ok());
+    let mut field_ids = Vec::new();
+    if let Some(fields) = fields_entry.as_ref()
         && let Ok((_, Object::Array(entries))) = document.dereference(fields)
     {
         for entry in entries {
@@ -732,20 +798,31 @@ fn strip_redacted_metadata(document: &mut Document, removed_annots: &HashSet<Obj
         }
         stack.extend(kids);
     }
-    if let Some(acro_id) = acro_id {
+    let filter_fields = |entries: Vec<Object>| -> Vec<Object> {
+        entries
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .as_reference()
+                    .ok()
+                    .is_none_or(|id| !removed_annots.contains(&id))
+            })
+            .collect()
+    };
+    if let Some(fields_id) = fields_id {
+        if let Ok(Object::Array(entries)) = document.get_object_mut(fields_id) {
+            *entries = filter_fields(std::mem::take(entries));
+        }
+    } else if let Some(acro_id) = acro_id {
         if let Ok(form) = document.get_dictionary_mut(acro_id)
             && let Ok(Object::Array(entries)) = form.get(b"Fields").cloned()
         {
-            let kept: Vec<Object> = entries
-                .into_iter()
-                .filter(|entry| {
-                    entry
-                        .as_reference()
-                        .ok()
-                        .is_none_or(|id| !removed_annots.contains(&id))
-                })
-                .collect();
-            form.set("Fields", Object::Array(kept));
+            form.set("Fields", Object::Array(filter_fields(entries)));
         }
+    } else if let Ok(catalog) = document.get_dictionary_mut(catalog_id)
+        && let Ok(Object::Dictionary(form)) = catalog.get_mut(b"AcroForm")
+        && let Ok(Object::Array(entries)) = form.get(b"Fields").cloned()
+    {
+        form.set("Fields", Object::Array(filter_fields(entries)));
     }
 }

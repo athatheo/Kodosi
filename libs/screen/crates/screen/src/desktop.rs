@@ -64,11 +64,16 @@ xvfb=$1 display=$2 runtime=$3 session=$4
 shift 4
 authority=$runtime/xauth
 exec 3<&0 4>&1 </dev/null >/dev/null 2>&1
-server= watcher= unit=
+server= watcher= unit= desktop=
 end() {
   trap '' TERM HUP INT
   [ -z "$watcher" ] || kill "$watcher"
   [ -z "$unit" ] || systemctl --user stop "$unit"
+  if [ -n "$desktop" ]; then
+    kill "$desktop"
+    wait "$desktop"
+    [ -z "$unit" ] || systemctl --user stop "$unit"
+  fi
   if [ -n "$server" ]; then
     kill "$server"
     wait "$server"
@@ -108,10 +113,10 @@ if [ -n "$ready" ]; then
     --setenv=HOME="$HOME" --setenv=XDG_RUNTIME_DIR="$runtime" --setenv=DISPLAY="$DISPLAY" \
     --setenv=XAUTHORITY="$authority" --setenv=XDG_SESSION_TYPE=x11 "$@" 3<&- 4>&- &
   desktop=$!
+  (read -r _ <&3; kill -TERM $$) 4>&- &
+  watcher=$!
   echo ready >&4
   exec 4>&-
-  (read -r _ <&3; exec systemctl --user stop "$unit") &
-  watcher=$!
   wait "$desktop"
 fi
 end

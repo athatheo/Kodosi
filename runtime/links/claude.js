@@ -419,7 +419,12 @@ async function listen($) {
     }
     if (!Array.isArray(commands)) commands = []
     for (const command of commands) run($, command)
-    quick = commands.length === 0 && Date.now() - began < QUICK_MS ? quick + 1 : 0
+    if (commands.length === 0 && Date.now() - began < QUICK_MS) {
+      quick += 1
+      if (quick < FAILURES) await $.clock.sleep(100)
+    } else {
+      quick = 0
+    }
   }
 }
 
@@ -443,6 +448,7 @@ export function register(on) {
     socket = link
     failures = 0
     await hello($)
+    await settled($)
     listen($)
     return started
   })

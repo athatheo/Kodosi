@@ -464,7 +464,12 @@ async function listen() {
     }
     if (!Array.isArray(commands)) commands = []
     for (const command of commands) run(command)
-    quick = commands.length === 0 && Date.now() - began < QUICK_MS ? quick + 1 : 0
+    if (commands.length === 0 && Date.now() - began < QUICK_MS) {
+      quick += 1
+      if (quick < FAILURES) await new Promise(resolve => setTimeout(resolve, 100))
+    } else {
+      quick = 0
+    }
   }
 }
 
@@ -549,5 +554,6 @@ if (socket && sessionId) {
   await hello(early)
   started = true
   for (const event of early.splice(0)) tell('event', event)
+  await settled()
   listen()
 }

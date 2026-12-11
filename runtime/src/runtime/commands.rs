@@ -2253,6 +2253,7 @@ impl Runtime {
         match result {
             Ok(mut started) => {
                 let Some(terminal) = started.terminal.take() else {
+                    self.launcher.release_quiet(id);
                     return;
                 };
                 let Command::CreateSession {
@@ -2262,10 +2263,12 @@ impl Runtime {
                     ..
                 } = &command
                 else {
+                    self.launcher.release_quiet(id);
                     terminal.cancel();
                     return;
                 };
                 if terminal.is_closed() {
+                    self.launcher.release_quiet(id);
                     self.error(
                         &command,
                         &Error::Text(text!("The process exited before its terminal was ready.")),
@@ -2350,7 +2353,10 @@ impl Runtime {
                 self.emit(created);
                 self.publish_locals();
             }
-            Err(error) => self.error(&command, &error),
+            Err(error) => {
+                self.launcher.release_quiet(id);
+                self.error(&command, &error);
+            }
         }
     }
 
@@ -2902,13 +2908,19 @@ async fn create_session(
         chat_handle.opens_in(Some(agent.name())).await;
     }
     if let Some(start) = start {
-        if let Some(settings) = start.quiet_settings.or(quiet_settings) {
+        let held_quiet = start.quiet_settings.or(quiet_settings);
+        if let Some(settings) = held_quiet.clone() {
             launcher.hold_quiet(id, settings).await;
         }
         if let Some(home) = start.copilot_home {
             allow_copilot_link(home, directory.clone()).await;
         }
-        terminal.start(start.line)?;
+        if let Err(error) = terminal.start(start.line) {
+            if let Some(settings) = held_quiet {
+                launcher.release_quiet_hold(id, settings).await;
+            }
+            return Err(error);
+        }
     }
     let repository_dir = crate::worktree::main_repository(&directory);
     Ok(StartedSession {

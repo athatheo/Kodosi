@@ -62,6 +62,9 @@ const LANE_MESSAGE: usize = 1024 * 1024;
 const SERVER_NAME: &str = "kodosi.invalid";
 const PORTS: std::ops::RangeInclusive<u16> = 47360..=47379;
 const TAKEN: u8 = 1;
+const REFUSED: u8 = 0;
+#[cfg(feature = "host")]
+const MOST_HANDSHAKES: usize = 32;
 const MOST_RESETS: u32 = 64;
 const DATAGRAMS_WAITING: usize = 8 * 1024;
 const DATAGRAMS_ARRIVING: usize = 4 * 1024 * 1024;
@@ -297,25 +300,9 @@ impl Drop for Use {
 
 const LANE_QUEUE: usize = 32;
 
-pub(super) enum LaneReader {
-    Quic(mpsc::Receiver<Vec<u8>>),
-    #[cfg(test)]
-    Memory(mpsc::UnboundedReceiver<Vec<u8>>),
-}
-
-impl LaneReader {
-    pub(super) async fn recv(&mut self) -> Option<Vec<u8>> {
-        match self {
-            Self::Quic(receiver) => receiver.recv().await,
-            #[cfg(test)]
-            Self::Memory(receiver) => receiver.recv().await,
-        }
-    }
-}
-
 pub(super) struct Lane {
     writer: Writer,
-    pub(super) reader: LaneReader,
+    pub(super) reader: mpsc::Receiver<Vec<u8>>,
     used: Option<Use>,
 }
 
@@ -325,13 +312,19 @@ enum Writer {
     Memory(mpsc::UnboundedSender<Vec<u8>>, CancellationToken),
 }
 
+enum OpenLane {
+    Opened(Lane),
+    Refused,
+    Broken,
+}
+
 impl Lane {
     fn quic(send: noq::SendStream, receive: noq::RecvStream, used: Use) -> Self {
         let (messages, reader) = mpsc::channel(LANE_QUEUE);
         tokio::spawn(read_lane(receive, messages));
         Self {
             writer: Writer::Quic(send),
-            reader: LaneReader::Quic(reader),
+            reader,
             used: Some(used),
         }
     }
@@ -360,10 +353,13 @@ impl Lane {
         }
     }
 
-    pub(super) fn abandon(self) {
-        match &self.writer {
-            Writer::Quic(_) => {
-                if let Some(used) = &self.used {
+    pub(super) fn abandon(mut self) {
+        match &mut self.writer {
+            Writer::Quic(send) => {
+                drop(send.reset(VarInt::from_u32(0)));
+                if let Some(used) = &self.used
+                    && used.0.uses.load(Ordering::Acquire) <= 1
+                {
                     used.0.connection.close(VarInt::from_u32(0), b"");
                 }
             }
@@ -375,12 +371,12 @@ impl Lane {
     #[cfg(test)]
     pub(super) fn memory(
         writer: mpsc::UnboundedSender<Vec<u8>>,
-        reader: mpsc::UnboundedReceiver<Vec<u8>>,
+        reader: mpsc::Receiver<Vec<u8>>,
         wire: CancellationToken,
     ) -> Self {
         Self {
             writer: Writer::Memory(writer, wire),
-            reader: LaneReader::Memory(reader),
+            reader,
             used: None,
         }
     }
@@ -396,29 +392,40 @@ impl Drop for Lane {
     }
 }
 
-async fn open_lane(joined: &Arc<Joined>, pipe: Uuid) -> Option<Lane> {
+async fn open_lane(joined: &Arc<Joined>, pipe: Uuid) -> OpenLane {
     let used = Use::new(joined);
     let opened = async {
-        let (mut send, mut receive) = joined.connection.open_bi().await.ok()?;
-        send.write_all(pipe.as_bytes()).await.ok()?;
+        let (mut send, mut receive) = joined
+            .connection
+            .open_bi()
+            .await
+            .map_err(|_| OpenLane::Broken)?;
+        send.write_all(pipe.as_bytes())
+            .await
+            .map_err(|_| OpenLane::Broken)?;
         let mut taken = [0];
-        receive.read_exact(&mut taken).await.ok()?;
-        (taken == [TAKEN]).then_some((send, receive))
+        receive
+            .read_exact(&mut taken)
+            .await
+            .map_err(|_| OpenLane::Broken)?;
+        match taken[0] {
+            TAKEN => Ok((send, receive)),
+            REFUSED => Err(OpenLane::Refused),
+            _ => Err(OpenLane::Broken),
+        }
     };
-    let (send, receive) = tokio::time::timeout(ARRIVAL, opened).await.ok()??;
-    Some(Lane::quic(send, receive, used))
+    match tokio::time::timeout(ARRIVAL, opened).await {
+        Ok(Ok((send, receive))) => OpenLane::Opened(Lane::quic(send, receive, used)),
+        Ok(Err(outcome)) => outcome,
+        Err(_) => OpenLane::Broken,
+    }
 }
 
 async fn read_lane(mut receive: noq::RecvStream, messages: mpsc::Sender<Vec<u8>>) {
     loop {
-        let permit = tokio::select! {
-            permit = messages.reserve() => match permit {
-                Ok(permit) => permit,
-                Err(_) => {
-                    drop(receive.stop(VarInt::from_u32(0)));
-                    return;
-                }
-            },
+        let Ok(permit) = messages.reserve().await else {
+            drop(receive.stop(VarInt::from_u32(0)));
+            return;
         };
         let message = tokio::select! {
             () = messages.closed() => {
@@ -603,13 +610,17 @@ impl Peers {
             stale.connection.close(VarInt::from_u32(0), b"");
         }
         if let Some(joined) = kept {
-            if let Some(lane) = open_lane(&joined, pipe).await {
-                return Some(lane);
+            match open_lane(&joined, pipe).await {
+                OpenLane::Opened(lane) => return Some(lane),
+                OpenLane::Refused => return None,
+                OpenLane::Broken => joined.connection.close(VarInt::from_u32(0), b""),
             }
-            joined.connection.close(VarInt::from_u32(0), b"");
         }
         let joined = self.dial(host_key, candidates).await?;
-        open_lane(&joined, pipe).await
+        match open_lane(&joined, pipe).await {
+            OpenLane::Opened(lane) => Some(lane),
+            OpenLane::Refused | OpenLane::Broken => None,
+        }
     }
 
     async fn dial(
@@ -931,6 +942,9 @@ impl Expected {
             ComputerSystem::this(),
         );
         let relay = async {
+            if !targets.is_empty() || joined {
+                tokio::time::sleep(RELAY_HEAD_START).await;
+            }
             self.peers.wait_relay_route(self.key.1, &bound).await;
             std::future::pending::<()>().await;
         };
@@ -946,11 +960,13 @@ impl Expected {
             }
             std::future::pending::<()>().await;
         };
-        tokio::select! {
+        let arrived = tokio::select! {
             lane = tokio::time::timeout(ARRIVAL, &mut self.lane) => lane.ok()?.ok(),
             () = punch => None,
             () = relay => None,
-        }
+        };
+        self.peers.release_unused_relay(self.key.1, &bound);
+        arrived
     }
 }
 
@@ -1022,32 +1038,42 @@ async fn welcome(peers: Weak<Peers>, incoming: noq::Incoming) {
         }
         joined
     };
-    while let Ok((send, mut receive)) = connection.accept_bi().await {
-        let mut pipe = [0; 16];
-        if !matches!(
-            tokio::time::timeout(ARRIVAL, receive.read_exact(&mut pipe)).await,
-            Ok(Ok(()))
-        ) {
-            continue;
-        }
-        let Some(peers) = peers.upgrade() else {
+    let handshakes = Arc::new(tokio::sync::Semaphore::new(MOST_HANDSHAKES));
+    while let Ok((mut send, mut receive)) = connection.accept_bi().await {
+        let Ok(permit) = Arc::clone(&handshakes).acquire_owned().await else {
             return;
         };
-        let waiting = peers
-            .expected
-            .lock()
-            .ok()
-            .and_then(|mut expected| expected.remove(&(key.clone(), Uuid::from_bytes(pipe))));
-        let Some(waiting) = waiting else {
-            continue;
-        };
-        let mut send = send;
-        if matches!(
-            tokio::time::timeout(ARRIVAL, send.write_all(&[TAKEN])).await,
-            Ok(Ok(()))
-        ) {
-            let _taken = waiting.send(Lane::quic(send, receive, Use::new(&joined)));
-        }
+        let peers = Weak::clone(&peers);
+        let key = key.clone();
+        let joined = Arc::clone(&joined);
+        tokio::spawn(async move {
+            let _permit = permit;
+            let mut pipe = [0; 16];
+            if !matches!(
+                tokio::time::timeout(ARRIVAL, receive.read_exact(&mut pipe)).await,
+                Ok(Ok(()))
+            ) {
+                return;
+            }
+            let Some(peers) = peers.upgrade() else {
+                return;
+            };
+            let waiting = peers
+                .expected
+                .lock()
+                .ok()
+                .and_then(|mut expected| expected.remove(&(key, Uuid::from_bytes(pipe))));
+            let Some(waiting) = waiting else {
+                drop(tokio::time::timeout(ARRIVAL, send.write_all(&[REFUSED])).await);
+                return;
+            };
+            if matches!(
+                tokio::time::timeout(ARRIVAL, send.write_all(&[TAKEN])).await,
+                Ok(Ok(()))
+            ) {
+                let _taken = waiting.send(Lane::quic(send, receive, Use::new(&joined)));
+            }
+        });
     }
 }
 
@@ -1498,15 +1524,16 @@ impl UdpSender for Sender {
     ) -> Poll<io::Result<()>> {
         let this = &mut *self;
         loop {
-            let writable = this.writable.get_or_insert_with(|| {
-                let shared = Arc::clone(&this.shared);
-                Box::pin(async move { shared.io.writable().await })
-            });
-            let ready = ready!(writable.as_mut().poll(cx));
-            this.writable = None;
-            ready?;
+            if let Some(writable) = this.writable.as_mut() {
+                let ready = ready!(writable.as_mut().poll(cx));
+                this.writable = None;
+                ready?;
+            }
             match this.shared.try_send(transmit) {
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    let shared = Arc::clone(&this.shared);
+                    this.writable = Some(Box::pin(async move { shared.io.writable().await }));
+                }
                 Err(_) | Ok(()) => return Poll::Ready(Ok(())),
             }
         }

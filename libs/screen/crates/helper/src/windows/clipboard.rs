@@ -32,23 +32,15 @@ const ALLOWED: [PCWSTR; 2] = [
 
 pub(super) struct Clipboard {
     seen: u32,
-    last: Option<String>,
 }
 
 impl Clipboard {
     pub(super) fn new() -> Self {
-        Self {
-            seen: sequence(),
-            last: None,
-        }
+        Self { seen: sequence() }
     }
 
-    pub(super) fn is_new(&mut self, text: &str) -> bool {
-        if self.last.as_deref() == Some(text) {
-            return false;
-        }
-        self.last = Some(text.to_owned());
-        true
+    pub(super) const fn seen(&self) -> u32 {
+        self.seen
     }
 
     pub(super) fn settle(&mut self) {
@@ -61,7 +53,6 @@ impl Clipboard {
     }
 
     pub(super) fn put(&mut self, window: Window, text: &str) {
-        self.last = Some(text.to_owned());
         window.put_clipboard(text);
         self.seen = sequence();
     }

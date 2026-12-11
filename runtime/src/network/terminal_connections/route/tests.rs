@@ -9,8 +9,11 @@ struct Relay {
 }
 
 impl Transport for Relay {
-    fn send(&mut self, bytes: Vec<u8>) -> impl Future<Output = Result<()>> + Send {
-        std::future::ready(self.to_peer.send(Ok(bytes)).map_err(|_| Error::Closed))
+    fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> impl Future<Output = Result<()>> + Send {
+        let result = bytes.take().map_or(Ok(()), |payload| {
+            self.to_peer.send(Ok(payload)).map_err(|_| Error::Closed)
+        });
+        std::future::ready(result)
     }
 
     async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
@@ -57,8 +60,8 @@ fn lanes() -> (Lane, Lane, Wire) {
     };
     let (near_out, near_sent) = mpsc::unbounded_channel();
     let (far_out, far_sent) = mpsc::unbounded_channel();
-    let (near_in, near_heard) = mpsc::unbounded_channel();
-    let (far_in, far_heard) = mpsc::unbounded_channel();
+    let (near_in, near_heard) = mpsc::channel(64);
+    let (far_in, far_heard) = mpsc::channel(64);
     for (sent, heard) in [(near_sent, far_in), (far_sent, near_in)] {
         tokio::spawn(carry(
             sent,
@@ -76,7 +79,7 @@ fn lanes() -> (Lane, Lane, Wire) {
 
 async fn carry(
     mut sent: mpsc::UnboundedReceiver<Vec<u8>>,
-    heard: mpsc::UnboundedSender<Vec<u8>>,
+    heard: mpsc::Sender<Vec<u8>>,
     cut: CancellationToken,
     silent: Arc<AtomicBool>,
 ) {
@@ -91,7 +94,7 @@ async fn carry(
             }
             return;
         };
-        if !silent.load(Ordering::Acquire) && heard.send(message).is_err() {
+        if !silent.load(Ordering::Acquire) && heard.send(message).await.is_err() {
             return;
         }
     }
@@ -114,7 +117,7 @@ async fn exchange(
                 seen.fetch_add(1, Ordering::AcqRel);
             }
             () = std::future::ready(()), if may_send => {
-                route.send(format!("{name}{sent}").into_bytes()).await.unwrap();
+                route.send(&mut Some(format!("{name}{sent}").into_bytes())).await.unwrap();
                 sent += 1;
             }
             changed = allowed.changed(), if !may_send && sent < count => changed.unwrap(),
@@ -186,8 +189,8 @@ async fn a_silent_lane_ends_its_connection_and_what_it_swallowed_arrives_over_th
     assert_eq!(*viewer_paths.path.borrow(), Path::Direct);
 
     wire.silent.store(true, Ordering::Release);
-    viewer.send(b"typed".to_vec()).await.unwrap();
-    host.send(b"echoed".to_vec()).await.unwrap();
+    viewer.send(&mut Some(b"typed".to_vec())).await.unwrap();
+    host.send(&mut Some(b"echoed".to_vec())).await.unwrap();
     let heard = tokio::time::timeout(Duration::from_secs(30), host.receive()).await;
     assert_eq!(heard.unwrap().unwrap().unwrap(), b"typed");
     let heard = tokio::time::timeout(Duration::from_secs(30), viewer.receive()).await;

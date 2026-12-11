@@ -31,7 +31,7 @@ const COPIES_EVERY: Duration = Duration::from_millis(500);
 pub(super) enum Event {
     Stopped,
     Failed(String),
-    Copied(String),
+    Copied(isize, String),
     Changed,
 }
 
@@ -66,6 +66,8 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
+    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
+    runtime.shutdown_timeout(Duration::ZERO);
 }
 
 struct Session {
@@ -275,8 +277,8 @@ impl Session {
                 }
             }
             Event::Changed => self.look().await,
-            Event::Copied(text) => {
-                if self.clipboard.is_new(&text) {
+            Event::Copied(seen, text) => {
+                if seen == self.clipboard.seen() {
                     self.tell(FromHelper::Copied { text }).await;
                 }
             }
@@ -293,10 +295,11 @@ impl Session {
         if !self.clipboard.changed() {
             return;
         }
+        let seen = self.clipboard.seen();
         let events = self.events.clone();
         tokio::spawn(async move {
             if let Ok(Some(text)) = tokio::task::spawn_blocking(clipboard::copied).await {
-                drop(events.send(Event::Copied(text)));
+                drop(events.send(Event::Copied(seen, text)));
             }
         });
     }

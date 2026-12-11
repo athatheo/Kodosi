@@ -76,6 +76,30 @@ const NOT_HERE_COMMANDS: &[&str] = &[
     "plugin",
     "doctor",
 ];
+const GLOBAL_VALUE_FLAGS: &[&str] = &[
+    "--headers",
+    "--timeout",
+    "--user-agent",
+    "--proxy",
+    "--proxy-bypass",
+    "--args",
+    "--color-scheme",
+    "--max-output",
+    "--allowed-domains",
+    "--download-path",
+    "--state",
+    "--viewport",
+    "--device",
+    "--geolocation",
+    "--timezone",
+    "--locale",
+    "--media",
+    "--extension",
+    "--channel",
+    "--storage-state",
+    "--auth-vault",
+    "--encryption-key",
+];
 const VALUE_FLAGS: &[&str] = &[
     "--headers",
     "--timeout",
@@ -267,14 +291,6 @@ impl Browser {
         )
     }
 
-    fn profile(&self) -> String {
-        if *self.session.shared.borrow() {
-            self.session.id.to_string()
-        } else {
-            KEPT_PROFILE.to_owned()
-        }
-    }
-
     async fn window(self: &Arc<Self>) -> Result<Window, Text> {
         let open = self
             .window
@@ -304,8 +320,13 @@ impl Browser {
             return Err(text!("The session of this canvas closed."));
         }
         let shared = *self.session.shared.borrow();
+        let profile = if shared {
+            self.session.id.to_string()
+        } else {
+            KEPT_PROFILE.to_owned()
+        };
         let place = Place {
-            profile: self.profile(),
+            profile,
             window: self.session.id.to_string(),
             address: self
                 .activity(|activity| activity.address.clone())
@@ -1033,8 +1054,18 @@ fn matches_flag(word: &str, flag: &str) -> bool {
             .strip_prefix(flag)
             .is_some_and(|rest| rest.starts_with('='));
     }
-    // Single-letter short flags (such as `-p`) also match `-p=value` and attached `-pvalue`.
-    flag.len() == 2 && flag.starts_with('-') && word.starts_with(flag)
+    if let Some(short) = flag.strip_prefix('-')
+        && short.len() == 1
+        && let Some(rest) = word.strip_prefix('-')
+        && !rest.starts_with('-')
+    {
+        return rest.starts_with(short)
+            || rest
+                .split('=')
+                .next()
+                .is_some_and(|group| group.contains(short));
+    }
+    false
 }
 
 fn split_command(arguments: &[String]) -> Option<(&str, &[String])> {
@@ -1046,7 +1077,11 @@ fn split_command(arguments: &[String]) -> Option<(&str, &[String])> {
             return Some((next.as_str(), &arguments[index + 2..]));
         }
         if word.starts_with('-') {
-            index += if VALUE_FLAGS.contains(&word) { 2 } else { 1 };
+            index += if GLOBAL_VALUE_FLAGS.contains(&word) {
+                2
+            } else {
+                1
+            };
             continue;
         }
         return Some((word, &arguments[index + 1..]));

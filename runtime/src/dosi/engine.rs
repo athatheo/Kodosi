@@ -159,6 +159,7 @@ struct Running {
     adapter: Adapter,
     key: Key,
     text: String,
+    message: String,
     resuming: bool,
     reused: bool,
     heard: bool,
@@ -191,6 +192,7 @@ pub(crate) struct Engine {
     dirty: Vec<String>,
     told: live::Book,
     listening: Option<Listening>,
+    migrating_memory: Option<String>,
 }
 
 impl Engine {
@@ -226,6 +228,7 @@ impl Engine {
             dirty: Vec::new(),
             told: live::Book::default(),
             listening: None,
+            migrating_memory: None,
             chat,
             store,
         };
@@ -270,16 +273,7 @@ impl Engine {
             ..account
         });
         self.chat.share(account, out);
-        if joining
-            && self.store.memory(self.chat.book()).is_none()
-            && let Some(local) = local_memory
-            && self
-                .store
-                .set_memory(self.chat.book(), Some(&local))
-                .is_ok()
-        {
-            out.save_memory = self.chat.save_memory(SharedMemory { text: Some(local) });
-        }
+        self.migrating_memory = local_memory;
         self.memory_edited = self.store.memory(self.chat.book()).is_some();
         if self.folder.exists() {
             if let Err(error) = self.prepare_folder() {
@@ -950,6 +944,7 @@ impl Engine {
         if reused {
             if let Some(running) = self.process.as_mut() {
                 running.text = text;
+                running.message = message;
                 running.reused = true;
                 running.heard = false;
             }
@@ -1185,6 +1180,7 @@ impl Engine {
                     adapter,
                     key,
                     text,
+                    message: message.unwrap_or_default().to_owned(),
                     resuming,
                     reused: false,
                     heard: false,
@@ -1207,10 +1203,11 @@ impl Engine {
                 {
                     tracing::warn!(%error, "Dosi's instructions from another computer were not kept");
                 }
-                if let Some(memory) = synced.memory
-                    && let Err(error) = self.adopt_memory(memory.text.as_deref(), out)
-                {
-                    tracing::warn!(%error, "Dosi's memory from another computer was not kept");
+                if let Some(memory) = synced.memory {
+                    self.migrating_memory = None;
+                    if let Err(error) = self.adopt_memory(memory.text.as_deref(), out) {
+                        tracing::warn!(%error, "Dosi's memory from another computer was not kept");
+                    }
                 }
                 self.advance(out);
             }
@@ -1237,13 +1234,29 @@ impl Engine {
     fn heard(&mut self, heard: Vec<Heard>, out: &mut Output) {
         for heard in heard {
             match heard {
-                Heard::RecordsLost => self.quiet(),
+                Heard::RecordsLost => {
+                    self.migrating_memory = None;
+                    self.quiet();
+                }
                 Heard::Uninstructed => {
                     if let Some(text) = self.store.instructions() {
                         out.save = self.chat.save(SharedInstructions { text: Some(text) });
                     }
                 }
                 Heard::Unremembered => {
+                    let migrated = self.migrating_memory.take();
+                    if self.store.memory(self.chat.book()).is_none()
+                        && let Some(local) = migrated
+                        && self
+                            .store
+                            .set_memory(self.chat.book(), Some(&local))
+                            .is_ok()
+                    {
+                        self.memory_edited = true;
+                        if self.folder.exists() {
+                            drop(self.prepare_folder());
+                        }
+                    }
                     if let Some(text) = self.store.memory(self.chat.book()) {
                         out.save_memory = self.chat.save_memory(SharedMemory { text: Some(text) });
                     }
@@ -1534,8 +1547,7 @@ impl Engine {
             return;
         }
         if running.reused && !running.heard && self.phase == Phase::Working {
-            let message = self.message(&running.key, &running.text, None);
-            self.launch(running.key, Some(message), running.text, out);
+            self.launch(running.key, Some(running.message), running.text, out);
             return;
         }
         let missing = error.as_deref().is_some_and(|error| {

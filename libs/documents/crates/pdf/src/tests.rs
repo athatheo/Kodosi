@@ -265,13 +265,14 @@ fn a_redaction_removes_shifted_tj_text_vectors_and_preserves_shared_forms_on_oth
             "BBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
             "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
         },
-        page_content(&[("shared footer", 72, 600)]),
+        page_content(&[("first stamp", 260, 600), ("second stamp", 260, 500)]),
     ));
-    // Shifted TJ + consecutive Tj + vector path inside redaction rect [250, 590, 420, 620]
     let page1_ops = b"BT /F1 12 Tf 72 600 Td [(Prefix) -18000 (CONFIDENTIAL)] TJ ET \
+        BT /F1 12 Tf 72 560 Td (Lead ) Tj (A_LONG_PREFIX_THAT_REACHES_RIGHT ) Tj (SECRET_TJ) Tj ET \
         q 0 0 0 RG 260 600 m 320 610 l S Q \
         q 0 0 0 RG 72 700 m 120 710 l S Q \
-        q 1 0 0 1 0 0 cm /Fm0 Do Q";
+        q 1 0 0 1 0 0 cm /Fm0 Do Q \
+        q 1 0 0 1 0 100 cm /Fm0 Do Q";
     let content1 = document.add_object(Stream::new(Dictionary::new(), page1_ops.to_vec()));
     let content2 = document.add_object(Stream::new(
         Dictionary::new(),
@@ -321,46 +322,72 @@ fn a_redaction_removes_shifted_tj_text_vectors_and_preserves_shared_forms_on_oth
         &mut model,
         vec![Op::Redact {
             page: 1,
-            rects: vec![[60.0, 590.0, 420.0, 620.0]],
+            rects: vec![[250.0, 550.0, 420.0, 620.0]],
         }],
     )
     .unwrap();
     let new_file = saved(&model, &file);
     assert!(!contains_bytes(&new_file, b"CONFIDENTIAL"));
-    // Page 1's cloned Form XObject was redacted while page 2's shared Form XObject stayed intact.
+    assert!(!contains_bytes(&new_file, b"SECRET_TJ"));
     let reloaded = Document::load_mem(&new_file).unwrap();
     let p1 = reloaded.get_pages()[&1];
     let p2 = reloaded.get_pages()[&2];
-    let form_bytes = |page_id| {
-        let form_id = reloaded
-            .get_dictionary(page_id)
-            .unwrap()
-            .get(b"Resources")
-            .unwrap()
-            .as_dict()
-            .unwrap()
-            .get(b"XObject")
-            .unwrap()
-            .as_dict()
-            .unwrap()
-            .get(b"Fm0")
-            .unwrap()
-            .as_reference()
-            .unwrap();
+    let p1_xobjects = reloaded
+        .get_dictionary(p1)
+        .unwrap()
+        .get(b"Resources")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"XObject")
+        .unwrap()
+        .as_dict()
+        .unwrap();
+    let form_content = |id| {
         reloaded
-            .get_object(form_id)
+            .get_object(id)
             .unwrap()
             .as_stream()
             .unwrap()
             .decompressed_content()
             .unwrap()
     };
-    assert!(!contains_bytes(&form_bytes(p1), b"shared footer"));
-    assert!(contains_bytes(&form_bytes(p2), b"shared footer"));
-    // The vector stroke inside the redaction rect was removed while the untouched one at y=700 stayed.
     let ops_p1 = Content::decode(&reloaded.get_page_content(p1))
         .unwrap()
         .operations;
+    let p1_forms: Vec<Vec<u8>> = ops_p1
+        .iter()
+        .filter(|op| op.operator == "Do")
+        .map(|op| {
+            let name = op.operands[0].as_name().unwrap();
+            let id = p1_xobjects.get(name).unwrap().as_reference().unwrap();
+            form_content(id)
+        })
+        .collect();
+    assert_eq!(p1_forms.len(), 2);
+    assert!(!contains_bytes(&p1_forms[0], b"first stamp"));
+    assert!(contains_bytes(&p1_forms[0], b"second stamp"));
+    assert!(contains_bytes(&p1_forms[1], b"first stamp"));
+    assert!(!contains_bytes(&p1_forms[1], b"second stamp"));
+
+    let p2_form = reloaded
+        .get_dictionary(p2)
+        .unwrap()
+        .get(b"Resources")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"XObject")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"Fm0")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    assert!(contains_bytes(&form_content(p2_form), b"first stamp"));
+    assert!(contains_bytes(&form_content(p2_form), b"second stamp"));
+
     let strokes = ops_p1.iter().filter(|op| op.operator == "S").count();
     assert_eq!(strokes, 1);
 }

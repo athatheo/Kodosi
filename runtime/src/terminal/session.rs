@@ -1502,12 +1502,7 @@ impl LocalActor {
         }
     }
 
-    async fn apply_output(
-        &mut self,
-        bytes: Bytes,
-        accepting_input: bool,
-        writer: Option<u32>,
-    ) -> Result<()> {
+    async fn apply_output(&mut self, bytes: Bytes, accepting_input: bool) -> Result<()> {
         self.output_at = Some(tokio::time::Instant::now());
         let applied = self.emulator.process_output(bytes.clone()).await?;
         if applied.processing_failed
@@ -1526,6 +1521,7 @@ impl LocalActor {
             bytes,
         }));
         self.sequence = applied.applied_sequence;
+        let mut writer: Option<Option<u32>> = None;
         for effect in applied.effects {
             match effect {
                 TerminalEffect::PtyWrite(bytes) => {
@@ -1546,12 +1542,14 @@ impl LocalActor {
                     drop(self.changes.try_send(SessionChange::Bell { id: self.id }));
                 }
                 TerminalEffect::ProgramStatus(report) => {
+                    let writer = *writer.get_or_insert_with(|| self.pty.foreground_process_group());
                     self.status.apply(report);
                     self.status_program = writer;
                     self.publish_status();
                     self.forget_stop_when_working();
                 }
                 TerminalEffect::Progress(report) => {
+                    let writer = *writer.get_or_insert_with(|| self.pty.foreground_process_group());
                     self.status.apply_progress(report);
                     self.status_program = writer;
                     self.publish_status();
@@ -1562,6 +1560,7 @@ impl LocalActor {
                     self.publish_status();
                 }
                 TerminalEffect::Context(signal) => {
+                    let writer = *writer.get_or_insert_with(|| self.pty.foreground_process_group());
                     self.contexts.apply(signal, writer);
                     self.publish_context();
                 }
@@ -2279,8 +2278,7 @@ impl LocalActor {
                     read = self.reader.read(buffer), if readable => match read {
                         Ok(0) | Err(_) => readable = false,
                         Ok(count) => {
-                            let writer = self.pty.foreground_process_group();
-                            if self.apply_output(Bytes::copy_from_slice(&buffer[..count]), false, writer).await.is_err() {
+                            if self.apply_output(Bytes::copy_from_slice(&buffer[..count]), false).await.is_err() {
                                 readable = false;
                             }
                         }
@@ -2335,9 +2333,8 @@ impl LocalActor {
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),
                     Ok(Transfer::Read(count)) => {
-                        let writer = self.pty.foreground_process_group();
                         let count = self.reader.read_rest(&mut buffer, count, NEXT_PIECE, REST_OF_WRITE).await;
-                        if let Err(error) = self.apply_output(Bytes::copy_from_slice(&buffer[..count]), true, writer).await { break error.text(); }
+                        if let Err(error) = self.apply_output(Bytes::copy_from_slice(&buffer[..count]), true).await { break error.text(); }
                         false
                     }
                     Ok(Transfer::Wrote(count)) => { self.wrote(count); false }
@@ -2375,9 +2372,8 @@ impl LocalActor {
         loop {
             match tokio::time::timeout_at(deadline, self.reader.read(&mut buffer)).await {
                 Ok(Ok(count)) if count > 0 => {
-                    let writer = self.pty.foreground_process_group();
                     if self
-                        .apply_output(Bytes::copy_from_slice(&buffer[..count]), false, writer)
+                        .apply_output(Bytes::copy_from_slice(&buffer[..count]), false)
                         .await
                         .is_err()
                     {

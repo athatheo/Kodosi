@@ -322,7 +322,9 @@ impl Live {
         for seat in std::mem::take(&mut self.seats).into_values() {
             self.let_go(seat.pressed);
         }
-        self.say(&ToHelper::Quit);
+        let helper = self.helper;
+        drop(tokio::time::timeout(QUIT_LIMIT, helper.send(link::json(&ToHelper::Quit))).await);
+        drop(helper);
         if let Some(mut child) = self.child.take() {
             drop(tokio::time::timeout(QUIT_LIMIT, child.wait()).await);
         }

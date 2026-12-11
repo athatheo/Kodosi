@@ -1,7 +1,11 @@
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 
@@ -58,9 +62,10 @@ pub(super) struct Ears {
 }
 
 impl Ears {
-    pub(super) fn start(models: &Path, heard: impl Fn(Heard) + Send + 'static) -> Self {
+    pub(super) fn start(models: &Path, heard: impl Fn(Heard) + Send + Sync + 'static) -> Self {
         let (sound, waiting) = mpsc::sync_channel(WAITING);
         let models = models.to_owned();
+        let heard: Arc<dyn Fn(Heard) + Send + Sync> = Arc::new(heard);
         let thread = std::thread::Builder::new()
             .name("kodosi-ears".to_owned())
             .spawn(move || {
@@ -119,11 +124,42 @@ fn first(output: &TValue) -> TractResult<f32> {
 fn listen(
     models: &Path,
     waiting: &mpsc::Receiver<Sound>,
-    heard: &impl Fn(Heard),
+    heard: &Arc<dyn Fn(Heard) + Send + Sync>,
 ) -> TractResult<()> {
     let (voice, turn) = load(models)?;
+    let turn_generation = Arc::new(AtomicU64::new(0));
+    let (judge_tx, judge_rx) = mpsc::sync_channel::<(u64, Vec<f32>)>(1);
+    let judge_thread = std::thread::Builder::new()
+        .name("kodosi-turn".to_owned())
+        .spawn({
+            let turn_generation = Arc::clone(&turn_generation);
+            let heard = Arc::clone(heard);
+            move || {
+                let mel = Mel::new();
+                while let Ok((generation, said)) = judge_rx.recv() {
+                    if turn_generation.load(Ordering::Acquire) != generation {
+                        continue;
+                    }
+                    let result =
+                        Tensor::from_shape(&[1, mel::BANDS, mel::FRAMES], &mel.picture(&said))
+                            .and_then(|picture| turn.run(tvec!(picture.into())))
+                            .and_then(|output| first(&output[0]));
+                    if turn_generation.load(Ordering::Acquire) != generation {
+                        continue;
+                    }
+                    match result {
+                        Ok(chance) => heard(Heard::Finished(chance >= FINISHED)),
+                        Err(error) => heard(Heard::Failed(format!("{error:#}"))),
+                    }
+                }
+            }
+        });
+    if let Err(error) = judge_thread {
+        return Err(TractError::msg(format!(
+            "the turn judge of a talk got no thread: {error}"
+        )));
+    }
     heard(Heard::Ready);
-    let mel = Mel::new();
     let rate = tensor0(i64::try_from(mel::RATE)?);
     let mut memory = Tensor::zero::<f32>(&[2, 1, MEMORY])?;
     let mut input = vec![0.0_f32; CONTEXT + CHUNK];
@@ -137,6 +173,7 @@ fn listen(
             Sound::NewWords => {
                 words = if speaks { voiced } else { 0 };
                 quiet = None;
+                turn_generation.fetch_add(1, Ordering::AcqRel);
             }
             Sound::Samples(samples) => pending.extend(samples),
         }
@@ -169,6 +206,7 @@ fn listen(
             };
             if !speaks && run >= CHUNKS_TO_START {
                 (speaks, run, quiet) = (true, 0, None);
+                turn_generation.fetch_add(1, Ordering::AcqRel);
                 voiced = LEAD.min(recent.len());
                 if words == 0 {
                     words = voiced;
@@ -181,12 +219,10 @@ fn listen(
                 *chunks += 1;
                 if *chunks >= CHUNKS_TO_JUDGE {
                     quiet = None;
+                    let generation = turn_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     let said: Vec<f32> =
                         recent.iter().skip(recent.len() - words).copied().collect();
-                    let picture =
-                        Tensor::from_shape(&[1, mel::BANDS, mel::FRAMES], &mel.picture(&said))?;
-                    let chance = first(&turn.run(tvec!(picture.into()))?[0])?;
-                    heard(Heard::Finished(chance >= FINISHED));
+                    drop(judge_tx.try_send((generation, said)));
                 }
             }
         }

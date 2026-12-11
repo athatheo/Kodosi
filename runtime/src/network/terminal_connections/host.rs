@@ -919,7 +919,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             .zip(self.pipes.get(&pipe))
             .and_then(|(media, open)| media::Flow::start(media, open.sender.clone()));
         if let Some(flow) = &flow {
-            self.pipe_parts.push_back(Frame::MediaOffer {
+            self.pipe_parts.push_front(Frame::MediaOffer {
                 pipe,
                 flow: flow.number,
             });

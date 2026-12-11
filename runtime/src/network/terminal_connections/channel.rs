@@ -43,7 +43,7 @@ const RESUMABLE_HOSTS: usize = 256;
 const RESUMABLE_VIEWS: usize = 1024;
 
 pub(super) trait Transport: Send {
-    fn send(&mut self, bytes: Vec<u8>) -> impl Future<Output = Result<()>> + Send;
+    fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> impl Future<Output = Result<()>> + Send;
     fn receive(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send;
 }
 
@@ -51,6 +51,7 @@ pub(super) struct Channel<T> {
     transport: T,
     tls: Connection,
     plain: Vec<u8>,
+    pending_wire: Option<Vec<u8>>,
     closed: bool,
     frames: u64,
     keyed: tokio::time::Instant,
@@ -173,6 +174,7 @@ impl<T: Transport> Channel<T> {
             transport,
             tls,
             plain: Vec::new(),
+            pending_wire: None,
             closed: false,
             frames: 0,
             keyed: tokio::time::Instant::now(),
@@ -204,6 +206,7 @@ impl<T: Transport> Channel<T> {
     }
 
     pub(super) async fn send(&mut self, frame: &Frame) -> Result<usize> {
+        self.flush().await?;
         let encoded = frame.encode()?;
         self.frames += 1;
         if self.frames >= KEY_FRAMES || self.keyed.elapsed() >= KEY_AGE {
@@ -221,6 +224,7 @@ impl<T: Transport> Channel<T> {
 
     pub(super) async fn receive(&mut self) -> Result<Option<(Frame, usize)>> {
         loop {
+            self.flush().await?;
             if let Some(frame) = Frame::take(&mut self.plain)? {
                 return Ok(Some(frame));
             }
@@ -231,7 +235,6 @@ impl<T: Transport> Channel<T> {
                 return Ok(None);
             };
             self.absorb(&message)?;
-            self.flush().await?;
         }
     }
 
@@ -264,16 +267,21 @@ impl<T: Transport> Channel<T> {
     }
 
     async fn flush(&mut self) -> Result<()> {
-        while self.tls.wants_write() {
-            let mut wire = Vec::with_capacity(MESSAGE_BYTES);
-            while self.tls.wants_write() && wire.len() < MESSAGE_BYTES {
-                self.tls
-                    .write_tls(&mut Message(&mut wire))
-                    .map_err(|_| Error::Closed)?;
+        loop {
+            if self.pending_wire.is_none() {
+                if !self.tls.wants_write() {
+                    return Ok(());
+                }
+                let mut wire = Vec::with_capacity(MESSAGE_BYTES);
+                while self.tls.wants_write() && wire.len() < MESSAGE_BYTES {
+                    self.tls
+                        .write_tls(&mut Message(&mut wire))
+                        .map_err(|_| Error::Closed)?;
+                }
+                self.pending_wire = Some(wire);
             }
-            self.transport.send(wire).await?;
+            self.transport.send(&mut self.pending_wire).await?;
         }
-        Ok(())
     }
 }
 
@@ -500,11 +508,15 @@ pub(super) mod tests {
     }
 
     impl Transport for Pipe {
-        async fn send(&mut self, mut bytes: Vec<u8>) -> Result<()> {
-            if let Some(change) = self.change {
-                change(&mut bytes);
+        async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
+            let permit = self.outgoing.reserve().await.map_err(|_| Error::Closed)?;
+            if let Some(mut payload) = bytes.take() {
+                if let Some(change) = self.change {
+                    change(&mut payload);
+                }
+                permit.send(payload);
             }
-            self.outgoing.send(bytes).await.map_err(|_| Error::Closed)
+            Ok(())
         }
 
         async fn receive(&mut self) -> Result<Option<Vec<u8>>> {

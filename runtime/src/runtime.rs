@@ -2704,6 +2704,8 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.stop_locals().await;
         #[cfg(feature = "host")]
+        self.links.shutdown().await;
+        #[cfg(feature = "host")]
         self.stop_dosi_canvas().await;
         #[cfg(feature = "host")]
         self.launcher.release_all_quiet().await;

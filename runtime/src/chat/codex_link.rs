@@ -106,10 +106,7 @@ pub(super) async fn serve(
         let Some(room) = room.upgrade() else {
             return;
         };
-        tokio::select! {
-            () = stop.cancelled() => return,
-            () = session(first, &mut listener, &server, room, pictures.clone()) => {}
-        }
+        session(first, &mut listener, &server, room, pictures.clone(), &stop).await;
     }
 }
 
@@ -119,22 +116,27 @@ async fn session(
     socket: &Path,
     room: mpsc::Sender<Job>,
     pictures: Option<PathBuf>,
+    stop: &CancellationToken,
 ) {
     let Some(start) = first.peer_pid().and_then(kodosi_pty::process_start) else {
         return;
     };
-    let server = match Server::start(&start, socket).await {
-        Ok(server) => server,
-        Err(error) => {
-            tracing::warn!(%error, "Codex's server did not start for a session");
-            return;
+    let server = tokio::select! {
+        () = stop.cancelled() => return,
+        started = Server::start(&start, socket) => match started {
+            Ok(server) => server,
+            Err(error) => {
+                tracing::warn!(%error, "Codex's server did not start for a session");
+                return;
+            }
         }
     };
     let mut relays = JoinSet::new();
     let (codex_ready, ready) = oneshot::channel();
     relays.spawn(relay(first, socket.to_owned(), Some(codex_ready)));
-    let left = CancellationToken::new();
-    let mut ours = tokio::spawn(follow(
+    let left = stop.child_token();
+    let mut ours = JoinSet::new();
+    ours.spawn(follow(
         socket.to_owned(),
         room,
         left.clone(),
@@ -144,6 +146,7 @@ async fn session(
     let mut listens = true;
     while !relays.is_empty() {
         tokio::select! {
+            () = stop.cancelled() => break,
             accepted = listener.accept(), if listens => match accepted {
                 Ok(stream) => {
                     relays.spawn(relay(stream, socket.to_owned(), None));
@@ -153,9 +156,10 @@ async fn session(
             _ = relays.join_next() => {}
         }
     }
+    relays.abort_all();
     left.cancel();
-    drop(tokio::time::timeout(END, &mut ours).await);
-    ours.abort();
+    drop(tokio::time::timeout(END, ours.join_next()).await);
+    ours.abort_all();
     server.stop().await;
 }
 
@@ -282,21 +286,17 @@ impl Server {
     }
 
     async fn stop(mut self) {
-        if self.child.id().is_none() {
-            return;
+        if self.child.id().is_some() {
+            self.group.end(false);
+            drop(tokio::time::timeout(END, self.child.wait()).await);
         }
-        self.group.end(false);
-        if tokio::time::timeout(END, self.child.wait()).await.is_err() {
-            self.group.end(true);
-        }
+        self.group.end(true);
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            self.group.end(true);
-        }
+        self.group.end(true);
         drop(std::fs::remove_file(&self.socket));
     }
 }
@@ -564,7 +564,7 @@ where
 
 async fn ask_for_commands(room: mpsc::Sender<Job>, link: String, commands: mpsc::Sender<Value>) {
     loop {
-        let (reply, next) = oneshot::channel();
+        let (reply, mut next) = oneshot::channel();
         let job = Job::Next {
             link: link.clone(),
             reply,
@@ -572,16 +572,23 @@ async fn ask_for_commands(room: mpsc::Sender<Job>, link: String, commands: mpsc:
         if room.send(job).await.is_err() {
             return;
         }
-        match tokio::time::timeout(ASK_AGAIN, next).await {
-            Ok(Ok(Some(given))) => {
+        let wait = tokio::time::sleep(ASK_AGAIN);
+        tokio::pin!(wait);
+        let received = tokio::select! {
+            biased;
+            res = &mut next => res.ok(),
+            () = &mut wait => next.try_recv().ok(),
+        };
+        match received {
+            Some(Some(given)) => {
                 for command in given {
                     if commands.send(command).await.is_err() {
                         return;
                     }
                 }
             }
-            Ok(Ok(None)) => return,
-            Ok(Err(_)) | Err(_) => {}
+            Some(None) => return,
+            None => {}
         }
     }
 }
