@@ -116,7 +116,7 @@ struct RepositoryPicker: View {
                     Image(icon: .lock.fill).font(scaled: 9).foregroundStyle(theme.colors.inkFaint)
                 }
                 if adding == url {
-                    ProgressView().controlSize(.small)
+                    Spinner(size: 14)
                 } else if done {
                     Image(icon: .check).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.ready)
                 }
@@ -206,7 +206,7 @@ struct IssuePicker: View {
             Image(icon: .repository).font(scaled: 10, weight: .semibold)
             Text(repository.name).appTextStyle(.caption)
             if loading.contains(repository.id) {
-                ProgressView().controlSize(.mini)
+                Spinner(size: 11)
             }
         }
         .foregroundStyle(theme.colors.inkFaint).padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 2)
@@ -234,7 +234,7 @@ struct IssuePicker: View {
                 Text("Add issue #\(String(number))").appTextStyle(.body).foregroundStyle(theme.colors.ink)
                 Spacer(minLength: 6)
                 if adding == key(number, in: repository) {
-                    ProgressView().controlSize(.small)
+                    Spinner(size: 14)
                 } else {
                     Image(icon: .add).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.inkMuted)
                 }
@@ -254,7 +254,7 @@ struct IssuePicker: View {
                 Spacer(minLength: 6)
                 Text(verbatim: "#\(issue.number)").appTextStyle(.caption).monospacedDigit().foregroundStyle(theme.colors.inkFaint)
                 if adding == key(issue.number, in: repository) {
-                    ProgressView().controlSize(.small)
+                    Spinner(size: 14)
                 } else {
                     Image(icon: imported ? .check : .add).font(scaled: 11, weight: .bold)
                         .foregroundStyle(imported ? theme.colors.ready : theme.colors.inkMuted)

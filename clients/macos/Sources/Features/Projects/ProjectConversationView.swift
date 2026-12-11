@@ -142,22 +142,19 @@ struct ProjectConversationView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if !state.followsLatest {
-                    ProjectLatestKey(unread: state.unread, identifier: "project.messages.latest") {
-                        withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
+                ZStack {
+                    if !state.followsLatest {
+                        ProjectLatestKey(unread: state.unread, identifier: "project.messages.latest") {
+                            withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
+                        }
+                        .padding(10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .padding(10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                .animation(theme.motion.spring, value: state.followsLatest)
             }
-            .animation(theme.motion.spring, value: state.followsLatest)
             .onChange(of: messages.last?.id) { _, _ in
                 if state.followsLatest {
-                    withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
-                }
-            }
-            .onChange(of: state.followsLatest) { _, follows in
-                if follows {
                     withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
                 }
             }

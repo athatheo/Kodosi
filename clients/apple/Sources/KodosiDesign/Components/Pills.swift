@@ -249,6 +249,7 @@ public struct SectionDock: View {
                                 .matchedGeometryEffect(id: "thumb", in: thumb)
                         }
                     }
+                    .clipShape(Capsule())
                     .overlay(alignment: .topTrailing) {
                         if item.fresh, !selected {
                             BreathingDot(color: theme.colors.glowOrange, size: 6).offset(x: -3, y: 3)
@@ -256,7 +257,6 @@ public struct SectionDock: View {
                         }
                     }
                     .touchTarget(Capsule())
-                    .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help(item.title)

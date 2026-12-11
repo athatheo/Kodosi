@@ -106,7 +106,7 @@ final class AppDependencies {
         canSend: { [weak self] in self?.dosi.state != .unavailable },
         openSettings: { [weak self] in self?.workbench.showDosiSettings() },
     )
-    @ObservationIgnored private var otherLaunchers: [String: LauncherState] = [:]
+    @ObservationIgnored var otherLaunchers: [String: LauncherState] = [:]
     @ObservationIgnored private var outdatedHostRestarted = false
     private var eventTask: Task<Void, Never>?
     var activationTasks: [String: Task<Void, Never>] = [:]
@@ -298,6 +298,10 @@ final class AppDependencies {
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()
+        dosiTouches.removeAll()
+        dosiTouched.removeAll()
+        documentPages.closeAll()
+        canvas.observe([])
         inbox.close()
         eventTask?.cancel()
         eventTask = nil

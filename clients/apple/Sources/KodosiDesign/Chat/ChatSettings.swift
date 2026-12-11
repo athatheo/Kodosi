@@ -67,7 +67,7 @@ struct ChatSettings: View {
             #endif
                 .accessibilityIdentifier("chat.settings.find")
             if chat.settings.isEmpty {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 120)
+                Spinner(size: 16).frame(maxWidth: .infinity, minHeight: 120)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) { rows }

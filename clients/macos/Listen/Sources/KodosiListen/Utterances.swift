@@ -3,6 +3,7 @@ import Accelerate
 struct SpeechLevel {
     private static let lowest: Float = 0.004
     private static let filled: Float = 0.000_1
+    private static let highestFloor: Float = 0.02
 
     private var floor: Float = 0.001
 
@@ -10,7 +11,12 @@ struct SpeechLevel {
         var level: Float = 0
         vDSP_rmsqv(frame, 1, &level, vDSP_Length(frame.count))
         if level > Self.filled {
-            floor = level < floor ? level : floor * 0.9999 + level * 0.0001
+            if level < floor {
+                floor = floor * 0.95 + level * 0.05
+            } else {
+                let target = min(level, floor * 2, Self.highestFloor)
+                floor = floor * 0.992 + target * 0.008
+            }
         }
         return (level, level > max(floor * 4, Self.lowest))
     }

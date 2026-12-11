@@ -99,6 +99,25 @@ public final class CanvasDocumentPages {
         await pages["\(session)/\(key)"]?.selectedWords()
     }
 
+    public func closeAll() {
+        for entry in waiting {
+            entry.closing.cancel()
+        }
+        waiting.removeAll()
+        held.removeAll()
+        for page in pages.values {
+            page.close()
+        }
+        pages.removeAll()
+    }
+
+    public func trimUnused() {
+        let places = waiting.map(\.place)
+        for place in places {
+            close(place)
+        }
+    }
+
     fileprivate func leave(_ page: CanvasDocumentPage, key: String, in session: String) {
         let place = "\(session)/\(key)"
         guard pages[place] === page else {

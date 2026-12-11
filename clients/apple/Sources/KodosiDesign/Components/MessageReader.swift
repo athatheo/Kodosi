@@ -5,8 +5,8 @@
     import Observation
 
     @MainActor @Observable
-    final class MessageReader: NSObject {
-        static let shared = MessageReader()
+    public final class MessageReader: NSObject {
+        public static let shared = MessageReader()
 
         private(set) var reading: String?
         @ObservationIgnored private let voice = AVSpeechSynthesizer()
@@ -36,7 +36,7 @@
             voice.speak(utterance)
         }
 
-        func stop() {
+        public func stop() {
             current = nil
             voice.stopSpeaking(at: .immediate)
             ended()
@@ -59,12 +59,12 @@
     }
 
     extension MessageReader: AVSpeechSynthesizerDelegate {
-        nonisolated func speechSynthesizer(_: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        public nonisolated func speechSynthesizer(_: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
             let finished = ObjectIdentifier(utterance)
             Task { @MainActor in self.finished(finished) }
         }
 
-        nonisolated func speechSynthesizer(_: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        public nonisolated func speechSynthesizer(_: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
             let finished = ObjectIdentifier(utterance)
             Task { @MainActor in self.finished(finished) }
         }

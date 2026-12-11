@@ -44,6 +44,9 @@ struct SheetLayer<Content: View>: View {
         .ignoresSafeArea()
         .onAppear {
             withAnimation(theme.motion.spring) { self.risen = true }
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+            }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 guard event.keyCode == 53, !KodosiPopoverState.shown, !event.goesToSheetOrAlert else { return event }
                 (cancel ?? close)()
@@ -53,6 +56,7 @@ struct SheetLayer<Content: View>: View {
         .onDisappear {
             if let monitor {
                 NSEvent.removeMonitor(monitor)
+                self.monitor = nil
             }
         }
     }

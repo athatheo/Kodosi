@@ -79,6 +79,9 @@ extension ScreenFeed {
             guard let shape, shape != self.shape, let picture = shapes[shape] else { return }
             self.shape = shape
             if cursors[shape] == nil {
+                if cursors.count >= 256 {
+                    cursors = cursors.filter { shapes[$0.key] != nil }
+                }
                 cursors[shape] = NSCursor(image: NSImage(cgImage: picture.image, size: picture.size), hotSpot: picture.hotspot)
             }
             window?.invalidateCursorRects(for: self)

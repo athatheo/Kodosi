@@ -151,7 +151,7 @@ private struct SampleBuffer: @unchecked Sendable {
     let buffer: CMSampleBuffer
 }
 
-private struct VideoDecoder: ~Copyable, @unchecked Sendable {
+private struct VideoDecoder: ~Copyable {
     private var session: VTDecompressionSession?
     private var format: CMFormatDescription?
 
@@ -251,7 +251,7 @@ private final class VideoGPU: @unchecked Sendable {
 
     private let queue: any MTLCommandQueue
     private let pipeline: any MTLRenderPipelineState
-    private let textures: CVMetalTextureCache
+    private let textures: Mutex<TextureCache>
 
     private init?(device: any MTLDevice) {
         guard let queue = device.makeCommandQueue(), let library = try? device.makeLibrary(source: Self.shader, options: nil)
@@ -267,14 +267,19 @@ private final class VideoGPU: @unchecked Sendable {
         }
         self.queue = queue
         self.pipeline = pipeline
-        self.textures = textures
+        self.textures = Mutex(TextureCache(cache: textures))
     }
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
     func draw(_ picture: Picture, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
-        guard let luma = texture(picture.buffer, plane: 0, format: .r8Unorm),
-              let chroma = texture(picture.buffer, plane: 1, format: .rg8Unorm),
+        let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
+            guard let luma = Self.texture(picture.buffer, in: cache.cache, plane: 0, format: .r8Unorm),
+                  let chroma = Self.texture(picture.buffer, in: cache.cache, plane: 1, format: .rg8Unorm)
+            else { return nil }
+            return (luma, chroma)
+        }
+        guard let (luma, chroma) = planes,
               let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer()
         else { return }
         let pass = MTLRenderPassDescriptor()
@@ -299,11 +304,11 @@ private final class VideoGPU: @unchecked Sendable {
         // The GPU reads `luma` and `chroma` until the command buffer completes.
         commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
         commands.commit()
-        CVMetalTextureCacheFlush(textures, 0)
+        flush()
     }
 
     func flush() {
-        CVMetalTextureCacheFlush(textures, 0)
+        textures.withLock { CVMetalTextureCacheFlush($0.cache, 0) }
     }
 
     private static func rect(of picture: Picture, _ placement: VideoPlacement?, in target: CGSize) -> CGRect {
@@ -316,14 +321,18 @@ private final class VideoGPU: @unchecked Sendable {
                       width: size.width * fit, height: size.height * fit)
     }
 
-    private func texture(_ picture: CVPixelBuffer, plane: Int, format: MTLPixelFormat) -> PlaneTexture? {
+    private static func texture(_ picture: CVPixelBuffer, in cache: CVMetalTextureCache, plane: Int, format: MTLPixelFormat) -> PlaneTexture? {
         var texture: CVMetalTexture?
         CVMetalTextureCacheCreateTextureFromImage(
-            nil, textures, picture, nil, format,
+            nil, cache, picture, nil, format,
             CVPixelBufferGetWidthOfPlane(picture, plane), CVPixelBufferGetHeightOfPlane(picture, plane), plane, &texture,
         )
         return texture.map(PlaneTexture.init)
     }
+}
+
+private struct TextureCache: ~Copyable {
+    let cache: CVMetalTextureCache
 }
 
 private struct PlaneTexture: @unchecked Sendable {

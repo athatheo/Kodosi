@@ -114,7 +114,7 @@ struct SidebarView: View {
             if deps.workbench.dosiOpen, deps.dosiCanvas != nil {
                 DosiCanvasKey().transition(Self.back(theme))
             }
-            if deps.workbench.dosiOpen, !deps.dosi.items.isEmpty {
+            if deps.workbench.dosiOpen, deps.dosi.hasItems {
                 DosiNewChatButton().transition(Self.back(theme))
             }
         }

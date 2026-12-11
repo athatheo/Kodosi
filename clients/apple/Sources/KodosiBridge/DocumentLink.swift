@@ -96,11 +96,15 @@ public final class DocumentLink: Sendable {
         }
         if let earlier {
             videoPipes?.unwatch(earlier)
+            _ = commands.post("document.close", ["pipe": .string(earlier)])
         }
         do {
             try await register(opening)
         } catch {
-            _ = forget(opening)
+            if forget(opening) {
+                videoPipes?.unwatch(opening)
+                _ = commands.post("document.close", ["pipe": .string(opening)])
+            }
             throw error
         }
     }

@@ -133,8 +133,8 @@ struct NotesWindowView: View {
         if immediate {
             return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
         }
+        guard deps.activateSession(session.id, inProject: session.projectId) else { return false }
         chat.write(text)
-        _ = deps.activateSession(session.id, inProject: session.projectId)
         deps.showWindow()
         return true
     }

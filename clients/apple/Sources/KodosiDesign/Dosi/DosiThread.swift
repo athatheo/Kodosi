@@ -446,8 +446,8 @@ public struct DosiThread: View {
                             }
                         }
                     }
+                    .animation(theme.motion.spring, value: following)
                 }
-                .animation(theme.motion.spring, value: following)
             }
         }
     }

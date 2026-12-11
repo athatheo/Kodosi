@@ -10,13 +10,13 @@ public final class TalkRecognizer {
 
     private struct Transcription {
         let module: any SpeechModule
-        let results: AsyncThrowingStream<TalkResult, any Error>
+        let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void
         let hints: AnalysisContext?
     }
 
     public let format: AVAudioFormat
     private let analyzer: SpeechAnalyzer
-    private let results: AsyncThrowingStream<TalkResult, any Error>
+    private let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void
     private let input: AsyncStream<AnalyzerInput>
     private nonisolated let feed: AsyncStream<AnalyzerInput>.Continuation
     private var reading: Task<Void, Never>?
@@ -25,10 +25,13 @@ public final class TalkRecognizer {
     /// About ten seconds of the microphone's sound.
     private static let mostUnheard = 100
 
-    private init(analyzer: SpeechAnalyzer, format: AVAudioFormat, results: AsyncThrowingStream<TalkResult, any Error>) {
+    private init(
+        analyzer: SpeechAnalyzer, format: AVAudioFormat,
+        read: @escaping @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void,
+    ) {
         self.analyzer = analyzer
         self.format = format
-        self.results = results
+        self.read = read
         (input, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(Self.mostUnheard))
     }
 
@@ -47,13 +50,18 @@ public final class TalkRecognizer {
         let analyzer = SpeechAnalyzer(
             modules: [transcription.module], options: .init(priority: .userInitiated, modelRetention: .lingering),
         )
-        if let hints = transcription.hints {
-            try await analyzer.setContext(hints)
+        do {
+            if let hints = transcription.hints {
+                try await analyzer.setContext(hints)
+            }
+            try await analyzer.prepareToAnalyze(in: format)
+            try Task.checkCancellation()
+        } catch {
+            await analyzer.cancelAndFinishNow()
+            throw error
         }
-        try await analyzer.prepareToAnalyze(in: format)
-        try Task.checkCancellation()
         return await MainActor.run {
-            TalkRecognizer(analyzer: analyzer, format: format, results: transcription.results)
+            TalkRecognizer(analyzer: analyzer, format: format, read: transcription.read)
         }
     }
 
@@ -63,16 +71,18 @@ public final class TalkRecognizer {
     ) async throws {
         try await analyzer.start(inputSequence: input)
         guard !stopped else { throw CancellationError() }
-        reading = Task {
+        let read = read
+        reading = Task { [weak self] in
             var failure: any Error?
             do {
-                for try await words in results where !stopped {
+                try await read { [weak self] words in
+                    guard let self, !self.stopped else { return }
                     heard(words)
                 }
             } catch {
                 failure = error
             }
-            if !stopped {
+            if let self, !self.stopped {
                 ended(failure)
             }
         }
@@ -107,14 +117,28 @@ public final class TalkRecognizer {
         switch await Transcriber.chosen(among: languages) {
         case let .speech(locale)?:
             let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
-            let results = heardWords(transcriber.results) { TalkResult($0.text, final: $0.isFinal, range: $0.range) }
-            return Transcription(module: transcriber, results: results, hints: nil)
+            let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void = { emit in
+                var lastEnd = 0.0
+                for try await result in transcriber.results {
+                    let words = TalkResult(result.text, final: result.isFinal, range: result.range, fallback: lastEnd)
+                    lastEnd = max(lastEnd, words.end)
+                    await emit(words)
+                }
+            }
+            return Transcription(module: transcriber, read: read, hints: nil)
         case let .dictation(locale)?:
             let transcriber = DictationTranscriber(locale: locale, preset: .progressiveLongDictation)
-            let results = heardWords(transcriber.results) { TalkResult($0.text, final: $0.isFinal, range: $0.range) }
+            let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void = { emit in
+                var lastEnd = 0.0
+                for try await result in transcriber.results {
+                    let words = TalkResult(result.text, final: result.isFinal, range: result.range, fallback: lastEnd)
+                    lastEnd = max(lastEnd, words.end)
+                    await emit(words)
+                }
+            }
             let hints = AnalysisContext()
             hints.contextualStrings[.general] = Array(spokenNames(names).prefix(100))
-            return Transcription(module: transcriber, results: results, hints: hints)
+            return Transcription(module: transcriber, read: read, hints: hints)
         case nil:
             throw Failure.unsupported
         }
@@ -124,24 +148,6 @@ public final class TalkRecognizer {
         var seen = Set<String>()
         return names.map { $0.replacing(/[-_.\/\\]+/, with: " ").trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-
-    private nonisolated static func heardWords<Results: AsyncSequence & Sendable>(
-        _ results: Results, words: @escaping @Sendable (Results.Element) -> TalkResult,
-    ) -> AsyncThrowingStream<TalkResult, any Error> where Results.Element: Sendable {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    for try await result in results {
-                        continuation.yield(words(result))
-                    }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
     }
 }
 
@@ -180,7 +186,9 @@ private enum Transcriber {
 }
 
 private extension TalkResult {
-    init(_ words: AttributedString, final: Bool, range: CMTimeRange) {
-        self.init(words: String(words.characters), final: final, start: range.start.seconds, end: range.end.seconds)
+    init(_ words: AttributedString, final: Bool, range: CMTimeRange, fallback: Double) {
+        let start = range.start.isNumeric ? range.start.seconds : fallback
+        let end = range.end.isNumeric ? range.end.seconds : start
+        self.init(words: String(words.characters), final: final, start: start, end: max(start, end))
     }
 }

@@ -13,6 +13,7 @@ public final class DosiStore {
     public private(set) var attachments = DraftAttachments()
     public private(set) var sending = false
     public private(set) var openQuestions: [DosiItem] = []
+    public private(set) var hasItems = false
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var primed = false
@@ -169,6 +170,10 @@ public final class DosiStore {
     }
 
     private func syncOpenQuestions() {
+        let has = !kept.isEmpty
+        if hasItems != has {
+            hasItems = has
+        }
         let next = kept.filter {
             if case let .question(question) = $0.body {
                 question.open

@@ -33,6 +33,7 @@ final class CallListener {
             defaults.set(language, forKey: Self.languageKey)
             modelsReady = nil
             downloadError = nil
+            cachedModels = nil
         }
     }
 
@@ -50,6 +51,7 @@ final class CallListener {
     @ObservationIgnored private var hearing: Task<Void, Never>?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
     @ObservationIgnored private var download: (language: String, task: Task<any Sendable, any Error>)?
+    @ObservationIgnored private var cachedModels: (language: String, models: any Sendable)?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var thrifty = false
 
@@ -138,7 +140,10 @@ final class CallListener {
         download = nil
         downloading = nil
         guard chosen == language else { return }
-        if case let .failure(error) = result {
+        switch result {
+        case let .success(loaded):
+            cachedModels = (chosen, loaded)
+        case let .failure(error):
             if case .languageUnsupported = error as? CallListenFailure {
                 downloadError = (Self.message(error), false)
             } else {
@@ -218,7 +223,11 @@ final class CallListener {
             let chosen = language
             let locale = Locale.Language(identifier: chosen)
             var loaded: any Sendable?
-            if let active = download {
+            if let cached = cachedModels, cached.language == chosen {
+                loaded = cached.models
+            }
+            cachedModels = nil
+            if loaded == nil, let active = download {
                 if active.language == chosen {
                     loaded = try await active.task.value
                 } else {
@@ -303,12 +312,10 @@ final class CallListener {
     }
 
     private func finish() {
-        if let call {
-            let dosi = dosi
-            Task { try? await dosi.stopListening(call.call) }
-        }
+        let endingCall = call
         call = nil
         session = nil
+        cachedModels = nil
         events?.finish()
         events = nil
         hearing?.cancel()
@@ -316,7 +323,18 @@ final class CallListener {
         since = nil
         levels = [:]
         silent = false
-        phase = .off
+        if let endingCall {
+            phase = .stopping
+            let dosi = dosi
+            Task { [weak self] in
+                try? await dosi.stopListening(endingCall.call)
+                if self?.phase == .stopping, self?.session == nil {
+                    self?.phase = .off
+                }
+            }
+        } else {
+            phase = .off
+        }
     }
 
     private static func milliseconds(_ seconds: Double) -> Int {

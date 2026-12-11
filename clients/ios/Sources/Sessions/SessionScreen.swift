@@ -315,21 +315,22 @@ private struct SessionScreenContent: View {
                     }
                 }
                 .padding(8)
+                .animation(theme.motion.spring, value: waitsForConnection(session))
+                .animation(theme.motion.soft, value: controller.sizeNote)
+                .animation(theme.motion.spring, value: arrival)
             }
             .overlay(alignment: .bottomTrailing) {
-                if let file = controller.file, let computer = session?.otherComputer {
-                    FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
-                        .padding(10)
-                        .transition(.opacity.combined(with: .offset(y: 8)))
-                        .allowsHitTesting(false)
+                ZStack {
+                    if let file = controller.file, let computer = session?.otherComputer {
+                        FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
+                            .padding(10)
+                            .transition(.opacity.combined(with: .offset(y: 8)))
+                            .allowsHitTesting(false)
+                    }
                 }
+                .animation(theme.motion.spring, value: controller.file == nil)
             }
             .terminalScope(look(of: session))
-            .animation(theme.motion.soft, value: liveKey)
-            .animation(theme.motion.spring, value: waitsForConnection(session))
-            .animation(theme.motion.soft, value: controller.sizeNote)
-            .animation(theme.motion.spring, value: controller.file == nil)
-            .animation(theme.motion.spring, value: arrival)
     }
 
     private func look(of session: RuntimeSession?) -> TerminalLook {

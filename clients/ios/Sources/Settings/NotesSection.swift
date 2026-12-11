@@ -157,16 +157,21 @@ private struct NotesHostView: View {
             try? await model.sessions.open(session.id)
             let deadline = ContinuousClock.now + .seconds(8)
             while ContinuousClock.now < deadline, model.sessions.session(session.id)?.isConnected != true {
-                try? await Task.sleep(for: .milliseconds(50))
+                do {
+                    try await Task.sleep(for: .milliseconds(50))
+                } catch {
+                    return false
+                }
             }
             guard let updated = model.sessions.session(session.id),
-                  updated.canControl, updated.isOwner,
+                  updated.isOwner,
                   updated.incarnationId == expectedIncarnation,
                   updated.agent.isAgent, updated.agent.rawValue == expectedAgent,
                   updated.shownFace == .chat, updated.face != nil
             else { return false }
             session = updated
         }
+        guard session.canControl else { return false }
         let chat = model.sessions.canvas.chat(session.id)
         if immediate {
             return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))

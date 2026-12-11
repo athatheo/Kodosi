@@ -261,11 +261,15 @@ private struct LevelBar: View {
     let level: Double
 
     var body: some View {
+        let clamped = min(max(level, 0), 1)
         Capsule().fill(theme.colors.ink.opacity(0.12))
             .frame(width: 26, height: 4)
             .overlay(alignment: .leading) {
-                Capsule().fill(theme.colors.ready).frame(width: 26 * min(max(level, 0), 1), height: 4)
+                Capsule().fill(theme.colors.ready)
+                    .frame(width: 26, height: 4)
+                    .scaleEffect(x: clamped, y: 1, anchor: .leading)
             }
-            .animation(.linear(duration: 0.1), value: level)
+            .clipShape(Capsule())
+            .animation(theme.motion.reduced ? nil : .linear(duration: 0.1), value: clamped)
     }
 }

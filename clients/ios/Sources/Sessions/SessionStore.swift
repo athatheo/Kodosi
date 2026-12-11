@@ -50,7 +50,10 @@ final class SessionStore {
         memoryWarning = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeLeft() }
+            MainActor.assumeIsolated {
+                self?.closeLeft()
+                self?.documentPages.trimUnused()
+            }
         }
     }
 
@@ -60,6 +63,7 @@ final class SessionStore {
 
     func reset(userId: String?) {
         releaseLive()
+        documentPages.closeAll()
         self.userId = userId
         entries = []
         dosiCanvases = []
@@ -84,6 +88,7 @@ final class SessionStore {
 
     func releaseAll() {
         releaseLive()
+        documentPages.closeAll()
         watchingSessionId = nil
     }
 

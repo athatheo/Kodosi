@@ -1,13 +1,45 @@
 import AVFoundation
 import CoreAudio
+import Synchronization
+
+private final class TapRefresher: @unchecked Sendable {
+    let stopped = Atomic<Bool>(false)
+    private let bundleID: String
+    private let tap: AudioObjectID
+    private let description: CATapDescription
+    private var processes: Set<AudioObjectID>
+
+    init(bundleID: String, tap: AudioObjectID, description: CATapDescription) {
+        self.bundleID = bundleID
+        self.tap = tap
+        self.description = description
+        processes = Set(description.processes)
+    }
+
+    func update(runningPIDs pids: [pid_t]) {
+        guard !stopped.load(ordering: .acquiring) else { return }
+        let now = Set(AudioProcess.objects(of: bundleID, runningPIDs: pids))
+        guard now != processes else { return }
+        processes = now
+        description.processes = Array(processes)
+        var address = AudioObject.address(kAudioTapPropertyDescription)
+        var changed = Unmanaged.passUnretained(description).toOpaque()
+        _ = AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &changed)
+    }
+}
 
 final class CallTap: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.kodosi.listen.tap")
+    private let refreshQueue = DispatchQueue(label: "com.kodosi.listen.tap.refresh")
+    private var refresher: TapRefresher?
     private let description: CATapDescription
     private let bundleID: String?
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
+    private var currentFormat: AVAudioFormat?
+    private var formatListener: AudioObjectPropertyListenerBlock?
+    private var aliveListener: AudioObjectPropertyListenerBlock?
     private var refresh: any DispatchSourceTimer?
 
     init(app bundleID: String?, batcher: SoundBatcher) throws {
@@ -30,6 +62,7 @@ final class CallTap: @unchecked Sendable {
         guard var stream: AudioStreamBasicDescription = AudioObject.value(tap, kAudioTapPropertyFormat),
               let format = AVAudioFormat(streamDescription: &stream)
         else { throw ListenFailure.noSound(kAudioHardwareUnspecifiedError) }
+        currentFormat = format
         // The device holds only the tap. An output device in it would add its own input, such as a
         // headset's microphone, to the buffers, and would bind the tap to that device.
         let aggregate: [String: Any] = [
@@ -41,51 +74,88 @@ final class CallTap: @unchecked Sendable {
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
         ]
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
-        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, time, _, _ in
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
+        let tapID = tap
+        let onFormat: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self,
+                  var updated: AudioStreamBasicDescription = AudioObject.value(tapID, kAudioTapPropertyFormat),
+                  let next = AVAudioFormat(streamDescription: &updated)
+            else { return }
+            currentFormat = next
+        }
+        var formatAddress = AudioObject.address(kAudioTapPropertyFormat)
+        if AudioObjectAddPropertyListenerBlock(tap, &formatAddress, queue, onFormat) == noErr {
+            formatListener = onFormat
+        }
+        let onAlive: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self,
+                  var updated: AudioStreamBasicDescription = AudioObject.value(tapID, kAudioTapPropertyFormat),
+                  let next = AVAudioFormat(streamDescription: &updated)
+            else { return }
+            currentFormat = next
+        }
+        var aliveAddress = AudioObject.address(kAudioDevicePropertyDeviceIsAlive)
+        if AudioObjectAddPropertyListenerBlock(device, &aliveAddress, queue, onAlive) == noErr {
+            aliveListener = onAlive
+        }
+        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, time, _, _ in
+            guard let format = self?.currentFormat,
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil)
+            else { return }
             let stamp = time.pointee
             batcher.take(buffer, at: stamp.mFlags.contains(.hostTimeValid) ? stamp.mHostTime : mach_absolute_time())
         })
         try check(AudioDeviceStart(device, proc))
         if let bundleID {
-            refresh = Self.follow(bundleID, tap: tap, description: description, on: queue)
+            let refresher = TapRefresher(bundleID: bundleID, tap: tap, description: description)
+            self.refresher = refresher
+            refresh = Self.follow(bundleID, refresher: refresher, on: refreshQueue)
         }
     }
 
     /// The timer does not keep the tap, so the tap never ends on the timer's queue.
     private static func follow(
-        _ bundleID: String, tap: AudioObjectID, description: CATapDescription, on queue: DispatchQueue,
+        _ bundleID: String, refresher: TapRefresher, on queue: DispatchQueue,
     ) -> any DispatchSourceTimer {
-        var processes = Set(description.processes)
-        let timer = DispatchSource.makeTimerSource(queue: queue)
+        let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 3, repeating: 3)
         timer.setEventHandler {
-            let now = Set(AudioProcess.objects(of: bundleID))
-            guard now != processes else { return }
-            processes = now
-            description.processes = Array(processes)
-            var address = AudioObject.address(kAudioTapPropertyDescription)
-            var changed = Unmanaged.passUnretained(description).toOpaque()
-            _ = AudioObjectSetPropertyData(tap, &address, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &changed)
+            let pids = AudioProcess.runningPIDs(of: bundleID)
+            queue.async {
+                refresher.update(runningPIDs: pids)
+            }
         }
         timer.resume()
         return timer
     }
 
     func stop() {
+        refresher?.stopped.store(true, ordering: .releasing)
         if let refresh {
             refresh.cancel()
-            queue.sync {}
+            refreshQueue.sync {}
         }
         refresh = nil
+        refresher = nil
+        if let aliveListener, device != kAudioObjectUnknown {
+            var address = AudioObject.address(kAudioDevicePropertyDeviceIsAlive)
+            AudioObjectRemovePropertyListenerBlock(device, &address, queue, aliveListener)
+            self.aliveListener = nil
+        }
+        if let formatListener, tap != kAudioObjectUnknown {
+            var address = AudioObject.address(kAudioTapPropertyFormat)
+            AudioObjectRemovePropertyListenerBlock(tap, &address, queue, formatListener)
+            self.formatListener = nil
+        }
         if device != kAudioObjectUnknown {
             AudioDeviceStop(device, proc)
             if let proc {
                 AudioDeviceDestroyIOProcID(device, proc)
             }
+            proc = nil
             AudioHardwareDestroyAggregateDevice(device)
             device = AudioObjectID(kAudioObjectUnknown)
         }
+        queue.sync {}
         if tap != kAudioObjectUnknown {
             AudioHardwareDestroyProcessTap(tap)
             tap = AudioObjectID(kAudioObjectUnknown)
@@ -141,7 +211,10 @@ final class Microphone {
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw ListenFailure.noMicrophone }
         let batcher = batcher
-        node.installTap(onBus: 0, bufferSize: 4096, format: format) { @Sendable buffer, time in
+        let bufferSize = AVAudioFrameCount(max(format.sampleRate / 50, 256))
+        // A tap with another format than its microphone ends the app, and the format read here can be the one
+        // before a change of the audio device.
+        node.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable buffer, time in
             batcher.take(buffer, at: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
         }
     }

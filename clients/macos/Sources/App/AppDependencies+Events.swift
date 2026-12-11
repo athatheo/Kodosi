@@ -37,6 +37,11 @@ extension AppDependencies {
             dosiDictation.end(keepingWords: false)
             listener.drop()
             dosi.reset()
+            dosiTouches.removeAll()
+            dosiTouched.removeAll()
+            otherLaunchers.removeAll()
+            documentPages.closeAll()
+            observeCanvases()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
             reportedVisible = nil; dosiCanvasViewed = nil

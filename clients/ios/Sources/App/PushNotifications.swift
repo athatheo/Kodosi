@@ -30,6 +30,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var asking = false
     @ObservationIgnored private var names: SessionNames?
+    @ObservationIgnored private var lastSettled: (attention: Set<String>, waiting: Int)?
 
     init(commands: CommandSink) {
         self.commands = commands
@@ -39,6 +40,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func accountChanged(ready: Bool) {
         self.ready = ready
+        lastSettled = nil
         if ready {
             refresh(registering: true)
         } else {
@@ -127,8 +129,13 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func settle(_ sessions: [RuntimeSession]) {
-        let marked = KeptSessions(Set(sessions.filter(\.attention).map(\.id)))
+        let attention = Set(sessions.filter(\.attention).map(\.id))
         let waiting = SessionCatalog.unseenWaits(sessions)
+        if let lastSettled, lastSettled.attention == attention, lastSettled.waiting == waiting {
+            return
+        }
+        lastSettled = (attention, waiting)
+        let marked = KeptSessions(attention)
         Task {
             let center = UNUserNotificationCenter.current()
             let delivered = await center.deliveredNotifications()

@@ -168,7 +168,7 @@ struct FoldFlights: View {
         }
         if let frames {
             let live = Set(
-                deps.listedSessions.flatMap { [FoldMark.session($0.id).id(.row), FoldMark.session($0.id).id(.rail)] }
+                deps.sidebarListing.sessions.flatMap { [FoldMark.session($0.id).id(.row), FoldMark.session($0.id).id(.rail)] }
                     + deps.projects.entries.flatMap { [FoldMark.project($0.id).id(.row), FoldMark.project($0.id).id(.rail)] },
             )
             frames.prune(keeping: live)

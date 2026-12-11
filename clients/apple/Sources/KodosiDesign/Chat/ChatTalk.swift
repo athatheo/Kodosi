@@ -68,6 +68,9 @@ public final class ChatTalk {
     }
 
     private func begin(names: [String]) {
+        #if os(iOS)
+            MessageReader.shared.stop()
+        #endif
         Self.current?.end()
         Self.current = self
         let earlier = Self.closing
@@ -85,7 +88,12 @@ public final class ChatTalk {
 
     func send() {
         guard phase == .listening else { return }
-        apply(turn.askToSend(at: Date(), holding: holds))
+        let step = turn.askToSend(at: Date(), holding: holds)
+        apply(step)
+        if step == .wait, turn.sendAsked != nil {
+            let listener = listener
+            Task { await listener?.settle() }
+        }
     }
 
     public func end(keepingWords: Bool = true) {
@@ -161,7 +169,13 @@ public final class ChatTalk {
         while phase == .listening, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             guard phase == .listening, !Task.isCancelled else { return }
-            apply(turn.tick(at: Date(), holding: holds))
+            let askedBefore = turn.sendAsked
+            let step = turn.tick(at: Date(), holding: holds)
+            apply(step)
+            if step == .wait, askedBefore == nil, turn.sendAsked != nil {
+                let listener = listener
+                Task { await listener?.settle() }
+            }
         }
     }
 
@@ -223,6 +237,7 @@ protocol TalkInput: AnyObject {
         names: [String], heard: @escaping @MainActor (TalkResult) -> Void, loudness: @escaping @MainActor (Double) -> Void,
         ended: @escaping @MainActor (any Error?) -> Void,
     ) async throws -> Self
+    func settle() async
     func stop() async
 }
 
@@ -275,6 +290,11 @@ private final class TalkListener: TalkInput {
         return listener
     }
 
+    func settle() async {
+        guard !stopped else { return }
+        await recognizer.settle()
+    }
+
     func stop() async {
         guard !stopped else { return }
         stopped = true
@@ -319,6 +339,8 @@ private final class Microphone: @unchecked Sendable {
     private let format: AVAudioFormat
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
+    private var tappedFormat: AVAudioFormat?
+    private var converter: TalkConverter?
     private var tapped = false
     private var audioTaken = false
     private var closed = false
@@ -402,11 +424,18 @@ private final class Microphone: @unchecked Sendable {
         let node = engine.inputNode
         let hardware = node.outputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else { throw TalkInputFailure.noMicrophone }
-        let converter = TalkConverter(from: hardware, to: format)
-        let feed = feed
-        let loudness = loudness
-        node.installTap(onBus: 0, bufferSize: 4096, format: hardware) { buffer, _ in
+        tappedFormat = nil
+        converter = nil
+        let bufferSize = AVAudioFrameCount(max(hardware.sampleRate / 50, 256))
+        // A tap with another format than its microphone ends the app, and the format read here can be the one
+        // before a change of the audio device.
+        node.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable [weak self] buffer, _ in
+            guard let self else { return }
             loudness(buffer.decibelsBelowFullScale)
+            if buffer.format != tappedFormat {
+                tappedFormat = buffer.format
+                converter = TalkConverter(from: buffer.format, to: format)
+            }
             guard let converted = converter?.convert(buffer) else { return }
             feed(converted)
         }

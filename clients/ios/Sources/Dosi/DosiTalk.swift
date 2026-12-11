@@ -131,6 +131,9 @@ final class DosiTalk {
 
     private func open(with computer: DosiComputer, names: [String], attempt: Int) async {
         do {
+            MessageReader.shared.stop()
+            await ChatTalk.releaseMicrophone()
+            guard current(attempt) else { return }
             guard await AVAudioApplication.requestRecordPermission() else {
                 return fail(.microphone, attempt: attempt)
             }
@@ -149,18 +152,22 @@ final class DosiTalk {
             guard current(attempt) else { return }
             let session = TalkAudio()
             audio = session
-            try session.take(answering: true)
             let voice = try DosiTalkSound(
                 runtime: runtime, words: words.format, hearWords: { words.hear($0) },
                 loudness: { [weak self] decibels in Task { @MainActor in self?.hearSound(decibels) } },
             )
             sound = voice
             watch(voice, session)
-            try voice.start()
+            try await voice.start(audio: session)
+            guard current(attempt) else { return }
             guard runtime.talkPlay(through: voice) else { throw Failure.noRuntime }
-            phase = .on
             ScreenAwake.talk(on: true)
             _ = try await commands.request("talk.start", ["device": .string(computer.device), "models": .string(models.path)])
+            guard current(attempt) else {
+                commands.send("talk.stop")
+                return
+            }
+            phase = .on
         } catch TalkRecognizer.Failure.unsupported {
             fail(.unsupported, attempt: attempt)
         } catch {
@@ -217,13 +224,16 @@ final class DosiTalk {
         ScreenAwake.talk(on: false)
         let (recognizer, sound, audio) = (recognizer, sound, audio)
         (self.recognizer, self.sound, self.audio) = (nil, nil, nil)
-        sound?.stop()
         runtime.talkPlayEnded()
         let (earlier, presence) = (stopping, DosiTalkPresence.end())
         stopping = Task {
             await earlier?.value
+            if let sound {
+                await sound.stop(audio: audio)
+            } else if let audio {
+                await Task.detached { audio.restore() }.value
+            }
             await recognizer?.stop()
-            audio?.restore()
             await presence.value
         }
         changed()
@@ -238,6 +248,9 @@ final class DosiTalk {
             pending = ""
             runtime.talkWords(done: words, pending: "", from: result.start, to: result.end, settled: false)
         } else {
+            settling?.cancel()
+            settling = nil
+            settled = false
             pending = result.words
             runtime.talkWords(done: "", pending: pending, from: result.start, to: result.end, settled: false)
         }
@@ -285,13 +298,13 @@ final class DosiTalk {
             }
         })
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: sound.engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 guard let self, let sound = self.sound else { return }
                 do {
-                    try sound.restart()
+                    try await sound.restart()
                 } catch {
                     Logger.app.error("A talk with Dosi lost its audio: \(error.localizedDescription, privacy: .public)")
-                    self.lose(audible: false)
+                    lose(audible: false)
                 }
             }
         })
