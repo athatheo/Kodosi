@@ -301,12 +301,27 @@ struct DosiSettingsView: View {
     }
 
     private static func memoryLineCount(_ text: String) -> Int {
-        var trimmed = text[...]
-        while let last = trimmed.last, last.isNewline {
-            trimmed = trimmed.dropLast()
+        var bytes = text.utf8[...]
+        while let last = bytes.last, last == 0x0A || last == 0x0D {
+            bytes = bytes.dropLast()
         }
-        guard !trimmed.isEmpty else { return 0 }
-        return trimmed.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
+        guard !bytes.isEmpty else { return 0 }
+        var lines = 1
+        var previous: UInt8 = 0
+        for byte in bytes {
+            if byte == 0x0A {
+                lines += 1
+            } else if byte == 0x0D {
+                lines += 1
+            } else if previous == 0x0D {
+                // standalone CR already counted above
+            }
+            if byte == 0x0A, previous == 0x0D {
+                lines -= 1
+            }
+            previous = byte
+        }
+        return lines
     }
 
     private func loadInstructions() async {

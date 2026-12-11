@@ -5,6 +5,7 @@ import SwiftUI
 struct AppShell: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var picture: ChatPictureViewing?
 
     var body: some View {
@@ -70,6 +71,13 @@ struct AppShell: View {
         .blockConfirmation(item: $workbench.blocking, name: \.name) { target in deps.people.block(handle: target.handle) }
         .onChange(of: workbench.stagedSessionIds) { _, _ in deps.reconcileTerminals() }
         .onChange(of: workbench.focusedSessionId) { _, _ in deps.reconcileTerminals() }
+        .onChange(of: workbench.section) { _, _ in deps.errorMessage = nil }
+        .onChange(of: workbench.selectedSessionId) { _, _ in deps.errorMessage = nil }
+        .onChange(of: deps.doneMessage) { _, done in
+            if done != nil {
+                deps.errorMessage = nil
+            }
+        }
         .background(VisibleReporter())
         .onChange(of: terminalsInteractive, initial: true) { _, open in workbench.stageTakesKeys = open }
     }
@@ -189,6 +197,14 @@ struct AppShell: View {
                 NoticePill(message: error, identifier: "shell.error") { deps.errorMessage = nil }
                     .padding(.top, Metrics.frameInset + 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: error) {
+                        AccessibilityNotification.Announcement(error).post()
+                        guard !voiceOver else { return }
+                        try? await Task.sleep(for: .seconds(8))
+                        if deps.errorMessage == error {
+                            deps.errorMessage = nil
+                        }
+                    }
             } else if let device = deps.deviceNotice {
                 NoticePill(message: device.message, identifier: "shell.devices", sign: .status(.hand), action: deps.openDeviceNotice,
                            actionTitle: Text(device.actionTitle), dismiss: deps.dismissDeviceNotice)

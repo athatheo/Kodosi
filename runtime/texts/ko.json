@@ -420,7 +420,6 @@
 "You have too many sessions.": "세션이 너무 많아요.",
 "You own the most projects that you can own ({most}). Delete a project to make a new one.": "소유할 수 있는 프로젝트 수가 최대({most})에 도달했어요. 새 프로젝트를 만들려면 프로젝트를 삭제하세요.",
 "You reset your trusted devices on another device. Approve this device from that device, or start fresh here.": "다른 기기에서 신뢰하는 기기를 초기화했어요. 그 기기에서 이 기기를 승인하거나 여기서 새로 시작하세요.",
-"You sent that message already.": "그 메시지는 이미 보냈어요.",
 "You started this host with `kodosi host`. Stop it from its terminal.": "이 호스트는 `kodosi host`로 시작했어요. 해당 터미널에서 중지하세요.",
 "You tried too many user names. You can try another one in 30 minutes.": "사용자 이름을 너무 많이 시도했어요. 30분 뒤에 하나 더 시도할 수 있어요.",
 "Your other devices cannot do this on this computer.": "내 다른 기기에서는 이 컴퓨터에서 이 작업을 할 수 없어요.",

@@ -9,7 +9,7 @@ import Kodosi.Models 1.0 as Models
 Item {
     id: root
 
-    readonly property bool typed: Models.Dosi.draft.trim().length > 0 || Models.Dosi.attachmentNames.length > 0
+    readonly property bool typed: /\S/.test(Models.Dosi.draft) || Models.Dosi.attachmentNames.length > 0
     readonly property bool stops: Models.Dosi.busy && !typed
     readonly property bool focused: field.activeFocus
     readonly property var queued: Models.Dosi.details.queued || []

@@ -21,7 +21,10 @@ use super::{
 };
 use crate::{
     canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
-    terminal::{AgentRuns, Attached, ChatAgent, TerminalFace, keep_file, picture_part},
+    terminal::{
+        AgentRuns, Attached, ChatAgent, MOST_MESSAGE_FILES, SentFile, TerminalFace, keep_file,
+        picture_part,
+    },
     text::Text,
 };
 
@@ -30,6 +33,12 @@ const MOST_PICTURES_AT_ONCE: usize = 8;
 const SILENCE: Duration = Duration::from_secs(45);
 const TEXT_PACE: Duration = Duration::from_millis(66);
 const GRACE: Duration = Duration::from_secs(3);
+const INLINE_MESSAGE_BYTES: usize = 8 * 1024;
+const INLINE_MESSAGE_LINES: usize = 120;
+const PREVIEW_HEAD_BYTES: usize = 700;
+const PREVIEW_HEAD_LINES: usize = 8;
+const PREVIEW_TAIL_BYTES: usize = 350;
+const PREVIEW_TAIL_LINES: usize = 4;
 const MOST_DECISIONS: usize = 32;
 const MOST_TAKEN: usize = 64;
 
@@ -609,7 +618,7 @@ impl Room {
             }
             return Ok(());
         }
-        let (pictured, files) = match self.files.clone() {
+        let (pictured, mut files) = match self.files.clone() {
             Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
                 let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
                     .await
@@ -629,8 +638,23 @@ impl Room {
         if text.is_empty() && pictured.is_empty() && files.is_empty() {
             return Ok(());
         }
+        let inline_text = if !super::agent::is_command(text)
+            && is_long_message(text)
+            && files.len() < MOST_MESSAGE_FILES
+            && let Some(folder) = self.files.clone()
+        {
+            let full = text.to_owned();
+            if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || keep_long_text(&folder, full)).await {
+                files.push(saved);
+                long_message_preview(text)
+            } else {
+                ends_of(text, MOST_MESSAGE)
+            }
+        } else {
+            ends_of(text, MOST_MESSAGE)
+        };
         let peers = self.peers();
-        let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers).with_files(&files);
+        let message = Message::naming(inline_text, &peers).with_files(&files);
         let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
         if let Some(agent) = &mut self.agent {
             if !agent.takes(text) {
@@ -988,9 +1012,96 @@ fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
     })
 }
 
+fn is_long_message(text: &str) -> bool {
+    text.len() > INLINE_MESSAGE_BYTES
+        || text.bytes().filter(|&b| b == b'\n').count() >= INLINE_MESSAGE_LINES
+}
+
+fn keep_long_text(folder: &std::path::Path, text: String) -> Option<String> {
+    let file = SentFile::new(Bytes::from(text), "message.txt".to_owned()).ok()?;
+    match keep_file(folder, &file).map(|path| path.into_os_string().into_string()) {
+        Ok(Ok(path)) => Some(path),
+        Ok(Err(_)) => None,
+        Err(error) => {
+            tracing::warn!(%error, "long message text could not be saved as a file");
+            None
+        }
+    }
+}
+
+fn long_message_preview(text: &str) -> String {
+    let head_end = {
+        let mut end = 0;
+        let mut lines = 0;
+        for (idx, ch) in text.char_indices() {
+            let next = idx + ch.len_utf8();
+            if next > PREVIEW_HEAD_BYTES {
+                break;
+            }
+            end = next;
+            if ch == '\n' {
+                lines += 1;
+                if lines >= PREVIEW_HEAD_LINES {
+                    break;
+                }
+            }
+        }
+        end
+    };
+    let tail_start = {
+        let mut start = text.len();
+        let mut lines = 0;
+        for (idx, ch) in text.char_indices().rev() {
+            if idx < head_end || text.len() - idx > PREVIEW_TAIL_BYTES {
+                break;
+            }
+            if ch == '\n' {
+                lines += 1;
+                if lines > PREVIEW_TAIL_LINES {
+                    break;
+                }
+            }
+            start = idx;
+        }
+        start
+    };
+    let head = text[..head_end].trim_end();
+    let tail = text[tail_start..].trim_start();
+    if tail.is_empty() || tail_start <= head_end {
+        format!("{head}\n…")
+    } else {
+        format!("{head}\n…\n{tail}")
+    }
+}
+
 async fn changed(peers: Option<&mut watch::Receiver<Peers>>) -> bool {
     match peers {
         Some(peers) => peers.changed().await.is_ok(),
         None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod long_message_tests {
+    use super::*;
+
+    #[test]
+    fn long_message_saves_full_text_and_keeps_head_and_tail_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let files_dir = std::fs::canonicalize(dir.path()).unwrap().join("files");
+        let body = format!(
+            "crash report header\n{}\nclosing note with bug 18",
+            "frame line 0x104e0c000\n".repeat(500)
+        );
+        assert!(is_long_message(&body));
+        let path = keep_long_text(&files_dir, body.clone()).expect("saved txt file");
+        assert!(path.ends_with(".txt"));
+        let disk = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(disk, body);
+
+        let preview = long_message_preview(&body);
+        assert!(preview.starts_with("crash report header"));
+        assert!(preview.contains("closing note with bug 18"));
+        assert!(preview.len() < 1400);
     }
 }

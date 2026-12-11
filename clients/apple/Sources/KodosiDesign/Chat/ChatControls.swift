@@ -3,7 +3,7 @@ import SwiftUI
 
 enum ChatCommandMatch {
     static func commands(_ commands: [ChatCommand], for draft: String) -> [ChatCommand] {
-        guard draft.hasPrefix("/"), !draft.contains(where: \.isWhitespace) else { return [] }
+        guard draft.first == "/", draft.utf8.count <= 64, !draft.contains(where: \.isWhitespace) else { return [] }
         let typed = draft.dropFirst().lowercased()
         let starting = commands.filter { $0.name.lowercased().hasPrefix(typed) }
         guard !typed.isEmpty else { return starting }

@@ -170,9 +170,8 @@ impl Viewer {
         expect(dead_code, reason = "a computer runs the engine")
     )]
     pub(crate) fn unqueue(&mut self, id: &str, out: &mut Output) -> Result<()> {
-        self.chat
-            .take_back(id, out)
-            .ok_or_else(|| Error::Refused(text!("You sent that message already.")))
+        let _ = self.chat.take_back(id, out);
+        Ok(())
     }
 
     pub(crate) fn answer(

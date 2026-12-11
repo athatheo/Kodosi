@@ -71,7 +71,7 @@ fun SessionChatView(
         val watching = scope.launch { chat.watch() }
         onPauseOrDispose { watching.cancel() }
     }
-    val draft = rememberSaveable(session.id, saver = TextFieldState.Saver) { TextFieldState(chat.draft) }
+    val draft = remember(session.id) { TextFieldState(chat.draft) }
     var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
     LaunchedEffect(draft) {
         chat.resume(draft.text.toString(), unsentMessage?.let { SessionChat.Attempt.of(it) })

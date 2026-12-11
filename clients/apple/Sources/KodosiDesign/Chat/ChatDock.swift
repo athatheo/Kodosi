@@ -21,6 +21,12 @@ struct ChatDock<ModelKey: View>: View {
     let sent: () -> Void
     @State private var sends = 0
     @State private var selection: TextSelection?
+    #if os(macOS)
+        @State private var caretUTF16: Int?
+        @State private var caretRequest: (utf16: Int, token: Int)?
+        @State private var caretToken = 0
+        @State private var focusRequest = 0
+    #endif
     /// Words came into the draft from outside its field, and the person goes on after them.
     @State private var continues = false
     @State private var picked = 0
@@ -38,17 +44,26 @@ struct ChatDock<ModelKey: View>: View {
         ChatCommandMatch.commands(chat.commands, for: chat.draft)
     }
 
-    private var mentions: [ProjectMention] {
-        guard suggestions.isEmpty else { return [] }
-        return mentioning.suggestions(in: mentionPrefix, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
-    }
-
     private var mentionCaret: String.Index? {
-        ProjectMentionCompletion.caret(in: chat.draft, selection: selection)
+        #if os(macOS)
+            caretUTF16.flatMap { ProjectMentions.index(utf16Offset: $0, in: chat.draft) } ?? chat.draft.endIndex
+        #else
+            ProjectMentionCompletion.caret(in: chat.draft, selection: selection)
+        #endif
     }
 
-    private var mentionPrefix: String {
-        mentionCaret.map { String(chat.draft[..<$0]) } ?? ""
+    private var mentionQuery: String? {
+        guard suggestions.isEmpty else { return nil }
+        #if os(macOS)
+            return mentioning.query(in: chat.draft, utf16Caret: caretUTF16 ?? chat.draft.utf16.count, focused: focused.wrappedValue)
+        #else
+            return mentioning.query(in: chat.draft, upTo: mentionCaret, focused: focused.wrappedValue)
+        #endif
+    }
+
+    private var mentions: [ProjectMention] {
+        guard let query = mentionQuery else { return [] }
+        return mentioning.suggestions(for: query, targets: chat.peers.map(ProjectMention.init(peer:)))
     }
 
     private var placeholder: String {
@@ -125,22 +140,33 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.snappy, value: suggestions.isEmpty)
         .animation(theme.motion.snappy, value: mentions.map(\.id))
         .onChange(of: chat.draft) { _, _ in picked = 0 }
-        .onChange(of: mentioning.query(in: mentionPrefix, focused: focused.wrappedValue)) { mentioning.queryChanged() }
+        .onChange(of: mentionQuery) { mentioning.queryChanged() }
         .onChange(of: chat.drafted) {
-            if focused.wrappedValue {
-                selection = TextSelection(insertionPoint: chat.draft.endIndex)
-            } else {
-                continues = true
+            #if os(macOS)
+                caretToken += 1
+                caretRequest = (chat.draft.utf16.count, caretToken)
                 if takesKeys {
+                    focusRequest += 1
                     focused.wrappedValue = true
                 }
-            }
+            #else
+                if focused.wrappedValue {
+                    selection = TextSelection(insertionPoint: chat.draft.endIndex)
+                } else {
+                    continues = true
+                    if takesKeys {
+                        focused.wrappedValue = true
+                    }
+                }
+            #endif
         }
         .onChange(of: focused.wrappedValue) { _, focused in
-            guard focused, continues else { return }
-            continues = false
-            // AppKit selects the whole text of a field that it focuses, and the next key would replace it.
-            Task { selection = TextSelection(insertionPoint: chat.draft.endIndex) }
+            #if !os(macOS)
+                guard focused, continues else { return }
+                continues = false
+                // AppKit selects the whole text of a field that it focuses, and the next key would replace it.
+                Task { selection = TextSelection(insertionPoint: chat.draft.endIndex) }
+            #endif
         }
         .talking(talk, in: chat) {
             sends += 1
@@ -193,38 +219,60 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private var field: some View {
-        TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
-            .textFieldStyle(.plain)
-            .tint(theme.colors.accent)
-            .lineLimit(1 ... 8)
         #if os(macOS)
-            .appTextStyle(.callout)
-        #else
-            .appTextStyle(.body)
-        #endif
-            .foregroundStyle(theme.colors.ink)
-            .focused(focused)
-            .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
-            .disabled(!chat.canWrite)
-            .onKeyPress(.return, phases: .down) { press in
-                if press.modifiers.isDisjoint(with: [.shift, .option]) {
+            ComposerTextField(
+                text: $chat.draft,
+                placeholder: placeholder,
+                enabled: chat.canWrite,
+                maxLines: 8,
+                identifier: "chat.input",
+                isFocused: focused.wrappedValue,
+                focusRequest: focusRequest,
+                caretRequest: caretRequest,
+                onFocusChange: { isFocused in
+                    if focused.wrappedValue != isFocused {
+                        focused.wrappedValue = isFocused
+                    }
+                },
+                onCaretChange: { caretUTF16 = $0 },
+                onSubmit: {
                     if !complete() {
                         send()
                     }
-                } else {
-                    breakLine()
-                }
-                return .handled
-            }
-            .onKeyPress(.tab) { complete() ? .handled : .ignored }
-            .onKeyPress(.upArrow) { move(-1) }
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.escape) {
-                mentioning.dismiss(in: mentionPrefix, focused: focused.wrappedValue) ? .handled : .ignored
-            }
-            .accessibilityIdentifier("chat.input")
-        #if os(macOS)
+                },
+                onTab: { complete() },
+                onMove: { move($0) == .handled },
+                onEscape: { mentioning.dismiss(query: mentionQuery) },
+            )
+            .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
             .pastesFiles(chat.attachments, focused: focused.wrappedValue && chat.canWrite)
+        #else
+            TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
+                .textFieldStyle(.plain)
+                .tint(theme.colors.accent)
+                .lineLimit(1 ... 8)
+                .appTextStyle(.body)
+                .foregroundStyle(theme.colors.ink)
+                .focused(focused)
+                .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
+                .disabled(!chat.canWrite)
+                .onKeyPress(.return, phases: .down) { press in
+                    if press.modifiers.isDisjoint(with: [.shift, .option]) {
+                        if !complete() {
+                            send()
+                        }
+                    } else {
+                        breakLine()
+                    }
+                    return .handled
+                }
+                .onKeyPress(.tab) { complete() ? .handled : .ignored }
+                .onKeyPress(.upArrow) { move(-1) }
+                .onKeyPress(.downArrow) { move(1) }
+                .onKeyPress(.escape) {
+                    mentioning.dismiss(query: mentionQuery) ? .handled : .ignored
+                }
+                .accessibilityIdentifier("chat.input")
         #endif
     }
 
@@ -236,6 +284,10 @@ struct ChatDock<ModelKey: View>: View {
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
             if stops {
+                if talk.available {
+                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                        .transition(AnyTransition.pop)
+                }
                 StopKey { chat.stop() }
                     .tip(Text("Stop", bundle: .module))
                     .accessibilityIdentifier("chat.stop")
@@ -283,12 +335,7 @@ struct ChatDock<ModelKey: View>: View {
 
     private func breakLine() {
         var draft = chat.draft
-        let end = draft.endIndex ..< draft.endIndex
-        let range = if case let .selection(range)? = selection?.indices, range.upperBound <= draft.endIndex {
-            range
-        } else {
-            end
-        }
+        let range = ProjectMentionCompletion.bounds(in: draft, selection: selection)
         let offset = draft.distance(from: draft.startIndex, to: range.lowerBound)
         draft.replaceSubrange(range, with: "\n")
         chat.draft = draft
@@ -298,10 +345,12 @@ struct ChatDock<ModelKey: View>: View {
     private func send() {
         guard chat.sendable else { return }
         if chat.quote == nil, let control = chat.control(of: chat.draft) {
+            selection = nil
             chat.draft = ""
             open(control)
             return
         }
+        selection = nil
         guard chat.submit() else { return }
         mentioning.sent()
         sends += 1
@@ -315,14 +364,22 @@ struct ChatDock<ModelKey: View>: View {
         guard let caret = mentionCaret else { return }
         let pick = ProjectMentions.completion(in: chat.draft, at: caret, with: target)
         chat.draft = pick.text
-        selection = TextSelection(insertionPoint: chat.draft.index(chat.draft.startIndex, offsetBy: pick.offset))
-        _ = mentioning.dismiss(in: String(chat.draft.prefix(pick.offset)), focused: focused.wrappedValue)
+        #if os(macOS)
+            caretToken += 1
+            caretRequest = (pick.utf16Offset, caretToken)
+            focusRequest += 1
+        #else
+            selection = TextSelection(insertionPoint: chat.draft.index(chat.draft.startIndex, offsetBy: pick.offset))
+        #endif
+        let pickedIndex = chat.draft.index(chat.draft.startIndex, offsetBy: pick.offset)
+        _ = mentioning.dismiss(query: ProjectMentions.query(in: chat.draft, upTo: pickedIndex))
         focused.wrappedValue = true
     }
 
     private func handOff(_ target: ProjectMention) {
         guard let peer = chat.peers.first(where: { $0.terminal == target.id }), let caret = mentionCaret else { return }
-        if let at = chat.draft[..<caret].lastIndex(of: "@") {
+        let lower = chat.draft.index(caret, offsetBy: -42, limitedBy: chat.draft.startIndex) ?? chat.draft.startIndex
+        if let at = chat.draft[lower ..< caret].lastIndex(of: "@") {
             chat.draft.removeSubrange(at ..< caret)
         }
         mentioning.sent()
@@ -369,7 +426,13 @@ struct ChatDock<ModelKey: View>: View {
         } else {
             let draft = "/\(command.name) "
             chat.draft = draft
-            selection = TextSelection(insertionPoint: draft.endIndex)
+            #if os(macOS)
+                caretToken += 1
+                caretRequest = (draft.utf16.count, caretToken)
+                focusRequest += 1
+            #else
+                selection = TextSelection(insertionPoint: draft.endIndex)
+            #endif
             focused.wrappedValue = true
         }
     }

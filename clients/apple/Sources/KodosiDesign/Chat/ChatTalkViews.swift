@@ -32,7 +32,7 @@ struct ChatTalkArea<Composer: View>: View {
 
 extension SessionChat {
     var typed: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        draft.contains { !$0.isWhitespace }
     }
 }
 
@@ -251,7 +251,8 @@ private struct TalkSendKey: View {
     var body: some View {
         SendKey(enabled: enabled, working: waiting, action: action)
             .overlay {
-                RoundedRectangle(cornerRadius: Radius.md + 4, style: .continuous).trim(from: 0, to: filled)
+                Circle().trim(from: 0, to: filled)
+                    .rotation(.degrees(-90))
                     .stroke(theme.colors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .padding(-4)
                     .allowsHitTesting(false)

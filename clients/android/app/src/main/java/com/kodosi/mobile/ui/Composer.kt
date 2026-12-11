@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -88,28 +89,41 @@ fun MessageComposer(
     val keys: @Composable () -> Unit = {
         val fading = fade<Float>()
         val popping = snappy<Float>()
-        val empty = draft.text.isBlank() && attachments?.sendable != true
+        val empty by remember(draft, attachments) {
+            derivedStateOf { draft.text.isBlank() && attachments?.sendable != true }
+        }
         val mode = when {
             stop != null && empty -> TrailingKey.STOP
-            empty && talk != null -> TrailingKey.TALK
-            else -> TrailingKey.SEND
+            !empty || talk == null -> TrailingKey.SEND
+            else -> TrailingKey.NONE
         }
-        AnimatedContent(
-            mode,
-            transitionSpec = {
-                (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
-                    (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
-            },
-            label = "composer key"
-        ) { key ->
-            when (key) {
-                TrailingKey.STOP -> if (stop != null) KodosiStopKey(stop)
-
-                TrailingKey.TALK -> KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), {
-                    talk?.invoke()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (talk != null) {
+                KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), {
+                    talk.invoke()
                 }, enabled = enabled)
+            }
+            if (mode != TrailingKey.NONE) {
+                AnimatedContent(
+                    mode,
+                    transitionSpec = {
+                        (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
+                            (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
+                    },
+                    label = "composer key"
+                ) { key ->
+                    when (key) {
+                        TrailingKey.STOP -> if (stop != null) KodosiStopKey(stop)
 
-                TrailingKey.SEND -> KodosiSendKey(enabled && !busy && !empty && attachments?.ready != false, busy, send)
+                        TrailingKey.SEND -> KodosiSendKey(
+                            enabled && !busy && !empty && attachments?.ready != false,
+                            busy,
+                            send
+                        )
+
+                        TrailingKey.NONE -> Unit
+                    }
+                }
             }
         }
     }
@@ -142,7 +156,7 @@ fun MessageComposer(
     }
 }
 
-private enum class TrailingKey { SEND, STOP, TALK }
+private enum class TrailingKey { SEND, STOP, NONE }
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.pastedFiles(paste: (List<Uri>) -> Unit): Modifier = contentReceiver { content ->

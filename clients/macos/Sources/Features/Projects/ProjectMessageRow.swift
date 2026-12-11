@@ -76,11 +76,17 @@ struct ProjectMessageRow: View {
 
     private var mine: some View {
         HStack(alignment: .bottom, spacing: 6) {
-            Spacer(minLength: 44)
-            if hovered, let date {
-                ProjectMessageTime(date: date).transition(.opacity)
-            }
+            Spacer(minLength: 56)
             ProjectMessageBody(text: message.text, targets: targets).projectBubble()
+                .overlay(alignment: .bottomLeading) {
+                    if let date {
+                        ProjectMessageTime(date: date)
+                            .fixedSize()
+                            .opacity(hovered ? 1 : 0)
+                            .allowsHitTesting(false)
+                            .alignmentGuide(.leading) { $0[.trailing] + 6 }
+                    }
+                }
         }
     }
 

@@ -10,7 +10,7 @@ struct DosiComposer: View {
     @State private var sent = 0
 
     private var typed: Bool {
-        !model.dosi.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.dosi.attachments.isEmpty
+        model.dosi.draft.contains { !$0.isWhitespace } || !model.dosi.attachments.isEmpty
     }
 
     private var stops: Bool {
@@ -109,19 +109,27 @@ struct DosiComposer: View {
             ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
                 .id(ObjectIdentifier(dosi.attachments))
             if stops {
+                if model.dosiTalk.available, let computer {
+                    TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
+                        .frame(width: 34, height: 34)
+                        .transition(AnyTransition.pop)
+                }
                 StopKey(size: 34) { model.dosi.stop() }
                     .accessibilityIdentifier("dosi.stop")
                     .disabled(dosi.state == .stopping)
                     .transition(AnyTransition.pop)
-            } else if !typed, model.dosiTalk.available, let computer {
-                TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
-                    .frame(width: 34, height: 34)
-                    .transition(AnyTransition.pop)
             } else {
-                SendKey(enabled: canSend, size: 34, action: send)
-                    .accessibilityLabel(Text("Send"))
-                    .accessibilityIdentifier("dosi.send")
-                    .transition(AnyTransition.pop)
+                if model.dosiTalk.available, let computer {
+                    TalkKey(enabled: connected, identifier: "dosi.talk") { model.talkWithDosi(computer) }
+                        .frame(width: 34, height: 34)
+                        .transition(AnyTransition.pop)
+                }
+                if typed || !model.dosiTalk.available || computer == nil {
+                    SendKey(enabled: canSend, size: 34, action: send)
+                        .accessibilityLabel(Text("Send"))
+                        .accessibilityIdentifier("dosi.send")
+                        .transition(AnyTransition.pop)
+                }
             }
         }
         .composerField(focused: focused.wrappedValue)

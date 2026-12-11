@@ -5,6 +5,15 @@ public struct ProjectMessageText: View {
     @Environment(\.theme) private var theme
     let text: String
     let targets: [ProjectMention]
+    @State private var expanded = false
+
+    private static let maxInlineBytes = 1800
+    private static let maxInlineLines = 24
+    private static let previewLines = 16
+    private static let previewBytes = 1400
+    private static let chunkLines = 40
+    private static let chunkBytes = 2400
+    private static let plainThresholdBytes = 8192
 
     public init(text: String, targets: [ProjectMention]) {
         self.text = text
@@ -13,18 +22,139 @@ public struct ProjectMessageText: View {
 
     @MainActor
     public static func plain(_ text: String) -> String {
-        PersonWords.runs(of: text).plain
+        if text.utf8.count > plainThresholdBytes {
+            return text
+        }
+        return PersonWords.runs(of: text).plain
     }
 
     public var body: some View {
+        if Self.isLong(text) {
+            longBody
+        } else {
+            inlineBody(text)
+        }
+    }
+
+    private var longBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if expanded {
+                let chunks = Self.chunks(of: text)
+                let plain = text.utf8.count > Self.plainThresholdBytes
+                let content = LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(chunks.indices, id: \.self) { index in
+                        if plain {
+                            Text(verbatim: chunks[index])
+                        } else {
+                            inlineBody(chunks[index])
+                        }
+                    }
+                }
+                if chunks.count > 3 {
+                    SteadyScrollView {
+                        content.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 520)
+                } else {
+                    content
+                }
+            } else {
+                let preview = Self.preview(of: text)
+                if text.utf8.count > Self.plainThresholdBytes {
+                    Text(verbatim: preview)
+                } else {
+                    inlineBody(preview)
+                }
+            }
+            Button {
+                expanded.toggle()
+            } label: {
+                Text(expanded ? "Show less" : "Show more", bundle: .module)
+            }
+            .buttonStyle(.kodosi(.ghost, size: .small))
+            .accessibilityIdentifier(expanded ? "message.showLess" : "message.showMore")
+        }
+    }
+
+    @ContentBuilder
+    private func inlineBody(_ segment: String) -> some View {
         let named = ProjectMentions.Named(targets)
-        let runs = PersonWords.runs(of: text, names: named.names)
+        let runs = PersonWords.runs(of: segment, names: named.names)
         let code = theme.colors.ink.opacity(0.08)
         if runs.allSatisfy({ named.target(of: $0) == nil }) {
             Text(runs.marked(code: code))
         } else {
             words(runs, named: named, code: code).textRenderer(MentionRenderer())
         }
+    }
+
+    private static func isLong(_ text: String) -> Bool {
+        if text.utf8.count > maxInlineBytes {
+            return true
+        }
+        var lines = 1
+        for byte in text.utf8 where byte == 0x0A {
+            lines += 1
+            if lines > maxInlineLines {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func preview(of text: String) -> String {
+        var index = text.startIndex
+        var lines = 0
+        var bytes = 0
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            let char = text[index]
+            bytes += char.utf8.count
+            if char == "\n" {
+                lines += 1
+                if lines >= previewLines {
+                    break
+                }
+            }
+            if bytes >= previewBytes {
+                break
+            }
+            index = next
+        }
+        let head = text[..<index].trimmingCharacters(in: .newlines)
+        return head.isEmpty ? "…" : "\(head)\n…"
+    }
+
+    private static func chunks(of text: String) -> [String] {
+        var result: [String] = []
+        var chunkStart = text.startIndex
+        var cursor = text.startIndex
+        var lines = 0
+        var bytes = 0
+        while cursor < text.endIndex {
+            let next = text.index(after: cursor)
+            let char = text[cursor]
+            bytes += char.utf8.count
+            if char == "\n" {
+                lines += 1
+                if lines >= chunkLines || bytes >= chunkBytes {
+                    result.append(String(text[chunkStart ..< cursor]))
+                    chunkStart = next
+                    lines = 0
+                    bytes = 0
+                }
+            } else if bytes >= chunkBytes {
+                result.append(String(text[chunkStart ..< next]))
+                chunkStart = next
+                lines = 0
+                bytes = 0
+            }
+            cursor = next
+        }
+        if chunkStart < text.endIndex {
+            result.append(String(text[chunkStart...]))
+        }
+        return result
     }
 
     private func words(_ runs: [ProseRun], named: ProjectMentions.Named, code: Color) -> Text {

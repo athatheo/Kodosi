@@ -420,7 +420,6 @@
 "You have too many sessions.": "セッションが多すぎます。",
 "You own the most projects that you can own ({most}). Delete a project to make a new one.": "所有できるプロジェクト数が上限（{most}）に達しています。新しく作るにはプロジェクトを削除してください。",
 "You reset your trusted devices on another device. Approve this device from that device, or start fresh here.": "別のデバイスで信頼済みデバイスをリセットしました。そのデバイスからこのデバイスを承認するか、ここで新しく始めてください。",
-"You sent that message already.": "そのメッセージはすでに送信しました。",
 "You started this host with `kodosi host`. Stop it from its terminal.": "このホストは `kodosi host` で起動されています。そのターミナルから停止してください。",
 "You tried too many user names. You can try another one in 30 minutes.": "試したユーザー名が多すぎます。30 分後に別のユーザー名を 1 つ試せます。",
 "Your other devices cannot do this on this computer.": "ほかのデバイスからは、このコンピュータでこの操作を行えません。",

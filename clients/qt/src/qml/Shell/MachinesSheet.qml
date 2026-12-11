@@ -219,7 +219,7 @@ KPopover {
             Flickable {
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(detail.implicitHeight, root.parent ? Math.max(240, root.parent.height - 140) : 620)
+                Layout.preferredHeight: root.parent ? Math.max(360, Math.min(580, root.parent.height - 140)) : 520
                 contentWidth: width
                 contentHeight: detail.implicitHeight
                 clip: true
