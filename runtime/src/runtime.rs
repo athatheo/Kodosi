@@ -3008,7 +3008,12 @@ impl Runtime {
             .filter_map(|message| message["position"].as_u64())
             .collect::<HashSet<_>>();
         self.mentions.forget_deleted(project, &deleted);
-        let fresh = self.mentions.new_messages(id, messages);
+        let mut fresh = self.mentions.new_messages(id, messages);
+        fresh.retain(|message| {
+            message["text"]
+                .as_str()
+                .is_some_and(|text| text.contains('@'))
+        });
         if fresh.is_empty() {
             return;
         }
@@ -3025,8 +3030,18 @@ impl Runtime {
                     .map(|(_, entry)| (None, entry.name.as_str())),
             )
             .collect::<Vec<_>>();
+        let names = crate::names::MentionNames::new(terminals.iter().map(|(_, name)| *name));
         let mut kept = Vec::new();
         for message in &fresh {
+            let text = message["text"].as_str().unwrap_or_default();
+            let targets = names
+                .find(text)
+                .into_iter()
+                .filter_map(|(_, index)| terminals[index].0)
+                .collect::<HashSet<_>>();
+            if targets.is_empty() {
+                continue;
+            }
             let from = message["terminalId"]
                 .as_str()
                 .and_then(|terminal| Uuid::parse_str(terminal).ok());
@@ -3042,9 +3057,8 @@ impl Runtime {
                 },
                 None => messages::Sender::Person(person),
             };
-            let text = message["text"].as_str().unwrap_or_default();
             let author = message["authorId"].as_str().unwrap_or_default();
-            for terminal in crate::names::named(text, &terminals).into_iter().flatten() {
+            for terminal in targets {
                 let allowed = Some(author) == self.scope.user.as_deref()
                     || self.local.get(&terminal).is_some_and(|local| {
                         local.entry.shared_with.iter().any(|user| user == author)

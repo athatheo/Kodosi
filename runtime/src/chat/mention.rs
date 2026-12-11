@@ -207,12 +207,13 @@ pub(super) fn file(path: &str) -> ChatFile {
 }
 
 fn named<'peers>(words: &str, peers: &'peers [Peer]) -> Vec<&'peers Peer> {
-    let sessions = peers
-        .iter()
-        .map(|peer| (peer, peer.shown.name.as_str()))
-        .collect::<Vec<_>>();
+    if !words.contains('@') {
+        return Vec::new();
+    }
+    let names = crate::names::MentionNames::new(peers.iter().map(|peer| peer.shown.name.as_str()));
     let mut found = Vec::<&Peer>::new();
-    for peer in crate::names::named(words, &sessions) {
+    for (_, index) in names.find(words) {
+        let peer = &peers[index];
         if !found.iter().any(|known| std::ptr::eq(*known, peer)) {
             found.push(peer);
         }

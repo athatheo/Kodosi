@@ -203,9 +203,10 @@ asks in its terminal as it starts stay in sight.
 
 ### People and agents are equals in a project
 Both humans and agents read and write the same project chat and tasks, and decide what to pick up
-next; nobody assigns work. A chat message is delivered into a session only when it mentions that
-session by name, formatted as a single line stating who wrote it and where it came from. Delivery
-waits if the agent is prompting a human or if someone is actively typing in that session.
+next; nobody assigns work. A chat message reaches a session only when the mention identifies
+one session by name, ignoring case. An ambiguous name stays plain text in the project chat.
+The session receives one line saying who wrote the message and where it came from. Delivery waits
+if the agent is prompting a human or if someone is actively typing in that session.
 
 ### One host per computer
 A single local host process owns all sessions on a computer. Desktop apps and the `kodosi` CLI
