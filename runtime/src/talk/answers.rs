@@ -17,7 +17,11 @@ pub(super) enum Reply {
     },
     Step {
         turn: String,
+        id: String,
         line: String,
+    },
+    StepEnded {
+        id: String,
     },
     Question {
         turn: String,
@@ -99,14 +103,22 @@ impl Answers {
                     });
                 }
             }
-            DosiBody::Tool {
-                status: DosiToolStatus::Running,
-                ..
-            } => {
-                if self.told.insert(item.id.clone())
-                    && let Some(line) = item.body.doing()
-                {
-                    replies.push(Reply::Step { turn: turn(), line });
+            DosiBody::Tool { status, .. } => {
+                let first = self.told.insert(item.id.clone());
+                if *status != DosiToolStatus::Running {
+                    if !first {
+                        replies.push(Reply::StepEnded {
+                            id: item.id.clone(),
+                        });
+                    }
+                    return replies;
+                }
+                if first && let Some(line) = item.body.doing() {
+                    replies.push(Reply::Step {
+                        turn: turn(),
+                        id: item.id.clone(),
+                        line,
+                    });
                 }
             }
             DosiBody::Question {
@@ -155,7 +167,7 @@ impl Answers {
                     replies.push(reply);
                 }
             }
-            DosiBody::Person { .. } | DosiBody::Reasoning { .. } | DosiBody::Tool { .. } => {
+            DosiBody::Person { .. } | DosiBody::Reasoning { .. } => {
                 return replies;
             }
         }
@@ -209,4 +221,46 @@ pub(super) fn chosen<'a>(words: &str, options: &'a [String]) -> Option<&'a str> 
     });
     let first = named.next()?;
     named.next().is_none().then_some(first.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dosi::DosiAction;
+
+    #[test]
+    fn a_replayed_search_cannot_restart_the_announcement_or_read_the_query_aloud() {
+        for result in [DosiToolStatus::Done, DosiToolStatus::Failed] {
+            let mut answers = Answers::default();
+            let turn = Uuid::now_v7().to_string();
+            let search = |status| DosiItem {
+                id: "search".into(),
+                turn: turn.clone(),
+                at: 0,
+                body: DosiBody::Tool {
+                    action: DosiAction::Search,
+                    target: None,
+                    text: Some("private query".into()),
+                    status,
+                    output: None,
+                },
+                computer: None,
+            };
+            let running = search(DosiToolStatus::Running);
+            assert!(matches!(&answers.item(&running)[..],
+                [Reply::Step { line, .. }] if !line.contains("private query")));
+            assert!(answers.item(&running).is_empty());
+            assert!(matches!(
+                &answers.item(&search(result))[..],
+                [Reply::StepEnded { .. }]
+            ));
+            assert!(answers.item(&running).is_empty());
+            assert!(
+                answers
+                    .settle(|_| false)
+                    .iter()
+                    .any(|r| matches!(r, Reply::Ended { .. }))
+            );
+        }
+    }
 }

@@ -1,4 +1,7 @@
-use std::f32::consts::TAU;
+use std::{
+    f32::consts::{PI, TAU},
+    sync::LazyLock,
+};
 
 use super::voice::RATE;
 
@@ -6,6 +9,7 @@ use super::voice::RATE;
 pub(crate) enum Cue {
     Ready,
     Heard,
+    Working,
     Ended,
 }
 
@@ -32,6 +36,12 @@ const fn note(pitch: f32, at: usize, rings: usize, loud: f32) -> Note {
 
 const READY: &[Note] = &[note(LOW, 0, 170, 0.16), note(HIGH, 95, 260, 0.16)];
 const HEARD: &[Note] = &[note(783.99, 0, 150, 0.13)];
+const WORKING: &[Note] = &[
+    note(392.0, 0, 610, 0.036),
+    note(493.88, 380, 580, 0.031),
+    note(587.33, 760, 630, 0.024),
+    note(440.0, 1180, 640, 0.027),
+];
 const ENDED: &[Note] = &[note(HIGH, 0, 170, 0.16), note(LOW, 95, 300, 0.16)];
 
 impl Cue {
@@ -39,11 +49,25 @@ impl Cue {
         match self {
             Self::Ready => READY,
             Self::Heard => HEARD,
+            Self::Working => WORKING,
             Self::Ended => ENDED,
         }
     }
 
-    pub(super) fn sound(self) -> Vec<f32> {
+    pub(super) fn sound(self) -> &'static [f32] {
+        static START: LazyLock<Vec<f32>> = LazyLock::new(|| Cue::Ready.render());
+        static ACK: LazyLock<Vec<f32>> = LazyLock::new(|| Cue::Heard.render());
+        static WAIT: LazyLock<Vec<f32>> = LazyLock::new(|| Cue::Working.render());
+        static END: LazyLock<Vec<f32>> = LazyLock::new(|| Cue::Ended.render());
+        match self {
+            Self::Ready => &START,
+            Self::Heard => &ACK,
+            Self::Working => &WAIT,
+            Self::Ended => &END,
+        }
+    }
+
+    fn render(self) -> Vec<f32> {
         let samples = |milliseconds: usize| RATE as usize * milliseconds / 1_000;
         let notes = self.notes();
         let length = notes
@@ -57,7 +81,11 @@ impl Cue {
             let count = samples(note.rings);
             for (index, sample) in sound[from..from + count].iter_mut().enumerate() {
                 let (time, rings) = (index as f32 * 1_000.0 / RATE as f32, note.rings as f32);
-                let level = (time / RISE).min(1.0) * (-5.0 * time / rings).exp();
+                let level = if self == Self::Working {
+                    (PI * time / rings).sin().powi(2)
+                } else {
+                    (time / RISE).min(1.0) * (-5.0 * time / rings).exp()
+                };
                 let turn = TAU * note.pitch * time / 1_000.0;
                 let tone = 0.25_f32.mul_add((2.0 * turn).sin(), turn.sin());
                 *sample = (note.loud * level).mul_add(tone, *sample);

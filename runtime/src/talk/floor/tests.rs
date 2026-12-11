@@ -253,3 +253,258 @@ fn a_turn_that_stops_or_says_nothing_lets_the_person_speak() {
     asked(&mut floor, now);
     assert_eq!(floor.not_sent(), [Action::Show(Phase::Listening)]);
 }
+
+#[test]
+fn a_settled_question_gets_one_prompt_cue_and_the_first_available_sentence() {
+    for (settled, response) in [(480, 490), (600, 720), (800, 1300)] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        floor.voice(true, now);
+        floor.words("What needs me", "", now);
+        floor.voice(false, now);
+        let dispatch = floor.utterance_end(after(now, settled));
+        assert!(sent(&dispatch).is_some());
+        assert!(!dispatch.contains(&Action::Cue(Cue::Heard)));
+        floor.sent(TURN);
+        let mut heard = floor.accepted().into_iter().collect::<Vec<_>>();
+        heard.extend(floor.answer_text(
+            TURN,
+            "m",
+            "Your Mac is ready. The next",
+            after(now, response),
+        ));
+        heard.extend(floor.tick(true, after(now, response.max(600))));
+        assert_eq!(
+            heard,
+            [
+                Action::Cue(Cue::Heard),
+                Action::Say {
+                    sentence: 1,
+                    text: "Your Mac is ready.".to_owned()
+                },
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_real_answer_supersedes_an_unplayed_wait_line_without_cutting_off_speech() {
+    for playing in [true, false] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        let wait = floor.tick(true, after(now, 1800));
+        assert!(matches!(&wait[..], [Action::Fill { .. }]));
+        if playing {
+            floor.sound_started(LINE);
+        }
+        assert!(floor.tick(true, after(now, 7200)).is_empty());
+        let reply = floor.answer_text(TURN, "m", "Your tests passed. Next", after(now, 7300));
+        assert_eq!(reply.contains(&Action::Hush), !playing);
+        assert_eq!(says(&reply), [(1, "Your tests passed.".to_owned())]);
+    }
+}
+
+#[test]
+fn the_caller_hears_a_failed_send_instead_of_a_success_cue() {
+    for delay in [100, 700] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        floor.voice(true, now);
+        floor.words("What needs me", "", now);
+        floor.voice(false, now);
+        let mut actions = floor.utterance_end(after(now, delay));
+        actions.extend(floor.unsent("Cannot send", after(now, delay)));
+        actions.extend(floor.tick(false, after(now, 1000)));
+        assert!(!actions.contains(&Action::Cue(Cue::Heard)));
+        assert!(actions.contains(&Action::Fill {
+            text: "Cannot send".to_owned()
+        }));
+        assert_eq!(floor.phase(), Phase::Listening);
+    }
+}
+
+#[test]
+fn progress_is_a_quiet_sound_for_unspeakable_text_and_words_for_a_known_step() {
+    let now = Instant::now();
+    let mut floor = Floor::default();
+    asked(&mut floor, now);
+    floor.sent(TURN);
+    floor.answer_text(TURN, "m", "```rust\nlet result = ", after(now, 250));
+    let mut actions = floor.tick(true, after(now, 1800));
+    floor.feedback(true, &mut actions);
+    assert!(matches!(&actions[..], [Action::Pulse(_)]));
+    assert!(floor.tick(true, after(now, 2000)).is_empty());
+    floor.answer_step(TURN, "step", "Reading your files.", after(now, 3500));
+    assert!(floor.tick(true, after(now, 4000)).contains(&Action::Fill {
+        text: "Reading your files.".to_owned()
+    }));
+}
+
+#[test]
+fn the_next_step_can_be_heard_on_either_side_of_a_pause_in_the_answer() {
+    for before_pause in [true, false] {
+        let now = Instant::now();
+        let mut floor = Floor::default();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        let text = "I found the project.";
+        let mut actions = floor.answer_text(TURN, "m", text, now);
+        actions.extend(floor.answer_text_end(TURN, "m"));
+        let first = says(&actions)[0].0;
+        floor.sound_started(first);
+        let step = "Running your tests.";
+        if before_pause {
+            floor.answer_step(TURN, "step", step, after(now, 600));
+        }
+        floor.played(first, after(now, 1000));
+        let quiet = floor.tick(true, after(now, 1700));
+        assert_eq!(quiet, [Action::Show(Phase::Thinking)]);
+        if !before_pause {
+            floor.answer_step(TURN, "step", step, after(now, 1900));
+        }
+        assert_eq!(
+            floor.tick(true, after(now, 2300)),
+            [Action::Fill { text: step.into() }]
+        );
+        floor.sound_started(LINE);
+        floor.played(LINE, after(now, 3600));
+        assert!(floor.tick(true, after(now, 3800)).is_empty());
+    }
+}
+
+fn tick(floor: &mut Floor, reached: bool, now: Instant) -> Vec<Action> {
+    let mut actions = floor.tick(reached, now);
+    floor.feedback(reached, &mut actions);
+    actions
+}
+
+fn pulse(actions: &[Action]) -> u64 {
+    let [Action::Pulse(id)] = actions else {
+        panic!("expected one progress sound, got {actions:?}")
+    };
+    *id
+}
+
+#[test]
+fn progress_follows_playback_and_yields_to_the_answer_even_with_late_callbacks() {
+    for repeats in 1..=6 {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        assert!(tick(&mut floor, true, after(now, 900)).is_empty());
+        assert!(matches!(
+            &tick(&mut floor, true, after(now, 1700))[..],
+            [Action::Fill { .. }]
+        ));
+        floor.sound_started(LINE);
+        let mut id = LINE;
+        for i in 1..=repeats {
+            let at = after(now, 1000 + i * 2000);
+            floor.played(id, at);
+            let next = pulse(&tick(&mut floor, true, at));
+            assert_ne!(id, next);
+            if id != LINE {
+                floor.played(id, at);
+            }
+            floor.sound_started(next);
+            assert!(tick(&mut floor, true, after(at, 1000)).is_empty());
+            id = next;
+        }
+        let at = after(now, 2900 + repeats * 2000);
+        let mut reply = floor.answer_text(TURN, "reply", "Your tests passed. Next", at);
+        floor.feedback(true, &mut reply);
+        assert!(matches!(&reply[..], [Action::Hush, Action::Say { .. }]));
+        floor.played(id, at);
+        assert!(tick(&mut floor, true, after(at, 1000)).is_empty());
+    }
+}
+
+#[test]
+fn progress_stops_for_the_caller_or_an_unreachable_computer() {
+    for speaking in [true, false] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        floor.answer_step(TURN, "search", "Looking that up.", now);
+        assert!(matches!(
+            &tick(&mut floor, true, after(now, 450))[..],
+            [Action::Fill { .. }]
+        ));
+        floor.sound_started(LINE);
+        floor.played(LINE, after(now, 1800));
+        let first = pulse(&tick(&mut floor, true, after(now, 1800)));
+        if speaking {
+            let mut actions = floor.voice(true, after(now, 2000));
+            floor.feedback(true, &mut actions);
+            assert_eq!(actions, [Action::Hush]);
+            floor.played(first, after(now, 2300));
+            assert!(tick(&mut floor, true, after(now, 3500)).is_empty());
+        } else {
+            floor.played(first, after(now, 3900));
+            assert!(tick(&mut floor, false, after(now, 3900)).is_empty());
+            assert!(matches!(&tick(&mut floor, false, after(now, 4500))[..],
+                [Action::Fill { text }] if text.contains("reach")));
+        }
+    }
+}
+
+#[test]
+fn fast_searches_and_other_turns_do_not_announce_work_that_has_finished() {
+    for done in [10, 80, 235] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        floor.answer_step(TURN, "search", "Looking that up.", now);
+        floor.step_ended("search");
+        floor.answer_step("other", "unrelated", "Reading a file.", after(now, done));
+        assert!(tick(&mut floor, true, after(now, 500)).is_empty());
+        let reply = floor.answer_text(TURN, "m", "It passed. Next", after(now, 600));
+        assert!(matches!(&reply[..], [Action::Say { .. }]));
+    }
+}
+
+#[test]
+fn only_an_unheard_announcement_for_the_finished_step_is_cancelled() {
+    for playing in [true, false] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        let line = "Looking that up.";
+        floor.answer_step(TURN, "search", line, now);
+        assert_eq!(
+            tick(&mut floor, true, after(now, 400)),
+            [Action::Fill { text: line.into() }]
+        );
+        if playing {
+            floor.sound_started(LINE);
+        }
+        assert!(floor.step_ended("previous").is_empty());
+        assert_eq!(floor.step_ended("search").contains(&Action::Hush), !playing);
+    }
+}
+
+#[test]
+fn a_stream_of_short_or_overlapping_tools_cannot_postpone_feedback_forever() {
+    for overlap in [false, true] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        let mut heard = Vec::new();
+        for i in 0..=18 {
+            let at = after(now, i * 100);
+            if i > 0 && !overlap {
+                floor.step_ended(&(i - 1).to_string());
+            }
+            floor.answer_step(TURN, &i.to_string(), "Reading a file.", at);
+            heard.extend(tick(&mut floor, true, at));
+        }
+        assert!(matches!(&heard[..], [Action::Fill { .. }]));
+    }
+}

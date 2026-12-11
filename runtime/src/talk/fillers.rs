@@ -1,19 +1,6 @@
 use super::News;
 
-const THINKING: [&str; 6] = [
-    "Hmm.",
-    "Let me think.",
-    "One moment.",
-    "Let me see.",
-    "Just a second.",
-    "Give me a moment.",
-];
-
-const WORKING: [&str; 3] = [
-    "Still working on it.",
-    "This takes a little longer.",
-    "I'm still on it.",
-];
+const THINKING: [&str; 3] = ["Let me think.", "Let me see.", "One moment."];
 
 pub(super) const NOT_SENT: &str = "Sorry, that did not reach your computer.";
 
@@ -37,19 +24,12 @@ pub(super) fn session(name: &str, news: News) -> String {
 #[derive(Debug, Default)]
 pub(super) struct Fillers {
     next: usize,
-    later: usize,
 }
 
 impl Fillers {
     pub(super) const fn take(&mut self) -> &'static str {
         let line = THINKING[self.next % THINKING.len()];
         self.next = self.next.wrapping_add(1);
-        line
-    }
-
-    pub(super) const fn still(&mut self) -> &'static str {
-        let line = WORKING[self.later % WORKING.len()];
-        self.later = self.later.wrapping_add(1);
         line
     }
 }
