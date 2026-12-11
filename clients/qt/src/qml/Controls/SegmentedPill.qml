@@ -81,7 +81,6 @@ Item {
                 hoverEnabled: true
                 height: row.height
                 width: content.implicitWidth + (root.symbolic ? 20 : root.compact || root.dock ? 22 : 28)
-                clip: true
                 ToolTip.text: modelData.label
                 ToolTip.visible: (root.dock && !selected || root.symbolic) && hovered
                 ToolTip.delay: Tip.delay
@@ -89,6 +88,7 @@ Item {
                 Behavior on width { enabled: root.dock; NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
                 contentItem: Item {
+                    clip: true
                     RowLayout {
                         id: content
                         anchors.verticalCenter: parent.verticalCenter

@@ -175,6 +175,8 @@ void CanvasModel::observe()
     }
     const auto gone = [&ids](const QString& id) { return !ids.contains(id); };
     m_firstSeen.removeIf([&](const auto& entry) { return gone(entry.key()); });
+    m_opened.removeIf([&](const auto& entry) { return gone(entry.key()); });
+    m_noticed.removeIf([&](const auto& entry) { return gone(entry.key()); });
     m_marks.removeIf([&](const auto& entry) { return gone(entry.key()); });
     if (m_sequences.removeIf([&](const auto& entry) { return gone(entry.key()); }) > 0)
         moved = true;

@@ -1685,7 +1685,14 @@ void SessionChat::shape()
                         const auto fileMap = detailFiles.at(fileIdx).toMap();
                         auto rawPath = fileMap.value(QStringLiteral("path")).toString();
                         rawPath.replace(u'\\', u'/');
-                        const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix) ? rawPath.mid(prefix.size()) : rawPath;
+#ifdef Q_OS_WIN
+                        constexpr auto pathSensitivity = Qt::CaseInsensitive;
+#else
+                        constexpr auto pathSensitivity = Qt::CaseSensitive;
+#endif
+                        const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix, pathSensitivity)
+                            ? rawPath.mid(prefix.size())
+                            : rawPath;
                         const auto slash = path.lastIndexOf(u'/');
                         const auto trimmed = path.startsWith(u'/') ? path.mid(1) : path;
                         const auto firstSlash = trimmed.indexOf(u'/');

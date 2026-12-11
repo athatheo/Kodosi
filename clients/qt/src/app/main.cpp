@@ -305,13 +305,23 @@ int main(int argc, char* argv[])
         if (!running) {
             workspace.reset();
             canvas.reset();
-            documents.reset();
+            documents.closeAll();
             notes.reset();
             chats.abandonPending({});
+            chats.forgetClosed();
             history.reset();
             providerFiles.reset();
             launcher.reset();
         }
+    });
+    QObject::connect(&workspace, &kodosi::Workspace::accountDataCleared, &app, [&] {
+        canvas.reset();
+        documents.closeAll();
+        chats.abandonPending({});
+        chats.forgetClosed();
+        history.reset();
+        providerFiles.reset();
+        launcher.reset();
     });
     QObject::connect(&workspace, &kodosi::Workspace::hostReady, &launcher, [&] {
         launcher.refresh(true);
@@ -328,8 +338,14 @@ int main(int argc, char* argv[])
     kodosi::qml::provideModels(engine, workspace, history, providerFiles, launcher, appearance, desktopSettings,
         desktop, sessions, tiling, files, lifecycle, surfaces, tray, canvas, documents, notes, canvasWeb, shortcuts, chats,
         prose);
+    auto* chatImages = new kodosi::ChatImages(chats);
     engine.addImageProvider(QStringLiteral("canvas"), new kodosi::CanvasImages(canvas));
-    engine.addImageProvider(QStringLiteral("chat"), new kodosi::ChatImages(chats));
+    engine.addImageProvider(QStringLiteral("chat"), chatImages);
+    QObject::connect(&workspace, &kodosi::Workspace::accountDataCleared, &engine, [chatImages] { chatImages->clear(); });
+    QObject::connect(&runtime, &kodosi::RuntimeBridge::runningChanged, &engine, [chatImages](bool running) {
+        if (!running)
+            chatImages->clear();
+    });
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

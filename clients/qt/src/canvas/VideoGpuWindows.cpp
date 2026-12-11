@@ -72,9 +72,6 @@ public:
         if (!handed)
             return false;
         if (m_qtSide->AcquireSync(qtKey, handoverWait) != S_OK) {
-            // Reset the shared mutex pair so the next frame recovers instead of stalling forever on qtKey.
-            m_planes = {};
-            m_local.Reset();
             m_opened.Reset();
             m_qtSide.Reset();
             m_shared.Reset();
@@ -92,7 +89,7 @@ public:
 private:
     bool fit(QRhi& rhi, ID3D11Device* decoderDevice, QSize size)
     {
-        if (m_local && m_size == size && m_decoderDevice == decoderDevice)
+        if (m_local && m_shared && m_size == size && m_decoderDevice == decoderDevice)
             return true;
         m_planes = {};
         m_local.Reset();

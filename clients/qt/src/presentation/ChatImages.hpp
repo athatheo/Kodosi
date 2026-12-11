@@ -13,6 +13,7 @@ public:
     explicit ChatImages(SessionChats& chats);
     ~ChatImages() override;
 
+    void clear();
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
 
 private:

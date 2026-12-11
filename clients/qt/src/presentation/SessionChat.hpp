@@ -266,6 +266,7 @@ public:
     Q_INVOKABLE [[nodiscard]] static QString modeIcon(const QString& mode);
     void apply(const QJsonObject& event);
     void abandonPending(const QString& reason);
+    void forgetClosed();
     void pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done);
     Q_INVOKABLE void copyPicture(const QString& sessionId, const QString& name);
     Q_INVOKABLE void savePicture(const QString& sessionId, const QString& name);
@@ -278,7 +279,6 @@ signals:
 
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;
-    void forgetClosed();
 
     CanvasDocuments& m_documents;
     SessionCatalogModel& m_sessions;

@@ -180,10 +180,20 @@ WebEngineView {
                 Models.Chats.sendAlone(request, session.id, session.incarnationId, session.program, words);
                 return;
             }
-            Models.DesktopState.activeView = Models.DesktopState.Sessions;
-            if (!Models.DesktopState.selectSession(session.id)) {
-                bridge.sendAnswered(request, false);
-                return;
+            const projectId = session.projectId || "";
+            if (projectId.length > 0) {
+                if (!Models.SessionActions.activateInProject(session.id)) {
+                    bridge.sendAnswered(request, false);
+                    return;
+                }
+                Models.Projects.open(projectId);
+                Models.DesktopState.activeView = Models.DesktopState.Projects;
+            } else {
+                if (!Models.DesktopState.selectSession(session.id)) {
+                    bridge.sendAnswered(request, false);
+                    return;
+                }
+                Models.DesktopState.activeView = Models.DesktopState.Sessions;
             }
             Models.Chats.chat(session.id).write(words);
             Models.DesktopState.bringToFront();

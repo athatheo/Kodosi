@@ -208,7 +208,7 @@ std::optional<QByteArray> videoGpuHint()
 {
     if (QCoreApplication::instance() != nullptr && QThread::currentThread() == QCoreApplication::instance()->thread())
         return qtRenderNode();
-    return QByteArray();
+    return std::nullopt;
 }
 
 std::shared_ptr<VideoGpu> findVideoGpu(std::optional<QByteArray> node)

@@ -11,6 +11,7 @@ TextEdit {
     property bool clearsOnEscape: true
     property bool holds: true
     property bool lit: true
+    readonly property bool shouldBlink: activeFocus && visible && !KodosiTheme.reduceMotion && KodosiTheme.shown
     readonly property real cell: cellMetrics.advanceWidth
     readonly property real fitWidth: Math.ceil(leftPadding + hintMetrics.advanceWidth + rightPadding)
 
@@ -19,7 +20,10 @@ TextEdit {
     function wake(): void {
         lit = true
         holds = true
-        blink.restart()
+        if (shouldBlink)
+            blink.restart()
+        else
+            blink.stop()
     }
 
     color: root.look.ink
@@ -50,6 +54,14 @@ TextEdit {
     }
     onCursorPositionChanged: wake()
     onActiveFocusChanged: wake()
+    onShouldBlinkChanged: {
+        if (shouldBlink) {
+            wake()
+        } else {
+            blink.stop()
+            lit = true
+        }
+    }
 
     Keys.onReturnPressed: root.submitted()
     Keys.onEnterPressed: root.submitted()
@@ -80,7 +92,7 @@ TextEdit {
         id: blink
         interval: root.holds ? 1100 : root.lit ? 560 : 440
         repeat: true
-        running: root.activeFocus && root.visible && !KodosiTheme.reduceMotion
+        running: root.shouldBlink
         onTriggered: {
             root.holds = false
             root.lit = !root.lit

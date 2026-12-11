@@ -284,6 +284,7 @@ void Workspace::setError(QString error)
 void Workspace::clearAccountData(bool clearLinks, const QString& userId)
 {
     m_pending.clear();
+    m_viewedDosiCanvas.clear();
     m_account.setOnline(true);
     m_people.reset();
     m_devices.reset();
@@ -294,6 +295,7 @@ void Workspace::clearAccountData(bool clearLinks, const QString& userId)
     m_desktop.switchAccount(userId);
     m_desktop.clearLauncherDraft();
     m_sessions.resetRuntimeAuthority();
+    emit accountDataCleared();
     notifyBusy();
 }
 

@@ -4,6 +4,8 @@
 #include <QBuffer>
 #include <QImageReader>
 
+#include <algorithm>
+
 namespace kodosi {
 CanvasImages::CanvasImages(CanvasModel& canvas)
     : QQuickImageProvider(QQuickImageProvider::Image)
@@ -22,10 +24,17 @@ QImage CanvasImages::requestImage(const QString& id, QSize* size, const QSize& r
             QImageReader reader(&buffer);
             reader.setAutoTransform(true);
             const auto natural = reader.size();
-            if (requestedSize.isValid() && natural.isValid()
-                && (reader.format() == "svg" || natural.width() > requestedSize.width()
-                    || natural.height() > requestedSize.height()))
-                reader.setScaledSize(natural.scaled(requestedSize, Qt::KeepAspectRatio));
+            if (requestedSize.isValid() && natural.isValid()) {
+                if (reader.format() == "svg") {
+                    constexpr int maxSvgDimension = 2048;
+                    const QSize capped(
+                        std::min(requestedSize.width(), maxSvgDimension),
+                        std::min(requestedSize.height(), maxSvgDimension));
+                    reader.setScaledSize(natural.scaled(capped, Qt::KeepAspectRatio));
+                } else if (natural.width() > requestedSize.width() || natural.height() > requestedSize.height()) {
+                    reader.setScaledSize(natural.scaled(requestedSize, Qt::KeepAspectRatio));
+                }
+            }
             image = reader.read();
         }
     }

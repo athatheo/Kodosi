@@ -26,6 +26,12 @@ Item {
 
     Component.onCompleted: ready = true
     onFormChanged: {
+        arrive.stop()
+        wave.stop()
+        draw.stop()
+        glyph.scale = 1
+        glyph.rotation = 0
+        root.drawn = 1
         if (!ready || instant || KodosiTheme.reduceMotion || form.length === 0)
             return
         arrive.restart()

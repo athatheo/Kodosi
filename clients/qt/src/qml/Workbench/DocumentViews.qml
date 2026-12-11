@@ -58,6 +58,11 @@ QtObject {
         else
             done("");
     }
+    function closeAll(): void {
+        const names = Object.keys(pages);
+        for (const name of names)
+            closeNamed(name);
+    }
     function close(sessionId: string, key: string): void {
         closeNamed(nameOf(sessionId, key));
     }

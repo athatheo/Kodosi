@@ -149,7 +149,6 @@ internal static partial class ConnectionEndpoints
                         var session = await sessions.HostAsync(host.SessionId, connection.UserId, connection.DeviceId, admission);
                         SessionService.Incarnation(session, host.IncarnationId);
                         var afterRevocation = directory.Host(connection, session);
-                        // Re-check only if a matching revocation swept the directory while hosting was in flight.
                         if (afterRevocation != beforeRevocation)
                         {
                             try { await sessions.HostAsync(host.SessionId, connection.UserId, connection.DeviceId, admission); }

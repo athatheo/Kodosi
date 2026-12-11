@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QVector>
 
+#include <array>
 #include <cstdint>
 
 namespace kodosi {
@@ -50,7 +51,7 @@ private:
         QString sessionId;
         QString runtimeIncarnationId;
         TerminalSubscription subscription;
-        QMetaObject::Connection readinessConnection;
+        std::array<QMetaObject::Connection, 4> connections {};
         QPointer<QTimer> checkpointTimer;
         std::uint64_t surfaceGeneration = 0;
         bool retryPending = false;

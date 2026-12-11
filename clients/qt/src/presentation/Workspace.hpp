@@ -58,6 +58,7 @@ signals:
     void errorChanged();
     void hostReady();
     void showRequested(const QString& sessionId);
+    void accountDataCleared();
 
 private:
     friend class AccountModel;

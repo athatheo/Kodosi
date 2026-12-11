@@ -39,14 +39,12 @@ bool drawsByProcessor(const QRhi* rhi)
 
 void learnDrawing(QQuickWindow* window)
 {
-    auto connection = std::make_shared<QMetaObject::Connection>();
-    *connection = QObject::connect(
+    QObject::connect(
         window, &QQuickWindow::afterFrameEnd, window,
-        [window, connection] {
+        [window] {
             drawing.store(drawsByProcessor(window->rhi()) ? Drawing::Processor : Drawing::GraphicsProcessor);
-            QObject::disconnect(*connection);
         },
-        Qt::DirectConnection);
+        static_cast<Qt::ConnectionType>(Qt::SingleShotConnection | Qt::DirectConnection));
 }
 
 class Clock final : public QObject {

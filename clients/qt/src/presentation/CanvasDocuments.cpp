@@ -216,6 +216,20 @@ void CanvasDocuments::reset()
         emit lost(pipe, {});
 }
 
+void CanvasDocuments::closeAll()
+{
+    m_opening.clear();
+    const auto pipes = m_pipes.keys();
+    for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
+        unwatch(open.key(), *open);
+        open->parts.close();
+    }
+    m_pipes.clear();
+    for (const auto& pipe : pipes)
+        emit closed(pipe, {});
+    emit resetAll();
+}
+
 void CanvasDocuments::renewPipes()
 {
     for (const auto& [pipe, open] : m_pipes.asKeyValueRange()) {
@@ -236,7 +250,7 @@ void CanvasDocuments::renew(const QString& pipe)
 
 void CanvasDocuments::observe()
 {
-    const bool waiting = std::any_of(m_pipes.cbegin(), m_pipes.cend(), [](const Pipe& open) { return !open.registered; });
+    const bool waiting = std::ranges::any_of(m_pipes, [](const Pipe& open) { return !open.registered; });
     if (!waiting)
         return;
     const auto owners = m_sessions.canvasOwners();

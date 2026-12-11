@@ -68,7 +68,6 @@ VideoGpu::~VideoGpu()
 
 std::shared_ptr<VideoGpu> videoGpu(std::chrono::milliseconds wait)
 {
-    // Capture platform GUI-thread hints (such as Qt's EGL render node on Linux) before spawning the worker.
     // Leaked so that exit neither waits on a search stuck in a driver nor closes one whose statics are gone.
     static const auto* const search = [] {
         auto hint = videoGpuHint();

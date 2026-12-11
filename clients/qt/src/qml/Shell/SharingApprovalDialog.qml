@@ -60,10 +60,15 @@ KDialog {
     }
     function countdown(): void {
         reading.stop();
+        reducedReading.stop();
         readLeft = read ? 0 : 1;
         readFrom = Date.now();
-        if (watched && !read)
-            reading.start();
+        if (watched && !read) {
+            if (KodosiTheme.reduceMotion)
+                reducedReading.start();
+            else
+                reading.start();
+        }
     }
     function arrive(): void {
         arrived = true;
@@ -84,7 +89,7 @@ KDialog {
     header: null
     footer: null
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: KodosiTheme.motionFade; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
         NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot }
         NumberAnimation { property: "rise"; from: 18; to: 0; duration: KodosiTheme.motionSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: KodosiTheme.outCurve }
     }
@@ -123,6 +128,19 @@ KDialog {
             root.readLeft = Math.max(0, Math.min(1, 1 - (Date.now() - root.readFrom) / (root.readSeconds * 1000)));
             if (root.readLeft === 0) {
                 reading.stop();
+                root.read = true;
+            }
+        }
+    }
+    Timer {
+        id: reducedReading
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            const left = Math.max(0, Math.min(1, 1 - (Date.now() - root.readFrom) / (root.readSeconds * 1000)));
+            root.readLeft = root.readSeconds > 0 ? Math.ceil(left * root.readSeconds) / root.readSeconds : 0;
+            if (left === 0) {
+                reducedReading.stop();
                 root.read = true;
             }
         }

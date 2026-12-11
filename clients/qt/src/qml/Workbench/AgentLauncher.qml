@@ -75,12 +75,19 @@ ColumnLayout {
     function normalizeSlash(path: string): string {
         return path ? path.replace(/\\/g, "/").replace(/\/+$/, "") : ""
     }
+    function pathKey(path: string): string {
+        const clean = normalizeSlash(path)
+        return Qt.platform.os === "windows" ? clean.toLowerCase() : clean
+    }
     function tilde(path: string): string {
         const cleanPath = normalizeSlash(path)
         const cleanHome = normalizeSlash(home)
         if (!cleanHome)
             return path
-        return cleanPath === cleanHome ? "~" : cleanPath.startsWith(cleanHome + "/") ? "~" + cleanPath.slice(cleanHome.length) : path
+        const pathComparable = pathKey(cleanPath)
+        const homeComparable = pathKey(cleanHome)
+        return pathComparable === homeComparable ? "~"
+            : pathComparable.startsWith(homeComparable + "/") ? "~" + cleanPath.slice(cleanHome.length) : path
     }
     function shown(path: string): string {
         if (computer.length === 0)
@@ -167,10 +174,10 @@ ColumnLayout {
             return remoteRows()
         const seen = []
         const seenKeys = []
-        const cleanHome = normalizeSlash(home)
+        const cleanHome = pathKey(home)
         const local = Models.Sessions.sessions.filter(session => session.kind === "local").map(session => session.workingDirectory || "")
         for (const path of [folder, Models.DesktopSettings.effectiveWorkingDirectory].concat(places.recent || []).concat(local)) {
-            const key = normalizeSlash(path)
+            const key = pathKey(path)
             if (path && key !== cleanHome && seenKeys.indexOf(key) < 0 && seen.length < 7) {
                 seen.push(path)
                 seenKeys.push(key)
@@ -178,8 +185,8 @@ ColumnLayout {
         }
         if (home)
             seen.push(home)
-        const cleanDirectory = normalizeSlash(directory)
-        return seen.map(path => ({ id: path, kind: "choice", icon: "folder", subtitle: tilde(path), current: normalizeSlash(path) === cleanDirectory,
+        const cleanDirectory = pathKey(directory)
+        return seen.map(path => ({ id: path, kind: "choice", icon: "folder", subtitle: tilde(path), current: pathKey(path) === cleanDirectory,
             title: tilde(path) === "~" ? "~" : Models.Sessions.folderName(path) }))
             .concat([{ id: "menu.choose", kind: "action", title: qsTr("Choose a folder…"), icon: "slot", glyph: "folder" }])
     }

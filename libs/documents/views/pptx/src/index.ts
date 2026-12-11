@@ -494,11 +494,16 @@ class PptxEditor implements Editor, Pictures {
     this.loadingImages.add(asset);
     this.client.asset(asset).then(
       (bytes) => {
+        if (!this.stageRoot.isConnected) {
+          this.loadingImages.delete(asset);
+          return;
+        }
         const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
         const image = new Image();
         image.onload = () => {
           URL.revokeObjectURL(url);
           this.loadingImages.delete(asset);
+          if (!this.stageRoot.isConnected) return;
           this.images.set(asset, image);
           this.redraw();
         };
@@ -510,7 +515,7 @@ class PptxEditor implements Editor, Pictures {
       },
       (error) => {
         this.loadingImages.delete(asset);
-        console.error(error);
+        if (this.stageRoot.isConnected) console.error(error);
       },
     );
   }

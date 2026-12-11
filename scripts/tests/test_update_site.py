@@ -271,6 +271,8 @@ class UpdateSiteTest(unittest.TestCase):
         )
         self.assertTrue(module.ed25519_verify(pub, b"", sig))
         self.assertFalse(module.ed25519_verify(pub, b"x", sig))
+        self.assertGreater(module.expected_browser_link(), 0)
+        self.assertEqual(len(module.expected_browser_key()), 32)
 
     def test_a_release_without_its_signing_key_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

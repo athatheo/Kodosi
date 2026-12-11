@@ -834,8 +834,11 @@ void AgentLauncherModel::abandonPending(const QString& message)
 
 void AgentLauncherModel::reset()
 {
-    for (auto* other : std::as_const(m_computers))
+    for (auto* other : std::as_const(m_computers)) {
         other->reset();
+        other->deleteLater();
+    }
+    m_computers.clear();
     const bool adding = addingAccount();
     const bool loading = loadingUsage();
     const bool hadUpdates = checkingUpdates() || m_updatesChecked || !m_updates.isEmpty();
