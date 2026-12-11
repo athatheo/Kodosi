@@ -5,7 +5,8 @@ import SwiftUI
 struct DosiComposer: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
+    @Binding var focusRequest: Int
 
     private var draft: Binding<String> {
         Binding {
@@ -52,7 +53,7 @@ struct DosiComposer: View {
                     Spacer()
                     Button("Cancel") {
                         talk.end(keepingWords: false)
-                        focused.wrappedValue = true
+                        focusRequest += 1
                     }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .keyboardShortcut(.cancelAction)
@@ -61,17 +62,17 @@ struct DosiComposer: View {
                 .padding(.horizontal, 5)
             }
             HStack(alignment: .bottom, spacing: 4) {
-                LookingDosiFace(mood: dosi.mood(listening: focused.wrappedValue), follows: !dosi.busy && !focused.wrappedValue)
+                LookingDosiFace(mood: dosi.mood(listening: focused), follows: !dosi.busy && !focused)
                     .fold(FoldPart.face)
                     .frame(width: 30, height: 30)
-                DosiInput(String(localized: "Ask Dosi"), text: draft, focused: focused, enabled: deps.canAskDosi, submit: send) {
+                DosiInput(String(localized: "Ask Dosi"), text: draft, focused: $focused, focusRequest: focusRequest, enabled: deps.canAskDosi, submit: send) {
                     if talk.phase == .off {
                         deps.workbench.closeDosi()
                     } else {
                         talk.end(keepingWords: false)
                     }
                 }
-                .pastesFiles(dosi.attachments, focused: focused.wrappedValue && deps.canAskDosi && !dosi.sending)
+                .pastesFiles(dosi.attachments, focused: focused && deps.canAskDosi && !dosi.sending)
                 .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
@@ -80,22 +81,22 @@ struct DosiComposer: View {
             .takesFiles(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending)
             .padding(5)
             .background {
-                RaisedBackground(shape: shape, fill: theme.colors.lifted, elevation: focused.wrappedValue ? .lifted : .resting)
+                RaisedBackground(shape: shape, fill: theme.colors.lifted, elevation: focused ? .lifted : .resting)
                     .fold(FoldPart.box)
             }
             .overlay {
                 shape.strokeBorder(theme.colors.accent.mix(with: theme.colors.lifted, by: 0.5), lineWidth: 1.5)
-                    .opacity(focused.wrappedValue ? 1 : 0)
+                    .opacity(focused ? 1 : 0)
             }
             .contentShape(shape)
-            .onTapGesture { focused.wrappedValue = true }
+            .onTapGesture { focusRequest += 1 }
         }
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 6)
         .task { await talk.findAvailable() }
         .animation(theme.motion.snappy, value: typed)
         .animation(theme.motion.snappy, value: stops)
         .animation(theme.motion.spring, value: dosi.queued.map(\.id))
-        .animation(theme.motion.hover, value: focused.wrappedValue)
+        .animation(theme.motion.hover, value: focused)
     }
 
     private func send() {
@@ -111,7 +112,7 @@ struct DosiComposer: View {
             HStack(spacing: 4) {
                 StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) {
                     talk.end()
-                    focused.wrappedValue = true
+                    focusRequest += 1
                 }
                 .tip("Stop dictation")
                 .accessibilityIdentifier("dosi.dictate.stop")

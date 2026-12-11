@@ -12,6 +12,7 @@
         public let accessibilityLabelText: String?
         public let isFocused: Bool
         public let focusRequest: Int
+        public let blurRequest: Int
         public let caretRequest: (utf16: Int, token: Int)?
         public let onFocusChange: (Bool) -> Void
         public let onCaretChange: (Int?) -> Void
@@ -29,6 +30,7 @@
             accessibilityLabel: String? = nil,
             isFocused: Bool = false,
             focusRequest: Int = 0,
+            blurRequest: Int = 0,
             caretRequest: (utf16: Int, token: Int)? = nil,
             onFocusChange: @escaping (Bool) -> Void = { _ in },
             onCaretChange: @escaping (Int?) -> Void = { _ in },
@@ -45,6 +47,7 @@
             accessibilityLabelText = accessibilityLabel
             self.isFocused = isFocused
             self.focusRequest = focusRequest
+            self.blurRequest = blurRequest
             self.caretRequest = caretRequest
             self.onFocusChange = onFocusChange
             self.onCaretChange = onCaretChange
@@ -73,7 +76,8 @@
             view.minSize = .zero
             view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
             view.textContainer?.lineFragmentPadding = 0
-            view.textContainer?.widthTracksTextView = false
+            view.textContainer?.widthTracksTextView = true
+            view.textContainer?.heightTracksTextView = false
             view.layoutManager?.allowsNonContiguousLayout = true
             view.allowsUndo = true
             view.isAutomaticQuoteSubstitutionEnabled = false
@@ -111,7 +115,10 @@
                 view.setSelectedRange(NSRange(location: end, length: 0))
                 coordinator.updatingFromBinding = false
                 view.needsDisplay = true
-                scroll.syncDocumentSize()
+                scroll.syncDocumentWidth()
+                if scroll.needsSwiftUIRemeasure() {
+                    scroll.invalidateIntrinsicContentSize()
+                }
             }
 
             if let caretRequest, coordinator.lastCaretToken != caretRequest.token {
@@ -131,22 +138,15 @@
                         }
                     }
                 }
-            } else if isFocused != coordinator.viewFocused {
-                if isFocused, enabled {
-                    DispatchQueue.main.async {
-                        if let window = scroll.window, window.firstResponder !== view {
-                            window.makeFirstResponder(view)
-                        }
-                    }
-                } else if !isFocused {
-                    DispatchQueue.main.async {
-                        if let window = scroll.window, window.firstResponder === view {
-                            window.makeFirstResponder(nil)
-                        }
+            } else if coordinator.lastBlurRequest != blurRequest || (!enabled && coordinator.viewFocused) {
+                coordinator.lastBlurRequest = blurRequest
+                DispatchQueue.main.async {
+                    if let window = scroll.window, window.firstResponder === view {
+                        window.makeFirstResponder(nil)
                     }
                 }
             }
-            scroll.syncDocumentSize()
+            scroll.syncDocumentWidth()
         }
 
         public func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: ComposerScrollView, context _: Context) -> CGSize? {
@@ -163,6 +163,7 @@
             var updatingFromBinding = false
             var viewFocused = false
             var lastFocusRequest = 0
+            var lastBlurRequest = 0
             var lastCaretToken = -1
             private var lastReportedCaret: Int? = -1
             /// Dedicated undo manager avoids crashes if AppKit's window undo stack outlives this view.
@@ -211,7 +212,7 @@
                 reportCaret(view)
                 view.needsDisplay = true
                 if let scroll = view.enclosingScrollView as? ComposerScrollView {
-                    scroll.syncDocumentSize()
+                    scroll.syncDocumentWidth()
                     if scroll.needsSwiftUIRemeasure() {
                         scroll.invalidateIntrinsicContentSize()
                     }
@@ -273,7 +274,7 @@
 
         override public func layout() {
             super.layout()
-            syncDocumentSize()
+            syncDocumentWidth()
         }
 
         func needsSwiftUIRemeasure() -> Bool {
@@ -286,18 +287,12 @@
             return false
         }
 
-        func syncDocumentSize() {
+        func syncDocumentWidth() {
             let width = contentSize.width
             guard width > 0 else { return }
-            let targetHeight: CGFloat
-            if textView.isCappedByLength {
-                let current = textView.frame.height
-                targetHeight = max(current, contentSize.height)
-            } else {
-                targetHeight = max(textView.exactHeight(forWidth: width), contentSize.height)
-            }
-            if abs(textView.frame.width - width) > 0.5 || abs(textView.frame.height - targetHeight) > 0.5 {
-                textView.frame = NSRect(origin: .zero, size: NSSize(width: width, height: targetHeight))
+            if abs(textView.frame.width - width) > 0.5 || textView.frame.height < contentSize.height {
+                let height = max(textView.frame.height, contentSize.height)
+                textView.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
             }
             if let container = textView.textContainer, abs(container.containerSize.width - width) > 0.5 {
                 container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)

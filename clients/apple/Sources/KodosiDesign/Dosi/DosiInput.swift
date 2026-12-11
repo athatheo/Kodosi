@@ -10,25 +10,44 @@ public struct DosiInput: View {
         @State private var caretUTF16: Int?
         @State private var caretRequest: (utf16: Int, token: Int)?
         @State private var caretToken = 0
-        @State private var focusRequest = 0
+        @State private var localFocusRequest = 0
     #endif
     @State private var mentions = ProjectMentionCompletion()
     private let prompt: String
-    private let focused: FocusState<Bool>.Binding
+    #if os(macOS)
+        @Binding private var focused: Bool
+        private let externalFocusRequest: Int
+    #else
+        private let focused: FocusState<Bool>.Binding
+    #endif
     private let enabled: Bool
     private let submit: () -> Void
     private let cancel: (() -> Void)?
 
-    public init(_ prompt: String, text: Binding<String>, focused: FocusState<Bool>.Binding, enabled: Bool,
-                submit: @escaping () -> Void, cancel: (() -> Void)? = nil)
-    {
-        self.prompt = prompt
-        _text = text
-        self.focused = focused
-        self.enabled = enabled
-        self.submit = submit
-        self.cancel = cancel
-    }
+    #if os(macOS)
+        public init(_ prompt: String, text: Binding<String>, focused: Binding<Bool>, focusRequest: Int = 0, enabled: Bool,
+                    submit: @escaping () -> Void, cancel: (() -> Void)? = nil)
+        {
+            self.prompt = prompt
+            _text = text
+            _focused = focused
+            externalFocusRequest = focusRequest
+            self.enabled = enabled
+            self.submit = submit
+            self.cancel = cancel
+        }
+    #else
+        public init(_ prompt: String, text: Binding<String>, focused: FocusState<Bool>.Binding, enabled: Bool,
+                    submit: @escaping () -> Void, cancel: (() -> Void)? = nil)
+        {
+            self.prompt = prompt
+            _text = text
+            self.focused = focused
+            self.enabled = enabled
+            self.submit = submit
+            self.cancel = cancel
+        }
+    #endif
 
     private var caret: String.Index? {
         #if os(macOS)
@@ -40,7 +59,7 @@ public struct DosiInput: View {
 
     public var body: some View {
         #if os(macOS)
-            let query = mentions.query(in: text, utf16Caret: caretUTF16 ?? text.utf16.count, focused: focused.wrappedValue)
+            let query = mentions.query(in: text, utf16Caret: caretUTF16 ?? text.utf16.count, focused: focused)
         #else
             let query = mentions.query(in: text, upTo: caret, focused: focused.wrappedValue)
         #endif
@@ -62,12 +81,12 @@ public struct DosiInput: View {
                     enabled: enabled,
                     maxLines: 8,
                     identifier: "dosi.input",
-                    isFocused: focused.wrappedValue,
-                    focusRequest: focusRequest,
+                    isFocused: focused,
+                    focusRequest: externalFocusRequest + localFocusRequest,
                     caretRequest: caretRequest,
                     onFocusChange: { isFocused in
-                        if focused.wrappedValue != isFocused {
-                            focused.wrappedValue = isFocused
+                        if focused != isFocused {
+                            focused = isFocused
                         }
                     },
                     onCaretChange: { caretUTF16 = $0 },
@@ -136,12 +155,12 @@ public struct DosiInput: View {
         #if os(macOS)
             caretToken += 1
             caretRequest = (picked.utf16Offset, caretToken)
-            focusRequest += 1
+            localFocusRequest += 1
         #else
             selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: picked.offset))
+            focused.wrappedValue = true
         #endif
         let pickedIndex = text.index(text.startIndex, offsetBy: picked.offset)
         _ = mentions.dismiss(query: ProjectMentions.query(in: text, upTo: pickedIndex))
-        focused.wrappedValue = true
     }
 }
