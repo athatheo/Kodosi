@@ -61,7 +61,8 @@ gets full control.
 
 ### Projects
 A project groups a chat, tasks, linked repositories, and sessions from multiple computers. You
-can use a project solo and invite friends whenever you want. A session in a project goes to the
+can use a project solo and invite friends whenever you want. When you start a session, you can
+choose a project. Starting from a project selects it for you. A session in a project goes to the
 members who are friends of its owner, and a member who is not one sees whose sessions wait for a
 friendship.
 

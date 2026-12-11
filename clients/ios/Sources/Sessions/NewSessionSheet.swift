@@ -131,17 +131,19 @@ struct NewSessionSheet: View {
                 ListGroup {
                     computerRow(launcher)
                     folderRow(launcher)
+                    if !model.projects.entries.isEmpty || draft.projectId != nil {
+                        ChoiceRow(
+                            title: String(localized: "Project"), value: model.projects.selectionLabel(draft.projectId),
+                            values: model.projects.selectionIds(including: draft.projectId), selection: draft.projectId,
+                            label: model.projects.selectionLabel, choose: { draft.projectId = $0 },
+                            leading: { IconTile(symbol: .projects, tint: TileTint.blue, size: 28) },
+                        )
+                        .disabled(draft.starting)
+                        .accessibilityIdentifier("terminals.new.project")
+                    }
                     if let agent, let plan {
                         agentRows(agent, plan: plan, launcher: launcher)
                     }
-                }
-                if let projectId = draft.projectId, let project = model.projects.project(projectId) {
-                    HStack(spacing: 8) {
-                        ProjectSigil(key: projectId, size: 18)
-                        Text("In \(project.name)").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                    }
-                    .padding(.leading, 4)
-                    .accessibilityElement(children: .combine)
                 }
                 if let failure = draft.failure {
                     ErrorNote(message: failure)

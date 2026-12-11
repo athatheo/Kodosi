@@ -92,6 +92,8 @@
     <string name="waiting_for_sign_in_page">サインインページを待っています</string>
     <string name="welcome_message">エージェントの作業を確認して返答し、プロジェクトで会話できます。セッションは各コンピュータで動き続けます。</string>
     <string name="welcome_title">セッションをいつでも手元に</string>
+    <string name="project">プロジェクト</string>
+    <string name="no_project">プロジェクトなし</string>
     <string name="projects">プロジェクト</string>
     <string name="friends">フレンド</string>
     <string name="settings">設定</string>

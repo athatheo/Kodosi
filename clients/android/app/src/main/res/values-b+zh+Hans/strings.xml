@@ -92,6 +92,8 @@
     <string name="waiting_for_sign_in_page">正在等待登录页面</string>
     <string name="welcome_message">查看 Agent 的工作、回复它们，并在项目中交流。你的会话将在你的电脑上继续运行。</string>
     <string name="welcome_title">你的会话，随身相伴</string>
+    <string name="project">项目</string>
+    <string name="no_project">无项目</string>
     <string name="projects">项目</string>
     <string name="friends">好友</string>
     <string name="settings">设置</string>

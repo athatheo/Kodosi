@@ -240,6 +240,18 @@
         <source>Answers faster and costs more.</source>
         <translation>Risponde più velocemente e costa di più.</translation>
     </message>
+    <message>
+        <source>Project unavailable</source>
+        <translation>Progetto non disponibile</translation>
+    </message>
+    <message>
+        <source>No project</source>
+        <translation>Nessun progetto</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Progetto</translation>
+    </message>
 </context>
 <context>
     <name>AgentOptions</name>

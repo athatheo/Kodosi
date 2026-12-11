@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.projects.ProjectStore
 import com.kodosi.mobile.runtime.Refused
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
@@ -133,6 +134,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     )
     val account by model.account.state.collectAsStateWithLifecycle()
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    var projectId by rememberSaveable(request.project) { mutableStateOf(request.project) }
     var computer by rememberSaveable {
         mutableStateOf(
             request.computer ?: model.preferences.launchComputer ?: account.computers.firstOrNull()?.deviceId
@@ -316,6 +318,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                             AppIcon(AppSymbol.FORWARD, Modifier.size(11.dp), tint = colors.inkFaint)
                                         }
                                     }
+                                    ProjectRow(model.projects, projectId, !busy) { projectId = it }
                                     LauncherOptions(launcher, state, model, !busy)
                                 }
                             }
@@ -352,7 +355,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                     launcher.start(
                                         folder,
                                         prompt.text.toString(),
-                                        request.project,
+                                        projectId,
                                         chat
                                     )?.let { id ->
                                         model.preferences.launched(launcher.computer, folder)
@@ -391,6 +394,26 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
             }
         }
     }
+}
+
+@Composable
+private fun ProjectRow(store: ProjectStore, selected: String?, enabled: Boolean, choose: (String?) -> Unit) {
+    val state by store.state.collectAsStateWithLifecycle()
+    if (state.projects.isEmpty() && selected == null) return
+    val noProject = stringResource(R.string.no_project)
+    val name = selected?.let { store.project(it)?.name ?: stringResource(R.string.project_unavailable) } ?: noProject
+    val options = buildList {
+        add("" to noProject)
+        state.projects.forEach { add(it.id to it.name) }
+        if (selected != null && none { it.first == selected }) add(selected to name)
+    }
+    MenuPicker(
+        stringResource(R.string.project),
+        name,
+        options,
+        leading = { IconTile(AppSymbol.PROJECTS, TileTint.blue) },
+        enabled = enabled
+    ) { choose(it.ifEmpty { null }) }
 }
 
 @Composable

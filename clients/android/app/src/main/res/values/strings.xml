@@ -100,6 +100,8 @@
     <string name="waiting_for_sign_in_page">Waiting for the sign-in page</string>
     <string name="welcome_message">See what your agents do, answer them, and talk in your projects. Your sessions keep running on your computers.</string>
     <string name="welcome_title">Your sessions, with you</string>
+    <string name="project">Project</string>
+    <string name="no_project">No project</string>
     <string name="projects">Projects</string>
     <string name="friends">Friends</string>
     <string name="settings">Settings</string>

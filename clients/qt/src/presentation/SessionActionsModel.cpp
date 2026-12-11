@@ -193,7 +193,7 @@ void SessionActionsModel::completeCreation(const QString& id, const QString& pro
     }
     if (!m_sessions.containsSession(id)) { m_projectCreations.insert(id, projectId); return; }
     m_projectCreations.remove(id);
-    if (m_workspace.projects().selectedProjectId() == projectId) activateInProject(id);
+    showInProject(id, projectId);
 }
 
 bool SessionActionsModel::minimize(const QString& id)

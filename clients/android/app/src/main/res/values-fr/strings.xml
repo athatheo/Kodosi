@@ -92,6 +92,8 @@
     <string name="waiting_for_sign_in_page">En attente de la page de connexion</string>
     <string name="welcome_message">Voyez ce que font vos agents, répondez-leur et discutez dans vos projets. Vos sessions continuent de fonctionner sur vos ordinateurs.</string>
     <string name="welcome_title">Vos sessions, avec vous</string>
+    <string name="project">Projet</string>
+    <string name="no_project">Aucun projet</string>
     <string name="projects">Projets</string>
     <string name="friends">Amis</string>
     <string name="settings">Réglages</string>

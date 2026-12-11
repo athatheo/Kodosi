@@ -240,6 +240,18 @@
         <source>Answers faster and costs more.</source>
         <translation>더 빨리 답하고 비용이 더 들어요.</translation>
     </message>
+    <message>
+        <source>Project unavailable</source>
+        <translation>프로젝트를 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>No project</source>
+        <translation>프로젝트 없음</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>프로젝트</translation>
+    </message>
 </context>
 <context>
     <name>AgentOptions</name>

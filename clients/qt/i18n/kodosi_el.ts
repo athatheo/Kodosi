@@ -240,6 +240,18 @@
         <source>Answers faster and costs more.</source>
         <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
     </message>
+    <message>
+        <source>Project unavailable</source>
+        <translation>Το έργο δεν είναι διαθέσιμο</translation>
+    </message>
+    <message>
+        <source>No project</source>
+        <translation>Χωρίς έργο</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Έργο</translation>
+    </message>
 </context>
 <context>
     <name>AgentOptions</name>
