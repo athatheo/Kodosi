@@ -535,7 +535,11 @@ fun BrowserScreen(
             onDismissRequest = { signInHelp = false },
             title = { Text(stringResource(R.string.browser_sign_in_options)) },
             text = {
-                val scopeText = if (browser.ownSignIns) R.string.browser_shared_explained else R.string.browser_private_sign_ins
+                val scopeText = if (browser.ownSignIns) {
+                    R.string.browser_shared_explained
+                } else {
+                    R.string.browser_private_sign_ins
+                }
                 Text(stringResource(R.string.browser_passkey_help) + "\n\n" + stringResource(scopeText))
             },
             confirmButton = {

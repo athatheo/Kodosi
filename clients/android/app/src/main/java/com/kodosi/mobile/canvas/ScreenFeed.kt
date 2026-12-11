@@ -212,7 +212,16 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         post(fields("type" to "look", "source" to source.json, "region" to look?.json))
     }
 
+    private fun JsonObject.pointerAt(key: String) = (this[key] as? JsonObject)?.let { at ->
+        val shape = (at["shape"] as? JsonPrimitive)?.content ?: return@let null
+        Pointer(at.decimal("x")?.toFloat() ?: 0f, at.decimal("y")?.toFloat() ?: 0f, shape)
+    }
+
     override fun take(message: JsonObject) {
+        if ("move" in message) {
+            pointer.value = message.pointerAt("move")
+            return
+        }
         (message["sources"] as? JsonObject)?.let { sources ->
             displays.value = sources.objects("displays").mapNotNull { display -> display.number("id")?.let(::Display) }
             windows.value = sources.objects("windows").mapNotNull { window ->
@@ -236,10 +245,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             size.value = measured
             placing.value++
         }
-        pointer.value = (message["pointer"] as? JsonObject)?.let { at ->
-            val shape = (at["shape"] as? JsonPrimitive)?.content ?: return@let null
-            Pointer(at.decimal("x")?.toFloat() ?: 0f, at.decimal("y")?.toFloat() ?: 0f, shape)
-        }
+        pointer.value = message.pointerAt("pointer")
         (message["access"] as? JsonObject)?.let { access.value = Access(it.flag("screen"), it.flag("input")) }
         away.value = when (message.string("away")) {
             "locked" -> Away.LOCKED

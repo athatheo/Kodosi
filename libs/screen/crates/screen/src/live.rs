@@ -20,7 +20,7 @@ use crate::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Shape, Source,
         Sources, ToHelper, Window,
     },
-    wire::{State, ToScreen},
+    wire::{State, ToScreen, Update},
 };
 
 const TICK: Duration = Duration::from_millis(100);
@@ -70,7 +70,7 @@ pub enum Wanted {
 
 #[derive(Default)]
 pub(crate) struct Mailbox {
-    state: std::sync::Mutex<Option<State>>,
+    state: std::sync::Mutex<Option<Update>>,
     pub(crate) ready: Notify,
 }
 
@@ -78,15 +78,27 @@ impl Mailbox {
     fn put(&self, state: State) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let state = match waiting.take() {
-            Some(earlier) => state.after(earlier),
-            None => state,
+            Some(Update::State(earlier)) => state.after(earlier),
+            _ => state,
         };
-        *waiting = Some(state);
+        *waiting = Some(Update::State(state));
         drop(waiting);
         self.ready.notify_one();
     }
 
-    pub(crate) fn take(&self) -> Option<State> {
+    fn motion(&self, pointer: Option<Pointer>) {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        // A slow viewer still needs every outstanding shape, source and clipboard change.
+        if let Some(Update::State(state)) = waiting.as_mut() {
+            state.pointer = pointer;
+        } else {
+            *waiting = Some(Update::Motion { pointer });
+        }
+        drop(waiting);
+        self.ready.notify_one();
+    }
+
+    pub(crate) fn take(&self) -> Option<Update> {
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -594,11 +606,19 @@ impl Live {
                     self.dirty = true;
                 }
                 FromHelper::Pointer { pointer } => {
-                    self.pointer = pointer;
-                    self.publish();
+                    if self.dirty {
+                        self.pointer = pointer;
+                        self.publish();
+                    } else if self.pointer != pointer {
+                        self.pointer = pointer;
+                        for seat in self.seats.values().filter(|seat| seat.watching) {
+                            seat.mailbox.motion(pointer);
+                        }
+                    }
                 }
                 FromHelper::Shape { shape } => {
                     self.shapes.insert(shape.id, shape);
+                    self.dirty = true;
                 }
                 FromHelper::Copied { text } => {
                     if text.len() <= MOST_CLIPBOARD {
@@ -1301,6 +1321,36 @@ mod tests {
         assert_eq!(input, click);
     }
 
+    #[test]
+    fn motion_is_latest_only_but_never_displaces_a_pending_screen_change() {
+        let mailbox = Mailbox::default();
+        let pointer = Some(Pointer {
+            x: 12.,
+            y: 24.,
+            shape: 7,
+        });
+        mailbox.motion(pointer);
+        mailbox.put(State {
+            copied: Some("keep".into()),
+            control: true,
+            ..State::default()
+        });
+        mailbox.motion(pointer);
+        let Some(Update::State(state)) = mailbox.take() else {
+            panic!("lost screen state")
+        };
+        assert!(state.control);
+        assert_eq!(state.copied.as_deref(), Some("keep"));
+        assert_eq!(state.pointer, pointer);
+        mailbox.motion(None);
+        mailbox.motion(pointer);
+        assert_eq!(mailbox.take(), Some(Update::Motion { pointer }));
+        mailbox.motion(None);
+        let hidden = mailbox.take().unwrap();
+        assert_eq!(serde_json::to_string(&hidden).unwrap(), r#"{"move":null}"#);
+        assert!(mailbox.take().is_none());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn text_copied_on_the_computer_goes_only_to_the_viewer_in_control() {
         let mut computer = Computer::start().await;
@@ -1318,7 +1368,10 @@ mod tests {
             .await;
         let copied = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let Some(text) = phone.take().and_then(|state| state.copied) {
+                if let Some(Update::State(State {
+                    copied: Some(text), ..
+                })) = phone.take()
+                {
                     break text;
                 }
                 phone.ready.notified().await;
@@ -1327,7 +1380,9 @@ mod tests {
         .await
         .expect("the controlling viewer received the clipboard");
         assert_eq!(copied, "secret");
-        let watching = laptop.take().expect("the other viewer was watching");
+        let Some(Update::State(watching)) = laptop.take() else {
+            panic!("the other viewer was watching")
+        };
         assert!(!watching.control && watching.copied.is_none());
     }
 

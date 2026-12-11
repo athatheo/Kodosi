@@ -48,6 +48,16 @@ pub(crate) enum ToScreen {
     },
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Update {
+    State(State),
+    Motion {
+        #[serde(rename = "move")]
+        pointer: Option<Pointer>,
+    },
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct State {

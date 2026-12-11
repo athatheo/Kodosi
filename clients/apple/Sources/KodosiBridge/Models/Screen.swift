@@ -144,7 +144,23 @@ struct VideoZoom {
     }
 }
 
-struct ScreenMessage: Decodable, Sendable {
+enum ScreenMessage: Decodable, Sendable {
+    case motion(ScreenPointer?)
+    case state(ScreenState)
+
+    private enum CodingKeys: String, CodingKey { case move }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.move) {
+            self = try .motion(container.decodeIfPresent(ScreenPointer.self, forKey: .move))
+        } else {
+            self = try .state(ScreenState(from: decoder))
+        }
+    }
+}
+
+struct ScreenState: Decodable, Sendable {
     struct Shape: Decodable, Sendable {
         let id: UInt64
         let png: String

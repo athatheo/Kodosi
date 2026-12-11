@@ -66,6 +66,15 @@ ScreenVideo::~ScreenVideo()
 
 void ScreenVideo::take(const QJsonObject& message)
 {
+    if (message.contains(QStringLiteral("move"))) {
+        const auto at = message.value(QStringLiteral("move")).toObject().toVariantMap();
+        if (at != m_pointerAt) {
+            m_pointerAt = at;
+            emit computerPointerChanged();
+            followShape();
+        }
+        return;
+    }
     if (message.contains(QStringLiteral("sources"))) {
         const auto sources = message.value(QStringLiteral("sources")).toObject();
         m_displays = sources.value(QStringLiteral("displays")).toArray().toVariantList();

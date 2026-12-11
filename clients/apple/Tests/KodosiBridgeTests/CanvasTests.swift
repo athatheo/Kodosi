@@ -360,3 +360,17 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(CanvasQuestion.about(shown, words: " round\neach\u{1B}[2J line\r") == "About /tmp/work/plan.md: \"round each [2J line\" ")
     #expect(CanvasQuestion.about(shown, words: "  ") == "About /tmp/work/plan.md: ")
 }
+
+@Test func `screen motion does not reset screen state and can hide the pointer`() throws {
+    let moving = Data(#"{"move":{"x":13.5,"y":84,"shape":9007199254740993}}"#.utf8)
+    guard case let .motion(pointer?) = try JSONDecoder().decode(ScreenMessage.self, from: moving) else {
+        Issue.record("Expected pointer motion")
+        return
+    }
+    #expect(pointer.x == 13.5 && pointer.y == 84 && pointer.shape == 9_007_199_254_740_993)
+    let hidden = try JSONDecoder().decode(ScreenMessage.self, from: Data(#"{"move":null}"#.utf8))
+    guard case .motion(nil) = hidden else {
+        Issue.record("Expected a hidden pointer")
+        return
+    }
+}

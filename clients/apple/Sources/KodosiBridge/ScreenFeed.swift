@@ -323,6 +323,17 @@ public final class ScreenFeed {
     }
 
     private func take(_ message: ScreenMessage) {
+        switch message {
+        case let .motion(at):
+            if pointer != at {
+                pointer = at
+            }
+        case let .state(state):
+            take(state)
+        }
+    }
+
+    private func take(_ message: ScreenState) {
         if let sources = message.sources, sources != self.sources {
             self.sources = sources
         }
