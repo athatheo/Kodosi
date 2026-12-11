@@ -2271,7 +2271,7 @@ async fn a_question_that_the_app_refuses_that_waits_too_long_or_that_another_acc
     runtime.command(
         &as_client(&runtime, allow(&question, false)),
         app,
-        app_life,
+        app_life.clone(),
         Origin::App,
     );
     assert_eq!(
@@ -2305,6 +2305,17 @@ async fn a_question_that_the_app_refuses_that_waits_too_long_or_that_another_acc
             ))
         )
     );
+
+    let late = ask(&mut runtime, &mut events).await;
+    tokio::time::advance(crate::protocol::APPROVAL_WAIT).await;
+    runtime.command(
+        &as_client(&runtime, allow(&late, true)),
+        app,
+        app_life,
+        Origin::App,
+    );
+    assert_eq!(ended(&mut events).0, Some(json!("expired")));
+    assert!(runtime.jobs.is_empty());
 
     ask(&mut runtime, &mut events).await;
     runtime.network.assume_identity(crate::network::Identity {
