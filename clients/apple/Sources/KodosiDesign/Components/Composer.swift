@@ -33,7 +33,7 @@ public struct SendKey: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+        let shape = Circle()
         Button(action: action) {
             Image(icon: .send).font(.system(size: (size * 0.43).rounded(), weight: .bold))
                 .foregroundStyle(enabled ? theme.colors.onAccent : theme.colors.inkFaint)
@@ -47,7 +47,7 @@ public struct SendKey: View {
                 }
                 .overlay {
                     if working {
-                        LightRim(.working, cornerRadius: Radius.md + 4, lineWidth: 2).padding(-4)
+                        LightRim(.working, cornerRadius: size / 2 + 4, lineWidth: 2).padding(-4)
                     }
                 }
                 .touchTarget()
@@ -71,7 +71,7 @@ public struct StopKey: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+        let shape = Circle()
         Button(action: action) {
             Image(icon: .stop.fill).font(.system(size: size * 0.37)).foregroundStyle(tint ?? theme.colors.ink)
                 .frame(width: size, height: size)

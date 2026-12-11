@@ -63,6 +63,7 @@ interface Hooks {
   saveFile(id: string, meta: FileMeta): void;
   showFile?: ((path: string) => void) | undefined;
   attachFiles(files: readonly File[]): void;
+  pasteClipboardImage?: (() => void) | undefined;
   linkClicked(url: string): void;
   selectionChanged(): void;
   typed(): void;
@@ -742,7 +743,9 @@ export class Editor {
     if (!this.tasks) return;
     const focused = this.root.contains(document.activeElement);
     const caret = this.selected()?.to ?? { line, at: 0 };
-    this.apply({ lines: toggled(this.page.lines, line), caret }, focused);
+    const top = this.scroller?.scrollTop;
+    this.apply({ lines: toggled(this.page.lines, line), caret }, focused, false);
+    if (this.scroller && top !== undefined) this.scroller.scrollTop = top;
   }
 
   lineAt(index: number): HTMLElement | undefined {
@@ -957,6 +960,15 @@ export class Editor {
         el.tabIndex = 0;
         el.setAttribute("role", "separator");
         el.append(document.createElement("hr"));
+        if (this.editable) {
+          const del = iconButton("hr-del", "close", say("Remove"));
+          del.addEventListener("pointerdown", (e) => e.preventDefault());
+          del.addEventListener("click", (e) => {
+            e.stopPropagation();
+            this.removeLineAt(this.lineOf(el));
+          });
+          el.append(del);
+        }
         children.push(el);
         elems[i] = el;
         i += 1;
@@ -1393,13 +1405,13 @@ export class Editor {
     this.future = [];
   }
 
-  private apply(change: Change, focus = true): void {
+  private apply(change: Change, focus = true, reveal = true): void {
     this.remember();
     this.typedAt = 0;
     this.page = canonicalPage(change.lines, this.page.inks, this.page.files);
     this.activeLine = focus ? change.caret.line : -1;
     this.render();
-    if (focus) this.put(change.caret);
+    if (focus) this.put(change.caret, reveal);
     this.hooks.changed();
   }
 
@@ -1421,12 +1433,31 @@ export class Editor {
   private onPaste(event: ClipboardEvent): void {
     if (!this.editable) return;
     const files: File[] = [];
+    const seen = new Set<string>();
+    const add = (file: File | null) => {
+      if (!file) return;
+      const key = `${file.name}:${file.size}:${file.type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      files.push(file);
+    };
     if (event.clipboardData?.files?.length) {
-      for (const f of event.clipboardData.files) files.push(f);
+      for (const f of event.clipboardData.files) add(f);
+    }
+    if (event.clipboardData?.items?.length) {
+      for (const item of event.clipboardData.items) {
+        if (item.kind === "file") add(item.getAsFile());
+      }
     }
     if (files.length) {
       event.preventDefault();
       this.hooks.attachFiles(files);
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!text && this.hooks.pasteClipboardImage) {
+      event.preventDefault();
+      this.hooks.pasteClipboardImage();
     }
   }
 
@@ -1549,6 +1580,10 @@ export class Editor {
       }
       if (type.endsWith("Forward") && at === (lines[line]?.text.length ?? 0)) {
         event.preventDefault();
+        if (lines[line + 1]?.kind === "hr") {
+          this.apply({ lines: lines.toSpliced(line + 1, 1), caret: { line, at } });
+          return;
+        }
         const joined = joinForward(lines, line);
         if (joined) this.apply(joined);
         return;
@@ -1582,6 +1617,8 @@ export class Editor {
     const joined = joinBack(lines, line);
     if (joined) {
       this.apply(joined);
+    } else if (lines[line - 1]?.kind === "hr") {
+      this.apply({ lines: lines.toSpliced(line - 1, 1), caret: { line: line - 1, at: 0 } });
     } else if (isNonEditableBlock(lines[line - 1]) && this.armed === line - 1) {
       this.apply({ lines: lines.toSpliced(line - 1, 1), caret: { line: line - 1, at: 0 } });
     } else if (isNonEditableBlock(lines[line - 1])) {
@@ -1890,20 +1927,29 @@ export class Editor {
     const monoline = this.doing === "fineliner";
     if (surface === this.rest && (erasing || lasso)) return;
     down.preventDefault();
+    getSelection()?.removeAllRanges();
     if (this.gesture) return;
     this.unchoose();
+    document.documentElement.dataset.drawing = "";
+    const finishDrawing = () => {
+      delete document.documentElement.dataset.drawing;
+    };
     const before = this.now();
     const line = surface === this.rest ? this.begin() : this.lineOf(surface);
     const element = this.lineAt(line);
     const id = this.page.lines[line]?.text;
     const ink = id ? this.page.inks[id] : undefined;
-    if (!element || !id || !ink) return;
+    if (!element || !id || !ink) {
+      finishDrawing();
+      return;
+    }
     this.fill(element);
     let over = false;
     const cancel = lasso
       ? loop(down, element, ink, (strokes) => {
           over = true;
           this.gesture = undefined;
+          finishDrawing();
           const { held } = this;
           this.held = undefined;
           if (held) this.show(held, true);
@@ -1913,6 +1959,7 @@ export class Editor {
         ? captureShape(down, element, ink, this.nib, this.shapeKind, (drawn) => {
             over = true;
             this.gesture = undefined;
+            finishDrawing();
             this.lifted(id, ink, drawn, before);
           })
         : capture(
@@ -1923,11 +1970,22 @@ export class Editor {
             (drawn) => {
               over = true;
               this.gesture = undefined;
+              finishDrawing();
               this.lifted(id, ink, drawn, before);
             },
             monoline,
           );
-    if (!over) this.gesture = { id, cancel };
+    if (!over) {
+      this.gesture = {
+        id,
+        cancel: () => {
+          finishDrawing();
+          cancel();
+        },
+      };
+    } else {
+      finishDrawing();
+    }
   }
 
   private abandon(): void {

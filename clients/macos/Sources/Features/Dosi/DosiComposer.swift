@@ -70,7 +70,7 @@ struct DosiComposer: View {
                 .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
-                action.frame(width: 30, height: 30)
+                action
             }
             .takesFiles(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending)
             .padding(5)
@@ -103,24 +103,36 @@ struct DosiComposer: View {
     private var action: some View {
         let talk = deps.dosiDictation
         if talk.phase != .off {
-            StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) { talk.end() }
+            HStack(spacing: 4) {
+                StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) {
+                    talk.end()
+                    focused.wrappedValue = true
+                }
                 .tip("Stop dictation")
                 .accessibilityIdentifier("dosi.dictate.stop")
-                .transition(AnyTransition.pop)
+                SendKey(enabled: canSend, action: send)
+                    .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
+            }
+            .transition(AnyTransition.pop)
         } else if stops {
             StopKey { deps.dosi.stop() }
                 .tip(deps.settings.shortcuts.keys(for: .stopDosi).first.map { Text("Stop (\($0.label))") } ?? Text("Stop"))
                 .accessibilityIdentifier("dosi.stop")
                 .transition(AnyTransition.pop)
-        } else if !typed, talk.available, deps.canAskDosi {
-            IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
-                .accessibilityAddTraits(.startsMediaSession)
-                .disabled(deps.listener.busy)
-                .transition(AnyTransition.pop)
         } else {
-            SendKey(enabled: canSend, action: send)
-                .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
-                .transition(AnyTransition.pop)
+            HStack(spacing: 4) {
+                if talk.available, deps.canAskDosi {
+                    IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
+                        .accessibilityAddTraits(.startsMediaSession)
+                        .disabled(deps.listener.busy)
+                        .transition(AnyTransition.pop)
+                }
+                if typed || !talk.available || !deps.canAskDosi {
+                    SendKey(enabled: canSend, action: send)
+                        .tip("Send").accessibilityLabel(Text("Send")).accessibilityIdentifier("dosi.send")
+                        .transition(AnyTransition.pop)
+                }
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ struct AgentLauncher: View {
     @State private var saving = false
     @State private var addError: String?
     @State private var starting = false
+    @State private var asking = false
     @State private var error: String?
     @State private var focusRequest = 1
 
@@ -341,6 +342,9 @@ struct AgentLauncher: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(starting || !ready)
                 .accessibilityIdentifier("launcher.start")
+                .kodosiPopover(isPresented: $asking, arrowEdge: .top, alignment: .trailing) {
+                    ViewQuestion(chat: plan.chat, answer: answer)
+                }
             }
             .layoutPriority(2)
         }
@@ -643,12 +647,21 @@ struct AgentLauncher: View {
 
     private func start() {
         guard !starting, ready else { return }
-        let agent: AgentStart? = if plan.asksView {
-            launcher.answerView(chat: plan.chat, always: true, for: plan)
+        if plan.offersBothViews {
+            launch(launcher.answerView(chat: plan.chat, always: false, for: plan))
+        } else if plan.asksView {
+            closeMenu()
+            asking = true
         } else {
-            plan.start
+            launch(plan.start)
         }
-        launch(agent)
+    }
+
+    private func answer(chat: Bool, always: Bool) {
+        guard asking else { return }
+        asking = false
+        guard !starting, ready else { return }
+        launch(launcher.answerView(chat: chat, always: always, for: plan))
     }
 
     private func launch(_ agent: AgentStart?) {

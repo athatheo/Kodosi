@@ -70,6 +70,7 @@ final class NotesPage {
         case rescale(Double)
         case targets([NotesTarget])
         case pickedFiles([NotesPickedFile])
+        case pastedImage(NotesPickedFile?)
         case importedDocs([NotesImportedDoc])
         case sendResult(String, Bool)
         case shownFile(Bool)
@@ -108,6 +109,10 @@ final class NotesPage {
         pickFile: hasHostPick ? () => new Promise((resolve) => {
           window._notesPickResolve = resolve;
           webkit.messageHandlers.pickFile.postMessage(true);
+        }) : undefined,
+        readClipboardImage: hasHostPick ? () => new Promise((resolve) => {
+          window._notesPasteImageResolve = resolve;
+          webkit.messageHandlers.readClipboardImage.postMessage(true);
         }) : undefined,
         importMarkdown: hasHostImport ? () => new Promise((resolve) => {
           window._notesImportResolve = resolve;
@@ -174,6 +179,9 @@ final class NotesPage {
         messages.onOpenUrl = onOpenUrl
         messages.onPickFile = { [weak self] in
             self?.presentFilePicker()
+        }
+        messages.onReadClipboardImage = { [weak self] in
+            self?.readClipboardImage()
         }
         messages.onImportMarkdown = { [weak self] in
             self?.presentMarkdownImporter()
@@ -300,6 +308,13 @@ final class NotesPage {
                 arguments: ["filesJson": json],
                 contentWorld: .page,
             )
+        case let .pastedImage(file):
+            let json = file.map { encodeJSON($0) } ?? "null"
+            _ = try? await page.callJavaScript(
+                "if (window._notesPasteImageResolve) { const r = window._notesPasteImageResolve; window._notesPasteImageResolve = undefined; r(JSON.parse(fileJson)); }",
+                arguments: ["fileJson": json],
+                contentWorld: .page,
+            )
         case let .importedDocs(docs):
             let json = encodeJSON(docs)
             _ = try? await page.callJavaScript(
@@ -389,7 +404,7 @@ final class NotesPage {
                 }
                 let urls = Array(panel.urls.prefix(20))
                 Task.detached(priority: .userInitiated) {
-                    var budget = 10 * 1024 * 1024
+                    var budget = 30 * 1024 * 1024
                     var picked: [NotesPickedFile] = []
                     for url in urls {
                         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
@@ -397,7 +412,7 @@ final class NotesPage {
                         let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
                         let mime = type?.preferredMIMEType ?? "application/octet-stream"
                         let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
-                        let maxRead = min(budget, isImage ? 4 * 1024 * 1024 : 22 * 1024)
+                        let maxRead = min(budget, isImage ? 25 * 1024 * 1024 : 22 * 1024)
                         var encoded: String?
                         var actualSize = max(0, reportedSize)
                         if maxRead > 0, reportedSize <= maxRead, let bytes = Self.readBounded(url, maxBytes: maxRead) {
@@ -420,6 +435,59 @@ final class NotesPage {
             }
         #else
             ask(.pickedFiles([]))
+        #endif
+    }
+
+    private func readClipboardImage() {
+        #if os(macOS)
+            let pasteboard = NSPasteboard.general
+            let maxBytes = 25 * 1024 * 1024
+            if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+                for url in urls {
+                    let type = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? UTType(filenameExtension: url.pathExtension)
+                    let mime = type?.preferredMIMEType ?? ""
+                    guard type?.conforms(to: .image) == true || mime.hasPrefix("image/") else { continue }
+                    if let bytes = Self.readBounded(url, maxBytes: maxBytes) {
+                        let resolvedMime = mime.isEmpty ? "image/png" : mime
+                        ask(.pastedImage(NotesPickedFile(
+                            name: url.lastPathComponent,
+                            mime: resolvedMime,
+                            size: bytes.count,
+                            data: bytes.base64EncodedString(),
+                            localPath: url.path(percentEncoded: false),
+                        )))
+                        return
+                    }
+                }
+            }
+            if let png = pasteboard.data(forType: .png), png.count <= maxBytes {
+                ask(.pastedImage(NotesPickedFile(
+                    name: "image.png",
+                    mime: "image/png",
+                    size: png.count,
+                    data: png.base64EncodedString(),
+                    localPath: nil,
+                )))
+                return
+            }
+            if let image = NSImage(pasteboard: pasteboard),
+               let tiff = image.tiffRepresentation,
+               let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]),
+               png.count <= maxBytes
+            {
+                ask(.pastedImage(NotesPickedFile(
+                    name: "image.png",
+                    mime: "image/png",
+                    size: png.count,
+                    data: png.base64EncodedString(),
+                    localPath: nil,
+                )))
+                return
+            }
+            ask(.pastedImage(nil))
+        #else
+            ask(.pastedImage(nil))
         #endif
     }
 
@@ -507,7 +575,7 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "importMarkdown", "saveFile", "showFile", "openUrl"]
+    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "readClipboardImage", "importMarkdown", "saveFile", "showFile", "openUrl"]
 
     var frame: (String) -> Void = { _ in }
     var ready: () -> Void = {}
@@ -515,6 +583,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
     var onSend: ((String, String, NotesSharePayload) -> Void)?
     var onShare: ((NotesSharePayload) -> Void)?
     var onPickFile: () -> Void = {}
+    var onReadClipboardImage: () -> Void = {}
     var onImportMarkdown: () -> Void = {}
     var onSaveFile: (NotesFilePayload) -> Void = { _ in }
     var onShowFile: (String) -> Void = { _ in }
@@ -541,6 +610,8 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
             }
         case "pickFile":
             onPickFile()
+        case "readClipboardImage":
+            onReadClipboardImage()
         case "importMarkdown":
             onImportMarkdown()
         case "saveFile":

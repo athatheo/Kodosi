@@ -1212,6 +1212,53 @@ impl BackendClient {
         Self::wrap_project_state(credentials, &mut state, &recipients, &key).map(Some)
     }
 
+    async fn recover_owner_project_state(
+        &self,
+        credentials: &Credentials,
+        cached: &CachedProject,
+        lookups: &mut Lookups,
+    ) -> Result<Option<Value>> {
+        let previous = cached
+            .states
+            .last_key_value()
+            .ok_or_else(|| Error::Text(text!("Project keys are missing.")))?
+            .1;
+        if previous.state.owner_user_id != credentials.user_id || previous.state.members.len() != 1 {
+            return Ok(None);
+        }
+        let created = identity::now_ms().max(previous.state.created_at_ms);
+        let standing = self
+            .project_standing(credentials, previous, created, lookups)
+            .await?;
+        let recipients = self
+            .project_recipients(credentials, &standing, lookups)
+            .await?;
+        if recipients.is_empty() {
+            return Ok(None);
+        }
+        // Only start a fresh epoch when every recipient device of the previous epoch is revoked.
+        let any_active_recipient = previous.state.recipients.iter().any(|recipient| {
+            standing
+                .identities
+                .get(&recipient.user_id)
+                .is_some_and(|identity| identity.devices.contains_key(&recipient.device_id))
+        });
+        if any_active_recipient {
+            return Ok(None);
+        }
+        let mut state = previous.state.clone();
+        state.version += 1;
+        state.epoch += 1;
+        state.previous_hash.clone_from(&previous.hash);
+        state.author_id.clone_from(&credentials.user_id);
+        state.device_id.clone_from(&credentials.keys.device_id);
+        state.created_at_ms = created;
+        state.members = standing.members;
+        state.previous_key = None;
+        let key = project_crypto::secret()?;
+        Self::wrap_project_state(credentials, &mut state, &recipients, &key).map(Some)
+    }
+
     pub(super) async fn refresh_project_keys(
         &self,
         credentials: &Credentials,
@@ -1234,16 +1281,20 @@ impl BackendClient {
                 .ok_or_else(|| Error::Text(text!("Project keys are missing.")))?
                 .1
                 .state;
-            if !current.members.contains_key(&credentials.user_id)
-                || !cached.keys.contains_key(&current.epoch)
-            {
+            if !current.members.contains_key(&credentials.user_id) {
                 return Ok(());
             }
-            let Some(body) = self
-                .next_project_state(credentials, project, &cached, None, None, lookups)
-                .await?
-            else {
-                self.mark_members_checked(credentials, project).await;
+            let body = if cached.keys.contains_key(&current.epoch) {
+                self.next_project_state(credentials, project, &cached, None, None, lookups)
+                    .await?
+            } else {
+                self.recover_owner_project_state(credentials, &cached, lookups)
+                    .await?
+            };
+            let Some(body) = body else {
+                if cached.keys.contains_key(&current.epoch) {
+                    self.mark_members_checked(credentials, project).await;
+                }
                 return Ok(());
             };
             let stored = self

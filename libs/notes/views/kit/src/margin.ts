@@ -6,8 +6,6 @@ import { blocks } from "./lines";
 interface Hooks {
   toggled(line: number): void;
   copied(text: string, key: HTMLButtonElement): void;
-  /** The line that gets the faint checkbox, if any. */
-  offered(): number | undefined;
 }
 
 type Sort = "box" | "copy";
@@ -20,7 +18,6 @@ interface Wanted {
 
 export class Margin {
   readonly root = make("div", "gutter");
-  private readonly offered = this.key("box");
   private keys: HTMLButtonElement[] = [];
   private sort: Sort = "box";
   private texts: string[] = [];
@@ -34,9 +31,6 @@ export class Margin {
   constructor(editor: Editor, hooks: Hooks) {
     this.editor = editor;
     this.hooks = hooks;
-    this.offered.classList.add("offered");
-    this.offered.hidden = true;
-    label(this.offered, say("Make this line a task"));
     this.root.addEventListener("click", (event) => {
       const key =
         event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
@@ -73,11 +67,6 @@ export class Margin {
     this.soon();
   }
 
-  /** Shows the faint checkbox beside the line that it is offered for, or hides it. */
-  offer(): void {
-    this.soon();
-  }
-
   /** Coalesces layout updates within one microtask so checkboxes appear immediately with zero flicker. */
   private soon(): void {
     if (this.queued) return;
@@ -94,13 +83,7 @@ export class Margin {
     this.stale = false;
     const tops = wanted?.map((want) => this.top(want.line)) ?? [];
     const indents = wanted?.map((want) => this.indent(want.line)) ?? [];
-    const line = this.hooks.offered();
-    const top = line === undefined ? "" : this.top(line);
     if (wanted) this.put(wanted, tops, indents);
-    this.offered.hidden = line === undefined;
-    if (line === undefined) return;
-    this.offered.dataset.line = String(line);
-    this.offered.style.top = top;
   }
 
   /** Finds the lines that get a control, and marks the names of a copy page's blocks. */
@@ -151,8 +134,8 @@ export class Margin {
         key.setAttribute("aria-label", want.name);
       }
     });
-    if (resorted || count !== wanted.length || this.offered.parentElement !== this.root) {
-      this.root.replaceChildren(...this.keys, this.offered);
+    if (resorted || count !== wanted.length) {
+      this.root.replaceChildren(...this.keys);
     }
   }
 

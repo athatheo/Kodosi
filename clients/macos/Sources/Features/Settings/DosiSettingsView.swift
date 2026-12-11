@@ -72,7 +72,7 @@ struct DosiSettingsView: View {
             Button("Start new chat", role: .destructive) { deps.renewDosi() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Dosi forgets this chat, here and on your other computers.") }
-        .task { await deps.launcher.refresh() }
+        .task { await deps.launcher.refresh(force: true) }
         .task(id: agent) {
             if let agent {
                 await deps.launcher.loadModels(agent)
@@ -233,11 +233,12 @@ struct DosiSettingsView: View {
                     .padding(10)
                     .well(Radius.lg)
                     .accessibilityIdentifier("settings.dosi.instructions")
-                    .transition(AnyTransition.unfold)
+                    .transition(.opacity)
             }
         }
+        .clipped()
         .animation(theme.motion.snappy, value: changed)
-        .animation(theme.motion.spring, value: editing)
+        .animation(theme.motion.fade, value: editing)
     }
 
     private var memoryGroup: some View {
@@ -277,23 +278,26 @@ struct DosiSettingsView: View {
                 }
             }
             if editingMemory {
-                TextEditor(text: $memoryDraft)
-                    .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 180, maxHeight: 360)
-                    .padding(10)
-                    .well(Radius.lg)
-                    .accessibilityIdentifier("settings.dosi.memory")
-                    .transition(AnyTransition.unfold)
-                Text("\(lines)/\(Self.maxMemoryLines) lines · \(kb)/\(Self.maxMemoryKB) KB")
-                    .appTextStyle(.caption).monospacedDigit()
-                    .foregroundStyle(overLimit ? theme.colors.danger : theme.colors.inkFaint)
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("settings.dosi.memory.usage")
+                VStack(alignment: .leading, spacing: 8) {
+                    TextEditor(text: $memoryDraft)
+                        .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 180, maxHeight: 360)
+                        .padding(10)
+                        .well(Radius.lg)
+                        .accessibilityIdentifier("settings.dosi.memory")
+                    Text("\(lines)/\(Self.maxMemoryLines) lines · \(kb)/\(Self.maxMemoryKB) KB")
+                        .appTextStyle(.caption).monospacedDigit()
+                        .foregroundStyle(overLimit ? theme.colors.danger : theme.colors.inkFaint)
+                        .padding(.horizontal, 4)
+                        .accessibilityIdentifier("settings.dosi.memory.usage")
+                }
+                .transition(.opacity)
             }
         }
+        .clipped()
         .animation(theme.motion.snappy, value: changed)
-        .animation(theme.motion.spring, value: editingMemory)
+        .animation(theme.motion.fade, value: editingMemory)
     }
 
     private static func memoryLineCount(_ text: String) -> Int {

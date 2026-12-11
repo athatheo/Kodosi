@@ -18,7 +18,10 @@ struct NotesPlace: View {
             }
         }
         .onAppear { notes.raise() }
-        .onDisappear { notes.lower() }
+        .onDisappear {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            notes.lower()
+        }
     }
 }
 

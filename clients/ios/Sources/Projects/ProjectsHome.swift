@@ -34,6 +34,7 @@ struct ProjectsHome: View {
         .scrollContentBackground(.hidden)
         .background(theme.colors.surface)
         .readableWidth()
+        .refreshable { await projects.refreshList() }
         .overlay {
             if !query.isEmpty, shown.isEmpty {
                 NothingMatches()
@@ -47,7 +48,6 @@ struct ProjectsHome: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .pageSearch($query, prompt: Text("Find a project"))
-        .refreshable { await projects.refreshList() }
         .task(id: projects.entries.map(\.id)) { await projects.prefetchDetails() }
         .animation(theme.motion.fade, value: placeholder)
         .animation(theme.motion.spring, value: projects.entries.map(\.id))

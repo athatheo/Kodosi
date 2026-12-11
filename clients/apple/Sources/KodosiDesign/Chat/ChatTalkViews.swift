@@ -86,7 +86,7 @@ public struct TalkKey: View {
             Image(icon: .mic).font(.system(size: 14, weight: .medium))
                 .foregroundStyle(enabled ? theme.colors.inkMuted : theme.colors.inkFaint)
                 .frame(width: 30, height: 30)
-                .contentShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                .contentShape(Circle())
                 .touchTarget()
         }
         .buttonStyle(PressScaleStyle())

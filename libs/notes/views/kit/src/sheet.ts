@@ -52,6 +52,7 @@ export interface Host {
     | undefined;
   readonly share?: ((payload: SharePayload) => void) | undefined;
   readonly pickFile?: (() => Promise<readonly PickedFile[] | undefined>) | undefined;
+  readonly readClipboardImage?: (() => Promise<PickedFile | null | undefined>) | undefined;
   readonly importMarkdown?: (() => Promise<readonly ImportedMarkdown[] | undefined>) | undefined;
   readonly saveFile?: ((file: { name: string; mime: string; data: string }) => void) | undefined;
   readonly showFile?: ((path: string) => Promise<boolean> | boolean | void) | undefined;
@@ -125,8 +126,6 @@ export class Sheet {
   private turning: Animation | undefined;
   private turnedAt = -Infinity;
   private written = false;
-  private over: Element | null = null;
-  private hovered: number | undefined;
   private wantsFocus = false;
   private late = false;
   private sidebarCollapsed = false;
@@ -182,6 +181,9 @@ export class Sheet {
       saveFile: (id, meta) => this.saveAttachment(id, meta),
       showFile: this.host.showFile ? (path) => void this.showAttachment(path) : undefined,
       attachFiles: (files) => void this.attachBrowserFiles(files),
+      pasteClipboardImage: this.host.readClipboardImage
+        ? () => void this.pasteHostClipboardImage()
+        : undefined,
       linkClicked: (url) => {
         if (this.host.openUrl) this.host.openUrl(url);
         else void this.copy(url);
@@ -197,7 +199,6 @@ export class Sheet {
     this.margin = new Margin(this.editor, {
       toggled: (line) => this.editor.toggle(line),
       copied: (text, key) => void this.copy(text, key),
-      offered: () => this.offered(),
     });
 
     const canAttach = host.canAttach !== false;
@@ -444,8 +445,6 @@ export class Sheet {
       this.contextMenu.root,
     );
 
-    column.addEventListener("pointermove", (event) => this.point(event));
-    column.addEventListener("pointerleave", () => this.hover(null));
     this.scroll.addEventListener("scroll", () => this.contextMenu.hide(), { passive: true });
     this.scroll.addEventListener(
       "pointerdown",
@@ -460,7 +459,7 @@ export class Sheet {
       event.preventDefault();
       this.openEditorContextMenu(event.clientX, event.clientY);
     });
-    document.addEventListener("selectionchange", () => this.margin.offer());
+    document.addEventListener("paste", (event) => this.onDocumentPaste(event));
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
     addEventListener("resize", () => this.onResize());
@@ -1231,11 +1230,11 @@ export class Sheet {
 
   private async attachBrowserFiles(files: readonly File[]): Promise<void> {
     if (this.host.canAttach === false) return;
-    let budget = 10 * 1024 * 1024;
+    let budget = 30 * 1024 * 1024;
     const targetLeaf = this.activeLeaf;
     for (const file of files.slice(0, 20)) {
       const isImage = file.type.startsWith("image/");
-      const maxRead = isImage ? 4 * 1024 * 1024 : 22 * 1024;
+      const maxRead = isImage ? 25 * 1024 * 1024 : 22 * 1024;
       if (file.size > maxRead || file.size > budget) {
         this.tell(say("Could not attach {name}", { name: file.name }));
         continue;
@@ -1243,6 +1242,54 @@ export class Sheet {
       budget -= file.size;
       const prepared = await prepareBrowserFile(file);
       await this.commitAttachment(targetLeaf, prepared);
+    }
+  }
+
+  private async pasteHostClipboardImage(): Promise<void> {
+    if (this.host.canAttach === false || !this.host.readClipboardImage) return;
+    const targetLeaf = this.activeLeaf;
+    const picked = await this.host.readClipboardImage();
+    if (!picked) return;
+    const prepared = await preparePickedFile(picked);
+    await this.commitAttachment(targetLeaf, prepared);
+  }
+
+  private onDocumentPaste(event: ClipboardEvent): void {
+    if (event.defaultPrevented || !this.editor.writable || this.host.canAttach === false) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof Element && this.editor.root.contains(target))
+    ) {
+      return;
+    }
+    const files: File[] = [];
+    const seen = new Set<string>();
+    const add = (file: File | null) => {
+      if (!file) return;
+      const key = `${file.name}:${file.size}:${file.type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      files.push(file);
+    };
+    if (event.clipboardData?.files?.length) {
+      for (const f of event.clipboardData.files) add(f);
+    }
+    if (event.clipboardData?.items?.length) {
+      for (const item of event.clipboardData.items) {
+        if (item.kind === "file") add(item.getAsFile());
+      }
+    }
+    if (files.length) {
+      event.preventDefault();
+      void this.attachBrowserFiles(files);
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!text && this.host.readClipboardImage) {
+      event.preventDefault();
+      void this.pasteHostClipboardImage();
     }
   }
 
@@ -1557,33 +1604,6 @@ export class Sheet {
 
   private dress(): void {
     this.margin.draw(this.kind() === "copy");
-  }
-
-  private offered(): number | undefined {
-    const kind = this.kind();
-    const at = this.hovered ?? this.editor.current();
-    const line = at === undefined ? undefined : this.editor.lines[at];
-    const fits =
-      kind !== "copy" &&
-      this.editor.writable &&
-      line?.kind === "text" &&
-      line.text.trim() !== "" &&
-      !(kind === "days" && at === 0);
-    return fits ? at : undefined;
-  }
-
-  private point(event: PointerEvent): void {
-    if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
-    if (event.target.closest(".gutter")) return;
-    this.hover(event.target.closest(".ln"));
-  }
-
-  private hover(line: Element | null): void {
-    if (line === this.over) return;
-    this.over = line;
-    const at = line ? this.editor.lineOf(line) : -1;
-    this.hovered = at >= 0 ? at : undefined;
-    this.margin.offer();
   }
 
   private thing(line: number): string {
