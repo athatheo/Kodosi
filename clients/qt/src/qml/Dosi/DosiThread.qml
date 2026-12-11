@@ -79,12 +79,14 @@ Item {
 
     Connections {
         function onChanged() {
-            if (Models.Dosi.empty)
+            if (Models.Dosi.empty) {
                 root.following = true
+                root.settled = false
+            }
             if (root.opened.length)
                 root.opened = root.opened.filter(id => root.rows.some(row => row.id === id))
             root.think()
-            if (!root.settled)
+            if (!root.settled && root.rows.length > 0)
                 Qt.callLater(() => root.settled = true)
         }
 
@@ -97,7 +99,8 @@ Item {
     }
     Component.onCompleted: {
         think()
-        Qt.callLater(() => root.settled = true)
+        if (root.rows.length > 0)
+            Qt.callLater(() => root.settled = true)
     }
 
     ChatFindBar {

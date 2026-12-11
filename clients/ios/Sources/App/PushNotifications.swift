@@ -51,6 +51,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// Reads what iOS allows now, whether or not the person wants notifications on this device.
     func refresh() {
+        lastSettled = nil
         refresh(registering: false)
     }
 
@@ -72,6 +73,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func forgetDelivered() {
+        lastSettled = nil
         let center = UNUserNotificationCenter.current()
         center.removeAllDeliveredNotifications()
         Task { try? await center.setBadgeCount(0) }

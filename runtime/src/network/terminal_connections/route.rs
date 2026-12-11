@@ -741,13 +741,13 @@ async fn look(
             // Another person's host does not learn this device's address, whatever it answers.
             Ok(Some(_)) | Err(_) => Vec::new(),
         };
-        if own && theirs.is_empty() && !relays {
-            failures = failures.saturating_add(1);
-            continue;
-        }
-        let reached = match peers.reach(&host_key, &theirs, pipe).await {
-            Some(lane) => paths.attach(lane) && paths.went_direct().await,
-            None => false,
+        let reached = if own && theirs.is_empty() && !relays {
+            false
+        } else {
+            match peers.reach(&host_key, &theirs, pipe).await {
+                Some(lane) => paths.attach(lane) && paths.went_direct().await,
+                None => false,
+            }
         };
         if reached {
             tracing::info!("a terminal connection went straight to its computer");

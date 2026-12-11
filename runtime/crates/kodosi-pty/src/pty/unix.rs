@@ -696,30 +696,33 @@ fn process_environment(pid: u32) -> Option<Vec<String>> {
 #[cfg(target_os = "macos")]
 fn process_strings(pid: u32, include_environment: bool) -> Option<(Vec<String>, Vec<String>)> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as i32];
-    let mut bytes = Vec::new();
-    let mut length = 0;
-    for capacity in [16 * 1024, 256 * 1024] {
-        bytes.resize(capacity, 0);
-        length = bytes.len();
-        let result = unsafe {
-            libc::sysctl(
-                mib.as_mut_ptr(),
-                3,
-                bytes.as_mut_ptr().cast(),
-                &raw mut length,
-                std::ptr::null_mut(),
-                0,
-            )
-        };
-        if result == 0 {
-            break;
-        }
-        if std::io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
-            return None;
-        }
-        length = 0;
+    let mut needed = 0;
+    let sized = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            std::ptr::null_mut(),
+            &raw mut needed,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if sized != 0 || needed < 4 {
+        return None;
     }
-    if length < 4 {
+    let mut length = needed.min(256 * 1024);
+    let mut bytes = vec![0_u8; length];
+    let result = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            bytes.as_mut_ptr().cast(),
+            &raw mut length,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if result != 0 || length < 4 {
         return None;
     }
     bytes.truncate(length);

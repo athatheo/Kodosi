@@ -2,7 +2,7 @@ use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Condvar, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
@@ -121,6 +121,12 @@ fn first(output: &TValue) -> TractResult<f32> {
         .ok_or_else(|| TractError::msg("a model gave no number"))
 }
 
+#[derive(Default)]
+struct JudgeSlot {
+    pending: Option<(u64, Vec<f32>)>,
+    closed: bool,
+}
+
 fn listen(
     models: &Path,
     waiting: &mpsc::Receiver<Sound>,
@@ -128,15 +134,30 @@ fn listen(
 ) -> TractResult<()> {
     let (voice, turn) = load(models)?;
     let turn_generation = Arc::new(AtomicU64::new(0));
-    let (judge_tx, judge_rx) = mpsc::sync_channel::<(u64, Vec<f32>)>(1);
+    let judge_slot = Arc::new((Mutex::new(JudgeSlot::default()), Condvar::new()));
     let judge_thread = std::thread::Builder::new()
         .name("kodosi-turn".to_owned())
         .spawn({
             let turn_generation = Arc::clone(&turn_generation);
+            let judge_slot = Arc::clone(&judge_slot);
             let heard = Arc::clone(heard);
             move || {
                 let mel = Mel::new();
-                while let Ok((generation, said)) = judge_rx.recv() {
+                loop {
+                    let job = {
+                        let (lock, wake) = &*judge_slot;
+                        let mut slot = lock.lock().unwrap_or_else(PoisonError::into_inner);
+                        while slot.pending.is_none() && !slot.closed {
+                            slot = wake.wait(slot).unwrap_or_else(PoisonError::into_inner);
+                        }
+                        if slot.closed {
+                            return;
+                        }
+                        slot.pending.take()
+                    };
+                    let Some((generation, said)) = job else {
+                        continue;
+                    };
                     if turn_generation.load(Ordering::Acquire) != generation {
                         continue;
                     }
@@ -168,64 +189,78 @@ fn listen(
     let (mut words, mut voiced) = (0_usize, 0_usize);
     let (mut speaks, mut run) = (false, 0_u32);
     let mut quiet: Option<u32> = None;
-    while let Ok(sound) = waiting.recv() {
-        match sound {
-            Sound::NewWords => {
-                words = if speaks { voiced } else { 0 };
-                quiet = None;
-                turn_generation.fetch_add(1, Ordering::AcqRel);
-            }
-            Sound::Samples(samples) => pending.extend(samples),
-        }
-        while pending.len() >= CHUNK {
-            input.copy_within(CHUNK.., 0);
-            for (slot, sample) in input[CONTEXT..].iter_mut().zip(pending.drain(..CHUNK)) {
-                *slot = sample;
-                if recent.len() == mel::SAMPLES {
-                    recent.pop_front();
-                }
-                recent.push_back(sample);
-            }
-            if words > 0 {
-                words = (words + CHUNK).min(mel::SAMPLES);
-            }
-            if speaks {
-                voiced = (voiced + CHUNK).min(mel::SAMPLES);
-            }
-            let mut answer = voice.run(tvec!(
-                Tensor::from_shape(&[1, CONTEXT + CHUNK], &input)?.into(),
-                memory.into(),
-                rate.clone().into()
-            ))?;
-            let chance = first(&answer[0])?;
-            memory = answer.remove(1).into_tensor();
-            run = if (speaks && chance < NO_VOICE) || (!speaks && chance >= VOICE) {
-                run + 1
-            } else {
-                0
-            };
-            if !speaks && run >= CHUNKS_TO_START {
-                (speaks, run, quiet) = (true, 0, None);
-                turn_generation.fetch_add(1, Ordering::AcqRel);
-                voiced = LEAD.min(recent.len());
-                if words == 0 {
-                    words = voiced;
-                }
-                heard(Heard::Voice(true));
-            } else if speaks && run >= CHUNKS_TO_STOP {
-                (speaks, run, quiet) = (false, 0, Some(CHUNKS_TO_STOP));
-                heard(Heard::Voice(false));
-            } else if let Some(chunks) = quiet.as_mut() {
-                *chunks += 1;
-                if *chunks >= CHUNKS_TO_JUDGE {
+    let outcome: TractResult<()> = (|| {
+        while let Ok(sound) = waiting.recv() {
+            match sound {
+                Sound::NewWords => {
+                    words = if speaks { voiced } else { 0 };
                     quiet = None;
-                    let generation = turn_generation.fetch_add(1, Ordering::AcqRel) + 1;
-                    let said: Vec<f32> =
-                        recent.iter().skip(recent.len() - words).copied().collect();
-                    drop(judge_tx.try_send((generation, said)));
+                    turn_generation.fetch_add(1, Ordering::AcqRel);
+                }
+                Sound::Samples(samples) => pending.extend(samples),
+            }
+            while pending.len() >= CHUNK {
+                input.copy_within(CHUNK.., 0);
+                for (slot, sample) in input[CONTEXT..].iter_mut().zip(pending.drain(..CHUNK)) {
+                    *slot = sample;
+                    if recent.len() == mel::SAMPLES {
+                        recent.pop_front();
+                    }
+                    recent.push_back(sample);
+                }
+                if words > 0 {
+                    words = (words + CHUNK).min(mel::SAMPLES);
+                }
+                if speaks {
+                    voiced = (voiced + CHUNK).min(mel::SAMPLES);
+                }
+                let mut answer = voice.run(tvec!(
+                    Tensor::from_shape(&[1, CONTEXT + CHUNK], &input)?.into(),
+                    memory.into(),
+                    rate.clone().into()
+                ))?;
+                let chance = first(&answer[0])?;
+                memory = answer.remove(1).into_tensor();
+                run = if (speaks && chance < NO_VOICE) || (!speaks && chance >= VOICE) {
+                    run + 1
+                } else {
+                    0
+                };
+                if !speaks && run >= CHUNKS_TO_START {
+                    (speaks, run, quiet) = (true, 0, None);
+                    turn_generation.fetch_add(1, Ordering::AcqRel);
+                    voiced = LEAD.min(recent.len());
+                    if words == 0 {
+                        words = voiced;
+                    }
+                    heard(Heard::Voice(true));
+                } else if speaks && run >= CHUNKS_TO_STOP {
+                    (speaks, run, quiet) = (false, 0, Some(CHUNKS_TO_STOP));
+                    heard(Heard::Voice(false));
+                } else if let Some(chunks) = quiet.as_mut() {
+                    *chunks += 1;
+                    if *chunks >= CHUNKS_TO_JUDGE {
+                        quiet = None;
+                        let generation = turn_generation.fetch_add(1, Ordering::AcqRel) + 1;
+                        let said: Vec<f32> =
+                            recent.iter().skip(recent.len() - words).copied().collect();
+                        let (lock, wake) = &*judge_slot;
+                        let mut slot = lock.lock().unwrap_or_else(PoisonError::into_inner);
+                        slot.pending = Some((generation, said));
+                        wake.notify_one();
+                    }
                 }
             }
         }
+        Ok(())
+    })();
+    turn_generation.fetch_add(1, Ordering::AcqRel);
+    {
+        let (lock, wake) = &*judge_slot;
+        let mut slot = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.closed = true;
+        slot.pending = None;
+        wake.notify_one();
     }
-    Ok(())
+    outcome
 }

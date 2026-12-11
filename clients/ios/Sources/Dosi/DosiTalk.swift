@@ -51,6 +51,7 @@ final class DosiTalk {
     @ObservationIgnored private var settled = false
     @ObservationIgnored private var heardWords = false
     @ObservationIgnored private var ending = false
+    @ObservationIgnored private var startingTalk = false
 
     /// Final words can reach the app a moment after the recognizer says that it settled them.
     private static let lateWords = Duration.milliseconds(80)
@@ -104,6 +105,11 @@ final class DosiTalk {
 
     func receive(_ event: RuntimeEvent) throws {
         switch event.type {
+        case "talk.result":
+            if phase == .starting, startingTalk, event.string("operation") == "talk.start" {
+                startingTalk = false
+                phase = .on
+            }
         case "talk.state":
             if let problem = event.string("problem") {
                 notify(problem)
@@ -162,7 +168,9 @@ final class DosiTalk {
             guard current(attempt) else { return }
             guard runtime.talkPlay(through: voice) else { throw Failure.noRuntime }
             ScreenAwake.talk(on: true)
+            startingTalk = true
             _ = try await commands.request("talk.start", ["device": .string(computer.device), "models": .string(models.path)])
+            startingTalk = false
             guard current(attempt) else {
                 commands.send("talk.stop")
                 return
@@ -213,6 +221,7 @@ final class DosiTalk {
         settled = false
         heardWords = false
         ending = false
+        startingTalk = false
         opening?.cancel()
         readyLimit?.cancel()
         settling?.cancel()

@@ -490,7 +490,7 @@ async fn wait<T>(
             () = &mut hold => return Some(answer.try_recv().ok()),
             read = stream.read_buf(kept) => match read {
                 Ok(more) if more > 0 && kept.len() <= MOST_KEPT => {}
-                _ => return answer.try_recv().ok().map(Some),
+                _ => return None,
             },
         }
     }

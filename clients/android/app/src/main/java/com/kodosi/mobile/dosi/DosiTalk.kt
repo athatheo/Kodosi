@@ -93,6 +93,7 @@ internal class DosiTalk(
     private var startedAt = 0L
     private var ending = false
     private var endingAt = 0L
+    private var startingTalk = false
 
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
@@ -137,6 +138,13 @@ internal class DosiTalk(
 
     fun receive(event: RuntimeEvent) {
         when (event.type) {
+            "talk.result" -> {
+                if (phase == Phase.STARTING && startingTalk && event.string("operation") == "talk.start") {
+                    startingTalk = false
+                    phase = Phase.ON
+                }
+            }
+
             "talk.state" -> {
                 val next = (event["talk"] as? JsonObject)?.let {
                     RuntimeJson.decodeFromJsonElement(Shown.serializer(), it)
@@ -174,16 +182,20 @@ internal class DosiTalk(
         runtime.talkSpeaker = device
         opening = scope.launch {
             device.routed()
+            startingTalk = true
             try {
                 commands.request("talk.start", fields("device" to computer.device, "models" to models.path))
-                if (phase != Phase.STARTING) {
+                startingTalk = false
+                if (phase == Phase.OFF) {
                     commands.perform("talk.stop")
                     return@launch
                 }
                 phase = Phase.ON
             } catch (cancelled: CancellationException) {
+                startingTalk = false
                 throw cancelled
             } catch (error: Exception) {
+                startingTalk = false
                 end()
                 error.localizedMessage?.let(notify)
             }
@@ -205,6 +217,7 @@ internal class DosiTalk(
     private fun close() {
         ending = false
         endingAt = 0L
+        startingTalk = false
         opening?.cancel()
         ticking?.cancel()
         opening = null

@@ -162,18 +162,22 @@ internal class DosiTalkSound(
         val device = worn ?: return
         if (audio.communicationDevice?.id == device.id) return
         withTimeoutOrNull(ROUTE_MILLIS) {
-            suspendCancellableCoroutine<Unit> { continuation ->
-                val listener = AudioManager.OnCommunicationDeviceChangedListener { active ->
-                    if (active?.id == device.id && continuation.isActive) {
+            var registered: AudioManager.OnCommunicationDeviceChangedListener? = null
+            try {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    val listener = AudioManager.OnCommunicationDeviceChangedListener { active ->
+                        if (active?.id == device.id && continuation.isActive) {
+                            continuation.resume(Unit)
+                        }
+                    }
+                    registered = listener
+                    audio.addOnCommunicationDeviceChangedListener(context.mainExecutor, listener)
+                    if (audio.communicationDevice?.id == device.id && continuation.isActive) {
                         continuation.resume(Unit)
                     }
                 }
-                audio.addOnCommunicationDeviceChangedListener(context.mainExecutor, listener)
-                continuation.invokeOnCancellation { audio.removeOnCommunicationDeviceChangedListener(listener) }
-                if (audio.communicationDevice?.id == device.id && continuation.isActive) {
-                    audio.removeOnCommunicationDeviceChangedListener(listener)
-                    continuation.resume(Unit)
-                }
+            } finally {
+                registered?.let(audio::removeOnCommunicationDeviceChangedListener)
             }
         }
     }

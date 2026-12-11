@@ -1059,11 +1059,16 @@ fn matches_flag(word: &str, flag: &str) -> bool {
         && let Some(rest) = word.strip_prefix('-')
         && !rest.starts_with('-')
     {
-        return rest.starts_with(short)
-            || rest
-                .split('=')
-                .next()
-                .is_some_and(|group| group.contains(short));
+        if rest.starts_with(short) {
+            return true;
+        }
+        let attached_value = matches!(rest.as_bytes().first().copied(), Some(b's' | b'd' | b'o'));
+        if !attached_value
+            && let Some(group) = rest.split('=').next()
+            && group.bytes().all(|byte| byte.is_ascii_alphabetic())
+        {
+            return group.contains(short);
+        }
     }
     false
 }

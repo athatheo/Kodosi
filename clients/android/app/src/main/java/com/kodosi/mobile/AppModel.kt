@@ -446,7 +446,8 @@ class AppModel(
         account.reset(userId)
         sessions.reset()
         launchers.clear()
-        notifications.reset()
+        notificationJob?.cancel()
+        notificationJob = scope.launch(notificationIo) { notifications.reset() }
         projects.reset(userId)
         people.reset()
         sharing.reset()
@@ -529,7 +530,8 @@ class AppModel(
                 refreshShareShortcuts()
                 val observedSessions = sessions.state.value.sessions
                 val observedUser = account.state.value.userId.takeIf { account.state.value.isReady }
-                scope.launch(notificationIo) {
+                notificationJob?.cancel()
+                notificationJob = scope.launch(notificationIo) {
                     notifications.observe(observedSessions, observedUser)
                 }
             }
@@ -572,8 +574,11 @@ class AppModel(
     }
 
     private val notificationIo = Dispatchers.IO.limitedParallelism(1)
+    private var notificationJob: Job? = null
 
     private fun stop() {
+        notificationJob?.cancel()
+        notificationJob = null
         releaseKeptTerminals()
         terminals.clear()
         dosiTalk.end()

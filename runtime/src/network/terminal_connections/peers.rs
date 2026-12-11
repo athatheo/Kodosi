@@ -961,7 +961,7 @@ impl Expected {
             std::future::pending::<()>().await;
         };
         let arrived = tokio::select! {
-            lane = tokio::time::timeout(ARRIVAL, &mut self.lane) => lane.ok()?.ok(),
+            lane = tokio::time::timeout(ARRIVAL, &mut self.lane) => lane.ok().and_then(std::result::Result::ok),
             () = punch => None,
             () = relay => None,
         };

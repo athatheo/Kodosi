@@ -136,7 +136,9 @@ actor AppleRecognizer: Recognizer {
         if spoke > recognized.until, now - spoke >= Self.latest, finalizedSpoke < spoke {
             finalizedSpoke = spoke
             try? await analyzer.finalize(through: CMTime(seconds: spoke, preferredTimescale: Int32(sampleRate)))
-            recognized = try heard.take()
+            let more = try heard.take()
+            recognized.words += more.words
+            recognized.until = max(recognized.until, more.until)
         }
         if spoke <= recognized.until || now - spoke >= Self.forceLatest {
             recognized.until = max(recognized.until, now)

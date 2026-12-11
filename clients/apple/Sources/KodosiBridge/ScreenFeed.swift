@@ -359,13 +359,18 @@ public final class ScreenFeed {
             sendLook()
         }
         for shape in message.shapes {
-            if shapes[shape.id] == nil {
-                shapeOrder.append(shape.id)
+            if let existing = shapeOrder.firstIndex(of: shape.id) {
+                shapeOrder.remove(at: existing)
             }
+            shapeOrder.append(shape.id)
             shapes[shape.id] = shape.picture
-            while shapes.count > Self.maxShapes, !shapeOrder.isEmpty {
+            var attempts = shapeOrder.count
+            while shapes.count > Self.maxShapes, attempts > 0, !shapeOrder.isEmpty {
+                attempts -= 1
                 let oldest = shapeOrder.removeFirst()
-                if oldest != pointer?.shape {
+                if oldest == pointer?.shape {
+                    shapeOrder.append(oldest)
+                } else {
                     shapes.removeValue(forKey: oldest)
                 }
             }

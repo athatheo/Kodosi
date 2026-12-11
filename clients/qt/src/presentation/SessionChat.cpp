@@ -1685,11 +1685,10 @@ void SessionChat::shape()
                         const auto fileMap = detailFiles.at(fileIdx).toMap();
                         auto rawPath = fileMap.value(QStringLiteral("path")).toString();
                         rawPath.replace(u'\\', u'/');
-#ifdef Q_OS_WIN
-                        constexpr auto pathSensitivity = Qt::CaseInsensitive;
-#else
-                        constexpr auto pathSensitivity = Qt::CaseSensitive;
-#endif
+                        const bool windowsPath = (prefix.size() > 2 && prefix.at(0).unicode() < 0x80 && prefix.at(0).isLetter()
+                            && prefix.at(1) == u':' && prefix.at(2) == u'/')
+                            || prefix.startsWith(QStringLiteral("//"));
+                        const auto pathSensitivity = windowsPath ? Qt::CaseInsensitive : Qt::CaseSensitive;
                         const auto path = !prefix.isEmpty() && rawPath.startsWith(prefix, pathSensitivity)
                             ? rawPath.mid(prefix.size())
                             : rawPath;

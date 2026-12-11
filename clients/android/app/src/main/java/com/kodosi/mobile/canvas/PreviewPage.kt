@@ -43,10 +43,8 @@ import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.denied
 import java.io.ByteArrayInputStream
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -145,29 +143,25 @@ fun NativeFile(content: ByteArray, name: String, kind: String, modifier: Modifie
     val context = LocalContext.current
     var file by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(content) {
-        var created: File? = null
-        try {
-            created = withContext(Dispatchers.IO) {
-                val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
-                File.createTempFile(
-                    "canvas-",
-                    ".$ext",
-                    File(context.cacheDir, "canvas").apply {
-                        mkdirs()
-                    }
-                ).apply { writeBytes(content) }
+        val created = withContext(Dispatchers.IO) {
+            val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
+            val temp = File.createTempFile(
+                "canvas-",
+                ".$ext",
+                File(context.cacheDir, "canvas").apply { mkdirs() }
+            )
+            try {
+                temp.writeBytes(content)
+                temp
+            } catch (error: Throwable) {
+                temp.delete()
+                throw error
             }
-            val previous = file
-            file = created
-            created = null
-            if (previous != null) {
-                withContext(Dispatchers.IO) { previous.delete() }
-            }
-        } finally {
-            val orphan = created
-            if (orphan != null) {
-                withContext(NonCancellable + Dispatchers.IO) { orphan.delete() }
-            }
+        }
+        val previous = file
+        file = created
+        if (previous != null) {
+            withContext(NonCancellable + Dispatchers.IO) { previous.delete() }
         }
     }
     DisposableEffect(Unit) {
@@ -175,7 +169,7 @@ fun NativeFile(content: ByteArray, name: String, kind: String, modifier: Modifie
             val current = file
             file = null
             if (current != null) {
-                CoroutineScope(Dispatchers.IO).launch { current.delete() }
+                Dispatchers.IO.dispatch(NonCancellable) { current.delete() }
             }
         }
     }

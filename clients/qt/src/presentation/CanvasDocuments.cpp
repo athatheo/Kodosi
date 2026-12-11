@@ -203,19 +203,6 @@ void CanvasDocuments::apply(const QJsonObject& event)
         emit received(pipe, QString::fromLatin1(taken.frame->toBase64()));
 }
 
-void CanvasDocuments::reset()
-{
-    m_opening.clear();
-    for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
-        unwatch(open.key(), *open);
-        open->parts.close();
-        open->registered = false;
-    }
-    const auto pipes = m_pipes.keys();
-    for (const auto& pipe : pipes)
-        emit lost(pipe, {});
-}
-
 void CanvasDocuments::closeAll()
 {
     m_opening.clear();
@@ -223,6 +210,7 @@ void CanvasDocuments::closeAll()
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
         unwatch(open.key(), *open);
         open->parts.close();
+        command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), open.key() } });
     }
     m_pipes.clear();
     for (const auto& pipe : pipes)

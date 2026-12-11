@@ -38,14 +38,24 @@ public final class ListenSession {
                 made.append(others)
                 you = nil
             } else {
-                async let loadOthers = recognizer(language: language, models: models)
-                async let loadYou = recognizer(language: language, models: models)
-                let loadedOthers = try await loadOthers
-                made.append(loadedOthers)
-                let loadedYou = try await loadYou
-                made.append(loadedYou)
-                others = loadedOthers
-                you = loadedYou
+                async let loadOthers: Result<any Recognizer, any Error> = {
+                    do { return try await .success(recognizer(language: language, models: models)) }
+                    catch { return .failure(error) }
+                }()
+                async let loadYou: Result<any Recognizer, any Error> = {
+                    do { return try await .success(recognizer(language: language, models: models)) }
+                    catch { return .failure(error) }
+                }()
+                let othersResult = await loadOthers
+                let youResult = await loadYou
+                if case let .success(loaded) = othersResult {
+                    made.append(loaded)
+                }
+                if case let .success(loaded) = youResult {
+                    made.append(loaded)
+                }
+                others = try othersResult.get()
+                you = try youResult.get()
             }
             let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
             let origin = mach_absolute_time()
@@ -154,7 +164,7 @@ struct SideListener {
             let words = await release(&pending, all: true)
             events(.heard(side: side, words: words, until: Double(position) / sampleRate))
             if let speakerFailure {
-                throw speakerFailure
+                events(.ended(speakerFailure))
             }
         } catch {
             _ = try? await recognizer.finish()

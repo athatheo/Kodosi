@@ -49,7 +49,6 @@ public:
     void renew(const QString& pipe);
     void apply(const QJsonObject& event);
     void renewPipes();
-    void reset();
     void closeAll();
 
 signals:
