@@ -78,9 +78,7 @@ public final class ChatTalk {
     }
 
     private func begin(names: [String]) {
-        #if os(iOS)
-            MessageReader.shared.stop()
-        #endif
+        MessageReader.shared.stop()
         Self.current?.end()
         Self.current = self
         let earlier = Self.closing

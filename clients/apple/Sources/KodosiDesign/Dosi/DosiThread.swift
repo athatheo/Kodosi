@@ -565,6 +565,12 @@ struct DosiItemContent: View {
                             Button { quoting = true } label: { Text("Quote selection", bundle: .module) }
                             Button { place.dosi.ask(about: text) } label: { Text("Add to draft", bundle: .module) }
                             Divider()
+                            if MessageReader.shared.reading == text {
+                                Button { MessageReader.shared.stop() } label: { Text("Stop reading", bundle: .module) }
+                            } else {
+                                Button { MessageReader.shared.read(text) } label: { Text("Read aloud", bundle: .module) }
+                            }
+                            Divider()
                             Button(action: find) { Text("Find in chat", bundle: .module) }
                         }
                     }

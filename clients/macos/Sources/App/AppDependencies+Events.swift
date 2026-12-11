@@ -35,6 +35,7 @@ extension AppDependencies {
             account.reset(userId: event.accountUserId)
             people.reset(userId: event.accountUserId); inviteRequested = nil
             dosiDictation.end(keepingWords: false)
+            MessageReader.shared.stop()
             listener.drop()
             dosi.reset()
             dosiTouches.removeAll()

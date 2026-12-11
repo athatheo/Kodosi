@@ -77,6 +77,12 @@ private struct MessageCopy: ViewModifier {
                         Button { quoting = true } label: { Text("Quote selection", bundle: .module) }
                         Button { draft.write(text) } label: { Text("Add to draft", bundle: .module) }
                     }
+                    Divider()
+                    if MessageReader.shared.reading == text {
+                        Button { MessageReader.shared.stop() } label: { Text("Stop reading", bundle: .module) }
+                    } else {
+                        Button { MessageReader.shared.read(text) } label: { Text("Read aloud", bundle: .module) }
+                    }
                 }
             }
             .sheet(isPresented: $quoting) {
@@ -179,19 +185,17 @@ struct MessageKeys: View {
                 }
                 .sheet(isPresented: $quoting) { ChatQuote(text: text, insert: quote) }
             }
-            #if os(iOS)
-                let reading = MessageReader.shared.reading == text
-                IconButton(
-                    title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? .stop.fill : .speaker,
-                    identifier: "\(scope).message.read.\(row)", size: Self.size, active: reading,
-                ) {
-                    if reading {
-                        MessageReader.shared.stop()
-                    } else {
-                        MessageReader.shared.read(text)
-                    }
+            let reading = MessageReader.shared.reading == text
+            IconButton(
+                title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? .stop.fill : .speaker,
+                identifier: "\(scope).message.read.\(row)", size: Self.size, active: reading,
+            ) {
+                if reading {
+                    MessageReader.shared.stop()
+                } else {
+                    MessageReader.shared.read(text)
                 }
-            #endif
+            }
         }
         .padding(.leading, -Self.size * 0.28)
     }

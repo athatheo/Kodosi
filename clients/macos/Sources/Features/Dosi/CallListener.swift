@@ -217,6 +217,7 @@ final class CallListener {
     private func open(_ source: CallListenSource, events: AsyncStream<CallListenEvent>.Continuation) async {
         do {
             try Task.checkCancellation()
+            MessageReader.shared.stop()
             await ChatTalk.releaseMicrophone()
             try Task.checkCancellation()
             try await driver.allowMicrophone()
