@@ -416,10 +416,6 @@
         <translation>页面中的网站（如 YouTube 视频）会认出你</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>复制后，网站会在你这台电脑上的私有会话中认出你。通行密钥会留在原浏览器中。</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Windows 上的 Chrome 会锁定其登录信息，所以请在画布中登录。</translation>
     </message>
@@ -488,6 +484,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>已排除的网站</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>此电脑上私有会话中的智能体可以使用复制的登录状态。通行密钥保留在原浏览器中。</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>复制…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>复制登录状态</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>域名</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>所有网站</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>复制所有网站</translation>
     </message>
 </context>
 <context>
@@ -601,6 +621,18 @@
         <translation>
             <numerusform>已拦截 %n 个</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>登录选项</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>这里无法使用通行密钥。请在网站上选择其他方式，例如验证码或在其应用中确认。</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>对于私有会话，可在运行此会话的电脑上前往“设置 › 浏览器”复制登录状态。</translation>
     </message>
 </context>
 <context>

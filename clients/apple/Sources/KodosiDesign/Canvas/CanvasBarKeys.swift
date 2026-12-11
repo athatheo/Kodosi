@@ -246,13 +246,13 @@ struct SharedBrowserKey: View {
     @Environment(\.theme) private var theme
     let height: CGFloat
 
-    private var explanation: String {
+    static var explanation: String {
         String(localized: "This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.",
                bundle: .module)
     }
 
     var body: some View {
-        ExplainedKey(words: explanation) {
+        ExplainedKey(words: Self.explanation) {
             HStack(spacing: 4) {
                 Image(icon: .shared.fill).font(scaled: 9, weight: .semibold)
                 Text("Shared", bundle: .module)
@@ -263,7 +263,7 @@ struct SharedBrowserKey: View {
             .contentShape(Capsule())
         }
         .accessibilityLabel(Text("Shared", bundle: .module))
-        .accessibilityHint(Text(explanation))
+        .accessibilityHint(Text(Self.explanation))
         .accessibilityIdentifier("canvas.browser.shared")
     }
 }

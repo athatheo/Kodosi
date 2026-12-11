@@ -93,6 +93,28 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 }
 
 @MainActor
+@Test func `copying sign-ins specifies one domain or an explicit choice of all sites`() async throws {
+    let commands = CommandSink()
+    var sent: [JSONValue] = []
+    commands.transport = { data in
+        MainActor.assumeIsolated {
+            guard let command = try? JSONDecoder().decode([String: JSONValue].self, from: data),
+                  let scope = command["scope"], let request = command["requestId"],
+                  let answer = try? canvasEvent("browser.result", fields: [
+                      "operation": .string("browser.copy"), "requestId": request, "sites": .uint(1),
+                  ]) else { return -1 }
+            sent.append(scope)
+            commands.receive(answer)
+            return 0
+        }
+    }
+    let store = CanvasStore(commands: commands)
+    _ = try await store.copySignIns(from: "Firefox", scope: .site("example.com"))
+    _ = try await store.copySignIns(from: "Firefox", scope: .all)
+    #expect(sent == [.object(["site": .string("example.com")]), .string("all")])
+}
+
+@MainActor
 @Test func `a document whose frames break takes its pipe again, and the parts on their way go nowhere`() async throws {
     let commands = CommandSink()
     var sent: [[String: JSONValue]] = []

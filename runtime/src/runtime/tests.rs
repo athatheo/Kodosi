@@ -2484,7 +2484,7 @@ async fn with_no_app_a_widening_is_refused_and_narrowing_or_another_device_asks_
         [(
             Some(command),
             json!("session.error"),
-            json!("Open the Kodosi app on this computer to allow this.")
+            json!("Open Kodosi on this computer to approve, or start the action in Kodosi on another of your devices.")
         )]
     );
     assert!(runtime.approvals.is_empty() && runtime.jobs.is_empty());

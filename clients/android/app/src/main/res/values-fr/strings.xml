@@ -424,6 +424,9 @@
     <string name="choose_file">Choisir un fichier</string>
     <string name="browser_menu">Menu de la page</string>
     <string name="shared">Partagé</string>
+    <string name="browser_sign_in_options">Options de connexion</string>
+    <string name="browser_passkey_help">Les clés d’accès sont indisponibles ici. Sur le site, choisissez une autre méthode, comme un code ou une validation dans son app.</string>
+    <string name="browser_private_sign_ins">Pour vos sessions privées, copiez les connexions dans Réglages › Navigateur sur l’ordinateur qui exécute cette session.</string>
     <string name="browser_shared_explained">Cette session est partagée : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans la session les utilise.</string>
     <string name="session_actions">Actions de la session</string>
     <string name="interrupt">Interrompre</string>

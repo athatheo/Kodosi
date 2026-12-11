@@ -23,6 +23,7 @@ public struct CanvasBrowserView: View {
     @State private var address = ""
     @State private var choice = 0
     @State private var picking = false
+    @State private var signInHelp = false
     @State private var tries = 0
     @State private var copies = 0
     @FocusState private var editing: Bool
@@ -57,7 +58,29 @@ public struct CanvasBrowserView: View {
         let pictured = showing == .live || showing == .resting
         VStack(spacing: 0) {
             if browser.state == .awake {
-                tabStrip.transition(.opacity)
+                HStack(spacing: 4) {
+                    tabStrip
+                    IconButton(title: "Sign-in options", bundle: .module, symbol: .key, identifier: "canvas.browser.signIns",
+                               size: max(control, 26), open: signInHelp) { signInHelp.toggle() }
+                        .popover(isPresented: $signInHelp) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Sign-in options", bundle: .module).fontWeight(.semibold)
+                                Text("Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.", bundle: .module)
+                                if browser.ownSignIns {
+                                    Text(SharedBrowserKey.explanation)
+                                } else {
+                                    Text("For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.",
+                                         bundle: .module)
+                                }
+                            }
+                            .appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: 260).padding(14)
+                            .presentationCompactAdaptation(.popover)
+                        }
+                        .padding(.trailing, 6)
+                }
+                .transition(.opacity)
             }
             bar.zIndex(1)
             ZStack {

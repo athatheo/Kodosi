@@ -426,6 +426,9 @@
     <string name="choose_file">Choose a file</string>
     <string name="browser_menu">Page menu</string>
     <string name="shared">Shared</string>
+    <string name="browser_sign_in_options">Sign-in options</string>
+    <string name="browser_passkey_help">Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</string>
+    <string name="browser_private_sign_ins">For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</string>
     <string name="browser_shared_explained">This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</string>
     <string name="session_actions">Session actions</string>
     <string name="interrupt">Interrupt</string>

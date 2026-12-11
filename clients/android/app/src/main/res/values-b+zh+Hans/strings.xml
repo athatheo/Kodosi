@@ -412,6 +412,9 @@
     <string name="choose_file">选择文件</string>
     <string name="browser_menu">页面菜单</string>
     <string name="shared">已共享</string>
+    <string name="browser_sign_in_options">登录选项</string>
+    <string name="browser_passkey_help">这里无法使用通行密钥。请在网站上选择其他方式，例如验证码或在其应用中确认。</string>
+    <string name="browser_private_sign_ins">对于私有会话，可在运行此会话的电脑上前往“设置 › 浏览器”复制登录状态。</string>
     <string name="browser_shared_explained">此会话已共享，因此它的浏览器有独立于你的登录信息。会话中的每个人都会使用这些登录信息。</string>
     <string name="session_actions">会话操作</string>
     <string name="interrupt">中断</string>

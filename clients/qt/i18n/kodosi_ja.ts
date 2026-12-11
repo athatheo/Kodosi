@@ -416,10 +416,6 @@
         <translation>YouTube の動画など、ページ内のサイトがあなたを識別します</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>コピーすると、このコンピュータのプライベートなセッションでサイトにサインインした状態になります。パスキーは元のブラウザに残ります。</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Windows では Chrome のサインイン情報がロックされているため、キャンバスでサインインしてください。</translation>
     </message>
@@ -488,6 +484,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>除外するサイト</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>このコンピュータのプライベートなセッションのエージェントは、コピーしたログイン情報を利用できます。パスキーは元のブラウザに残ります。</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>コピー…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>ログイン情報をコピー</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>ドメイン</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>すべてのサイト</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>すべてのサイトをコピー</translation>
     </message>
 </context>
 <context>
@@ -601,6 +621,18 @@
         <translation>
             <numerusform>%n件ブロック</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>ログイン方法</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>ここではパスキーを使えません。サイトで確認コードや専用アプリでの承認など、別の方法を選んでください。</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>プライベートなセッションでは、このセッションを実行中のコンピュータの「設定 › ブラウザ」でログイン情報をコピーできます。</translation>
     </message>
 </context>
 <context>

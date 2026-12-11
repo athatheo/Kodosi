@@ -327,11 +327,14 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 - Dopo 10 minuti di inattività il browser entra in sospensione e riapre l'ultima pagina quando tu o
   l'agente lo usate di nuovo. La prima volta che apri un browser condiviso su un computer, Kodosi
   scarica automaticamente Kodosi Browser, quindi ci vuole qualche istante.
-- Per riutilizzare gli accessi dei tuoi browser nelle sessioni private, fai clic su **Copia** accanto
+- Per riutilizzare gli accessi dei tuoi browser nelle sessioni private, fai clic su **Copia…** accanto
   a un browser in **Impostazioni › Browser**. Fai clic su **Rimuovi** per eliminare ciò che hai
   copiato, oppure **Rimuovi tutto** per cancellare tutti gli accessi e i dati dei siti dalle sessioni
   private. Su macOS, se il sistema limita l'accesso ai dati di un browser (come Safari), fai clic su
   **Consenti…** accanto a quel browser per concedere l'Accesso completo al disco.
+- L’icona della chiave mostra le opzioni di accesso. Le passkey rimangono nel browser originale.
+  Inserisci il dominio esatto per copiare solo quel sito oppure scegli **Tutti i siti**. Gli
+  agenti delle sessioni private su questo computer possono usare gli accessi copiati.
 - **Blocca annunci e tracker** è attivo per impostazione predefinita in **Impostazioni › Browser**.
   Fai clic sullo scudo nella barra degli indirizzi per vedere cosa è stato bloccato sul sito
   corrente o disattivare il blocco per quel sito, e gestisci le eccezioni in **Siti esclusi** dentro

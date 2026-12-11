@@ -128,6 +128,24 @@ QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype t
 class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
+    void copyingSignInsRequiresASiteOrAnExplicitChoiceOfAllSites()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto operation = QStringLiteral("browser.copy");
+        const auto source = QStringLiteral("Firefox");
+        model.copySignIns(source, QStringLiteral("  "), false);
+        QCOMPARE(commands.count(operation), 0);
+        model.copySignIns(source, QStringLiteral("example.com"), false);
+        const auto copy = commands.last(operation);
+        QCOMPARE(copy.value(QStringLiteral("scope")).toObject().value(QStringLiteral("site")).toString(), QStringLiteral("example.com"));
+        model.applyBrowser({ { QStringLiteral("type"), QStringLiteral("browser.result") }, { QStringLiteral("operation"), operation },
+            { QStringLiteral("requestId"), copy.value(QStringLiteral("requestId")) }, { QStringLiteral("sites"), 1 } });
+        model.copySignIns(source, {}, true);
+        QCOMPARE(commands.last(operation).value(QStringLiteral("scope")).toString(), QStringLiteral("all"));
+    }
+
     void anItemIsReadInPartsAndAgainWhenItChanges()
     {
         Commands commands;

@@ -45,13 +45,15 @@ fn text_at(record: &[u8], at: usize) -> Option<String> {
     String::from_utf8(rest[..end].to_vec()).ok()
 }
 
-fn cookie_of(record: &[u8]) -> Option<Cookie> {
+fn cookie_of(record: &[u8], site: Option<&str>) -> Option<Cookie> {
     let flags = number_le(record, 8)?;
     let offset = |at: usize| Some(number_le(record, at)? as usize);
     let (domain, name, path, value) = (offset(16)?, offset(20)?, offset(24)?, offset(28)?);
     (domain >= RECORD_HEAD).then_some(())?;
+    let domain = text_at(record, domain)?;
+    super::selected(site, &domain).then_some(())?;
     Some(Cookie {
-        domain: text_at(record, domain)?,
+        domain,
         name: text_at(record, name)?,
         path: text_at(record, path)?,
         value: text_at(record, value)?,
@@ -62,30 +64,33 @@ fn cookie_of(record: &[u8]) -> Option<Cookie> {
     })
 }
 
-fn page_cookies(page: &[u8], cookies: &mut Vec<Cookie>) -> Option<()> {
+fn page_cookies(page: &[u8], cookies: &mut Vec<Cookie>, site: Option<&str>) -> Option<()> {
     let count = number_le(page, 4)? as usize;
     for index in 0..count {
         let start = number_le(page, 8 + index * 4)? as usize;
         let size = number_le(page, start)? as usize;
-        cookies.extend(page.get(start..start + size).and_then(cookie_of));
+        cookies.extend(
+            page.get(start..start + size)
+                .and_then(|record| cookie_of(record, site)),
+        );
     }
     Some(())
 }
 
-fn parse(bytes: &[u8]) -> Option<Vec<Cookie>> {
+fn parse(bytes: &[u8], site: Option<&str>) -> Option<Vec<Cookie>> {
     bytes.starts_with(FILE_MARK).then_some(())?;
     let pages = number_be(bytes, 4)? as usize;
     let mut cookies = Vec::new();
     let mut start = 8 + pages * 4;
     for index in 0..pages {
         let size = number_be(bytes, 8 + index * 4)? as usize;
-        page_cookies(bytes.get(start..start + size)?, &mut cookies)?;
+        page_cookies(bytes.get(start..start + size)?, &mut cookies, site)?;
         start += size;
     }
     Some(cookies)
 }
 
-pub(super) fn read(file: &Path) -> Result<Vec<Cookie>, CopyError> {
+pub(super) fn read(file: &Path, site: Option<&str>) -> Result<Vec<Cookie>, CopyError> {
     let bytes = match std::fs::read(file) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -94,7 +99,7 @@ pub(super) fn read(file: &Path) -> Result<Vec<Cookie>, CopyError> {
         }
         Err(error) => return Err(error.into()),
     };
-    parse(&bytes).ok_or_else(|| CopyError::Store("the file is not valid".to_owned()))
+    parse(&bytes, site).ok_or_else(|| CopyError::Store("the file is not valid".to_owned()))
 }
 
 #[cfg(test)]
@@ -151,7 +156,9 @@ mod tests {
             record(".site.test", "a", "/", "1", SECURE | HTTP_ONLY),
             record(".other.test", "b", "/x", "2", 0),
         ]);
-        let cookies = parse(&bytes).unwrap();
+        let cookies = parse(&bytes, None).unwrap();
+        assert_eq!(parse(&bytes, Some("site.test")).unwrap(), cookies[..1]);
+        assert!(parse(&bytes, Some("missing.test")).unwrap().is_empty());
         assert_eq!(cookies.len(), 2);
         let first = &cookies[0];
         assert_eq!(
@@ -170,7 +177,7 @@ mod tests {
     #[test]
     fn a_short_file_is_refused_and_does_not_panic() {
         let bytes = file(&[record(".site.test", "a", "/", "1", 0)]);
-        assert!(parse(&bytes[..12]).is_none());
-        assert!(parse(b"nope").is_none());
+        assert!(parse(&bytes[..12], None).is_none());
+        assert!(parse(b"nope", None).is_none());
     }
 }

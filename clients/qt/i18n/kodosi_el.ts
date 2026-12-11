@@ -416,10 +416,6 @@
         <translation>Οι ιστότοποι μέσα σε μια σελίδα, όπως ένα βίντεο YouTube, σας αναγνωρίζουν</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>Μετά την αντιγραφή, οι ιστότοποι σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Τα passkeys μένουν στον δικό τους browser.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Το Chrome κρατά κλειδωμένες τις συνδέσεις του στα Windows, οπότε συνδεθείτε στο canvas.</translation>
     </message>
@@ -489,6 +485,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>Ιστότοποι εξαίρεσης</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>Οι agents στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή μπορούν να χρησιμοποιούν τις συνδέσεις που αντιγράφετε. Τα passkeys μένουν στον browser σας.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>Αντιγραφή…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>Αντιγραφή συνδέσεων</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Τομέας</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>Όλοι οι ιστότοποι</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>Αντιγραφή όλων των ιστότοπων</translation>
     </message>
 </context>
 <context>
@@ -603,6 +623,18 @@
             <numerusform>%n αποκλείστηκε</numerusform>
             <numerusform>%n αποκλείστηκαν</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>Επιλογές σύνδεσης</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>Τα passkeys δεν είναι διαθέσιμα εδώ. Στον ιστότοπο επιλέξτε άλλη μέθοδο, όπως κωδικό ή έγκριση στην εφαρμογή του.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>Για ιδιωτικές συνεδρίες μπορείτε να αντιγράψετε συνδέσεις από τις Ρυθμίσεις › Browser στον υπολογιστή όπου εκτελείται η συνεδρία.</translation>
     </message>
 </context>
 <context>

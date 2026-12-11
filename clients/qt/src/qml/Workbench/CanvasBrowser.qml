@@ -147,7 +147,7 @@ Item {
                 id: tabsArea
 
                 x: 6
-                width: Math.min(contentWidth, strip.width - x - newTab.width - 10)
+                width: Math.max(0, Math.min(contentWidth, strip.width - x - newTab.width - signIns.width - 14))
                 height: 26
                 anchors.verticalCenter: parent.verticalCenter
                 contentWidth: tabRow.implicitWidth
@@ -314,6 +314,32 @@ Item {
                 Accessible.name: qsTr("New tab")
                 objectName: "canvas.browser.newTab"
                 onClicked: root.newTab()
+            }
+            KIconButton {
+                id: signIns
+
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "key"
+                size: 26
+                Accessible.name: qsTr("Sign-in options")
+                objectName: "canvas.browser.signIns"
+                open: signInHelp.visible
+                onClicked: signInHelp.open()
+            }
+            KDialog {
+                id: signInHelp
+
+                title: qsTr("Sign-in options")
+                standardButtons: Dialog.Ok
+                PlainLabel {
+                    width: 340
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.")
+                        + "\n\n" + (root.browser.ownSignIns === true ? sharedTag.explanation
+                            : qsTr("For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session."))
+                }
             }
             KMenu {
                 id: tabMenu
@@ -624,6 +650,8 @@ Item {
                 }
             }
             Tag {
+                id: sharedTag
+
                 readonly property string explanation: qsTr("This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.")
 
                 visible: root.browser.ownSignIns === true

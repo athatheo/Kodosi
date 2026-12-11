@@ -9891,6 +9891,25 @@
           "requestId": {
             "type": "string"
           },
+          "scope": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "site": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "site"
+                ],
+                "type": "object"
+              },
+              {
+                "const": "all"
+              }
+            ]
+          },
           "type": {
             "const": "browser.copy"
           }
@@ -9900,7 +9919,8 @@
           "accountEpoch",
           "type",
           "requestId",
-          "name"
+          "name",
+          "scope"
         ],
         "type": "object"
       },
@@ -26027,7 +26047,7 @@
     ]
   },
   "ffiAbiVersion": 16,
-  "protocolVersion": 145,
+  "protocolVersion": 146,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

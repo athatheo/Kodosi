@@ -763,8 +763,8 @@ impl Runtime {
         let command = command.clone();
         self.spawn(async move {
             let result = match &command {
-                Command::BrowserCopy { name, .. } => browsers
-                    .copy_sign_ins(name)
+                Command::BrowserCopy { name, scope, .. } => browsers
+                    .copy_sign_ins(name, scope)
                     .await
                     .map(|sites| json!({ "sites": sites })),
                 Command::BrowserForget { .. } => browsers

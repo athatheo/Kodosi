@@ -870,9 +870,13 @@ void CanvasModel::getBrowser()
     browserStep(QStringLiteral("engine"), QStringLiteral("browser.get"));
 }
 
-void CanvasModel::copySignIns(const QString& source)
+void CanvasModel::copySignIns(const QString& source, const QString& domain, bool allSites)
 {
-    browserStep(source, QStringLiteral("browser.copy"), { { QStringLiteral("name"), source } });
+    if (!m_browserWork.isEmpty() || (!allSites && domain.trimmed().isEmpty()))
+        return;
+    const auto scope = allSites ? QJsonValue(QStringLiteral("all")) : QJsonValue(QJsonObject { { QStringLiteral("site"), domain } });
+    m_browserDone.remove(source);
+    browserStep(source, QStringLiteral("browser.copy"), { { QStringLiteral("name"), source }, { QStringLiteral("scope"), scope } });
 }
 
 void CanvasModel::forgetSignIns()

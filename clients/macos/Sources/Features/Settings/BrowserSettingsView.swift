@@ -67,7 +67,7 @@ struct BrowserSettingsView: View {
                               symbol: .eye, tint: TileTint.purple, isOn: privacy(\.crossSiteCookies))
                     .accessibilityIdentifier("settings.browser.crossSiteCookies")
             }
-            ListGroup(footer: "After you copy, sites recognize you in your private sessions on this Mac. Passkeys stay in their own browser.") {
+            ListGroup(footer: "Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.") {
                 if let status, status.sources.isEmpty {
                     ListRow(String(localized: "No other browser on this Mac"), symbol: .web, tint: TileTint.graphite)
                 }
@@ -83,10 +83,14 @@ struct BrowserSettingsView: View {
                                 .buttonStyle(.kodosi(.secondary, size: .small))
                                 .accessibilityIdentifier("settings.browser.allow.\(token)")
                         } else {
-                            step(String(localized: "Copy"), key: source.name, identifier: "settings.browser.copy.\(token)") {
-                                let sites = try await deps.canvas.copySignIns(from: source.name)
-                                done[source.name] = String(localized: "Copied for \(sites) sites")
+                            CopySignIns(source: source.name, copying: working == source.name) { scope in
+                                run(source.name) {
+                                    let sites = try await deps.canvas.copySignIns(from: source.name, scope: scope)
+                                    done[source.name] = String(localized: "Copied for \(sites) sites")
+                                }
                             }
+                            .disabled(working != nil)
+                            .accessibilityIdentifier("settings.browser.copy.\(token)")
                         }
                     }
                 }
@@ -250,6 +254,61 @@ struct BrowserSettingsView: View {
             }
             await load()
             working = nil
+        }
+    }
+}
+
+private struct CopySignIns: View {
+    let source: String
+    let copying: Bool
+    let copy: (CanvasStore.SignInScope) -> Void
+    @State private var showing = false
+    @State private var domain = ""
+    @State private var allSites = false
+
+    var body: some View {
+        Button {
+            domain = ""
+            allSites = false
+            showing = true
+        } label: {
+            Text("Copy…").opacity(copying ? 0 : 1)
+                .overlay {
+                    if copying {
+                        Spinner(size: 12)
+                    }
+                }
+        }
+        .buttonStyle(.kodosi(.secondary, size: .small))
+        .popover(isPresented: $showing) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Copy sign-ins").fontWeight(.semibold)
+                Text(source).appTextStyle(.footnote)
+                TextField("Domain", text: $domain, prompt: Text(verbatim: "example.com"))
+                    .textFieldStyle(.plain).padding(10).well(Radius.md)
+                    .disabled(allSites)
+                    .accessibilityIdentifier("settings.browser.domain")
+                Toggle("All sites", isOn: $allSites)
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("settings.browser.allSites")
+                Text("Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.").appTextStyle(.footnote).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { showing = false }
+                        .buttonStyle(.kodosi(.secondary))
+                        .keyboardShortcut(.cancelAction)
+                    Button(allSites ? String(localized: "Copy all sites") : String(localized: "Copy")) {
+                        showing = false
+                        copy(allSites ? .all : .site(domain))
+                    }
+                    .buttonStyle(.kodosi(.primary))
+                    .disabled(!allSites && domain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("settings.browser.confirmCopy")
+                }
+            }
+            .frame(width: 300)
+            .padding(16)
         }
     }
 }

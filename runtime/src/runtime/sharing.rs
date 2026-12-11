@@ -1149,7 +1149,7 @@ impl Runtime {
     fn can_ask(&self) -> Result<()> {
         if self.apps().next().is_none() {
             return Err(Error::Refused(text!(
-                "Open the Kodosi app on this computer to allow this."
+                "Open Kodosi on this computer to approve, or start the action in Kodosi on another of your devices."
             )));
         }
         if self.approvals.len() >= MOST_APPROVALS {

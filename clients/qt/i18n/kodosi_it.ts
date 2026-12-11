@@ -416,10 +416,6 @@
         <translation>I siti dentro una pagina, come un video di YouTube, ti riconoscono</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>Dopo la copia, i siti ti riconoscono nelle tue sessioni private su questo computer. Le passkey restano nel loro browser.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Chrome tiene bloccati i suoi accessi su Windows, quindi accedi nel canvas.</translation>
     </message>
@@ -489,6 +485,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>Siti esclusi</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>Gli agenti delle sessioni private su questo computer possono usare gli accessi copiati. Le passkey rimangono nel browser.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>Copia…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>Copia accessi</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Dominio</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>Tutti i siti</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>Copia tutti i siti</translation>
     </message>
 </context>
 <context>
@@ -603,6 +623,18 @@
             <numerusform>%n bloccato</numerusform>
             <numerusform>%n bloccati</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>Opzioni di accesso</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>Qui le passkey non sono disponibili. Sul sito scegli un altro metodo, come un codice o la conferma nella sua app.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>Per le sessioni private puoi copiare gli accessi in Impostazioni › Browser sul computer su cui è in esecuzione questa sessione.</translation>
     </message>
 </context>
 <context>

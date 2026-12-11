@@ -165,6 +165,7 @@ fun BrowserScreen(
     var view by remember { mutableStateOf<BrowserSurface?>(null) }
     val dialogText = rememberTextFieldState()
     var explaining by remember { mutableStateOf(false) }
+    var signInHelp by remember { mutableStateOf(false) }
     val feedTabs = window.objects("tabs")
     val tabs = remember(feedTabs, browser.tabs) {
         feedTabs.map {
@@ -294,6 +295,7 @@ fun BrowserScreen(
                 },
                 enabled = awake
             )
+            ActionIcon(AppSymbol.KEY, R.string.browser_sign_in_options, { signInHelp = true }, enabled = awake)
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -525,6 +527,19 @@ fun BrowserScreen(
                 KodosiTextButton(onClick = {
                     feed.input(fields("kind" to "dialog", "accept" to false))
                 }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+    if (signInHelp) {
+        KodosiDialog(
+            onDismissRequest = { signInHelp = false },
+            title = { Text(stringResource(R.string.browser_sign_in_options)) },
+            text = {
+                val scopeText = if (browser.ownSignIns) R.string.browser_shared_explained else R.string.browser_private_sign_ins
+                Text(stringResource(R.string.browser_passkey_help) + "\n\n" + stringResource(scopeText))
+            },
+            confirmButton = {
+                KodosiTextButton(onClick = { signInHelp = false }) { Text(stringResource(R.string.ok)) }
             }
         )
     }

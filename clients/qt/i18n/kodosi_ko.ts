@@ -416,10 +416,6 @@
         <translation>YouTube 동영상처럼 페이지 안의 사이트가 나를 알아봐요</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>복사하면 이 컴퓨터의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키는 원래 브라우저에 남아요.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Windows에서는 Chrome이 로그인 정보를 잠가 두므로 캔버스에서 로그인하세요.</translation>
     </message>
@@ -488,6 +484,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>제외된 사이트</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>이 컴퓨터의 비공개 세션에 있는 에이전트가 복사한 로그인 정보를 사용할 수 있어요. 패스키는 원래 브라우저에 남아요.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>복사…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>로그인 정보 복사</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>도메인</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>모든 사이트</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>모든 사이트 복사</translation>
     </message>
 </context>
 <context>
@@ -601,6 +621,18 @@
         <translation>
             <numerusform>%n개 차단됨</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>로그인 방법</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>여기서는 패스키를 사용할 수 없어요. 사이트에서 인증 코드나 해당 앱에서 승인하는 방법을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>비공개 세션에서는 이 세션을 실행 중인 컴퓨터의 설정 › 브라우저에서 로그인 정보를 복사할 수 있어요.</translation>
     </message>
 </context>
 <context>

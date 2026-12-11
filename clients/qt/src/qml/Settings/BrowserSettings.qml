@@ -8,6 +8,7 @@ import Kodosi.Models 1.0 as Models
 ColumnLayout {
     id: root
 
+    readonly property string signInNotice: qsTr("Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.")
     readonly property bool busy: Models.Canvas.browserWork.length > 0
 
     spacing: 18
@@ -180,7 +181,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: [qsTr("After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.")]
+        footer: [root.signInNotice]
             .concat(Qt.platform.os === "windows" ? [qsTr("Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.")] : [])
             .join(" ")
 
@@ -209,9 +210,14 @@ ColumnLayout {
                     enabled: !root.busy
                     working: Models.Canvas.browserWork === source.modelData
                     objectName: "settings.browser.copy." + source.modelData
-                    text: qsTr("Copy")
+                    text: qsTr("Copy…")
 
-                    onClicked: Models.Canvas.copySignIns(source.modelData)
+                    onClicked: {
+                        copyDialog.sourceName = source.modelData;
+                        domain.clear();
+                        allSites.checked = false;
+                        copyDialog.open();
+                    }
                 }
             }
         }
@@ -265,6 +271,62 @@ ColumnLayout {
         leftPadding: 12
         background: Raised {
             radius: KodosiTheme.radiusMd
+        }
+    }
+    KDialog {
+        id: copyDialog
+
+        property string sourceName: ""
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        title: qsTr("Copy sign-ins")
+        onOpened: {
+            const copy = standardButton(Dialog.Ok);
+            copy.text = Qt.binding(() => allSites.checked ? qsTr("Copy all sites") : qsTr("Copy"));
+            copy.enabled = Qt.binding(() => !root.busy && (allSites.checked || domain.text.trim().length > 0));
+            domain.forceActiveFocus();
+        }
+        onAccepted: Models.Canvas.copySignIns(sourceName, domain.text, allSites.checked)
+
+        ColumnLayout {
+            spacing: 12
+            PlainLabel {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 330
+                text: copyDialog.sourceName
+                elide: Text.ElideMiddle
+            }
+            KTextField {
+                id: domain
+
+                Layout.fillWidth: true
+                enabled: !allSites.checked
+                placeholderText: "example.com"
+                objectName: "settings.browser.domain"
+                Accessible.id: objectName
+                Accessible.name: qsTr("Domain")
+            }
+            RowLayout {
+                PlainLabel {
+                    id: scopeLabel
+
+                    Layout.fillWidth: true
+                    text: qsTr("All sites")
+                }
+                KSwitch {
+                    id: allSites
+
+                    objectName: "settings.browser.allSites"
+                    Accessible.id: objectName
+                    Accessible.name: scopeLabel.text
+                }
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 330
+                color: KodosiTheme.inkMuted
+                text: root.signInNotice
+                wrapMode: Text.WordWrap
+            }
         }
     }
     KDialog {

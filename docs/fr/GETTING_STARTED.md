@@ -340,11 +340,15 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   vous ou l'agent le réutilisez. La toute première fois que vous ouvrez un navigateur partagé sur un
   ordinateur, Kodosi télécharge automatiquement Kodosi Browser, ce qui prend un moment.
 - Pour réutiliser vos connexions de navigateur existantes dans vos sessions privées, cliquez sur
-  **Copier** à côté d'un navigateur dans **Réglages › Navigateur**. Cliquez sur **Retirer** pour
+  **Copier…** à côté d'un navigateur dans **Réglages › Navigateur**. Cliquez sur **Retirer** pour
   effacer ce que vous avez copié, ou sur **Tout supprimer** pour effacer toutes les connexions et
   données de sites dans vos sessions privées. Sur macOS, si le système restreint l'accès aux données
   d'un navigateur (comme Safari), cliquez sur **Autoriser…** à côté de ce navigateur pour accorder
   l'accès complet au disque.
+- L’icône de clé affiche les options de connexion. Les clés d’accès restent dans le navigateur
+  d’origine. Saisissez le domaine exact pour copier uniquement ce site ou choisissez **Tous les
+  sites**. Les agents des sessions privées sur cet ordinateur peuvent utiliser les connexions
+  copiées.
 - **Bloquer les publicités et traqueurs** est activé par défaut dans **Réglages › Navigateur**.
   Cliquez sur le bouclier dans la barre d'adresse pour voir ce qui a été bloqué sur le site actuel
   ou désactiver le blocage pour ce site, et gérez les exceptions sous **Sites exclus** dans

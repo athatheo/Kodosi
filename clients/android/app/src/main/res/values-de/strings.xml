@@ -418,6 +418,9 @@
     <string name="choose_file">Datei auswählen</string>
     <string name="browser_menu">Seitenmenü</string>
     <string name="shared">Geteilt</string>
+    <string name="browser_sign_in_options">Anmeldeoptionen</string>
+    <string name="browser_passkey_help">Passkeys sind hier nicht verfügbar. Wähle auf der Website eine andere Methode, etwa einen Code oder die Bestätigung in der App.</string>
+    <string name="browser_private_sign_ins">Für private Sessions kannst du auf dem Computer, auf dem diese Session läuft, unter „Einstellungen › Browser“ Anmeldungen kopieren.</string>
     <string name="browser_shared_explained">Diese Session ist geteilt, daher hat ihr Browser eigene Anmeldungen, getrennt von deinen. Alle in der Session nutzen sie.</string>
     <string name="session_actions">Session-Aktionen</string>
     <string name="interrupt">Unterbrechen</string>

@@ -15,7 +15,7 @@ use shared_browser::{Browsers, Privacy, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::OnceCell};
 
 use super::browser::KEPT_PROFILE;
-use crate::text::Text;
+use crate::{protocol::BrowserCopyScope, text::Text};
 
 const ENGINE_PROGRAM_VARIABLE: &str = "KODOSI_BROWSER_ENGINE";
 const LINK: u32 = shared_browser::link::VERSION;
@@ -294,16 +294,34 @@ impl BrowserHost {
         Ok(())
     }
 
-    pub(crate) async fn copy_sign_ins(&self, name: &str) -> Result<usize, Text> {
+    pub(crate) async fn copy_sign_ins(
+        &self,
+        name: &str,
+        scope: &BrowserCopyScope,
+    ) -> Result<usize, Text> {
+        let site = match scope {
+            BrowserCopyScope::Site(domain) => Some(
+                sign_in_domain(domain)
+                    .ok_or_else(|| text!("Enter a domain such as example.com."))?,
+            ),
+            BrowserCopyScope::All => None,
+        };
+        // Copy, forget and clear share the private profile and its record of copied sign-ins.
+        let _one = self.choosing.lock().await;
         let sources = shared_browser::sign_in_sources();
         let source = sources
             .iter()
             .find(|source| source.name == name)
             .ok_or_else(|| text!("{name} is not on this computer.", name = name))?;
         let sign_ins = source
-            .read(&self.folder.join(READING))
+            .read(&self.folder.join(READING), site)
             .await
             .map_err(copy_problem)?;
+        if sign_ins.is_empty() {
+            return Err(text!(
+                "No sign-ins could be copied. Check the site and browser you chose."
+            ));
+        }
         self.browsers(|_| {})
             .await?
             .add_sign_ins(KEPT_PROFILE, sign_ins)
@@ -312,6 +330,7 @@ impl BrowserHost {
     }
 
     pub(crate) async fn forget_sign_ins(&self) -> Result<usize, Text> {
+        let _one = self.choosing.lock().await;
         if shared_browser::copied_sites(&self.profiles(), KEPT_PROFILE) == 0 {
             return Ok(0);
         }
@@ -323,6 +342,7 @@ impl BrowserHost {
     }
 
     pub(crate) async fn clear(&self) -> Result<(), Text> {
+        let _one = self.choosing.lock().await;
         self.remove_profile(KEPT_PROFILE).await
     }
 
@@ -335,6 +355,15 @@ impl BrowserHost {
 
 fn on_disk() -> Option<PathBuf> {
     std::env::var_os(ENGINE_PROGRAM_VARIABLE).map(PathBuf::from)
+}
+
+fn sign_in_domain(input: &str) -> Option<String> {
+    let domain = input.trim();
+    if domain.len() > 1024 || domain.contains('%') {
+        return None;
+    }
+    let host = url::Host::parse(domain).ok()?.to_string();
+    shared_browser::adblock::normalize_host(&host)
 }
 
 fn copy_problem(problem: shared_browser::CopyError) -> Text {
@@ -566,6 +595,33 @@ async fn remove_others(engines: &Path, version: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_domains_are_canonical_and_never_treated_as_patterns() {
+        assert_eq!(
+            sign_in_domain(" Example.COM. ").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            sign_in_domain("bücher.test").as_deref(),
+            Some("xn--bcher-kva.test")
+        );
+        for invalid in [
+            "",
+            " ",
+            ".example.com",
+            "*",
+            "*.example.com",
+            "a..b",
+            "a b",
+            "https://example.com/path",
+            "example.com:443",
+            "a@b.test",
+            "a%2eb.test",
+        ] {
+            assert!(sign_in_domain(invalid).is_none(), "{invalid}");
+        }
+    }
 
     #[test]
     fn a_feed_with_a_wrong_signature_is_refused() {

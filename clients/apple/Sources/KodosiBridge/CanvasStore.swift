@@ -491,8 +491,17 @@ public final class CanvasStore {
         _ = try await commands.request("browser.get", [:])
     }
 
-    public func copySignIns(from source: String) async throws -> Int {
-        try await commands.request("browser.copy", ["name": .string(source)]).value("sites")
+    public enum SignInScope: Sendable {
+        case site(String)
+        case all
+    }
+
+    public func copySignIns(from source: String, scope: SignInScope) async throws -> Int {
+        let selection: JSONValue = switch scope {
+        case let .site(domain): .object(["site": .string(domain)])
+        case .all: .string("all")
+        }
+        return try await commands.request("browser.copy", ["name": .string(source), "scope": selection]).value("sites")
     }
 
     public func removeCopiedSignIns() async throws -> Int {

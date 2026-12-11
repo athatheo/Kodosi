@@ -69,7 +69,7 @@ public:
     Q_INVOKABLE void openBrowserSettings();
     Q_INVOKABLE void refreshBrowser();
     Q_INVOKABLE void getBrowser();
-    Q_INVOKABLE void copySignIns(const QString& source);
+    Q_INVOKABLE void copySignIns(const QString& source, const QString& domain, bool allSites);
     Q_INVOKABLE void forgetSignIns();
     Q_INVOKABLE void removeBrowsingData();
     Q_INVOKABLE void setBrowserPrivacy(

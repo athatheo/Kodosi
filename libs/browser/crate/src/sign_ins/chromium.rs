@@ -365,6 +365,7 @@ fn read_store(
     store: &Path,
     opener: &dyn Opener,
     bound: &BoundCookies,
+    site: Option<&str>,
 ) -> Result<Vec<Cookie>, CopyError> {
     let connection = open_store(store)?;
     let version: i64 = connection
@@ -377,9 +378,16 @@ fn read_store(
         "SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, \
          is_httponly, samesite FROM cookies",
     )?;
-    let rows = statement.query_map([], |row| {
-        Ok(Row {
-            host: row.get(0)?,
+    let mut rows = statement.query([])?;
+    let mut cookies = Vec::new();
+    let today = now();
+    while let Some(row) = rows.next()? {
+        let host: String = row.get(0)?;
+        if !super::selected(site, &host) {
+            continue;
+        }
+        let row = Row {
+            host,
             name: row.get(1)?,
             value: row.get(2)?,
             sealed: row.get(3)?,
@@ -388,12 +396,7 @@ fn read_store(
             secure: row.get(6)?,
             http_only: row.get(7)?,
             same_site: row.get(8)?,
-        })
-    })?;
-    let mut cookies = Vec::new();
-    let today = now();
-    for row in rows {
-        let row = row?;
+        };
         let expires = expiry_of(row.expires);
         if expires.is_some_and(|expires| expires < today) {
             continue;
@@ -422,6 +425,7 @@ pub(super) fn read(
     family: &Family,
     folder: &Path,
     working: &Path,
+    site: Option<&str>,
 ) -> Result<Vec<Cookie>, CopyError> {
     let store = store_of(folder).ok_or_else(|| CopyError::Store("no cookies".to_owned()))?;
     let copy = store_copy(&store, working).map_err(|error| match error {
@@ -429,7 +433,7 @@ pub(super) fn read(
         other => other,
     })?;
     let opener = opener_of(family, folder)?;
-    read_store(&copy, opener.as_ref(), &BoundCookies::read(folder))
+    read_store(&copy, opener.as_ref(), &BoundCookies::read(folder), site)
 }
 
 #[cfg(all(test, unix))]
@@ -482,6 +486,35 @@ mod tests {
     }
 
     #[test]
+    fn a_site_copy_includes_only_the_exact_cookie_domain() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_, opener) = keys();
+        let path = store(
+            folder.path(),
+            23,
+            &[
+                (".site.test", "domain", "1", b"", 0),
+                ("site.test", "host", "1", b"", 0),
+                ("login.site.test", "child", "1", b"", 0),
+                ("othersite.test", "suffix", "1", b"", 0),
+                ("site.test.other", "prefix", "1", b"", 0),
+            ],
+        );
+        let read = |site| read_store(&path, &opener, &BoundCookies::default(), site).unwrap();
+        assert_eq!(read(None).len(), 5);
+        assert_eq!(
+            read(Some("SITE.test"))
+                .iter()
+                .map(|cookie| cookie.name.as_str())
+                .collect::<Vec<_>>(),
+            ["domain", "host"]
+        );
+        assert_eq!(read(Some("login.site.test")).len(), 1);
+        assert!(read(Some("")).is_empty());
+        assert!(read(Some("missing.test")).is_empty());
+    }
+
+    #[test]
     fn sealed_values_open_and_plain_values_stay() {
         let folder = tempfile::tempdir().unwrap();
         let (key, opener) = keys();
@@ -494,7 +527,7 @@ mod tests {
                 (".site.test", "b", "plain", b"", 0),
             ],
         );
-        let cookies = read_store(&path, &opener, &BoundCookies::default()).unwrap();
+        let cookies = read_store(&path, &opener, &BoundCookies::default(), None).unwrap();
         assert_eq!(cookies[0].value, "token");
         assert_eq!(cookies[0].same_site, Some("Lax"));
         assert!(cookies[0].http_only);
@@ -514,7 +547,7 @@ mod tests {
             24,
             &[(".site.test", "a", "", &seal, FAR_FUTURE)],
         );
-        let cookies = read_store(&path, &opener, &BoundCookies::default()).unwrap();
+        let cookies = read_store(&path, &opener, &BoundCookies::default(), None).unwrap();
         assert_eq!(cookies[0].value, "token");
     }
 
@@ -543,7 +576,11 @@ mod tests {
                 b"\x0a\x0e__Secure-bound\x12".to_vec(),
             )],
         };
-        let cookies = read_store(&path, &opener, &bound).unwrap();
+        let cookies = read_store(&path, &opener, &bound, None).unwrap();
+        assert_eq!(
+            read_store(&path, &opener, &bound, Some("accounts.site.test")).unwrap(),
+            cookies[..1]
+        );
         let names: Vec<_> = cookies
             .iter()
             .map(|cookie| (cookie.domain.as_str(), cookie.name.as_str()))

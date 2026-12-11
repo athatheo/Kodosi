@@ -412,6 +412,9 @@
     <string name="choose_file">ファイルを選択</string>
     <string name="browser_menu">ページメニュー</string>
     <string name="shared">共有中</string>
+    <string name="browser_sign_in_options">ログイン方法</string>
+    <string name="browser_passkey_help">ここではパスキーを使えません。サイトで確認コードや専用アプリでの承認など、別の方法を選んでください。</string>
+    <string name="browser_private_sign_ins">プライベートなセッションでは、このセッションを実行中のコンピュータの「設定 › ブラウザ」でログイン情報をコピーできます。</string>
     <string name="browser_shared_explained">このセッションは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。セッションの全員がそれを使います。</string>
     <string name="session_actions">セッションの操作</string>
     <string name="interrupt">中断</string>

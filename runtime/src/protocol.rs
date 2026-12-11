@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 145;
+pub const VERSION: u32 = 146;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -655,6 +655,7 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         name: String,
+        scope: BrowserCopyScope,
     },
     #[serde(rename = "browser.forget")]
     BrowserForget {
@@ -1224,6 +1225,13 @@ pub enum PushPlatform {
 pub enum PushEnvironment {
     Development,
     Production,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum BrowserCopyScope {
+    Site(String),
+    All,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -4095,6 +4103,26 @@ pub(crate) mod tests {
         value["accountUserId"] = Value::Null;
         value["accountEpoch"] = json!(0);
         value
+    }
+
+    #[test]
+    fn browser_copy_requires_an_explicit_scope() {
+        let mut copy = json!({"type": "browser.copy", "requestId": ID, "name": "Firefox"});
+        assert!(serde_json::from_value::<Command>(copy.clone()).is_err());
+        for bad in [
+            Value::Null,
+            json!(""),
+            json!({"site":null}),
+            json!({"sites":"all"}),
+        ] {
+            copy["scope"] = bad;
+            assert!(serde_json::from_value::<Command>(copy.clone()).is_err());
+        }
+        for scope in [json!({"site":"example.com"}), json!("all")] {
+            copy["scope"] = scope;
+            let command: Command = serde_json::from_value(copy.clone()).unwrap();
+            assert_eq!(serde_json::to_value(command).unwrap(), copy);
+        }
     }
 
     pub(crate) fn commands() -> Vec<Value> {

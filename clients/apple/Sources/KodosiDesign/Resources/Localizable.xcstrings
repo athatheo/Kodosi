@@ -7424,6 +7424,58 @@
         }
       }
     },
+    "For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für private Sessions kannst du auf dem Computer, auf dem diese Session läuft, unter „Einstellungen › Browser“ Anmeldungen kopieren."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Για ιδιωτικές συνεδρίες μπορείτε να αντιγράψετε συνδέσεις από τις Ρυθμίσεις › Browser στον υπολογιστή όπου εκτελείται η συνεδρία."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para sesiones privadas, puedes copiar accesos en Ajustes › Navegador en el ordenador donde se ejecuta la sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour vos sessions privées, copiez les connexions dans Réglages › Navigateur sur l’ordinateur qui exécute cette session."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per le sessioni private puoi copiare gli accessi in Impostazioni › Browser sul computer su cui è in esecuzione questa sessione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライベートなセッションでは、このセッションを実行中のコンピュータの「設定 › ブラウザ」でログイン情報をコピーできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비공개 세션에서는 이 세션을 실행 중인 컴퓨터의 설정 › 브라우저에서 로그인 정보를 복사할 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对于私有会话，可在运行此会话的电脑上前往“设置 › 浏览器”复制登录状态。"
+          }
+        }
+      }
+    },
     "Forward" : {
       "localizations" : {
         "de" : {
@@ -11538,6 +11590,58 @@
         }
       }
     },
+    "Passkeys aren’t available here. On the site, choose another option like a code or approval in its app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys sind hier nicht verfügbar. Wähle auf der Website eine andere Methode, etwa einen Code oder die Bestätigung in der App."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα passkeys δεν είναι διαθέσιμα εδώ. Στον ιστότοπο επιλέξτε άλλη μέθοδο, όπως κωδικό ή έγκριση στην εφαρμογή του."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí no se pueden usar llaves de acceso. Elige otra opción en el sitio, como un código o la aprobación en su app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les clés d’accès sont indisponibles ici. Sur le site, choisissez une autre méthode, comme un code ou une validation dans son app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui le passkey non sono disponibili. Sul sito scegli un altro metodo, come un codice o la conferma nella sua app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここではパスキーを使えません。サイトで確認コードや専用アプリでの承認など、別の方法を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기서는 패스키를 사용할 수 없어요. 사이트에서 인증 코드나 해당 앱에서 승인하는 방법을 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这里无法使用通行密钥。请在网站上选择其他方式，例如验证码或在其应用中确认。"
+          }
+        }
+      }
+    },
     "PDF" : {
       "localizations" : {
         "de" : {
@@ -15336,6 +15440,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请在终端中按照它自己的步骤登录。"
+          }
+        }
+      }
+    },
+    "Sign-in options" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldeoptionen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιλογές σύνδεσης"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opciones de inicio de sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options de connexion"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opzioni di accesso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン方法"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 방법"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录选项"
           }
         }
       }
