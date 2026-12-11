@@ -674,7 +674,9 @@ bool TerminalView::attach(
                 outcome.reason = outcome.reason.left(1024);
                 enqueueGuiEvent(epoch, std::move(outcome));
             },
-            .closed = [this, epoch] { enqueueGuiEvent(epoch, Closed {}); },
+            .closed = [this, epoch](QString reason) {
+                enqueueGuiEvent(epoch, Closed {std::move(reason)});
+            },
             .clipboard = [this, epoch](auto operations) {
                 enqueueGuiEvent(epoch, std::move(operations));
             },
@@ -961,7 +963,7 @@ void TerminalView::drainGuiEvents(const std::uint64_t epoch)
                 drainFrame(epoch);
                 if (m_attachmentEpoch.load(std::memory_order_acquire) != epoch) return;
                 detach();
-                emit terminalClosed();
+                emit terminalClosed(std::move(value.reason));
             }
         }, std::move(event));
     }

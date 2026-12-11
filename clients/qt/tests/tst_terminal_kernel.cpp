@@ -514,17 +514,18 @@ void TerminalKernelTest::terminalClosePresentsPendingFinalFrameBeforeDetaching()
     connect(&view, &kodosi::TerminalView::terminalReadyChanged, &view, [&] {
         if (!view.terminalReady()) presentation.append(QStringLiteral("detached"));
     });
-    connect(&view, &kodosi::TerminalView::terminalClosed, &view, [&] {
-        presentation.append(QStringLiteral("closed"));
+    connect(&view, &kodosi::TerminalView::terminalClosed, &view, [&](const QString& reason) {
+        presentation.append(reason);
     });
     registry.receiveControl({subscription, QByteArrayLiteral(
         R"({"type":"term.focusApplied","requestId":"focus","runtimeIncarnationId":"incarnation"})")});
     registry.receiveData({subscription, 1, QByteArrayLiteral(" FINAL-MARKER")});
     registry.receiveControl({subscription, QByteArrayLiteral(
-        R"({"type":"term.closed","reason":"end","finalSequence":2})")});
+        R"({"type":"term.closed","reason":"Ended. Some output is missing.","finalSequence":3})")});
     QVERIFY(presentation.isEmpty());
     QCoreApplication::processEvents();
-    QCOMPARE(presentation, QStringList({QStringLiteral("frame"), QStringLiteral("detached"), QStringLiteral("closed")}));
+    QCOMPARE(presentation, QStringList({QStringLiteral("frame"), QStringLiteral("detached"),
+        QStringLiteral("Ended. Some output is missing.")}));
     QCOMPARE(dispatcher.disconnectCount, 1);
 }
 
@@ -1712,7 +1713,7 @@ void TerminalKernelTest::registryConsumesNormativeControlWireWithoutLosingU64Pre
     std::optional<kodosi::TerminalFocusOutcome> focusOutcome;
     std::optional<kodosi::TerminalResizeOutcome> resizeOutcome;
     std::optional<kodosi::GhosttyTerminalKernel::Failure> failure;
-    bool closed = false;
+    QString closeReason;
     kodosi::TerminalSessionRegistry registry;
     QVERIFY(registry.registerSurface(
         {subscription, sequence},
@@ -1725,7 +1726,7 @@ void TerminalKernelTest::registryConsumesNormativeControlWireWithoutLosingU64Pre
             .resizeCompleted = [&](auto outcome) {
                 resizeOutcome = std::move(outcome);
             },
-            .closed = [&] { closed = true; },
+            .closed = [&](QString reason) { closeReason = std::move(reason); },
         }));
     QVERIFY(registry.installCheckpoint({
         subscription,
@@ -1769,7 +1770,7 @@ void TerminalKernelTest::registryConsumesNormativeControlWireWithoutLosingU64Pre
         QByteArrayLiteral(
             R"({"type":"term.closed","reason":"session ended","finalSequence":9007199254740993})"),
     });
-    QVERIFY(closed);
+    QCOMPARE(closeReason, QStringLiteral("session ended"));
 }
 
 void TerminalKernelTest::failedCheckpointPreservesPriorFrame()
