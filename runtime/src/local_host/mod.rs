@@ -24,12 +24,15 @@ use crate::{
 };
 
 const VERSION: u32 = crate::protocol::VERSION;
-const STOP_WAIT: Duration = Duration::from_secs(5);
+const STOP_WAIT: Duration = Duration::from_secs(12);
 const MAX_FRAME: usize = 8 * 1024 * 1024 + 64 * 1024;
 const MAX_CONNECTIONS: usize = 64;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
-const STOPPING_HOST_WAIT: Duration = Duration::from_secs(1);
+const STOPPING_HOST_WAIT: Duration = Duration::from_secs(15);
 const STOPPING_HOST_RETRY: Duration = Duration::from_millis(20);
+const LOCK_WAIT: Duration = Duration::from_secs(15);
+const LOCK_RETRY: Duration = Duration::from_millis(50);
+const START_WAIT: Duration = Duration::from_secs(15);
 const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(30);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -175,7 +178,7 @@ pub use framing::{
     FrameReader, TerminalFrame, read_shown, read_terminal, write_control, write_input,
     write_refresh, write_resize, write_took,
 };
-pub use server::{LocalServer, serve};
+pub use server::{HostLock, LocalServer, lock_data_root, serve};
 use server::{endpoint, local_error, lock_root, next_client, role_endpoint, root_identity};
 
 pub(crate) fn namespace(root: &Path) -> String {

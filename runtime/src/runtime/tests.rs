@@ -620,6 +620,8 @@ async fn start_loop(
         changes,
         network_events,
         dosi,
+        #[cfg(feature = "host")]
+        None,
     )));
     (requests, looping)
 }

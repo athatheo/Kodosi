@@ -72,14 +72,38 @@ pub(super) fn local_error(error: io::Error) -> Error {
     }
 }
 
+pub struct HostLock {
+    _file: File,
+    root: PathBuf,
+}
+
+pub async fn lock_data_root(root: &Path) -> Result<HostLock> {
+    let root = kodosi_os::fs::canonicalize(root)?;
+    let socket = endpoint(&root)?;
+    let deadline = tokio::time::Instant::now() + LOCK_WAIT;
+    loop {
+        match lock_root(&root) {
+            Ok(file) => return Ok(HostLock { _file: file, root }),
+            Err(Error::HostBusy(message)) => {
+                // If no endpoint is accepting connections, the previous host is finishing shutdown.
+                let live = matches!(kodosi_os::ipc::connect(&socket).await, Ok(_));
+                if live || tokio::time::Instant::now() >= deadline {
+                    return Err(Error::HostBusy(message));
+                }
+                tokio::time::sleep(LOCK_RETRY).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 pub async fn serve(
     runtime: RuntimeHandle,
-    root: PathBuf,
+    lock: &HostLock,
     host: HostDescription,
     clients: watch::Sender<usize>,
 ) -> Result<LocalServer> {
-    let root = kodosi_os::fs::canonicalize(&root)?;
-    let host_lock = lock_root(&root)?;
+    let root = lock.root.clone();
     let mut listener = kodosi_os::ipc::Listener::bind(&endpoint(&root)?)
         .await
         .map_err(|error| {
@@ -96,7 +120,6 @@ pub async fn serve(
     let identity = root_identity(&root);
     let clients = std::sync::Arc::new(clients);
     let task = tokio::spawn(async move {
-        let _host_lock = host_lock;
         let slots = std::sync::Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let mut connections = JoinSet::new();
         let mut failure = crate::diagnostics::Repeats::new();

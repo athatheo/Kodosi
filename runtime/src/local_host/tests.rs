@@ -255,3 +255,17 @@ fn a_started_host_gets_the_session_environment_and_this_commands_settings() {
         ])
     );
 }
+
+#[tokio::test]
+async fn lock_data_root_waits_for_stopping_host_without_endpoint() {
+    let storage = tempfile::tempdir().unwrap();
+    let root = kodosi_os::fs::canonicalize(storage.path()).unwrap();
+    let held = lock_root(&root).unwrap();
+    let release = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        drop(held);
+    });
+    let acquired = lock_data_root(&root).await;
+    release.await.unwrap();
+    assert!(acquired.is_ok());
+}

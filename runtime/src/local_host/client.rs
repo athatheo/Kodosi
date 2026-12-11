@@ -279,8 +279,9 @@ async fn connect_or_spawn(root: &Path, kind: ClientKind) -> Result<Client> {
     kodosi_os::process::detach(&mut command);
     let mut child = command.spawn()?;
     let mut exited = None;
-    for _ in 0..500 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    let deadline = tokio::time::Instant::now() + START_WAIT;
+    while tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
         match Client::connect(root, kind).await {
             Ok(client) => {
                 collect_exit(child);
@@ -290,11 +291,18 @@ async fn connect_or_spawn(root: &Path, kind: ClientKind) -> Result<Client> {
                 if matches!(
                     error.kind(),
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-                ) => {}
+                ) || closed(&error) => {}
             Err(error) => return Err(error),
         }
         if exited.is_none() {
             exited = child.try_wait()?;
+            if exited.is_some() {
+                // One final probe in case another host won the lock just before our child exited.
+                if let Ok(client) = Client::connect(root, kind).await {
+                    return Ok(client);
+                }
+                break;
+            }
         }
     }
     if let Some(status) = exited {

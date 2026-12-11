@@ -1653,16 +1653,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         talk: Arc::clone(&talk_line),
     };
     #[cfg(feature = "host")]
-    let server = crate::local_host::serve(
-        handle.clone(),
-        config.data_root.clone(),
-        crate::local_host::HostDescription {
-            pid: std::process::id(),
-            kind: config.host,
-        },
-        client_count,
-    )
-    .await?;
+    let host_lock = crate::local_host::lock_data_root(&config.data_root).await?;
     #[cfg(not(feature = "host"))]
     drop(client_count);
     #[cfg(feature = "host")]
@@ -1810,10 +1801,29 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         catalog: std::sync::Mutex::default(),
         answers: std::sync::Mutex::new(HashMap::new()),
     };
+    #[cfg(feature = "host")]
+    let server = crate::local_host::serve(
+        handle.clone(),
+        &host_lock,
+        crate::local_host::HostDescription {
+            pid: std::process::id(),
+            kind: runtime.config.host,
+        },
+        client_count,
+    )
+    .await?;
     tokio::spawn(async move {
-        Box::pin(runtime.run(receiver, change_rx, network_events, dosi_messages)).await;
         #[cfg(feature = "host")]
-        server.shutdown().await;
+        let _host_lock = host_lock;
+        Box::pin(runtime.run(
+            receiver,
+            change_rx,
+            network_events,
+            dosi_messages,
+            #[cfg(feature = "host")]
+            Some(server),
+        ))
+        .await;
         let _ = stopped.send(true);
     });
     Ok(handle)
@@ -2553,6 +2563,7 @@ impl Runtime {
         mut changes: mpsc::Receiver<SessionChange>,
         mut network_events: broadcast::Receiver<BackendEvent>,
         mut dosi_messages: mpsc::Receiver<DosiMessage>,
+        #[cfg(feature = "host")] server: Option<crate::local_host::LocalServer>,
     ) {
         let mut dosi_open = true;
         let mut sign_ins = self.network.hear_sign_ins();
@@ -2654,8 +2665,19 @@ impl Runtime {
             }
         }
         self.send_waiting_list();
+        // Close the local socket before stopping the command channel so new clients never hit UnexpectedEof
+        // while cleanup runs; host_lock stays held until stop() completes.
+        #[cfg(feature = "host")]
+        if let Some(server) = server {
+            server.shutdown().await;
+        }
         requests.close();
-        self.stop().await;
+        if tokio::time::timeout(Duration::from_secs(12), self.stop())
+            .await
+            .is_err()
+        {
+            tracing::warn!("runtime shutdown exceeded 12s; finishing exit");
+        }
     }
 
     #[cfg(feature = "host")]
