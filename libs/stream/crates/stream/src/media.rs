@@ -1006,18 +1006,26 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_arrives_whole_from_its_shards() {
+    fn shuffled_and_duplicated_shards_deliver_exactly_one_whole_frame() {
         let now = Instant::now();
-        let mut packer = Packer::new(7);
-        let mut unpacker = Unpacker::new(7);
-        let sent = message(1, 5000, true);
-        let shards = pack(&mut packer, &sent, now);
-        assert!(shards.len() > 1 && shards.iter().all(|shard| shard.len() <= DATAGRAM));
-        let handed: Vec<Bytes> = shards
-            .iter()
-            .flat_map(|shard| unpacker.shard(shard, now))
-            .collect();
-        assert_eq!(handed, vec![Bytes::from(sent)]);
+        let header = message(1, 0, true).len();
+        for count in 1..=6 {
+            let boundary = count * (DATAGRAM - SHARD_HEADER);
+            for length in boundary - 1..=boundary + 1 {
+                let sent = message(1, length - header, true);
+                let shards = pack(&mut Packer::new(7), &sent, now);
+                assert!(shards.iter().all(|shard| shard.len() <= DATAGRAM));
+                for cut in 0..shards.len() {
+                    let mut unpacker = Unpacker::new(7);
+                    let mut handed = Vec::new();
+                    for shard in shards[cut..].iter().chain(&shards[..cut]).rev() {
+                        handed.extend(unpacker.shard(shard, now));
+                        handed.extend(unpacker.shard(shard, now));
+                    }
+                    assert_eq!(handed, [sent.as_slice()], "length {length}, cut {cut}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -1038,13 +1046,16 @@ mod tests {
             shards.len() > originals,
             "the frame carries parity after a loss"
         );
-        let mut unpacker = Unpacker::new(1);
-        let handed: Vec<Bytes> = shards
-            .iter()
-            .skip(1)
-            .flat_map(|shard| unpacker.shard(shard, now))
-            .collect();
-        assert_eq!(handed, vec![Bytes::from(sent)]);
+        for lost in 0..shards.len() {
+            let mut unpacker = Unpacker::new(1);
+            let handed: Vec<_> = shards
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != lost)
+                .flat_map(|(_, shard)| unpacker.shard(shard, now))
+                .collect();
+            assert_eq!(handed, [sent.as_slice()], "lost shard {lost}");
+        }
     }
 
     #[test]

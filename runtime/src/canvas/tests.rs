@@ -14,30 +14,40 @@ async fn show(files: &mut Files, paths: Vec<PathBuf>, stamp: &Stamp) -> Result<S
 }
 
 #[test]
-fn requests_from_other_computers_have_bounds() {
-    let read = |key: String| CanvasRequest::Read {
-        key,
-        revision: 1,
-        offset: 0,
-    };
-    assert!(read("/a/plan.md".to_owned()).is_valid());
-    assert!(!read("a".repeat(2000)).is_valid());
-    assert!(!read("/a/\0".to_owned()).is_valid());
-
-    let mark = |key: &str| {
-        Some(CanvasOpen {
-            key: key.to_owned(),
-            at: 1,
-        })
-    };
-    let canvas = |open, change| Canvas {
-        open,
-        change,
-        ..Canvas::default()
-    };
-    assert!(canvas(mark("/a/plan.md"), mark("/a/plan.md")).is_valid());
-    assert!(!canvas(mark(&"a".repeat(2000)), None).is_valid());
-    assert!(!canvas(None, mark("/a/\0")).is_valid());
+fn remote_file_keys_obey_the_same_byte_limit_in_requests_and_snapshots() {
+    for suffix in ["a", "β", "界", "📂"] {
+        for length in super::MOST_KEY - 1..=super::MOST_KEY + 1 {
+            let prefix = "a".repeat(length - suffix.len() - 1);
+            for (separator, valid) in [('/', length <= super::MOST_KEY), ('\0', false)] {
+                let key = format!("{prefix}{separator}{suffix}");
+                let mark = Some(CanvasOpen {
+                    key: key.clone(),
+                    at: 1,
+                });
+                for (open, change) in [(mark.clone(), None), (None, mark)] {
+                    let canvas = Canvas {
+                        open,
+                        change,
+                        ..Canvas::default()
+                    };
+                    assert_eq!(canvas.is_valid(), valid);
+                }
+                for request in [
+                    CanvasRequest::Read {
+                        key: key.clone(),
+                        revision: 1,
+                        offset: 0,
+                    },
+                    CanvasRequest::Trash { key: key.clone() },
+                    CanvasRequest::Remove {
+                        keys: vec!["/a/plan.md".into(), key],
+                    },
+                ] {
+                    assert_eq!(request.is_valid(), valid);
+                }
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -118,41 +128,57 @@ async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign
 async fn a_large_file_comes_in_parts_of_one_revision() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("big.pdf");
-    let content = (0..=u8::MAX)
-        .cycle()
-        .take(PART_BYTES + 10)
-        .collect::<Vec<_>>();
-    std::fs::write(&path, &content).unwrap();
     let stamp = Stamp::default();
     let mut files = Files::default();
-    show(&mut files, vec![path.clone()], &stamp).await.unwrap();
-    let key = files.items()[0].key.clone();
-    let mut read = Vec::new();
-    let mut offset = 0;
-    loop {
-        let CanvasAnswer::Part {
-            total, data, kind, ..
-        } = files.read(&key, 1, offset, &stamp).await.unwrap()
-        else {
-            panic!("expected a part");
-        };
-        assert_eq!(kind, CanvasKind::Pdf);
-        read.extend(
-            base64::engine::general_purpose::STANDARD
-                .decode(data)
-                .unwrap(),
+    let mut previous = 0;
+    for size in [
+        1,
+        PART_BYTES - 1,
+        PART_BYTES,
+        PART_BYTES + 1,
+        2 * PART_BYTES,
+        2 * PART_BYTES + 10,
+    ] {
+        let content: Vec<_> = (0..=u8::MAX).cycle().take(size).collect();
+        std::fs::write(&path, &content).unwrap();
+        show(&mut files, vec![path.clone()], &stamp).await.unwrap();
+        let item = &files.items()[0];
+        let key = item.key.clone();
+        let revision = item.revision;
+        assert!(revision > previous);
+        assert_eq!(
+            files.read(&key, previous, 0, &stamp).await.unwrap(),
+            CanvasAnswer::Stale {
+                key: key.clone(),
+                revision
+            }
         );
-        offset = read.len() as u64;
-        if offset == total {
-            break;
+        previous = revision;
+        let mut offset = 0;
+        for expected in content.chunks(PART_BYTES) {
+            let CanvasAnswer::Part {
+                total,
+                data,
+                kind,
+                offset: at,
+                revision: version,
+                ..
+            } = files.read(&key, revision, offset, &stamp).await.unwrap()
+            else {
+                panic!("expected a part at {offset}");
+            };
+            assert_eq!(kind, CanvasKind::Pdf);
+            assert_eq!((version, at, total), (revision, offset, size as u64));
+            assert_eq!(
+                base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .unwrap(),
+                expected
+            );
+            offset += expected.len() as u64;
         }
+        assert!(files.read(&key, revision, offset, &stamp).await.is_err());
     }
-    assert_eq!(read, content);
-    assert!(files.read(&key, 1, offset, &stamp).await.is_err());
-    assert_eq!(
-        files.read(&key, 7, 0, &stamp).await.unwrap(),
-        CanvasAnswer::Stale { key, revision: 1 }
-    );
 }
 
 #[tokio::test]
@@ -241,11 +267,28 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         )
         .map(str::to_owned)
     };
+    for flag in [
+        "--session",
+        "--profile",
+        "-p",
+        "--restore",
+        "--restore-save",
+        "--engine",
+        "--cdp",
+        "--config",
+    ] {
+        let joined = format!("{flag}=x");
+        for arguments in [
+            &[flag, "x", "open"][..],
+            &["open", flag, "x"],
+            &[&joined, "open"],
+            &["open", &joined],
+        ] {
+            assert!(refused(arguments).is_some(), "{arguments:?}");
+        }
+    }
     for arguments in [
-        &["--session", "x", "open"][..],
-        &["open", "--profile=/x"],
-        &["-p=x", "open"],
-        &["-px", "open"],
+        &["-px", "open"][..],
         &["connect", "9222"],
         &["--cdp", "9222", "snapshot"],
         &["--cdp=9222", "--help"],
@@ -295,11 +338,15 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         ]),
         "open https://example.com"
     );
-    assert_eq!(words(&["fill", "@e3", "secret"]), "fill");
-    assert_eq!(
-        words(&["--timeout", "5000", "fill", "@e3", "secret"]),
-        "fill"
-    );
+    for command in [
+        "fill", "type", "keyboard", "eval", "press", "cookies", "storage", "auth",
+    ] {
+        assert_eq!(words(&[command, "@e3", "secret"]), command);
+        assert_eq!(
+            words(&["--timeout", "5000", command, "@e3", "secret"]),
+            command
+        );
+    }
     assert_eq!(words(&["click", "@e2", "--new-tab"]), "click @e2");
 }
 

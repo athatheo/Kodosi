@@ -71,37 +71,43 @@ fn a_quiet_copilot_leaves_its_settings_as_they_were() {
 }
 
 #[test]
-fn a_setting_that_the_person_changes_while_copilot_runs_stays() {
-    let root = tempfile::tempdir().unwrap();
-    let (_folder, settings) = account();
-    let quiet = QuietSettings::load(root.path());
-    let terminal = Uuid::now_v7();
-
-    quiet.hold(terminal, &settings);
-    let mut changed = value(&settings);
-    changed["banner"] = json!("once");
-    std::fs::write(&settings, serde_json::to_string_pretty(&changed).unwrap()).unwrap();
-    quiet.release(terminal);
-
-    let kept = value(&settings);
-    assert_eq!(kept["banner"], json!("once"));
-    assert_eq!(kept["showReasoning"], json!(true));
-    assert_eq!(kept.get("showTimestamps"), None);
-}
-
-#[test]
-fn copilots_of_one_account_keep_it_quiet_until_the_last_one_ends() {
-    let root = tempfile::tempdir().unwrap();
-    let (_folder, settings) = account();
-    let quiet = QuietSettings::load(root.path());
-    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
-
-    quiet.hold(first, &settings);
-    quiet.hold(second, &settings);
-    quiet.release(first);
-    assert_eq!(value(&settings)["showReasoning"], json!(false));
-    quiet.release(second);
-    assert_eq!(text(&settings), SETTINGS_OF_COPILOT);
+fn the_last_copilot_restores_only_unchanged_settings_in_any_exit_order() {
+    let [a, b, c] = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    for [first, second, last] in [
+        [a, b, c],
+        [a, c, b],
+        [b, a, c],
+        [b, c, a],
+        [c, a, b],
+        [c, b, a],
+    ] {
+        for restart in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let (_folder, settings) = account();
+            let quiet = QuietSettings::load(root.path());
+            for id in [a, b, c] {
+                quiet.hold(id, &settings);
+            }
+            let mut edited = value(&settings);
+            edited["banner"] = json!("once");
+            edited["footer"]["showQuota"] = json!(true);
+            std::fs::write(&settings, edited.to_string()).unwrap();
+            for id in [first, second] {
+                quiet.release(id);
+                assert_eq!(value(&settings), edited);
+            }
+            if restart {
+                drop(quiet);
+                drop(QuietSettings::load(root.path()));
+            } else {
+                quiet.release(last);
+            }
+            let mut expected: Value = serde_json::from_str(SETTINGS_OF_COPILOT).unwrap();
+            expected["banner"] = json!("once");
+            expected["footer"]["showQuota"] = json!(true);
+            assert_eq!(value(&settings), expected);
+        }
+    }
 }
 
 #[test]

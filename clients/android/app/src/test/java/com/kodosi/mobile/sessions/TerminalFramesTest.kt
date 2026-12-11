@@ -20,16 +20,18 @@ class TerminalFramesTest {
 
     @Test
     fun aFrameStaysWholeWhileTheNextOneIsRead() {
-        val frames = TerminalFrames()
-        var shown = requireNotNull(frames.read(frame(0 to "a", 1 to "b"), null, emptyList()))
-        var expected = listOf("a", "b")
-        for (step in 1..6) {
-            val row = step % 2
-            val next = requireNotNull(frames.read(frame(row to "$step"), shown, emptyList()))
-            assertEquals(expected, shown.lines())
-            expected = expected.toMutableList().apply { set(row, "$step") }
-            assertEquals(expected, next.lines())
-            shown = next
+        for (pattern in 0 until (1 shl 6)) {
+            val frames = TerminalFrames()
+            var shown = requireNotNull(frames.read(frame(0 to "a", 1 to "b"), null, emptyList()))
+            var expected = listOf("a", "b")
+            for (step in 0 until 6) {
+                val row = (pattern shr step) and 1
+                val next = requireNotNull(frames.read(frame(row to "$step"), shown, emptyList()))
+                assertEquals(expected, shown.lines())
+                expected = expected.toMutableList().apply { set(row, "$step") }
+                assertEquals(expected, next.lines())
+                shown = next
+            }
         }
     }
 

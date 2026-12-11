@@ -73,6 +73,24 @@ fn inflate(
 mod tests {
     use super::*;
 
+    proptest::proptest! {
+        #[test]
+        fn only_one_complete_stream_fits_its_unpacked_budget(
+            pattern in proptest::collection::vec(proptest::num::u8::ANY, 1..256),
+            repeats in 1..64usize,
+            level in 0..=9u32,
+            cut in proptest::num::usize::ANY,
+        ) {
+            let body = pattern.repeat(repeats);
+            let mut packed = pack(&body, level).unwrap();
+            assert_eq!(unpack(&packed, body.len()).unwrap(), body);
+            assert!(unpack(&packed, body.len() - 1).is_err());
+            assert!(unpack(&packed[..cut % packed.len()], body.len()).is_err());
+            packed.push(0);
+            assert!(unpack(&packed, body.len()).is_err());
+        }
+    }
+
     #[test]
     fn unpacked_data_cannot_exceed_its_bound_or_be_truncated() {
         let body = vec![b'x'; 1024 * 1024];

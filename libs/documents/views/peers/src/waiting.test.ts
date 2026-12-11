@@ -89,18 +89,31 @@ test("typing in a block that others changed too comes back as text and never twi
 });
 
 test("a batch that the document took before the snapshot does not come twice", () => {
+  const input = ["x", "🚀", "é", "y"];
   const doc = docOf(["a", "ab"]);
-  const withX = docOf(["a", "axb"]);
-  const type = (state: EditorState) => typed(typed(state, "x", 2), "y", 3);
-  for (const [snapshot, sent] of [
-    [withX, "unknown"],
-    [withX, "taken"],
-    [doc, "unknown"],
-    [doc, "lost"],
-  ] as const) {
-    const { waiting, state } = copyOf(doc, type);
-    waiting.sending(1);
-    expect(shown(snapshot, waiting.loaded(snapshot, state, sent).steps)).toEqual([["a", "axyb"]]);
+  for (let count = 1; count <= input.length; count++) {
+    const prefix = input.slice(0, count).join("");
+    const accepted = docOf(["a", "a" + prefix + "b"]);
+    for (const [snapshot, sent] of [
+      [accepted, "unknown"],
+      [accepted, "taken"],
+      [doc, "unknown"],
+      [doc, "lost"],
+    ] as const) {
+      const { waiting, state } = copyOf(doc, (start) => {
+        let state = start;
+        let at = 2;
+        for (const text of input) {
+          state = typed(state, text, at);
+          at += text.length;
+        }
+        return state;
+      });
+      waiting.sending(count);
+      const carried = waiting.loaded(snapshot, state, sent);
+      expect(carried.lost).toBeUndefined();
+      expect(shown(snapshot, carried.steps)).toEqual([["a", "ax🚀éyb"]]);
+    }
   }
 });
 

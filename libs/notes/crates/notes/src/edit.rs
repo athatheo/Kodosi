@@ -127,3 +127,36 @@ impl Changes {
         Some(body)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_utf16_edit_preserves_the_surrounding_text_or_rejects_a_split_scalar() {
+        for original in ["", "a🖊z", "漢字🟢🔵", "e\u{301}\r\n👩‍💻"] {
+            let units: Vec<_> = original.encode_utf16().collect();
+            for start in 0..=units.len() + 1 {
+                for end in start..=units.len() + 1 {
+                    let expected = units.get(..start).and_then(|prefix| {
+                        let left = String::from_utf16(prefix).ok()?;
+                        let right = String::from_utf16(units.get(end..)?).ok()?;
+                        Some(format!("{left}λ{right}"))
+                    });
+                    let mut text = original.to_owned();
+                    let edit = Splice {
+                        at: start as u32,
+                        remove: (end - start) as u32,
+                        insert: "λ".into(),
+                    };
+                    assert_eq!(
+                        edit.apply(&mut text).is_some(),
+                        expected.is_some(),
+                        "{original:?}, {start}..{end}"
+                    );
+                    assert_eq!(text, expected.as_deref().unwrap_or(original));
+                }
+            }
+        }
+    }
+}

@@ -911,20 +911,33 @@ async fn a_person_enters_only_by_the_choice_of_the_owner_and_never_by_the_list_o
     network.sign_friends(&["friend"]).await;
     let credentials = network.credentials().unwrap();
     let project = Uuid::now_v7();
-    let (in_project, _host) = publication(
-        &published("owner", "laptop", Some(project), &["friend", "listed"]),
-        &[],
-    );
-    assert!(allowed(&network, &in_project, &credentials, "friend").await);
-    assert!(
-        !allowed(&network, &in_project, &credentials, "listed").await,
-        "a member whom only the server counts as a friend stays out"
-    );
-    let (alone, _host) = publication(&published("owner", "laptop", None, &["friend"]), &[]);
-    assert!(
-        !allowed(&network, &alone, &credentials, "friend").await,
-        "outside a project a friend whom only the server lists stays out"
-    );
+    for (published_project, chosen_project, same_project) in [
+        (None, None, false),
+        (None, Some(project), false),
+        (Some(project), None, false),
+        (Some(project), Some(Uuid::now_v7()), false),
+        (Some(project), Some(project), true),
+    ] {
+        for listed in [&[][..], &["friend", "listed"][..]] {
+            for chosen in [&[][..], &["friend"][..]] {
+                let (session, _host) = publication(
+                    &published("owner", "laptop", published_project, listed),
+                    chosen,
+                );
+                session.info.write().await.project_id = chosen_project;
+                let may_enter =
+                    listed.contains(&"friend") && (chosen.contains(&"friend") || same_project);
+                assert_eq!(
+                    allowed(&network, &session, &credentials, "friend").await,
+                    may_enter
+                );
+                assert!(!allowed(&network, &session, &credentials, "listed").await);
+                session.info.write().await.dosi = true;
+                assert!(!allowed(&network, &session, &credentials, "friend").await);
+                assert!(allowed(&network, &session, &credentials, "owner").await);
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -945,11 +958,18 @@ async fn an_unapproved_host_refuses_to_publish_without_calling_the_server() {
         enrolled: false,
     });
     let generation = network.generation();
-    let (publication, _host) = publication(&published("owner", "laptop", None, &[]), &[]);
-    let publication = Arc::new(publication);
-    let mut output = publication.output.lock().await.take().unwrap();
-    let result = run(&network, &publication, &mut output, generation).await;
-    assert!(matches!(result, Err(Error::EnrollmentRequired)));
+    for project in [None, Some(Uuid::now_v7())] {
+        for members in [&[][..], &["friend"][..]] {
+            let (session, _host) =
+                publication(&published("owner", "laptop", project, members), members);
+            let session = Arc::new(session);
+            let mut output = session.output.lock().await.take().unwrap();
+            for _ in 0..3 {
+                let result = run(&network, &session, &mut output, generation).await;
+                assert!(matches!(result, Err(Error::EnrollmentRequired)));
+            }
+        }
+    }
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 

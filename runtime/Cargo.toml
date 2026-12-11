@@ -127,6 +127,7 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 kodosi-os = { workspace = true, features = ["test-programs"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 

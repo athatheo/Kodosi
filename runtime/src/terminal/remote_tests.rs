@@ -483,21 +483,37 @@ async fn a_late_view_receives_fresh_checkpoint_and_contiguous_suffix_without_res
 }
 
 #[test]
-fn the_output_kept_for_late_views_is_no_more_than_a_view_can_have_waiting() {
-    let mut recent = Recent::default();
-    let whole_write = Bytes::from(vec![b'x'; MAX_RAW_BYTES]);
-    for sequence in 0..DATA_CAPACITY as u64 {
-        recent.push(DataFrame {
-            sequence,
-            bytes: whole_write.clone(),
-        });
+fn late_views_get_the_longest_contiguous_suffix_that_fits_both_queue_limits() {
+    let write = Bytes::from(vec![b'x'; MAX_RAW_BYTES]);
+    let count = DATA_CAPACITY + 3;
+    for pattern in [
+        &[1][..],
+        &[MAX_RAW_BYTES],
+        &[1, MAX_RAW_BYTES, 7],
+        &[DATA_BYTES / DATA_CAPACITY],
+    ] {
+        let mut recent = Recent::default();
+        let lengths: Vec<_> = pattern.iter().copied().cycle().take(count).collect();
+        for (sequence, &length) in lengths.iter().enumerate() {
+            recent.push(DataFrame {
+                sequence: sequence as u64,
+                bytes: write.slice(..length),
+            });
+        }
+        let kept = recent.since(0);
+        let start = count - kept.len();
+        let bytes: usize = kept.iter().map(|frame| frame.bytes.len()).sum();
+        assert!(kept.len() <= DATA_CAPACITY && bytes <= DATA_BYTES);
+        assert!(kept.len() == DATA_CAPACITY || bytes + lengths[start - 1] > DATA_BYTES);
+        for (expected, frame) in (start..count).zip(&kept) {
+            assert_eq!(frame.sequence, expected as u64);
+            assert_eq!(frame.bytes.len(), lengths[expected]);
+        }
+        for cut in [start - 1, start, count - 1, count] {
+            assert_eq!(recent.reaches(cut as u64), cut >= start);
+            assert_eq!(recent.since(cut as u64).len(), count - cut.max(start));
+        }
     }
-    let kept = recent.since(0);
-    assert!(kept.iter().map(|frame| frame.bytes.len()).sum::<usize>() <= DATA_BYTES);
-    assert_eq!(
-        kept.last().map(|frame| frame.sequence),
-        Some(DATA_CAPACITY as u64 - 1)
-    );
 }
 
 #[tokio::test]

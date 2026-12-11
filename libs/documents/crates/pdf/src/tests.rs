@@ -149,22 +149,26 @@ fn a_form_value_keeps_the_old_bytes() {
 #[test]
 fn a_redaction_leaves_the_words_nowhere_and_seals() {
     let file = pdf_file();
-    let mut model = read(&file);
     assert!(contains_bytes(&file, b"secret number"));
-    let change = ops(
-        &mut model,
-        vec![Op::Redact {
-            page: 1,
-            rects: vec![[60.0, 590.0, 300.0, 620.0]],
-        }],
-    )
-    .unwrap();
-    assert!(Pdf::seals(&change));
-    let new_file = saved(&model, &file);
-    assert!(!contains_bytes(&new_file, b"secret number"));
-    assert!(!text_of(&new_file, 1).contains("secret"));
-    assert!(text_of(&new_file, 1).contains("visible words"));
-    assert!(text_of(&new_file, 2).contains("second page"));
+    for margin in [0., 5., 25., 50.] {
+        let cover = [60. - margin, 590. - margin, 300. + margin, 620. + margin];
+        let nearby = [170., 575., 320., 625.];
+        for rects in [
+            vec![cover],
+            vec![cover, cover],
+            vec![nearby, cover],
+            vec![cover, nearby],
+        ] {
+            let mut model = read(&file);
+            let change = ops(&mut model, vec![Op::Redact { page: 1, rects }]).unwrap();
+            assert!(Pdf::seals(&change));
+            let new_file = saved(&model, &file);
+            assert!(!contains_bytes(&new_file, b"secret number"));
+            assert!(!text_of(&new_file, 1).contains("secret"));
+            assert!(text_of(&new_file, 1).contains("visible words"));
+            assert!(text_of(&new_file, 2).contains("second page"));
+        }
+    }
 }
 
 fn form_pdf(drawn: &str, operations: &[u8]) -> Vec<u8> {

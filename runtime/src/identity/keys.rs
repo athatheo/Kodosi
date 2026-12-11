@@ -351,15 +351,27 @@ mod tests {
     fn a_stored_identity_with_a_missing_key_is_refused() {
         let keys = DeviceKeys::generate().unwrap();
         let stored: serde_json::Value = serde_json::from_str(&keys.encode().unwrap()).unwrap();
-        assert!(DeviceKeys::decode(&stored.to_string()).is_ok());
-        for field in [
+        let fields = [
+            "signing_pkcs8",
             "room_kem_secret",
             "room_kem_public",
             "room_agreement_secret",
-        ] {
+        ];
+        for missing in 0..1 << fields.len() {
             let mut changed = stored.clone();
-            changed.as_object_mut().unwrap().remove(field);
-            assert!(DeviceKeys::decode(&changed.to_string()).is_err(), "{field}");
+            for (index, field) in fields.iter().enumerate() {
+                if missing & (1 << index) != 0 {
+                    changed.as_object_mut().unwrap().remove(*field);
+                }
+            }
+            let loaded = DeviceKeys::decode(&changed.to_string());
+            if missing == 0 {
+                let loaded = loaded.unwrap();
+                assert_eq!(loaded.signing_public(), keys.signing_public());
+                assert_eq!(loaded.project_public(), keys.project_public());
+            } else {
+                assert!(loaded.is_err(), "missing fields {missing:b}");
+            }
         }
         let mut half = stored;
         half["recovery_device_id"] = serde_json::json!(Uuid::now_v7().to_string());

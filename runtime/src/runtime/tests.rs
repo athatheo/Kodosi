@@ -2123,6 +2123,43 @@ fn sharing_fixture() -> Sharing {
 }
 
 #[tokio::test]
+async fn sharing_requires_consent_for_every_new_recipient_even_when_the_count_shrinks() {
+    let Sharing {
+        mut runtime,
+        ana,
+        ben,
+        mut terminal,
+        _root,
+        ..
+    } = sharing_fixture();
+    let facts = sharing::Facts {
+        friends: Some(signed(&[(&ana, "ana"), (&ben, "ben")])),
+        ..Default::default()
+    };
+    let lists: [&[&str]; 5] = [&[], &[&ana], &[&ben], &[&ana, &ben], &[&ben, &ana]];
+    for current in lists {
+        terminal.shared_with = current.iter().map(|s| s.to_string()).collect();
+        runtime.replace_remotes(vec![terminal.clone()]);
+        for expected in lists {
+            let seen = RemoteSession {
+                shared_with: expected.iter().map(|s| s.to_string()).collect(),
+                ..terminal.clone()
+            };
+            for requested in lists {
+                let adds = requested
+                    .iter()
+                    .any(|id| !expected.contains(id) || !current.contains(id));
+                let asked = question(&runtime, &facts, &share(&seen, requested)).is_some();
+                assert_eq!(
+                    asked, adds,
+                    "current {current:?}, seen {expected:?}, request {requested:?}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_share_that_the_kodosi_command_widens_waits_for_the_app_then_goes_to_its_computer() {
     let Sharing {
         mut runtime,
@@ -4244,6 +4281,56 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
     assert_eq!(project_of(&runtime), None);
     terminal.close().await.unwrap();
     drop(terminal);
+}
+
+#[cfg(feature = "host")]
+proptest::proptest! {
+    #[test]
+    fn every_relay_is_one_visible_line_even_if_names_and_messages_are_not(
+        value in "[a-zΑ-Ω一-丑\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}",
+    ) {
+        use messages::{Mention, Place, Sender};
+        let sender = Sender::Agent {
+            agent: value.clone(),
+            person: value.clone(),
+            terminal: Some(Place { name: value.clone(), folder: Some(value.clone()) }),
+        };
+        let text = format!("start{value}finish");
+        let mention = Mention {
+            project: value.clone(), project_id: Uuid::nil(), from: sender.clone(),
+            text: text.clone(), position: 1,
+        };
+        for line in [
+            messages::message_line(&sender, &text),
+            messages::mention_line(&value, &[mention]),
+        ] {
+            assert!(!line.chars().any(crate::links::is_hidden));
+            assert!(line.contains("start") && line.contains("finish"));
+        }
+    }
+
+    #[test]
+    fn stale_project_pages_and_deleted_posts_never_replay_mentions(
+        pages in proptest::collection::vec((0..2usize, 0..12_u64, proptest::bool::ANY), 1..32),
+    ) {
+        let mut mentions = messages::Mentions::default();
+        let projects = ["work", "home"];
+        let mut delivered = std::collections::HashSet::new();
+        for project in projects {
+            assert!(mentions.new_messages(project, &[]).is_empty());
+        }
+        for (index, end, deleted) in pages {
+            let project = projects[index];
+            let page = (1..=end).map(|position| json!({
+                "position":position, "deleted": deleted && position == end,
+            })).collect::<Vec<_>>();
+            let fresh = mentions.new_messages(project, &page);
+            let expected = page.iter().filter(|post| {
+                delivered.insert((project, post["position"].as_u64().unwrap())) && post["deleted"] != true
+            }).cloned().collect::<Vec<_>>();
+            assert_eq!(fresh, expected);
+        }
+    }
 }
 
 #[cfg(feature = "host")]

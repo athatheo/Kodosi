@@ -2435,6 +2435,84 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_edits_can_restart_at_another_chunk_size_and_commit_only_once() {
+        let leaf = "page:ideas";
+        let day = "2026-11-28";
+        for width in [32, 64, 96] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut notes = Notes::open(folder.path()).unwrap();
+            open(&mut notes, "v", day);
+            let change = serde_json::json!({
+                "type": "edit", "view": "v", "leaf": leaf, "seq": 1,
+                "epoch": notes.epoch, "base": notes.rev(leaf),
+                "change": {"text": {"at": 0, "remove": 0, "insert": "first line\nsecond line"}}
+            });
+            let parts = edit_parts(&change, width);
+            for cut in 1..parts.len() {
+                for part in &parts[..cut] {
+                    assert!(!notes.frame(part).unwrap().changed);
+                }
+                notes.frame(r#"{"type":"close","view":"v"}"#).unwrap();
+                open(&mut notes, "v", day);
+                assert_eq!(text(&notes, leaf), "");
+            }
+            for missing in 0..parts.len() - 1 {
+                let mut answers = Vec::new();
+                for (index, part) in parts.iter().enumerate() {
+                    if index != missing {
+                        let reply = notes.frame(part).unwrap();
+                        assert!(!reply.changed);
+                        answers.extend(said(&reply.frames));
+                    }
+                }
+                assert!(matches!(&answers[..], [ToView::Rebase { seq: 1, .. }]));
+                assert_eq!(text(&notes, leaf), "");
+            }
+            let mut commits = 0;
+            for part in edit_parts(&change, width + 7).iter().chain(&parts) {
+                if notes.frame(part).unwrap().changed {
+                    commits += 1;
+                }
+            }
+            assert_eq!(commits, 1);
+            drop(notes);
+            let saved = Notes::open(folder.path()).unwrap();
+            assert_eq!(text(&saved, leaf), "first line\nsecond line");
+        }
+    }
+
+    #[test]
+    fn a_conflicting_duplicate_rejects_the_whole_edit_with_exactly_one_rebase() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        let leaf = "page:ideas";
+        open(&mut notes, "v", "2026-11-28");
+        let mut change = serde_json::json!({
+            "type": "edit", "view": "v", "leaf": leaf, "seq": 1,
+            "epoch": notes.epoch, "base": notes.rev(leaf),
+            "change": {"text": {"at": 0, "remove": 0, "insert": "one edit"}}
+        });
+        let last = edit_parts(&change, 32).len() - 1;
+        for index in 0..last {
+            change["seq"] = serde_json::json!(index + 1);
+            let parts = edit_parts(&change, 32);
+            let mut conflict: serde_json::Value = serde_json::from_str(&parts[index]).unwrap();
+            conflict["part"] = serde_json::json!("different");
+            let conflict = conflict.to_string();
+            let mut answers = Vec::new();
+            for part in parts[..=index].iter().chain([&conflict]).chain(&parts) {
+                let reply = notes.frame(part).unwrap();
+                assert!(!reply.changed, "conflicting duplicate of part {index}");
+                answers.extend(said(&reply.frames));
+            }
+            assert!(
+                matches!(&answers[..], [ToView::Rebase { seq, .. }] if *seq as usize == index + 1)
+            );
+            assert_eq!(text(&notes, leaf), "");
+        }
+    }
+
+    #[test]
     fn fragmented_over_quota_paste_rejects_atomically_without_overwriting_saved_note() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
@@ -2721,18 +2799,33 @@ mod tests {
     }
 
     #[test]
-    fn what_was_written_during_a_refused_push_goes_out_next() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut notes = Notes::open(folder.path()).unwrap();
-        open(&mut notes, "v", "2026-11-28");
-        edit(&mut notes, "v", "page:ideas", 1, "one");
-        let refused = notes.push().unwrap().unwrap();
-        edit(&mut notes, "v", "page:ideas", 2, "one two");
-        notes.dropped(false).unwrap();
-        let next = notes.push().unwrap().unwrap();
-        assert_ne!(next.bytes, refused.bytes);
-        notes.dropped(false).unwrap();
-        assert!(notes.push().unwrap().is_none());
+    fn edits_during_an_unanswered_push_reach_the_next_device_after_any_outcome() {
+        let leaf = "page:ideas";
+        let outcomes: [fn(&mut Notes) -> io::Result<()>; 4] = [
+            |notes| notes.dropped(false),
+            |notes| notes.dropped(true),
+            Notes::too_large,
+            |notes| notes.pushed(1),
+        ];
+        for finish in outcomes {
+            for latest in ["one two", "one\n二", "short 🚀"] {
+                let folder = tempfile::tempdir().unwrap();
+                let mut notes = Notes::open(folder.path()).unwrap();
+                open(&mut notes, "v", "2026-11-28");
+                edit(&mut notes, "v", leaf, 1, "one");
+                let earlier = notes.push().unwrap().unwrap();
+                edit(&mut notes, "v", leaf, 2, latest);
+                finish(&mut notes).unwrap();
+                let next = notes.push().unwrap().unwrap();
+                assert_ne!(next.bytes, earlier.bytes);
+                let other = tempfile::tempdir().unwrap();
+                let mut peer = Notes::open(other.path()).unwrap();
+                peer.fetched(leaf, 1, &next.bytes).unwrap();
+                assert_eq!(text(&peer, leaf), latest);
+                notes.dropped(false).unwrap();
+                assert!(notes.push().unwrap().is_none());
+            }
+        }
     }
 
     #[test]

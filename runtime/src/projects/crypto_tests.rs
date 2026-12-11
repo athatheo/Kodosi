@@ -57,6 +57,38 @@ fn signed(state: &State, keys: &DeviceKeys) -> SignedState {
     }
 }
 
+proptest::proptest! {
+    #[test]
+    fn project_ciphertext_is_bound_to_the_entire_record_and_its_byte_budget(
+        payload in proptest::collection::vec(proptest::num::u8::ANY, 1..1024),
+        version in 1..u64::MAX,
+    ) {
+        let key = secret().unwrap();
+        let mut item = Content {
+            project_id: Uuid::now_v7(), id: Uuid::now_v7(), kind: "message".into(),
+            version, key_version: 1, epoch: 1, author_id: "ana".into(), device_id: "phone".into(),
+            nonce: String::new(), ciphertext: String::new(),
+        };
+        item.encrypt(&key, &payload).unwrap();
+        let bytes = BASE64.decode(&item.ciphertext).unwrap().len();
+        assert_eq!(item.decrypt(&key, bytes).unwrap().as_slice(), payload);
+        assert!(item.decrypt(&key, bytes - 1).is_err());
+        for changed in [
+            Content { project_id: item.id, ..item.clone() },
+            Content { id: item.project_id, ..item.clone() },
+            Content { kind: "task".into(), ..item.clone() },
+            Content { version: version + 1, ..item.clone() },
+            Content { key_version: 2, ..item.clone() },
+            Content { epoch: 2, ..item.clone() },
+            Content { author_id: "ben".into(), ..item.clone() },
+            Content { device_id: "laptop".into(), ..item.clone() },
+            Content { author_id: "an".into(), device_id: "aphone".into(), ..item.clone() },
+        ] {
+            assert!(changed.decrypt(&key, bytes).is_err());
+        }
+    }
+}
+
 #[test]
 fn late_members_read_the_full_history_and_departed_members_cannot_open_future_content() {
     let (alice, alice_identity) = person();

@@ -252,17 +252,39 @@ async fn next(subscription: &mut Subscription) -> String {
 }
 
 #[tokio::test]
-async fn a_view_gets_each_resize_and_its_close_at_their_place_in_the_output() {
-    let mut subscribers = Subscribers::default();
-    let mut view = subscribers
-        .subscribe(Uuid::now_v7(), checkpoint(), 0)
-        .expect("view");
-    resize(&mut subscribers, 1);
-    output(&mut subscribers, 0);
-    output(&mut subscribers, 1);
-    subscribers.close(&crate::text::Text::plain("ended"), 2);
-    for expected in ["data 0", "resize 1", "data 1", "closed 2 ended"] {
-        assert_eq!(next(&mut view).await, expected);
+async fn resizes_and_close_stay_at_their_output_boundaries_across_a_refresh() {
+    let screen = checkpoint();
+    for mask in 0..1_u32 << 5 {
+        for cut in 0..=4 {
+            let mut subscribers = Subscribers::default();
+            let mut view = subscribers
+                .subscribe(Uuid::now_v7(), screen.clone(), 0)
+                .unwrap();
+            let mut expected = Vec::new();
+            view.refresh(CheckpointCut {
+                checkpoint: screen.clone(),
+                next_sequence: cut,
+            });
+            for sequence in 0..=4 {
+                if sequence == cut {
+                    expected.push(format!("snapshot {sequence}"));
+                }
+                if mask & (1 << sequence) != 0 {
+                    resize(&mut subscribers, sequence);
+                    expected.push(format!("resize {sequence}"));
+                }
+                if sequence < 4 {
+                    output(&mut subscribers, sequence);
+                    expected.push(format!("data {sequence}"));
+                }
+            }
+            subscribers.close(&crate::text::Text::plain("ended"), 4);
+            expected.push("closed 4 ended".to_owned());
+            for frame in expected {
+                assert_eq!(next(&mut view).await, frame, "mask {mask:b}, cut {cut}");
+            }
+            assert_eq!(next(&mut view).await, "ended");
+        }
     }
 }
 

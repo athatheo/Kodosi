@@ -589,3 +589,36 @@ fn marks_keep_old_turns_settled_after_they_let_their_ids_go() {
     assert!(turns.iter().all(|turn| marks.settled(turn)));
     assert!(!marks.settled(&Uuid::now_v7().to_string()));
 }
+
+proptest::proptest! {
+    #[test]
+    fn repeated_or_reordered_dosi_updates_cannot_reopen_a_finished_turn(
+        events in proptest::collection::vec((0..8u8, 0..4u8, proptest::bool::ANY), 1..48),
+    ) {
+        let mut marks = Marks::default();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut newest = None;
+        for (turn, action, restart) in events {
+            let id = turn.to_string();
+            if action == 3 {
+                assert_eq!(marks.raise(&id), Some(turn) > newest);
+                newest = newest.max(Some(turn));
+            } else {
+                let first = seen.insert((turn, action));
+                let changed = match action {
+                    0 => marks.settle(&id),
+                    1 => marks.answer(&id),
+                    _ => marks.withdraw(&id),
+                };
+                assert_eq!(changed, first);
+            }
+            if restart {
+                marks = serde_json::from_slice(&serde_json::to_vec(&marks).unwrap()).unwrap();
+            }
+            assert_eq!(marks.below(&id), Some(turn) < newest);
+            assert_eq!(marks.settled(&id), seen.contains(&(turn, 0)));
+            assert_eq!(marks.answered(&id), seen.contains(&(turn, 1)));
+            assert_eq!(marks.withdrawn(&id), seen.contains(&(turn, 2)));
+        }
+    }
+}

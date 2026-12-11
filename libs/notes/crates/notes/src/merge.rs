@@ -428,6 +428,35 @@ mod tests {
     }
 
     #[test]
+    fn merging_any_pair_of_offline_erasures_and_additions_never_revives_or_duplicates_ink() {
+        let ids = |mask: u8| {
+            (0..4)
+                .filter(|i| mask & (1 << i) != 0)
+                .collect::<Vec<u64>>()
+        };
+        let before = 0b0011;
+        let base = sketch(&ids(before));
+        for left in 0..16 {
+            for right in 0..16 {
+                let merged = body(&base, &sketch(&ids(left)), &sketch(&ids(right)));
+                let mut actual = merged.ink["s"]
+                    .strokes
+                    .iter()
+                    .map(|s| s.id.0)
+                    .collect::<Vec<_>>();
+                actual.sort_unstable();
+                let retained = before & left & right;
+                let added = !before & (left | right);
+                assert_eq!(
+                    actual,
+                    ids(retained | added),
+                    "left {left:b}, right {right:b}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn strokes_from_two_devices_all_stay_and_an_erased_one_stays_erased() {
         let merged = body(&sketch(&[1, 2]), &sketch(&[2, 3]), &sketch(&[1, 2, 4]));
         let ids: Vec<u64> = merged.ink["s"]

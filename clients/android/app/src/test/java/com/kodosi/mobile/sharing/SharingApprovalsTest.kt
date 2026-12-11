@@ -23,15 +23,23 @@ class SharingApprovalsTest {
     }
 
     @Test
-    fun anAnswerReachesTheRuntimeAndTheNextQuestionShows() {
-        approvals.receive(asked("a"))
-        approvals.receive(asked("b"))
-
-        approvals.answer(approvals.waiting.value.first(), allow = false)
-        assertEquals(listOf("b"), shown())
-        val answer = sent.last("sharing.answer")
-        assertEquals("a", answer.string("approvalId"))
-        assertEquals(JsonPrimitive(false), answer["allow"])
+    fun onlyTheFirstAnswerToEachQuestionReachesTheRuntime() {
+        for (allow in listOf(false, true)) {
+            for (repeat in listOf(false, true)) {
+                approvals.reset()
+                sent.commands.clear()
+                approvals.receive(asked("a"))
+                approvals.receive(asked("b"))
+                val first = approvals.waiting.value.first()
+                approvals.answer(first, allow)
+                approvals.answer(first, repeat)
+                assertEquals(listOf("b"), shown())
+                assertEquals(listOf("sharing.answer"), sent.types)
+                val answer = sent.last("sharing.answer")
+                assertEquals("a", answer.string("approvalId"))
+                assertEquals(JsonPrimitive(allow), answer["allow"])
+            }
+        }
     }
 
     private fun asked(id: String) = event(
