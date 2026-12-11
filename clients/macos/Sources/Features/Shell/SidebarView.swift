@@ -373,13 +373,27 @@ struct NewSessionButton: View {
     @State private var hovered = false
 
     var body: some View {
+        let shortcut = deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? ""
         Button { deps.openLauncher() } label: {
-            HStack(spacing: 7) {
+            ViewThatFits(in: .horizontal) {
+                if !shortcut.isEmpty {
+                    HStack(spacing: 7) {
+                        Image(icon: .add).font(scaled: 12, weight: .bold)
+                        Text("New").fixedSize()
+                        Spacer(minLength: 6)
+                        Text(verbatim: shortcut)
+                            .appTextStyle(.caption)
+                            .opacity(hovered ? 0.6 : 0)
+                            .fixedSize()
+                    }
+                }
+                HStack(spacing: 7) {
+                    Image(icon: .add).font(scaled: 12, weight: .bold)
+                    Text("New").fixedSize()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(icon: .add).font(scaled: 12, weight: .bold)
-                Text("New")
-                Spacer(minLength: 0)
-                Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
-                    .appTextStyle(.caption).opacity(hovered ? 0.6 : 0)
+                    .frame(maxWidth: .infinity)
             }
             .frame(height: 34).contentShape(Rectangle())
         }

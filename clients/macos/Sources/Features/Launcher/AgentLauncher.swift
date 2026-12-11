@@ -22,7 +22,7 @@ struct AgentLauncher: View {
     @State private var focusRequest = 1
 
     private static let bandHeight: CGFloat = 42
-    private static let width: CGFloat = 600
+    private static let width: CGFloat = 680
 
     init(
         projectId: String? = nil, defaultFolder: String? = nil, centered: Bool = false, focus: Int = 0,
@@ -168,7 +168,7 @@ struct AgentLauncher: View {
         let shape = RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
         let floating = close != nil
         return terminal
-            .frame(width: Self.width)
+            .frame(idealWidth: Self.width, maxWidth: Self.width)
             .clipShape(shape)
             .background {
                 shape.fill(ink.terminal)
@@ -248,10 +248,14 @@ struct AgentLauncher: View {
                     .font(Font(PromptTextView.font(terminalTheme) as CTFont))
                     .foregroundStyle(ink.accent)
                     .padding(.leading, 4)
+                    .fixedSize()
+                    .layoutPriority(1)
                     .accessibilityHidden(true)
                 Text(verbatim: info.program)
                     .font(Font(PromptTextView.font(terminalTheme) as CTFont))
                     .foregroundStyle(info.kind.commandInk(in: terminalTheme))
+                    .fixedSize()
+                    .layoutPriority(1)
             }
             Spacer(minLength: 0)
         }
@@ -310,15 +314,17 @@ struct AgentLauncher: View {
                         accountKey(info).transition(AnyTransition.pop)
                     }
                     if plan.listsModels || !plan.efforts.isEmpty || info.fast {
-                        modelKey(info).transition(AnyTransition.pop)
+                        modelKey(info)
+                            .layoutPriority(1)
+                            .transition(AnyTransition.pop)
                     }
                     if info.permissions.count > 1 || !plan.outputs.isEmpty {
                         modesKey(info).transition(AnyTransition.pop)
                     }
                 }
-                .padding(.leading, -8)
+                .padding(.leading, -10)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
             HStack(spacing: 8) {
                 if let info, info.installed, info.chat {
                     LauncherViewSwitch(chat: plan.chat) { chat in
@@ -328,7 +334,7 @@ struct AgentLauncher: View {
                 }
                 Button(action: start) {
                     HStack(spacing: 7) {
-                        Text(startTitle)
+                        Text(startTitle).fixedSize(horizontal: true, vertical: false)
                         Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
                     }
                     .shimmer(starting)
@@ -338,6 +344,7 @@ struct AgentLauncher: View {
                 .disabled(starting || !ready)
                 .accessibilityIdentifier("launcher.start")
             }
+            .layoutPriority(2)
         }
     }
 
