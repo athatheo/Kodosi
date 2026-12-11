@@ -184,12 +184,11 @@ public struct CanvasBrowserView: View {
             }
         }
         .padding(.horizontal, 6).padding(.top, 4)
-        .animation(theme.motion.snappy, value: tabs.map(\.id))
-        .animation(theme.motion.snappy, value: active)
     }
 
     private func tabKeys(_ tabs: [BrowserWindow.Tab]) -> some View {
-        HStack(spacing: 2) {
+        let active = tabs.first(where: \.active)?.id
+        return HStack(spacing: 2) {
             ForEach(tabs) { tab in
                 tabKey(tab)
                     .id(tab.id)
@@ -197,6 +196,8 @@ public struct CanvasBrowserView: View {
             }
         }
         .padding(.vertical, 1)
+        .animation(theme.motion.snappy, value: tabs.map(\.id))
+        .animation(theme.motion.snappy, value: active)
     }
 
     private func tabKey(_ tab: BrowserWindow.Tab) -> some View {

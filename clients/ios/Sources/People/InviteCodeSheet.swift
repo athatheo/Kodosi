@@ -37,6 +37,7 @@ struct InviteCodeSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
+                .animation(theme.motion.soft, value: people.ownInviteCode)
             }
             .scrollBounceBehavior(.basedOnSize)
             .background(theme.colors.surface)
@@ -51,7 +52,6 @@ struct InviteCodeSheet: View {
         }
         .presentationDetents([.large])
         .kodosiSheet()
-        .animation(theme.motion.soft, value: people.ownInviteCode)
         .task {
             if people.ownInvite == nil {
                 people.requestInvite()

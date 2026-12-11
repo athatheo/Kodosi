@@ -117,38 +117,35 @@
                 view.setSelectedRange(NSRange(location: end, length: 0))
                 coordinator.updatingFromBinding = false
                 view.needsDisplay = true
-                scroll.syncDocumentWidth()
-                if scroll.needsSwiftUIRemeasure() {
-                    scroll.invalidateIntrinsicContentSize()
-                }
+                scroll.scheduleLayoutSync(remeasure: true)
             }
 
             if let caretRequest, coordinator.lastCaretToken != caretRequest.token {
                 coordinator.lastCaretToken = caretRequest.token
                 let clamped = max(0, min(caretRequest.utf16, (view.string as NSString).length))
+                coordinator.updatingFromBinding = true
                 view.setSelectedRange(NSRange(location: clamped, length: 0))
                 view.scrollRangeToVisible(NSRange(location: clamped, length: 0))
-                coordinator.reportCaret(view)
+                coordinator.updatingFromBinding = false
+                coordinator.reportCaret(view, async: true)
             }
 
             if coordinator.lastFocusRequest != focusRequest {
                 coordinator.lastFocusRequest = focusRequest
                 if enabled {
-                    DispatchQueue.main.async {
-                        if let window = scroll.window, window.firstResponder !== view {
-                            window.makeFirstResponder(view)
-                        }
-                    }
+                    scroll.requestFocusWhenAttached()
                 }
-            } else if coordinator.lastBlurRequest != blurRequest || (!enabled && coordinator.viewFocused) {
+            }
+            if coordinator.lastBlurRequest != blurRequest || (!enabled && coordinator.viewFocused) {
                 coordinator.lastBlurRequest = blurRequest
+                scroll.cancelPendingFocus()
                 DispatchQueue.main.async {
                     if let window = scroll.window, window.firstResponder === view {
                         window.makeFirstResponder(nil)
                     }
                 }
             }
-            scroll.syncDocumentWidth()
+            scroll.scheduleLayoutSync(remeasure: false)
         }
 
         public func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: ComposerScrollView, context _: Context) -> CGSize? {
@@ -181,17 +178,24 @@
 
             func focusChanged(_ focused: Bool) {
                 viewFocused = focused
-                if parent.isFocused != focused {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, viewFocused == focused, parent.isFocused != focused else { return }
                     parent.onFocusChange(focused)
                 }
             }
 
-            func reportCaret(_ view: NSTextView) {
+            func reportCaret(_ view: NSTextView, async: Bool = false) {
                 let range = view.selectedRange()
                 let caret: Int? = range.length == 0 ? range.location : nil
                 guard caret != lastReportedCaret else { return }
                 lastReportedCaret = caret
-                parent.onCaretChange(caret)
+                if async {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.parent.onCaretChange(caret)
+                    }
+                } else {
+                    parent.onCaretChange(caret)
+                }
             }
 
             public func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
@@ -258,6 +262,8 @@
         let textView = ComposerTextView(usingTextLayoutManager: false)
         private var lastMeasuredHeight: CGFloat = 0
         private var pendingWidthSync = false
+        private var pendingRemeasure = false
+        private var pendingFocus = false
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -276,20 +282,61 @@
             fatalError("init(coder:) has not been implemented")
         }
 
+        override public func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if pendingFocus, window != nil {
+                applyPendingFocus()
+            }
+        }
+
+        func requestFocusWhenAttached() {
+            pendingFocus = true
+            if window != nil {
+                applyPendingFocus()
+            }
+        }
+
+        func cancelPendingFocus() {
+            pendingFocus = false
+        }
+
+        private func applyPendingFocus() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, pendingFocus, textView.isEditable, let window else { return }
+                pendingFocus = false
+                if window.firstResponder !== textView {
+                    window.makeFirstResponder(textView)
+                }
+            }
+        }
+
+        func scheduleLayoutSync(remeasure: Bool) {
+            if remeasure {
+                pendingRemeasure = true
+            }
+            guard !pendingWidthSync else { return }
+            pendingWidthSync = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let shouldRemeasure = pendingRemeasure
+                pendingWidthSync = false
+                pendingRemeasure = false
+                syncDocumentWidth()
+                if shouldRemeasure, needsSwiftUIRemeasure() {
+                    invalidateIntrinsicContentSize()
+                }
+            }
+        }
+
         override public func layout() {
             super.layout()
-            guard !pendingWidthSync else { return }
             let width = contentSize.width
             guard width > 0 else { return }
             let needsResize = abs(textView.frame.width - width) > 0.5
                 || textView.frame.height < contentSize.height
                 || (textView.textContainer.map { abs($0.containerSize.width - width) > 0.5 } ?? false)
-            guard needsResize else { return }
-            pendingWidthSync = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                pendingWidthSync = false
-                syncDocumentWidth()
+            if needsResize {
+                scheduleLayoutSync(remeasure: false)
             }
         }
 

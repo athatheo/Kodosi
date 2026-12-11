@@ -72,6 +72,7 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     send: options.send,
     share: options.share,
     pickFile: options.pickFile,
+    readClipboardImage: options.readClipboardImage,
     importMarkdown: options.importMarkdown,
     saveFile: options.saveFile,
     showFile: options.showFile,

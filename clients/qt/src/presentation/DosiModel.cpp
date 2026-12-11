@@ -868,7 +868,8 @@ void DosiModel::receiveResult(const QJsonObject& event)
         const auto saved = event.value(QStringLiteral("instructions")).toObject();
         m_instructions = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
             { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
-            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("message"), QString {} } };
+            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("failed"), false },
+            { QStringLiteral("message"), QString {} } };
         emit instructionsChanged();
         return;
     }
@@ -876,7 +877,8 @@ void DosiModel::receiveResult(const QJsonObject& event)
         const auto saved = event.value(QStringLiteral("memory")).toObject();
         m_memory = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
             { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
-            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("message"), QString {} } };
+            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("failed"), false },
+            { QStringLiteral("message"), QString {} } };
         emit memoryChanged();
         return;
     }
@@ -915,12 +917,14 @@ void DosiModel::receiveError(const QJsonObject& event)
     }
     if (pending.operation.startsWith(QStringLiteral("dosi.instructions"))) {
         m_instructions.insert(QStringLiteral("saving"), false);
+        m_instructions.insert(QStringLiteral("failed"), true);
         m_instructions.insert(QStringLiteral("message"), message);
         emit instructionsChanged();
         return;
     }
     if (pending.operation.startsWith(QStringLiteral("dosi.memory"))) {
         m_memory.insert(QStringLiteral("saving"), false);
+        m_memory.insert(QStringLiteral("failed"), true);
         m_memory.insert(QStringLiteral("message"), message);
         emit memoryChanged();
         return;
@@ -944,10 +948,12 @@ void DosiModel::request(const QString& type, QJsonObject values, std::optional<Q
             setDraft(*tracked);
         if (type.startsWith(QStringLiteral("dosi.instructions")) && m_instructions.value(QStringLiteral("saving")).toBool()) {
             m_instructions.insert(QStringLiteral("saving"), false);
+            m_instructions.insert(QStringLiteral("failed"), true);
             emit instructionsChanged();
         }
         if (type.startsWith(QStringLiteral("dosi.memory")) && m_memory.value(QStringLiteral("saving")).toBool()) {
             m_memory.insert(QStringLiteral("saving"), false);
+            m_memory.insert(QStringLiteral("failed"), true);
             emit memoryChanged();
         }
         return;

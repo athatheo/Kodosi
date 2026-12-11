@@ -238,6 +238,10 @@ final class NotesPage {
         ask(.hide)
     }
 
+    func watch(_ watched: Bool) {
+        pause.watch(watched)
+    }
+
     func reopen() {
         if pause.watched {
             ask(.reopen)

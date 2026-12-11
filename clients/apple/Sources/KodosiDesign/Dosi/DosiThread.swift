@@ -293,7 +293,6 @@ public struct DosiThread: View {
     @State private var query = ""
     @State private var match = 0
     @State private var following = true
-    @State private var viewport: CGFloat = 0
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var thinking = false
 
@@ -394,7 +393,7 @@ public struct DosiThread: View {
                             }
                         }
                         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
-                        .frame(minHeight: max(viewport - 1, 0), alignment: .bottom)
+                        .containerRelativeFrame(.vertical, alignment: .bottom)
                         .animation(theme.motion.spring, value: rows.last?.id)
                         .animation(theme.motion.spring, value: place.dosi.pending)
                         Color.clear.frame(height: 1).id("latest")
@@ -402,7 +401,7 @@ public struct DosiThread: View {
                 }
                 .environment(\.chatFindTarget, hit?.target)
                 .environment(\.lastDosiReply, lastReply)
-                .followsEnd($following, position: $position, viewport: $viewport, holding: finding)
+                .followsEnd($following, position: $position, holding: finding)
                 .onChange(of: query) { match = 0 }
                 .onChange(of: hit) { _, selected in
                     if let selected {

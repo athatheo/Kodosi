@@ -73,6 +73,8 @@ public struct CanvasFilesBar<Actions: View>: View {
                         }
                     }
                     .padding(.vertical, 1)
+                    .animation(theme.motion.snappy, value: files.map(\.key))
+                    .animation(theme.motion.snappy, value: shelf ? nil : chosen)
                 }
                 .scrollIndicators(.never)
                 .touchRoom(height: row)
@@ -84,8 +86,6 @@ public struct CanvasFilesBar<Actions: View>: View {
             }
         }
         .padding(.horizontal, 6).frame(height: row + 6)
-        .animation(theme.motion.snappy, value: files.map(\.key))
-        .animation(theme.motion.snappy, value: shelf ? nil : chosen)
     }
 
     private func tab(_ file: CanvasItem, selected: Bool) -> some View {
@@ -184,8 +184,8 @@ public struct CanvasShelf<Actions: View>: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 18)
+            .animation(theme.motion.spring, value: files.map(\.key))
         }
-        .animation(theme.motion.spring, value: files.map(\.key))
         .accessibilityIdentifier("canvas.shelf")
     }
 }

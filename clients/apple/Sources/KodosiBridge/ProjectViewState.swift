@@ -72,6 +72,6 @@ public final class ProjectViewState {
     }
 
     public var canPost: Bool {
-        !sending && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !sending && message.contains { !$0.isWhitespace }
     }
 }

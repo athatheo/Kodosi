@@ -58,7 +58,7 @@ struct PromptField: NSViewRepresentable {
         view.hint = hint
         view.setAccessibilityLabel(label)
         view.setAccessibilityPlaceholderValue(hint)
-        scroll.syncDocumentSize()
+        scroll.scheduleSizeSync()
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
             DispatchQueue.main.async { scroll.window?.makeFirstResponder(view) }
@@ -166,7 +166,14 @@ final class PromptScrollView: NSScrollView {
 
     override func layout() {
         super.layout()
-        guard !pendingSizeSync, contentSize.width > 0 else { return }
+        guard contentSize.width > 0 else { return }
+        if abs(textView.frame.width - contentSize.width) > 0.5 || textView.frame.height < contentSize.height {
+            scheduleSizeSync()
+        }
+    }
+
+    func scheduleSizeSync() {
+        guard !pendingSizeSync else { return }
         pendingSizeSync = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -180,7 +187,7 @@ final class PromptScrollView: NSScrollView {
         guard width > 0 else { return }
         let contentHeight = textView.height(forWidth: width)
         let targetHeight = max(contentHeight, contentSize.height)
-        if textView.frame.size != NSSize(width: width, height: targetHeight) {
+        if abs(textView.frame.width - width) > 0.5 || abs(textView.frame.height - targetHeight) > 0.5 {
             textView.frame = NSRect(origin: .zero, size: NSSize(width: width, height: targetHeight))
         }
     }
@@ -254,12 +261,40 @@ final class PromptTextView: NSTextView {
         return max(cell.width, width - reserve)
     }
 
+    private var isCappedByLength: Bool {
+        let utf8 = string.utf8
+        if utf8.count > 2048 {
+            return true
+        }
+        let maxLines = Int(monospaced ? Self.maxCommandLines : Self.maxPromptLines)
+        var lines = 1
+        for byte in utf8 where byte == 0x0A {
+            lines += 1
+            if lines >= maxLines {
+                return true
+            }
+        }
+        return false
+    }
+
     func height(forWidth width: CGFloat) -> CGFloat {
+        if isCappedByLength {
+            return maxHeight
+        }
         let inset = textContainerInset.height * 2
         guard let layoutManager, let textContainer else { return cell.height + inset }
-        textContainer.containerSize = NSSize(width: containerWidth(for: width), height: .greatestFiniteMagnitude)
+        let previousSize = textContainer.containerSize
+        let targetWidth = containerWidth(for: width)
+        let changed = abs(previousSize.width - targetWidth) > 0.5 || previousSize.height != .greatestFiniteMagnitude
+        if changed {
+            textContainer.containerSize = NSSize(width: targetWidth, height: .greatestFiniteMagnitude)
+        }
         layoutManager.ensureLayout(for: textContainer)
-        return max(cell.height, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
+        let measured = max(cell.height, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
+        if changed, previousSize.width > 0 {
+            textContainer.containerSize = previousSize
+        }
+        return measured
     }
 
     override func setFrameSize(_ size: NSSize) {

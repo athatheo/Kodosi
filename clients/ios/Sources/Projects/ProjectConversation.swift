@@ -5,9 +5,12 @@ import SwiftUI
 struct ProjectConversation: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
     let projectId: String
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var touching = false
+    @State private var snapScheduled = false
 
     private var projects: ProjectStore {
         model.projects
@@ -95,13 +98,27 @@ struct ProjectConversation: View {
                 || new.containerSize != old.containerSize
                 || new.contentInsets != old.contentInsets
             if touching, old.contentOffset.y - new.contentOffset.y > 0.5 {
-                state.followsLatest = false
+                if state.followsLatest {
+                    state.followsLatest = false
+                }
             } else if sizeChanged {
                 if state.followsLatest, !touching, abs(offset - end) > 0.5 {
-                    withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+                    scheduleSnap(state: state)
                 }
             } else if offset >= end - 40, new.contentOffset.y >= old.contentOffset.y {
-                state.followsLatest = true
+                if !state.followsLatest {
+                    state.followsLatest = true
+                }
+            }
+        }
+        .onChange(of: onScreen) { _, shown in
+            if shown, state.followsLatest, !touching, !messages.isEmpty {
+                scheduleSnap(state: state)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, onScreen, state.followsLatest, !touching, !messages.isEmpty {
+                scheduleSnap(state: state)
             }
         }
         .onChange(of: messages.last?.id) { _, _ in
@@ -127,6 +144,16 @@ struct ProjectConversation: View {
             }
             .animation(theme.motion.spring, value: state.followsLatest)
             .animation(theme.motion.snappy, value: unread)
+        }
+    }
+
+    private func scheduleSnap(state: ProjectViewState) {
+        guard !snapScheduled else { return }
+        snapScheduled = true
+        Task { @MainActor in
+            snapScheduled = false
+            guard state.followsLatest, !touching else { return }
+            withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
         }
     }
 

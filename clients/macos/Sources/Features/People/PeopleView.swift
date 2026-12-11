@@ -83,12 +83,12 @@ struct PeopleView: View {
                 }
                 .padding(.horizontal, 36).padding(.top, 54).padding(.bottom, 36)
                 .frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
+                .animation(theme.motion.spring, value: deps.people.friends.map(\.id))
+                .animation(theme.motion.spring, value: deps.people.incoming.map(\.id))
+                .animation(theme.motion.spring, value: deps.people.outgoing.map(\.id))
+                .animation(theme.motion.spring, value: deps.people.blocked.map(\.id))
+                .animation(theme.motion.snappy, value: copied)
             }
-            .animation(theme.motion.spring, value: deps.people.friends.map(\.id))
-            .animation(theme.motion.spring, value: deps.people.incoming.map(\.id))
-            .animation(theme.motion.spring, value: deps.people.outgoing.map(\.id))
-            .animation(theme.motion.spring, value: deps.people.blocked.map(\.id))
-            .animation(theme.motion.snappy, value: copied)
             .confirmationDialog("Remove \(pendingRemoval?.personName ?? "")?", item: $pendingRemoval, titleVisibility: .visible) { friend in
                 Button("Remove", role: .destructive) { deps.people.remove(friend) }
             } message: { _ in

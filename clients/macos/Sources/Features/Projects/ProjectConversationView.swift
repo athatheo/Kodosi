@@ -55,8 +55,8 @@ struct ProjectConversationView: View {
             }
             .padding(.leading, 16).padding(.trailing, 8).frame(height: 46)
             if deps.projects.snapshots[projectId] == nil {
-                if let failure = state.readFailure, !state.loading {
-                    ProjectRecovery(message: failure) { Task { await deps.projects.read(projectId) } }
+                if !state.loading, state.readFailure != nil || state.readAttempted {
+                    ProjectRecovery(message: state.readFailure ?? "") { Task { await deps.projects.read(projectId) } }
                 } else {
                     ProjectSkeleton()
                 }
@@ -114,14 +114,16 @@ struct ProjectConversationView: View {
                 }
                 .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
             }
-            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollPosition(id: $state.readingMessage, anchor: .bottom)
             .onScrollPhaseChange { _, phase in
                 scrollPhase = phase
             }
             .onScrollGeometryChange(for: ScrollGeometry.self, of: \.self) { old, new in
-                let offset = new.contentOffset.y
-                let latest = offset + new.containerSize.height >= new.contentSize.height - 36
+                let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
+                let end = max(0, new.contentSize.height - visible)
+                let offset = new.contentOffset.y + new.contentInsets.top
+                let latest = offset >= end - 36
                 if latest {
                     if !state.followsLatest {
                         state.followsLatest = true
@@ -129,7 +131,7 @@ struct ProjectConversationView: View {
                 } else {
                     let sameSize = abs(old.contentSize.height - new.contentSize.height) < 1
                         && abs(old.containerSize.height - new.containerSize.height) < 1
-                    let movedUp = old.contentOffset.y - offset > (scrollPhase == .idle ? 8 : 0.5)
+                    let movedUp = old.contentOffset.y - new.contentOffset.y > (scrollPhase == .idle ? 8 : 0.5)
                     let userDrag = scrollPhase == .tracking || scrollPhase == .interacting || scrollPhase == .decelerating
                     if userDrag || (sameSize && movedUp), state.followsLatest {
                         state.followsLatest = false

@@ -34,24 +34,32 @@ struct ThinkingDisclosure: View {
             .buttonStyle(.plain).disabled(text.isEmpty)
             .accessibilityValue(shown ? Text("Expanded", bundle: .module) : Text("Collapsed", bundle: .module))
             if shown, !text.isEmpty {
-                SteadyScrollView {
-                    Group {
-                        if let writing {
-                            LiveLines(writing: writing).transition(.identity)
-                        } else {
-                            AgentLines(text: text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted)
-                                .textSelection(.enabled).transition(.identity)
-                        }
+                if let writing {
+                    SteadyScrollView {
+                        LiveLines(writing: writing)
+                            .transition(.identity)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .defaultScrollAnchor(.bottom)
+                    .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
+                    .well(Radius.sm)
+                    .transition(.opacity)
+                } else if TextChunks.exceeds(text, lines: 12, bytes: 2000) {
+                    ReasoningBox(texts: [text])
+                        .transition(.opacity)
+                } else {
+                    SteadyScrollView {
+                        AgentLines(text: text).font(mac: 12, ios: .footnote).lineSpacing(2).foregroundStyle(theme.colors.inkMuted)
+                            .textSelection(.enabled).transition(.identity)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    }
+                    .defaultScrollAnchor(live ? .bottom : .top)
+                    .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
+                    .well(Radius.sm)
+                    .transition(.opacity)
                 }
-                .defaultScrollAnchor(live ? .bottom : .top)
-                .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
-                .well(Radius.sm)
-                .transition(.opacity)
             }
         }
-        .animation(theme.motion.snappy, value: shown)
         .onChange(of: reveal, initial: true) { _, show in
             if show {
                 userOpen = true

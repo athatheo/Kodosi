@@ -245,7 +245,6 @@ struct PersonBubble: View {
 struct FollowsEnd: ViewModifier {
     @Binding var following: Bool
     @Binding var position: ScrollPosition
-    var viewport: Binding<CGFloat>?
     var atEnd: Binding<Bool>?
     var holding = false
     @State private var phase = ScrollPhase.idle
@@ -257,9 +256,6 @@ struct FollowsEnd: ViewModifier {
             .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
                 let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
-                if let viewport, abs(viewport.wrappedValue - visible) > 0.5 {
-                    viewport.wrappedValue = visible
-                }
                 let end = max(0, new.contentSize.height - visible)
                 let offset = new.contentOffset.y + new.contentInsets.top
                 let nearEnd = offset >= end - 40
@@ -317,10 +313,10 @@ struct FollowsEnd: ViewModifier {
 
 extension View {
     func followsEnd(
-        _ following: Binding<Bool>, position: Binding<ScrollPosition>, viewport: Binding<CGFloat>? = nil, atEnd: Binding<Bool>? = nil,
+        _ following: Binding<Bool>, position: Binding<ScrollPosition>, atEnd: Binding<Bool>? = nil,
         holding: Bool = false,
     ) -> some View {
-        modifier(FollowsEnd(following: following, position: position, viewport: viewport, atEnd: atEnd, holding: holding))
+        modifier(FollowsEnd(following: following, position: position, atEnd: atEnd, holding: holding))
     }
 }
 

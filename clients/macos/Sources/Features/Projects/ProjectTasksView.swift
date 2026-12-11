@@ -43,8 +43,8 @@ struct ProjectTasksView: View {
             }
             .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
             .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            .animation(theme.motion.spring, value: tasks.map { "\($0.id):\($0.closed):\($0.assignedTo ?? "")" })
         }
-        .animation(theme.motion.spring, value: tasks.map { "\($0.id):\($0.closed):\($0.assignedTo ?? "")" })
         .showsProjectPart(.tasks, of: state)
     }
 

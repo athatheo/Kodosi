@@ -117,6 +117,11 @@ public final class SessionChat {
         linked && state != .away
     }
 
+    public func reopenIfNeeded() {
+        guard watchers > 0, link == nil, openTask == nil else { return }
+        startOpen()
+    }
+
     public func watch() async {
         watchers += 1
         defer {

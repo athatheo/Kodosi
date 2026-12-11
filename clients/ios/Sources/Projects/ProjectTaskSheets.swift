@@ -225,6 +225,7 @@ struct ProjectTaskComposer: View {
                         RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)
                             .strokeBorder(theme.colors.accent.opacity(focused ? 0.5 : 0), lineWidth: 1.5)
                     }
+                    .animation(theme.motion.hover, value: focused)
                     if let failure {
                         ErrorNote(message: failure).transition(AnyTransition.rise)
                     }
@@ -232,6 +233,7 @@ struct ProjectTaskComposer: View {
                 .padding(20)
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
+                .animation(theme.motion.spring, value: failure)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(theme.colors.surface)
@@ -256,8 +258,6 @@ struct ProjectTaskComposer: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .animation(theme.motion.spring, value: failure)
-            .animation(theme.motion.hover, value: focused)
         }
         .presentationDetents([.medium, .large])
         .kodosiSheet()

@@ -82,10 +82,10 @@ struct AddFriendSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
+                .animation(theme.motion.spring, value: failure)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .animation(theme.motion.spring, value: failure)
             .background(theme.colors.surface)
             .navigationTitle("Add a friend")
             .navigationBarTitleDisplayMode(.inline)

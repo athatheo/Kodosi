@@ -101,12 +101,12 @@ struct FolderPage: View {
             .padding(20)
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
+            .animation(theme.motion.fade, value: listing)
+            .animation(theme.motion.fade, value: browser.failure)
         }
         .background(theme.colors.surface)
         .navigationTitle(listing.map { $0.name(of: $0.path) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .animation(theme.motion.fade, value: listing)
-        .animation(theme.motion.fade, value: browser.failure)
         .task { await browser.open(path) }
     }
 

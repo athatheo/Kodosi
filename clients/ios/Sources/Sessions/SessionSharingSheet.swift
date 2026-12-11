@@ -99,10 +99,10 @@ struct SessionSharingSheet: View {
             .padding(20)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
+            .animation(theme.motion.snappy, value: projectId)
+            .animation(theme.motion.snappy, value: people)
+            .animation(theme.motion.spring, value: failure)
         }
-        .animation(theme.motion.snappy, value: projectId)
-        .animation(theme.motion.snappy, value: people)
-        .animation(theme.motion.spring, value: failure)
     }
 
     private var projects: some View {

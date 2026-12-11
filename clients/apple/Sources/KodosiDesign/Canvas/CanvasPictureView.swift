@@ -123,7 +123,7 @@
             } else {
                 pictureView.setName(name)
             }
-            fitDocumentToViewportIfNeeded()
+            scheduleFitToViewport()
         }
 
         func releaseContent() {
@@ -134,9 +134,26 @@
             pictureView.clearImage()
         }
 
+        private var pendingFit = false
+
         override func layout() {
             super.layout()
-            fitDocumentToViewportIfNeeded()
+            scheduleFitToViewport()
+        }
+
+        private func scheduleFitToViewport() {
+            guard !pendingFit else { return }
+            let viewport = bounds.size
+            guard viewport.width > 0, viewport.height > 0,
+                  abs(pictureView.frame.width - viewport.width) > 0.5
+                  || abs(pictureView.frame.height - viewport.height) > 0.5
+            else { return }
+            pendingFit = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                pendingFit = false
+                fitDocumentToViewportIfNeeded()
+            }
         }
 
         override func viewDidChangeBackingProperties() {
@@ -152,7 +169,7 @@
         private func fitDocumentToViewportIfNeeded() {
             let viewport = bounds.size
             guard viewport.width > 0, viewport.height > 0 else { return }
-            if pictureView.frame.size != viewport {
+            if abs(pictureView.frame.width - viewport.width) > 0.5 || abs(pictureView.frame.height - viewport.height) > 0.5 {
                 pictureView.frame = NSRect(origin: .zero, size: viewport)
                 if magnification <= Self.minZoom + 0.001 {
                     contentView.scroll(to: .zero)

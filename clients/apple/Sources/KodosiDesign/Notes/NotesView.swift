@@ -7,9 +7,11 @@ import WebKit
 public struct NotesView: View {
     @Environment(\.theme) private var theme
     @Environment(\.self) private var environment
+    @Environment(\.onScreen) private var onScreen
     #if os(iOS)
         @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
         @State private var document = ScrollPosition(edge: .top)
+        @State private var resetTopScheduled = false
     #endif
     let notes: MyNotes
     var targets: [NotesTarget]
@@ -50,8 +52,11 @@ public struct NotesView: View {
                     // WebKit moves the whole page up to show the caret above the keyboard, hiding its top.
                     .webViewScrollPosition($document)
                     .webViewOnScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > -$0.contentInsets.top } action: { _, moved in
-                        if moved {
-                            document.scrollTo(edge: .top)
+                        guard moved, !resetTopScheduled else { return }
+                        resetTopScheduled = true
+                        Task { @MainActor in
+                            resetTopScheduled = false
+                            withTransaction(\.disablesAnimations, true) { document.scrollTo(edge: .top) }
                         }
                     }
                 #endif
@@ -77,6 +82,7 @@ public struct NotesView: View {
                     onOpenUrl: onOpenUrl,
                 )
             }
+            page?.watch(onScreen && notes.raised)
         }
         .onChange(of: notes.notebook) {
             page = notes.enter(
@@ -87,13 +93,16 @@ public struct NotesView: View {
                 onShare: onShare,
                 onOpenUrl: onOpenUrl,
             )
+            page?.watch(onScreen && notes.raised)
         }
         .onDisappear {
             if let page {
+                page.watch(false)
                 notes.leave(page)
             }
             page = nil
         }
+        .onChange(of: onScreen && notes.raised) { _, active in page?.watch(active) }
         .onChange(of: look) { _, look in page?.restyle(look) }
         .onChange(of: scale) { _, scale in page?.rescale(scale) }
         .onChange(of: targets) { _, targets in page?.setTargets(targets) }

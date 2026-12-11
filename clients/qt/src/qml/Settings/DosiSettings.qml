@@ -61,11 +61,11 @@ ColumnLayout {
 
     Connections {
         function onInstructionsChanged() {
-            if (!root.changed || (Models.Dosi.instructions.saving === false && !(Models.Dosi.instructions.message || "").length))
+            if (!root.changed || (Models.Dosi.instructions.saving === false && !Models.Dosi.instructions.failed && !(Models.Dosi.instructions.message || "").length))
                 root.draft = Models.Dosi.instructions.text || ""
         }
         function onMemoryChanged() {
-            if (!root.memoryChanged || (Models.Dosi.memory.saving === false && !(Models.Dosi.memory.message || "").length))
+            if (!root.memoryChanged || (Models.Dosi.memory.saving === false && !Models.Dosi.memory.failed && !(Models.Dosi.memory.message || "").length))
                 root.memoryDraft = Models.Dosi.memory.text || ""
         }
         function onSaved() {

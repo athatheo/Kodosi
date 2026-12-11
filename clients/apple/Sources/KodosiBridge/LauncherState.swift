@@ -167,7 +167,7 @@ public final class LauncherState {
                     await refresh(force: true)
                 }
             } catch {
-                if !(error is CancellationError) {
+                if !Self.isBenignCancellation(error) {
                     Logger.app.warning("Agent updates unknown: \(error.localizedDescription, privacy: .public)")
                 }
             }
@@ -186,7 +186,7 @@ public final class LauncherState {
                 await checkUpdates(force: true)
             }
         } catch {
-            if !(error is CancellationError) {
+            if !Self.isBenignCancellation(error) {
                 localTaskErrors[agent] = AgentTask(agent: agent, kind: .install, status: .failed, message: error.localizedDescription)
                 rebuildTasks()
             }
@@ -204,7 +204,7 @@ public final class LauncherState {
                 await checkUpdates(force: true)
             }
         } catch {
-            if !(error is CancellationError) {
+            if !Self.isBenignCancellation(error) {
                 localTaskErrors[agent] = AgentTask(agent: agent, kind: .update, status: .failed, message: error.localizedDescription)
                 rebuildTasks()
             }
@@ -234,7 +234,7 @@ public final class LauncherState {
                     await checkUpdates(force: true)
                 }
             } catch {
-                if error is CancellationError || Task.isCancelled {
+                if Self.isBenignCancellation(error) || Task.isCancelled {
                     return
                 }
                 Logger.app.warning("Agent tasks watch paused: \(error.localizedDescription, privacy: .public)")
@@ -296,7 +296,9 @@ public final class LauncherState {
             }
             adopt(list.choice, asOf: asOf)
         } catch {
-            Logger.app.warning("Models of \(agent, privacy: .public) unknown: \(error.localizedDescription, privacy: .public)")
+            if !Self.isBenignCancellation(error) {
+                Logger.app.warning("Models of \(agent, privacy: .public) unknown: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
@@ -309,9 +311,15 @@ public final class LauncherState {
                 let reply = try await commands.request("provider.choose", fields(["change": change.json]))
                 try adopt(reply.value("result"), asOf: asOf)
             } catch {
-                Logger.app.warning("Launch choice not kept: \(error.localizedDescription, privacy: .public)")
+                if !Self.isBenignCancellation(error) {
+                    Logger.app.warning("Launch choice not kept: \(error.localizedDescription, privacy: .public)")
+                }
             }
         }
+    }
+
+    private static func isBenignCancellation(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? RuntimeError) == .accountChanged
     }
 
     public func answerView(chat: Bool, always: Bool, for plan: LaunchPlan) -> AgentStart? {

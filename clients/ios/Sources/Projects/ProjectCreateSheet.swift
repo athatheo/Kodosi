@@ -44,6 +44,8 @@ struct ProjectCreateSheet: View {
                 .padding(20)
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
+                .animation(theme.motion.spring, value: failure)
+                .animation(theme.motion.snappy, value: invited)
             }
             .background(theme.colors.surface)
             .navigationTitle("New project")
@@ -67,8 +69,6 @@ struct ProjectCreateSheet: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .animation(theme.motion.spring, value: failure)
-            .animation(theme.motion.snappy, value: invited)
         }
         .presentationDetents([.medium, .large])
         .kodosiSheet()
