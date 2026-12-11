@@ -75,7 +75,8 @@ async fn live_replacement_check_and_reread_see_the_same_revision() {
 #[test]
 fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
     let notes = tempfile::tempdir().unwrap();
-    crate::agents::write_notes(notes.path()).unwrap();
+    let notes = kodosi_os::fs::canonicalize(notes.path()).unwrap();
+    crate::agents::write_notes(&notes).unwrap();
     for (command, name) in [
         ("kodosi skill", "kodosi"),
         ("kodosi skill canvas", "kodosi-canvas"),
@@ -92,12 +93,7 @@ fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
         assert_eq!(meta["name"], name);
         assert!(!body.trim().is_empty(), "{name}");
         for dir in ["plugin", "cursor", "antigravity"] {
-            let path = notes
-                .path()
-                .join(dir)
-                .join("skills")
-                .join(name)
-                .join("SKILL.md");
+            let path = notes.join(dir).join("skills").join(name).join("SKILL.md");
             assert_eq!(std::fs::read_to_string(path).unwrap(), text, "{dir}/{name}");
         }
     }
