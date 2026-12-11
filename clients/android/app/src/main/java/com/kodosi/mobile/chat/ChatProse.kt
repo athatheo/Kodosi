@@ -227,7 +227,7 @@ internal data class ProseRun(
     val mention: Int? = null
 ) {
     companion object {
-        fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+        fun of(text: String, names: List<List<String>> = emptyList()): List<ProseRun> {
             val json = NativeRuntime.proseInline(
                 text.encodeToByteArray(),
                 RuntimeJson.encodeToString(names).encodeToByteArray()
@@ -282,14 +282,14 @@ internal object PersonRuns {
 
     private class Kept(val runs: List<ProseRun>, val cost: Int)
 
-    private val read = LinkedHashMap<Pair<String, List<String>>, Kept>(16, 0.75f, true)
+    private val read = LinkedHashMap<Pair<String, List<List<String>>>, Kept>(16, 0.75f, true)
     private var spent = 0
 
-    fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+    fun of(text: String, names: List<List<String>> = emptyList()): List<ProseRun> {
         val words = text to names
         synchronized(read) { read[words] }?.let { return it.runs }
         val runs = ProseRun.of(text, names)
-        val cost = text.length + names.sumOf { it.length } + RUN * runs.size
+        val cost = text.length + names.sumOf { group -> group.sumOf { it.length } } + RUN * runs.size
         if (cost > ROOM) return runs
         synchronized(read) {
             read.put(words, Kept(runs, cost))?.let { spent -= it.cost }

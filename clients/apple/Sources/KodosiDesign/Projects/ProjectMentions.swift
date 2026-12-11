@@ -80,20 +80,12 @@ public enum ProjectMentions {
     }
 
     struct Named {
-        let names: [String]
+        let names: [[String]]
         private let targets: [ProjectMention]
 
         init(_ targets: [ProjectMention]) {
-            var names: [String] = []
-            var named: [ProjectMention] = []
-            for target in targets {
-                for name in [target.name, target.handle ?? ""] where !name.isEmpty {
-                    names.append(name)
-                    named.append(target)
-                }
-            }
-            self.names = names
-            self.targets = named
+            self.targets = targets
+            names = targets.map { [$0.name, $0.handle].compactMap(\.self) }
         }
 
         func target(of run: ProseRun) -> ProjectMention? {

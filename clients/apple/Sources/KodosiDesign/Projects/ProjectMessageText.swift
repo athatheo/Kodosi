@@ -170,7 +170,7 @@ public struct ProjectMessageText: View {
 enum PersonWords {
     private struct Words: Hashable {
         let text: String
-        let names: [String]
+        let names: [[String]]
     }
 
     private struct Kept {
@@ -184,13 +184,13 @@ enum PersonWords {
     private static var order: [Words] = []
     private static var spent = 0
 
-    static func runs(of text: String, names: [String] = []) -> [ProseRun] {
+    static func runs(of text: String, names: [[String]] = []) -> [ProseRun] {
         let words = Words(text: text, names: names)
         if let kept = read[words] {
             return kept.runs
         }
         let runs = ProseRun.runs(of: text, names: names)
-        let cost = names.reduce(text.utf16.count) { $0 + $1.utf16.count } + run * runs.count
+        let cost = names.joined().reduce(text.utf16.count) { $0 + $1.utf16.count } + run * runs.count
         guard cost <= room else {
             return runs
         }

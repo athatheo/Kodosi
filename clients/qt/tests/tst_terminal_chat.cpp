@@ -13,6 +13,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QImageReader>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -136,6 +137,18 @@ class TerminalChatTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void aPersonsHandleAndDisplayNameKeepOneTargetInProjectChat()
+    {
+        QJSEngine engine;
+        kodosi::ChatProse prose(&engine);
+        engine.globalObject().setProperty(QStringLiteral("prose"), engine.newQObject(&prose));
+        const auto named = engine.evaluate(QStringLiteral("prose.said('@lee', [['Lee','lee']])[0].mention"));
+        const auto tied = engine.evaluate(QStringLiteral("prose.said('@lee', [['Lee'],['lee']])[0].mention"));
+        QVERIFY(named.isNumber());
+        QCOMPARE(named.toInt(), 0);
+        QCOMPARE(tied.toInt(), -1);
+    }
+
     void aPersonsWordsBecomeRichTextButNeverMarkup()
     {
         kodosi::ChatProse prose;

@@ -37,18 +37,9 @@ QtObject {
     }
 
     function said(text: string, targets: var): var {
-        const names = []
-        const named = []
-        for (const target of targets) {
-            for (const word of [target.name, target.handle || ""]) {
-                if (word) {
-                    names.push(word)
-                    named.push(target)
-                }
-            }
-        }
+        const names = targets.map(target => target.handle ? [target.name, target.handle] : [target.name])
         return Models.Markdown.said(text, names).map(part => ({ text: part.text, html: part.html,
-            target: part.mention >= 0 ? named[part.mention] || null : null }))
+            target: part.mention >= 0 ? targets[part.mention] || null : null }))
     }
 
     function plain(parts: var): string {

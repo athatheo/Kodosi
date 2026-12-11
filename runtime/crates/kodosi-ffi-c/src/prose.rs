@@ -106,13 +106,12 @@ pub unsafe extern "C" fn kodosi_prose_inline(
             if names.is_empty() {
                 Ok(Vec::new())
             } else {
-                serde_json::from_slice::<Vec<String>>(names)
+                serde_json::from_slice::<Vec<Vec<String>>>(names)
             }
         });
         let (Ok(Ok(text)), Ok(Ok(names))) = (text, names) else {
             return -i64::from(KODOSI_FFI_DESER_FAILED);
         };
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let Ok(runs) = serde_json::to_vec(&kodosi_runtime::prose::inline(text, &names)) else {
             return -i64::from(KODOSI_FFI_DESER_FAILED);
         };

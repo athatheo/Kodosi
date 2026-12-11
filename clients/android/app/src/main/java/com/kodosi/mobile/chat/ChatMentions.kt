@@ -202,9 +202,6 @@ private val PlaceWords = KodosiType.caption.copy(fontWeight = FontWeight.Normal)
 @Immutable
 internal data class MentionTarget(val names: List<String>, val ink: Color, val session: String? = null)
 
-internal fun List<MentionTarget>.named(): List<Pair<String, MentionTarget>> =
-    flatMap { target -> target.names.map { it to target } }
-
 @Composable
 internal fun PersonWords(
     text: String,
@@ -216,10 +213,10 @@ internal fun PersonWords(
     val colors = KodosiTheme.colors
     val links = LocalLinkOpener.current
     val opening by rememberUpdatedState(open)
-    val named = remember(targets) { targets.named() }
-    val runs = remember(text, named) { PersonRuns.of(text, named.map { it.first }) }
-    val shown = remember(runs, named, fill, colors, links) {
-        mentionChips(runs, named, fill, colors, links) { opening(it) }
+    val names = remember(targets) { targets.map { it.names } }
+    val runs = remember(text, names) { PersonRuns.of(text, names) }
+    val shown = remember(runs, targets, fill, colors, links) {
+        mentionChips(runs, targets, fill, colors, links) { opening(it) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
@@ -239,7 +236,7 @@ internal class MentionChips(val words: AnnotatedString, val chips: List<Chip>)
 
 internal fun mentionChips(
     runs: List<ProseRun>,
-    named: List<Pair<String, MentionTarget>>,
+    targets: List<MentionTarget>,
     fill: Color,
     colors: KodosiColors,
     links: LinkOpener,
@@ -248,7 +245,7 @@ internal fun mentionChips(
     val chips = mutableListOf<Chip>()
     val words = buildAnnotatedString {
         for (run in runs) {
-            val target = run.mention?.let(named::getOrNull)?.second
+            val target = run.mention?.let(targets::getOrNull)
             if (target == null) {
                 appendRun(run, colors, links)
                 continue

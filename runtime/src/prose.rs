@@ -247,7 +247,7 @@ fn unread(text: &str, read: usize) -> usize {
     at
 }
 
-pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
+pub fn inline(text: &str, names: &[Vec<String>]) -> Vec<Run> {
     let text = newlines(text);
     let taken: HashSet<char> = text
         .chars()
@@ -271,7 +271,11 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
     let mut said = String::with_capacity(text.len());
     let mut mentions = Vec::new();
     let mut from = 0;
-    for (range, name) in crate::names::mentions(&text, names) {
+    let aliases = names
+        .iter()
+        .enumerate()
+        .flat_map(|(target, names)| names.iter().map(move |name| (target, name.as_str())));
+    for (range, name) in crate::names::mentions(&text, aliases) {
         while addresses
             .next_if(|address| address.end <= range.start)
             .is_some()
@@ -1461,7 +1465,23 @@ mod tests {
     ];
 
     fn said(text: &str) -> Value {
-        serde_json::to_value(inline(text, &NAMES)).unwrap_or_default()
+        serde_json::to_value(inline(text, &NAMES.map(|name| vec![name.to_owned()])))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_handle_and_display_name_identify_one_person_but_two_people_can_share_a_name() {
+        let names = [
+            vec!["Lee".to_owned(), "lee".to_owned()],
+            vec!["Fern".to_owned(), "fern42".to_owned()],
+            vec!["FERN".to_owned(), "fern7".to_owned()],
+        ];
+        let runs = inline("@lee, @Fern, @fern42, @fern7", &names);
+        let targets = runs
+            .iter()
+            .filter_map(|run| run.mention.map(|target| (run.text.as_str(), target)))
+            .collect::<Vec<_>>();
+        assert_eq!(targets, [("@lee", 0), ("@fern42", 1), ("@fern7", 2)]);
     }
 
     #[test]
@@ -1518,7 +1538,7 @@ mod tests {
         ];
         for text in &shapes {
             let started = std::time::Instant::now();
-            let read = inline(text, &NAMES);
+            let read = inline(text, &NAMES.map(|name| vec![name.to_owned()]));
             assert!(started.elapsed() < std::time::Duration::from_secs(1));
             let characters: usize = read.iter().map(|run| run.text.chars().count()).sum();
             assert!(characters <= text.chars().count());

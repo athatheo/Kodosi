@@ -80,11 +80,14 @@ fn random_below(count: usize) -> usize {
     usize::from_le_bytes(random) % count
 }
 
-pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
+pub(crate) fn mentions<'a>(
+    text: &str,
+    names: impl Iterator<Item = (usize, &'a str)>,
+) -> Vec<(Range<usize>, usize)> {
     if !text.contains('@') {
         return Vec::new();
     }
-    MentionNames::new(names.iter().copied()).find(text)
+    MentionNames::indexed(names).find(text)
 }
 
 const ROOT: usize = 0;
@@ -109,9 +112,14 @@ struct End {
 }
 
 impl MentionNames {
+    #[cfg(feature = "host")]
     pub(crate) fn new<'a>(names: impl Iterator<Item = &'a str>) -> Self {
+        Self::indexed(names.enumerate())
+    }
+
+    fn indexed<'a>(names: impl Iterator<Item = (usize, &'a str)>) -> Self {
         let mut nodes = vec![End::default()];
-        for (place, name) in names.enumerate() {
+        for (place, name) in names {
             let mut at = ROOT;
             for sign in name.chars().rev() {
                 let sign = lower(sign);
@@ -135,6 +143,7 @@ impl MentionNames {
             if at != ROOT {
                 nodes[at].name = Some(match nodes[at].name {
                     None => Target::Unique(place),
+                    Some(Target::Unique(known)) if known == place => Target::Unique(place),
                     Some(_) => Target::Ambiguous,
                 });
             }
@@ -281,7 +290,7 @@ mod tests {
             ["Owl", "Fox Build", "Fox Build", "Fox"],
         ] {
             let text = "@Fox Build, ask @Owl. @fox build and @Fox.";
-            let matched = mentions(text, &names)
+            let matched = mentions(text, names.iter().copied().enumerate())
                 .into_iter()
                 .map(|(range, i)| (&text[range], names[i]))
                 .collect::<Vec<_>>();
@@ -318,7 +327,7 @@ mod tests {
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let text = text.concat();
             assert_eq!(
-                mentions(&text, &names),
+                mentions(&text, names.iter().copied().enumerate()),
                 by_rule(&text, &names),
                 "{text:?} {names:?}"
             );
@@ -338,7 +347,7 @@ mod tests {
             "@a ".repeat(21_000),
         ] {
             let started = Instant::now();
-            mentions(&text, &names);
+            mentions(&text, names.iter().copied().enumerate());
             assert!(started.elapsed() < Duration::from_secs(1));
         }
     }
