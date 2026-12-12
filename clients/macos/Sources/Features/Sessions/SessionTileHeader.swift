@@ -428,7 +428,7 @@ struct DosiKeys: View {
                 HStack(spacing: 4) {
                     face
                     ForEach(question.options, id: \.self) { option in
-                        Button(option) { deps.answerDosi(item, [option]) }
+                        Button(option) { deps.dosi.answer(item, choices: [option]) }
                             .buttonStyle(.kodosi(.secondary, size: .small))
                             .accessibilityIdentifier("dosi.keys.\(AccessibilityIdentifier.token(option)).\(AccessibilityIdentifier.token(sessionId))")
                     }

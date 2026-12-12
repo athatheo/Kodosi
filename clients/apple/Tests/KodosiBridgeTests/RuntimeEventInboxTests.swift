@@ -26,7 +26,7 @@ import Testing
 }
 
 @Test(arguments: 1 ... 5, 1 ... 5)
-func overflowReportsEveryUnreadByteBeforeTheNextEvent(_ capacity: Int, _ eventSize: Int) async {
+func `overflow reports every unread byte before the next event`(_ capacity: Int, _ eventSize: Int) async {
     let inbox = RuntimeEventInbox(maximumBytes: 8, maximumCount: capacity)
     let payload = Data(repeating: 1, count: eventSize)
     let fits = min(capacity, 8 / eventSize)

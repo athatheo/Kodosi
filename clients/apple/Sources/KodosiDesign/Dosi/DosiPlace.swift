@@ -12,7 +12,6 @@ public final class DosiPlace {
     let projects: () -> [ProjectEntry]
     let open: (DosiTarget) -> Void
     let show: (DosiTool, String?) -> Void
-    let answer: (DosiItem, [String]) -> Void
     let send: (String) -> Void
     let canSend: () -> Bool
     let openSettings: (() -> Void)?
@@ -25,7 +24,6 @@ public final class DosiPlace {
         projects: @escaping () -> [ProjectEntry],
         open: @escaping (DosiTarget) -> Void,
         show: @escaping (DosiTool, String?) -> Void,
-        answer: @escaping (DosiItem, [String]) -> Void,
         send: @escaping (String) -> Void,
         canSend: @escaping () -> Bool,
         openSettings: (() -> Void)? = nil,
@@ -37,7 +35,6 @@ public final class DosiPlace {
         self.projects = projects
         self.open = open
         self.show = show
-        self.answer = answer
         self.send = send
         self.canSend = canSend
         self.openSettings = openSettings

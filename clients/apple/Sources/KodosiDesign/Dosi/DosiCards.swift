@@ -101,7 +101,7 @@ struct DosiQuestionCard: View {
 
     private func choose(_ option: String) {
         guard question.multiple else {
-            place.answer(item, [option])
+            place.dosi.answer(item, choices: [option])
             return
         }
         if picked.contains(option) {
@@ -113,7 +113,7 @@ struct DosiQuestionCard: View {
 
     private func send() {
         guard !choices.isEmpty, question.multiple || choices.count == 1 else { return }
-        place.answer(item, choices)
+        place.dosi.answer(item, choices: choices)
     }
 }
 

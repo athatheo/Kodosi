@@ -9,7 +9,7 @@ struct TerminalInputTests {
         1, 40 * 1024, TerminalInputQueue.chunkBytes / 2, TerminalInputQueue.chunkBytes / 2 + 1,
         TerminalInputQueue.chunkBytes - 1, TerminalInputQueue.chunkBytes, TerminalInputQueue.chunkBytes + 1,
     ])
-    func typingKeepsItsOrderAcrossChunkBoundaries(_ pieceSize: Int) async {
+    func `typing keeps its order across chunk boundaries`(_ pieceSize: Int) async {
         let queue = TerminalInputQueue(
             perSessionBudget: 1 << 20, globalBudget: 1 << 21,
             coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.milliseconds(1)],

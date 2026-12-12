@@ -201,7 +201,7 @@ struct DosiNewChatButton: View {
                             .keyboardShortcut(.defaultAction)
                         Button("Start new chat") {
                             asking = false
-                            deps.renewDosi()
+                            deps.dosi.renew()
                         }
                         .buttonStyle(.kodosi(.danger, size: .small))
                         .accessibilityIdentifier("dosi.new.start")

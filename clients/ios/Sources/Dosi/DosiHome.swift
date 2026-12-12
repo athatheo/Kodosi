@@ -26,7 +26,6 @@ struct DosiHome: View {
             projects: { model.projects.entries },
             open: open,
             show: show,
-            answer: model.answerDosi,
             send: { model.sendToDosi($0) },
             canSend: { model.dosiConnected && model.dosiComputer != nil },
         )
@@ -219,7 +218,7 @@ private struct DosiNewChat: View {
         IconButton(title: "New chat", symbol: .compose, identifier: "dosi.new", size: 32) { asking = true }
             .disabled(!model.dosiConnected)
             .confirmationDialog("Start a new chat?", isPresented: $asking, titleVisibility: .visible) {
-                Button("Start new chat", role: .destructive) { model.renewDosi() }
+                Button("Start new chat", role: .destructive) { model.dosi.renew() }
                     .accessibilityIdentifier("dosi.new.start")
             } message: {
                 Text("Dosi forgets this chat, here and on your other computers.")

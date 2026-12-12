@@ -69,7 +69,7 @@ struct DosiSettingsView: View {
         }
         .animation(theme.motion.spring, value: deps.workbench.dosiOn)
         .confirmationDialog("Start a new chat?", isPresented: $renewing, titleVisibility: .visible) {
-            Button("Start new chat", role: .destructive) { deps.renewDosi() }
+            Button("Start new chat", role: .destructive) { deps.dosi.renew() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Dosi forgets this chat, here and on your other computers.") }
         .task { await deps.launcher.refresh(force: true) }

@@ -62,13 +62,16 @@ data class AccountState(
 ) {
     val isReady: Boolean get() = userId != null && localDeviceEnrolled
     val needsOnboarding: Boolean get() = authResolved && !isReady
+    private fun Device.isOtherDevice() = deviceId != selfDeviceId && !recoveryKey
+
+    fun otherDevice(id: String?): Device? = devices.firstOrNull { it.deviceId == id && it.isOtherDevice() }
+
     val computers: List<Device> get() = devices.filter {
-        it.deviceId in onlineHosts && it.deviceId != selfDeviceId &&
-            !it.recoveryKey
+        it.isOtherDevice() && it.deviceId in onlineHosts
     }.sortedWith(byName(Device::label, Device::deviceId))
 
     val machines: List<Device> get() = devices.filter {
-        it.deviceId != selfDeviceId && !it.recoveryKey && (it.deviceId in onlineHosts || it.deviceId in power)
+        it.isOtherDevice() && (it.deviceId in onlineHosts || it.deviceId in power)
     }.sortedWith(byName(Device::label, Device::deviceId))
     val asleep: List<Device> get() = devices.filter { power[it.deviceId]?.away == "asleep" }
         .sortedWith(byName(Device::label, Device::deviceId))

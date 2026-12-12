@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::{sync::mpsc, time::Instant};
 use uuid::Uuid;
 
@@ -74,6 +74,7 @@ pub enum Input {
 
 struct Open {
     talk: Talk,
+    announced: bool,
     computer: Option<DosiComputer>,
     messages: mpsc::UnboundedReceiver<talk::Message>,
 }
@@ -99,6 +100,19 @@ impl Talks {
         }
     }
 
+    pub(super) fn snapshot(&self) -> Option<Value> {
+        // Until the first update, the phones are still waiting for audio to be ready.
+        if self.open.as_ref().is_some_and(|open| !open.announced) {
+            return None;
+        }
+        Some(self.state(None))
+    }
+
+    fn state(&self, problem: Option<Text>) -> Value {
+        let talk = self.open.as_ref().map(|open| open.talk.shown().clone());
+        json!(EventBody::TalkState { talk, problem })
+    }
+
     pub(super) fn due(&self) -> Option<Instant> {
         self.open.as_ref().and_then(|open| open.talk.due())
     }
@@ -121,6 +135,7 @@ impl Runtime {
                 self.talk.line.listen_with(Some(talk.microphone()));
                 self.talk.open = Some(Open {
                     talk,
+                    announced: false,
                     computer: device.as_deref().map(|device| self.dosi_computer(device)),
                     messages,
                 });
@@ -308,13 +323,11 @@ impl Runtime {
         }
     }
 
-    fn talk_show(&self, problem: Option<Text>) {
-        let talk = self
-            .talk
-            .open
-            .as_ref()
-            .map(|open| open.talk.shown().clone());
-        self.emit(json!(EventBody::TalkState { talk, problem }));
+    fn talk_show(&mut self, problem: Option<Text>) {
+        if let Some(open) = self.talk.open.as_mut() {
+            open.announced = true;
+        }
+        self.emit(self.talk.state(problem));
     }
 
     fn talk_drop(&mut self) -> bool {

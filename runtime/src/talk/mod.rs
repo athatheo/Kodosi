@@ -207,13 +207,13 @@ impl Talk {
 
     pub(crate) fn sounded(&mut self, sentence: u64, ended: bool, now: Instant) -> Vec<Do> {
         if self.closing.is_some() {
-            return if sentence == voice::CUE && ended {
+            return if sentence == voice::END_CUE && ended {
                 vec![Do::Close]
             } else {
                 Vec::new()
             };
         }
-        if sentence == voice::CUE {
+        if matches!(sentence, voice::CUE | voice::END_CUE) {
             return Vec::new();
         }
         let actions = if ended {
@@ -480,4 +480,29 @@ pub(crate) fn heard_note(heard: &Heard) -> String {
         ),
         (true, None) => "(The person stopped your last answer before they heard it.)".to_owned(),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_late_cue_completion_cannot_cut_off_the_hangup_sound() {
+    use std::sync::Arc;
+
+    let root = tempfile::tempdir().unwrap();
+    let (messages, _inbox) = mpsc::unbounded_channel();
+    let (played, mut ends) = mpsc::unbounded_channel();
+    let speaker = Arc::new(move |_, sound: Sound<'_>| {
+        if let Sound::End { sentence } = sound {
+            played.send(sentence).unwrap();
+        }
+    });
+    let mut talk = Talk::start(root.path(), speaker, &messages);
+    let now = Instant::now();
+    talk.message(Message::Heard(ears::Heard::Ready), now);
+    let ready = ends.try_recv().unwrap();
+    talk.end(now);
+    let goodbye = ends.try_recv().unwrap();
+    for (sentence, ended) in [(ready, true), (goodbye, false), (ready, true)] {
+        assert!(talk.sounded(sentence, ended, now).is_empty());
+    }
+    assert_eq!(talk.sounded(goodbye, true, now), [Do::Close]);
 }

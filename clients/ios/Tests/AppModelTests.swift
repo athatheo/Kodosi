@@ -65,6 +65,22 @@ struct AppModelTests {
         #expect(!model.talkWanted && model.dosi.snapshot == nil && model.dosiTalkComputer == nil)
     }
 
+    @Test func `a late hangup cannot cancel the next talk but losing trust still stops it`() throws {
+        try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
+        let mac = DosiComputer(device: "mac", name: "Mac")
+        try deliver("devices.list", [
+            "selfDeviceId": "iphone", "localDeviceEnrolled": true,
+            "devices": [["deviceId": "mac", "label": "Mac", "certIssuedAtMs": 1, "recoveryKey": false]],
+        ])
+        model.dosiTalk.begin(with: mac, names: [])
+        try deliver("talk.state", ["talk": NSNull()])
+        try deliver("devices.hosts", ["deviceIds": []])
+        #expect(model.dosiTalk.phase == .starting && model.dosiComputer?.device == "mac")
+        try deliver("devices.list", ["selfDeviceId": "iphone", "localDeviceEnrolled": true, "devices": []])
+        #expect(model.dosiTalk.phase == .off && model.dosiTalk.computer == nil)
+        #expect(sent.types.contains("talk.stop"))
+    }
+
     @Test func `sign in opens only secure pages and gives the answer back`() throws {
         try deliver("auth.required", userId: nil)
         model.account.signIn()

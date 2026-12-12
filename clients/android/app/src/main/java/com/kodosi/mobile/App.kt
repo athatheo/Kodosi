@@ -260,7 +260,7 @@ private fun Home(model: AppModel) {
         derivedStateOf {
             when (shown?.kind) {
                 "session", "canvas" -> shown.id
-                "dosi" -> dosi.value.canvas(accountState.value)?.id
+                "dosi" -> dosi.value.canvas(accountState.value, model.dosiTalk.computer)?.id
                 else -> null
             }
         }

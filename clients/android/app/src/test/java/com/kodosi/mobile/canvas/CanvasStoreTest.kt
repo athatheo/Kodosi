@@ -61,7 +61,10 @@ class CanvasStoreTest {
                 val reading = async(start = CoroutineStart.UNDISPATCHED) { store.content(session, item) }
                 part(1, 0, "old".take(oldBytes))
                 runCurrent()
-                assertEquals(oldBytes.toString(), sent.last("canvas.request")["request"]!!.jsonObject["offset"].toString())
+                assertEquals(
+                    oldBytes.toString(),
+                    sent.last("canvas.request")["request"]!!.jsonObject["offset"].toString()
+                )
                 sent.reply("canvas.request", """"answer":{"answer":"stale","revision":2}""")
                 runCurrent()
                 val restarted = sent.last("canvas.request")["request"]!!.jsonObject

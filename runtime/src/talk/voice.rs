@@ -40,6 +40,7 @@ pub enum Sound<'a> {
 pub type Speaker = Arc<dyn Fn(u64, Sound<'_>) + Send + Sync>;
 
 pub(super) const CUE: u64 = u64::MAX;
+pub(super) const END_CUE: u64 = u64::MAX - 1;
 pub(super) const LINE: u64 = 0;
 
 struct Order {
@@ -217,7 +218,8 @@ impl Voice {
     }
 
     pub(super) fn cue(&self, cue: Cue) {
-        self.order(CUE, Say::Sound(cue.sound()));
+        let sentence = if cue == Cue::Ended { END_CUE } else { CUE };
+        self.order(sentence, Say::Sound(cue.sound()));
     }
 
     pub(super) fn pulse(&self, sentence: u64) {
@@ -434,7 +436,7 @@ mod tests {
                 .map(|order| order.sentence)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(pending(), [LINE, CUE]);
+        assert_eq!(pending(), [LINE, END_CUE]);
         drop(voice);
         assert!(pending().is_empty());
     }

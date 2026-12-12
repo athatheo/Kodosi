@@ -244,6 +244,33 @@ private func dosiSnapshot(state: String, workingHere: Bool, remote: String? = ni
     return try runtimeEvent("dosi.snapshot", fields: ["dosi": .object(dosi)])
 }
 
+@Test func `Dosi actions keep the invoking account and a stale choice cannot answer a new chat`() throws {
+    let app = try testApp(prefix: "DosiActions")
+    defer { app.shutdownProcess() }
+    var sent: [[String: JSONValue]] = []
+    app.commandSink.transport { data in
+        if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data),
+           command["type"] == .string("dosi.new") || command["type"] == .string("dosi.answer")
+        {
+            sent.append(command)
+        }
+        return 0
+    }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    try app.receive(runtimeEvent("dosi.item", fields: ["item": .object([
+        "id": .string("choice"), "turn": .string("turn"), "at": .int(1),
+        "body": .object(["kind": .string("question"), "question": .string("Proceed?"),
+                         "options": .array([.string("Yes")]), "multiple": .bool(false)]),
+    ])]))
+    let question = try #require(app.dosi.openQuestions.first)
+    app.dosi.answer(question, choices: ["Yes"])
+    app.dosi.renew()
+    try app.receive(runtimeEvent("auth.ready", epoch: 2, userId: "next", fields: ["userId": .string("next")]))
+    app.dosi.answer(question, choices: ["Yes"])
+    #expect(sent.compactMap { $0["type"] } == [.string("dosi.answer"), .string("dosi.new")])
+    #expect(sent.allSatisfy { $0["accountUserId"] == .string("owner") })
+}
+
 @Test func `a Mac keeps the draft until sync and still accepts a follow up while Dosi works`() throws {
     let app = try testApp(prefix: "DosiDraft")
     defer { app.shutdownProcess() }
