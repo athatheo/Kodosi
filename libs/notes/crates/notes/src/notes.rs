@@ -2156,6 +2156,50 @@ mod tests {
     }
 
     #[test]
+    fn a_closing_view_can_finish_its_rebase_after_the_notebook_restarts() {
+        let folder = tempfile::tempdir().unwrap();
+        let leaf = "day:2026-11-28";
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "sheet", "2026-11-28");
+        let mut last = serde_json::json!({
+            "type": "edit", "view": "sheet", "leaf": leaf, "epoch": notes.epoch,
+            "seq": 1, "base": 1, "change": { "text": { "at": 0, "remove": 0, "insert": "local" } }
+        });
+        drop(notes);
+
+        let mut notes = Notes::open(folder.path()).unwrap();
+        notes
+            .frame(r#"{"type":"add","day":"2026-11-28","text":"remote"}"#)
+            .unwrap();
+        let pending = notes.frame(&last.to_string()).unwrap();
+        notes.frame(r#"{"type":"close","view":"sheet"}"#).unwrap();
+        let ToView::Rebase {
+            epoch, rev, body, ..
+        } = &said(&pending.frames)[0]
+        else {
+            panic!("expected a rebase");
+        };
+        last["epoch"] = serde_json::json!(epoch);
+        last["base"] = serde_json::json!(rev);
+        last["restore"] = serde_json::json!({
+            "text": { "at": 0, "remove": body.text.encode_utf16().count(), "insert": "" }
+        });
+        let retry = last.to_string();
+        let answer = notes.frame(&retry).unwrap();
+        assert!(matches!(
+            &said(&answer.frames)[0],
+            ToView::Saved { seq: 1, .. }
+        ));
+        assert!(!notes.frame(&retry).unwrap().changed);
+        drop(notes);
+
+        let reopened = Notes::open(folder.path()).unwrap();
+        let kept = text(&reopened, leaf);
+        assert_eq!(kept.matches("local").count(), 1);
+        assert_eq!(kept.matches("remote").count(), 1);
+    }
+
+    #[test]
     fn recovering_an_evicted_base_keeps_the_other_views_text_and_the_order_of_ink() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();

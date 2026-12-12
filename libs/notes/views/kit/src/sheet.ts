@@ -346,6 +346,10 @@ export class Sheet {
     this.book.take(message);
   }
 
+  afterSaves(done: () => void): void {
+    this.book.afterSaves(done);
+  }
+
   show(): void {
     clearTimeout(this.lowering);
     const today = dayOf(new Date());

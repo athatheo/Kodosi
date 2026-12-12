@@ -240,6 +240,7 @@ export class Book {
   private version = 0;
   private readonly leaves = new Map<string, { epoch: string; rev: number; body: Body }>();
   private readonly drafts = new Map<string, Draft>();
+  private onSettled: (() => void) | undefined;
   private readonly failed = new Set<string>();
   private readonly weeks = new Map<string, boolean>();
   private readonly fileCache = new Map<string, LoadedFile>();
@@ -344,6 +345,23 @@ export class Book {
       this.pendingSaveWaiters.delete(leaf);
     }
     this.post({ type: "close", view: this.view });
+  }
+
+  // A closed view may still have to answer a rebase. The native owner
+  // keeps delivering replies until this fires or its teardown deadline.
+  afterSaves(done: () => void): void {
+    this.onSettled = done;
+    this.checkSaves();
+  }
+
+  private checkSaves(): void {
+    const done = this.onSettled;
+    if (!done) return;
+    for (const draft of this.drafts.values()) {
+      if (draft.pending || draft.flights.length) return;
+    }
+    this.onSettled = undefined;
+    done();
   }
 
   body(leaf: string): Body {
@@ -999,6 +1017,7 @@ export class Book {
         this.hooks.held();
         break;
     }
+    this.checkSaves();
   }
 
   private keep(leaves: readonly LeafState[], silent = false): void {

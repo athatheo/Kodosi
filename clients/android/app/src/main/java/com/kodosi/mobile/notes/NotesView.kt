@@ -697,11 +697,11 @@ internal class NotesPage(
             close()
             return
         }
-        web.evaluateJavascript("notesNative.postMessage('{\"type\":\"left\"}')", null)
         leaving = scope.launch {
             delay(LEAVE_MILLIS)
             close()
         }
+        call("afterSaves(() => notesNative.postMessage('{\"type\":\"left\"}'))")
     }
 
     fun abandon() {

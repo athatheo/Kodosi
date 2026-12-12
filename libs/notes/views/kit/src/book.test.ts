@@ -101,6 +101,9 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
   book.flush(leaf);
   book.edited(leaf, "start one two", {}, {});
   book.close();
+  const settled = jest.fn();
+  book.afterSaves(settled);
+  expect(settled).not.toHaveBeenCalled();
   const [first, second] = sent;
   if (!first || !second) throw new Error("The view did not flush both edits on close.");
   expect(second.base).toEqual({ after: first.seq });
@@ -121,6 +124,7 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
     change: { text: { at: 9, remove: 0, insert: " two" } },
   });
   expect(book.body(leaf).text).toBe("start one two");
+  expect(settled).not.toHaveBeenCalled();
   book.take({
     type: "saved",
     epoch: "reopened",
@@ -131,6 +135,32 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
     body: { ...body, text: "new\nstart one two" },
   });
   expect(book.body(leaf).text).toBe("new\nstart one two");
+  expect(settled).toHaveBeenCalledTimes(1);
+});
+
+test("disposal waits for each leaf and ignores duplicate or unrelated receipts", () => {
+  const { book, leaf, sent } = opened({ text: "before", ink: {}, files: {} });
+  const other = "page:later";
+  book.take({ type: "leaf", leaf: other, rev: 1, body: { text: "old", ink: {}, files: {} } });
+  for (const target of [leaf, other]) book.edited(target, "kept", {}, {});
+  book.close();
+  const settled = jest.fn();
+  book.afterSaves(settled);
+  expect(sent).toHaveLength(2);
+  const receipt = (at: number, to = book.view) => {
+    const edit = sent[at]!;
+    book.take({ type: "saved", to, epoch: "original", leaf: edit.leaf, seq: edit.seq, rev: 6 });
+  };
+  receipt(1);
+  receipt(0, crypto.randomUUID());
+  receipt(1);
+  expect(settled).not.toHaveBeenCalled();
+  receipt(0);
+  receipt(0);
+  expect(settled).toHaveBeenCalledTimes(1);
+  const idle = jest.fn();
+  book.afterSaves(idle);
+  expect(idle).toHaveBeenCalledTimes(1);
 });
 
 test("typing at opposite ends of a large note does not turn two small edits into one oversized save", () => {

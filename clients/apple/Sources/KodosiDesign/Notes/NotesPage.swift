@@ -65,6 +65,7 @@ final class NotesPage {
         case deliver(String)
         case show
         case hide
+        case finish
         case reopen
         case restyle([String: String])
         case rescale(Double)
@@ -229,7 +230,7 @@ final class NotesPage {
     /// Visibility drives both WebKit recovery and the notebook subscription.
     /// Hiding the sheet flushes pending drafts even if the scene disappears first.
     func watch(_ watched: Bool) {
-        guard pause.watched != watched else { return }
+        guard messages.finished == nil, calls != nil, pause.watched != watched else { return }
         pause.watch(watched)
         ask(watched ? .show : .hide)
     }
@@ -258,7 +259,23 @@ final class NotesPage {
         ask(.targets(targets))
     }
 
+    func finish(_ done: @escaping () -> Void) {
+        guard booted, calls != nil else {
+            done()
+            return
+        }
+        watch(false)
+        messages.finished = done
+        ask(.finish)
+        tasks.append(Task { [weak self] in
+            guard await (try? Task.sleep(for: .seconds(2))) != nil else { return }
+            self?.messages.finished?()
+        })
+    }
+
     func close() {
+        messages.finished = nil
+        scripts.removeAllScriptMessageHandlers()
         tasks.forEach { $0.cancel() }
         tasks = []
         calls?.finish()
@@ -284,6 +301,12 @@ final class NotesPage {
             _ = try? await page.callJavaScript("notesHost.show()", contentWorld: .page)
         case .hide:
             _ = try? await page.callJavaScript("notesHost.hide()", contentWorld: .page)
+        case .finish:
+            // Keep processing incoming frames while the editor waits for the last receipt.
+            _ = try? await page.callJavaScript(
+                "notesHost.afterSaves(() => webkit.messageHandlers.finished.postMessage(true))",
+                contentWorld: .page,
+            )
         case .reopen:
             _ = try? await page.callJavaScript("notesHost.reopen()", contentWorld: .page)
         case let .restyle(look):
@@ -571,9 +594,10 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "ready", "close", "copy", "send", "share", "pickFile", "readClipboardImage", "importMarkdown", "saveFile", "showFile", "openUrl"]
+    static let names = ["notes", "finished", "ready", "close", "copy", "send", "share", "pickFile", "readClipboardImage", "importMarkdown", "saveFile", "showFile", "openUrl"]
 
     var frame: (String) -> Void = { _ in }
+    var finished: (() -> Void)?
     var ready: () -> Void = {}
     var close: () -> Void = {}
     var onSend: ((String, String, NotesSharePayload) -> Void)?
@@ -588,6 +612,14 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         let text = message.body as? String
         switch message.name {
+        case "finished":
+            finished?()
+        case "notes":
+            if let text {
+                frame(text)
+            }
+        case _ where finished != nil:
+            break
         case "ready":
             ready()
         case "close":
@@ -623,9 +655,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
                 onOpenUrl?(url)
             }
         default:
-            if let text {
-                frame(text)
-            }
+            break
         }
     }
 
