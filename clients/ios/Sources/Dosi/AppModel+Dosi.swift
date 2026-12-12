@@ -103,20 +103,4 @@ extension AppModel {
         let names = ["Dosi", "Kodosi"] + sessions.entries.filter { !$0.hidden }.map(\.name) + projects.entries.map(\.name)
         dosiTalk.begin(with: computer, names: names)
     }
-
-    func answerDosi(_ item: DosiItem, _ choices: [String]) {
-        Task {
-            do {
-                try await dosi.answer(item, choices: choices)
-            } catch { notices.show(error.localizedDescription) }
-        }
-    }
-
-    func renewDosi() {
-        Task {
-            do {
-                try await dosi.renew()
-            } catch { notices.show(error.localizedDescription) }
-        }
-    }
 }

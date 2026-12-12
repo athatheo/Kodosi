@@ -45,7 +45,7 @@ final class DosiTalk {
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
-    @ObservationIgnored private var readyLimit: Task<Void, Never>?
+    @ObservationIgnored private var deadline: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var pending = ""
@@ -56,6 +56,7 @@ final class DosiTalk {
     /// Final words can reach the app a moment after the recognizer says that it settled them.
     private static let lateWords = Duration.milliseconds(80)
     private static let mostToGetReady = Duration.seconds(120)
+    private static let mostToEnd = Duration.seconds(4)
 
     private static var languages: [String] {
         Locale.preferredLanguages.filter { Locale(identifier: $0).language.languageCode == .english } + ["en-US"]
@@ -109,11 +110,12 @@ final class DosiTalk {
                 notify(problem)
             }
             guard let shown = try event.value("talk", as: Shown?.self) else { return close() }
-            readyLimit?.cancel()
-            readyLimit = nil
+            guard !ending else { return }
+            deadline?.cancel()
+            deadline = nil
             self.shown = shown
             sound?.lower(shown.low)
-        case "talk.finish" where phase == .on:
+        case "talk.finish" where phase == .on && !ending:
             settle()
         default:
             break
@@ -136,11 +138,7 @@ final class DosiTalk {
                 return fail(.microphone, attempt: attempt)
             }
             guard current(attempt) else { return }
-            readyLimit = Task { [weak self] in
-                try? await Task.sleep(for: Self.mostToGetReady)
-                guard !Task.isCancelled else { return }
-                self?.notReady(attempt)
-            }
+            setDeadline(Self.mostToGetReady)
             let words = try await TalkRecognizer.prepare(languages: Self.languages, names: names)
             guard current(attempt) else { return await words.stop() }
             recognizer = words
@@ -195,10 +193,19 @@ final class DosiTalk {
         end()
     }
 
-    private func notReady(_ attempt: Int) {
-        guard current(attempt), shown == nil else { return }
-        Logger.app.error("A talk with Dosi did not get ready in time.")
-        fail(.failed, attempt: attempt)
+    private func setDeadline(_ duration: Duration) {
+        deadline?.cancel()
+        let attempt = attempt
+        deadline = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard let self, !Task.isCancelled, current(attempt) else { return }
+            if ending {
+                end()
+            } else {
+                Logger.app.error("A talk with Dosi did not get ready in time.")
+                fail(.failed, attempt: attempt)
+            }
+        }
     }
 
     /// The person can be away from the screen, so they hear the end of a talk that stops by itself.
@@ -211,6 +218,7 @@ final class DosiTalk {
             return end()
         }
         ending = true
+        setDeadline(Self.mostToEnd)
     }
 
     private func close() {
@@ -224,8 +232,8 @@ final class DosiTalk {
         ending = false
         opening?.cancel()
         opening = nil
-        readyLimit?.cancel()
-        readyLimit = nil
+        deadline?.cancel()
+        deadline = nil
         settling?.cancel()
         settling = nil
         for observer in observers {

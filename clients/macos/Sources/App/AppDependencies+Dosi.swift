@@ -103,22 +103,6 @@ extension AppDependencies {
         }
     }
 
-    func answerDosi(_ item: DosiItem, _ choices: [String]) {
-        Task {
-            do {
-                try await dosi.answer(item, choices: choices)
-            } catch { errorMessage = error.localizedDescription }
-        }
-    }
-
-    func renewDosi() {
-        Task {
-            do {
-                try await dosi.renew()
-            } catch { errorMessage = error.localizedDescription }
-        }
-    }
-
     func terminal(named reference: String) -> RuntimeSession? {
         referred(reference, in: sessions, id: \.id, name: \.name)
     }

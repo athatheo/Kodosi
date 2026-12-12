@@ -266,12 +266,13 @@ public final class DosiStore {
         commands.perform("dosi.use", ["on": .bool(on)])
     }
 
-    public func answer(_ item: DosiItem, choices: [String]) async throws {
-        _ = try await commands.request("dosi.answer", ["itemId": .string(item.id), "choices": .array(choices.map(JSONValue.string))])
+    public func answer(_ item: DosiItem, choices: [String]) {
+        guard openQuestions.contains(item) else { return }
+        commands.perform("dosi.answer", ["itemId": .string(item.id), "choices": .array(choices.map(JSONValue.string))])
     }
 
-    public func renew() async throws {
-        _ = try await commands.request("dosi.new")
+    public func renew() {
+        commands.perform("dosi.new")
     }
 
     public func choose(_ change: AgentChoiceChange) async throws {
