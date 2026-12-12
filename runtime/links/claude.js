@@ -29,7 +29,6 @@ let batch = 0
 let asks = 0
 let mode = ''
 let bypass = false
-let turns = 0
 let picking = 0
 let chosen = ''
 
@@ -97,14 +96,6 @@ async function modesOff($) {
     }
   } catch (error) {
     return {}
-  }
-}
-
-async function prompts($) {
-  try {
-    return await $.session.turns()
-  } catch (error) {
-    return turns
   }
 }
 
@@ -236,47 +227,48 @@ function earlier(rows) {
   return out
 }
 
-async function hello($, rewound) {
+async function hello($, rewoundSession) {
   greeting = true
-  const facts = { agent: 'claude', rewound: rewound || undefined }
-  let rows = []
-  let read = true
+  const facts = { agent: 'claude' }
+  if (rewoundSession) facts.rewound = true
   try {
-    facts.session = await $.session.id()
+    facts.session = rewoundSession ?? (await $.session.id())
     facts.model = await $.session.model()
     facts.cwd = await $.session.cwd()
     facts.usage = await $.session.usage()
     Object.assign(facts, await modesOff($))
     facts.commands = await slashCommands($)
     facts.settings = await offersSettings($)
-    turns = await prompts($)
+  } catch {
+    // Partial session details still identify a confirmed rewind.
+  }
+  let rows = []
+  try {
     rows = earlier(await $.session.messages({ last: HISTORY }))
-  } catch (error) {
-    read = false
+  } catch {
+    // Keep the new conversation even when history is unavailable.
   }
   greeting = false
-  if (read || !rewound) {
-    if (picking) tell($, 'did', { n: picking })
-    picking = 0
-    facts.mode = mode || undefined
-    facts.bypass = bypass
-    tell($, 'hello', facts)
-    const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
-    let part = []
-    let size = 0
-    for (const row of rows) {
-      if (arriving.has(row.uuid)) continue
-      const length = JSON.stringify(row).length
-      if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
-        tell($, 'history', { rows: part })
-        part = []
-        size = 0
-      }
-      part.push(row)
-      size += length
+  if (picking) tell($, 'did', { n: picking })
+  picking = 0
+  facts.mode = mode || undefined
+  facts.bypass = bypass
+  tell($, 'hello', facts)
+  const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
+  let part = []
+  let size = 0
+  for (const row of rows) {
+    if (arriving.has(row.uuid)) continue
+    const length = JSON.stringify(row).length
+    if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+      tell($, 'history', { rows: part })
+      part = []
+      size = 0
     }
-    if (part.length > 0) tell($, 'history', { rows: part })
+    part.push(row)
+    size += length
   }
+  if (part.length > 0) tell($, 'history', { rows: part })
   pending.push(...early.splice(0))
   flush($)
 }
@@ -452,6 +444,16 @@ export function register(on) {
     return started
   })
 
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    // Only a conversation rewind binds the same id with replacement messages.
+    if (socket && result.id && result.id === e.id && Array.isArray(e.messages)) {
+      asked.clear()
+      await hello($, result.id)
+    }
+    return result
+  })
+
   on('session.end', async ($, e, next) => {
     asked.clear()
     tell($, 'end', { reason: e.reason })
@@ -488,18 +490,9 @@ export function register(on) {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (!e.agentId) {
-      turn = e.turnId
-      turns = await prompts($)
-    }
+    if (!e.agentId) turn = e.turnId
     tell($, 'turn', { agent: e.agentId })
     return next(e)
-  })
-
-  on('prompt.change', async ($, e, next) => {
-    const changed = await next(e)
-    if (socket && !greeting && (await prompts($)) < turns) hello($, true)
-    return changed
   })
 
   on('turn.step', async function* ($, e, next) {

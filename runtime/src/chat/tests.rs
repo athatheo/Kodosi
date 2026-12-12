@@ -512,6 +512,31 @@ fn reconnecting_only_keeps_messages_for_the_same_conversation() {
 }
 
 #[test]
+fn claude_returns_pending_messages_when_rewinding_the_same_session() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+    let handed = play
+        .chat
+        .queue("Before".to_owned(), None, Vec::new())
+        .unwrap();
+    assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
+    let pending = play
+        .chat
+        .queue("Next".to_owned(), None, Vec::new())
+        .unwrap();
+    play.take(&json!({"k":"hello","agent":"claude","session":"first","rewound":true}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert!(play.chat.queued().is_empty());
+    assert_eq!(play.view.queued.len(), 2);
+    for (row, id) in play.view.queued.iter().zip([handed, pending]) {
+        assert_eq!(row.id, id);
+        assert!(!play.agent.has(&id));
+        assert!(row.refused.is_some());
+        assert!(row.given.is_none());
+    }
+}
+
+#[test]
 fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
     let mut play = Play::new(Box::new(Claude::default()));
     play.take(&json!({"k":"hello","agent":"claude","session":"first"}));

@@ -252,13 +252,12 @@ impl Claude {
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let conversation = text(event, "session");
-        let other = !self.conversation.is_empty() && self.conversation != conversation;
-        if other {
+        let replaced = (!self.conversation.is_empty() && self.conversation != conversation)
+            || event.get("rewound").and_then(Value::as_bool) == Some(true);
+        self.awaiting_session = false;
+        let closed = if replaced {
             self.handed.clear();
             chat.return_pending();
-        }
-        self.awaiting_session = false;
-        let closed = if other || event.get("rewound").and_then(Value::as_bool) == Some(true) {
             self.renew(chat)
         } else {
             Vec::new()
