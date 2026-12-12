@@ -12,6 +12,7 @@ const WAITING_MOST: usize = 2 * 1024 * 1024;
 const MOST_READY_MARKS: usize = 64;
 const WAITING_DRAINED: usize = 256 * 1024;
 const LATE: Duration = Duration::from_millis(250);
+const FIRST_ACK_WAIT: Duration = Duration::from_millis(400);
 const LATE_FOR: Duration = Duration::from_millis(500);
 pub(crate) const QUEUED_MOST: usize = 3;
 const KEYFRAME_FLOOR: Duration = Duration::from_secs(1);
@@ -66,7 +67,6 @@ struct Seat {
     anchor_after: Option<Instant>,
     sent: VecDeque<Sent>,
     waiting: usize,
-    due_at: Instant,
     taken: u64,
     carried: VecDeque<(Instant, u64)>,
     late_since: Option<Instant>,
@@ -92,7 +92,6 @@ impl Seat {
             anchor_after: None,
             sent: VecDeque::new(),
             waiting: 0,
-            due_at: now,
             taken: 0,
             carried: VecDeque::new(),
             late_since: None,
@@ -132,8 +131,8 @@ impl Seat {
             return true;
         }
         // Without a first acknowledgement there is no measured round trip.
-        // Count the startup grace from the first frame, so a slow keyframe
-        // cannot queue another half second of changes at the initial rate.
+        // Allow a distant viewer time to acknowledge the first picture,
+        // then stop filling the link at the initial rate.
         if !self.local
             && self.transported.is_none()
             && self.taken == 0
@@ -141,7 +140,7 @@ impl Seat {
             && self
                 .sent
                 .front()
-                .is_some_and(|first| now.duration_since(first.at) >= LATE_FOR)
+                .is_some_and(|first| now.duration_since(first.at) >= FIRST_ACK_WAIT)
         {
             return true;
         }
@@ -183,10 +182,14 @@ impl Seat {
         }
         self.holds = Holds::Stream;
         self.anchor_after = None;
-        if self.sent.is_empty() {
+        // Only outstanding frames can delay this one. A keyframe may have
+        // finished much sooner than its estimated time on the wire.
+        let start = if let Some(last) = self.sent.back() {
+            last.due.max(now)
+        } else {
             self.heard_at = now;
-        }
-        self.due_at = self.due_at.max(now) + crossing(bytes, bitrate);
+            now
+        };
         self.said_at = now;
         self.waiting += bytes;
         self.sent.push_back(Sent {
@@ -194,7 +197,7 @@ impl Seat {
             bytes,
             at: now,
             kind,
-            due: self.due_at,
+            due: start + crossing(bytes, bitrate),
             taken: self.taken,
             heard_at: self.heard_at,
         });
@@ -246,7 +249,11 @@ impl Seat {
         if steers {
             self.queue = Some(lateness);
         }
-        if lateness > QUEUE_LIMIT {
+        // A small update on an otherwise idle link can tell us about
+        // delay, but its delivery rate says little about capacity.
+        if lateness > QUEUE_LIMIT
+            && (!self.sent.is_empty() || sent.due.duration_since(sent.at) >= QUEUE_LIMIT)
+        {
             let micros = now.duration_since(sent.heard_at).as_micros();
             let bits = u128::from(self.taken - sent.taken) * 8;
             if let Some(rate) = (bits * 1_000_000).checked_div(micros) {
@@ -267,8 +274,19 @@ impl Seat {
         }
     }
 
-    fn carried(&mut self, now: Instant) -> Option<u64> {
+    fn carried(&mut self, pipe_full: bool, now: Instant) -> Option<u64> {
         self.forget_carried(now);
+        // Only apply the measured ceiling while there is still a backlog.
+        // A short stall can clear entirely between steering passes.
+        if self.holds == Holds::Stream
+            && !pipe_full
+            && self
+                .sent
+                .front()
+                .is_none_or(|first| now.duration_since(first.at) < QUEUE_LIMIT)
+        {
+            return None;
+        }
         self.carried.iter().map(|(_, rate)| *rate).max()
     }
 }
@@ -830,7 +848,7 @@ impl Flow {
             if seat.holds == Holds::Stream {
                 queue = queue.max(fresh);
             }
-            if let Some(rate) = seat.carried(now) {
+            if let Some(rate) = seat.carried(pipe_full, now) {
                 carried = Some(carried.map_or(rate, |least| least.min(rate)));
             }
         }
@@ -1219,12 +1237,12 @@ mod tests {
         flow.ack("answered", 1, after(now, 100));
         flow.frame(2, FrameKind::Delta, None, 300_000, after(now, 150), none);
         assert_eq!(
-            send(&mut flow, 3, FrameKind::Delta, after(now, 400))
+            send(&mut flow, 3, FrameKind::Delta, after(now, 399))
                 .to
                 .len(),
             4
         );
-        let next = send(&mut flow, 4, FrameKind::Delta, now + LATE_FOR);
+        let next = send(&mut flow, 4, FrameKind::Delta, after(now, 400));
         assert_eq!(next.to, ["answered", "local", "transport"]);
         for id in 1..=3 {
             flow.ack("first", id, after(now, 650));
@@ -1575,6 +1593,63 @@ mod tests {
             send(&mut flow, 2, FrameKind::Delta, now + HOPELESS).to,
             ["here"]
         );
+    }
+
+    #[test]
+    fn a_delivered_keyframe_cannot_hide_the_next_slowdown() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        // At the initial target this keyframe would occupy the link for a
+        // second. Its actual acknowledgement clears that estimate.
+        flow.frame(1, FrameKind::Key, None, 1_000_000, now, none);
+        flow.ack("phone", 1, after(now, 100));
+        send(&mut flow, 2, FrameKind::Delta, after(now, 110));
+        flow.ack("phone", 2, after(now, 130));
+
+        flow.frame(3, FrameKind::Delta, None, 60_000, after(now, 150), none);
+        flow.ack("phone", 3, after(now, 350));
+        assert!(
+            flow.steer(Some("phone"), after(now, 350))
+                .is_some_and(|rate| rate < FIRST_BITRATE)
+        );
+    }
+
+    #[test]
+    fn the_delivery_ceiling_only_applies_while_video_is_backed_up() {
+        for pending in [false, true] {
+            let now = Instant::now();
+            let mut flow = flow_with(&["phone"], now);
+            flow.frame(1, FrameKind::Key, None, 60_000, now, none);
+            if pending {
+                send(&mut flow, 2, FrameKind::Delta, after(now, 50));
+            }
+            flow.ack("phone", 1, after(now, 200));
+            // The same late frame warrants a normal cut once drained.
+            // With a backlog, follow measured delivery (2.4 Mbit/s) at 85%.
+            let rate = if pending { 2_040_000 } else { 6_400_000 };
+            assert_eq!(flow.steer(Some("phone"), after(now, 210)), Some(rate));
+        }
+    }
+
+    #[test]
+    fn a_small_update_after_idle_cannot_measure_link_capacity() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.ack("phone", 1, after(now, 20));
+        send(&mut flow, 2, FrameKind::Delta, after(now, 30));
+        flow.ack("phone", 2, after(now, 50));
+
+        send(&mut flow, 3, FrameKind::Delta, after(now, 1000));
+        flow.ack("phone", 3, after(now, 1100));
+        // Keep the delay response, without equating 100 bytes in 100 ms
+        // with a link that can only deliver 8 kbit/s.
+        assert_eq!(
+            flow.steer(Some("phone"), after(now, 1100)),
+            Some(FIRST_BITRATE / 5 * 4)
+        );
+        send(&mut flow, 4, FrameKind::Delta, after(now, 1200));
+        assert_eq!(flow.steer(Some("phone"), after(now, 1400)), None);
     }
 
     #[test]
