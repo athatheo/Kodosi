@@ -24,6 +24,7 @@ import androidx.webkit.WebViewFeature
 import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.runtime.number
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,6 +32,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+internal fun interface ViewReply {
+    fun send(json: String)
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 internal abstract class ViewHost(
@@ -73,6 +78,8 @@ internal abstract class ViewHost(
 
     protected abstract fun receive(message: JsonObject)
 
+    protected open fun request(message: JsonObject, reply: ViewReply) = reply.send("null")
+
     protected open fun booted() {}
 
     protected open fun unloaded() {}
@@ -98,12 +105,25 @@ internal abstract class ViewHost(
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "${name}Native", setOf(ORIGIN)) { _, message, origin, main, _ ->
-                if (!main || origin.toString() != ORIGIN || closed) return@addWebMessageListener
+            val channel = "${name}Native"
+            WebViewCompat.addWebMessageListener(web, channel, setOf(ORIGIN)) { source, message, origin, main, proxy ->
+                if (!main || origin.toString() != ORIGIN || closed || stopped || source !== this@ViewHost.web) {
+                    return@addWebMessageListener
+                }
                 val value =
                     runCatching { RuntimeJson.parseToJsonElement(message.data.orEmpty()) as? JsonObject }.getOrNull()
                         ?: return@addWebMessageListener
-                receive(value)
+                val id = value.number("request")
+                if (id == null) {
+                    receive(value)
+                } else {
+                    // The reply proxy belongs to the frame that made this request.
+                    request(value) { json ->
+                        if (!closed && !stopped && source === this@ViewHost.web) {
+                            proxy.postMessage("[$id,$json]")
+                        }
+                    }
+                }
             }
         } else {
             problem = Problem.OUTDATED
@@ -116,6 +136,7 @@ internal abstract class ViewHost(
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (closed || stopped || view !== this@ViewHost.web) return true
                 if (request.url.toString() == start && !ready) return false
                 if (request.isForMainFrame && request.hasGesture()) scope.launch { follow(request.url.toString()) }
                 return true
@@ -128,6 +149,19 @@ internal abstract class ViewHost(
                     """
                     (() => {
                       try {
+                        if (window.${name}Host) return true;
+                        const pending = new Map();
+                        let request = 0;
+                        ${name}Native.onmessage = ({data}) => {
+                          const [id, result] = JSON.parse(data);
+                          const resolve = pending.get(id);
+                          pending.delete(id);
+                          resolve?.(result);
+                        };
+                        const ask = (type, data) => new Promise(resolve => {
+                          pending.set(++request, resolve);
+                          ${name}Native.postMessage(JSON.stringify({type, data, request}));
+                        });
                         const tell = (type, data) => ${name}Native.postMessage(JSON.stringify({type, data}));
                         window.${name}Host = window.${name}View.hosted(
                           {${options()}, theme: $theme, language: $language},
@@ -138,7 +172,7 @@ internal abstract class ViewHost(
                     })()
                     """.trimIndent()
                 ) { hosted ->
-                    if (closed || view !== this@ViewHost.web || stopped) return@evaluateJavascript
+                    if (closed || ready || view !== this@ViewHost.web || stopped) return@evaluateJavascript
                     if (hosted != "true") {
                         problem = Problem.UNAVAILABLE
                         return@evaluateJavascript
