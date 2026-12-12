@@ -181,6 +181,53 @@ fn an_open_canvas_follows_its_restarted_host_unless_another_session_was_chosen()
 }
 
 #[test]
+fn restarting_the_app_while_the_host_is_away_keeps_the_open_canvas() {
+    let mut app = App::new();
+    app.show("work");
+    app.show("other");
+    app.does("canvas", "work");
+    app.list(&[on_mini("other")]);
+    assert_eq!(app.selected(), Some("other"));
+
+    let mut restarted = App::new();
+    restarted.account(&app.saved);
+    let mut work = again("work 2", "work");
+    work["local"] = json!(true);
+    restarted.list(&[on_mini("other"), work]);
+    assert_eq!(restarted.staged(), ["work 2", "other"]);
+    assert_eq!(restarted.stage["canvas"], "work 2");
+}
+
+#[test]
+fn a_previous_canvas_cannot_take_over_after_the_new_selection_also_restarts() {
+    let mut app = App::new();
+    app.show("work");
+    app.show("other");
+    app.does("canvas", "work");
+    app.list(&[on_mini("other")]);
+    app.does("select", "other");
+    app.list(&[]);
+    app.list(&[again("work 2", "work")]);
+    assert!(app.stage["canvas"].is_null());
+    app.list(&[again("work 2", "work"), again("other 2", "other")]);
+    assert_eq!(app.selected(), Some("other 2"));
+    assert!(app.stage["canvas"].is_null());
+}
+
+#[test]
+fn choosing_the_grid_while_a_canvas_is_away_stays_in_the_grid() {
+    let mut app = App::new();
+    app.show("work");
+    app.does("canvas", "work");
+    app.list(&[]);
+    app.act(json!({"type": "layout", "layout": "grid"}));
+    app.list(&[again("work 2", "work")]);
+    assert_eq!(app.selected(), Some("work 2"));
+    assert!(app.stage["focused"].is_null());
+    assert!(app.stage["canvas"].is_null());
+}
+
+#[test]
 fn folder_arrangement_preserves_other_computers_and_persists_across_reload() {
     let mut app = App::new();
     app.account(&Saved::default());
