@@ -8,17 +8,17 @@ use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{
     AllocAnyThread, DefinedClass, define_class, msg_send,
     rc::Retained,
-    runtime::{NSObject, NSObjectProtocol, ProtocolObject},
+    runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_core_foundation::{
-    CFArray, CFDictionary, CFNumber, CFRetained, CFString, CGPoint, CGRect, CGSize, Type,
+    CFDictionary, CFNumber, CFRetained, CFString, CGPoint, CGRect, CGSize, Type,
 };
 use objc2_core_graphics::{kCGColorSpaceSRGB, kCGDisplayStreamYCbCrMatrix_ITU_R_709_2};
 use objc2_core_media::{CMSampleBuffer, CMTime, CMTimeFlags};
 use objc2_core_video::{
     CVPixelBufferGetHeight, CVPixelBufferGetWidth, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSError, NSString, NSValue};
 use objc2_screen_capture_kit::{
     SCCaptureResolutionType, SCContentFilter, SCFrameStatus, SCStream, SCStreamConfiguration,
     SCStreamDelegate, SCStreamFrameInfoDirtyRects, SCStreamFrameInfoScreenRect,
@@ -264,13 +264,9 @@ impl Frames {
         };
         let pixels =
             number(CVPixelBufferGetWidth(&picture)) * number(CVPixelBufferGetHeight(&picture));
-        let shown = value::<CFDictionary>(&info, frame_info(Key::ScreenRect)).and_then(rect);
         let changed = dirty(&info).map_or(1.0, |dirty| (dirty / pixels.max(1.0)).min(1.0));
         let mut encoding = self.lock();
-        let region = encoding
-            .display
-            .zip(shown)
-            .and_then(|(display, shown)| region(display, shown));
+        let region = encoding.display.and_then(|display| region(display, &info));
         let changed = if std::mem::take(&mut encoding.fresh) {
             1.0
         } else {
@@ -351,17 +347,49 @@ fn status(info: &CFDictionary) -> Option<SCFrameStatus> {
         .map(SCFrameStatus)
 }
 
-fn dirty(info: &CFDictionary) -> Option<f64> {
-    let rects = value::<CFArray>(info, frame_info(Key::DirtyRects))?;
-    Some(
-        (0..rects.count())
-            .filter_map(|index| item::<CFDictionary>(rects, index).and_then(rect))
-            .map(|rect| rect.size.width * rect.size.height)
-            .sum(),
-    )
+fn attachment(info: &CFDictionary, key: Key) -> Option<&AnyObject> {
+    // SAFETY: these ScreenCaptureKit attachments are Foundation objects borrowed from
+    // the immutable sample dictionary. Check the concrete class before using a value.
+    unsafe {
+        info.value(ptr::from_ref(frame_info(key)).cast())
+            .cast::<AnyObject>()
+            .as_ref()
+    }
 }
 
-fn region(display: CGRect, shown: CGRect) -> Option<Region> {
+fn rectangle(object: &AnyObject) -> Option<CGRect> {
+    // The SDK documents boxed CGRects. ScreenCaptureKit also uses Core Graphics
+    // dictionaries for rectangle metadata.
+    let bounds = if let Some(dictionary) = object.downcast_ref::<NSDictionary>() {
+        let dictionary: &CFDictionary<AnyObject, AnyObject> = dictionary.as_ref();
+        rect(dictionary.as_opaque())?
+    } else {
+        object.downcast_ref::<NSValue>()?.get_rect()?
+    };
+    let CGSize { width, height } = bounds.size;
+    (bounds.origin.x.is_finite()
+        && bounds.origin.y.is_finite()
+        && width.is_finite()
+        && height.is_finite()
+        && width >= 0.0
+        && height >= 0.0)
+        .then_some(bounds)
+}
+
+fn dirty(info: &CFDictionary) -> Option<f64> {
+    let rects = attachment(info, Key::DirtyRects)?.downcast_ref::<NSArray>()?;
+    // A partial sum would make the encoder underestimate an unfamiliar update.
+    rects.iter().try_fold(0.0, |area, object| {
+        let size = rectangle(&object)?.size;
+        Some(area + size.width * size.height)
+    })
+}
+
+fn region(display: CGRect, info: &CFDictionary) -> Option<Region> {
+    let shown = rectangle(attachment(info, Key::ScreenRect)?)?;
+    if shown.size.width == 0.0 || shown.size.height == 0.0 {
+        return None;
+    }
     let region = Region {
         x: shown.origin.x - display.origin.x,
         y: shown.origin.y - display.origin.y,
@@ -377,4 +405,72 @@ fn region(display: CGRect, shown: CGRect) -> Option<Region> {
 
 fn number(count: usize) -> f64 {
     f64::from(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2::runtime::AnyObject;
+    use objc2_core_foundation::{CFArray, CFDictionary, CFType, CGPoint, CGRect, CGSize};
+    use objc2_core_graphics::CGRectCreateDictionaryRepresentation;
+    use objc2_foundation::{NSArray, NSDictionary, NSString, NSValue};
+
+    use super::{Key, Region, dirty, frame_info, region};
+
+    fn changed(objects: &[&AnyObject]) -> Option<f64> {
+        let array = NSArray::from_slice(objects);
+        let rects: &CFArray<AnyObject> = array.as_ref();
+        let info = CFDictionary::from_slices(&[frame_info(Key::DirtyRects)], &[rects]);
+        dirty(info.as_opaque())
+    }
+
+    #[test]
+    fn dirty_rectangles_accept_boxed_values_and_dictionaries() {
+        let first = NSValue::new(CGRect::new(CGPoint::ZERO, CGSize::new(4.0, 5.0)));
+        let second = CGRectCreateDictionaryRepresentation(CGRect::new(
+            CGPoint::new(16.0, 10.0),
+            CGSize::new(8.0, 6.0),
+        ));
+        let second: &CFType = second.as_ref();
+        let second: &AnyObject = second.as_ref();
+        assert_eq!(changed(&[]), Some(0.0));
+        assert_eq!(changed(&[second]), Some(48.0));
+        assert_eq!(changed(&[&first]), Some(20.0));
+        assert_eq!(changed(&[&first, second]), Some(68.0));
+    }
+
+    #[test]
+    fn screen_rectangles_are_relative_to_the_shared_display() {
+        let display = CGRect::new(CGPoint::new(-1600.0, -100.0), CGSize::new(1600.0, 900.0));
+        let crop = CGRect::new(CGPoint::new(-1400.0, 0.0), CGSize::new(800.0, 450.0));
+        let offset = |shown| {
+            let shown = NSValue::new(shown);
+            let key: &NSString = frame_info(Key::ScreenRect).as_ref();
+            let info = NSDictionary::from_slices(&[key], &[&*shown]);
+            let info: &CFDictionary<NSString, NSValue> = info.as_ref();
+            region(display, info.as_opaque())
+        };
+        assert_eq!(offset(display), None);
+        assert_eq!(offset(CGRect::ZERO), None);
+        assert_eq!(
+            offset(crop),
+            Some(Region {
+                x: 200.0,
+                y: 100.0,
+                width: 800.0,
+                height: 450.0
+            })
+        );
+        let dictionary = CGRectCreateDictionaryRepresentation(crop);
+        let info = CFDictionary::from_slices(&[frame_info(Key::ScreenRect)], &[&*dictionary]);
+        assert_eq!(region(display, info.as_opaque()), offset(crop));
+    }
+
+    #[test]
+    fn unrecognized_damage_is_not_an_unchanged_frame() {
+        let first = NSValue::new(CGRect::new(CGPoint::ZERO, CGSize::new(4.0, 5.0)));
+        let unknown = NSValue::new(CGPoint::ZERO);
+        let invalid = NSValue::new(CGRect::new(CGPoint::ZERO, CGSize::new(f64::NAN, 1.0)));
+        assert_eq!(changed(&[&first, &unknown]), None);
+        assert_eq!(changed(&[&invalid]), None);
+    }
 }
