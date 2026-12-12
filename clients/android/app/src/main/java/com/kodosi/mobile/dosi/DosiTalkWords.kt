@@ -11,6 +11,7 @@ import android.util.Log
 import com.kodosi.mobile.chat.SpeechHearing
 import com.kodosi.mobile.chat.TalkNote
 import com.kodosi.mobile.runtime.Ffi
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -47,27 +48,35 @@ internal class DosiTalkWords(
         }
 
         fun write(bytes: ByteArray, count: Int) {
-            try {
+            val written = try {
                 Os.write(pipe[1].fileDescriptor, bytes, 0, count)
-                unread = 0
             } catch (_: ErrnoException) {
-                missed++
-                unread += count
+                0
             }
+            if (written < count) missed++
+            unread = if (written == count) 0 else unread + count - written
         }
 
         // Without silence after the sound, the recognizer loses a last short word.
         fun end(at: Double) {
             to = at
             write(SILENCE, SILENCE.size)
-            runCatching { pipe[1].close() }
+            close(pipe[1])
+        }
+
+        private fun close(end: ParcelFileDescriptor) {
+            try {
+                end.close()
+            } catch (error: IOException) {
+                Log.w(TAG, "Could not close the speech recognizer pipe.", error)
+            }
         }
 
         fun close() {
             if (missed > 0) {
                 Log.w(TAG, "The recognizer of a talk with Dosi missed $missed pieces of the microphone's sound.")
             }
-            pipe.forEach { runCatching { it.close() } }
+            pipe.forEach(::close)
         }
     }
 

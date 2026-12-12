@@ -159,7 +159,10 @@ internal object BooxPen {
             val mode = updates.repaint ?: return@guard
             updates.set.invoke(content, mode)
             content.invalidate()
-            content.postDelayed({ runCatching { updates.reset.invoke(content) } }, REPAINT_MILLIS)
+            content.postDelayed({
+                runCatching { updates.reset.invoke(content) }
+                    .onFailure { Log.w(TAG, "BOOX could not restore the display mode.", it) }
+            }, REPAINT_MILLIS)
         }
     }
 
@@ -171,6 +174,7 @@ internal object BooxPen {
 
     private fun release() {
         runCatching { calls?.penState?.invoke(null, STOP) }
+            .onFailure { Log.w(TAG, "BOOX could not stop handwriting.", it) }
         drawing = false
         host.clear()
         regions = IntArray(0)
@@ -192,11 +196,11 @@ internal object BooxPen {
         runCatching(call).onFailure {
             Log.w(TAG, "BOOX handwriting mode stopped after a call that failed.", it)
             broken = true
-            host.clear()
             runCatching { calls?.enablePost?.invoke(null, 1) }
+                .onFailure { Log.w(TAG, "BOOX could not restore screen updates.", it) }
             runCatching { calls?.penState?.invoke(null, PAUSE) }
-            runCatching { calls?.penState?.invoke(null, STOP) }
-            drawing = false
+                .onFailure { Log.w(TAG, "BOOX could not pause handwriting.", it) }
+            release()
             view.invalidate()
         }
     }

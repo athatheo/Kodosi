@@ -39,6 +39,5 @@ private val onyx: Boolean by lazy {
             "Landroid/view/View;->setDefaultUpdateMode",
             "Landroid/view/View;->resetUpdateMode"
         )
-    }
-    true
+    }.getOrDefault(false)
 }

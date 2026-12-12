@@ -92,6 +92,30 @@ class TerminalConnectionTest {
     }
 
     @Test
+    fun clipboardConsentAppliesOnceToTheSameFocusedTerminal() = runBlocking {
+        Fixture().use { fixture ->
+            val link = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            assertEquals(Ffi.OK, install(link))
+            fixture.runtime.succeed(link)
+            link.onControl(applied(withTimeout(5_000) { fixture.focuses.receive() }))
+            val request = requireNotNull(fixture.connection.clipboardReader())
+            fixture.connection.inputFocus(false)
+            fixture.connection.inputFocus(true)
+            link.onControl(applied(withTimeout(5_000) { fixture.focuses.receive() }))
+            assertFalse(request("stale"))
+            val replaced = requireNotNull(fixture.connection.clipboardReader())
+            val current = requireNotNull(fixture.connection.clipboardReader())
+            assertFalse(replaced("replaced"))
+            assertTrue(current("abc"))
+            assertFalse(current("twice"))
+            assertArrayEquals(
+                "\u001b]52;c;YWJj\u0007".encodeToByteArray(),
+                withTimeout(5_000) { fixture.runtime.inputs.receive() }
+            )
+        }
+    }
+
+    @Test
     fun aKeptScreenTakesNoInputUntilTheTerminalIsLiveAgain() = runBlocking {
         Fixture().use { fixture ->
             val first = withTimeout(5_000) { fixture.runtime.connections.receive() }

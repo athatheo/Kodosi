@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.util.Log
 import android.view.Surface
 import androidx.compose.ui.unit.IntSize
 import com.kodosi.mobile.runtime.RuntimeJson
@@ -395,6 +396,33 @@ internal fun deviceDecoders(codec: VideoCodec, size: IntSize): List<String> {
         .map { it.name }
 }
 
+// A slow display needs only the newest decoded picture. Its deadline is relative to
+// the last presentation, so replacing it cannot postpone a refresh indefinitely.
+internal class VideoPacer {
+    private var pending: Int? = null
+    private var shownAt = Long.MIN_VALUE
+
+    fun take(): Int? = pending.also { pending = null }
+
+    inline fun offer(index: Int, now: Long, gap: Long, discard: (Int) -> Unit): Long {
+        take()?.let(discard)
+        if (shownAt == Long.MIN_VALUE || gap == 0L) return 0
+        val remaining = gap - (now - shownAt)
+        if (remaining <= 0L) return 0
+        pending = index
+        return (remaining + 999_999) / 1_000_000
+    }
+
+    fun shown(now: Long) {
+        shownAt = now
+    }
+
+    fun reset() {
+        pending = null
+        shownAt = Long.MIN_VALUE
+    }
+}
+
 internal class VideoDecoder(
     private val surface: Surface,
     private val sized: (IntSize) -> Unit,
@@ -428,8 +456,7 @@ internal class VideoDecoder(
     private val failures = mutableMapOf<String, Int>()
     private val buffers = ArrayDeque<Int>()
 
-    private var held: Int? = null
-    private var shownAt = 0L
+    private val pacer = VideoPacer()
     private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
     fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec): Boolean = lock.withLock {
@@ -511,19 +538,14 @@ internal class VideoDecoder(
                     lock.withLock {
                         if (closed || this@VideoDecoder.codec !== codec) return
                         if (info.size <= 0) {
-                            runCatching { codec.releaseOutputBuffer(index, false) }
+                            discard(codec, index)
                             return
                         }
-                        val gap = pace()
-                        val now = System.nanoTime()
-                        if (gap > 0 && (held != null || now - shownAt < gap)) {
-                            held?.let { runCatching { codec.releaseOutputBuffer(it, false) } }
-                            held = index
+                        val delay = pacer.offer(index, System.nanoTime(), pace()) {
                             handler.removeCallbacks(showHeld)
-                            handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
-                        } else {
-                            show(codec, index)
+                            if (!discard(codec, it)) return
                         }
+                        if (delay > 0) handler.postDelayed(showHeld, delay) else show(codec, index)
                     }
                 }
 
@@ -564,22 +586,33 @@ internal class VideoDecoder(
         next.start()
     }
 
+    private fun discard(codec: MediaCodec, index: Int): Boolean = try {
+        codec.releaseOutputBuffer(index, false)
+        true
+    } catch (_: IllegalStateException) {
+        failed()
+        false
+    }
+
     private fun show(codec: MediaCodec, index: Int) {
-        runCatching { codec.releaseOutputBuffer(index, System.nanoTime()) }.onSuccess {
-            shownAt = System.nanoTime()
-            if (!showed) {
-                showed = true
-                start = null
-                name?.let(failures::remove)
-                rendered(this)
-            }
+        try {
+            codec.releaseOutputBuffer(index, System.nanoTime())
+        } catch (_: IllegalStateException) {
+            failed()
+            return
+        }
+        pacer.shown(System.nanoTime())
+        if (!showed) {
+            showed = true
+            start = null
+            name?.let(failures::remove)
+            rendered(this)
         }
     }
 
     private fun showHeld() {
         handler.removeCallbacks(showHeld)
-        val index = held ?: return
-        held = null
+        val index = pacer.take() ?: return
         codec?.let { show(it, index) }
     }
 
@@ -631,10 +664,13 @@ internal class VideoDecoder(
         askedFullSpeed = false
         configured = null
         again = null
-        held = null
+        pacer.reset()
         handler.removeCallbacks(showHeld)
-        runCatching { current?.stop() }
-        runCatching { current?.release() }
+        try {
+            current?.release()
+        } catch (error: IllegalStateException) {
+            Log.w("Kodosi", "Could not release the video decoder.", error)
+        }
         buffers.clear()
         waiting = true
         changed.signalAll()
@@ -642,15 +678,18 @@ internal class VideoDecoder(
 
     override fun close() {
         val released = CountDownLatch(1)
-        handler.post {
-            lock.withLock {
-                closed = true
-                reset()
+        val posted = handler.post {
+            try {
+                lock.withLock {
+                    closed = true
+                    reset()
+                }
+            } finally {
+                thread.quitSafely()
+                released.countDown()
             }
-            thread.quitSafely()
-            released.countDown()
         }
-        released.await(CLOSE_MS, TimeUnit.MILLISECONDS)
+        if (posted) released.await(CLOSE_MS, TimeUnit.MILLISECONDS)
     }
 
     // MediaFormat crop bounds are inclusive.

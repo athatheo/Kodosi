@@ -61,8 +61,10 @@ import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ViewHost
+import com.kodosi.mobile.ui.launchExternal
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
 import java.time.LocalDate
@@ -118,6 +120,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val dosiState by model.dosi.state.collectAsStateWithLifecycle()
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
+    val links by rememberUpdatedState(LocalLinkOpener.current)
 
     val targetsJson = remember(
         sessionsState.sessions,
@@ -169,18 +172,13 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
             val shareIntent = Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text)
-            runCatching {
-                context.startActivity(
-                    Intent.createChooser(shareIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
+            val chooser = Intent.createChooser(shareIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!context.launchExternal(chooser)) model.notify(model.words.didNotWork)
         }
         page.onOpenUrl = { url ->
-            val uri = url.toUri()
-            if (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+            when (url.toUri().scheme?.lowercase()) {
+                "http", "https" -> links.open(url)
+                else -> model.notify(context.getString(R.string.invalid_link))
             }
         }
         page.onPickFile = { pickFiles.launch(arrayOf("*/*")) }

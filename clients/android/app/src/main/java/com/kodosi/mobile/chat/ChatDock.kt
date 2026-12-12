@@ -116,7 +116,7 @@ internal fun ChatDock(
     draft: TextFieldState,
     talk: ChatTalk,
     models: KnownModels,
-    send: () -> Unit,
+    send: () -> Boolean,
     handOff: (ChatPeer) -> Boolean,
     showTerminal: () -> Unit,
     changesAgent: Boolean,
@@ -200,14 +200,14 @@ internal fun ChatDock(
     }
     val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
     val attachments = rememberDockAttachments(chat.attachments)
+    val refused = stringResource(R.string.did_not_work)
     val sendDraft = {
         val control = view.control(draft.text.toString())
         if (control != null && view.canWrite) {
             draft.clearText()
             open(control)
         } else {
-            attachments.refusal = null
-            send()
+            attachments.refusal = if (send()) null else refused
         }
     }
     val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null

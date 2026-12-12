@@ -41,10 +41,13 @@ import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.denied
+import com.kodosi.mobile.ui.launchExternal
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -141,60 +144,47 @@ fun PreviewPage(content: ByteArray, modifier: Modifier, selection: (suspend () -
 @Composable
 fun NativeFile(content: ByteArray, name: String, kind: String, modifier: Modifier) {
     val context = LocalContext.current
-    var file by remember { mutableStateOf<File?>(null) }
-    LaunchedEffect(content) {
-        val created = withContext(Dispatchers.IO) {
-            val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
-            val temp = File.createTempFile(
-                "canvas-",
-                ".$ext",
-                File(context.cacheDir, "canvas").apply { mkdirs() }
-            )
-            try {
-                temp.writeBytes(content)
-                temp
-            } catch (error: Throwable) {
-                temp.delete()
-                throw error
+    var file by remember(content, name) { mutableStateOf<File?>(null) }
+    var failed by remember(content, name) { mutableStateOf(false) }
+    LaunchedEffect(content, name) {
+        var created: File? = null
+        try {
+            file = withContext(Dispatchers.IO) {
+                val ext = name.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(16).ifEmpty { "bin" }
+                val directory = File(context.cacheDir, "canvas").apply { mkdirs() }
+                File.createTempFile("canvas-", ".$ext", directory).also {
+                    created = it
+                    it.writeBytes(content)
+                }
             }
-        }
-        val previous = file
-        file = created
-        if (previous != null) {
-            withContext(NonCancellable + Dispatchers.IO) { previous.delete() }
+            awaitCancellation()
+        } catch (_: IOException) {
+            failed = true
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { created?.delete() }
         }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            val current = file
-            file = null
-            if (current != null) {
-                Dispatchers.IO.dispatch(NonCancellable) { current.delete() }
-            }
-        }
+    if (failed) {
+        EmptyState(stringResource(R.string.file_unavailable))
+        return
     }
     val current = file ?: return
     if (kind == "pdf") {
         PdfPages(current, modifier)
     } else {
-        EmptyState(name, symbol = com.kodosi.mobile.ui.AppSymbol.FILE) {
+        var refused by remember(current) { mutableStateOf(false) }
+        EmptyState(
+            if (refused) stringResource(R.string.file_unavailable) else name,
+            symbol = com.kodosi.mobile.ui.AppSymbol.FILE
+        ) {
             KodosiTextButton(onClick = {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", current)
-                val type =
-                    android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(
-                        name.substringAfterLast('.').lowercase()
-                    )
-                        ?: "application/octet-stream"
-                runCatching {
-                    context.startActivity(
-                        Intent.createChooser(
-                            Intent(
-                                Intent.ACTION_VIEW
-                            ).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                            null
-                        )
-                    )
-                }
+                val type = android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(current.extension.lowercase()) ?: "application/octet-stream"
+                val intent = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, type)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                refused = !context.launchExternal(Intent.createChooser(intent, null))
             }) { Text(stringResource(R.string.open_in_app)) }
         }
     }

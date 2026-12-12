@@ -192,6 +192,20 @@ internal class DosiTalkSound(
         }
     }
 
+    private inline fun cleanUp(action: () -> Unit) {
+        try {
+            action()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Could not finish releasing a Dosi audio resource.", error)
+        }
+    }
+
+    private fun resetRoute() {
+        cleanUp { audio.clearCommunicationDevice() }
+        cleanUp { audio.mode = AudioManager.MODE_NORMAL }
+        cleanUp { audio.abandonAudioFocusRequest(focus) }
+    }
+
     fun stop() {
         running = false
         playback.close()
@@ -206,11 +220,11 @@ internal class DosiTalkSound(
         microphone = null
         loudspeaker = null
         // The thread of the microphone waits for sound until the microphone stops.
-        runCatching { stoppingMic?.stop() }
-        runCatching { stoppingTrack?.let(::discardAudio) }
+        cleanUp { stoppingMic?.stop() }
+        cleanUp { stoppingTrack?.let(::discardAudio) }
         level = 0f
-        audio.unregisterAudioDeviceCallback(devices)
-        if (awake.isHeld) awake.release()
+        cleanUp { audio.unregisterAudioDeviceCallback(devices) }
+        cleanUp { if (awake.isHeld) awake.release() }
         worn = null
         if (stoppingThreads.isNotEmpty() || stoppingEcho != null || stoppingNoise != null ||
             stoppingMic != null || stoppingTrack != null
@@ -219,22 +233,22 @@ internal class DosiTalkSound(
             lastStop = done
             thread(name = "kodosi-talk-stop", isDaemon = true) {
                 try {
-                    stoppingThreads.forEach { runCatching { it.join(JOIN_MILLIS) } }
-                    runCatching { stoppingEcho?.release() }
-                    runCatching { stoppingNoise?.release() }
-                    runCatching { stoppingMic?.release() }
-                    runCatching { stoppingTrack?.release() }
-                    audio.clearCommunicationDevice()
-                    audio.mode = AudioManager.MODE_NORMAL
-                    audio.abandonAudioFocusRequest(focus)
+                    try {
+                        stoppingThreads.forEach { it.join(JOIN_MILLIS) }
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                    cleanUp { stoppingEcho?.release() }
+                    cleanUp { stoppingNoise?.release() }
+                    cleanUp { stoppingMic?.release() }
+                    cleanUp { stoppingTrack?.release() }
+                    resetRoute()
                 } finally {
                     done.complete(Unit)
                 }
             }
         } else {
-            audio.clearCommunicationDevice()
-            audio.mode = AudioManager.MODE_NORMAL
-            audio.abandonAudioFocusRequest(focus)
+            resetRoute()
         }
     }
 
