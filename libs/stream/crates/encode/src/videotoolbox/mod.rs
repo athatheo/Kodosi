@@ -3,13 +3,12 @@ mod session;
 
 use std::{
     collections::VecDeque,
-    ptr::NonNull,
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     thread::JoinHandle,
     time::Instant,
 };
 
-use objc2_core_foundation::CFRetained;
+use objc2_core_foundation::{CFRetained, Type};
 use objc2_core_video::{CVPixelBuffer, CVPixelBufferGetHeight, CVPixelBufferGetWidth};
 use objc2_io_surface::IOSurfaceRef;
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
@@ -26,7 +25,6 @@ use crate::{
 
 const MOST_WAITING: usize = 2;
 
-#[derive(Clone)]
 struct Buffer {
     picture: CFRetained<CVPixelBuffer>,
     region: Option<Region>,
@@ -34,6 +32,70 @@ struct Buffer {
 
 // SAFETY: Core Video retains buffers atomically, and nothing writes a picture the encoder has.
 unsafe impl Send for Buffer {}
+
+struct Lease(CFRetained<IOSurfaceRef>);
+
+// SAFETY: the pool only reuses a surface after every reader gives up its use count.
+unsafe impl Send for Lease {}
+
+impl Lease {
+    fn new(surface: &IOSurfaceRef) -> Self {
+        let retained = surface.retain();
+        retained.increment_use_count();
+        Self(retained)
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.0.decrement_use_count();
+    }
+}
+
+enum Input {
+    Ready(Buffer),
+    Pooled(Lease, Option<Region>),
+}
+
+impl Buffer {
+    fn size(&self) -> (usize, usize) {
+        (
+            CVPixelBufferGetWidth(&self.picture),
+            CVPixelBufferGetHeight(&self.picture),
+        )
+    }
+}
+
+fn even_size(surface: &IOSurfaceRef) -> (usize, usize) {
+    (surface.width() & !1, surface.height() & !1)
+}
+
+impl Input {
+    fn size(&self) -> (usize, usize) {
+        match self {
+            Self::Ready(buffer) => buffer.size(),
+            Self::Pooled(surface, _) => even_size(&surface.0),
+        }
+    }
+
+    fn prepare(self, converter: &mut Option<Converter>) -> Result<Buffer, String> {
+        match self {
+            Self::Ready(buffer) => Ok(buffer),
+            Self::Pooled(surface, region) => objc2::rc::autoreleasepool(|_| {
+                let (width, height) = even_size(&surface.0);
+                let picture = converter_for(converter)?.surface(&surface.0, width, height)?;
+                Ok(Buffer { picture, region })
+            }),
+        }
+    }
+}
+
+fn converter_for(slot: &mut Option<Converter>) -> Result<&mut Converter, String> {
+    if let Some(converter) = slot {
+        return Ok(converter);
+    }
+    Ok(slot.insert(Converter::new()?))
+}
 
 pub(crate) fn encodable() -> Vec<Codec> {
     static CODECS: OnceLock<Vec<Codec>> = OnceLock::new();
@@ -64,7 +126,7 @@ struct Asked {
 }
 
 struct Slot {
-    picture: Option<Buffer>,
+    picture: Option<Input>,
     changed: f64,
     drawn_at: Instant,
     asked: VecDeque<Asked>,
@@ -101,6 +163,13 @@ impl Gate {
         if first {
             self.output.failed(problem);
         }
+    }
+
+    fn failed_submission(&self, choice: Option<Choice>, problem: String) {
+        if let Some(choice) = choice {
+            self.change(|slot| slot.rate.coded(choice, 0, Instant::now()));
+        }
+        self.fail(problem);
     }
 
     fn encoded(
@@ -236,29 +305,37 @@ impl Encoder {
     }
 
     pub(crate) fn encode(&mut self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
-        let nv12 = match picture {
-            Picture::Nv12(buffer) => {
-                // SAFETY: the caller passes a valid `CVPixelBufferRef`, which this retains.
-                let Some(buffer) = NonNull::new(buffer.cast::<CVPixelBuffer>())
-                    .map(|buffer| unsafe { CFRetained::retain(buffer) })
-                else {
-                    return;
-                };
-                Ok(buffer)
+        match self.input(picture, region) {
+            Ok(Some(input)) => {
+                // Release superseded pictures outside the encoder lock.
+                drop(self.gate.change(|slot| {
+                    slot.changed = (slot.changed + changed).min(1.0);
+                    slot.drawn_at = Instant::now();
+                    slot.retry_at = None;
+                    slot.picture.replace(input)
+                }));
             }
-            Picture::Surface(surface) => {
-                let Some(converter) = self.converter() else {
-                    return;
-                };
-                // SAFETY: the caller passes an `IOSurfaceRef` that is valid during this call.
-                let Some(surface) = (unsafe { surface.cast::<IOSurfaceRef>().as_ref() }) else {
-                    return;
-                };
-                let (width, height) = (surface.width() & !1, surface.height() & !1);
+            Ok(None) => {}
+            Err(problem) => self.gate.fail(problem),
+        }
+    }
+
+    fn input(
+        &mut self,
+        picture: Picture<'_>,
+        region: Option<Region>,
+    ) -> Result<Option<Input>, String> {
+        let picture = match picture {
+            Picture::Nv12(buffer) => buffer.retain(),
+            Picture::Surface(surface) | Picture::Pooled(surface) => {
+                let (width, height) = even_size(surface);
                 if width < 2 || height < 2 {
-                    return;
+                    return Ok(None);
                 }
-                converter.surface(surface, width, height)
+                if matches!(picture, Picture::Pooled(_)) {
+                    return Ok(Some(Input::Pooled(Lease::new(surface), region)));
+                }
+                converter_for(&mut self.converter)?.surface(surface, width, height)?
             }
             Picture::Pixels {
                 bgra,
@@ -267,33 +344,17 @@ impl Encoder {
             } => {
                 let (even_width, even_height) = (width & !1, height & !1);
                 if even_width < 2 || even_height < 2 {
-                    return;
+                    return Ok(None);
                 }
-                let Some(converter) = self.converter() else {
-                    return;
-                };
-                converter.pixels(bgra, even_width, even_height, width * 4)
+                converter_for(&mut self.converter)?.pixels(
+                    bgra,
+                    even_width,
+                    even_height,
+                    width * 4,
+                )?
             }
         };
-        match nv12 {
-            Ok(picture) => self.gate.change(|slot| {
-                slot.picture = Some(Buffer { picture, region });
-                slot.changed = (slot.changed + changed).min(1.0);
-                slot.drawn_at = Instant::now();
-                slot.retry_at = None;
-            }),
-            Err(problem) => self.gate.fail(problem),
-        }
-    }
-
-    fn converter(&mut self) -> Option<&mut Converter> {
-        if self.converter.is_none() {
-            match Converter::new() {
-                Ok(converter) => self.converter = Some(converter),
-                Err(problem) => self.gate.fail(problem),
-            }
-        }
-        self.converter.as_mut()
+        Ok(Some(Input::Ready(Buffer { picture, region })))
     }
 
     pub(crate) fn want_key(&self) {
@@ -335,11 +396,6 @@ impl Drop for Encoder {
     }
 }
 
-enum Job {
-    Encode(Buffer),
-    Again(Buffer),
-}
-
 enum Making {
     New,
     Repair,
@@ -347,7 +403,7 @@ enum Making {
 }
 
 struct Submission {
-    job: Job,
+    picture: Option<Input>,
     restart: bool,
     repair: Repair,
     held: Vec<u64>,
@@ -394,16 +450,12 @@ fn plan(
 ) -> Result<Submission, Option<Instant>> {
     let retry_due = slot.retry_at.is_some_and(|at| at <= now);
     let repair_due = retry_due || (slot.retry_at.is_none() && slot.repair != Repair::None);
-    let (buffer, making) = match (&slot.picture, last) {
-        (Some(picture), _) => (picture.clone(), Making::New),
-        (None, Some(last)) if repair_due => (last.clone(), Making::Repair),
-        (None, Some(last)) if !stills && slot.retry_at.is_none() => (last.clone(), Making::Pass),
+    let ((width, height), making) = match (&slot.picture, last) {
+        (Some(picture), _) => (picture.size(), Making::New),
+        (None, Some(last)) if repair_due => (last.size(), Making::Repair),
+        (None, Some(last)) if !stills && slot.retry_at.is_none() => (last.size(), Making::Pass),
         _ => return Err(slot.retry_at.filter(|at| *at > now)),
     };
-    let (width, height) = (
-        CVPixelBufferGetWidth(&buffer.picture),
-        CVPixelBufferGetHeight(&buffer.picture),
-    );
     let restart = shape != Some((width, height, slot.format));
     let repair = if stills || restart || (slot.repair == Repair::Recover && !slot.format.anchors) {
         Repair::Key
@@ -434,18 +486,15 @@ fn plan(
             Some(slot.rate.pass(pixels, now).ok_or(None)?.map_err(Some)?)
         }
     };
-    let job = if slot.picture.take().is_some() {
+    if slot.picture.is_some() {
         slot.changed = 0.0;
-        Job::Encode(buffer)
-    } else {
-        Job::Again(buffer)
-    };
+    }
     if retry_due {
         slot.retry_at = None;
     }
     slot.repair = Repair::None;
     Ok(Submission {
-        job,
+        picture: slot.picture.take(),
         restart,
         repair,
         held: std::mem::take(&mut slot.held),
@@ -458,23 +507,29 @@ fn work(gate: &Arc<Gate>) {
     let started = Instant::now();
     let mut session: Option<Session> = None;
     let mut last: Option<Buffer> = None;
+    let mut converter = None;
     let mut submitted: usize = 0;
     while let Some(submission) = next(gate, last.as_ref(), session.as_ref().map(Session::shape)) {
-        let (Job::Encode(buffer) | Job::Again(buffer)) = &submission.job;
+        if let Some(input) = submission.picture {
+            match input.prepare(&mut converter) {
+                Ok(buffer) => last = Some(buffer),
+                Err(problem) => {
+                    gate.failed_submission(submission.choice, problem);
+                    continue;
+                }
+            }
+        }
+        let Some(buffer) = &last else {
+            continue;
+        };
         let picture = &buffer.picture;
         if submission.restart {
             session = None;
-            let (width, height) = (
-                CVPixelBufferGetWidth(picture),
-                CVPixelBufferGetHeight(picture),
-            );
+            let (width, height) = buffer.size();
             match Session::start(width, height, submission.format, gate) {
                 Ok(started) => session = Some(started),
                 Err(problem) => {
-                    if let Some(choice) = submission.choice {
-                        gate.change(|slot| slot.rate.coded(choice, 0, Instant::now()));
-                    }
-                    gate.fail(problem);
+                    gate.failed_submission(submission.choice, problem);
                     continue;
                 }
             }
@@ -507,9 +562,6 @@ fn work(gate: &Arc<Gate>) {
             // VideoToolbox can also call us before encode returns.
             // Completing by number makes a second notification harmless.
             gate.encoded(submitted, status, dropped, None, submission.format.codec);
-        }
-        if let Job::Encode(picture) = submission.job {
-            last = Some(picture);
         }
     }
 }
@@ -635,6 +687,63 @@ mod tests {
         (frames, encoder)
     }
 
+    fn surface() -> CFRetained<objc2_io_surface::IOSurfaceRef> {
+        use objc2_core_foundation::{CFDictionary, CFNumber};
+        use objc2_io_surface::{
+            IOSurfaceRef, kIOSurfaceBytesPerElement, kIOSurfaceHeight, kIOSurfacePixelFormat,
+            kIOSurfaceWidth,
+        };
+
+        // SAFETY: these are the framework's immutable property keys.
+        let keys = unsafe {
+            [
+                kIOSurfaceWidth,
+                kIOSurfaceHeight,
+                kIOSurfaceBytesPerElement,
+                kIOSurfacePixelFormat,
+            ]
+        };
+        let values = [321, 241, 4, i64::from(u32::from_be_bytes(*b"BGRA"))].map(CFNumber::new_i64);
+        let properties =
+            CFDictionary::from_slices(&keys, &values.each_ref().map(std::ops::Deref::deref));
+        // SAFETY: the properties describe a single BGRA plane with four bytes per pixel.
+        unsafe { IOSurfaceRef::new(properties.as_opaque()) }.unwrap()
+    }
+
+    #[test]
+    fn replacing_pending_video_releases_only_its_own_read_of_the_local_picture() {
+        let a = surface();
+        let b = surface();
+        let (_, mut video) = pending_frames();
+        let (_, mut preview) = pending_frames();
+        assert!(!a.is_in_use());
+        video.encode(Picture::Pooled(&a), None, 1.0);
+        preview.encode(Picture::Pooled(&a), None, 1.0);
+        assert!(a.is_in_use());
+        video.encode(Picture::Pooled(&b), None, 1.0);
+        assert!(a.is_in_use() && b.is_in_use());
+        drop(preview);
+        assert!(!a.is_in_use());
+        assert!(b.is_in_use());
+        drop(video);
+        assert!(!b.is_in_use());
+    }
+
+    #[test]
+    fn repair_uses_converted_pixels_without_holding_the_local_surface() {
+        let a = surface();
+        let frames = Arc::new(Frames::default());
+        let mut video = Encoder::stills(Format::default(), Arc::clone(&frames) as Arc<dyn Output>);
+        video.encode(Picture::Pooled(&a), None, 1.0);
+        wait_for(&frames, 1);
+        assert!(!a.is_in_use());
+        video.want_key();
+        wait_for(&frames, 2);
+        let sent = frames.0.lock().unwrap();
+        assert_eq!(sent[1].kind, FrameKind::Key);
+        assert!(!a.is_in_use());
+    }
+
     fn complete(encoder: &Encoder, number: usize, dropped: bool) {
         let sample = (!dropped).then(|| Coded {
             key: true,
@@ -699,11 +808,7 @@ mod tests {
             width: 160.0,
             height: 120.0,
         };
-        encoder.encode(
-            Picture::Nv12(CFRetained::as_ptr(&buffer).as_ptr().cast()),
-            Some(region),
-            1.0,
-        );
+        encoder.encode(Picture::Nv12(&buffer), Some(region), 1.0);
         wait_for(&frames, 1);
         let first = frames.0.lock().unwrap()[0].clone();
         assert_eq!(first.kind, FrameKind::Key);

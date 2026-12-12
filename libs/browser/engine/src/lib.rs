@@ -1,5 +1,3 @@
-#[cfg(target_os = "macos")]
-mod cf;
 mod client;
 mod cursor;
 mod engine;

@@ -144,9 +144,9 @@ wrap_task! {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn redraw(window: i64, delay_ms: i64) {
+pub(crate) fn redraw(window: i64, delay_ms: i64) -> bool {
     let mut task = RedrawTaskBuilder::new(window);
-    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
+    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms) != 0
 }
 
 #[cfg(target_os = "macos")]
@@ -159,8 +159,7 @@ wrap_task! {
         fn execute(&self) {
             let browser = with(|engine| {
                 let shared = engine.shared_of(self.window)?;
-                let capturing = shared.capture.borrow().as_ref().map(|capture| capture.tab);
-                let tab = capturing.or_else(|| shared.layer.borrow().as_ref()?.tab)?;
+                let tab = shared.layer.borrow_mut().as_mut()?.take_redraw()?;
                 engine.browser_of(tab)
             })
             .flatten();

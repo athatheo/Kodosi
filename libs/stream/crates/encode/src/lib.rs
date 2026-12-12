@@ -57,9 +57,13 @@ pub enum Picture<'a> {
         height: usize,
     },
     #[cfg(target_os = "macos")]
-    Surface(*mut std::ffi::c_void),
+    /// A borrowed surface, only valid until encode returns.
+    Surface(&'a objc2_io_surface::IOSurfaceRef),
+    /// A recycled BGRA surface. Its owner must check IOSurfaceIsInUse before writing it again.
     #[cfg(target_os = "macos")]
-    Nv12(*mut std::ffi::c_void),
+    Pooled(&'a objc2_io_surface::IOSurfaceRef),
+    #[cfg(target_os = "macos")]
+    Nv12(&'a objc2_core_video::CVPixelBuffer),
 }
 
 #[cfg(target_os = "linux")]

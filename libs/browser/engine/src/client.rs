@@ -4,13 +4,13 @@ use cef::*;
 use shared_browser::{Dialog, DialogKind};
 use stream_encode::Picture;
 
-#[cfg(target_os = "macos")]
-use crate::cf::{IOSurfaceGetHeight, IOSurfaceGetWidth};
 use crate::{
     cursor,
     engine::{self, Origin, Painting, Shared},
     filters, renderer,
 };
+#[cfg(target_os = "macos")]
+use objc2_io_surface::IOSurfaceRef;
 
 const SCREEN_WIDTH: u32 = 1920;
 const SCREEN_HEIGHT: u32 = 1080;
@@ -175,25 +175,32 @@ wrap_render_handler! {
             if type_ != PaintElementType::VIEW || buffer.is_null() {
                 return;
             }
-            // SAFETY: CEF's `width * height` BGRA buffer stays valid until this callback returns.
-            let pixels = unsafe { std::slice::from_raw_parts(buffer, width * height * 4) };
-            if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
-                layer.draw_pixels(pixels, width, height, self.shared.size.get());
+            let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
+                return;
+            };
+            if length == 0 || length > isize::MAX as usize {
+                return;
+            }
+            // SAFETY: CEF supplies the complete BGRA image for the duration of this callback.
+            let pixels = unsafe { std::slice::from_raw_parts(buffer, length) };
+            let mut layer = self.shared.layer.borrow_mut();
+            let layer = layer.as_mut().filter(|layer| layer.tab == Some(tab));
+            let size = self.shared.size.get();
+            #[cfg(target_os = "macos")]
+            let local = layer.and_then(|layer| layer.draw_pixels(pixels, width, height, size));
+            #[cfg(not(target_os = "macos"))]
+            if let Some(layer) = layer {
+                layer.draw_pixels(pixels, width, height, size);
             }
             let mut capture = self.shared.capture.borrow_mut();
             if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
                 && capture.takes(width, height, Painting::Memory)
             {
                 let changed = changed(dirty_rects, &self.shared);
-                capture.encoder.encode(
-                    Picture::Pixels {
-                        bgra: pixels,
-                        width,
-                        height,
-                    },
-                    None,
-                    changed,
-                );
+                let picture = Picture::Pixels { bgra: pixels, width, height };
+                #[cfg(target_os = "macos")]
+                let picture = local.unwrap_or(picture);
+                capture.encoder.encode(picture, None, changed);
             }
         }
 
@@ -213,20 +220,24 @@ wrap_render_handler! {
             #[cfg(target_os = "macos")]
             {
                 let surface = info.shared_texture_io_surface;
-                if surface.is_null() {
+                // SAFETY: the IOSurface belongs to CEF for the duration of this callback.
+                let Some(surface) = (unsafe { surface.cast::<IOSurfaceRef>().as_ref() }) else {
                     return;
-                }
-                if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
-                    layer.draw_surface(surface, self.shared.size.get());
-                }
-                // SAFETY: CEF provides a valid IOSurface for the duration of this paint callback.
-                let (width, height) = unsafe { (IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface)) };
+                };
+                let (width, height) = (surface.width(), surface.height());
+                let mut layer = self.shared.layer.borrow_mut();
+                let local = layer.as_mut()
+                    .filter(|layer| layer.tab == Some(tab))
+                    .and_then(|layer| layer.draw_surface(surface, self.shared.size.get()));
                 let mut capture = self.shared.capture.borrow_mut();
                 if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
                     && capture.takes(width, height, Painting::Surface)
                 {
                     let changed = changed(dirty_rects, &self.shared);
-                    capture.encoder.encode(Picture::Surface(surface), None, changed);
+                    // Only our local copy may outlive the callback. With no copy the encoder
+                    // must finish reading the original surface before returning.
+                    let picture = local.unwrap_or(Picture::Surface(surface));
+                    capture.encoder.encode(picture, None, changed);
                 }
             }
             #[cfg(not(target_os = "macos"))]

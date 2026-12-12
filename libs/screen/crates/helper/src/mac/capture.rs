@@ -276,11 +276,9 @@ impl Frames {
         } else {
             changed
         };
-        encoding.encoder.encode(
-            Picture::Nv12(CFRetained::as_ptr(&picture).as_ptr().cast()),
-            region,
-            changed,
-        );
+        encoding
+            .encoder
+            .encode(Picture::Nv12(&picture), region, changed);
     }
 
     fn failed(&self, problem: String) {
