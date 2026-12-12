@@ -58,8 +58,8 @@ fn lanes() -> (Lane, Lane, Wire) {
         near_abandoned: CancellationToken::new(),
         far_abandoned: CancellationToken::new(),
     };
-    let (near_out, near_sent) = mpsc::unbounded_channel();
-    let (far_out, far_sent) = mpsc::unbounded_channel();
+    let (near_out, near_sent) = mpsc::channel(64);
+    let (far_out, far_sent) = mpsc::channel(64);
     let (near_in, near_heard) = mpsc::channel(64);
     let (far_in, far_heard) = mpsc::channel(64);
     for (sent, heard) in [(near_sent, far_in), (far_sent, near_in)] {
@@ -78,7 +78,7 @@ fn lanes() -> (Lane, Lane, Wire) {
 }
 
 async fn carry(
-    mut sent: mpsc::UnboundedReceiver<Vec<u8>>,
+    mut sent: mpsc::Receiver<Vec<u8>>,
     heard: mpsc::Sender<Vec<u8>>,
     cut: CancellationToken,
     silent: Arc<AtomicBool>,
@@ -134,6 +134,35 @@ async fn until_seen(seen: &[&Arc<AtomicUsize>], count: usize) {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn a_blocked_direct_write_does_not_hold_up_incoming_keystrokes() {
+    let (_viewer, (mut host, mut paths), _service) = routes();
+    let (outgoing, mut stalled) = mpsc::channel(1);
+    let (peer, incoming) = mpsc::channel(4);
+    assert!(paths.attach(Lane::memory(outgoing, incoming, CancellationToken::new())));
+    peer.send(numbered(RESUME, 0)).await.unwrap();
+    assert!(paths.went_direct().await);
+    // The resume response fills the only writer slot.
+    host.send(&mut Some(b"screen".to_vec())).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while host.outgoing.capacity() < SENDING {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    peer.send(data(1, 0, b"key")).await.unwrap();
+    let input = tokio::time::timeout(Duration::from_millis(500), host.receive())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(input, Some(b"key".to_vec()));
+    assert_eq!(stalled.recv().await.unwrap(), numbered(RESUME, 0));
+    assert_eq!(stalled.recv().await.unwrap(), data(1, 0, b"screen"));
+    peer.send(data(2, 1, b"next")).await.unwrap();
+    assert_eq!(host.receive().await.unwrap(), Some(b"next".to_vec()));
 }
 
 #[tokio::test]

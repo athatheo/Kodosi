@@ -301,15 +301,31 @@ impl Drop for Use {
 const LANE_QUEUE: usize = 32;
 
 pub(super) struct Lane {
-    writer: Writer,
+    pub(super) writer: Writer,
     pub(super) reader: mpsc::Receiver<Vec<u8>>,
     used: Option<Use>,
 }
 
-enum Writer {
+pub(super) enum Writer {
     Quic(noq::SendStream),
     #[cfg(test)]
-    Memory(mpsc::UnboundedSender<Vec<u8>>, CancellationToken),
+    Memory(mpsc::Sender<Vec<u8>>, CancellationToken),
+}
+
+impl Writer {
+    pub(super) async fn write(&mut self, message: Vec<u8>) -> Result<()> {
+        match self {
+            Self::Quic(send) => {
+                let length = u32::try_from(message.len()).map_err(|_| Error::Closed)?;
+                let header = Bytes::copy_from_slice(&length.to_be_bytes());
+                send.write_all_chunks(&mut [header, Bytes::from(message)])
+                    .await
+                    .map_err(|_| Error::Closed)
+            }
+            #[cfg(test)]
+            Self::Memory(sender, _) => sender.send(message).await.map_err(|_| Error::Closed),
+        }
+    }
 }
 
 enum OpenLane {
@@ -339,20 +355,6 @@ impl Lane {
             .is_some_and(|used| used.0.stand_in.is_some())
     }
 
-    pub(super) async fn write(&mut self, message: &[u8]) -> Result<()> {
-        match &mut self.writer {
-            Writer::Quic(send) => {
-                let length = u32::try_from(message.len()).map_err(|_| Error::Closed)?;
-                let mut framed = Vec::with_capacity(4 + message.len());
-                framed.extend_from_slice(&length.to_be_bytes());
-                framed.extend_from_slice(message);
-                send.write_all(&framed).await.map_err(|_| Error::Closed)
-            }
-            #[cfg(test)]
-            Writer::Memory(sender, _) => sender.send(message.to_vec()).map_err(|_| Error::Closed),
-        }
-    }
-
     pub(super) fn abandon(mut self) {
         match &mut self.writer {
             Writer::Quic(send) => {
@@ -370,7 +372,7 @@ impl Lane {
 
     #[cfg(test)]
     pub(super) fn memory(
-        writer: mpsc::UnboundedSender<Vec<u8>>,
+        writer: mpsc::Sender<Vec<u8>>,
         reader: mpsc::Receiver<Vec<u8>>,
         wire: CancellationToken,
     ) -> Self {

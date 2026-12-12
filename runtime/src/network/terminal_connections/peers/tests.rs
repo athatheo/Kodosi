@@ -53,9 +53,13 @@ async fn a_viewer_reaches_the_host_that_expects_it_and_each_route_gets_its_own_l
             viewer.reach_at(host_keys.signing_public(), address.clone(), pipe),
         );
         let (mut arrived, mut reached) = (arrived.unwrap(), reached.unwrap());
-        reached.write(pipe.as_bytes()).await.unwrap();
+        reached
+            .writer
+            .write(pipe.as_bytes().to_vec())
+            .await
+            .unwrap();
         assert_eq!(arrived.reader.recv().await.unwrap(), pipe.as_bytes());
-        arrived.write(b"back").await.unwrap();
+        arrived.writer.write(b"back".to_vec()).await.unwrap();
         assert_eq!(reached.reader.recv().await.unwrap(), b"back");
     }
     assert_eq!(viewer.dialed.lock().unwrap().len(), 1);
@@ -171,9 +175,13 @@ async fn devices_that_find_no_straight_path_meet_through_the_relay() {
         viewer.reach(host_keys.signing_public(), &[], pipe),
     );
     let (mut arrived, mut reached) = (arrived.unwrap(), reached.unwrap());
-    reached.write(b"through the relay").await.unwrap();
+    reached
+        .writer
+        .write(b"through the relay".to_vec())
+        .await
+        .unwrap();
     assert_eq!(arrived.reader.recv().await.unwrap(), b"through the relay");
-    arrived.write(b"back").await.unwrap();
+    arrived.writer.write(b"back".to_vec()).await.unwrap();
     assert_eq!(reached.reader.recv().await.unwrap(), b"back");
 
     drop((arrived, reached));
