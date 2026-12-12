@@ -11,7 +11,7 @@ use tokio::{sync::mpsc, time::Instant};
 use zbus::OwnedObjectPath;
 
 use super::{
-    Arguments, Told,
+    Arguments, FIRST_LOOK, Told,
     away::Watch,
     capture::{Video, Wanted},
     clipboard::Clipboard,
@@ -29,7 +29,6 @@ const RESTORE_LIMIT: Duration = Duration::from_secs(20);
 const ASK_LIMIT: Duration = Duration::from_mins(5);
 /// GNOME closes the portal session on screen lock, so a close waits this long to check for a lock.
 const LOCKING: Duration = Duration::from_secs(1);
-pub(super) const FIRST_LOOK: Duration = Duration::from_secs(3);
 const POINTER_SHOWING: Duration = Duration::from_millis(100);
 
 pub(super) enum Event {
@@ -74,11 +73,8 @@ pub(super) async fn serve(arguments: Arguments) {
     let (say, saying) = mpsc::channel(MESSAGES);
     tokio::spawn(write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
-    let (reached, watch) = tokio::join!(
-        tokio::time::timeout(FIRST_LOOK, reach()),
-        tokio::time::timeout(FIRST_LOOK, Watch::start(events.clone())),
-    );
-    let (portal, preauthorized) = reached.ok().flatten().unzip();
+    let (reached, watch) = tokio::join!(reach(), Watch::start(events.clone()));
+    let (portal, preauthorized) = reached.unzip();
     let tray = Tray::start(events.clone(), None);
     let mut session = Session {
         say,
@@ -89,7 +85,7 @@ pub(super) async fn serve(arguments: Arguments) {
         grant: Grant::read(arguments.grant),
         access: Access::default(),
         away: None,
-        watch: watch.ok(),
+        watch,
         watched: false,
         sharing: Sharing::Off,
         sources: Sources::default(),
@@ -110,9 +106,14 @@ pub(super) async fn serve(arguments: Arguments) {
 }
 
 async fn reach() -> Option<(Portal, bool)> {
-    let portal = Portal::connect().await?;
-    let preauthorized = portal.preauthorized().await;
-    Some((portal, preauthorized))
+    tokio::time::timeout(FIRST_LOOK, async {
+        let portal = Portal::connect().await?;
+        let preauthorized = portal.preauthorized().await;
+        Some((portal, preauthorized))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 struct Session {
@@ -124,7 +125,7 @@ struct Session {
     grant: Grant,
     access: Access,
     away: Option<Away>,
-    watch: Option<Watch>,
+    watch: Watch,
     watched: bool,
     sharing: Sharing,
     sources: Sources,
@@ -167,7 +168,7 @@ type Place = (i64, i64, i64, i64);
 impl Session {
     async fn hello(&mut self, token: String) {
         self.access = self.granted();
-        self.away = self.watch.as_ref().and_then(Watch::away);
+        self.away = self.watch.away();
         self.tell(FromHelper::Hello {
             token,
             version: VERSION,
@@ -375,8 +376,8 @@ impl Session {
             self.unshare().await;
             return;
         }
-        if first && let Some(watch) = &self.watch {
-            watch.wake();
+        if first {
+            self.watch.wake();
         }
         self.share();
     }
@@ -605,7 +606,7 @@ impl Session {
     }
 
     async fn look_away(&mut self) {
-        let away = self.watch.as_ref().and_then(Watch::away);
+        let away = self.watch.away();
         if away != self.away {
             self.away = away;
             self.tell(FromHelper::Away { away }).await;

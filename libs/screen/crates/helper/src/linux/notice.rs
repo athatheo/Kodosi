@@ -4,6 +4,7 @@ use std::{
         Arc,
         atomic::{AtomicU32, Ordering},
     },
+    time::Duration,
 };
 
 use futures_util::StreamExt as _;
@@ -16,8 +17,10 @@ use zbus::{
     Connection, ObjectPath, OwnedVariant, Proxy, Type, Variant, object_server::SignalEmitter,
 };
 
-use super::{Told, portal::CALL_LIMIT};
+use super::{Told, connect};
 
+// Leave the host time to reap the helper within its two-second quit deadline.
+const HIDE_LIMIT: Duration = Duration::from_secs(1);
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
@@ -84,7 +87,13 @@ impl Tray {
 
     pub(super) async fn end(&mut self) {
         self.notice = watch::channel(None).0;
-        drop((&mut self.task).await);
+        if tokio::time::timeout(HIDE_LIMIT, &mut self.task)
+            .await
+            .is_err()
+        {
+            self.task.abort();
+            drop((&mut self.task).await);
+        }
     }
 }
 
@@ -128,8 +137,7 @@ impl Shown {
 
 async fn in_tray(notice: &Notice, stopped: Stopped) -> Option<Connection> {
     let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
-    let bus = zbus::connection::Builder::session()
-        .method_timeout(CALL_LIMIT)
+    let tray = zbus::connection::Builder::session()
         .name(name.as_str())
         .serve_at(
             ITEM_PATH,
@@ -145,10 +153,8 @@ async fn in_tray(notice: &Notice, stopped: Stopped) -> Option<Connection> {
                 stop: notice.stop.clone(),
                 stopped,
             },
-        )
-        .build()
-        .await
-        .ok()?;
+        );
+    let bus = connect(tray).await?;
     let watcher = Proxy::new(&bus, WATCHER, WATCHER_PATH, WATCHER)
         .await
         .ok()?;
@@ -192,13 +198,15 @@ struct Notification {
     clicks: JoinHandle<()>,
 }
 
+impl Drop for Notification {
+    fn drop(&mut self) {
+        self.clicks.abort();
+    }
+}
+
 impl Notification {
     async fn show(notice: &Notice, stopped: Stopped) -> Option<Self> {
-        let bus = zbus::connection::Builder::session()
-            .method_timeout(CALL_LIMIT)
-            .build()
-            .await
-            .ok()?;
+        let bus = connect(zbus::connection::Builder::session()).await?;
         let notifications = Proxy::new(&bus, NOTIFICATIONS, NOTIFICATIONS_PATH, NOTIFICATIONS)
             .await
             .ok()?;
@@ -239,10 +247,10 @@ impl Notification {
     }
 
     async fn hide(self) {
-        self.clicks.abort();
+        let id = self.id.swap(0, Ordering::Relaxed);
         drop(
             self.notifications
-                .call_method("CloseNotification", &(self.id.load(Ordering::Relaxed),))
+                .call_method("CloseNotification", &(id,))
                 .await,
         );
     }
@@ -472,4 +480,25 @@ impl Menu {
         revision: u32,
         parent: i32,
     ) -> zbus::Result<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_tray_cannot_outlive_shutdown() {
+        let (notice, changes) = watch::channel(None);
+        let mut tray = Tray {
+            notice,
+            task: tokio::spawn(async move {
+                std::future::pending::<()>().await;
+                drop(changes);
+            }),
+        };
+        let start = tokio::time::Instant::now();
+        tray.end().await;
+        assert!(tray.task.is_finished());
+        assert_eq!(start.elapsed(), HIDE_LIMIT);
+    }
 }

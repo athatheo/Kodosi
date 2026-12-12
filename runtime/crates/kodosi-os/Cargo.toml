@@ -31,7 +31,7 @@ trash = "5.4.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 secret-service = { version = "6.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
-zbus = { version = "6.5.0", default-features = false, features = ["proxy", "tokio"] }
+zbus = { version = "6.6.0", default-features = false, features = ["proxy", "tokio"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true }

@@ -21,7 +21,7 @@ use crate::{
         frames::Frames,
         hand::Hand,
         notice::Tray,
-        session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, same_size},
+        session::{LOOK_EVERY, MESSAGES, same_size},
     },
 };
 
@@ -67,9 +67,7 @@ pub(in crate::linux) async fn serve(token: String, server: Server, virtual_scree
         if virtual_screen {
             return None;
         }
-        tokio::time::timeout(FIRST_LOOK, Watch::start(events.clone()))
-            .await
-            .ok()
+        Some(Watch::start(events.clone()).await)
     };
     let (desk, watch) = tokio::join!(opening, watching);
     let desk = match desk {
