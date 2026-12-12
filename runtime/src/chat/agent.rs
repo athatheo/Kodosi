@@ -47,7 +47,7 @@ pub(super) trait Agent: Send {
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value>;
 
-    fn stop(&mut self, chat: &Chat) -> Stop;
+    fn stop(&mut self, chat: &mut Chat) -> Stop;
 
     fn change(&mut self, _line: &str) -> Option<Value> {
         None

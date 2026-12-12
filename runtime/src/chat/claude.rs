@@ -1501,7 +1501,7 @@ impl Agent for Claude {
         Some(json!({"do": "set", "key": key, "value": typed}))
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
         if !chat.asks().is_empty() {
             return Stop::Decisions(
                 chat.asks()

@@ -134,7 +134,7 @@ impl Play {
     }
 
     fn stop(&mut self) {
-        match self.agent.stop(&self.chat) {
+        match self.agent.stop(&mut self.chat) {
             Stop::Command(command) => self.calls.push(command),
             Stop::Decisions(decisions) => {
                 for (ask, decision) in decisions {
@@ -593,7 +593,7 @@ fn terminal_only_codex_questions_keep_their_fields_out_of_chat_until_resolved() 
             .is_none()
     );
     assert!(
-        matches!(play.agent.stop(&play.chat), Stop::Command(command) if command["m"]=="turn/interrupt")
+        matches!(play.agent.stop(&mut play.chat), Stop::Command(command) if command["m"]=="turn/interrupt")
     );
     codex_note(&mut play, "serverRequest/resolved", json!({"requestId":7}));
     assert!(play.view.asks.is_empty());
@@ -1155,7 +1155,7 @@ fn a_stop_of_the_chat_ends_the_turn_of_codex_and_the_command_that_codex_lets_run
     let mut play = Play::codex(&[codex!("first"), &before], &[]);
     assert_eq!(play.view.state, ChatState::Working);
 
-    let Stop::Command(stop) = play.agent.stop(&play.chat) else {
+    let Stop::Command(stop) = play.agent.stop(&mut play.chat) else {
         panic!("a turn runs");
     };
     assert_eq!(stop["m"], "turn/interrupt");
@@ -1447,13 +1447,13 @@ fn a_failed_copilot_stop_surfaces_the_error_and_can_be_retried() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
     let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
     play.stop();
-    assert!(matches!(play.agent.stop(&play.chat), Stop::Nothing));
+    assert!(matches!(play.agent.stop(&mut play.chat), Stop::Nothing));
     play.take(&json!({"k":"did","stop":true,"error":"Stop refused"}));
     assert!(matches!(
         &play.view.items.last().unwrap().body,
         ChatBody::Note { note: ChatNote::Failed { error, .. } } if error == "Stop refused"
     ));
-    assert!(matches!(play.agent.stop(&play.chat), Stop::Command(_)));
+    assert!(matches!(play.agent.stop(&mut play.chat), Stop::Command(_)));
 }
 
 #[test]
@@ -1547,6 +1547,156 @@ fn an_unavailable_one_time_rejection_never_becomes_a_permanent_rejection() {
         play.agent.decision(id, &deny, None),
         Some(json!({"outcome":{"outcome":"cancelled"}}))
     );
+}
+
+#[tokio::test]
+async fn antigravity_ending_a_turn_releases_the_waiting_permission_and_question() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("acp".into(), None, None, None);
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut setup = events(&before);
+    let prompt = setup.iter().find_map(|e| e.get("prompt")).unwrap().clone();
+    setup[0]["start"]["prompt"] = prompt;
+    assert!(report(&chat, "link", 1, vec![setup[0].clone()]).await);
+    assert_eq!(commands_for(&chat, "link").await[0]["m"], "session/new");
+    assert!(report(&chat, "link", 2, vec![setup[1].clone()]).await);
+    assert!(
+        commands_for(&chat, "link")
+            .await
+            .iter()
+            .any(|c| c["tag"] == "prompt:1")
+    );
+    let permission = events(antigravity!("allow"))
+        .into_iter()
+        .find(|e| e["k"] == "request")
+        .unwrap();
+    let question = json!({"k":"request","id":1,"m":"elicitation/create","p":{
+        "requestedSchema":{"properties":{"answer":{"type":"string","title":"Which one?"}}}
+    }});
+    assert!(report(&chat, "link", 3, vec![permission, question]).await);
+    assert_eq!(snapshot(&chat).await.asks.len(), 2);
+    let mut command = wait_for_ask(&chat, "link", "s1").await;
+    let mut form = wait_for_ask(&chat, "link", "r1").await;
+    let ended = json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"cancelled"}});
+    assert!(report(&chat, "link", 4, vec![ended]).await);
+    let after = snapshot(&chat).await;
+    assert!(after.asks.is_empty());
+    assert_eq!(after.state, ChatState::Idle);
+    assert!(matches!(command.try_recv(), Ok(Asked::Closed)));
+    assert!(matches!(form.try_recv(), Ok(Asked::Closed)));
+}
+
+#[test]
+fn antigravity_only_takes_questions_for_the_running_conversation() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let mut request = events(antigravity!("allow"))
+        .into_iter()
+        .find(|e| e["k"] == "request")
+        .unwrap();
+    let session = request["p"]["sessionId"].take();
+    request["p"]["sessionId"] = json!("another");
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+    request["p"]["sessionId"] = session;
+    play.stop();
+    play.follow();
+    assert_eq!(play.tools()[0].state, ToolState::Stopped);
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+    play.take(&json!({"k":"interrupt"}));
+    play.more(
+        r#"{"k":"reply","tag":"prompt:1","r":{"stopReason":"cancelled"}}"#,
+        &[],
+    );
+    assert_eq!(calls(&play, "session/cancel").len(), 1);
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+}
+
+#[test]
+fn antigravity_keeps_a_follow_up_until_the_agent_takes_it() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more(r#"{"prompt":"Also include names."}"#, &[]);
+    assert_eq!(calls(&play, "session/prompt").len(), 2);
+    play.take(
+        &json!({"k":"note","m":"session/update","p":{"sessionId":"other","update":{
+            "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"unrelated"}
+        }}}),
+    );
+    play.take(&json!({"k":"reply","tag":"mode","r":{}}));
+    play.take(&json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"end_turn"}}));
+    assert_eq!(play.view.queued.len(), 1);
+    assert!(play.answers().is_empty());
+    play.take(&json!({"k":"reply","tag":"prompt:2","e":{"message":"Too late"}}));
+    assert_eq!(play.view.queued[0].said, "Also include names.");
+    assert_eq!(play.view.queued[0].given, None);
+    assert_eq!(play.people().len(), 1);
+}
+
+#[test]
+fn antigravity_does_not_repeat_an_unconfirmed_follow_up_after_reconnect() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more("{\"prompt\":\"Unconfirmed\"}\n{\"prompt\":\"Next\"}", &[]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    assert_eq!(calls(&play, "session/prompt").len(), 2);
+    play.take(&json!({"k":"end"}));
+    play.take(
+        &json!({"k":"hello","agent":"antigravity","start":{"resume":session},
+        "started":{"agentCapabilities":{"loadSession":true}}}),
+    );
+    let load = play.agent.commands(&mut play.chat);
+    assert_eq!(load[0]["p"]["sessionId"], session);
+    play.take(&json!({"k":"reply","tag":"session:load","r":{}}));
+    let prompts = play.agent.commands(&mut play.chat);
+    play.follow();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["p"]["prompt"][0]["text"], "Next");
+    assert_eq!(play.view.queued.len(), 1);
+    assert_eq!(play.view.queued[0].said, "Unconfirmed");
+    assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn antigravity_refuses_to_send_into_an_unexpected_restored_session() {
+    let (before, _) = split_at(antigravity!("load"), "\"tag\":\"session:load\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more(r#"{"prompt":"Waiting"}"#, &[]);
+    play.take(&json!({"k":"reply","tag":"session:load","r":{"sessionId":"different"}}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert_eq!(play.view.queued[0].said, "Waiting");
+    assert_eq!(play.agent.conversation(), None);
+    assert_eq!(play.view.state, ChatState::Away);
+}
+
+#[test]
+fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    let update = |id: &str, status: &str| {
+        json!({"k":"note","m":"session/update","p":{
+            "sessionId":session,"update":{"sessionUpdate":"tool_call_update","toolCallId":id,"status":status,"name":"run_command","kind":"execute"}
+        }})
+    };
+    play.take(&update("background", "in_progress"));
+    play.take(&json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"end_turn"}}));
+    let old = play.view.facts.background;
+    assert!(old > 0);
+    play.more(r#"{"prompt":"Next"}"#, &[]);
+    play.take(&update("active", "in_progress"));
+    play.stop();
+    play.follow();
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Stopped);
+    play.take(&update("active", "in_progress"));
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Stopped);
+    play.take(&update("active", "completed"));
+    play.take(&json!({"k":"reply","tag":"prompt:2","r":{"stopReason":"cancelled"}}));
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Done);
+    assert_eq!(play.view.facts.background, old);
 }
 
 #[test]

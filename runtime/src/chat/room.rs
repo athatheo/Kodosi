@@ -793,7 +793,7 @@ impl Room {
         }
         self.stop = None;
         let Some(agent) = &mut self.agent else { return };
-        match agent.stop(&self.chat) {
+        match agent.stop(&mut self.chat) {
             Stop::Decisions(decisions) => {
                 for (ask, decision) in decisions {
                     self.decide(ask, decision);

@@ -98,17 +98,7 @@ impl Antigravity {
     fn show(&self, chat: &mut Chat) {
         let background = open_items(chat)
             .iter()
-            .filter(|item| {
-                chat.tool(item).is_some_and(|tool| {
-                    matches!(
-                        tool.detail,
-                        Some(ToolDetail::Command {
-                            background: true,
-                            ..
-                        })
-                    )
-                })
-            })
+            .filter(|item| chat.tool(item).is_some_and(background))
             .count();
         chat.change_facts(|facts| facts.background = u32::try_from(background).unwrap_or(u32::MAX));
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
@@ -173,7 +163,7 @@ impl Antigravity {
         closed
     }
 
-    fn reply(&mut self, chat: &mut Chat, event: &Value) {
+    fn reply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let (tag, name) = text(event, "tag")
             .split_once(':')
             .unwrap_or_else(|| (text(event, "tag"), ""));
@@ -181,8 +171,22 @@ impl Antigravity {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         match (tag, result) {
             ("session", Some(result)) => {
-                if let Some(conversation) = words(result, "sessionId") {
-                    self.conversation = Some(conversation);
+                if name == "load" {
+                    // A load may omit the ID. It cannot redirect queued work.
+                    if result
+                        .get("sessionId")
+                        .is_some_and(|id| id.as_str() != self.conversation.as_deref())
+                    {
+                        self.fail_restore(
+                            chat,
+                            at,
+                            &text!("Antigravity CLI could not reopen this conversation."),
+                            None,
+                        );
+                        return Vec::new();
+                    }
+                } else {
+                    self.conversation = words(result, "sessionId");
                 }
                 let first = text(&self.start, "prompt").trim();
                 let first_id = if name == "new" && !first.is_empty() {
@@ -200,7 +204,12 @@ impl Antigravity {
                 }
             }
             ("session", None) => self.not_started(chat, event, at),
-            ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
+            ("prompt", result) if self.is_latest(name) => {
+                if result.is_some_and(|r| text(r, "stopReason") != "cancelled") {
+                    self.begin(chat, at);
+                }
+                return self.end_turn(chat, result, event, at);
+            }
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
                 if name == "model" {
@@ -216,6 +225,7 @@ impl Antigravity {
             }
             _ => {}
         }
+        Vec::new()
     }
 
     fn not_started(&mut self, chat: &mut Chat, event: &Value, at: u64) {
@@ -404,9 +414,16 @@ impl Antigravity {
         }
     }
 
-    fn cancel(&mut self) -> Option<Value> {
-        let conversation = self.conversation.clone()?;
-        self.turn.as_mut()?.stopped = true;
+    fn cancel(&mut self, chat: &mut Chat) -> Option<Value> {
+        let conversation = self.conversation.as_ref()?;
+        let turn = self.turn.as_mut()?;
+        if turn.stopped {
+            return None;
+        }
+        turn.stopped = true;
+        self.now = None;
+        Self::finish_tools(chat, TurnEnd::Stopped);
+        self.show(chat);
         Some(json!({
             "tag": "stop",
             "m": "session/cancel",
@@ -444,7 +461,16 @@ impl Antigravity {
             return Vec::new();
         }
         let update = params.get("update").unwrap_or(&Value::Null);
-        match text(update, "sessionUpdate") {
+        let kind = text(update, "sessionUpdate");
+        // Session metadata and replies to earlier calls can arrive while a
+        // follow-up is in flight. They don't confirm the agent read it.
+        if matches!(
+            kind,
+            "user_message_chunk" | "agent_message_chunk" | "agent_thought_chunk" | "tool_call"
+        ) {
+            self.begin(chat, at);
+        }
+        match kind {
             "user_message_chunk" => self.told(chat, update, at),
             "agent_message_chunk" => self.write(chat, update, at, false),
             "agent_thought_chunk" => self.write(chat, update, at, true),
@@ -591,7 +617,10 @@ impl Antigravity {
             if let Some(looked_at) = looked_at {
                 tool.pictures = looked_at;
             }
-            if stopped && tool.state == ToolState::Failed {
+            if stopped
+                && (tool.state.is_open() || tool.state == ToolState::Failed)
+                && !background(tool)
+            {
                 tool.state = ToolState::Stopped;
             } else if asking && tool.state.is_open() {
                 tool.state = ToolState::Asking;
@@ -626,9 +655,21 @@ impl Antigravity {
             return;
         };
         let params = event.get("p").unwrap_or(&Value::Null);
+        let form = text(event, "m") == FORM;
+        // ACP scopes permissions to a session. MCP elicitation can omit
+        // the session ID, but still belongs to the active turn only.
+        if self.turn.as_ref().is_none_or(|turn| turn.stopped)
+            || match params.get("sessionId") {
+                Some(id) => id.as_str() != self.conversation.as_deref(),
+                None => !form,
+            }
+        {
+            return;
+        }
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+        self.begin(chat, at);
         self.finish_writing(chat);
-        if text(event, "m") == FORM {
+        if form {
             self.form(chat, ask, params, at);
         } else {
             self.permission(chat, ask, params, at);
@@ -722,9 +763,15 @@ impl Antigravity {
         );
     }
 
-    fn end_turn(&mut self, chat: &mut Chat, result: Option<&Value>, event: &Value, at: u64) {
+    fn end_turn(
+        &mut self,
+        chat: &mut Chat,
+        result: Option<&Value>,
+        event: &Value,
+        at: u64,
+    ) -> Vec<String> {
         let Some(turn) = self.turn.take() else {
-            return;
+            return Vec::new();
         };
         if let Some(Handed {
             queued: Some(queued),
@@ -746,18 +793,7 @@ impl Antigravity {
                 TurnEnd::Failed
             }
         };
-        for item in open_items(chat) {
-            chat.change_tool(&item, |tool| {
-                if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
-                    (tool.state, &mut tool.detail)
-                    && end != TurnEnd::Stopped
-                {
-                    *background = true;
-                } else {
-                    tool.state = ToolState::Stopped;
-                }
-            });
-        }
+        Self::finish_tools(chat, end);
         chat.push(
             at,
             ChatBody::Turn {
@@ -766,7 +802,25 @@ impl Antigravity {
             },
         );
         self.asked.clear();
-        chat.close_asks(|_| true);
+        chat.close_asks(|_| true)
+    }
+
+    fn finish_tools(chat: &mut Chat, end: TurnEnd) {
+        for item in open_items(chat) {
+            if chat.tool(&item).is_none_or(background) {
+                continue;
+            }
+            chat.change_tool(&item, |tool| {
+                if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
+                    (tool.state, &mut tool.detail)
+                    && end == TurnEnd::Done
+                {
+                    *background = true;
+                } else {
+                    tool.state = ToolState::Stopped;
+                }
+            });
+        }
     }
 
     fn is_latest(&self, prompt: &str) -> bool {
@@ -829,13 +883,6 @@ impl Agent for Antigravity {
         if !self.linked && !matches!(kind, "hello" | "end") {
             return Vec::new();
         }
-        if matches!(kind, "note" | "request")
-            || (kind == "reply"
-                && (event.get("r").is_some_and(|result| !result.is_null())
-                    || !text(event, "tag").starts_with("prompt:")))
-        {
-            self.begin(chat, at);
-        }
         let closed = match kind {
             "hello" => self.hello(chat, event),
             "note" => self.note(chat, event, at),
@@ -843,10 +890,7 @@ impl Agent for Antigravity {
                 self.request(chat, event);
                 Vec::new()
             }
-            "reply" => {
-                self.reply(chat, event);
-                Vec::new()
-            }
+            "reply" => self.reply(chat, event),
             "typed" => {
                 self.typed(chat, event);
                 Vec::new()
@@ -861,7 +905,7 @@ impl Agent for Antigravity {
                 Vec::new()
             }
             "interrupt" => {
-                if let Some(command) = self.cancel() {
+                if let Some(command) = self.cancel(chat) {
                     self.calls.push_back(command);
                 }
                 self.asked.clear();
@@ -876,7 +920,12 @@ impl Agent for Antigravity {
 
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
-        self.turn = None;
+        if let Some(handed) = self.turn.take().and_then(|turn| turn.handed)
+            && let Some(queued) = handed.queued
+        {
+            // A connection loss doesn't tell us whether the steer was applied.
+            chat.return_unconfirmed(&queued);
+        }
         self.now = None;
         self.said = None;
         self.writing = None;
@@ -1088,8 +1137,8 @@ impl Agent for Antigravity {
         commands
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
-        let Some(command) = self.cancel() else {
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
+        let Some(command) = self.cancel(chat) else {
             return Stop::Nothing;
         };
         if chat.asks().is_empty() {
@@ -1422,6 +1471,16 @@ fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
             .collect::<Vec<_>>()
     };
     (Some(pictures(looked_at)), pictures(for_person))
+}
+
+fn background(tool: &ChatTool) -> bool {
+    matches!(
+        tool.detail,
+        Some(ToolDetail::Command {
+            background: true,
+            ..
+        })
+    )
 }
 
 fn news(tool: &mut ChatTool, update: &Value, places: &Places) {

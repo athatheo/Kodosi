@@ -1546,7 +1546,7 @@ impl Agent for Codex {
         commands
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
         let questions = chat.asks().iter().any(|open| {
             self.asked
                 .get(&open.id)
