@@ -256,8 +256,12 @@ public final class SessionChat {
                 if quote == sentQuote {
                     quote = nil
                 }
-                if draft.hasPrefix(typed) {
-                    draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
+                if !typed.isEmpty, draft.hasPrefix(typed) {
+                    var remaining = draft.dropFirst(typed.count)
+                    if remaining.first == " ", remaining.dropFirst().first?.isWhitespace != true {
+                        remaining = remaining.dropFirst()
+                    }
+                    draft = String(remaining)
                 }
                 attachments.sent(sentPictures, sentFiles)
                 draftMessage = nil

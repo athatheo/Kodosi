@@ -714,9 +714,9 @@ bool SessionChat::answered(const QJsonObject& event)
         return false;
     const auto sent = std::exchange(m_sent, {});
     if (event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result")) {
-        if (m_draft.startsWith(sent.draft)) {
+        if (!sent.draft.isEmpty() && m_draft.startsWith(sent.draft)) {
             auto start = sent.draft.size();
-            while (start < m_draft.size() && m_draft.at(start).isSpace())
+            if (start < m_draft.size() && m_draft.at(start) == u' ' && (start + 1 == m_draft.size() || !m_draft.at(start + 1).isSpace()))
                 ++start;
             setDraft(m_draft.sliced(start));
         }

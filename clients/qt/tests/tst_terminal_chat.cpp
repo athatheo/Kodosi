@@ -710,6 +710,25 @@ private slots:
         }
     }
 
+    void aLateReceiptKeepsTheNextDraftAndItsIndentation()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
+        const auto send = [&open](const QString& next, const QString& expected) {
+            open.chat->setDraft(QStringLiteral("Look"));
+            QVERIFY(open.chat->submit());
+            const auto message = open.commands.of(QStringLiteral("chat.send")).last();
+            open.chat->setDraft(next);
+            open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.result") },
+                { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") } });
+            QCOMPARE(open.chat->draft(), expected);
+        };
+        send(QStringLiteral("Look and"), QStringLiteral("and"));
+        send(QStringLiteral("Look  indented"), QStringLiteral("  indented"));
+        send(QStringLiteral("Look\n\tcode"), QStringLiteral("\n\tcode"));
+        send(QStringLiteral("A new draft"), QStringLiteral("A new draft"));
+    }
+
     void aMessageThatDidNotGoKeepsItsWordsPicturesAndIdAndSaysWhy()
     {
         OpenChat open;

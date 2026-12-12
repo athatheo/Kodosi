@@ -413,8 +413,14 @@ func `a rejected part retires the whole pipe before another edit can complete th
     try #require(chat.submit())
     let retry = try await log.next("chat.send")
     #expect(retry["destination"] as? String == second)
+    chat.draft += "  indented"
+    watching.cancel()
+    await watching.value
+    #expect(log.take("document.close") == nil)
     let accepted = try documentEvent("chat.result", ["requestId": #require(retry["requestId"]), "operation": "chat.send"])
     #expect(commands.receive(accepted) == .caller)
+    _ = try await log.next("document.close")
+    #expect(!chat.sending && chat.draft == "  indented")
 }
 
 @MainActor
