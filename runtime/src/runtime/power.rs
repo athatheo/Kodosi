@@ -38,6 +38,7 @@ struct Saved {
 pub(super) struct Power {
     keep_awake: KeepAwake,
     tested: Option<WakeTest>,
+    sleeping: bool,
     slept: bool,
     agents_work: bool,
     dosi_works: bool,
@@ -81,6 +82,7 @@ impl Power {
         let power = Self {
             keep_awake: saved.keep_awake,
             tested: saved.tested,
+            sleeping: false,
             slept: false,
             agents_work: false,
             dosi_works: false,
@@ -192,6 +194,9 @@ impl Runtime {
     }
 
     pub(super) fn sleep(&mut self, command: &Command) -> Result<()> {
+        if self.power.sleeping {
+            return Err(Error::Busy);
+        }
         self.job_capacity()?;
         let command = command.clone();
         self.spawn(async move {
@@ -216,6 +221,14 @@ impl Runtime {
             );
             return;
         }
+        // Two controllers can both pass can_sleep before either answer arrives.
+        // Only one request may pause the network and start a sleep cycle.
+        if self.power.sleeping {
+            self.error(command, &Error::Busy);
+            return;
+        }
+        self.power.sleeping = true;
+        self.power.slept = false;
         self.result(command);
         let network = self.network.clone();
         self.spawn(async move {
@@ -248,9 +261,30 @@ impl Runtime {
         if let Err(error) = result {
             tracing::warn!(%error, "this computer did not go to sleep");
         }
+        self.power.sleeping = false;
         self.power.slept = slept;
         self.network.resume();
         self.retry_views_now();
+    }
+}
+
+#[derive(Default)]
+struct Grace {
+    working: bool,
+    until: Option<Instant>,
+}
+
+impl Grace {
+    fn update(&mut self, wanted: Wanted, now: Instant) {
+        // The grace period starts when work stops, never when power is
+        // disconnected or the user switches away from Always.
+        if self.working && wanted != Wanted::Awake {
+            self.until = Some(now + AFTER_WORK);
+        }
+        self.working = wanted == Wanted::Awake;
+        if matches!(wanted, Wanted::Off | Wanted::Awake) || self.until.is_some_and(|at| at <= now) {
+            self.until = None;
+        }
     }
 }
 
@@ -260,35 +294,29 @@ async fn keep<Held: Send + 'static>(
     on_battery: OnBattery,
 ) {
     let mut awake = None;
-    let mut until = None;
+    let mut grace = Grace::default();
     loop {
         let now = *wanted.borrow_and_update();
+        grace.update(now, Instant::now());
         let keeps = match now {
             Wanted::Awake => true,
             Wanted::Plugged => !runs_on_battery(&on_battery).await,
             Wanted::Idle | Wanted::Off => false,
         };
-        if keeps {
-            until = None;
-            if awake.is_none() {
-                let hold = Arc::clone(&hold);
-                awake = tokio::task::spawn_blocking(move || hold())
-                    .await
-                    .ok()
-                    .flatten();
-            }
-        } else if now == Wanted::Off {
-            until = None;
-            release(&mut awake).await;
-        } else if awake.is_some() && until.is_none() {
-            until = Some(Instant::now() + AFTER_WORK);
-        }
-        if until.is_some_and(|at| at <= Instant::now()) {
-            until = None;
+        if keeps && awake.is_none() {
+            let hold = Arc::clone(&hold);
+            awake = tokio::task::spawn_blocking(move || hold())
+                .await
+                .ok()
+                .flatten();
+        } else if !keeps && grace.until.is_none() {
             release(&mut awake).await;
         }
-        let check = (now == Wanted::Plugged).then(|| Instant::now() + POWER_CHECK);
-        let next = until.into_iter().chain(check).min();
+        // A transient OS failure must not leave the rest of a long job
+        // unprotected. A successful hold needs no polling while work runs.
+        let check = (now == Wanted::Plugged || (keeps && awake.is_none()))
+            .then(|| Instant::now() + POWER_CHECK);
+        let next = grace.until.into_iter().chain(check).min();
         tokio::select! {
             changed = wanted.changed() => {
                 if changed.is_err() {
@@ -318,5 +346,52 @@ async fn wait_until(at: Option<Instant>) {
 async fn release<Held: Send + 'static>(awake: &mut Option<Held>) {
     if let Some(awake) = awake.take() {
         drop(tokio::task::spawn_blocking(move || drop(awake)).await);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grace_only_follows_work_and_explicit_off_cancels_it() {
+        let mut grace = Grace::default();
+        let now = Instant::now();
+        grace.update(Wanted::Plugged, now);
+        grace.update(Wanted::Idle, now);
+        assert!(grace.until.is_none());
+        grace.update(Wanted::Awake, now);
+        grace.update(Wanted::Plugged, now);
+        grace.update(Wanted::Idle, now + POWER_CHECK);
+        assert_eq!(grace.until, Some(now + AFTER_WORK));
+        grace.update(Wanted::Idle, now + AFTER_WORK);
+        assert!(grace.until.is_none());
+        grace.update(Wanted::Awake, now);
+        grace.update(Wanted::Idle, now);
+        grace.update(Wanted::Off, now);
+        assert!(grace.until.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_hold_is_retried_and_released_on_shutdown() {
+        let (wanted, changes) = watch::channel(Wanted::Awake);
+        let (held, mut events) = tokio::sync::mpsc::unbounded_channel();
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        let worker = tokio::spawn(keep(
+            changes,
+            Arc::new(move || {
+                let count = attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                held.send(count).unwrap();
+                (count > 0).then(|| held.clone())
+            }),
+            Arc::new(|| false),
+        ));
+        assert_eq!(events.recv().await, Some(0));
+        let retry = Instant::now();
+        assert_eq!(events.recv().await, Some(1));
+        assert!(retry.elapsed() >= POWER_CHECK);
+        drop(wanted);
+        worker.await.unwrap();
+        assert_eq!(events.recv().await, None);
     }
 }

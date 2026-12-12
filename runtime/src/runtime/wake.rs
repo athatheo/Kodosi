@@ -103,6 +103,7 @@ impl Wakes {
 
     pub(super) fn forget_account(&mut self) {
         self.asks.clear();
+        self.own_read = None;
         self.online.send_replace(BTreeSet::new());
         self.heard = false;
         self.busy.clear();
@@ -277,7 +278,9 @@ impl Runtime {
             return Vec::new();
         };
         let labels = self.device_labels();
-        let connected = self.wakes.heard && self.online && self.wakes.own_read.is_some();
+        let connected = self.wakes.heard
+            && self.online
+            && self.wakes.own_read == Some(self.network.inner.link.connects());
         let mut computers = Vec::new();
         #[cfg(feature = "host")]
         if self.wakes.own_read.is_some() {
@@ -310,7 +313,7 @@ impl Runtime {
             if !labels.contains_key(device) || *device == identity.device_id {
                 continue;
             }
-            let online = self.wakes.is_online(device);
+            let online = self.online && self.wakes.is_online(device);
             let ability = wake::ability(&known.details, known.unreported.as_ref());
             let busy = self.wakes.busy.get(device).copied();
             let usable = matches!(
@@ -324,7 +327,7 @@ impl Runtime {
                 .or_else(|| (usable && connected && !online && !sender).then(nobody_there));
             let local_network_refused = failed.is_some_and(|failed| failed.local_network_refused);
             let sleep_warning = if online {
-                sleep_warning(ability, connected && !sender)
+                sleep_warning(ability, !sender)
             } else {
                 None
             };
@@ -530,6 +533,10 @@ impl Runtime {
     pub(super) fn own_network_read(&mut self, own: OwnNetwork, connects: Option<u64>) {
         if let Some(connects) = connects {
             self.wakes.reading_own = false;
+            if connects != self.network.inner.link.connects() {
+                self.read_own();
+                return;
+            }
             self.wakes.own_read = Some(connects);
         }
         self.wakes.own = own;
@@ -641,6 +648,9 @@ impl Runtime {
         else {
             return;
         };
+        // A description already in flight can still contain the old choice.
+        // Its number must no longer match when it comes back.
+        self.wakes.asks.remove(device);
         known.details.keep_awake = keep_awake;
         self.wakes.save();
         self.publish_power();
@@ -649,7 +659,7 @@ impl Runtime {
     pub(super) fn roused(&mut self, device: &str, details: &WakeDetails, roused: &Roused) {
         self.wakes.busy.remove(device);
         let labels = self.device_labels();
-        if !roused.woke && labels.contains_key(device) {
+        if !roused.woke && !self.wakes.is_online(device) && labels.contains_key(device) {
             let helper = roused
                 .refused
                 .as_ref()

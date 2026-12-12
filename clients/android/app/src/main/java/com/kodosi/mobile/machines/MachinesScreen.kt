@@ -76,9 +76,9 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, terminal: (String) -> U
                                 subtitle = computerKind(power, online).ifEmpty { null },
                                 leading = { IconTile(computerSymbol(power?.system), TileTint.graphite) }
                             ) {
-                                if (power?.waking == true) {
+                                if (power?.busy != null) {
                                     Text(
-                                        stringResource(R.string.waking),
+                                        stringResource(if (power.waking) R.string.waking else R.string.checking_wake),
                                         style = KodosiType.footnote,
                                         color = colors.inkMuted
                                     )

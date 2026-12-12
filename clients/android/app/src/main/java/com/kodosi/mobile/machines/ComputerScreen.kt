@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +70,11 @@ private val awakeChoices = listOf(
 
 @Composable
 fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (String) -> Unit) {
+    key(id) { ComputerDetail(model, id, back, terminal) }
+}
+
+@Composable
+private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, terminal: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()

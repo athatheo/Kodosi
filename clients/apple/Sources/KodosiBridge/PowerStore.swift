@@ -102,7 +102,6 @@ public final class PowerStore {
     }
 
     public func keepAwake(_ choice: KeepAwake) {
-        keepsAwake = choice
         commands.perform("power.keepAwake", ["keepAwake": .string(choice.rawValue)])
     }
 
