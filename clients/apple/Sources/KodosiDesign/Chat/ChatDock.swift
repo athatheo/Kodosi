@@ -85,7 +85,7 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     var body: some View {
-        let ask = chat.asks.first
+        let ask = chat.displayedQuestion
         let away = chat.loaded && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
         let helpers = chat.workingHelpers.helpers

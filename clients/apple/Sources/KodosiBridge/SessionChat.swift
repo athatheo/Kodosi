@@ -112,6 +112,12 @@ public final class SessionChat {
         asks.first { answers[$0.id] == nil }
     }
 
+    /// Keep the last choice visible until the host confirms it. A waiting
+    /// question takes precedence so typed replies always match the card.
+    public var displayedQuestion: ChatAsk? {
+        question ?? asks.last
+    }
+
     public var working: Bool {
         state == .working || state == .asking
     }
@@ -345,7 +351,7 @@ public final class SessionChat {
 
     @discardableResult
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
-        guard canWrite, answers[ask.id] == nil, asks.contains(ask) else { return false }
+        guard canWrite, question == ask else { return false }
         guard request(.answer(ask: ask.id, answer)) else {
             unconfirmedAnswer = ask
             return false

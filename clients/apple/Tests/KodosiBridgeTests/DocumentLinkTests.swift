@@ -252,10 +252,10 @@ func `a rejected part retires the whole pipe before another edit can complete th
 @MainActor
 @Test func `cached feeds and chat do not keep a discarded canvas alive`() {
     var store: CanvasStore? = CanvasStore(commands: CommandSink())
-    weak var owner = store
-    weak var screen = store?.screenFeed("session")
-    weak var browser = store?.feed("session")
-    weak var chat = store?.chat("session")
+    weak let owner = store
+    weak let screen = store?.screenFeed("session")
+    weak let browser = store?.feed("session")
+    weak let chat = store?.chat("session")
     #expect(screen != nil && browser != nil && chat != nil)
     store = nil
     #expect(owner == nil)
@@ -415,6 +415,35 @@ func `a rejected part retires the whole pipe before another edit can complete th
     #expect(retry["destination"] as? String == second)
     let accepted = try documentEvent("chat.result", ["requestId": #require(retry["requestId"]), "operation": "chat.send"])
     #expect(commands.receive(accepted) == .caller)
+}
+
+@MainActor
+@Test func `chat answers follow the visible question while confirmation is pending`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    chat.receive(Data("""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+        {"id":"first","body":{"kind":"plan","text":"Read","choices":["go"]}},
+        {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+    ]}}
+    """.utf8))
+    let first = try #require(chat.displayedQuestion)
+    #expect(!chat.answer(chat.asks[1], .plan(.go)))
+    #expect(chat.answer(first, .deny(nil)))
+    #expect(chat.displayedQuestion?.id == "second" && chat.displayedQuestion == chat.question)
+    #expect(!chat.answer(first, .plan(.go)))
+    chat.draft = "Only read"
+    #expect(chat.submit())
+    #expect(chat.answers["second"] == .deny("Only read"))
+    #expect(chat.displayedQuestion?.id == "second" && chat.question == nil)
 }
 
 @MainActor

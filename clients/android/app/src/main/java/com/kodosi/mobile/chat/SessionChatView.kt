@@ -93,7 +93,7 @@ fun SessionChatView(
             viewing = picture.name
         }
     }
-    val ask = view.asks.firstOrNull()?.id
+    val ask = view.displayedQuestion?.id
     var seen by remember { mutableStateOf(ask) }
     LaunchedEffect(ask) {
         if (ask != null && ask != seen) {

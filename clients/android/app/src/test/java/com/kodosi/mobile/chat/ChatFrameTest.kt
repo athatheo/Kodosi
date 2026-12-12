@@ -62,6 +62,33 @@ class ChatFrameTest {
     }
 
     @Test
+    fun answersAdvanceTheCardAndComposerTogetherBeforeConfirmation() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+        chat.receive(
+            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                {"id":"first","body":{"kind":"plan","text":"Read","choices":["go"]}},
+                {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+            ]}}""".encodeToByteArray()
+        )
+        val first = requireNotNull(chat.view.value.displayedQuestion)
+        assertTrue(!chat.answer(chat.view.value.asks[1], ChatAnswer.Plan(PlanChoice.GO)))
+        assertTrue(chat.answer(first, ChatAnswer.Deny(null)))
+        assertEquals("second", chat.view.value.displayedQuestion?.id)
+        assertEquals(chat.view.value.displayedQuestion, chat.view.value.question)
+        assertTrue(!chat.answer(first, ChatAnswer.Plan(PlanChoice.GO)))
+        assertTrue(chat.submit("Only read", this) {})
+        assertEquals(ChatAnswer.Deny("Only read"), chat.view.value.answers["second"])
+        assertEquals("second", chat.view.value.displayedQuestion?.id)
+        assertEquals(null, chat.view.value.question)
+    }
+
+    @Test
     fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() {
         val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
         fun show(plan: String) {

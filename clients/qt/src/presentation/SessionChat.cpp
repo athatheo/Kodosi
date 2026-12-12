@@ -527,14 +527,14 @@ bool SessionChat::asking() const
     return !question().isEmpty();
 }
 
-QString SessionChat::question() const
+QJsonObject SessionChat::question() const
 {
     if (!m_chat)
         return {};
     for (const auto& ask : m_chat->asks) {
-        const auto id = text(ask.toObject(), "id");
-        if (!m_answers.contains(id))
-            return id;
+        const auto open = ask.toObject();
+        if (!m_answers.contains(text(open, "id")))
+            return open;
     }
     return {};
 }
@@ -626,7 +626,7 @@ bool SessionChat::submit()
     if (!canWrite())
         return false;
     if (const auto waiting = question(); !waiting.isEmpty()) {
-        if (words.isEmpty() || !sendAnswer(waiting, { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } }))
+        if (words.isEmpty() || !sendAnswer(text(waiting, "id"), { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } }))
             return false;
         setDraft({});
         return true;
@@ -935,6 +935,10 @@ bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
     if (!request({ { QStringLiteral("do"), QStringLiteral("answer") }, { QStringLiteral("ask"), ask }, { QStringLiteral("answer"), given } }))
         return false;
     m_answers.insert(ask, given);
+    if (const auto next = question(); !next.isEmpty()) {
+        ++m_askVersion;
+        m_ask = shapedAsk(next);
+    }
     emit asksChanged();
     return true;
 }
@@ -1891,7 +1895,10 @@ void SessionChat::shape()
         m_empty = empty;
         emit threadChanged();
     }
-    const auto ask = m_chat->asks.isEmpty() ? QVariantMap {} : shapedAsk(m_chat->asks.first().toObject());
+    auto open = question();
+    if (open.isEmpty() && !m_chat->asks.isEmpty())
+        open = m_chat->asks.last().toObject();
+    const auto ask = open.isEmpty() ? QVariantMap {} : shapedAsk(open);
     if (!ask.isEmpty())
         kept.insert(ask.value(QStringLiteral("id")).toString() + QStringLiteral(".ask"));
     if (ask != m_ask) {

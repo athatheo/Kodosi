@@ -262,6 +262,28 @@ private slots:
         QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
     }
 
+    void typedAnswersAndButtonsUseTheSameQuestionBeforeConfirmation()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[
+                {"id":"first","body":{"kind":"plan","text":"Read","choices":["go"]}},
+                {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+            ]}})").object());
+        const auto version = open.chat->ask().value(QStringLiteral("version")).toUInt();
+        const QVariantMap decline { { QStringLiteral("kind"), QStringLiteral("deny") } };
+        open.chat->answer(version, decline);
+        QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("first"));
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
+        open.chat->answer(version, decline);
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 1);
+        open.chat->setDraft(QStringLiteral("Only read"));
+        QVERIFY(open.chat->submit());
+        QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("second"));
+        QVERIFY(!open.chat->asking());
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
+    }
+
     void aSessionApprovalNamesItsScope()
     {
         OpenChat open;

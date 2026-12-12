@@ -47,6 +47,7 @@ data class ChatView(
     val now: ChatNow? get() = chat?.now
 
     val question: ChatAsk? get() = asks.firstOrNull { it.id !in answers }
+    val displayedQuestion: ChatAsk? get() = question ?: asks.lastOrNull()
     val working: Boolean get() = state == ChatState.WORKING || state == ChatState.ASKING
     val canWrite: Boolean get() = linked && state != ChatState.AWAY
 
@@ -331,7 +332,7 @@ class SessionChat internal constructor(
 
     fun answer(ask: ChatAsk, answer: ChatAnswer): Boolean {
         val current = view.value
-        if (!current.canWrite || ask.id in current.answers || ask !in current.asks) return false
+        if (!current.canWrite || current.question != ask) return false
         if (!request(ChatRequest.Answer(ask.id, answer))) return false
         view.update { it.copy(answers = it.answers + (ask.id to answer)) }
         return true

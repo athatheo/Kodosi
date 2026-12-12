@@ -230,7 +230,7 @@ private:
     [[nodiscard]] QVariantMap shapedFacts() const;
     [[nodiscard]] QVariantMap step(const QJsonObject& item);
     [[nodiscard]] QString nowWords() const;
-    [[nodiscard]] QString question() const;
+    [[nodiscard]] QJsonObject question() const;
 
     QPointer<CanvasDocuments> m_documents;
     QString m_sessionId;

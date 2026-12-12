@@ -217,7 +217,7 @@ internal fun ChatDock(
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
     val ready = !sending && (attachments.preparing == 0 || view.question != null)
-    val ask = view.asks.firstOrNull()
+    val ask = view.displayedQuestion
     val fading = fade<Float>()
     val exitFade = if (reducedMotion()) snap<Float>() else tween(120)
     val rising = snappy<IntOffset>()
