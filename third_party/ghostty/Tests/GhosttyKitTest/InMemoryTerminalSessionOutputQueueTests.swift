@@ -30,6 +30,35 @@ struct InMemoryTerminalSessionOutputQueueTests {
     }
 
     @Test
+    func `a burst behind a busy writer gathers bytes without crossing a resize`() {
+        let started = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let events = LockedValues<String>()
+        let session = makeSession(surfaceWrite: { _, data in
+            if data == Data("first".utf8) {
+                started.signal()
+                _ = resume.wait(timeout: .now() + 5)
+            }
+            events.append(String(decoding: data, as: UTF8.self))
+        }, surfaceHostResize: { _, _ in
+            events.append("resize")
+            return true
+        })
+        session.setSurface(testSurface(8))
+        #expect(session.receive("first"))
+        #expect(started.wait(timeout: .now() + 1) == .success)
+        for _ in 0..<512 {
+            #expect(session.receive("a"))
+        }
+        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 80, rows: 24)))
+        #expect(session.receive("b"))
+        #expect(session.receive("c"))
+        resume.signal()
+        session.waitForPendingOutput()
+        #expect(events.values == ["first", String(repeating: "a", count: 512), "resize", "bc"])
+    }
+
+    @Test
     func `attached output remains bounded until a fresh checkpoint`() {
         let started = DispatchSemaphore(value: 0)
         let release = DispatchSemaphore(value: 0)

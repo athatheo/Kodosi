@@ -1,7 +1,7 @@
-use std::{
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::path::{Path, PathBuf};
+
+#[cfg(not(target_os = "macos"))]
+use std::time::Duration;
 
 use crate::{KodosiError, Result};
 
@@ -16,15 +16,11 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{KodosiPty, PtyReader, process_start};
 
-// A macOS pty splits a write into 1 KiB reads, and a 4095-byte Linux read means a full line buffer.
-const PIECE: Option<usize> = if cfg!(target_os = "macos") {
-    Some(1024)
-} else if cfg!(windows) {
-    None
-} else {
-    Some(4095)
-};
+// A 4095-byte Linux read means a full line buffer.
+#[cfg(not(target_os = "macos"))]
+const PIECE: Option<usize> = if cfg!(windows) { None } else { Some(4095) };
 
+#[cfg(not(target_os = "macos"))]
 impl PtyReader {
     pub async fn read_rest(
         &mut self,

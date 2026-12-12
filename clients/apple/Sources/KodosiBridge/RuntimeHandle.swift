@@ -335,7 +335,7 @@ public final class RuntimeHandle: Sendable {
                 subscriptionId: subscriptionIdValue,
                 subscriptionGeneration: generation,
             ) else { return Int32(KODOSI_FFI_STALE_SUBSCRIPTION) }
-            return connection.onCheckpoint(Data(bytes: bytes, count: Int(len)), console)
+            return connection.onCheckpoint(Data(bytes: bytes, count: Int(len)), console, cols, rows)
         }
     }
 

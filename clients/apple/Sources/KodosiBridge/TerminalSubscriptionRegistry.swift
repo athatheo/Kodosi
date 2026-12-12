@@ -3,7 +3,7 @@ import Synchronization
 
 public final class TerminalSubscriptionRegistry: Sendable {
     public typealias ConnectionResult = @Sendable (Bool, String?) -> Void
-    public typealias CheckpointHandler = @Sendable (_ snapshot: Data, _ console: Bool) -> Int32
+    public typealias CheckpointHandler = @Sendable (_ snapshot: Data, _ console: Bool, _ columns: UInt16, _ rows: UInt16) -> Int32
 
     public struct Connection: Sendable {
         public let subscriptionId: String

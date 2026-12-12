@@ -13,7 +13,7 @@ struct TerminalResizeContext {
     let runtimeIncarnationId: String
     let surfaceGeneration: UInt64
 
-    func deliver(_ viewport: TerminalViewport) {
+    func deliver(_ viewport: TerminalViewport) -> Bool {
         let cols = Int(viewport.columns)
         let rows = Int(viewport.rows)
         guard resizeAuthority.isAllowed,
@@ -22,14 +22,14 @@ struct TerminalResizeContext {
               let wireCols = UInt16(exactly: cols),
               let wireRows = UInt16(exactly: rows),
               let pixelGeometry = viewport.pixelGeometry
-        else { return }
+        else { return false }
         let key = [
             "\(cols)x\(rows)",
             "\(pixelGeometry.width)x\(pixelGeometry.height)",
             "\(pixelGeometry.cellWidth)x\(pixelGeometry.cellHeight)",
             "surface:\(surfaceGeneration)",
         ].joined(separator: ":")
-        guard !runtimeIncarnationId.isEmpty else { return }
+        guard !runtimeIncarnationId.isEmpty else { return false }
         let measuredIdentity = TerminalResizeIdentity(
             requestId: UUIDv7.generate(),
             expectedRuntimeIncarnationId: runtimeIncarnationId,
@@ -43,7 +43,7 @@ struct TerminalResizeContext {
             cellWidthPixels: pixelGeometry.cellWidth,
             cellHeightPixels: pixelGeometry.cellHeight,
         )
-        guard let identity = lastResize.begin(measuredIdentity, key: key) else { return }
+        guard let identity = lastResize.begin(measuredIdentity, key: key) else { return false }
 
         let signposter = PerformanceSignposts.terminal
         let signpostID = signposter.makeSignpostID()
@@ -53,7 +53,7 @@ struct TerminalResizeContext {
             "cols=\(wireCols) rows=\(wireRows)",
         )
         Task { @MainActor in
-            guard token.isActive else {
+            guard token.isActive, resizeAuthority.isAllowed else {
                 lastResize.reset()
                 signposter.endInterval("resize.deliver", interval, "queued=0")
                 return
@@ -68,6 +68,7 @@ struct TerminalResizeContext {
                 )
             }
         }
+        return true
     }
 }
 
