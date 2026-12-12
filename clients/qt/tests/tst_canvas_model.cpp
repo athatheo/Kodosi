@@ -430,7 +430,7 @@ private slots:
         video.setSessionId(test::id(1));
         video.setActive(true);
         const auto pipe = commands.answerOpen(documents);
-        const auto state = screen({});
+        const auto state = screen({ { QStringLiteral("control"), false } });
         commands.say(pipe, state);
         QTRY_VERIFY(!video.source().isEmpty());
         const auto pointed = [&] {
@@ -444,6 +444,7 @@ private slots:
 
         QCOMPARE(pointed(), before);
         const auto look = commands.told(QStringLiteral("look"));
+        QVERIFY(look.value(QStringLiteral("claim")).toBool());
         const auto region = look.value(QStringLiteral("region")).toObject();
         QCOMPARE(look.value(QStringLiteral("source")).toObject(), state.value(QStringLiteral("source")).toObject());
         QCOMPARE(QRectF(region.value(QStringLiteral("x")).toDouble(), region.value(QStringLiteral("y")).toDouble(),
@@ -490,6 +491,25 @@ private slots:
         QVERIFY(first.value(QStringLiteral("more")).toBool());
         QCOMPARE(first.value(QStringLiteral("data")).toString().size() % 4, 0);
         QVERIFY(!commands.values.at(2).value(QStringLiteral("more")).toBool());
+    }
+
+    void aNewControllerImmediatelyEndsLocalZoomControl()
+    {
+        class View final : public kodosi::ScreenVideo {
+        public:
+            using ScreenVideo::take;
+        };
+        View video;
+        video.setSize(QSizeF(1600, 1000));
+        const auto spectator = screen({ { QStringLiteral("control"), false } });
+        video.take(spectator);
+        QVERIFY(video.follows());
+        video.zoom(2, 600, 120);
+        QVERIFY(!video.follows());
+        video.take(spectator);
+        QVERIFY(video.follows());
+        video.take(screen({ { QStringLiteral("control"), true } }));
+        QVERIFY(!video.follows());
     }
 
     void aLongScreenShareCanStillShowNewAndReturningCursors()

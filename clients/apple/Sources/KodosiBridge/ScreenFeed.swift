@@ -68,7 +68,6 @@ public final class ScreenFeed {
     @ObservationIgnored private var sentLook: CGRect?
     @ObservationIgnored private var lookSent: ContinuousClock.Instant?
     @ObservationIgnored private var looking: Task<Void, Never>?
-    @ObservationIgnored private var taking = false
     @ObservationIgnored private var joined = false
     @ObservationIgnored private var opened = false
 
@@ -127,7 +126,6 @@ public final class ScreenFeed {
             switch item {
             case .news(.open):
                 sentLook = nil
-                taking = false
                 join()
             case .news(.closed):
                 return
@@ -143,7 +141,6 @@ public final class ScreenFeed {
         looking?.cancel()
         lookSent = nil
         aiming = nil
-        taking = false
         joined = false
         opened = false
         if picture == .live {
@@ -182,9 +179,6 @@ public final class ScreenFeed {
 
     public func send(_ input: ViewerInput) {
         channel.post(ToScreen.input(input))
-        if input.acts {
-            takeControl()
-        }
         if !input.isPlainMove {
             sendSize()
         }
@@ -256,29 +250,19 @@ public final class ScreenFeed {
         guard let before = placement(in: view) else { return }
         let most = max(1, Self.closest / min(view.width / size.width, view.height / size.height))
         guard framing.zoom(by: factor, at: anchor, in: view, from: before, maximum: most) else { return }
-        takeControl()
-        sendLook()
+        sendLook(interacting: true)
     }
 
     public func pan(by distance: CGSize, in view: CGSize) {
         guard zoom > 1, let before = framing.placement(of: size, in: view) else { return }
-        takeControl()
         framing.pan(by: distance, in: view, from: before)
-        sendLook()
+        sendLook(interacting: true)
     }
 
     public func showWhole() {
         guard zoom > 1 else { return }
-        takeControl()
         framing = VideoZoom()
-        sendLook()
-    }
-
-    private func takeControl() {
-        taking = true
-        if !control {
-            control = true
-        }
+        sendLook(interacting: true)
     }
 
     private func join() {
@@ -311,13 +295,19 @@ public final class ScreenFeed {
         channel.post(ToScreen.size(size))
     }
 
-    private func sendLook() {
-        guard joined, control, let source else { return }
+    private func sendLook(interacting: Bool = false) {
+        guard joined, control || interacting, let source else { return }
+        // Show an intentional zoom immediately. Resizing and timer callbacks
+        // only refresh the current controller's crop.
+        let claim = !control
+        if claim {
+            control = true
+        }
         let look = zoom > 1 ? placement(in: viewSize)?.look : nil
-        guard look != sentLook else { return }
+        guard claim || look != sentLook else { return }
         looking?.cancel()
         let now = ContinuousClock.now
-        if let lookSent, now - lookSent < Self.lookEvery {
+        if !claim, let lookSent, now - lookSent < Self.lookEvery {
             looking = Task { [weak self] in
                 try? await Task.sleep(until: lookSent + Self.lookEvery)
                 guard !Task.isCancelled else { return }
@@ -327,7 +317,7 @@ public final class ScreenFeed {
         }
         sentLook = look
         lookSent = now
-        channel.post(ToScreen.look(look, of: source))
+        channel.post(ToScreen.look(look, of: source, claim: claim))
     }
 
     private func take(_ heard: VideoChannel<ScreenMessage>.Heard, copied: (String) -> Void) {
@@ -387,12 +377,12 @@ public final class ScreenFeed {
                 channel.rest()
             }
         }
-        if message.control {
-            taking = false
-        }
-        let control = message.control || taking
-        if control != self.control {
-            self.control = control
+        if control != message.control {
+            control = message.control
+            if !control {
+                looking?.cancel()
+                aiming = nil
+            }
         }
         if control {
             sendLook()
@@ -422,7 +412,7 @@ private enum ToScreen: Encodable {
     case size(VideoSize)
     case input(ViewerInput)
     case show(ScreenSource)
-    case look(CGRect?, of: ScreenSource)
+    case look(CGRect?, of: ScreenSource, claim: Bool)
     case clipboard(String)
 
     func encode(to encoder: any Encoder) throws {
@@ -444,7 +434,8 @@ private enum ToScreen: Encodable {
         case let .show(source):
             try container.encode("show", forKey: .type)
             try container.encode(source, forKey: .source)
-        case let .look(look, source):
+        case let .look(look, source, claim):
+            try container.encode(claim, forKey: .claim)
             try container.encode("look", forKey: .type)
             try container.encode(source, forKey: .source)
             try container.encode(look.map(Region.init), forKey: .region)
@@ -454,7 +445,7 @@ private enum ToScreen: Encodable {
         }
     }
 
-    private enum Field: String, CodingKey { case type, size, decoders, anchors, opened, commandKey, input, source, region, text }
+    private enum Field: String, CodingKey { case type, size, decoders, anchors, opened, commandKey, input, source, region, claim, text }
 }
 
 private struct Region: Encodable {

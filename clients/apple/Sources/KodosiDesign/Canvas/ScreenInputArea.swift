@@ -151,7 +151,7 @@ extension ScreenFeed {
         }
 
         private func follow() {
-            guard feed.zoom > 1, pan != .zero else {
+            guard feed.control, feed.zoom > 1, pan != .zero else {
                 stopPanning()
                 return
             }
@@ -171,7 +171,7 @@ extension ScreenFeed {
 
         @objc private func panFrame(_ link: CADisplayLink) {
             let pan = pan
-            guard feed.zoom > 1, pan != .zero, let pointer else {
+            guard feed.control, feed.zoom > 1, pan != .zero, let pointer else {
                 stopPanning()
                 return
             }

@@ -36,6 +36,8 @@ pub(crate) enum ToScreen {
     Look {
         source: Source,
         region: Option<Region>,
+        #[serde(default)]
+        claim: bool,
     },
     Rate {
         bitrate: u64,

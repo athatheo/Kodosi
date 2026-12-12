@@ -72,7 +72,6 @@ protected:
     virtual void seated() { }
     virtual void settled() { }
     virtual void moved() { }
-    virtual void acting() { }
 
     void post(const QJsonObject& message);
     void join();

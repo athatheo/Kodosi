@@ -70,7 +70,6 @@ protected:
     void seated() override;
     void settled() override;
     void moved() override;
-    void acting() override;
 
 private:
     struct Shape {
@@ -87,9 +86,8 @@ private:
     [[nodiscard]] qreal fit() const;
     [[nodiscard]] std::optional<QRectF> shownRegion() const;
     [[nodiscard]] QPointF viewPoint(QPointF point, const QRectF& look) const;
-    void takeControl();
     void looked();
-    void sendLook();
+    void sendLook(bool claim = false);
 
     QVariantList m_displays;
     QVariantList m_windows;
@@ -98,7 +96,6 @@ private:
     bool m_shared = true;
     QString m_away;
     bool m_control = true;
-    QElapsedTimer m_claimed;
     QSizeF m_sourceSize;
     QVariantMap m_pointerAt;
     QCache<quint64, Shape> m_shapes { 256 };

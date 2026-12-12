@@ -26,7 +26,7 @@ class VideoPipes(
     thread: Executor = Executors.newSingleThreadExecutor { Thread(it, "Kodosi video") },
     private val wifi: StreamingWifi? = null,
     power: PowerManager? = null,
-    private val time: TimeSource = TimeSource.Monotonic
+    internal val time: TimeSource = TimeSource.Monotonic
 ) : Executor by thread,
     VideoSink {
     val dispatcher: CoroutineDispatcher = thread.asCoroutineDispatcher()

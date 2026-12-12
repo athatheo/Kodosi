@@ -30,13 +30,6 @@ public enum ViewerInput: Encodable, Equatable, Sendable {
         return false
     }
 
-    var acts: Bool {
-        switch self {
-        case .mouse(.mouseMoved, _, _, _, _, _, _, _), .mouse(.mouseReleased, _, _, _, _, _, _, _), .key(.keyUp, _, _, _, _, _): false
-        default: true
-        }
-    }
-
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: Field.self)
         switch self {

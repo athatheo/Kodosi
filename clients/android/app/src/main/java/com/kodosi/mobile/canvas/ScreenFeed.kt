@@ -14,6 +14,8 @@ import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import kotlin.math.nextDown
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -158,7 +160,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private var view = Size(0f, 0f)
 
     private var sentLook: FrameRegion? = null
-    private var lookSent = 0L
+    private val time = pipes.time
+    private var lookSent: TimeMark? = null
     private var looking: Job? = null
 
     private var texture: SurfaceTexture? = null
@@ -182,19 +185,26 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (next == zoom.value) return
         zoom.value = next
         view = Size(viewWidth, viewHeight)
-        execute { sendLook() }
+        execute { sendLook(interacting = true) }
     }
 
     fun showWhole() {
         if (zoom.value.scale <= 1f) return
         zoom.value = VideoZoom()
-        execute { sendLook() }
+        execute { sendLook(interacting = true) }
     }
 
     fun show(source: Source) = execute { post(fields("type" to "show", "source" to source.json)) }
 
     override fun opened() {
         sentLook = null
+        lookSent = null
+    }
+
+    override fun disconnected() {
+        looking?.cancel()
+        looking = null
+        aiming.value = null
     }
 
     override val takesInput: Boolean get() = access.value?.input != false
@@ -206,17 +216,19 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         sendLook()
     }
 
-    private fun sendLook() {
+    private fun sendLook(interacting: Boolean = false) {
         val source = source.value ?: return
-        if (!watching) return
+        if (!watching || (!control.value && !interacting)) return
+        val claim = !control.value
+        if (claim) control.value = true
         val framing = zoom.value
         val look = size.value?.takeIf { framing.scale > 1f }?.let {
             framing.placement(it.width, it.height, view.width, view.height)?.look
         }
-        if (look == sentLook) return
+        if (!claim && look == sentLook) return
         looking?.cancel()
-        val wait = lookSent + LOOK_MS - System.currentTimeMillis()
-        if (wait > 0) {
+        val wait = lookSent?.let { LOOK_MS.milliseconds - it.elapsedNow() }
+        if (!claim && wait != null && wait.isPositive()) {
             looking = work.launch {
                 delay(wait)
                 sendLook()
@@ -224,8 +236,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             return
         }
         sentLook = look
-        lookSent = System.currentTimeMillis()
-        post(fields("type" to "look", "source" to source.json, "region" to look?.json))
+        lookSent = time.markNow()
+        post(fields("type" to "look", "source" to source.json, "region" to look?.json, "claim" to claim))
     }
 
     private fun JsonObject.pointerAt(key: String) = (this[key] as? JsonObject)?.let { at ->
@@ -271,7 +283,14 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             else -> null
         }
         if (away.value != null || access.value?.screen == false) stale()
+        val controlled = control.value
         control.value = message.flag("control")
+        if (controlled && !control.value) {
+            looking?.cancel()
+            aiming.value = null
+        } else if (!controlled && control.value) {
+            sendLook()
+        }
         val arrived = message.objects("shapes").mapNotNull(::shape)
         if (arrived.isNotEmpty()) {
             val next = LinkedHashMap(shapes.value)

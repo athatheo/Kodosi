@@ -1,6 +1,8 @@
+import CoreGraphics
 import Foundation
 @testable import KodosiBridge
 import KodosiKit
+import Observation
 import Testing
 
 private func documentEvent(_ type: String, _ fields: [String: Any]) throws -> RuntimeEvent {
@@ -145,6 +147,62 @@ func `a rejected part retires the whole pipe before another edit can complete th
     let next = store.screenFeed(session.id)
     #expect(next.shareID != initial)
     #expect(next.showing == .opening)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `screen control follows the newest host state after local input and zoom`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let video = VideoPipes()
+    let store = CanvasStore(commands: commands, videoPipes: video)
+    let session = try canvasTerminal(canvas: ["screen": .object(["shared": .bool(true)])])
+    store.observe([session])
+    let feed = store.screenFeed(session.id)
+    feed.viewSize = CGSize(width: 640, height: 480)
+    let watching = Task { await feed.watch() }
+    defer { watching.cancel() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+
+    func publish(_ control: Bool, x: Int) async {
+        await withCheckedContinuation { continuation in
+            withObservationTracking {
+                _ = feed.pointer
+            } onChange: {
+                continuation.resume()
+            }
+            video.message(pipe, Data(#"""
+            {"source":{"kind":"display","id":2},"width":640,"height":480,"pointer":{"x":\#(x),"y":10,"shape":1},
+             "access":{"screen":true,"input":true},"control":\#(control)}
+            """#.utf8))
+        }
+    }
+
+    func nextMessage() throws -> [String: Any] {
+        let message = try #require(log.take("document.send")?["data"] as? String)
+        let data = try #require(Data(base64Encoded: message))
+        return try #require(JSONSerialization.jsonObject(with: data.dropFirst()) as? [String: Any])
+    }
+
+    await publish(true, x: 1)
+    feed.send(.text("first"))
+    #expect(try nextMessage()["type"] as? String == "input")
+    await publish(false, x: 2)
+    #expect(!feed.control)
+    feed.zoom(by: 2, at: .zero, in: feed.viewSize)
+    let look = try nextMessage()
+    #expect(look["type"] as? String == "look")
+    #expect(look["claim"] as? Bool == true)
+    #expect(feed.control)
+    await publish(false, x: 3)
+    #expect(!feed.control)
+    #expect(feed.placement(in: feed.viewSize)?.look.size == feed.viewSize)
+    await publish(true, x: 4)
+    #expect(feed.control)
+    #expect(feed.placement(in: feed.viewSize)?.look.width == 320)
 }
 
 @MainActor

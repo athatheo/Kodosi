@@ -53,15 +53,6 @@ void copyIntoMemory(std::shared_ptr<const VideoFrame> frame, QObject& owner, Don
         });
     });
 }
-
-bool acts(const QJsonObject& event)
-{
-    const auto kind = event.value(QStringLiteral("kind")).toString();
-    const auto action = event.value(QStringLiteral("action")).toString();
-    if (kind == QStringLiteral("mouse"))
-        return action != QStringLiteral("move") && action != QStringLiteral("release");
-    return kind != QStringLiteral("key") || action != QStringLiteral("up");
-}
 }
 
 struct Picture {
@@ -705,8 +696,6 @@ void StreamVideo::input(const QJsonObject& event)
 {
     if (!takesInput())
         return;
-    if (acts(event))
-        acting();
     post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } });
     if (event.value(QStringLiteral("kind")).toString() == QStringLiteral("mouse")) {
         const auto action = event.value(QStringLiteral("action")).toString();

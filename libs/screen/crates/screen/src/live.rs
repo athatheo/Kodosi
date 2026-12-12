@@ -620,16 +620,28 @@ impl Live {
                     self.say(ToHelper::Clipboard { text });
                 }
             }
-            ToScreen::Look { source, region } => {
+            ToScreen::Look {
+                source,
+                region,
+                claim,
+            } => {
                 if self.source != Some(source) {
                     return;
                 }
-                self.raise_pace(now);
                 let look = region.and_then(|region| self.within(region));
-                if let Some(seat) = self.seats.get_mut(viewer) {
-                    seat.look = look;
+                let Some(seat) = self.seats.get_mut(viewer).filter(|seat| seat.watching) else {
+                    return;
+                };
+                seat.look = look;
+                // Remember a spectator's latest size for their next turn. A
+                // delayed layout update must never interrupt the active drag.
+                if self.control.as_deref() != Some(viewer) {
+                    if !claim || !self.available() {
+                        return;
+                    }
+                    self.take_control(viewer);
                 }
-                self.take_control(viewer);
+                self.raise_pace(now);
                 self.update_capture();
             }
         }
@@ -2421,6 +2433,73 @@ mod tests {
         assert_eq!(computer.next(take).await, ToHelper::Input { input: done });
     }
 
+    fn mouse(action: MouseAction, button: MouseButton, x: f64) -> Input {
+        Input::Mouse {
+            action,
+            button,
+            x,
+            y: 20.,
+            clicks: 1,
+            delta_x: 0.,
+            delta_y: 0.,
+            modifiers: 0,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_viewport_update_cannot_end_another_viewers_drag() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        computer.watch("tablet", size, vec![HEVC], false).await;
+        let look = |claim: bool| {
+            serde_json::from_value::<ToScreen>(serde_json::json!({
+            "type": "look", "source": { "kind": "display", "id": 1 }, "region": null, "claim": claim
+        })).unwrap()
+        };
+        let left = MouseButton::Left;
+        let press = mouse(MouseAction::Press, left, 10.);
+        let moved = mouse(MouseAction::Move, left, 20.);
+        let end = Input::Text {
+            text: "done".into(),
+        };
+        for (viewer, message) in [
+            (
+                "phone",
+                ToScreen::Input {
+                    input: press.clone(),
+                },
+            ),
+            ("tablet", look(false)),
+            (
+                "phone",
+                ToScreen::Input {
+                    input: moved.clone(),
+                },
+            ),
+            ("tablet", look(true)),
+            (
+                "phone",
+                ToScreen::Input {
+                    input: mouse(MouseAction::Release, left, 30.),
+                },
+            ),
+            ("tablet", ToScreen::Input { input: end.clone() }),
+        ] {
+            computer.say(viewer, message).await;
+        }
+        for expected in [press, moved, mouse(MouseAction::Release, left, 20.), end] {
+            let actual = computer
+                .next(|said| match said {
+                    ToHelper::Input { input } => Some(input),
+                    _ => None,
+                })
+                .await;
+            assert_eq!(actual, expected);
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn control_handoff_ends_the_old_drag_before_input_and_discards_late_releases() {
         let mut computer = Computer::start().await;
@@ -2434,16 +2513,6 @@ mod tests {
             code: "ShiftLeft".into(),
             text: None,
             key_code: 16,
-            modifiers: 0,
-        };
-        let mouse = |action, button, x| Input::Mouse {
-            action,
-            button,
-            x,
-            y: 20.,
-            clicks: 1,
-            delta_x: 0.,
-            delta_y: 0.,
             modifiers: 0,
         };
         let left = MouseButton::Left;
