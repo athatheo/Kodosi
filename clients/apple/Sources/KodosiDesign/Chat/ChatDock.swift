@@ -413,13 +413,13 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func handOff(_ target: ProjectMention) {
-        guard let peer = chat.peers.first(where: { $0.terminal == target.id }), let caret = mentionCaret else { return }
+        guard let peer = chat.peers.first(where: { $0.terminal == target.id }),
+              let caret = mentionCaret, chat.handOff(peer) else { return }
         let lower = chat.draft.index(caret, offsetBy: -42, limitedBy: chat.draft.startIndex) ?? chat.draft.startIndex
         if let at = chat.draft[lower ..< caret].lastIndex(of: "@") {
             chat.draft.removeSubrange(at ..< caret)
         }
         mentioning.sent()
-        chat.handOff(peer)
         sends += 1
         sent()
     }

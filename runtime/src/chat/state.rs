@@ -23,6 +23,7 @@ pub(super) struct Chat {
     // A pipe can outlive both the provider and the conversation it displayed.
     destination: String,
     revision: u64,
+    turn_since: u64,
     state: ChatState,
     now: Option<ChatNow>,
     facts: ChatFacts,
@@ -125,6 +126,10 @@ impl Chat {
     }
 
     fn push_named(&mut self, id: String, at: u64, body: ChatBody) {
+        if matches!(body, ChatBody::Turn { .. }) {
+            // One provider batch can finish a turn and start the next.
+            self.turn_since = self.revision + 1;
+        }
         let item = ChatItem {
             id,
             at,
@@ -728,9 +733,17 @@ impl Chat {
         });
     }
 
+    pub(super) fn can_stop(&self, revision: u64) -> bool {
+        matches!(self.state, ChatState::Working | ChatState::Asking)
+            && (self.turn_since..=self.revision).contains(&revision)
+    }
+
     pub(super) fn set_state(&mut self, state: ChatState, now: Option<ChatNow>) {
         if state == self.state && now == self.now {
             return;
+        }
+        if matches!(self.state, ChatState::Idle | ChatState::Away) {
+            self.turn_since = self.revision + 1;
         }
         self.state = state;
         self.now.clone_from(&now);

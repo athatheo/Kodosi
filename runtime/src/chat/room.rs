@@ -159,6 +159,7 @@ impl ChatHandle {
             gone: None,
             poll: None,
             commands: Vec::new(),
+            stop: None,
             waits: HashMap::new(),
             decisions: HashMap::new(),
             viewers: HashMap::new(),
@@ -282,6 +283,7 @@ struct Room {
     text_due: Option<Instant>,
     poll: Option<oneshot::Sender<Option<Vec<Value>>>>,
     commands: Vec<Value>,
+    stop: Option<u64>,
     waits: HashMap<String, oneshot::Sender<Asked>>,
     decisions: HashMap<String, Value>,
     viewers: HashMap<u64, Viewer>,
@@ -541,6 +543,7 @@ impl Room {
     }
 
     fn retire_commands(&mut self) {
+        self.stop = None;
         self.commands.clear();
         self.decisions.clear();
         for (_, wait) in self.waits.drain() {
@@ -638,7 +641,17 @@ impl Room {
             })));
             return;
         }
-        self.act(viewer, request);
+        match &request {
+            ChatRequest::HandOff { destination, .. }
+            | ChatRequest::Stop { destination, .. }
+            | ChatRequest::Settings { destination }
+            | ChatRequest::Set { destination, .. }
+                if destination != self.chat.destination() =>
+            {
+                return;
+            }
+            _ => self.act(viewer, request),
+        }
     }
 
     async fn message(
@@ -726,7 +739,7 @@ impl Room {
             .map(|viewer| viewer.person.clone());
         match request {
             ChatRequest::Send { .. } | ChatRequest::Picture { .. } => {}
-            ChatRequest::HandOff { terminal } => {
+            ChatRequest::HandOff { terminal, .. } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;
                 };
@@ -751,23 +764,43 @@ impl Room {
                     self.decide(native.to_owned(), decision);
                 }
             }
-            ChatRequest::Stop => match agent.stop(&self.chat) {
-                Stop::Decisions(decisions) => {
-                    for (ask, decision) in decisions {
-                        self.decide(ask, decision);
-                    }
+            ChatRequest::Stop { revision, .. } => {
+                if self.chat.can_stop(revision) {
+                    self.stop = Some(revision);
                 }
-                Stop::Command(command) => self.commands.push(command),
-                Stop::Nothing => {}
-            },
-            ChatRequest::Settings => {
+            }
+            ChatRequest::Settings { .. } => {
                 let command = agent.settings(&mut self.chat);
                 self.commands.extend(command);
             }
-            ChatRequest::Set { key, value } => {
+            ChatRequest::Set { key, value, .. } => {
                 let command = agent.set(&mut self.chat, &key, &value);
                 self.commands.extend(command);
             }
+        }
+    }
+
+    fn stop_if_current(&mut self) {
+        let Some(revision) = self.stop else { return };
+        if !self.chat.can_stop(revision) {
+            self.stop = None;
+            return;
+        }
+        // Questions have their own waiting channel. For an ordinary interrupt,
+        // wait until the provider can collect it before marking the turn stopped.
+        if self.chat.asks().is_empty() && self.poll.as_ref().is_none_or(|poll| poll.is_closed()) {
+            return;
+        }
+        self.stop = None;
+        let Some(agent) = &mut self.agent else { return };
+        match agent.stop(&self.chat) {
+            Stop::Decisions(decisions) => {
+                for (ask, decision) in decisions {
+                    self.decide(ask, decision);
+                }
+            }
+            Stop::Command(command) => self.commands.push(command),
+            Stop::Nothing => {}
         }
     }
 
@@ -886,6 +919,7 @@ impl Room {
     }
 
     fn tell(&mut self) {
+        self.stop_if_current();
         // Asking an adapter for commands hands it the queued message. Keep
         // the message removable until there is a provider ready to take it.
         if self.poll.as_ref().is_some_and(|poll| !poll.is_closed())

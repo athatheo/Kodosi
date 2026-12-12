@@ -839,6 +839,7 @@ pub enum ChatRequest {
         files: Vec<ChatSentFile>,
     },
     HandOff {
+        destination: String,
         terminal: String,
     },
     Unqueue {
@@ -848,9 +849,15 @@ pub enum ChatRequest {
         ask: String,
         answer: ChatAnswer,
     },
-    Stop,
-    Settings,
+    Stop {
+        destination: String,
+        revision: u64,
+    },
+    Settings {
+        destination: String,
+    },
     Set {
+        destination: String,
         key: String,
         value: String,
     },

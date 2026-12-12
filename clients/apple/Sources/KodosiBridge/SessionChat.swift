@@ -369,30 +369,32 @@ public final class SessionChat {
         request(.unqueue(queued.id))
     }
 
-    public func handOff(_ peer: ChatPeer) {
-        guard canWrite else { return }
-        request(.handOff(terminal: peer.terminal))
+    @discardableResult
+    public func handOff(_ peer: ChatPeer) -> Bool {
+        canWrite && peers.contains(peer) && request(.handOff(terminal: peer.terminal))
     }
 
     public func stop() {
+        guard working else { return }
         request(.stop)
     }
 
     public func askSettings() {
+        guard canWrite else { return }
         request(.settings)
     }
 
     public func set(_ setting: ChatSetting, to value: String) {
-        guard request(.set(key: setting.key, value: value)) else { return }
-        if let index = settings.firstIndex(where: { $0.key == setting.key }) {
-            settings[index].value = value
-            settings[index].refusal = nil
-        }
+        guard canWrite, !setting.locked, let index = settings.firstIndex(of: setting),
+              request(.set(key: setting.key, value: value)) else { return }
+        settings[index].value = value
+        settings[index].refusal = nil
     }
 
     @discardableResult
     private func request(_ request: ChatRequest) -> Bool {
-        guard linked, let link, let frame = try? JSONEncoder().encode(request.json) else { return false }
+        guard linked, let link,
+              let frame = try? JSONEncoder().encode(request.json(destination: destination, revision: revision)) else { return false }
         guard link.send(frame) else {
             linked = false
             awaitsSnapshot = true

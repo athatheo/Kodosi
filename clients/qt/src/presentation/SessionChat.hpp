@@ -106,7 +106,7 @@ public:
     Q_INVOKABLE void removeFile(int index);
     Q_INVOKABLE void answer(quint32 version, const QVariantMap& answer);
     Q_INVOKABLE void unqueue(const QString& id);
-    Q_INVOKABLE void handOff(const QString& sessionId);
+    Q_INVOKABLE bool handOff(const QString& sessionId);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void askSettings();
     Q_INVOKABLE void set(const QString& key, const QString& value);

@@ -545,6 +545,51 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `chat controls carry the visible conversation and most recent revision`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    let destination = "01927cb7-97ae-727d-a720-751ee686bbc3"
+    chat.receive(Data("""
+    {"snapshot":{"destination":"\(destination)","revision":7,"state":"working","facts":{},
+        "items":[{"id":"a","at":1,"body":{"kind":"text","text":"Hi","live":true}}],
+        "peers":[{"terminal":"other","name":"Review","agent":"codex"}],
+        "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}}
+    """.utf8))
+    chat.receive(Data(#"{"update":{"revision":8,"changes":[{"change":"text","id":"a","text":"!"}]}}"#.utf8))
+    func check(_ name: String) throws {
+        let message = try #require(log.take("document.send")?["data"] as? String)
+        let data = try #require(Data(base64Encoded: message))
+        let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(fields["do"] as? String == name)
+        #expect(fields["destination"] as? String == destination)
+        if name == "stop" {
+            #expect(fields["revision"] as? Int == 8)
+        }
+    }
+    chat.stop()
+    try check("stop")
+    let peer = try #require(chat.peers.first)
+    #expect(chat.handOff(peer))
+    try check("handOff")
+    chat.askSettings()
+    try check("settings")
+    let setting = try #require(chat.settings.first)
+    chat.set(setting, to: "auto")
+    try check("set")
+    chat.set(setting, to: "ask")
+    #expect(log.take("document.send") == nil)
+    #expect(chat.settings.first?.value == "auto")
+}
+
+@MainActor
 @Test func `losing the transport while changing a setting never reopens the old chat on another account`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

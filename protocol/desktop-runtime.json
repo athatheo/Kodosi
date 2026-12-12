@@ -5089,6 +5089,9 @@
         {
           "additionalProperties": false,
           "properties": {
+            "destination": {
+              "type": "string"
+            },
             "do": {
               "const": "handOff"
             },
@@ -5098,6 +5101,7 @@
           },
           "required": [
             "do",
+            "destination",
             "terminal"
           ],
           "type": "object"
@@ -5248,30 +5252,46 @@
         {
           "additionalProperties": false,
           "properties": {
+            "destination": {
+              "type": "string"
+            },
             "do": {
               "const": "stop"
+            },
+            "revision": {
+              "format": "u64",
+              "type": "integer"
             }
           },
           "required": [
-            "do"
+            "do",
+            "destination",
+            "revision"
           ],
           "type": "object"
         },
         {
           "additionalProperties": false,
           "properties": {
+            "destination": {
+              "type": "string"
+            },
             "do": {
               "const": "settings"
             }
           },
           "required": [
-            "do"
+            "do",
+            "destination"
           ],
           "type": "object"
         },
         {
           "additionalProperties": false,
           "properties": {
+            "destination": {
+              "type": "string"
+            },
             "do": {
               "const": "set"
             },
@@ -5284,6 +5304,7 @@
           },
           "required": [
             "do",
+            "destination",
             "key",
             "value"
           ],

@@ -339,21 +339,26 @@ class SessionChat internal constructor(
         return true
     }
 
-    fun handOff(peer: ChatPeer): Boolean = view.value.canWrite && request(ChatRequest.HandOff(peer.terminal))
+    fun handOff(peer: ChatPeer): Boolean {
+        val shown = view.value
+        return shown.canWrite && peer in shown.peers && request(ChatRequest.HandOff(peer.terminal))
+    }
 
     fun unqueue(queued: ChatQueued) {
         request(ChatRequest.Unqueue(queued.id))
     }
 
     fun stop() {
-        request(ChatRequest.Stop)
+        if (view.value.working) request(ChatRequest.Stop)
     }
 
     fun askSettings() {
-        request(ChatRequest.Settings)
+        if (view.value.canWrite) request(ChatRequest.Settings)
     }
 
     fun set(setting: ChatSetting, value: String) {
+        val shown = view.value
+        if (!shown.canWrite || setting.locked || setting !in shown.settings) return
         if (!request(ChatRequest.Set(setting.key, value))) return
         view.update { current ->
             val chat = current.chat ?: return@update current
@@ -368,8 +373,11 @@ class SessionChat internal constructor(
     }
 
     private fun request(request: ChatRequest): Boolean {
-        if (!view.value.linked) return false
-        if (link?.send(request.json().toString().encodeToByteArray()) == true) return true
+        val shown = view.value
+        val destination = shown.chat?.destination ?: return false
+        if (!shown.linked) return false
+        val frame = request.json(destination, revision).toString().encodeToByteArray()
+        if (link?.send(frame) == true) return true
         awaitsSnapshot = true
         view.update { it.copy(linked = false) }
         return false
@@ -577,13 +585,13 @@ internal sealed interface ChatRequest {
 
     data class Set(val key: String, val value: String) : ChatRequest
 
-    fun json(): JsonObject = when (this) {
-        is HandOff -> fields("do" to "handOff", "terminal" to terminal)
+    fun json(destination: String, revision: Long): JsonObject = when (this) {
+        is HandOff -> fields("do" to "handOff", "destination" to destination, "terminal" to terminal)
         is Unqueue -> fields("do" to "unqueue", "id" to id)
         is Answer -> fields("do" to "answer", "ask" to ask, "answer" to answer.json())
-        Stop -> fields("do" to "stop")
-        Settings -> fields("do" to "settings")
-        is Set -> fields("do" to "set", "key" to key, "value" to value)
+        Stop -> fields("do" to "stop", "destination" to destination, "revision" to revision)
+        Settings -> fields("do" to "settings", "destination" to destination)
+        is Set -> fields("do" to "set", "destination" to destination, "key" to key, "value" to value)
     }
 }
 

@@ -117,14 +117,16 @@ public enum ChatRequest: Equatable, Sendable {
     case settings
     case set(key: String, value: String)
 
-    var json: JSONValue {
+    func json(destination: String, revision: UInt64) -> JSONValue {
         switch self {
-        case let .handOff(terminal): .object(["do": .string("handOff"), "terminal": .string(terminal)])
+        case let .handOff(terminal):
+            .object(["do": .string("handOff"), "destination": .string(destination), "terminal": .string(terminal)])
         case let .unqueue(id): .object(["do": .string("unqueue"), "id": .string(id)])
         case let .answer(ask, answer): .object(["do": .string("answer"), "ask": .string(ask), "answer": answer.json])
-        case .stop: .object(["do": .string("stop")])
-        case .settings: .object(["do": .string("settings")])
-        case let .set(key, value): .object(["do": .string("set"), "key": .string(key), "value": .string(value)])
+        case .stop: .object(["do": .string("stop"), "destination": .string(destination), "revision": .uint(revision)])
+        case .settings: .object(["do": .string("settings"), "destination": .string(destination)])
+        case let .set(key, value):
+            .object(["do": .string("set"), "destination": .string(destination), "key": .string(key), "value": .string(value)])
         }
     }
 }

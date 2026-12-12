@@ -107,12 +107,11 @@ Item {
         Mentions.insertAt(field, target)
     }
     function handOff(target: var): void {
-        if (!root.fragment)
+        if (!root.fragment || !root.chat.handOff(target.id))
             return
         const at = field.cursorPosition - root.fragment.length
         root.chat.draft = field.text.slice(0, at) + field.text.slice(field.cursorPosition)
         field.cursorPosition = at
-        root.chat.handOff(target.id)
         root.sent()
     }
     function open(control: string): void {

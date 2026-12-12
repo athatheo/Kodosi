@@ -7,9 +7,11 @@ import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
+import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +50,47 @@ class ChatFrameTest {
         sent.reply("chat.send")
         testScheduler.runCurrent()
         assertEquals(true, accepted)
+    }
+
+    @Test
+    fun controlsUseTheVisibleConversationAndTheLatestStreamedRevision() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+        val destination = "01927cb7-97ae-727d-a720-751ee686bbc3"
+        chat.receive(
+            """{"snapshot":{"destination":"$destination","revision":7,"state":"working","facts":{},
+                "items":[{"id":"a","at":1,"body":{"kind":"text","text":"Hi","live":true}}],
+                "peers":[{"terminal":"other","name":"Review","agent":"codex"}],
+                "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}}"""
+                .encodeToByteArray()
+        )
+        chat.receive(
+            """{"update":{"revision":8,"changes":[{"change":"text","id":"a","text":"!"}]}}""".encodeToByteArray()
+        )
+        fun control(name: String) = Base64.getDecoder().decode(sent.last("document.send").string("data")).let {
+            val action = RuntimeJson.parseToJsonElement(it.decodeToString()).jsonObject
+            assertEquals(name, action.string("do"))
+            assertEquals(destination, action.string("destination"))
+            action
+        }
+        chat.stop()
+        assertEquals("8", control("stop").string("revision"))
+        val peer = chat.view.value.peers.single()
+        assertTrue(!chat.handOff(peer.copy(terminal = "removed")))
+        assertTrue(chat.handOff(peer))
+        control("handOff")
+        chat.askSettings()
+        control("settings")
+        val setting = chat.view.value.settings.single()
+        chat.set(setting, "auto")
+        control("set")
+        chat.set(setting, "ask")
+        assertEquals("auto", chat.view.value.settings.single().value)
     }
 
     @Test

@@ -189,8 +189,8 @@ FocusScope {
         identifier: "chat.drop"
         onMentionChosen: target => dock.mention(target)
         onHandOffChosen: target => {
-            root.chat.handOff(target.id)
-            thread.toEnd(true)
+            if (root.chat.handOff(target.id))
+                thread.toEnd(true)
         }
     }
 }

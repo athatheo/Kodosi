@@ -948,38 +948,46 @@ void SessionChat::unqueue(const QString& id)
     request({ { QStringLiteral("do"), QStringLiteral("unqueue") }, { QStringLiteral("id"), id } });
 }
 
-void SessionChat::handOff(const QString& sessionId)
+bool SessionChat::handOff(const QString& sessionId)
 {
-    if (canWrite())
-        request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), sessionId } });
+    if (!canWrite() || !std::ranges::any_of(m_chat->peers, [&sessionId](const QJsonValue& peer) {
+            return text(peer.toObject(), "terminal") == sessionId;
+        }))
+        return false;
+    return request({ { QStringLiteral("do"), QStringLiteral("handOff") },
+        { QStringLiteral("destination"), m_chat->destination }, { QStringLiteral("terminal"), sessionId } });
 }
 
 void SessionChat::stop()
 {
-    if (canWrite())
-        request({ { QStringLiteral("do"), QStringLiteral("stop") } });
+    if (canWrite() && working())
+        request({ { QStringLiteral("do"), QStringLiteral("stop") }, { QStringLiteral("destination"), m_chat->destination },
+            { QStringLiteral("revision"), static_cast<qint64>(m_chat->revision) } });
 }
 
 void SessionChat::askSettings()
 {
-    request({ { QStringLiteral("do"), QStringLiteral("settings") } });
+    if (canWrite())
+        request({ { QStringLiteral("do"), QStringLiteral("settings") }, { QStringLiteral("destination"), m_chat->destination } });
 }
 
 void SessionChat::set(const QString& key, const QString& value)
 {
-    if (m_chat) {
-        for (qsizetype index = 0; index < m_chat->settings.size(); ++index) {
-            auto setting = m_chat->settings.at(index).toObject();
-            if (text(setting, "key") != key)
-                continue;
-            setting.insert(QStringLiteral("value"), value);
-            setting.remove(QStringLiteral("refusal"));
-            m_chat->settings.replace(index, setting);
-            shape();
-            break;
-        }
+    if (!canWrite())
+        return;
+    for (qsizetype index = 0; index < m_chat->settings.size(); ++index) {
+        auto setting = m_chat->settings.at(index).toObject();
+        if (text(setting, "key") != key || setting.value(QStringLiteral("locked")).toBool())
+            continue;
+        if (!request({ { QStringLiteral("do"), QStringLiteral("set") }, { QStringLiteral("destination"), m_chat->destination },
+                { QStringLiteral("key"), key }, { QStringLiteral("value"), value } }))
+            return;
+        setting.insert(QStringLiteral("value"), value);
+        setting.remove(QStringLiteral("refusal"));
+        m_chat->settings.replace(index, setting);
+        shape();
+        return;
     }
-    request({ { QStringLiteral("do"), QStringLiteral("set") }, { QStringLiteral("key"), key }, { QStringLiteral("value"), value } });
 }
 
 void SessionChat::toggle(const QString& id)

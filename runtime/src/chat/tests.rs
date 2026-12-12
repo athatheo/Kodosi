@@ -1768,6 +1768,142 @@ async fn initial(viewer: &mut crate::canvas::PipeEnds) -> Box<ChatSnapshot> {
 }
 
 #[tokio::test]
+async fn delayed_controls_do_not_reach_a_new_conversation_or_interrupt_its_next_turn() {
+    let terminal = "other".to_owned();
+    let peer = Peer {
+        shown: ChatPeer {
+            terminal: terminal.clone(),
+            name: "Review".into(),
+            agent: "codex".into(),
+            place: String::new(),
+        },
+        name: "Review".into(),
+        agent: crate::agents::Agent::Codex,
+    };
+    let (_peers, watch) = tokio::sync::watch::channel(std::sync::Arc::new(vec![peer]));
+    let chat = ChatHandle::spawn("controls".into(), Some(watch), None, None);
+    let hello = |session| {
+        vec![
+            json!({"k":"hello","agent":"claude","session":session,"settings":true}),
+            json!({"k":"settings","rows":[{"key":"mode","kind":"choice","value":"ask","options":["ask","auto"]}]}),
+            json!({"k":"turn"}),
+        ]
+    };
+    assert!(report(&chat, "one", 1, hello("first")).await);
+    let mut viewer = chat.attach("a".into(), "A".into()).await.unwrap();
+    let old = initial(&mut viewer).await;
+    assert!(report(&chat, "two", 1, hello("second")).await);
+    let next = snapshot(&chat).await;
+    assert_ne!(next.destination, old.destination);
+    let settings = ChatRequest::Settings {
+        destination: next.destination.clone(),
+    };
+    for action in [
+        ChatRequest::Stop {
+            destination: old.destination.clone(),
+            revision: old.revision,
+        },
+        ChatRequest::HandOff {
+            destination: old.destination.clone(),
+            terminal: terminal.clone(),
+        },
+        ChatRequest::Set {
+            destination: old.destination.clone(),
+            key: "mode".into(),
+            value: "auto".into(),
+        },
+        settings.clone(),
+    ] {
+        send(&viewer, &action).await;
+    }
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+    let state = snapshot(&chat).await;
+    assert!(state.queued.is_empty());
+    assert_eq!(state.settings[0].value, "ask");
+    assert!(
+        report(
+            &chat,
+            "two",
+            2,
+            vec![
+                json!({"k":"turnEnd","reason":"answer"}),
+                json!({"k":"turn"})
+            ]
+        )
+        .await
+    );
+    let fresh = snapshot(&chat).await;
+    assert_eq!(fresh.destination, next.destination);
+    let stop = |revision| ChatRequest::Stop {
+        destination: next.destination.clone(),
+        revision,
+    };
+    send(&viewer, &stop(next.revision)).await;
+    send(&viewer, &settings).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+    assert!(
+        report(
+            &chat,
+            "two",
+            3,
+            vec![json!({"k":"text","block":0,"text":"Writing"})]
+        )
+        .await
+    );
+    send(&viewer, &stop(fresh.revision)).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"stop"})]);
+    send(
+        &viewer,
+        &ChatRequest::Set {
+            destination: fresh.destination.clone(),
+            key: "mode".into(),
+            value: "auto".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        commands_for(&chat, "two").await,
+        [json!({"do":"set","key":"mode","value":"auto"})]
+    );
+
+    // A stop can also be waiting for a provider that has no open poll.
+    // The empty message acts as a barrier on the viewer's ordered pipe.
+    send(&viewer, &stop(fresh.revision)).await;
+    accepted(&mut viewer, &message(&fresh.destination, "barrier", "")).await;
+    assert!(
+        report(
+            &chat,
+            "two",
+            4,
+            vec![
+                json!({"k":"turnEnd","reason":"answer"}),
+                json!({"k":"turn"})
+            ]
+        )
+        .await
+    );
+    send(&viewer, &settings).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+
+    send(
+        &viewer,
+        &ChatRequest::HandOff {
+            destination: fresh.destination.clone(),
+            terminal,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message(&fresh.destination, "final", "")).await;
+    assert!(
+        snapshot(&chat)
+            .await
+            .queued
+            .iter()
+            .any(|queued| queued.handoff.is_some())
+    );
+}
+
+#[tokio::test]
 async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
     let chat = ChatHandle::spawn("replace".into(), None, None, None);
     let hello = || vec![json!({"k":"hello","agent":"copilot"})];

@@ -324,6 +324,30 @@ private slots:
         QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("a"));
     }
 
+    void controlsUseTheVisibleConversationAndARefusedSettingKeepsItsValue()
+    {
+        OpenChat open;
+        const auto destination = QStringLiteral("01927cb7-97ae-727d-a720-751ee686bbc3");
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3",
+            "revision":7,"state":"working","facts":{},"items":[{"id":"a","at":1,"body":{"kind":"text","live":true,"text":"Hi"}}],
+            "peers":[{"terminal":"other","name":"Review","agent":"codex"}],
+            "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}})").object());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":8,"changes":[{"change":"text","id":"a","text":"!"}]}})").object());
+        open.chat->stop();
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        QCOMPARE(open.sent().value(QStringLiteral("revision")).toInt(), 8);
+        QVERIFY(!open.chat->handOff(QStringLiteral("removed")));
+        QVERIFY(open.chat->handOff(QStringLiteral("other")));
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        open.chat->askSettings();
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        open.commands.reject = true;
+        open.chat->set(QStringLiteral("mode"), QStringLiteral("auto"));
+        QVERIFY(!open.chat->canWrite());
+        QCOMPARE(open.chat->settings().first().toMap().value(QStringLiteral("value")).toString(), QStringLiteral("ask"));
+        QVERIFY(!open.chat->handOff(QStringLiteral("other")));
+    }
+
     void aRefusedAnswerKeepsTheWordsAndQuestion()
     {
         OpenChat open;
