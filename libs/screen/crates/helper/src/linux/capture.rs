@@ -466,7 +466,7 @@ impl Drawing {
 
     fn take(&mut self, stream: &pw::stream::Stream) {
         let mut newest = None;
-        let mut changed: f64 = 0.0;
+        let mut changed = None;
         loop {
             // SAFETY: the stream is valid during its callback.
             let buffer = unsafe { pw_sys::pw_stream_dequeue_buffer(stream.as_raw_ptr()) };
@@ -477,11 +477,20 @@ impl Drawing {
             // SAFETY: `buffer` is dequeued, and `lent` is not used after `buffer` is queued back.
             let lent = unsafe { Lent::of(buffer) };
             self.pointer.look(&lent, scale, self.wanted.origin);
-            if self
-                .format
-                .is_some_and(|format| lent.video(format).is_some())
+            if let Some(format) = self.format
+                && let Some(image) = lent.video(format)
             {
-                changed = (changed + lent.changed(self.format)).min(1.0);
+                if self.fresh || matches!(image, Image::Black | Image::NeedsCopy) {
+                    changed = Some(1.0);
+                } else if changed != Some(1.0)
+                    && let Some(area) = lent.changed(
+                        format,
+                        self.crop(format).0,
+                        (self.wanted.width, self.wanted.height),
+                    )
+                {
+                    changed = Some((changed.unwrap_or_default() + area).min(1.0));
+                }
                 if let Some(older) = newest.replace(buffer) {
                     // SAFETY: `older` was dequeued from `stream` and has not been queued back.
                     unsafe { stream.queue_raw_buffer(older.as_ptr()) };
@@ -495,8 +504,12 @@ impl Drawing {
             return;
         };
         self.release(stream);
+        // Keep the latest full buffer for a later zoom or pan, even when
+        // only pixels outside the shared area have changed.
         self.held = Some(newest);
-        self.draw(changed);
+        if let Some(changed) = changed {
+            self.draw(changed);
+        }
     }
 
     fn pixels_per_point(&mut self) -> f64 {
@@ -518,11 +531,8 @@ impl Drawing {
         let Some(video) = lent.video(format) else {
             return;
         };
-        let changed = if std::mem::take(&mut self.fresh) || matches!(video, Image::Black) {
-            1.0
-        } else {
-            changed
-        };
+        // A normal frame following a blank one has to restore the full view.
+        self.fresh = matches!(video, Image::Black);
         let (crop, region) = self.crop(format);
         let target = (self.wanted.width, self.wanted.height);
         let (width, height) = (target.0 as usize, target.1 as usize);
@@ -731,34 +741,50 @@ impl Lent<'_> {
         Some(Image::Pixels(pixels, stride / 4))
     }
 
-    fn changed(&self, format: Option<Format>) -> f64 {
-        let (Some(format), Some((regions, size))) =
-            (format, self.meta(spa_sys::SPA_META_VideoDamage))
-        else {
-            return 1.0;
+    // None means all reported damage lies outside this view. Missing or
+    // invalid metadata cannot establish that, so keep the picture.
+    fn changed(&self, format: Format, crop: Crop, target: (u32, u32)) -> Option<f64> {
+        let Some((regions, size)) = self.meta(spa_sys::SPA_META_VideoDamage) else {
+            return Some(1.0);
         };
-        let count = size / size_of::<spa_sys::spa_meta_region>();
-        let all = f64::from(format.width) * f64::from(format.height);
+        let bytes = size_of::<spa_sys::spa_meta_region>();
+        if size == 0 || !size.is_multiple_of(bytes) {
+            return Some(1.0);
+        }
         let mut area = 0.0;
-        for index in 0..count {
-            // SAFETY: the metadata holds `count` regions.
-            let region = unsafe {
-                read::<spa_sys::spa_meta_region>(
-                    regions,
-                    index * size_of::<spa_sys::spa_meta_region>(),
-                )
-            };
-            let size = region.region.size;
-            if size.width == 0 || size.height == 0 {
+        let mut edge = false;
+        for index in 0..size / bytes {
+            // SAFETY: the metadata holds this complete rectangle.
+            let region = unsafe { read::<spa_sys::spa_meta_region>(regions, index * bytes) }.region;
+            if region.size.width == 0 || region.size.height == 0 {
+                if index == 0 {
+                    return Some(0.0);
+                }
                 break;
             }
-            area = f64::from(size.width).mul_add(f64::from(size.height), area);
+            let x = f64::from(region.position.x);
+            let y = f64::from(region.position.y);
+            let right = x + f64::from(region.size.width);
+            let bottom = y + f64::from(region.size.height);
+            if x < 0.0
+                || y < 0.0
+                || right > f64::from(format.width)
+                || bottom > f64::from(format.height)
+            {
+                return Some(1.0);
+            }
+            let width = right.min(crop.left + crop.width) - x.max(crop.left);
+            let height = bottom.min(crop.top + crop.height) - y.max(crop.top);
+            if width > 0.0 && height > 0.0 {
+                area = width.mul_add(height, area);
+            } else if width >= -(crop.width / f64::from(target.0)).max(1.0)
+                && height >= -(crop.height / f64::from(target.1)).max(1.0)
+            {
+                // The resize filter can sample pixels just outside the crop.
+                edge = true;
+            }
         }
-        if all > 0.0 {
-            (area / all).min(1.0)
-        } else {
-            1.0
-        }
+        (edge || area > 0.0).then(|| (area / (crop.width * crop.height)).min(1.0))
     }
 
     fn cursor(&self) -> Option<Cursor<'_>> {
@@ -1219,6 +1245,53 @@ mod tests {
                 );
             });
         }
+    }
+
+    fn damage(rects: &[(i32, i32, u32, u32)]) -> Option<f64> {
+        let mut regions: Vec<_> = rects
+            .iter()
+            .map(|&(x, y, width, height)| spa_sys::spa_meta_region {
+                region: spa_sys::spa_region {
+                    position: spa_sys::spa_point { x, y },
+                    size: spa_sys::spa_rectangle { width, height },
+                },
+            })
+            .collect();
+        let mut meta = spa_sys::spa_meta {
+            type_: spa_sys::SPA_META_VideoDamage,
+            size: u32::try_from(size_of_val(regions.as_slice())).unwrap(),
+            data: regions.as_mut_ptr().cast(),
+        };
+        let buffer = spa_sys::spa_buffer {
+            n_metas: 1,
+            n_datas: 0,
+            metas: &raw mut meta,
+            datas: std::ptr::null_mut(),
+        };
+        let crop = Crop {
+            left: 160.0,
+            top: 120.0,
+            width: 160.0,
+            height: 120.0,
+        };
+        let format = Format {
+            width: 320,
+            height: 240,
+            ..FRAME
+        };
+        Lent { buffer: &buffer }.changed(format, crop, (80, 60))
+    }
+
+    #[test]
+    fn motion_is_relative_to_the_shared_area() {
+        assert_eq!(damage(&[(0, 0, 64, 32)]), None);
+        assert_eq!(damage(&[(156, 120, 3, 8)]), Some(0.0));
+        assert_eq!(damage(&[(160, 120, 160, 120)]), Some(1.0));
+        assert_eq!(damage(&[(80, 60, 160, 120)]), Some(0.25));
+        assert_eq!(damage(&[(0, 0, 8, 8), (160, 120, 80, 60)]), Some(0.25));
+        assert_eq!(damage(&[(0, 0, 0, 0)]), Some(0.0));
+        assert_eq!(damage(&[(-20, 0, 8, 8)]), Some(1.0));
+        assert_eq!(damage(&[(0, 0, 8, u32::MAX)]), Some(1.0));
     }
 
     fn negotiated(modifier: Option<Value>) -> Vec<u8> {
