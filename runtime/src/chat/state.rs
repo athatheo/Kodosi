@@ -316,8 +316,8 @@ impl Chat {
         });
     }
 
-    // Messages for a previous provider stay visible and removable. Only
-    // messages sent since the last provider change can be dispatched.
+    // Keep messages for the previous conversation visible and removable.
+    // Only dispatch messages addressed to the current one.
     pub(super) fn queued(&self) -> &[ChatQueued] {
         &self.queued[self.returned..]
     }
@@ -326,8 +326,7 @@ impl Chat {
         if self.queued().is_empty() {
             return;
         }
-        let reason =
-            text!("The agent changed. This message was not sent to the new agent.").to_string();
+        let reason = text!("This message was not sent to the new conversation.").to_string();
         for queued in &mut self.queued[self.returned..] {
             queued.given = None;
             queued.starting = false;

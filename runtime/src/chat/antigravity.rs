@@ -9,8 +9,8 @@ use super::{
     MOST_OPTIONS, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, open_items, pictured, reasoning, remember, show_state,
-        stop_open, text, visible_content, words,
+        Agent, Places, Stop, answer, ask_name, list, open_items, pictured, reasoning, remember,
+        show_state, stop_open, text, visible_content, words,
     },
     diff,
     mention::{picture, with_pictures},
@@ -1502,13 +1502,5 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
                 });
             }
         }
-    }
-}
-
-pub(super) fn ask_name(request: &Value) -> Option<String> {
-    match request {
-        Value::Number(number) => Some(format!("r{number}")),
-        Value::String(name) if !name.is_empty() => Some(format!("r{name}")),
-        _ => None,
     }
 }

@@ -11,9 +11,9 @@ use super::{
     MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, mcp, mcp_text, native_command, open_items, person,
-        pictured, plan_command, question, reasoning, remember, show_state, sources, stop_open,
-        text, visible_content, words,
+        Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, open_items,
+        person, pictured, plan_command, question, reasoning, remember, show_state, sources,
+        stop_open, text, visible_content, words,
     },
     diff, pictures,
     state::{Chat, ends_of, joined, start_of},
@@ -30,6 +30,9 @@ pub(super) struct Codex {
     thread: Option<String>,
     follows: Follows,
     passed: VecDeque<String>,
+    // A thread/read reply can arrive after a newer top-level thread started.
+    observed: u64,
+    selected: Option<u64>,
     turn: Option<Turn>,
     items: HashMap<String, String>,
     summary_part: Option<(String, u64)>,
@@ -103,19 +106,11 @@ struct Handed {
     queued: Option<String>,
     text: String,
     by: Option<ChatPerson>,
-    steering: bool,
+    steering: Option<String>,
 }
 
 impl Codex {
     pub(super) const NAME: &'static str = "codex";
-
-    pub(super) fn ask_name(request: &Value) -> Option<String> {
-        match request {
-            Value::Number(number) => Some(format!("r{number}")),
-            Value::String(name) if !name.is_empty() => Some(format!("r{name}")),
-            _ => None,
-        }
-    }
 
     fn show(&self, chat: &mut Chat) {
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
@@ -183,7 +178,9 @@ impl Codex {
             }
             ("read", Some(result)) => {
                 if let Some(thread) = result.get("thread") {
-                    self.consider(chat, thread);
+                    // Initial loaded threads share priority zero. Live observations
+                    // take precedence, even if their metadata arrives out of order.
+                    self.consider(chat, thread, name.parse().unwrap_or_default());
                 }
             }
             ("follow", result) if self.thread.as_deref() == Some(name) => match result {
@@ -216,9 +213,8 @@ impl Codex {
             }
             ("prompt" | "plan" | "compact", None) => self.refused(chat, name, event),
             ("compact", Some(_)) => self.compacts(chat, name, event),
-            ("steer", Some(_)) => self.steered(chat, name),
-            ("steer", None) => self.not_steered(name),
-            ("background", Some(result)) => {
+            ("steer", result) => self.steered(chat, name, result.is_some()),
+            ("background", Some(result)) if self.thread.as_deref() == Some(name) => {
                 let ended = std::mem::take(&mut self.stopped);
                 let Some(thread) = self.thread.clone() else {
                     return;
@@ -275,32 +271,33 @@ impl Codex {
         }
     }
 
-    fn steered(&mut self, chat: &mut Chat, n: &str) {
+    fn steered(&mut self, chat: &mut Chat, n: &str, accepted: bool) {
         let n = n.parse::<u64>().ok();
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        if self.turn.is_some() {
-            self.handed[index].steering = false;
+        let Some(expected) = self.handed[index].steering.take() else {
+            return;
+        };
+        // The target turn can finish before the server acknowledges the steer.
+        let target = self
+            .turn
+            .as_mut()
+            .filter(|turn| turn.id.as_ref() == Some(&expected));
+        if accepted && target.is_some() {
             if let Some(queued) = &self.handed[index].queued {
                 chat.give(queued, ChatGiven::Step);
             }
-        } else if let Some(Handed {
-            queued: Some(queued),
-            ..
-        }) = self.handed.remove(index)
-        {
-            chat.unqueue(&queued);
+            return;
         }
-    }
-
-    fn not_steered(&mut self, n: &str) {
-        let n = n.parse::<u64>().ok();
-        if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) {
-            self.handed.remove(index);
-        }
-        if let Some(turn) = &mut self.turn {
-            turn.refuses_messages = true;
+        if let Some(handed) = self.handed.remove(index) {
+            if accepted {
+                if let Some(queued) = handed.queued {
+                    chat.unqueue(&queued);
+                }
+            } else if let Some(turn) = target {
+                turn.refuses_messages = true;
+            }
         }
     }
 
@@ -326,7 +323,7 @@ impl Codex {
             queued: Some(queued.id.clone()),
             text: queued.said.clone(),
             by: queued.by.clone(),
-            steering: true,
+            steering: Some(turn.clone()),
         });
         Some(json!({
             "do": "call",
@@ -340,7 +337,7 @@ impl Codex {
         }))
     }
 
-    fn consider(&mut self, chat: &mut Chat, thread: &Value) {
+    fn consider(&mut self, chat: &mut Chat, thread: &Value, order: u64) {
         let id = text(thread, "id");
         if id.is_empty() {
             return;
@@ -374,10 +371,14 @@ impl Codex {
             return;
         }
         self.passed.retain(|passed| passed != id);
+        if self.selected.is_some_and(|selected| order <= selected) {
+            return;
+        }
+        self.selected = Some(order);
         if self.thread.as_deref() != Some(id) {
             if let Some(before) = self.thread.replace(id.to_owned()) {
+                self.forget(chat, &before);
                 self.call("left", "thread/unsubscribe", &json!({"threadId": before}));
-                self.forget(chat);
             }
             self.follows = Follows::No;
         }
@@ -400,16 +401,27 @@ impl Codex {
             return;
         }
         self.pass(thread);
+        self.observed += 1;
         self.call(
-            "read",
+            &format!("read:{}", self.observed),
             "thread/read",
             &json!({"threadId": thread, "includeTurns": false}),
         );
     }
 
-    fn forget(&mut self, chat: &mut Chat) {
-        chat.close_asks(|_| true);
+    fn forget(&mut self, chat: &mut Chat, before: &str) {
+        self.calls
+            .retain(|call| text(&call["p"], "threadId") != before);
+        chat.return_pending();
         chat.reset();
+        chat.change_facts(|facts| {
+            *facts = ChatFacts {
+                agent: facts.agent.take(),
+                limits: std::mem::take(&mut facts.limits),
+                ..ChatFacts::default()
+            };
+        });
+        self.default_mode = None;
         self.turn = None;
         self.items.clear();
         self.children.clear();
@@ -473,7 +485,8 @@ impl Codex {
         match text(event, "m") {
             "thread/started" => {
                 if let Some(thread) = params.get("thread") {
-                    self.consider(chat, thread);
+                    self.observed += 1;
+                    self.consider(chat, thread, self.observed);
                 }
             }
             "account/rateLimits/updated" => limits(chat, params),
@@ -514,7 +527,7 @@ impl Codex {
                 let closed = self.end_turn(chat, &params["turn"], at);
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
-                    .partition(|handed| handed.steering);
+                    .partition(|handed| handed.steering.is_some());
                 self.handed = steering;
                 for handed in handed {
                     if let Some(queued) = handed.queued {
@@ -550,7 +563,7 @@ impl Codex {
                 self.piece(chat, text(event, "m"), params);
             }
             "serverRequest/resolved" => {
-                let Some(ask) = Self::ask_name(&params["requestId"]) else {
+                let Some(ask) = ask_name(&params["requestId"]) else {
                     return Vec::new();
                 };
                 if let Some(asked) = self.asked.remove(&ask) {
@@ -909,7 +922,7 @@ impl Codex {
             queued,
             text,
             by,
-            steering: false,
+            steering: None,
         });
         json!({
             "do": "call",
@@ -1030,7 +1043,7 @@ impl Codex {
             _ => return,
         };
         let (Some(ask), Some(item)) = (
-            event.get("id").and_then(Self::ask_name),
+            event.get("id").and_then(ask_name),
             self.items.get(text(params, "itemId")).cloned(),
         ) else {
             return;
@@ -1082,7 +1095,7 @@ impl Codex {
 
     fn question(&mut self, chat: &mut Chat, event: &Value) {
         let params = event.get("p").unwrap_or(&Value::Null);
-        let Some(ask) = event.get("id").and_then(Self::ask_name) else {
+        let Some(ask) = event.get("id").and_then(ask_name) else {
             return;
         };
         let given = list(params, "questions")
@@ -1174,7 +1187,7 @@ impl Codex {
                 .collect();
             if let (false, Some(thread)) = (self.stopped.is_empty(), self.thread.clone()) {
                 self.call(
-                    "background",
+                    &format!("background:{thread}"),
                     "thread/backgroundTerminals/list",
                     &json!({"threadId": thread}),
                 );
@@ -1459,7 +1472,7 @@ impl Agent for Codex {
                         queued,
                         text,
                         by,
-                        steering: false,
+                        steering: None,
                     });
                 }
                 return commands;
@@ -1502,7 +1515,7 @@ impl Agent for Codex {
                 queued,
                 text,
                 by,
-                steering: false,
+                steering: None,
             });
         }
         commands

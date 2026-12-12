@@ -18,7 +18,10 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::antigravity::{Antigravity, FORM, SIGN_IN, ask_name, restore_failure, unanswered};
+use super::{
+    agent::ask_name,
+    antigravity::{Antigravity, FORM, SIGN_IN, restore_failure, unanswered},
+};
 use crate::{identity::now_ms, text::Text};
 
 const START: Duration = Duration::from_secs(60);

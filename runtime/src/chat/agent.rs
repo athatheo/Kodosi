@@ -94,6 +94,15 @@ pub(super) fn named(name: &str) -> Option<Box<dyn Agent>> {
     }
 }
 
+// JSON-RPC correlates responses by both the value and the type of the ID.
+pub(super) fn ask_name(request: &Value) -> Option<String> {
+    match request {
+        Value::Number(number) => Some(format!("r{number}")),
+        Value::String(name) if !name.is_empty() => Some(format!("s{name}")),
+        _ => None,
+    }
+}
+
 pub(super) fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }

@@ -405,6 +405,129 @@ fn codex_note(play: &mut Play, method: &str, mut params: Value) {
 }
 
 #[test]
+fn codex_keeps_string_and_numeric_questions_separate() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    for id in [json!(7), json!("7")] {
+        play.take(&json!({
+            "k":"request","m":"item/tool/requestUserInput","id":id,
+            "p":{"threadId":thread,"questions":[{"id":"test","question":"Which file?"}]}
+        }));
+    }
+    assert_eq!(play.view.asks.len(), 2);
+    let second = play.view.asks[1].clone();
+    codex_note(&mut play, "serverRequest/resolved", json!({"requestId":7}));
+    assert_eq!(play.view.asks, [second]);
+    codex_note(
+        &mut play,
+        "serverRequest/resolved",
+        json!({"requestId":"7"}),
+    );
+    assert!(play.view.asks.is_empty());
+}
+
+fn open_thread(play: &mut Play, id: &str) {
+    play.take(&json!({
+        "k":"note", "m":"thread/started", "p":{"thread":{"id":id,"ephemeral":false}}
+    }));
+}
+
+#[test]
+fn codex_ignores_a_thread_lookup_overtaken_by_a_new_conversation() {
+    let mut play = Play::codex(&[], &[]);
+    play.take(&json!({"k":"note","m":"thread/goal/cleared","p":{"threadId":"earlier"}}));
+    let calls = play.agent.commands(&mut play.chat);
+    let lookup = calls
+        .iter()
+        .find(|call| call["m"] == "thread/read")
+        .unwrap();
+    open_thread(&mut play, "current");
+    play.take(
+        &json!({"k":"reply","tag":lookup["tag"],"r":{"thread":{"id":"earlier","ephemeral":false}}}),
+    );
+    assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
+fn codex_does_not_dispatch_queued_work_into_a_different_conversation() {
+    let mut play = Play::codex(&[], &[]);
+    play.chat
+        .queue("First project only".to_owned(), None, Vec::new())
+        .unwrap();
+    open_thread(&mut play, "second");
+    let commands = play.agent.commands(&mut play.chat);
+    assert!(commands.iter().all(|call| call["m"] != "turn/start"));
+    assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn codex_follows_only_the_last_thread_in_a_batch() {
+    let mut play = Play::codex(&[], &[]);
+    open_thread(&mut play, "first");
+    open_thread(&mut play, "second");
+    let commands = play.agent.commands(&mut play.chat);
+    let followed: Vec<_> = commands
+        .iter()
+        .filter(|call| call["m"] == "thread/resume")
+        .map(|call| call["p"]["threadId"].as_str().unwrap())
+        .collect();
+    assert_eq!(followed, ["second"]);
+}
+
+#[test]
+fn codex_applies_a_late_steering_reply_only_to_its_original_turn() {
+    for accepted in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"first"}}));
+        play.chat
+            .queue("More detail".to_owned(), None, Vec::new())
+            .unwrap();
+        let steer = play.agent.commands(&mut play.chat);
+        assert_eq!(steer[0]["m"], "turn/steer");
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"first","status":"completed"}}),
+        );
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"next"}}));
+        let mut reply = json!({"k":"reply","tag":steer[0]["tag"]});
+        if accepted {
+            reply["r"] = json!({"turnId":"first"});
+        } else {
+            reply["e"] = json!({"message":"turn ended"});
+        }
+        play.take(&reply);
+        if accepted {
+            assert!(play.chat.queued().is_empty());
+            assert!(play.agent.commands(&mut play.chat).is_empty());
+        } else {
+            let retry = play.agent.commands(&mut play.chat);
+            assert_eq!(retry.len(), 1);
+            assert_eq!(retry[0]["p"]["expectedTurnId"], "next");
+        }
+    }
+}
+
+#[test]
+fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order() {
+    let mut play = Play::codex(&[], &[]);
+    for id in ["earlier", "current", "helper"] {
+        play.take(&json!({"k":"note","m":"thread/status/changed","p":{"threadId":id,"status":{"type":"active"}}}));
+    }
+    let reads = play.agent.commands(&mut play.chat);
+    assert_eq!(reads.len(), 3);
+    for call in reads.iter().rev() {
+        let id = &call["p"]["threadId"];
+        let mut thread = json!({"id":id,"ephemeral":false});
+        if id == "helper" {
+            thread["parentThreadId"] = json!("current");
+        }
+        play.take(&json!({"k":"reply","tag":call["tag"],"r":{"thread":thread}}));
+    }
+    assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
 fn codex_only_projects_summary_parts_in_both_live_updates_and_history() {
     let mut play = Play::codex(&[], &[]);
     let mut item =
