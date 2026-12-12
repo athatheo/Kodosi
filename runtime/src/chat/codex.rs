@@ -674,13 +674,7 @@ impl Codex {
             "item/reasoning/summaryTextDelta" => self.summary_delta(chat, params, at),
             "item/mcpToolCall/progress" => {
                 if let Some(id) = self.items.get(text(params, "itemId")) {
-                    chat.change_tool(id, |tool| {
-                        if tool.state.is_open()
-                            && let Some(ToolDetail::Mcp { output, .. }) = &mut tool.detail
-                        {
-                            mcp_text(text(params, "message")).clone_into(output);
-                        }
-                    });
+                    chat.mcp_progress(id, text(params, "message"));
                 }
             }
             "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {

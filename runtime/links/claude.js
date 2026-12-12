@@ -114,7 +114,7 @@ async function slashCommands($) {
       .filter(command => !command.name.startsWith('_'))
       .map(command => ({
         name: command.name,
-        description: String(command.description || '').slice(0, COMMAND_WORDS),
+        description: display(String(command.description || ''), COMMAND_WORDS),
         origin: display(command.plugin || command.source, COMMAND_WORDS),
         hint: display(command.argumentHint, COMMAND_WORDS),
       }))
@@ -519,7 +519,12 @@ export function register(on) {
       }
       return item.value
     } finally {
-      tell($, 'stepEnd', {})
+      // API tools run inside the request. They have no tool.call hook.
+      const calls = item?.done && item.value?.serverToolUses
+      const serverTools = Array.isArray(calls) ? calls.slice(0, 100)
+        .filter(call => typeof call?.id === 'string' && call.id.length <= 400 && typeof call.name === 'string')
+        .map(call => ({ id: call.id, name: display(call.name, 400), finished: Number.isFinite(call.endedAt) })) : undefined
+      tell($, 'stepEnd', { serverTools })
       if (item && !item.done) await stream.return?.()
     }
   })

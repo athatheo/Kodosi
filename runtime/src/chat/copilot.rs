@@ -4,8 +4,9 @@ use serde_json::{Value, json};
 
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatFacts,
-    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatStep, ChatTask, ChatTool, MOST_OUTPUT,
-    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatStep, ChatTask, ChatTool, MOST_ITEMS,
+    MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState,
+    TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
         person, pictured, plan_command, reasoning, remember, show_state, sources, stop_open, text,
@@ -49,6 +50,9 @@ pub(super) struct Copilot {
 
 #[derive(Default)]
 struct Turn {
+    id: Option<String>,
+    compacting: Option<String>,
+    searches: HashMap<u64, String>,
     began: u64,
     stopped: bool,
     failed: bool,
@@ -92,7 +96,16 @@ impl Copilot {
     pub(super) const NAME: &'static str = "copilot";
 
     fn show(&self, chat: &mut Chat) {
-        show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
+        let now = if self
+            .turn
+            .as_ref()
+            .is_some_and(|turn| turn.compacting.is_some())
+        {
+            Some(ChatNow::Compacting)
+        } else {
+            self.now.clone()
+        };
+        show_state(chat, self.linked, self.turn.is_some(), now);
     }
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
@@ -182,12 +195,41 @@ impl Copilot {
                 self.said_by_person(chat, data, at);
             }
             "assistant.turn_start" => {
-                self.turn.get_or_insert_with(|| Turn {
+                let turn = self.turn.get_or_insert_with(|| Turn {
                     began: at,
                     ..Turn::default()
                 });
+                let id = words(data, "turnId");
+                if id != turn.id {
+                    turn.id = id;
+                    self.end_searches(chat);
+                }
+                if self.now == Some(ChatNow::Retrying) {
+                    self.now = None;
+                }
             }
-            "assistant.message_start" => {
+            "assistant.turn_end" if self.current(data) => {
+                self.end_searches(chat);
+                if let Some(turn) = &mut self.turn {
+                    turn.id = None;
+                }
+            }
+            "assistant.server_tool_progress" => self.search(chat, data, at),
+            "assistant.service_tier_wait" if self.current(data) => self.retrying(chat, data),
+            // Automatic threshold compaction runs alongside the visible turn.
+            "session.compaction_start" if text(data, "trigger") != "threshold" => {
+                if let Some(turn) = &mut self.turn {
+                    turn.compacting = Some(words(data, "compactionAttemptId").unwrap_or_default());
+                }
+            }
+            "session.compaction_complete" if text(data, "trigger") != "threshold" => {
+                if let Some(turn) = &mut self.turn
+                    && turn.compacting.as_deref() == Some(text(data, "compactionAttemptId"))
+                {
+                    turn.compacting = None;
+                }
+            }
+            "assistant.message_start" if !self.items.contains_key(text(data, "messageId")) => {
                 self.now = Some(ChatNow::Writing);
             }
             "assistant.reasoning_delta" => self.thought(chat, data, at, false),
@@ -215,6 +257,11 @@ impl Copilot {
             "tool.shell_output" => {
                 if let Some(item) = self.items.get(text(data, "toolCallId")) {
                     chat.write_tool(item, ToolKind::Command, text(data, "text"));
+                }
+            }
+            "tool.execution_progress" => {
+                if let Some(item) = self.items.get(text(data, "toolCallId")) {
+                    chat.mcp_progress(item, text(data, "progressMessage"));
                 }
             }
             "tool.execution_complete" => return self.complete(chat, data, at),
@@ -263,10 +310,92 @@ impl Copilot {
                     },
                 );
             }
-            "session.idle" => return self.end_turn(chat, at),
+            "session.idle" => {
+                if let Some(turn) = &mut self.turn {
+                    turn.stopped |= data["aborted"] == true;
+                }
+                return self.end_turn(chat, at);
+            }
             _ => {}
         }
         Vec::new()
+    }
+
+    fn current(&self, data: &Value) -> bool {
+        self.turn.as_ref().and_then(|turn| turn.id.as_deref()) == Some(text(data, "turnId"))
+    }
+
+    // Copilot rotates the event ID during a hosted search. The output
+    // position identifies the call, but only within this model response.
+    fn search(&mut self, chat: &mut Chat, data: &Value, at: u64) {
+        let (Some(turn), Some(index)) = (&mut self.turn, data["outputIndex"].as_u64()) else {
+            return;
+        };
+        if turn.id.is_none() || text(data, "kind") != "web_search" {
+            return;
+        }
+        let state = match text(data, "status") {
+            "in_progress" | "searching" => ToolState::Running,
+            "completed" => ToolState::Done,
+            _ => return,
+        };
+        if let Some(item) = turn.searches.get(&index) {
+            if state == ToolState::Done {
+                Self::finish_search(chat, &mut self.now, item, state);
+            }
+            return;
+        }
+        if turn.searches.len() >= MOST_ITEMS {
+            return;
+        }
+        let tool = ChatTool::hosted("web_search", ToolKind::Web, state);
+        let item = chat.push(
+            at,
+            ChatBody::Tool {
+                tool: Box::new(tool),
+            },
+        );
+        if state == ToolState::Running {
+            self.now = Some(ChatNow::Tool { item: item.clone() });
+        }
+        turn.searches.insert(index, item);
+    }
+
+    fn finish_search(chat: &mut Chat, now: &mut Option<ChatNow>, item: &str, state: ToolState) {
+        if matches!(now, Some(ChatNow::Tool { item: shown }) if shown == item) {
+            *now = None;
+        }
+        if chat.tool(item).is_some_and(|tool| tool.state.is_open()) {
+            chat.change_tool(item, |tool| tool.state = state);
+        }
+    }
+
+    fn end_searches(&mut self, chat: &mut Chat) {
+        if let Some(turn) = &mut self.turn {
+            for (_, item) in turn.searches.drain() {
+                Self::finish_search(chat, &mut self.now, &item, ToolState::Stopped);
+            }
+        }
+    }
+
+    fn retrying(&mut self, chat: &mut Chat, data: &Value) {
+        self.end_searches(chat);
+        // Only discard the output Copilot withdrew. The shared item index
+        // also contains tool calls, which are never messages. Keep the
+        // ID mappings until normal eviction so late deltas stay discarded.
+        for id in list(data, "discardedMessageIds").filter_map(Value::as_str) {
+            if let Some(item) = self.items.get(id)
+                && matches!(chat.body(item), Some(ChatBody::Text { .. }))
+            {
+                chat.remove(item);
+            }
+        }
+        for id in list(data, "discardedReasoningIds").filter_map(Value::as_str) {
+            if let Some(item) = self.thoughts.get(id) {
+                chat.remove(item);
+            }
+        }
+        self.now = Some(ChatNow::Retrying);
     }
 
     fn helper_event(&mut self, chat: &mut Chat, helper: &str, event: &Value) {
@@ -396,6 +525,7 @@ impl Copilot {
         let id = text(data, "messageId");
         let said = text(data, "content");
         match (self.items.get(id).cloned(), said.is_empty()) {
+            (Some(item), _) if chat.body(&item).is_none() => return,
             (Some(item), true) => chat.remove(&item),
             (Some(item), false) => chat.put(&item, answer(said, false)),
             (None, false) => {
@@ -409,7 +539,7 @@ impl Copilot {
         {
             chat.set_sources(item, at, sources(list(data, "sources")));
         }
-        if self.now == Some(ChatNow::Writing) {
+        if matches!(self.now, Some(ChatNow::Writing | ChatNow::Retrying)) {
             self.now = None;
         }
     }

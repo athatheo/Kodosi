@@ -25,12 +25,18 @@ const READ = {
   'assistant.message': ['messageId', 'content'],
   'assistant.reasoning_delta': ['reasoningId', 'deltaContent'],
   'assistant.reasoning': ['reasoningId', 'content'],
-  'assistant.turn_start': [],
-  'session.idle': [],
+  'assistant.turn_start': ['turnId'],
+  'assistant.turn_end': ['turnId'],
+  'assistant.server_tool_progress': ['kind', 'outputIndex', 'status'],
+  'assistant.service_tier_wait': ['turnId', 'discardedMessageIds', 'discardedReasoningIds'],
+  'session.compaction_start': ['compactionAttemptId', 'trigger'],
+  'session.compaction_complete': ['compactionAttemptId', 'trigger'],
+  'session.idle': ['aborted'],
   'session.error': ['errorType', 'message'],
   abort: [],
   'tool.execution_start': ['toolCallId', 'toolName', 'arguments', 'toolTitle', 'mcpServerName', 'mcpToolName', 'mcpServerDisplayName'],
   'tool.shell_output': ['toolCallId', 'text'],
+  'tool.execution_progress': ['toolCallId', 'progressMessage'],
   'tool.execution_complete': ['toolCallId', 'success'],
   'permission.completed': ['toolCallId', 'result'],
   'elicitation.requested': ['requestId', 'toolCallId'],
@@ -40,7 +46,7 @@ const READ = {
   'subagent.completed': [],
   'subagent.failed': [],
   'session.usage_info': ['tokenLimit', 'currentTokens'],
-  'session.model_change': ['newModel', 'reasoningEffort'],
+  'session.model_change': ['newModel', 'reasoningEffort', 'contextTier'],
   'session.mode_changed': ['newMode'],
   'session.permissions_changed': ['mode'],
 }
@@ -133,7 +139,9 @@ function shaped(event, assets) {
   const data = {}
   for (const field of fields) {
     if (raw[field] === undefined) continue
-    if (thinking || field === 'deltaContent' || (message && field === 'content')) {
+    if (field === 'discardedMessageIds' || field === 'discardedReasoningIds') {
+      if (Array.isArray(raw[field])) data[field] = raw[field].filter(id => typeof id === 'string' && id.length <= 400).slice(-400)
+    } else if (thinking || field === 'deltaContent' || (message && field === 'content')) {
       data[field] = display(raw[field])
     } else if (field === 'result' && event.type === 'permission.completed') {
       data.result = { kind: typeof raw.result?.kind === 'string' ? raw.result.kind : undefined }

@@ -23,7 +23,7 @@ const ROLE: &str = "agents";
 /// The agents' link clients time out a request after 30 seconds.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
-const MOST_EVENTS: usize = 4096;
+pub(super) const MOST_EVENTS: usize = 4096;
 const MOST_NAME: usize = 64;
 const MOST_KEPT: usize = 9 * 1024 * 1024;
 
