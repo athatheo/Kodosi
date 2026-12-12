@@ -76,16 +76,17 @@ extension ScreenFeed {
         }
 
         func show(shape: UInt64?, of shapes: [UInt64: ScreenShape]) {
-            guard let shape, shape != self.shape, let picture = shapes[shape] else { return }
-            self.shape = shape
-            if cursors[shape] == nil {
+            let visible = shape.flatMap { shapes[$0] == nil ? nil : $0 }
+            guard visible != self.shape else { return }
+            self.shape = visible
+            if let shape = visible, cursors[shape] == nil, let picture = shapes[shape] {
                 if cursors.count >= 256 {
                     cursors = cursors.filter { shapes[$0.key] != nil }
                 }
                 cursors[shape] = NSCursor(image: NSImage(cgImage: picture.image, size: picture.size), hotSpot: picture.hotspot)
             }
             window?.invalidateCursorRects(for: self)
-            if pointer != nil {
+            if pointer != nil, window?.isKeyWindow == true {
                 cursor.set()
             }
         }
