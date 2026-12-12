@@ -81,7 +81,7 @@ struct Packed {
     deadline: Instant,
     answer: Duration,
     shards: Vec<Bytes>,
-    sent: usize,
+    first_sent_at: Instant,
     sent_at: Vec<Instant>,
     last_sent_at: Option<Instant>,
     recoveries: usize,
@@ -103,15 +103,16 @@ impl Packed {
             + self.answer
     }
 
-    fn worth_sending(&self, now: Instant, rtt: Duration) -> bool {
-        self.sent_at
-            .first()
-            .is_some_and(|first| now + rtt / 2 < *first + LONGEST_FRAME)
+    fn retry_until(&self, rtt: Duration) -> Instant {
+        // Resending shard zero updates its individual timer, but the viewer
+        // still gives up four seconds after the original transmission.
+        let arrival = self.first_sent_at + LONGEST_FRAME.saturating_sub(rtt / 2);
+        self.forget_at().min(arrival)
     }
 
     fn unsent(&self) -> &[Bytes] {
         if self.rest == Rest::Waits {
-            &self.shards[self.sent..]
+            &self.shards[self.sent_at.len()..]
         } else {
             &[]
         }
@@ -120,10 +121,9 @@ impl Packed {
 
 struct Again {
     frame: u16,
-    index: usize,
+    indices: VecDeque<usize>,
     asked_at: Instant,
     until: Instant,
-    shard: Bytes,
 }
 
 impl Packer {
@@ -227,7 +227,7 @@ impl Packer {
             deadline,
             answer: frame_wait(link.rtt) + link.rtt + REPORT_MARGIN,
             shards,
-            sent: 0,
+            first_sent_at: now,
             sent_at: Vec::new(),
             last_sent_at: None,
             recoveries: recoveries.len(),
@@ -239,7 +239,11 @@ impl Packer {
     pub fn next(&mut self, now: Instant) -> Option<Bytes> {
         self.expire(now);
         if let Some(again) = self.again.front() {
-            return Some(again.shard.clone());
+            let packed = self
+                .frames
+                .iter()
+                .find(|packed| packed.frame == again.frame)?;
+            return packed.shards.get(*again.indices.front()?).cloned();
         }
         self.frames
             .iter()
@@ -247,14 +251,18 @@ impl Packer {
     }
 
     pub fn sent(&mut self, now: Instant) {
-        if let Some(again) = self.again.pop_front() {
+        if let Some(again) = self.again.front_mut() {
             if let Some(packed) = self
                 .frames
                 .iter_mut()
                 .find(|packed| packed.frame == again.frame)
+                && let Some(index) = again.indices.pop_front()
             {
-                packed.sent_at[again.index] = now;
+                packed.sent_at[index] = now;
                 packed.last_sent_at = Some(now);
+            }
+            if again.indices.is_empty() {
+                self.again.pop_front();
             }
             return;
         }
@@ -263,7 +271,9 @@ impl Packer {
             .iter_mut()
             .find(|packed| !packed.unsent().is_empty())
         {
-            packed.sent += 1;
+            if packed.sent_at.is_empty() {
+                packed.first_sent_at = now;
+            }
             packed.sent_at.push(now);
             packed.last_sent_at = Some(now);
         }
@@ -355,34 +365,48 @@ impl Packer {
                 .get(*index)
                 .is_some_and(|at| now >= *at + rtt)
         };
-        let missing: Vec<usize> = if indices.is_empty() {
-            (0..packed.sent).filter(gone).collect()
+        let mut missing: VecDeque<usize> = if indices.is_empty() {
+            (0..packed.sent_at.len()).filter(gone).collect()
         } else {
             indices.iter().copied().filter(gone).collect()
         };
         if missing.is_empty() {
             return;
         }
-        let fraction = missing.len() as f64 / packed.shards.len() as f64;
-        self.protection.lost(fraction, now);
-        if packed.told || !packed.worth_sending(now, rtt) {
-            return;
-        }
-        for index in missing {
-            let waits = self
-                .again
-                .iter()
-                .any(|again| again.frame == packed.frame && again.index == index);
-            if !waits {
-                self.again.push_back(Again {
-                    frame: packed.frame,
-                    index,
-                    asked_at: now,
-                    until: now + rtt,
-                    shard: packed.shards[index].clone(),
-                });
+        // A whole frame can be thousands of shards. Deduplicate overlapping
+        // requests once per report, preserving the viewer's request order.
+        let mut pending = self
+            .again
+            .iter()
+            .filter(|batch| batch.frame == packed.frame);
+        if let [index] = indices {
+            if pending.any(|batch| batch.indices.contains(index)) {
+                return;
+            }
+        } else if !indices.is_empty() || !self.again.is_empty() {
+            let mut queued = vec![false; packed.sent_at.len()];
+            for batch in pending {
+                for &index in &batch.indices {
+                    queued[index] = true;
+                }
+            }
+            missing.retain(|&index| !std::mem::replace(&mut queued[index], true));
+            if missing.is_empty() {
+                return;
             }
         }
+        let fraction = missing.len() as f64 / packed.shards.len() as f64;
+        self.protection.lost(fraction, now);
+        let until = packed.retry_until(rtt).min(now + rtt);
+        if packed.told || until <= now {
+            return;
+        }
+        self.again.push_back(Again {
+            frame: packed.frame,
+            indices: missing,
+            asked_at: now,
+            until,
+        });
     }
 
     fn settle(&mut self, position: usize) {
@@ -396,10 +420,11 @@ impl Packer {
             if packed.unsent().is_empty() || packed.deadline > now {
                 continue;
             }
+            let dropped = packed.unsent().len();
             packed.rest = Rest::Dropped;
-            let dropped = packed.shards.len() - packed.sent;
             if dropped > packed.recoveries && !std::mem::replace(&mut packed.told, true) {
                 self.lost.extend(packed.id);
+                self.again.retain(|again| again.frame != packed.frame);
             }
         }
         self.again.retain(|again| again.until > now);
@@ -415,7 +440,17 @@ impl Packer {
 
     fn waiting_bytes(&self) -> usize {
         let unsent = self.frames.iter().flat_map(Packed::unsent);
-        let again = self.again.iter().map(|again| &again.shard);
+        let again = self
+            .again
+            .iter()
+            .filter_map(|batch| {
+                let frame = self
+                    .frames
+                    .iter()
+                    .find(|packed| packed.frame == batch.frame)?;
+                Some(batch.indices.iter().map(|&index| &frame.shards[index]))
+            })
+            .flatten();
         unsent
             .chain(again)
             .map(|shard| shard.len() + PACKET_BYTES)
@@ -1272,6 +1307,97 @@ mod tests {
         packer.resend(0, &[0], now + RTT, RTT);
         assert!(packer.again.is_empty());
         assert_eq!(packer.end(), [1, 2]);
+    }
+
+    #[test]
+    fn repeated_requests_queue_each_shard_once_in_requested_order() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let shards = pack(&mut packer, &message(1, 12_000, true), now);
+        let at = now + RTT;
+        packer.resend(0, &[3, 3, 1, usize::MAX], at, RTT);
+        packer.resend(0, &[], at, RTT);
+        packer.resend(0, &[0, 1], at, RTT);
+        let mut expected = vec![shards[3].clone(), shards[1].clone()];
+        expected.extend(
+            shards
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| ![1, 3].contains(i))
+                .map(|(_, shard)| shard.clone()),
+        );
+        assert_eq!(
+            packer.waiting_bytes(),
+            shards
+                .iter()
+                .map(|shard| shard.len() + PACKET_BYTES)
+                .sum::<usize>()
+        );
+        assert_eq!(drain(&mut packer, at), expected);
+        assert_eq!(packer.waiting_bytes(), 0);
+        packer.resend(0, &[], at, RTT);
+        assert!(packer.next(at).is_none());
+        packer.resend(0, &[], at + RTT, RTT);
+        assert_eq!(drain(&mut packer, at + RTT), shards);
+    }
+
+    #[test]
+    fn settling_one_frame_keeps_the_next_frames_retries() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let first = pack(&mut packer, &message(1, 5000, true), now);
+        let second = pack(&mut packer, &message(2, 4000, false), now);
+        let at = now + RTT;
+        packer.resend(0, &[], at, RTT);
+        packer.resend(1, &[1], at, RTT);
+        assert_eq!(packer.next(at), Some(first[0].clone()));
+        packer.sent(at);
+        packer.settle(0);
+        assert_eq!(drain(&mut packer, at), [second[1].clone()]);
+        assert_eq!(packer.end(), [2]);
+    }
+
+    #[test]
+    fn retrying_the_first_shard_does_not_extend_the_viewer_deadline() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        pack(&mut packer, &message(1, 4000, true), now);
+        for attempt in 1..40 {
+            let at = after(now, attempt * 100);
+            packer.resend(0, &[0], at, RTT);
+            assert_eq!(drain(&mut packer, at).len(), 1);
+        }
+        let last = now + LONGEST_FRAME - RTT;
+        packer.resend(0, &[0], last, RTT);
+        assert!(packer.next(last).is_some());
+        assert!(packer.next(last + RTT / 2).is_none());
+        packer.resend(0, &[0], now + LONGEST_FRAME, RTT);
+        assert!(packer.next(now + LONGEST_FRAME).is_none());
+    }
+
+    #[test]
+    fn a_late_request_cannot_send_a_forgotten_frame() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        pack(&mut packer, &message(1, 4000, true), now);
+        let expiry = packer.frames[0].forget_at();
+        packer.resend(0, &[], expiry - RTT / 2, RTT);
+        assert!(packer.next(expiry).is_none());
+        assert_eq!(packer.lost(), [1]);
+        assert!(packer.again.is_empty());
+    }
+
+    #[test]
+    fn retries_stop_when_the_remaining_originals_expire() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        packer.pack(&message(1, 4000, true), DATAGRAM, FAST, now);
+        packer.sent(now);
+        let deadline = packer.frames[0].deadline;
+        packer.resend(0, &[], deadline - RTT / 2, RTT);
+        assert!(packer.next(deadline).is_none());
+        assert_eq!(packer.lost(), [1]);
+        assert!(packer.end().is_empty());
     }
 
     #[test]
