@@ -618,30 +618,30 @@ enum ObjectOutcome {
     ReplaceForm { new_id: ObjectId },
 }
 
-fn black_boxes(rects: &[[f64; 4]]) -> Vec<Operation> {
-    let mut operations = vec![
-        Operation::new("q", Vec::new()),
-        Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
-    ];
-    for [left, bottom, right, top] in rects {
-        let numbers = [
-            *left as f32,
-            *bottom as f32,
-            (right - left) as f32,
-            (top - bottom) as f32,
-        ];
-        operations.push(Operation::new(
-            "re",
-            numbers.iter().map(|value| Object::Real(*value)).collect(),
-        ));
+fn black_boxes(operations: &mut Vec<Operation>, rects: &[[f64; 4]]) {
+    operations.push(Operation::new("q", Vec::new()));
+    operations.push(Operation::new("rg", vec![0.into(), 0.into(), 0.into()]));
+    for &[left, bottom, right, top] in rects {
+        let bounds = [left, bottom, right - left, top - bottom];
+        operations.push(Operation::new("re", bounds.map(Object::Real).into()));
         operations.push(Operation::new("f", Vec::new()));
     }
     operations.push(Operation::new("Q", Vec::new()));
-    operations
 }
 
 /// Rewrites the whole file, so redacted content cannot survive in an earlier revision.
 pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<Vec<u8>, String> {
+    if rects.is_empty()
+        || rects.iter().any(|&[left, bottom, right, top]| {
+            let width = right - left;
+            let height = top - bottom;
+            !width.is_finite() || !height.is_finite() || width <= 0. || height <= 0.
+        })
+    {
+        return Err(
+            "A redaction needs a finite rectangle with positive width and height.".to_owned(),
+        );
+    }
     let mut document = Document::load_mem(file).map_err(failed)?;
     let resources = document
         .get_dictionary(page)
@@ -666,7 +666,7 @@ pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<
     for _ in 0..=result.unclosed_q {
         wrapped.push(Operation::new("Q", Vec::new()));
     }
-    wrapped.extend(black_boxes(rects));
+    black_boxes(&mut wrapped, rects);
     let content = Content {
         operations: wrapped,
     }
@@ -784,6 +784,7 @@ fn strip_redacted_metadata(document: &mut Document, removed_annots: &HashSet<Obj
         if removed_annots.contains(&id) || has_removed_kid {
             if let Ok(dict) = document.get_dictionary_mut(id) {
                 dict.remove(b"V");
+                dict.remove(b"DV");
                 dict.remove(b"RV");
                 dict.remove(b"AP");
                 if has_removed_kid {

@@ -47,7 +47,6 @@ pub enum Effect {
         rev: Rev,
         file: Vec<u8>,
     },
-    Seal,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +69,7 @@ pub struct Document<F: Format> {
     original: Vec<u8>,
     epoch: u64,
     first_rev: Rev,
+    sealed_rev: Rev,
     rev: Rev,
     log: Vec<Ordered<F::Change>>,
     seqs: HashMap<String, Seq>,
@@ -100,6 +100,7 @@ impl<F: Format> Document<F> {
             original: file,
             epoch,
             first_rev,
+            sealed_rev: 0,
             rev: first_rev,
             log: Vec::new(),
             seqs: HashMap::new(),
@@ -144,6 +145,9 @@ impl<F: Format> Document<F> {
         let change = F::apply(&mut self.model, change, &[], &mut self.assets)
             .map_err(|error| Unreadable(format!("the journal is broken: {error}")))?;
         self.rev = changed.rev;
+        if F::seals(&change) {
+            self.sealed_rev = self.rev;
+        }
         if changed.seq > 0 {
             self.seqs.insert(changed.client.clone(), changed.seq);
         }
@@ -163,6 +167,10 @@ impl<F: Format> Document<F> {
 
     pub fn rev(&self) -> Rev {
         self.rev
+    }
+
+    pub fn needs_seal(&self) -> bool {
+        self.sealed_rev > self.first_rev
     }
 
     pub fn saved_rev(&self) -> Rev {
@@ -219,10 +227,11 @@ impl<F: Format> Document<F> {
             Frame::Asset { .. } => return vec![Effect::Drop { pipe }],
             Frame::Message(message) => message,
         };
-        let joined = self
+        let connected = self
             .seats
             .get(&pipe)
-            .is_some_and(|seat| seat.client.is_some());
+            .and_then(|seat| seat.client.as_deref());
+        let joined = connected.is_some();
         match message {
             ToDocument::Join {
                 contract,
@@ -230,7 +239,9 @@ impl<F: Format> Document<F> {
                 epoch,
                 rev,
                 fresh,
-            } if !joined => self.join(pipe, contract, client, epoch, rev, fresh),
+            } if connected.is_none_or(|id| id == client) => {
+                self.join(pipe, contract, client, epoch, rev, fresh)
+            }
             ToDocument::Change { seq, base, body } if joined => self.change(pipe, seq, base, body),
             ToDocument::Place { rev, body } if joined => self.place(pipe, rev, body),
             ToDocument::Query { id, body } if joined => self.query(pipe, id, body),
@@ -270,7 +281,7 @@ impl<F: Format> Document<F> {
         let mut effects: Vec<Effect> = self
             .seats
             .iter()
-            .filter(|(_, seat)| seat.client.as_ref() == Some(&client))
+            .filter(|(other, seat)| **other != pipe && seat.client.as_ref() == Some(&client))
             .map(|(pipe, _)| Effect::Drop { pipe: *pipe })
             .collect();
         for effect in &effects {
@@ -279,10 +290,13 @@ impl<F: Format> Document<F> {
             }
         }
         let catchup = self.catchup(epoch, rev);
-        let peers = self.peers();
+        let peers = self.peers(pipe);
         let Some(seat) = self.seats.get_mut(&pipe) else {
             return effects;
         };
+        // A refused edit reloads the snapshot through the existing pipe.
+        // Keep the caret and avoid announcing the same person again.
+        let reloading = seat.client.is_some();
         seat.client = Some(client.clone());
         let seq = self.seqs.get(&client).copied();
         if seat.viewer.can_edit && fresh {
@@ -298,23 +312,27 @@ impl<F: Format> Document<F> {
             peers,
             catchup,
         };
-        let peer = ToClient::Peer(Peer {
-            id: client,
-            person: seat.viewer.id.clone(),
-            name: seat.viewer.name.clone(),
-            place: Value::Null,
+        let peer = (!reloading).then(|| {
+            ToClient::Peer(Peer {
+                id: client,
+                person: seat.viewer.id.clone(),
+                name: seat.viewer.name.clone(),
+                place: Value::Null,
+            })
         });
         effects.push(Effect::Send {
             to: vec![pipe],
             frame: contract::encode_message(&joined).into(),
             catchup: true,
         });
-        effects.push(send_to(self.others(pipe), &peer));
+        if let Some(peer) = peer {
+            effects.push(send_to(self.others(pipe), &peer));
+        }
         effects
     }
 
     fn catchup(&self, epoch: u64, rev: Rev) -> Catchup {
-        let missed = (epoch != 0 && epoch == self.epoch)
+        let missed = (epoch != 0 && epoch == self.epoch && rev >= self.sealed_rev)
             .then(|| self.log_since(rev))
             .flatten();
         missed.map_or_else(
@@ -332,10 +350,11 @@ impl<F: Format> Document<F> {
         self.log.get(skip..)
     }
 
-    fn peers(&self) -> Vec<Peer> {
+    fn peers(&self, pipe: PipeId) -> Vec<Peer> {
         self.seats
-            .values()
-            .filter_map(|seat| {
+            .iter()
+            .filter(|(other, _)| **other != pipe)
+            .filter_map(|(_, seat)| {
                 Some(Peer {
                     id: seat.client.clone()?,
                     person: seat.viewer.id.clone(),
@@ -370,6 +389,12 @@ impl<F: Format> Document<F> {
         }
         if seq <= self.seqs.get(&client).copied().unwrap_or(0) {
             return Vec::new();
+        }
+        // A retry across a redaction could restore a removed annotation. This
+        // boundary survives a save and journal rotation while peers are connected.
+        if base < self.sealed_rev {
+            let detail = "The file was redacted. Read it again before editing.".to_owned();
+            return vec![refuse(pipe, seq, RefusedReason::Invalid, Some(detail))];
         }
         let change = match serde_json::from_value::<F::Change>(body) {
             Ok(change) => change,
@@ -415,7 +440,9 @@ impl<F: Format> Document<F> {
         seq: Seq,
     ) -> Vec<Effect> {
         self.rev += 1;
-        let seals = F::seals(&change);
+        if F::seals(&change) {
+            self.sealed_rev = self.rev;
+        }
         for seat in self.seats.values_mut() {
             F::map_place(&mut seat.place, &change);
         }
@@ -429,15 +456,11 @@ impl<F: Format> Document<F> {
         let changed = changed_of(&ordered);
         self.log.push(ordered);
         let record = serde_json::to_vec(&changed).unwrap_or_default();
-        let mut effects = vec![
+        vec![
             Effect::Append(record),
             send_to(self.joined_pipes().collect(), &ToClient::Changed(changed)),
             Effect::Unsaved,
-        ];
-        if seals {
-            effects.push(Effect::Seal);
-        }
-        effects
+        ]
     }
 
     fn place(&mut self, pipe: PipeId, rev: Rev, mut body: Value) -> Vec<Effect> {

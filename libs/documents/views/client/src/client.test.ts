@@ -222,3 +222,24 @@ test("reconnecting requests each missing asset once and keeps every pending read
     }
   }
 });
+
+test("a replaced PDF cannot return through a late asset or reconnection", async () => {
+  const client = new Client();
+  const pipe = new TestPipe();
+  const hash = "b7".repeat(32);
+  client.attach(pipe);
+  const old = client.asset(hash);
+  client.forgetAsset(hash);
+  await expect(old).rejects.toMatchObject({ name: "AbortError" });
+  pipe.deliverAsset(hash, [1]);
+  await settled();
+  expect(client.heldAsset(hash)).toBeUndefined();
+  const next = new TestPipe();
+  client.attach(next);
+  expect(next.requested).toEqual([]);
+  const fresh = client.asset(hash);
+  next.deliverAsset(hash, [2]);
+  expect(await fresh).toEqual(new Uint8Array([2]));
+  client.forgetAsset(hash);
+  expect(client.heldAsset(hash)).toBeUndefined();
+});

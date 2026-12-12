@@ -54,6 +54,10 @@ impl Format for Notes {
         Answer(query)
     }
 
+    fn seals(change: &Self::Change) -> bool {
+        change.0 == "redacted"
+    }
+
     fn guide() -> Guide {
         Guide {
             format: "notes".to_owned(),
@@ -152,6 +156,48 @@ fn noise(seed: u64) -> TestResult<String> {
 fn file_value(path: &Path, key: &str) -> TestResult<Option<String>> {
     let file: Model = serde_json::from_slice(&std::fs::read(path)?)?;
     Ok(file.get(key).cloned())
+}
+
+#[tokio::test]
+async fn a_delayed_seal_replaces_the_original_only_after_a_successful_save() -> TestResult {
+    let rig = rig()?;
+    std::fs::write(&rig.file, r#"{"redacted":"private"}"#)?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    let blocked = rig.file.with_file_name(".a.notes.saving");
+    std::fs::create_dir(&blocked)?;
+    change(&ana, 1, 0, "redacted", "removed").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: true, .. }
+    ));
+    let original = std::fs::read_dir(&rig.state)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join("original"))
+        .find(|file| file.exists())
+        .ok_or("no journal")?;
+    assert_eq!(
+        file_value(&original, "redacted")?.as_deref(),
+        Some("private")
+    );
+    std::fs::remove_dir(&blocked)?;
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: false, .. }
+    ));
+    // A reply to a later request means the save and rotation have finished.
+    change(&ana, 2, 1, "a2", "after").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert_eq!(
+        file_value(&original, "redacted")?.as_deref(),
+        Some("removed")
+    );
+    assert_eq!(
+        file_value(&rig.file, "redacted")?.as_deref(),
+        Some("removed")
+    );
+    rig.documents.close().await;
+    Ok(())
 }
 
 #[tokio::test]

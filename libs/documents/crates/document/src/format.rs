@@ -22,6 +22,10 @@ impl Assets {
         hash
     }
 
+    pub fn retain_only(&mut self, hash: &Hash) {
+        self.held.retain(|key, _| key == hash);
+    }
+
     pub fn get(&self, hash: &Hash) -> Option<&Arc<[u8]>> {
         self.held.get(hash)
     }

@@ -47,7 +47,14 @@ fn pdf_file() -> Vec<u8> {
         "T" => Object::string_literal("name"),
         "FT" => "Tx",
         "V" => Object::string_literal("Ana"),
+        "DV" => Object::string_literal("original name"),
+        "Subtype" => "Widget",
+        "Rect" => vec![72.into(),530.into(),246.into(),555.into()],
     });
+    document
+        .get_dictionary_mut(kids[0].as_reference().unwrap())
+        .unwrap()
+        .set("Annots", vec![Object::Reference(field)]);
     let form = document.add_object(dictionary! {
         "Fields" => vec![Object::Reference(field)],
     });
@@ -112,8 +119,8 @@ fn a_note_goes_after_each_old_byte() {
         vec![Op::AddNote {
             page: 1,
             text: "Look here".to_owned(),
-            x: 72.0,
-            y: 700.0,
+            x: 72.123456789,
+            y: 700.987654321,
             width: None,
             height: None,
             kind: None,
@@ -124,6 +131,7 @@ fn a_note_goes_after_each_old_byte() {
     assert_eq!(&new_file[..file.len()], &file[..]);
     let again = read(&new_file);
     let note = again.notes.values().next().unwrap();
+    assert_eq!(note.rect, model.notes.values().next().unwrap().rect);
     assert_eq!(note.text, "Look here");
     assert_eq!(note.kind, "Text");
     assert_eq!(again.pages, model.pages);
@@ -168,6 +176,68 @@ fn a_redaction_leaves_the_words_nowhere_and_seals() {
             assert!(text_of(&new_file, 1).contains("visible words"));
             assert!(text_of(&new_file, 2).contains("second page"));
         }
+    }
+}
+
+#[test]
+fn redacted_notes_never_return_in_the_live_model_or_on_save() {
+    let file = pdf_file();
+    let mut model = read(&file);
+    let note = |text: &str, page, y| Op::AddNote {
+        page,
+        text: text.to_owned(),
+        x: 72.,
+        y,
+        width: None,
+        height: None,
+        kind: None,
+    };
+    ops(&mut model, vec![note("old note", 1, 600.)]).unwrap();
+    let file = saved(&model, &file);
+    let mut model = read(&file);
+    ops(
+        &mut model,
+        vec![
+            note("new note", 1, 600.),
+            note("above", 1, 720.),
+            note("other page", 2, 600.),
+        ],
+    )
+    .unwrap();
+    let change = ops(
+        &mut model,
+        vec![Op::Redact {
+            page: 1,
+            rects: vec![[60., 590., 300., 635.]],
+        }],
+    )
+    .unwrap();
+    assert!(Pdf::seals(&change));
+    let written = saved(&model, &file);
+    for state in [&read(&written), &model] {
+        let mut notes: Vec<_> = state
+            .notes
+            .values()
+            .map(|note| note.text.as_str())
+            .collect();
+        notes.sort_unstable();
+        assert_eq!(notes, ["above", "other page"]);
+    }
+}
+
+#[test]
+fn redaction_rejects_a_missing_page_or_an_invalid_area_without_a_change() {
+    let mut model = read(&pdf_file());
+    let before = model.clone();
+    for (page, rects) in [
+        (0, vec![[60., 590., 300., 625.]]),
+        (1, vec![]),
+        (1, vec![[60., 590., 60., 625.]]),
+        (1, vec![[300., 590., 60., 625.]]),
+        (1, vec![[60., 590., f64::INFINITY, 625.]]),
+    ] {
+        assert!(ops(&mut model, vec![Op::Redact { page, rects }]).is_err());
+        assert_eq!(model, before);
     }
 }
 
@@ -394,4 +464,86 @@ fn a_redaction_removes_shifted_tj_text_vectors_and_preserves_shared_forms_on_oth
 
     let strokes = ops_p1.iter().filter(|op| op.operator == "S").count();
     assert_eq!(strokes, 1);
+}
+
+#[test]
+fn redaction_seals_form_values_assets_and_replayed_edits() {
+    let file = pdf_file();
+    let mut assets = Assets::default();
+    let mut model = Pdf::read(&file, &mut assets).unwrap();
+    let old = document::hash_from_hex(&model.asset).unwrap();
+    let edit = Change::Field {
+        name: "name".into(),
+        value: Some("unsaved value".into()),
+    };
+    Pdf::apply(&mut model, edit, &[], &mut assets).unwrap();
+    let mut replay = model.clone();
+    let change = Pdf::apply(
+        &mut model,
+        Change::Ops {
+            ops: vec![Op::Redact {
+                page: 1,
+                rects: vec![[70., 525., 250., 560.]],
+            }],
+        },
+        &[],
+        &mut assets,
+    )
+    .unwrap();
+    assert!(assets.get(&old).is_none());
+    let hash = document::hash_from_hex(&model.asset).unwrap();
+    assert_eq!(assets.get(&hash).unwrap().as_ref(), model.file.as_slice());
+    Pdf::apply(&mut replay, change.clone(), &[], &mut Assets::default()).unwrap();
+    for state in [&model, &replay] {
+        let written = saved(state, &file);
+        assert!(state.fields.is_empty());
+        assert!(read(&written).fields.is_empty());
+        for value in ["Ana", "original name", "unsaved value"] {
+            assert!(!contains_bytes(&written, value.as_bytes()));
+        }
+        assert!(text_of(&written, 1).contains("visible words"));
+    }
+}
+
+#[test]
+fn page_order_is_always_a_permutation() {
+    let mut model = read(&pdf_file());
+    let before = model.clone();
+    let first = model.pages[0].id.clone();
+    for pages in [vec![], vec![first.clone()], vec![first.clone(), first]] {
+        let change = Change::Work {
+            work: crate::PageWork::Order { pages },
+        };
+        assert!(Pdf::apply(&mut model, change, &[], &mut Assets::default()).is_err());
+    }
+    for to in [0, 3] {
+        assert!(ops(&mut model, vec![Op::MovePage { page: 1, to }]).is_err());
+    }
+    assert_eq!(model, before);
+    ops(&mut model, vec![Op::MovePage { page: 1, to: 2 }]).unwrap();
+    assert_eq!(model.pages[0], before.pages[1]);
+}
+
+#[test]
+fn blank_fields_are_editable_but_missing_fields_and_host_replacements_are_refused() {
+    let file = pdf_file();
+    let mut model = read(&file);
+    let set = |name: &str, value: Option<&str>| Op::SetField {
+        name: name.to_owned(),
+        value: value.map(str::to_owned),
+    };
+    ops(&mut model, vec![set("name", None)]).unwrap();
+    let mut model = read(&saved(&model, &file));
+    assert!(!model.fields.contains_key("name"));
+    ops(&mut model, vec![set("name", Some("Ada"))]).unwrap();
+    assert!(ops(&mut model, vec![set("missing", Some("bad"))]).is_err());
+    assert_eq!(read(&saved(&model, &file)).fields["name"], "Ada");
+    assert!(
+        Pdf::sendable(&Change::Group {
+            changes: vec![Change::Base {
+                asset: model.asset.clone()
+            }]
+        })
+        .is_err()
+    );
 }

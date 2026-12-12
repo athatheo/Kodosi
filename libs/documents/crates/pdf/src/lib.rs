@@ -23,6 +23,16 @@ impl Format for Pdf {
         Snapshot(model.snapshot())
     }
 
+    fn sendable(change: &Change) -> Result<(), String> {
+        match change {
+            Change::Worked { .. } | Change::Base { .. } => {
+                Err("Only the host can replace the PDF.".to_owned())
+            }
+            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
+            _ => Ok(()),
+        }
+    }
+
     fn apply(
         model: &mut Model,
         change: Change,
@@ -36,8 +46,8 @@ impl Format for Pdf {
         ops::compare(from, to)
     }
 
-    fn write(model: &Model, file: &[u8], _assets: &Assets) -> Result<Vec<u8>, Unwritable> {
-        write::write(model, file)
+    fn write(model: &Model, _file: &[u8], _assets: &Assets) -> Result<Vec<u8>, Unwritable> {
+        Ok(write::current(model)?.into_owned())
     }
 
     fn query_place(model: &Model, query: &Query) -> Option<Value> {

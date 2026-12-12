@@ -109,6 +109,7 @@ interface Holder {
   layer: HTMLElement;
   page: pdfjs.PDFPageProxy | undefined;
   viewport: pdfjs.PageViewport | undefined;
+  annotations?: Annotation[];
   layered: boolean;
   canvas: HTMLCanvasElement | undefined;
   drawn: number | undefined;
@@ -177,6 +178,8 @@ class PdfEditor implements Editor, Pictures {
   private page: string | null = null;
   private here: Place = {};
   private opened: Promise<void> = Promise.resolve();
+  private opening = 0;
+  private requested: string | undefined;
   private readonly worker = pdfjs.PDFWorker.create({
     port: new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
   });
@@ -298,7 +301,15 @@ class PdfEditor implements Editor, Pictures {
   }
 
   private showPicked(): void {
-    for (const key of this.pageKeys) key.show({ enabled: this.page !== null });
+    const pages = this.snapshot?.pages ?? [];
+    const index = pages.findIndex((page) => page.id === this.page);
+    const enabled = [
+      index >= 0,
+      index > 0,
+      index >= 0 && index + 1 < pages.length,
+      index >= 0 && pages.length > 1,
+    ];
+    for (const [i, key] of this.pageKeys.entries()) key.show({ enabled: enabled[i] ?? false });
   }
 
   private work(work: { kind: "rotate"; degrees: number } | { kind: "remove" }): void {
@@ -316,25 +327,54 @@ class PdfEditor implements Editor, Pictures {
   }
 
   load(raw: unknown, person: Person, sent: Sent): void {
-    if (this.outbox.loaded(sent)) this.status.kept("");
-    this.snapshot = raw as Snapshot;
-    for (const change of this.outbox.unanswered()) this.showChange(change);
+    const dropped = this.outbox.loaded(sent);
+    const snapshot = raw as Snapshot;
+    // After a reconnect we may have missed a redaction and its change list.
+    if (this.snapshot && this.snapshot.asset !== snapshot.asset) this.discardPending();
+    if (dropped) this.status.kept("");
+    this.snapshot = snapshot;
     this.canEdit = person.canEdit;
     this.showBar();
-    this.opened = this.openFile();
+    this.reload();
+  }
+
+  private discardPending(): void {
+    if (!this.outbox.unanswered().length) return;
+    this.outbox.clear();
+    this.status.kept("");
+  }
+
+  private reload(): void {
+    const snapshot = this.snapshot;
+    if (!snapshot) return;
+    // Drop old text, fields and pixels immediately, including during a slow redaction reload.
+    if (this.requested && this.requested !== snapshot.asset)
+      this.client.forgetAsset(this.requested);
+    this.requested = snapshot.asset;
+    this.document = undefined;
+    const previous = this.loading;
+    this.loading = undefined;
+    this.buildPages(snapshot);
+    this.opened = this.openFile(++this.opening, snapshot.asset, previous);
     this.opened.catch(console.error);
   }
 
-  private async openFile(): Promise<void> {
-    const snapshot = this.snapshot;
-    if (!snapshot) return;
-    const bytes = await this.client.asset(snapshot.asset);
-    this.document = undefined;
-    this.rendering?.task.cancel();
-    await this.loading?.destroy();
-    this.loading = pdfjs.getDocument({ ...LOADING, worker: this.worker, data: bytes.slice() });
-    this.document = await this.loading.promise;
-    this.buildPages(snapshot);
+  private async openFile(
+    opening: number,
+    asset: string,
+    previous?: pdfjs.PDFDocumentLoadingTask,
+  ): Promise<void> {
+    try {
+      const [bytes] = await Promise.all([this.client.asset(asset), previous?.destroy()]);
+      if (opening !== this.opening) return;
+      this.loading = pdfjs.getDocument({ ...LOADING, worker: this.worker, data: bytes.slice() });
+      const pdf = await this.loading.promise;
+      if (opening !== this.opening) return;
+      this.document = pdf;
+      this.wake();
+    } catch (error) {
+      if (opening === this.opening) throw error;
+    }
   }
 
   private buildPages(snapshot: Snapshot): void {
@@ -343,13 +383,13 @@ class PdfEditor implements Editor, Pictures {
     this.holders.clear();
     this.held.clear();
     this.layering.clear();
-    this.pagesRoot.replaceChildren();
+    const fragment = document.createDocumentFragment();
     this.visible = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const id = (entry.target as HTMLElement).dataset.page;
           const holder = id ? this.holders.get(id) : undefined;
-          if (!holder) continue;
+          if (!holder || holder.element !== entry.target) continue;
           holder.near = entry.isIntersecting;
           if (!holder.near) this.dropPicture(holder);
         }
@@ -359,7 +399,7 @@ class PdfEditor implements Editor, Pictures {
     );
     for (const page of snapshot.pages) {
       const [width, height] = sizeOf(page);
-      const element = this.pagesRoot.appendChild(document.createElement("div"));
+      const element = fragment.appendChild(document.createElement("div"));
       element.className = "pdf-page";
       element.dataset.page = page.id;
       element.style.width = `calc(var(--zoom) * ${width * ACTUAL}px)`;
@@ -383,8 +423,9 @@ class PdfEditor implements Editor, Pictures {
       });
       this.visible.observe(element);
     }
+    this.pagesRoot.replaceChildren(fragment);
     this.zoom.refit();
-    this.page ??= snapshot.pages[0]?.id ?? null;
+    if (!this.page || !this.holders.has(this.page)) this.page = snapshot.pages[0]?.id ?? null;
     this.showPicked();
     this.here = {};
     this.placeInView();
@@ -454,7 +495,7 @@ class PdfEditor implements Editor, Pictures {
       console.error(error);
       return undefined;
     });
-    if (!page) return;
+    if (!page || this.holders.get(id) !== holder) return;
     if (layers) {
       const layered = this.drawLayers(id, holder, page)
         .catch(console.error)
@@ -485,8 +526,11 @@ class PdfEditor implements Editor, Pictures {
       container: text,
       viewport,
     }).render();
+    const annotations = (await page.getAnnotations()) as Annotation[];
+    if (this.holders.get(id) !== holder) return;
+    holder.annotations = annotations;
     this.bindPointer(id, holder);
-    this.drawLayer(id, holder, (await page.getAnnotations()) as Annotation[]);
+    this.drawLayer(id, holder, annotations);
   }
 
   private async drawPicture(
@@ -536,35 +580,41 @@ class PdfEditor implements Editor, Pictures {
   }
 
   private bindPointer(id: string, holder: Holder): void {
-    let start: [number, number] | null = null;
-    let box: HTMLElement | null = null;
+    let drag: { pointer: number; start: [number, number]; box: HTMLElement } | undefined;
+    const cancel = (event: PointerEvent) => {
+      if (drag?.pointer !== event.pointerId) return;
+      drag.box.remove();
+      drag = undefined;
+    };
+    holder.element.addEventListener("pointercancel", cancel);
+    holder.element.addEventListener("lostpointercapture", cancel);
     const pointOf = (event: PointerEvent): [number, number] => {
       const frame = holder.element.getBoundingClientRect();
       const scale = frame.width / (holder.viewport?.width || frame.width);
       return [(event.clientX - frame.left) / scale, (event.clientY - frame.top) / scale];
     };
     holder.element.addEventListener("pointerdown", (event) => {
+      if (!this.canEdit || !event.isPrimary || event.button !== 0 || drag) return;
       if (this.tool === "note") {
         this.addNote(id, holder, pointOf(event));
         this.pick("read");
       } else if (this.tool === "redact") {
         event.preventDefault();
-        start = pointOf(event);
         holder.element.setPointerCapture(event.pointerId);
-        box = holder.element.appendChild(document.createElement("div"));
+        const box = holder.element.appendChild(document.createElement("div"));
         box.className = "pdf-redaction";
+        drag = { pointer: event.pointerId, start: pointOf(event), box };
       }
     });
     holder.element.addEventListener("pointermove", (event) => {
-      if (!start || !box || !holder.viewport) return;
-      cover(box, holder.viewport, boxOf(start, pointOf(event)));
+      if (drag?.pointer !== event.pointerId || !holder.viewport) return;
+      cover(drag.box, holder.viewport, boxOf(drag.start, pointOf(event)));
     });
     holder.element.addEventListener("pointerup", (event) => {
-      if (!start) return;
-      const rect = this.pdfRect(holder, start, pointOf(event));
-      start = null;
-      box?.remove();
-      box = null;
+      if (drag?.pointer !== event.pointerId) return;
+      const rect = this.pdfRect(holder, drag.start, pointOf(event));
+      cancel(event);
+      if (this.tool !== "redact" || !this.canEdit) return;
       this.pick("read");
       if (rect) this.change({ kind: "work", work: { kind: "redact", page: id, rects: [rect] } });
     });
@@ -589,13 +639,43 @@ class PdfEditor implements Editor, Pictures {
     for (const link of annotations) {
       if (link.subtype === "Link") this.drawLink(holder, viewport, link);
     }
-    for (const [noteId, note] of Object.entries(this.snapshot?.notes ?? {})) {
-      if (note.page === id) this.drawNote(holder, viewport, noteId, note);
-    }
     for (const widget of annotations) this.drawField(holder, viewport, widget);
-    for (const peer of this.people) {
-      if ((peer.place as Place | null)?.page !== id) continue;
-      const mark = holder.layer.appendChild(document.createElement("span"));
+    this.drawNotes(id, holder);
+  }
+
+  private drawNotes(id: string, holder: Holder): void {
+    const viewport = holder.viewport;
+    if (!viewport) return;
+    for (const mark of holder.layer.querySelectorAll(".pdf-note")) mark.remove();
+    // Keep drafts separate. A refused edit must disappear even when the host
+    // never saw its id and therefore cannot send a deletion for it.
+    const edits = new Map<string, Note | null>();
+    for (const change of this.outbox.unanswered()) {
+      if (change.kind === "note") edits.set(change.id, change.note);
+    }
+    for (const [noteId, note] of Object.entries(this.snapshot?.notes ?? {})) {
+      if (note.page === id && !edits.has(noteId)) this.drawNote(holder, viewport, noteId, note);
+    }
+    for (const [noteId, note] of edits) {
+      if (note?.page === id) this.drawNote(holder, viewport, noteId, note);
+    }
+    this.drawPeople(id, holder);
+  }
+
+  private drawPeople(id: string, holder: Holder): void {
+    holder.layer.querySelector(".pdf-people")?.remove();
+    for (const note of holder.layer.querySelectorAll<HTMLElement>(".pdf-note")) {
+      const chosen = this.people.find(
+        (peer) => (peer.place as Place | null)?.note === note.dataset.note,
+      );
+      note.style.outline = chosen ? `2px solid ${colorOf(chosen.person)}` : "";
+    }
+    const here = this.people.filter((peer) => (peer.place as Place | null)?.page === id);
+    if (!here.length) return;
+    const people = holder.layer.appendChild(document.createElement("div"));
+    people.className = "pdf-people";
+    for (const peer of here) {
+      const mark = people.appendChild(document.createElement("span"));
       mark.className = "pdf-peer";
       mark.textContent = peer.name;
       mark.style.background = colorOf(peer.person);
@@ -620,8 +700,7 @@ class PdfEditor implements Editor, Pictures {
     mark.title = note.author ? `${note.author}: ${note.text}` : note.text;
     this.place(mark, viewport, note.rect);
     if (note.color) mark.style.background = `#${note.color}66`;
-    const chosen = this.people.find((peer) => (peer.place as Place | null)?.note === id);
-    if (chosen) mark.style.outline = `2px solid ${colorOf(chosen.person)}`;
+    mark.dataset.note = id;
     mark.addEventListener("click", (event) => {
       event.stopPropagation();
       this.placeAt(note.page, id);
@@ -678,7 +757,11 @@ class PdfEditor implements Editor, Pictures {
   private drawField(holder: Holder, viewport: pdfjs.PageViewport, widget: Annotation): void {
     const name = widget.fieldName;
     if (widget.subtype !== "Widget" || !name) return;
-    const known = this.snapshot?.fields[name] ?? String(widget.fieldValue ?? "");
+    const pending = this.outbox.unanswered().findLast((c) => c.kind === "field" && c.name === name);
+    const known =
+      pending?.kind === "field"
+        ? (pending.value ?? "")
+        : (this.snapshot?.fields[name] ?? String(widget.fieldValue ?? ""));
     const set = (value: string) => this.change({ kind: "field", name, value });
     let input: HTMLInputElement | HTMLSelectElement;
     if (widget.fieldType === "Ch") {
@@ -711,16 +794,23 @@ class PdfEditor implements Editor, Pictures {
     holder.layer.appendChild(input);
   }
 
-  private redrawLayers(): void {
-    const pdf = this.document;
-    const pages = this.snapshot?.pages ?? [];
-    if (!pdf) return;
+  private refresh(change: Change): void {
+    if (change.kind === "group") {
+      for (const item of change.changes) this.refresh(item);
+      return;
+    }
     for (const [id, holder] of this.holders) {
-      const index = pages.findIndex((page) => page.id === id);
-      if (!holder.viewport || index < 0) continue;
-      pdf.getPage(index + 1).then(async (page) => {
-        this.drawLayer(id, holder, (await page.getAnnotations()) as Annotation[]);
-      }, console.error);
+      if (!holder.annotations || !holder.viewport) continue;
+      if (change.kind === "note") {
+        this.drawNotes(id, holder);
+      } else if (change.kind === "field") {
+        for (const input of holder.layer.querySelectorAll(".pdf-field")) {
+          if (input.ariaLabel === change.name) input.remove();
+        }
+        for (const widget of holder.annotations) {
+          if (widget.fieldName === change.name) this.drawField(holder, holder.viewport, widget);
+        }
+      }
     }
   }
 
@@ -744,20 +834,32 @@ class PdfEditor implements Editor, Pictures {
   }
 
   private change(change: Change): void {
-    this.showChange(change);
+    if (!this.canEdit) return;
     this.outbox.add(change);
     this.client.pull();
-    this.redrawLayers();
+    if (change.kind === "note") this.refresh(change);
   }
 
-  private covered(change: Change): boolean {
-    const same = (mine: Change): boolean => {
-      if (mine.kind === "group") return mine.changes.some(same);
-      if (mine.kind === "note") return change.kind === "note" && change.id === mine.id;
-      if (mine.kind === "field") return change.kind === "field" && change.name === mine.name;
-      return false;
-    };
-    return this.outbox.unanswered().some(same);
+  private removeRedactedDrafts(work: Extract<PageWork, { kind: "redact" }>): void {
+    const hits = ([left, bottom, right, top]: Rect) =>
+      work.rects.some(([x, y, maxX, maxY]) => left < maxX && bottom < maxY && right > x && top > y);
+    const widgets = this.holders.get(work.page)?.annotations;
+    let dropped = false;
+    this.outbox.move((draft) => {
+      if (draft.kind === "note" && draft.note?.page === work.page && hits(draft.note.rect)) {
+        dropped = true;
+        return null;
+      }
+      if (
+        draft.kind === "field" &&
+        widgets?.some((w) => w.fieldName === draft.name && hits(w.rect))
+      ) {
+        dropped = true;
+        return null;
+      }
+      return draft;
+    });
+    if (dropped) this.status.kept("");
   }
 
   private showChange(change: Change): void {
@@ -769,10 +871,10 @@ class PdfEditor implements Editor, Pictures {
         else delete snapshot.notes[change.id];
         break;
       case "field":
-        if (change.value === null) delete snapshot.fields[change.name];
-        else snapshot.fields[change.name] = change.value;
+        snapshot.fields[change.name] = change.value ?? "";
         break;
       case "worked":
+        if (change.work.kind === "redact") this.removeRedactedDrafts(change.work);
         snapshot.asset = change.asset;
         snapshot.pages = change.pages;
         break;
@@ -800,16 +902,21 @@ class PdfEditor implements Editor, Pictures {
     if (!own) this.status.edited(changed.client);
     if (own) this.outbox.answered();
     const change = changed.body as Change;
-    if (!own && change.kind !== "group" && this.covered(change)) return;
-    if (!own || this.reloads(change)) this.showChange(change);
-    if (this.reloads(change)) this.openFile().catch(console.error);
-    else if (!own) this.redrawLayers();
+    this.showChange(change);
+    if (this.reloads(change)) this.reload();
+    else if (!own) this.refresh(change);
   }
 
   peers(peers: readonly Peer[]): void {
+    const pages = new Set(
+      [...this.people, ...peers].map((peer) => (peer.place as Place | null)?.page),
+    );
     this.people = peers;
     this.status.peers(peers);
-    this.redrawLayers();
+    for (const id of pages) {
+      const holder = id ? this.holders.get(id) : undefined;
+      if (id && holder?.annotations) this.drawPeople(id, holder);
+    }
   }
 
   saved(_rev: number, waits: boolean): void {

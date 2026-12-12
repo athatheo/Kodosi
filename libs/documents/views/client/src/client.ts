@@ -51,7 +51,7 @@ export class Client {
   private refused = false;
   private readonly peers = new Map<string, Peer>();
   private readonly assets = new Map<string, Uint8Array>();
-  private readonly assetWaiters = new Map<string, ((bytes: Uint8Array) => void)[]>();
+  private readonly assetWaiters = new Map<string, ((bytes?: Uint8Array) => void)[]>();
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
   private nextPlace: { rev: number; body: ToDocumentBody } | undefined;
   private placeSentAt = 0;
@@ -123,8 +123,10 @@ export class Client {
     const decoded = await decodeFrame(frame);
     if (this.connection !== connection) return;
     if (decoded.kind === "asset") {
+      const waiters = this.assetWaiters.get(decoded.hash);
+      if (!waiters) return;
       this.assets.set(decoded.hash, decoded.bytes);
-      for (const waiter of this.assetWaiters.get(decoded.hash) ?? []) waiter(decoded.bytes);
+      for (const waiter of waiters) waiter(decoded.bytes);
       this.assetWaiters.delete(decoded.hash);
       return;
     }
@@ -259,15 +261,25 @@ export class Client {
   asset(hash: string): Promise<Uint8Array> {
     const known = this.assets.get(hash);
     if (known) return Promise.resolve(known);
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      const deliver = (bytes?: Uint8Array) => {
+        if (bytes) resolve(bytes);
+        else reject(new DOMException("Replaced document", "AbortError"));
+      };
       const waiters = this.assetWaiters.get(hash);
       if (waiters) {
-        waiters.push(resolve);
+        waiters.push(deliver);
         return;
       }
-      this.assetWaiters.set(hash, [resolve]);
+      this.assetWaiters.set(hash, [deliver]);
       this.connection?.pipe.send(encodeAssetRequest(hash));
     });
+  }
+
+  forgetAsset(hash: string): void {
+    this.assets.delete(hash);
+    for (const waiter of this.assetWaiters.get(hash) ?? []) waiter();
+    this.assetWaiters.delete(hash);
   }
 
   heldAsset(hash: string): Uint8Array | undefined {

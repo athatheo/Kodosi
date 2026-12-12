@@ -27,11 +27,7 @@ pub(crate) fn page_id(id: ObjectId) -> String {
 }
 
 pub(crate) fn number_of(object: &Object) -> Option<f64> {
-    match object {
-        Object::Integer(value) => Some(*value as f64),
-        Object::Real(value) => Some(f64::from(*value)),
-        _ => None,
-    }
+    object.as_float_f64().ok()
 }
 
 pub(crate) fn numbers(document: &Document, object: &Object) -> Option<Vec<f64>> {
@@ -138,12 +134,18 @@ fn page_notes(
     Ok(())
 }
 
+#[derive(Default)]
+pub(crate) struct Form {
+    pub(crate) ids: BTreeMap<String, ObjectId>,
+    values: BTreeMap<String, String>,
+}
+
 fn walk_fields(
     document: &Document,
     object: &Object,
     prefix: &str,
     depth: usize,
-    fields: &mut BTreeMap<String, String>,
+    fields: &mut Form,
 ) -> Option<()> {
     if depth > MOST_FIELD_DEPTH {
         return None;
@@ -156,6 +158,12 @@ fn walk_fields(
         (Some(own), false) => format!("{prefix}.{own}"),
         (None, _) => prefix.to_owned(),
     };
+    if own.is_some()
+        && !name.is_empty()
+        && let Ok(id) = object.as_reference()
+    {
+        fields.ids.entry(name.clone()).or_insert(id);
+    }
     let kids = field
         .get(b"Kids")
         .ok()
@@ -169,13 +177,13 @@ fn walk_fields(
     if !name.is_empty()
         && let Some(value) = string_of(document, field, b"V")
     {
-        fields.insert(name, value);
+        fields.values.insert(name, value);
     }
     Some(())
 }
 
-pub(crate) fn form_fields(document: &Document) -> BTreeMap<String, String> {
-    let mut fields = BTreeMap::new();
+pub(crate) fn form_fields(document: &Document) -> Form {
+    let mut fields = Form::default();
     let list = document
         .catalog()
         .ok()
@@ -214,8 +222,9 @@ pub(crate) fn pages_of(document: &Document) -> Result<Vec<Page>, Unreadable> {
     Ok(pages)
 }
 
-pub(crate) fn read(file: &[u8], assets: &mut Assets) -> Result<Model, Unreadable> {
-    let document = Document::load_mem(file).map_err(broken)?;
+pub(crate) fn read(file: impl Into<Vec<u8>>, assets: &mut Assets) -> Result<Model, Unreadable> {
+    let file = file.into();
+    let document = Document::load_mem(&file).map_err(broken)?;
     if document.is_encrypted() {
         return Err(Unreadable("the file has a password".to_owned()));
     }
@@ -224,14 +233,18 @@ pub(crate) fn read(file: &[u8], assets: &mut Assets) -> Result<Model, Unreadable
     for page in document.get_pages().into_values() {
         page_notes(&document, page, &mut notes).map_err(broken)?;
     }
-    let fields = form_fields(&document);
-    let asset = hex(&assets.put(file));
+    let Form {
+        ids,
+        values: fields,
+    } = form_fields(&document);
+    let asset = hex(&assets.put(&file));
     Ok(Model {
-        file: Arc::new(file.to_vec()),
+        file: Arc::new(file),
         asset,
         pages,
         file_notes: notes.clone(),
         notes,
+        field_ids: Arc::new(ids),
         file_fields: fields.clone(),
         fields,
     })

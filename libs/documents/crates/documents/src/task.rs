@@ -134,7 +134,6 @@ pub(crate) async fn start(
         last_unsaved: unsaved,
         retry_at: None,
         close_at: Some(Instant::now() + CLOSE_AFTER),
-        sealing: false,
         memory,
         remembered,
     };
@@ -197,7 +196,6 @@ struct Task {
     last_unsaved: Option<Instant>,
     retry_at: Option<Instant>,
     close_at: Option<Instant>,
-    sealing: bool,
     memory: Arc<Memory>,
     remembered: HashMap<String, Remembered>,
 }
@@ -206,6 +204,9 @@ impl Task {
     async fn run(mut self, mut commands: mpsc::Receiver<Command>) {
         if self.look_at_file().await {
             return;
+        }
+        if self.document.needs_seal() {
+            self.save().await;
         }
         let mut watch = tokio::time::interval_at(Instant::now() + WATCH_EVERY, WATCH_EVERY);
         watch.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -328,7 +329,6 @@ impl Task {
                     self.first_unsaved.get_or_insert(now);
                     self.last_unsaved = Some(now);
                 }
-                Effect::Seal => self.sealing = true,
                 other => sends.push(other),
             }
         }
@@ -350,17 +350,15 @@ impl Task {
                 _ => {}
             }
         }
-        if self
-            .journal
-            .as_ref()
-            .is_some_and(|journal| self.sealing || journal.bytes() > MOST_JOURNAL)
-        {
-            self.sealing = false;
+        if self.retry_at.is_none() && self.should_rotate() {
             self.save().await;
-            if self.document.rev() == self.document.saved_rev() {
-                self.start_new_journal();
-            }
         }
+    }
+
+    fn should_rotate(&self) -> bool {
+        self.journal
+            .as_ref()
+            .is_some_and(|journal| self.document.needs_seal() || journal.bytes() > MOST_JOURNAL)
     }
 
     fn send_all(&mut self, effects: Vec<Effect>) {
@@ -409,6 +407,11 @@ impl Task {
                 _ => {}
             }
         }
+        // The first write can fail. Rotate only after the matching bytes are
+        // durable, including when a timer or a restored journal retries the save.
+        if self.document.rev() == self.document.saved_rev() && self.should_rotate() {
+            self.start_new_journal();
+        }
     }
 
     async fn write(&mut self, rev: Rev, file: Vec<u8>) {
@@ -453,7 +456,10 @@ impl Task {
                 let effects = self.document.step(Input::Rebased { file, epoch });
                 self.send_all(effects);
             }
-            Err(problem) => tracing::warn!(%problem, "the journal goes on"),
+            Err(problem) => {
+                self.retry_at = Some(Instant::now() + RETRY_SAVE);
+                tracing::warn!(%problem, "the journal could not restart");
+            }
         }
     }
 

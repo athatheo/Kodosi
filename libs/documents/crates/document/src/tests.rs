@@ -223,6 +223,86 @@ fn only_a_targeted_agent_read_moves_its_own_place_and_repeated_reads_are_quiet()
 }
 
 #[test]
+fn a_seal_survives_save_delays_replay_and_stale_edits_after_rebase() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let effects = message_to(&mut document, 1, change_frame(1, 0, &Change::Seal));
+    let records: Vec<_> = effects
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Append(record) => Some(record),
+            _ => None,
+        })
+        .collect();
+    let file = file_of(&Model::default());
+    let restored = Document::<Sheet>::restore(
+        file.clone(),
+        Restored {
+            first_rev: 0,
+            epoch: 1,
+            seqs: HashMap::new(),
+            saved: vec![],
+        },
+        &records,
+    )
+    .unwrap();
+    assert!(restored.needs_seal());
+    document.step(Input::Connected {
+        pipe: 3,
+        viewer: viewer("late"),
+    });
+    let joined = message_to(&mut document, 3, join_frame("late", 1, 0));
+    assert!(matches!(
+        messages_for(3, &joined).as_slice(),
+        [ToClient::Joined {
+            catchup: Catchup::Snapshot { .. },
+            ..
+        }]
+    ));
+    document.step(Input::SaveWaits);
+    let stale = change_frame(1, 0, &set("a1", "stale"));
+    for rebased in [false, true] {
+        if rebased {
+            document.step(Input::Saved { rev: 1 });
+            document.step(Input::Rebased {
+                file: file.clone(),
+                epoch: 2,
+            });
+        }
+        assert_eq!(document.needs_seal(), !rebased);
+        let effects = message_to(&mut document, 2, stale.clone());
+        assert!(matches!(
+            messages_for(2, &effects).as_slice(),
+            [ToClient::Refused {
+                reason: RefusedReason::Invalid,
+                ..
+            }]
+        ));
+    }
+    message_to(&mut document, 2, change_frame(1, 1, &set("a1", "fresh")));
+    assert_eq!(document.rev(), 2);
+}
+
+#[test]
+fn a_client_reloads_on_the_same_pipe_without_becoming_its_own_peer() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let effects = message_to(&mut document, 1, join_frame_of("ana", 0, 0, false));
+    assert!(messages_for(2, &effects).is_empty());
+    assert!(
+        matches!(messages_for(1,&effects).as_slice(), [ToClient::Joined{peers,..}] if peers.len()==1 && peers[0].id=="ben")
+    );
+    message_to(&mut document, 1, change_frame(1, 0, &set("a1", "next")));
+    assert_eq!(document.rev(), 1);
+    assert!(matches!(
+        message_to(&mut document, 1, join_frame("ben", 0, 0)).as_slice(),
+        [Effect::Drop { pipe: 1 }]
+    ));
+}
+
+#[test]
 fn a_batch_sent_twice_applies_once() {
     let mut document = opened();
     connect(&mut document, 1, "ana");
@@ -585,7 +665,7 @@ impl World {
                     let effects = self.document.step(Input::Saved { rev });
                     self.run_effects(effects);
                 }
-                Effect::Unsaved | Effect::FileTaken | Effect::Seal => {}
+                Effect::Unsaved | Effect::FileTaken => {}
             }
         }
     }
