@@ -154,6 +154,7 @@ private struct SampleBuffer: @unchecked Sendable {
 private struct VideoDecoder: ~Copyable {
     private var session: VTDecompressionSession?
     private var format: CMFormatDescription?
+    private let decoded = Decoded()
 
     mutating func decode(_ sample: CMSampleBuffer) -> Picture? {
         guard let format = CMSampleBufferGetFormatDescription(sample) else { return nil }
@@ -161,10 +162,12 @@ private struct VideoDecoder: ~Copyable {
             start(format)
         }
         guard let session else { return nil }
-        let decoded = Decoded()
+        // With both asynchronous decoding and temporal processing disabled,
+        // VideoToolbox finishes the callback before returning. The runtime
+        // needs the actual result to acknowledge or recover this frame.
         let status = VTDecompressionSessionDecodeFrame(
             session, sampleBuffer: sample, flags: [], infoFlagsOut: nil,
-        ) { status, _, image, _, _ in
+        ) { [decoded] status, _, image, _, _ in
             if status == noErr, let image {
                 decoded.picture.withLock { $0 = Picture(buffer: image, region: nil) }
             }
@@ -173,8 +176,14 @@ private struct VideoDecoder: ~Copyable {
             stop()
             return nil
         }
-        VTDecompressionSessionWaitForAsynchronousFrames(session)
-        return decoded.picture.withLock { $0 }
+        let result = decoded.picture.withLock { picture in
+            defer { picture = nil }
+            return picture
+        }
+        if result == nil {
+            stop()
+        }
+        return result
     }
 
     private mutating func start(_ format: CMFormatDescription) {

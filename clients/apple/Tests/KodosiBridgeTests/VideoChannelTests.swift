@@ -20,14 +20,15 @@ struct VideoChannelTests {
 
     /// Parameter sets and a slice header from Kodosi's H.264 encoder.
     /// The display double controls decode success and never reads pixels.
+    private let sequence: [UInt8] = [
+        0, 0, 0, 1, 0x27, 0x64, 0x0C, 0x2A, 0xAC, 0x13, 0x14, 0x50,
+        0x1E, 0, 0x89, 0xF9, 0x66, 0xA0, 0x20, 0x20, 0x20, 0xF0, 0x80, 0x42, 0x58,
+    ]
+    private let parameters: [UInt8] = [0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0]
+    private let slice: [UInt8] = [0, 0, 0, 1, 0x25, 0xB8, 0, 0x40]
+
     private func frame(x: CGFloat = 20) throws -> Bool {
-        let bytes: [UInt8] = [
-            0, 0, 0, 1, 0x27, 0x64, 0x0C, 0x2A, 0xAC, 0x13, 0x14, 0x50,
-            0x1E, 0, 0x89, 0xF9, 0x66, 0xA0, 0x20, 0x20, 0x20, 0xF0, 0x80, 0x42, 0x58,
-            0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0,
-            0, 0, 0, 1, 0x25, 0xB8, 0, 0x40,
-        ]
-        return try bytes.withUnsafeBytes { buffer in
+        try (sequence + parameters + slice).withUnsafeBytes { buffer in
             let region = CGRect(x: x, y: 30, width: 640, height: 360)
             return try link.frame(#require(VideoFrame(codec: 0, region: region, bytes: buffer)))
         }
@@ -56,7 +57,7 @@ struct VideoChannelTests {
         #expect(messages == ["current"])
     }
 
-    @Test func `only A decoded frame on the current surface can move the viewport or mark it live`() async throws {
+    @Test func `only a decoded frame on the current surface can move the viewport or mark it live`() async throws {
         let events = try #require(await channel.start(link))
         #expect(try frame())
         channel.show(on: 1, ScreenDisplay { false })
@@ -82,7 +83,7 @@ struct VideoChannelTests {
         #expect(received == ["ready", "shown 3"])
     }
 
-    @Test func `switching back before the old watch exits starts A new watch`() async throws {
+    @Test func `switching back before the old watch exits starts a new watch`() async throws {
         _ = try #require(await channel.start(link))
         let next = DocumentLink(commands: CommandSink(), session: "desktop", key: "screen")
         let watching = Task.immediate { @MainActor in await channel.start(next) }
@@ -92,7 +93,7 @@ struct VideoChannelTests {
         channel.stop()
     }
 
-    @Test func `cancelling A queued watch leaves the active and next connections alone`() async throws {
+    @Test func `cancelling a queued watch leaves the active and next connections alone`() async throws {
         _ = try #require(await channel.start(link))
         let next = DocumentLink(commands: CommandSink(), session: "desktop", key: "screen")
         let waiting = Task.immediate { @MainActor in await channel.start(next) }
@@ -104,7 +105,7 @@ struct VideoChannelTests {
         channel.stop()
     }
 
-    @Test func `failed frames and hidden surfaces cannot publish A new crop`() async throws {
+    @Test func `failed frames and hidden surfaces cannot publish a new crop`() async throws {
         let events = try #require(await channel.start(link))
         channel.show(on: 1, ScreenDisplay())
         #expect(try frame())
@@ -125,5 +126,23 @@ struct VideoChannelTests {
             }
         }
         #expect(crops == [20, 80, 80])
+    }
+
+    @Test func `an incomplete format change cannot decode with the old headers`() {
+        var samples = VideoSamples()
+        func accepted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBytes { samples.sample(of: $0, codec: .h264) != nil }
+        }
+        #expect(accepted(sequence + parameters + slice))
+        #expect(accepted(slice))
+        #expect(!accepted(sequence + slice))
+        #expect(!accepted(slice))
+        #expect(accepted(sequence + parameters + slice))
+    }
+
+    @Test func `mixed start codes skip padding but preserve escaped data and the last payload`() {
+        let bytes: [UInt8] = [0, 0, 1, 7, 0, 0, 3, 1, 0, 0, 0, 1, 8, 0, 0, 1, 5, 0]
+        let units = bytes.withUnsafeBytes { VideoSamples.units(of: $0) }
+        #expect(units == [3 ..< 8, 12 ..< 13, 16 ..< 18])
     }
 }
