@@ -434,11 +434,29 @@ class SessionChat internal constructor(
     internal fun receive(bytes: ByteArray) {
         val frame = try {
             val read = RuntimeJson.decodeFromString(ChatFrame.serializer(), bytes.decodeToString())
-            require((read.snapshot == null) != (read.update == null)) { "a chat frame without one snapshot or update" }
+            require(
+                if (read.answerRejected == null) {
+                    (read.snapshot == null) != (read.update == null)
+                } else {
+                    read.snapshot == null && read.update == null
+                }
+            ) { "Expected one chat frame" }
             read
         } catch (failure: IllegalArgumentException) {
             unreadable(failure.message.orEmpty())
             if (!awaitsSnapshot) renew()
+            return
+        }
+        frame.answerRejected?.let { id ->
+            if (awaitsSnapshot) return
+            val previous = view.value
+            val answer = previous.answers[id] ?: return
+            updateQuestions(
+                previous.copy(
+                    answers = previous.answers - id,
+                    unconfirmed = previous.unconfirmed + (id to answer)
+                )
+            )
             return
         }
         frame.snapshot?.let { snapshot ->

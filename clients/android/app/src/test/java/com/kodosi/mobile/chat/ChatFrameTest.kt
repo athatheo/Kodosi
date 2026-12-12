@@ -313,6 +313,19 @@ class ChatFrameTest {
             assertEquals(if (edited) "My changes" else "", chat.draft.text.toString())
         }
         assertEquals(8, sent.types.count { it == "document.send" })
+
+        show()
+        reply("Check")
+        reply("Keep")
+        val rejected = """{"answerRejected":"first"}""".encodeToByteArray()
+        chat.receive(rejected)
+        assertEquals("Check", chat.draft.text.toString())
+        assertEquals("first", chat.view.value.question?.id)
+        assertEquals(ChatAnswer.Deny("Keep"), chat.view.value.answers["second"])
+        chat.draft.setTextAndPlaceCursorAtEnd("Edit")
+        chat.receive(rejected)
+        assertEquals("Edit", chat.draft.text.toString())
+        assertEquals(10, sent.types.count { it == "document.send" })
     }
 
     @Test

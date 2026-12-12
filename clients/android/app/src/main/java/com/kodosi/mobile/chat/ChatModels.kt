@@ -8,7 +8,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 @Serializable
-internal data class ChatFrame(val snapshot: ChatSnapshot? = null, val update: ChatUpdate? = null)
+internal data class ChatFrame(
+    val snapshot: ChatSnapshot? = null,
+    val update: ChatUpdate? = null,
+    val answerRejected: String? = null
+)
 
 @Serializable
 data class ChatSnapshot(

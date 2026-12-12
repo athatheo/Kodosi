@@ -758,10 +758,18 @@ impl Room {
                 }
             }
             ChatRequest::Answer { ask, answer } => {
-                if let Some(native) = self.chat.provider_ask(&ask, &answer)
-                    && let Some(decision) = agent.decision(native, &answer, by.as_ref())
-                {
-                    self.decide(native.to_owned(), decision);
+                if let Some(native) = self.chat.provider_ask(&ask, &answer) {
+                    if let Some(decision) = agent.decision(native, &answer, by.as_ref()) {
+                        self.decide(native.to_owned(), decision);
+                    } else if let Some(source) = self.viewers.get(&viewer)
+                        && source
+                            .frames
+                            .try_send(encoded(&ChatFrame::AnswerRejected(ask)))
+                            .is_err()
+                    {
+                        // A reconnect also reconciles the sender's pending replies.
+                        self.viewers.remove(&viewer);
+                    }
                 }
             }
             ChatRequest::Stop { revision, .. } => {

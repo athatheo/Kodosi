@@ -350,6 +350,20 @@ private slots:
             QCOMPARE(open.chat->draft(), edited ? QStringLiteral("My changes") : QString {});
         }
         QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 8);
+
+        show();
+        reply(QStringLiteral("Check"));
+        reply(QStringLiteral("Keep"));
+        const QJsonObject rejected { { QStringLiteral("answerRejected"), QStringLiteral("first") } };
+        open.frame(rejected);
+        QVERIFY(open.chat->unconfirmed());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Check"));
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("first"));
+        QVERIFY(open.chat->answers().contains(QStringLiteral("second")));
+        open.chat->setDraft(QStringLiteral("Edit"));
+        open.frame(rejected);
+        QCOMPARE(open.chat->draft(), QStringLiteral("Edit"));
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 10);
     }
 
     void droppingIdleHistoryKeepsTheQuestionNeededToCheckAReply()

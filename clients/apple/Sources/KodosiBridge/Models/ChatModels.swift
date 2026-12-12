@@ -3,9 +3,10 @@ import Foundation
 public enum ChatFrame: Decodable, Sendable {
     case snapshot(ChatSnapshot)
     case update(ChatUpdate)
+    case answerRejected(String)
 
     private enum Key: String, CodingKey {
-        case snapshot, update
+        case snapshot, update, answerRejected
     }
 
     public init(from decoder: any Decoder) throws {
@@ -14,6 +15,8 @@ public enum ChatFrame: Decodable, Sendable {
             self = .snapshot(snapshot)
         } else if let update = try fields.decodeIfPresent(ChatUpdate.self, forKey: .update) {
             self = .update(update)
+        } else if let id = try fields.decodeIfPresent(String.self, forKey: .answerRejected) {
+            self = .answerRejected(id)
         } else {
             throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unknown chat frame"))
         }

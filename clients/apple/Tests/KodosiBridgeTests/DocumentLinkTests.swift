@@ -579,6 +579,15 @@ private final class PendingSpeech: TalkInput {
         #expect(chat.unconfirmedAnswer == nil)
         #expect(chat.draft == (edited ? "My changes" : ""))
     }
+    show()
+    reply("Check")
+    reply("Keep")
+    chat.receive(Data(#"{"answerRejected":"first"}"#.utf8))
+    #expect(chat.draft == "Check" && chat.unconfirmedAnswer?.id == "first")
+    #expect(chat.answers["second"] == .deny("Keep"))
+    chat.draft = "Edit"
+    chat.receive(Data(#"{"answerRejected":"first"}"#.utf8))
+    #expect(chat.draft == "Edit")
     #expect(log.take("document.send") == nil)
 }
 

@@ -4937,6 +4937,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "answerRejected": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "answerRejected"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "sent": {
               "additionalProperties": false,
               "properties": {

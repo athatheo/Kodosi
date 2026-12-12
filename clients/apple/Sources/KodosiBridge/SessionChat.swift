@@ -434,6 +434,12 @@ public final class SessionChat {
             show(snapshot)
             linked = true
             failure = nil
+        case let .answerRejected(id):
+            guard !awaitsSnapshot, let answer = answers.removeValue(forKey: id) else { return }
+            unconfirmed[id] = answer
+            if question?.id == id {
+                recoverReply()
+            }
         case let .update(update):
             guard !awaitsSnapshot, loaded, update.revision > revision else { return }
             guard update.revision == revision + 1 else {

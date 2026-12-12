@@ -2179,6 +2179,41 @@ async fn wait_for_ask(
 }
 
 #[tokio::test]
+async fn a_rejected_answer_reopens_only_for_its_sender() {
+    let chat = ChatHandle::spawn("answer".into(), None, None, None);
+    let (before, _) = split_at(record!("always"), "\"answer\"");
+    let mut batch = vec![json!({"k":"hello","agent":"claude"})];
+    batch.extend(events(&before));
+    let native = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    assert!(report(&chat, "one", 1, batch).await);
+    let mut sender = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let mut other = chat.attach("pat".into(), "Pat".into()).await.unwrap();
+    let ask = initial(&mut sender).await.asks[0].id.clone();
+    assert_eq!(initial(&mut other).await.asks[0].id, ask);
+    let mut waiting = wait_for_ask(&chat, "one", &native).await;
+    let answer = |answer| ChatRequest::Answer {
+        ask: ask.clone(),
+        answer,
+    };
+    send(&sender, &answer(ChatAnswer::Answers { answers: vec![] })).await;
+    assert_eq!(
+        frame(&mut sender).await,
+        ChatFrame::AnswerRejected(ask.clone())
+    );
+    assert!(matches!(
+        waiting.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+    ));
+    send(&other, &answer(ChatAnswer::Allow)).await;
+    assert!(matches!(frame(&mut other).await, ChatFrame::Update(_)));
+    assert!(matches!(
+        waiting.try_recv(),
+        Ok(super::room::Asked::Decision(_))
+    ));
+    assert!(snapshot(&chat).await.asks.is_empty());
+}
+
+#[tokio::test]
 async fn handing_one_permission_back_to_claude_releases_only_its_waiter() {
     use super::room::Asked;
     let chat = ChatHandle::spawn("interrupt".into(), None, None, None);
@@ -2423,7 +2458,7 @@ async fn answered_and_waiting(
                     .map(|queued| queued.text)
                     .collect();
             }
-            ChatFrame::Picture { .. } => {}
+            ChatFrame::Picture { .. } | ChatFrame::AnswerRejected(_) => {}
         }
     }
     (heard, queued)

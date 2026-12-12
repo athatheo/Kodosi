@@ -95,6 +95,7 @@ const MOST_CHOICES: usize = 64;
 pub enum ChatFrame {
     Snapshot(Box<ChatSnapshot>),
     Update(ChatUpdate),
+    AnswerRejected(String),
     #[serde(rename_all = "camelCase")]
     Sent {
         id: String,

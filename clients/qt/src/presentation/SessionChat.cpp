@@ -1220,6 +1220,17 @@ void SessionChat::receive(const QByteArray& frame)
         if (!m_awaitsSnapshot)
             renew();
     };
+    if (value.contains(QStringLiteral("answerRejected"))) {
+        const auto reply = m_replies.find(text(value, "answerRejected"));
+        if (m_awaitsSnapshot || reply == m_replies.end() || reply->unconfirmed)
+            return;
+        reply->unconfirmed = true;
+        recoverReply();
+        ++m_askVersion;
+        m_ask = shapedAsk(question());
+        emit asksChanged();
+        return;
+    }
     if (value.contains(QStringLiteral("snapshot"))) {
         auto chat = snapshotFrom(value.value(QStringLiteral("snapshot")).toObject());
         if (!chat) {
