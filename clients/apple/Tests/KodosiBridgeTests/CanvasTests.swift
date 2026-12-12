@@ -306,6 +306,26 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(settled.flatMap { $0.matches("second") }.map(\.target) == ["c"])
 }
 
+@MainActor
+@Test func `earlier messages arrive without restarting the streaming reply`() throws {
+    let chat = CanvasStore(commands: CommandSink()).chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"b","at":2,"body":{"kind":"text","text":"Here","live":true}}
+    ]}}
+    """#.utf8))
+    let writing = try #require(chat.writing("b"))
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+        {"change":"text","id":"b","text":" again"}
+    ]}}
+    """#.utf8))
+    #expect(chat.items.map(\.id) == ["a", "b"])
+    #expect(chat.writing("b") === writing)
+    #expect(writing.text == "Here again")
+}
+
 @Test func `public replies remain visible between commands`() throws {
     let items = try JSONDecoder().decode([ChatItem].self, from: Data(#"""
     [

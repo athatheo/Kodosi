@@ -648,6 +648,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     var now = now
     for (change in update.changes) {
         when (change) {
+            is ChatChange.Prepend -> items.addAll(0, change.items)
+
             is ChatChange.Item -> {
                 val index = items.indexOfLast { it.id == change.item.id }
                 if (index >= 0) items[index] = change.item else items += change.item

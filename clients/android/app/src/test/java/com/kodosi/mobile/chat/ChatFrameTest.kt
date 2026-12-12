@@ -500,6 +500,26 @@ class ChatFrameTest {
     }
 
     @Test
+    fun earlierMessagesDoNotRestartTheStreamingReply() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        chat.receive(
+            """{"snapshot":{"destination":"one","revision":1,"state":"working","facts":{},"items":[
+                {"id":"b","at":2,"body":{"kind":"text","text":"Here","live":true}}
+            ]}}""".encodeToByteArray()
+        )
+        val writing = checkNotNull(chat.writing("b"))
+        chat.receive(
+            """{"update":{"revision":2,"changes":[
+                {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+                {"change":"text","id":"b","text":" again"}
+            ]}}""".encodeToByteArray()
+        )
+        assertEquals(listOf("a", "b"), chat.view.value.chat?.items?.map { it.id })
+        assertTrue(chat.writing("b") === writing)
+        assertEquals("Here again", writing.text)
+    }
+
+    @Test
     fun publicRepliesRemainVisibleBetweenCommands() {
         val items = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[

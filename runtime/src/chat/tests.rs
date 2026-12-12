@@ -159,6 +159,9 @@ impl Play {
         self.view.revision = update.revision;
         for change in &update.changes {
             match change {
+                ChatChange::Prepend { items } => {
+                    self.view.items.splice(..0, items.iter().cloned());
+                }
                 ChatChange::Item { item } => {
                     match self.view.items.iter_mut().find(|known| known.id == item.id) {
                         Some(known) => *known = item.clone(),
@@ -725,6 +728,188 @@ fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order(
         play.take(&json!({"k":"reply","tag":call["tag"],"r":{"thread":thread}}));
     }
     assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
+fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
+    let first =
+        json!({"type":"agentMessage","id":"intro","phase":"commentary","text":"Let me check."});
+    let middle = json!({"type":"agentMessage","id":"progress","phase":"partial_answer","text":"One result."});
+    let last =
+        json!({"type":"agentMessage","id":"final","phase":"final_answer","text":"Both are ready."});
+    for history_first in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        let tag = format!("history:{}", play.agent.conversation().unwrap());
+        let history = json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"work","status":"inProgress","items":[first,
+                {"type":"commandExecution","id":"a","command":"printf a","status":"completed"},
+                {"type":"commandExecution","id":"b","command":"printf b","status":"completed"}
+            ]},
+            {"id":"before","status":"completed","items":[{"type":"agentMessage","id":"before","text":"Earlier."}]}
+        ]}});
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+        if history_first {
+            play.take(&history);
+        }
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"turnId":"work","item":{"id":"progress","type":"agentMessage","text":""}}),
+        );
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"turnId":"work","itemId":"progress","delta":"One "}),
+        );
+        let live = play.view.items.last().unwrap().id.clone();
+        if !history_first {
+            play.take(&history);
+        }
+        assert_eq!(play.answers(), ["Earlier.", "Let me check.", "One "]);
+        assert_eq!(play.tools().len(), 2);
+        assert_eq!(play.ends(), [TurnEnd::Done]);
+        assert_eq!(play.view.state, ChatState::Working);
+        assert_eq!(play.view.items.last().unwrap().id, live);
+        codex_note(
+            &mut play,
+            "item/completed",
+            json!({"turnId":"work","item":middle}),
+        );
+        // An observer can miss item/completed. The final turn often includes just this answer.
+        let close = json!({"turn":{"id":"work","status":"completed","items":[last]}});
+        codex_note(&mut play, "turn/completed", close.clone());
+        codex_note(&mut play, "turn/completed", close);
+        assert_eq!(
+            play.answers(),
+            [
+                "Earlier.",
+                "Let me check.",
+                "One result.",
+                "Both are ready."
+            ]
+        );
+        assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
+        assert_eq!(play.view.state, ChatState::Idle);
+    }
+}
+
+#[test]
+fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+    let delta = json!({"itemId":"first","turnId":"work","delta":"Checking."});
+    codex_note(&mut play, "item/agentMessage/delta", delta.clone());
+    assert_eq!(play.answers(), ["Checking."]);
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"agentMessage","id":"first"}}),
+    );
+    codex_note(&mut play, "item/agentMessage/delta", delta);
+    assert_eq!(play.answers(), ["Checking."]);
+    for mode in ["hide", "block"] {
+        let hidden = json!({"id":mode,"type":"agentMessage","text":"Hidden.",
+            "moderation":{"moderated":true,"display":{"version":1,"mode":mode}}});
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":hidden,"turnId":"work"}),
+        );
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"itemId":mode,"turnId":"work","delta":"Hidden."}),
+        );
+        assert_eq!(play.answers(), ["Checking."]);
+        codex_note(&mut play, "item/completed", json!({"item":hidden}));
+    }
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"work","status":"interrupted","items":[]}}),
+    );
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"itemId":"late","turnId":"work","delta":"Late."}),
+    );
+    assert_eq!(play.answers(), ["Checking."]);
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+}
+
+#[test]
+fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let items = (0..=MOST_ITEMS)
+        .map(|index| {
+            json!({
+                "id":format!("item-{index}"), "type":"agentMessage", "text":index.to_string()
+            })
+        })
+        .collect::<Vec<_>>();
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"working","status":"inProgress","items":items}
+    ]}});
+    play.take(&history);
+    assert_eq!(play.view.state, ChatState::Working);
+    assert_eq!(play.view.items.len(), MOST_ITEMS);
+    assert_eq!(play.answers()[0], "1");
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"itemId":"next","turnId":"working","delta":"Live."}),
+    );
+    assert_eq!(play.answers().last(), Some(&"Live."));
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"working","status":"interrupted","items":[]}}),
+    );
+    play.take(&history);
+    assert_eq!(play.view.state, ChatState::Idle);
+    assert_eq!(play.view.items.len(), MOST_ITEMS);
+    assert_eq!(play.answers().last(), Some(&"Live."));
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+}
+
+#[test]
+fn codex_does_not_replay_a_command_or_finalize_a_newer_turn_from_old_history() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let command =
+        json!({"id":"cmd","type":"commandExecution","command":"printf one","status":"inProgress"});
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"now","item":command}),
+    );
+    let tool = play.view.items[0].id.clone();
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"now","status":"inProgress","items":[
+            {"id":"early","type":"agentMessage","text":"Checking."},command
+        ]}
+    ]}});
+    play.take(&history);
+    play.take(&history);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"before","status":"completed","items":[]}}),
+    );
+    assert_eq!(play.view.state, ChatState::Working);
+    assert_eq!(play.answers(), ["Checking."]);
+    assert_eq!(play.view.items[1].id, tool);
+    assert_eq!(play.tools().len(), 1);
+    assert_eq!(play.tools()[0].state, ToolState::Running);
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"turnId":"now","item":{
+            "id":"cmd","type":"commandExecution","command":"printf one","status":"completed"
+        }}),
+    );
+    assert_eq!(play.tools()[0].state, ToolState::Done);
 }
 
 #[test]

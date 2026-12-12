@@ -19,7 +19,7 @@ use super::{
     state::{Chat, ends_of, joined, start_of},
 };
 
-const HISTORY: u64 = 20;
+const HISTORY: usize = 20;
 const IMPLEMENT: &str = "Implement the plan.";
 const MOST_THREADS: usize = 64;
 const MOST_CHILDREN: usize = 16;
@@ -35,6 +35,7 @@ pub(super) struct Codex {
     observed: u64,
     selected: Option<u64>,
     turn: Option<Turn>,
+    last_ended: Option<String>,
     items: HashMap<String, String>,
     summary_part: Option<(String, u64)>,
     children: VecDeque<(String, Child)>,
@@ -208,9 +209,7 @@ impl Codex {
                 }
                 None => self.follows = Follows::No,
             },
-            ("history", Some(result))
-                if self.thread.as_deref() == Some(name) && chat.items().is_empty() =>
-            {
+            ("history", Some(result)) if self.thread.as_deref() == Some(name) => {
                 self.history(chat, result);
             }
             ("prompt" | "plan" | "compact", None) => self.refused(chat, name, event),
@@ -433,6 +432,7 @@ impl Codex {
         self.default_mode = None;
         self.turn = None;
         self.items.clear();
+        self.last_ended = None;
         self.children.clear();
         self.summary_part = None;
         self.asked.clear();
@@ -489,6 +489,16 @@ impl Codex {
             .is_some_and(|thread| text(params, "threadId") == thread)
     }
 
+    fn accepts_turn(&self, id: &str) -> bool {
+        id.is_empty()
+            || (self.last_ended.as_deref() != Some(id)
+                && self
+                    .turn
+                    .as_ref()
+                    .and_then(|turn| turn.id.as_deref())
+                    .is_none_or(|current| current == id))
+    }
+
     fn note(&mut self, chat: &mut Chat, event: &Value, at: u64) -> Vec<String> {
         let params = event.get("p").unwrap_or(&Value::Null);
         match text(event, "m") {
@@ -528,12 +538,22 @@ impl Codex {
                 return self.close_plan(chat);
             }
             "turn/completed" => {
-                for item in
-                    list(&params["turn"], "items").filter(|item| text(item, "type") == "reasoning")
-                {
-                    self.summary(chat, item, at, true);
+                let turn = &params["turn"];
+                let id = text(turn, "id");
+                if !self.accepts_turn(id) {
+                    return Vec::new();
                 }
-                let closed = self.end_turn(chat, &params["turn"], at);
+                self.last_ended = words(turn, "id");
+                // The observer can join after item/started or miss the last item/completed.
+                // Codex may include only the final answer in this list.
+                for item in list(turn, "items") {
+                    match text(item, "type") {
+                        "reasoning" => self.summary(chat, item, at, true),
+                        "agentMessage" => self.message(chat, item, at, true),
+                        _ => {}
+                    }
+                }
+                let closed = self.end_turn(chat, turn, at);
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
                     .partition(|handed| handed.steering.is_some());
@@ -543,7 +563,7 @@ impl Codex {
                         chat.unqueue(&queued);
                     }
                 }
-                self.offer_plan(chat, &params["turn"]);
+                self.offer_plan(chat, turn);
                 return closed;
             }
             "turn/plan/updated" => chat.set_tasks(list(params, "plan").map(|step| ChatTask {
@@ -554,8 +574,13 @@ impl Codex {
                     _ => TaskState::Pending,
                 },
             })),
-            "item/started" => self.item(chat, params, at, false),
-            "item/completed" => self.item(chat, params, at, true),
+            "item/started" if self.accepts_turn(text(params, "turnId")) => {
+                if let Some(turn) = words(params, "turnId") {
+                    self.turn.get_or_insert_default().id = Some(turn);
+                }
+                self.item(chat, &params["item"], at, false);
+            }
+            "item/completed" => self.item(chat, &params["item"], at, true),
             "item/reasoning/summaryTextDelta" => self.summary_delta(chat, params, at),
             "item/mcpToolCall/progress" => {
                 if let Some(id) = self.items.get(text(params, "itemId")) {
@@ -569,7 +594,7 @@ impl Codex {
                 }
             }
             "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {
-                self.piece(chat, text(event, "m"), params);
+                self.piece(chat, text(event, "m"), params, at);
             }
             "serverRequest/resolved" => {
                 let Some(ask) = ask_name(&params["requestId"]) else {
@@ -613,20 +638,78 @@ impl Codex {
         Vec::new()
     }
 
-    fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value) {
-        let Some(item) = self.items.get(text(params, "itemId")) else {
+    fn message(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
+        let id = text(item, "id");
+        if id.is_empty() || id.len() > MOST_TARGET {
             return;
+        }
+        let moderation = &item["moderation"];
+        let visible = match text(&moderation["display"], "mode") {
+            "show" => true,
+            "" => moderation["moderated"] != true,
+            _ => false,
         };
+        let known = self.items.get(id);
+        if !visible {
+            if let Some(shown) = known {
+                if matches!(chat.body(shown), Some(ChatBody::Text { .. })) {
+                    chat.remove(shown);
+                }
+            } else {
+                // Remember the withheld ID so later deltas cannot create a row.
+                remember(&mut self.items, chat, id, String::new());
+            }
+        } else if let Some(shown) = known {
+            if !done || !matches!(chat.body(shown), Some(ChatBody::Text { live: true, .. })) {
+                return;
+            }
+            if let Some(words) = item["text"].as_str() {
+                chat.put(shown, answer(words, false));
+            } else {
+                chat.finish_text(shown);
+            }
+        } else {
+            let words = text(item, "text");
+            if done && words.is_empty() {
+                return;
+            }
+            let shown = chat.push(at, answer(words, !done));
+            remember(&mut self.items, chat, id, shown);
+        }
+        if done && self.now == Some(ChatNow::Writing) {
+            self.now = None;
+        }
+    }
+
+    fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value, at: u64) {
+        let id = text(params, "itemId");
         let more = text(params, "delta");
-        match method {
-            "item/agentMessage/delta"
-                if matches!(chat.body(item), Some(ChatBody::Text { live: true, .. })) =>
+        if id.is_empty() || id.len() > MOST_TARGET || more.is_empty() {
+            return;
+        }
+        let item = self.items.get(id);
+        match (method, item) {
+            ("item/agentMessage/delta", Some(shown))
+                if matches!(chat.body(shown), Some(ChatBody::Text { live: true, .. })) =>
             {
-                chat.write(item, more);
+                chat.write(shown, more);
                 self.now = Some(ChatNow::Writing);
             }
-            "item/plan/delta" => chat.write_tool(item, ToolKind::Plan, more),
-            "item/commandExecution/outputDelta" => chat.write_tool(item, ToolKind::Command, more),
+            ("item/agentMessage/delta", None)
+                if self.turn.as_ref().is_some_and(|turn| {
+                    turn.id
+                        .as_deref()
+                        .is_none_or(|active| active == text(params, "turnId"))
+                }) =>
+            {
+                let shown = chat.push(at, answer(more, true));
+                remember(&mut self.items, chat, id, shown);
+                self.now = Some(ChatNow::Writing);
+            }
+            ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
+            ("item/commandExecution/outputDelta", Some(item)) => {
+                chat.write_tool(item, ToolKind::Command, more)
+            }
             _ => {}
         }
     }
@@ -777,16 +860,16 @@ impl Codex {
         }
     }
 
-    fn item(&mut self, chat: &mut Chat, params: &Value, at: u64, done: bool) {
-        let item = &params["item"];
+    fn item(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
         let id = text(item, "id");
-        if id.is_empty() {
+        if id.is_empty() || id.len() > MOST_TARGET {
             return;
         }
-        if !done && let Some(turn) = words(params, "turnId") {
-            self.turn.get_or_insert_default().id = Some(turn);
-        }
         let kind = text(item, "type");
+        if kind == "agentMessage" {
+            self.message(chat, item, at, done);
+            return;
+        }
         if kind == "reasoning" {
             self.summary(chat, item, at, done);
             return;
@@ -806,14 +889,6 @@ impl Codex {
         let places = &Places::of(chat);
         let shown = match (kind, known) {
             ("userMessage", None) => self.said_by_person(chat, item, at),
-            ("agentMessage", None) => Some(chat.push(at, answer(text(item, "text"), !done))),
-            ("agentMessage", Some(shown)) if done => {
-                chat.put(&shown, answer(text(item, "text"), false));
-                if self.now == Some(ChatNow::Writing) {
-                    self.now = None;
-                }
-                None
-            }
             ("contextCompaction", _) => {
                 self.compaction(chat, at, done);
                 None
@@ -1250,34 +1325,55 @@ impl Codex {
     }
 
     fn history(&mut self, chat: &mut Chat, result: &Value) {
-        let mut turns = list(result, "data").collect::<Vec<_>>();
-        turns.reverse();
-        for turn in turns {
-            if text(turn, "status") == "inProgress" {
-                continue;
+        // History races the subscription. Only fill the prefix before the first
+        // live item. Its text, outstanding prompts and client IDs stay intact.
+        let mut prior = Self::default();
+        chat.prepend(|prefix| {
+            let turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
+            for turn in turns.into_iter().rev() {
+                let active = text(turn, "status") == "inProgress";
+                let id = text(turn, "id");
+                if active
+                    && self.accepts_turn(id)
+                    && let Some(id) = words(turn, "id")
+                {
+                    self.turn.get_or_insert_default().id = Some(id);
+                }
+                let at = turn["startedAt"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    .saturating_mul(1000);
+                for item in list(turn, "items") {
+                    if self.items.contains_key(text(item, "id")) {
+                        return;
+                    }
+                    let at = item["startedAtMs"].as_u64().unwrap_or(at);
+                    let done = !active || text(item, "status") != "inProgress";
+                    prior.item(prefix, item, at, done);
+                }
+                if active
+                    || self.last_ended.as_deref() == Some(id)
+                    || self
+                        .turn
+                        .as_ref()
+                        .is_some_and(|turn| turn.id.as_deref() == Some(id))
+                {
+                    return;
+                }
+                let ended = turn["completedAt"]
+                    .as_u64()
+                    .map_or(at, |seconds| seconds.saturating_mul(1000));
+                stop_open(prefix);
+                prior.end_turn(prefix, turn, ended);
+                prior.last_ended = words(turn, "id");
             }
-            let at = turn
-                .get("startedAt")
-                .and_then(Value::as_u64)
-                .unwrap_or_default()
-                .saturating_mul(1000);
-            for item in list(turn, "items") {
-                let at = item
-                    .get("startedAtMs")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(at);
-                self.item(chat, &json!({"item": item}), at, true);
-            }
-            let ended = turn
-                .get("completedAt")
-                .and_then(Value::as_u64)
-                .map_or(at, |seconds| seconds.saturating_mul(1000));
-            stop_open(chat);
-            let live = self.turn.take();
-            self.end_turn(chat, turn, ended);
-            self.turn = live;
+        });
+        for (id, shown) in prior.items {
+            remember(&mut self.items, chat, &id, shown);
         }
-        self.now = None;
+        if self.last_ended.is_none() {
+            self.last_ended = prior.last_ended;
+        }
     }
 }
 

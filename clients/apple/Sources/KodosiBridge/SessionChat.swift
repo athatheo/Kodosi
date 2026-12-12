@@ -548,6 +548,11 @@ public final class SessionChat {
 
     private func apply(_ change: ChatChange) {
         switch change {
+        case let .prepend(earlier):
+            withMutation(keyPath: \.items) { kept.insert(contentsOf: earlier, at: 0) }
+            for item in earlier {
+                writings[item.id] = writing(for: item)
+            }
         case let .item(item):
             withMutation(keyPath: \.items) {
                 if let index = kept.lastIndex(where: { $0.id == item.id }) {
@@ -638,7 +643,7 @@ public final class SessionChat {
 private extension ChatChange {
     var changesItems: Bool {
         switch self {
-        case .item, .remove, .reset: true
+        case .prepend, .item, .remove, .reset: true
         case .text, .toolText, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
         }
     }

@@ -70,6 +70,7 @@ public struct ChatClip: Decodable, Equatable, Sendable {
 }
 
 public enum ChatChange: Decodable, Equatable, Sendable {
+    case prepend([ChatItem])
     case item(ChatItem)
     case text(id: String, text: String)
     case toolText(id: String, text: String, clip: ChatClip?)
@@ -85,12 +86,13 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case reset(destination: String)
 
     private enum Key: String, CodingKey {
-        case change, destination, item, id, text, clip, asks, queued, tasks, commands, settings, peers, facts, state, now
+        case change, destination, items, item, id, text, clip, asks, queued, tasks, commands, settings, peers, facts, state, now
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         switch try fields.decode(String.self, forKey: .change) {
+        case "prepend": self = try .prepend(fields.decode([ChatItem].self, forKey: .items))
         case "item": self = try .item(fields.decode(ChatItem.self, forKey: .item))
         case "text": self = try .text(id: fields.decode(String.self, forKey: .id), text: fields.decode(String.self, forKey: .text))
         case "toolText":

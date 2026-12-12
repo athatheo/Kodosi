@@ -2373,6 +2373,954 @@
                         "additionalProperties": false,
                         "properties": {
                           "change": {
+                            "const": "prepend"
+                          },
+                          "items": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "at": {
+                                  "format": "u64",
+                                  "type": "integer"
+                                },
+                                "body": {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "by": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "files": {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "name"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "handoff": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "agent": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "name"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "kind": {
+                                          "const": "person"
+                                        },
+                                        "mentions": {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "agent": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "name"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "pictures": {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "height": {
+                                                "format": "u32",
+                                                "type": "integer"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "format": "u32",
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [],
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "relay": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "agent": {
+                                                  "type": "string"
+                                                },
+                                                "agentLabel": {
+                                                  "type": "string"
+                                                },
+                                                "count": {
+                                                  "format": "u32",
+                                                  "type": "integer"
+                                                },
+                                                "person": {
+                                                  "type": "string"
+                                                },
+                                                "project": {
+                                                  "type": "string"
+                                                },
+                                                "session": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "person"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "text"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "text"
+                                        },
+                                        "live": {
+                                          "type": "boolean"
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "text"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "reasoning"
+                                        },
+                                        "live": {
+                                          "type": "boolean"
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "text"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "const": "canvasFile"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "key",
+                                        "name"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "sources"
+                                        },
+                                        "sources": {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "label": {
+                                                "type": "string"
+                                              },
+                                              "url": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "label",
+                                              "url"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "sources"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "tool"
+                                        },
+                                        "tool": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "detail": {
+                                              "anyOf": [
+                                                {
+                                                  "oneOf": [
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "background": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "command": {
+                                                          "type": "string"
+                                                        },
+                                                        "kind": {
+                                                          "const": "command"
+                                                        },
+                                                        "output": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "command"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "added": {
+                                                          "format": "u32",
+                                                          "type": "integer"
+                                                        },
+                                                        "files": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "added": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              },
+                                                              "lines": {
+                                                                "items": {
+                                                                  "additionalProperties": false,
+                                                                  "properties": {
+                                                                    "sign": {
+                                                                      "oneOf": [
+                                                                        {
+                                                                          "const": "same"
+                                                                        },
+                                                                        {
+                                                                          "const": "added"
+                                                                        },
+                                                                        {
+                                                                          "const": "removed"
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "text": {
+                                                                      "type": "string"
+                                                                    }
+                                                                  },
+                                                                  "required": [
+                                                                    "sign",
+                                                                    "text"
+                                                                  ],
+                                                                  "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                              },
+                                                              "path": {
+                                                                "type": "string"
+                                                              },
+                                                              "removed": {
+                                                                "format": "u32",
+                                                                "type": "integer"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "path",
+                                                              "added",
+                                                              "removed",
+                                                              "lines"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        "kind": {
+                                                          "const": "change"
+                                                        },
+                                                        "lines": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "sign": {
+                                                                "oneOf": [
+                                                                  {
+                                                                    "const": "same"
+                                                                  },
+                                                                  {
+                                                                    "const": "added"
+                                                                  },
+                                                                  {
+                                                                    "const": "removed"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "text": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "sign",
+                                                              "text"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        "path": {
+                                                          "type": "string"
+                                                        },
+                                                        "removed": {
+                                                          "format": "u32",
+                                                          "type": "integer"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "path",
+                                                        "added",
+                                                        "removed",
+                                                        "lines"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "kind": {
+                                                          "const": "output"
+                                                        },
+                                                        "text": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "text"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "error": {
+                                                          "type": "string"
+                                                        },
+                                                        "input": {
+                                                          "type": "string"
+                                                        },
+                                                        "kind": {
+                                                          "const": "mcp"
+                                                        },
+                                                        "ms": {
+                                                          "anyOf": [
+                                                            {
+                                                              "format": "u64",
+                                                              "type": "integer"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "output": {
+                                                          "type": "string"
+                                                        },
+                                                        "server": {
+                                                          "type": "string"
+                                                        },
+                                                        "tool": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "server",
+                                                        "tool",
+                                                        "input",
+                                                        "output",
+                                                        "error"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "answers": {
+                                                          "items": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        "kind": {
+                                                          "const": "question"
+                                                        },
+                                                        "questions": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "header": {
+                                                                "type": "string"
+                                                              },
+                                                              "multiple": {
+                                                                "type": "boolean"
+                                                              },
+                                                              "options": {
+                                                                "items": {
+                                                                  "additionalProperties": false,
+                                                                  "properties": {
+                                                                    "description": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                      "type": "string"
+                                                                    }
+                                                                  },
+                                                                  "required": [
+                                                                    "label"
+                                                                  ],
+                                                                  "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                              },
+                                                              "question": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "question",
+                                                              "options"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "questions"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "kind": {
+                                                          "const": "plan"
+                                                        },
+                                                        "text": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "text"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "children": {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "id": {
+                                                                "type": "string"
+                                                              },
+                                                              "model": {
+                                                                "type": "string"
+                                                              },
+                                                              "name": {
+                                                                "type": "string"
+                                                              },
+                                                              "state": {
+                                                                "oneOf": [
+                                                                  {
+                                                                    "const": "preparing"
+                                                                  },
+                                                                  {
+                                                                    "const": "asking"
+                                                                  },
+                                                                  {
+                                                                    "const": "running"
+                                                                  },
+                                                                  {
+                                                                    "const": "done"
+                                                                  },
+                                                                  {
+                                                                    "const": "failed"
+                                                                  },
+                                                                  {
+                                                                    "const": "denied"
+                                                                  },
+                                                                  {
+                                                                    "const": "stopped"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "text": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "id",
+                                                              "name",
+                                                              "model",
+                                                              "state",
+                                                              "text"
+                                                            ],
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        "doing": {
+                                                          "anyOf": [
+                                                            {
+                                                              "additionalProperties": false,
+                                                              "properties": {
+                                                                "kind": {
+                                                                  "oneOf": [
+                                                                    {
+                                                                      "const": "command"
+                                                                    },
+                                                                    {
+                                                                      "const": "read"
+                                                                    },
+                                                                    {
+                                                                      "const": "edit"
+                                                                    },
+                                                                    {
+                                                                      "const": "write"
+                                                                    },
+                                                                    {
+                                                                      "const": "search"
+                                                                    },
+                                                                    {
+                                                                      "const": "web"
+                                                                    },
+                                                                    {
+                                                                      "const": "agent"
+                                                                    },
+                                                                    {
+                                                                      "const": "skill"
+                                                                    },
+                                                                    {
+                                                                      "const": "question"
+                                                                    },
+                                                                    {
+                                                                      "const": "plan"
+                                                                    },
+                                                                    {
+                                                                      "const": "other"
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                "target": {
+                                                                  "type": "string"
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "kind"
+                                                              ],
+                                                              "type": "object"
+                                                            },
+                                                            {
+                                                              "type": "null"
+                                                            }
+                                                          ]
+                                                        },
+                                                        "kind": {
+                                                          "const": "agent"
+                                                        },
+                                                        "name": {
+                                                          "type": "string"
+                                                        },
+                                                        "said": {
+                                                          "type": "string"
+                                                        },
+                                                        "steps": {
+                                                          "format": "u32",
+                                                          "type": "integer"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "steps"
+                                                      ],
+                                                      "type": "object"
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "kind": {
+                                              "oneOf": [
+                                                {
+                                                  "const": "command"
+                                                },
+                                                {
+                                                  "const": "read"
+                                                },
+                                                {
+                                                  "const": "edit"
+                                                },
+                                                {
+                                                  "const": "write"
+                                                },
+                                                {
+                                                  "const": "search"
+                                                },
+                                                {
+                                                  "const": "web"
+                                                },
+                                                {
+                                                  "const": "agent"
+                                                },
+                                                {
+                                                  "const": "skill"
+                                                },
+                                                {
+                                                  "const": "question"
+                                                },
+                                                {
+                                                  "const": "plan"
+                                                },
+                                                {
+                                                  "const": "other"
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "pictures": {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "height": {
+                                                    "format": "u32",
+                                                    "type": "integer"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "width": {
+                                                    "format": "u32",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [],
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            "state": {
+                                              "oneOf": [
+                                                {
+                                                  "const": "preparing"
+                                                },
+                                                {
+                                                  "const": "asking"
+                                                },
+                                                {
+                                                  "const": "running"
+                                                },
+                                                {
+                                                  "const": "done"
+                                                },
+                                                {
+                                                  "const": "failed"
+                                                },
+                                                {
+                                                  "const": "denied"
+                                                },
+                                                {
+                                                  "const": "stopped"
+                                                }
+                                              ]
+                                            },
+                                            "target": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "kind",
+                                            "state"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "tool"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "pictures"
+                                        },
+                                        "pictures": {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "height": {
+                                                "format": "u32",
+                                                "type": "integer"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "format": "u32",
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [],
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "pictures"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "end": {
+                                          "oneOf": [
+                                            {
+                                              "const": "done"
+                                            },
+                                            {
+                                              "const": "stopped"
+                                            },
+                                            {
+                                              "const": "failed"
+                                            },
+                                            {
+                                              "const": "refused"
+                                            }
+                                          ]
+                                        },
+                                        "kind": {
+                                          "const": "turn"
+                                        },
+                                        "ms": {
+                                          "format": "u64",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "end",
+                                        "ms"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "note"
+                                        },
+                                        "note": {
+                                          "oneOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "kind": {
+                                                  "const": "compacted"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "kind": {
+                                                  "const": "signedOut"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "kind": {
+                                                  "const": "recap"
+                                                },
+                                                "text": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "text"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "error": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "const": "failed"
+                                                },
+                                                "text": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "error"
+                                              ],
+                                              "type": "object"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "note"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "at",
+                                "body"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "change",
+                          "items"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "change": {
                             "const": "item"
                           },
                           "item": {

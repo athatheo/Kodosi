@@ -493,11 +493,17 @@ private slots:
         OpenChat open;
         const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
         frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
-            {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
-            {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-            {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-            {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
-            {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}
+            {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample","live":true}}
+        ]}})");
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"prepend","items":[
+                {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+                {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+                {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}
+            ]},
+            {"change":"text","id":"middle","text":" is ready."},
+            {"change":"item","item":
+            {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}}
         ]}})");
         const auto check = [&open] {
             const auto lines = open.chat->lines();
@@ -512,7 +518,7 @@ private slots:
             QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
         };
         check();
-        frame(R"({"update":{"revision":2,"changes":[
+        frame(R"({"update":{"revision":3,"changes":[
             {"change":"item","item":{"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}}},
             {"change":"item","item":{"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}},
             {"change":"state","state":"idle"}

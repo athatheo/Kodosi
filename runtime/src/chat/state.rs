@@ -131,6 +131,39 @@ impl Chat {
         self.push_named(id, at, body);
     }
 
+    // Read older conversation items without replaying historical questions, turn
+    // transitions or queued messages into the active session.
+    pub(super) fn prepend(&mut self, load: impl FnOnce(&mut Chat)) {
+        let room = MOST_ITEMS - self.items.len();
+        if room == 0 {
+            return;
+        }
+        let mut prior = Self {
+            made: self.made,
+            home: self.home.clone(),
+            facts: self.facts.clone(),
+            ..Self::default()
+        };
+        load(&mut prior);
+        if prior.items.is_empty() {
+            return;
+        }
+        self.made = prior.made;
+        let skip = prior.items.len().saturating_sub(room);
+        let items = prior
+            .items
+            .into_iter()
+            .skip(skip)
+            .map(|mut item| {
+                item.body = self.sized(item.body);
+                item
+            })
+            .collect::<Vec<_>>();
+        self.activity = None;
+        self.items.splice(..0, items.iter().cloned());
+        self.changes.push(ChatChange::Prepend { items });
+    }
+
     pub(super) fn set_sources(&mut self, parent: &str, at: u64, sources: Vec<ChatSource>) {
         if sources.is_empty() || self.body(parent).is_none() {
             return;

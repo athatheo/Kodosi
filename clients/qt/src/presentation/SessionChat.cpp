@@ -1106,7 +1106,19 @@ QJsonObject* SessionChat::Snapshot::lastItem(const QString& id)
 bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
 {
     const auto kind = change.value(QStringLiteral("change")).toString();
-    if (kind == QStringLiteral("item")) {
+    if (kind == QStringLiteral("prepend")) {
+        const auto items = change.value(QStringLiteral("items"));
+        if (!items.isArray())
+            return false;
+        QList<QJsonObject> earlier;
+        for (const auto& item : items.toArray()) {
+            if (!knownItem(item))
+                return false;
+            earlier.append(item.toObject());
+        }
+        earlier.append(std::move(chat.items));
+        chat.items = std::move(earlier);
+    } else if (kind == QStringLiteral("item")) {
         const auto item = change.value(QStringLiteral("item"));
         if (!knownItem(item))
             return false;
