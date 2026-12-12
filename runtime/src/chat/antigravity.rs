@@ -5,14 +5,14 @@ use serde_json::{Value, json};
 
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatMode,
-    ChatNote, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatTask, ChatTool,
-    MOST_OPTIONS, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail,
-    ToolKind, ToolState, TurnEnd,
+    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OPTIONS, MOST_OUTPUT,
+    MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, ask_name, list, open_items, pictured, reasoning, remember,
         show_state, stop_open, text, visible_content, words,
     },
     diff,
+    form::Form,
     mention::{picture, with_pictures},
     pictures,
     state::{Chat, ends_of, start_of},
@@ -25,7 +25,6 @@ use crate::{
 const SIGNED_OUT: i64 = -32000;
 const ASK_QUESTION: &str = "ask_question";
 const INVOKE_SUBAGENT: &str = "invoke_subagent";
-const OTHER: &str = "_other";
 pub(super) const SIGN_IN: &str = "kodosi/signIn";
 pub(super) const FORM: &str = "elicitation/create";
 const MOST_SHOWN: usize = 1024;
@@ -82,14 +81,7 @@ struct Asked {
 
 enum Asks {
     Permission { options: Vec<Value> },
-    Form { fields: Vec<Field> },
-}
-
-struct Field {
-    key: String,
-    choices: Vec<(String, Value)>,
-    other: Option<String>,
-    multiple: bool,
+    Form(Form),
 }
 
 impl Antigravity {
@@ -714,13 +706,10 @@ impl Antigravity {
     }
 
     fn form(&mut self, chat: &mut Chat, ask: String, params: &Value, at: u64) {
-        let (questions, fields): (Vec<_>, Vec<_>) =
-            form_questions(params.get("requestedSchema").unwrap_or(&Value::Null)).unzip();
-        let first = questions
-            .first()
-            .map(|question| question.question.clone())
-            .or_else(|| words(params, "message"))
-            .unwrap_or_default();
+        let Some((questions, form)) = Form::antigravity(params) else {
+            return;
+        };
+        let first = questions[0].question.clone();
         let item = self
             .items
             .get(text(params, "toolCallId"))
@@ -758,7 +747,7 @@ impl Antigravity {
             ask,
             Asked {
                 item,
-                asks: Asks::Form { fields },
+                asks: Asks::Form(form),
             },
         );
     }
@@ -866,7 +855,7 @@ impl Antigravity {
 
     fn cancelled(&self, ask: &str) -> Value {
         match self.asked.get(ask).map(|asked| &asked.asks) {
-            Some(Asks::Form { .. }) => unanswered(FORM),
+            Some(Asks::Form(_)) => unanswered(FORM),
             _ => unanswered("session/request_permission"),
         }
     }
@@ -983,20 +972,7 @@ impl Agent for Antigravity {
         by: Option<&ChatPerson>,
     ) -> Option<Value> {
         let options = match &self.asked.get(ask)?.asks {
-            Asks::Form { fields } => {
-                let content = match answer {
-                    ChatAnswer::Answers { answers } => form_content(fields, answers),
-                    ChatAnswer::Deny { .. } => serde_json::Map::new(),
-                    ChatAnswer::Allow | ChatAnswer::Always | ChatAnswer::Plan { .. } => {
-                        return None;
-                    }
-                };
-                return Some(if content.is_empty() {
-                    json!({"action": "decline"})
-                } else {
-                    json!({"action": "accept", "content": content})
-                });
-            }
+            Asks::Form(form) => return form.decision(answer),
             Asks::Permission { options } => options,
         };
         let chosen = |kind: &str| {
@@ -1032,8 +1008,8 @@ impl Agent for Antigravity {
         };
         chat.close_asks(|open| open.id == ask);
         match &asked.asks {
-            Asks::Form { fields } => {
-                let given = form_labels(fields, decision.get("content").unwrap_or(&Value::Null));
+            Asks::Form(form) => {
+                let given = form.labels(&decision["content"]);
                 let accepted = text(decision, "action") == "accept";
                 chat.change_tool(&asked.item, |tool| {
                     tool.state = if accepted {
@@ -1248,146 +1224,6 @@ pub(super) fn unanswered(method: &str) -> Value {
     } else {
         json!({"outcome": {"outcome": "cancelled"}})
     }
-}
-
-fn form_questions(schema: &Value) -> impl Iterator<Item = (ChatQuestion, Field)> {
-    let properties = schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let mut keys = properties
-        .keys()
-        .filter(|key| !key.ends_with(OTHER))
-        .cloned()
-        .collect::<Vec<_>>();
-    keys.sort_by_key(|key| {
-        let digits = key.trim_start_matches(|letter: char| !letter.is_ascii_digit());
-        (digits.parse::<u64>().unwrap_or(u64::MAX), key.clone())
-    });
-    keys.into_iter()
-        .take(MOST_QUESTIONS)
-        .filter_map(move |key| {
-            let property = properties.get(&key)?;
-            let multiple = text(property, "type") == "array";
-            let shape = if multiple {
-                property.get("items").unwrap_or(&Value::Null)
-            } else {
-                property
-            };
-            let choices = form_choices(shape);
-            let other = format!("{key}{OTHER}");
-            let question = ChatQuestion {
-                question: start_of(
-                    &words(property, "title").or_else(|| words(property, "description"))?,
-                    MOST_TARGET * 2,
-                )
-                .to_owned(),
-                header: String::new(),
-                options: choices
-                    .iter()
-                    .map(|(label, _)| ChatOption {
-                        label: label.clone(),
-                        description: String::new(),
-                    })
-                    .collect(),
-                multiple,
-            };
-            Some((
-                question,
-                Field {
-                    other: properties.contains_key(&other).then_some(other),
-                    key,
-                    choices,
-                    multiple,
-                },
-            ))
-        })
-}
-
-fn form_choices(shape: &Value) -> Vec<(String, Value)> {
-    let named = list(shape, "oneOf")
-        .chain(list(shape, "anyOf"))
-        .filter_map(|choice| {
-            let value = choice.get("const")?.clone();
-            let label = words(choice, "title").or_else(|| value.as_str().map(str::to_owned))?;
-            Some((start_of(&label, MOST_TARGET).to_owned(), value))
-        });
-    let plain = list(shape, "enum").filter_map(|value| {
-        Some((
-            start_of(value.as_str()?, MOST_TARGET).to_owned(),
-            value.clone(),
-        ))
-    });
-    named.chain(plain).take(MOST_OPTIONS).collect()
-}
-
-fn form_content(fields: &[Field], answers: &[Vec<String>]) -> serde_json::Map<String, Value> {
-    let mut content = serde_json::Map::new();
-    for (field, given) in fields.iter().zip(answers) {
-        let value_of = |label: &String| {
-            field
-                .choices
-                .iter()
-                .find(|(choice, _)| choice == label)
-                .map(|(_, value)| value.clone())
-        };
-        let values = given.iter().filter_map(value_of).collect::<Vec<_>>();
-        let own = given
-            .iter()
-            .filter(|label| value_of(label).is_none())
-            .map(|words| words.trim())
-            .filter(|words| !words.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ");
-        if field.multiple && !values.is_empty() {
-            content.insert(field.key.clone(), Value::Array(values));
-        } else if let Some(value) = values.into_iter().next() {
-            content.insert(field.key.clone(), value);
-        }
-        if own.is_empty() {
-            continue;
-        }
-        if let Some(other) = &field.other {
-            content.insert(other.clone(), Value::String(own));
-        } else if field.choices.is_empty() {
-            content.insert(field.key.clone(), Value::String(own));
-        }
-    }
-    content
-}
-
-fn form_labels(fields: &[Field], content: &Value) -> Vec<String> {
-    fields
-        .iter()
-        .map(|field| {
-            let given = content.get(&field.key);
-            let values = match given {
-                Some(Value::Array(values)) => values.iter().collect(),
-                Some(value) => vec![value],
-                None => Vec::new(),
-            };
-            let mut labels = values
-                .into_iter()
-                .filter_map(|value| {
-                    field
-                        .choices
-                        .iter()
-                        .find(|(_, choice)| choice == value)
-                        .map(|(label, _)| label.clone())
-                })
-                .collect::<Vec<_>>();
-            if field.choices.is_empty() {
-                labels.extend(
-                    given
-                        .and_then(Value::as_str)
-                        .map(|words| start_of(words, MOST_TARGET).to_owned()),
-                );
-            }
-            labels.extend(field.other.as_ref().and_then(|other| words(content, other)));
-            labels.join(", ")
-        })
-        .collect()
 }
 
 fn command_output(printed: &str) -> String {

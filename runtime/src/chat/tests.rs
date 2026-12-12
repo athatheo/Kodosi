@@ -1699,6 +1699,184 @@ fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     assert_eq!(play.view.facts.background, old);
 }
 
+fn with_form(schema: &Value) -> [Play; 2] {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut antigravity = Play::antigravity(&before, &[]);
+    let mut copilot = Play::copilot("", &[]);
+    let form = json!({"message":"Choose a destination", "requestedSchema":schema});
+    antigravity.take(&json!({"k":"request", "id":"question", "m":"elicitation/create", "p":form}));
+    copilot.take(&json!({"k":"ask","ask":"squestion","form":form}));
+    [antigravity, copilot]
+}
+
+#[test]
+fn provider_forms_keep_typed_text_and_numbers_and_distinguish_declines() {
+    for (kind, typed, value) in [
+        ("string", " Montréal 🚃 ", json!("Montréal 🚃")),
+        ("integer", "42", json!(42)),
+        ("number", "3.5", json!(3.5)),
+    ] {
+        let schema = json!({"properties":{"field":{"type":kind,"title":"Answer"}}});
+        for mut play in with_form(&schema) {
+            assert_eq!(play.view.asks.len(), 1);
+            let answer = |text: Option<&str>| ChatAnswer::Deny {
+                text: text.map(str::to_owned),
+            };
+            let ask = "squestion";
+            assert_eq!(
+                play.agent.decision(ask, &answer(None), None),
+                Some(json!({"action":"decline"}))
+            );
+            if kind != "string" {
+                assert_eq!(play.agent.decision(ask, &answer(Some("NaN")), None), None);
+            }
+            let given = play
+                .agent
+                .decision(ask, &answer(Some(typed)), None)
+                .unwrap();
+            assert_eq!(
+                given,
+                json!({"action":"accept","content":{"field":value}}),
+                "{}",
+                play.agent.name()
+            );
+            play.agent.answered(&mut play.chat, ask, &given);
+            play.follow();
+            assert!(play.view.asks.is_empty());
+        }
+    }
+}
+
+#[test]
+fn provider_forms_keep_labels_distinct_from_the_values_the_agent_requested() {
+    let schema = json!({"properties":{
+        "city":{"title":"City","type":"string","oneOf":[{"title":"Zürich","const":"zrh"},{"title":"Basel","const":"bsl"}]},
+        "routes":{"title":"Routes","type":"array","items":{"anyOf":[{"title":"Rail","const":"train"},{"title":"Air","const":"flight"}]}}
+    }});
+    for mut play in with_form(&schema) {
+        let choose = |answers| ChatAnswer::Answers { answers };
+        let mut answers = vec![vec!["Zürich".to_owned()]];
+        assert!(
+            play.agent
+                .decision("squestion", &choose(answers.clone()), None)
+                .is_none()
+        );
+        answers.push(vec!["Rail".to_owned(), "Air".to_owned()]);
+        let decision = play
+            .agent
+            .decision("squestion", &choose(answers.clone()), None)
+            .unwrap();
+        assert_eq!(
+            decision,
+            json!({"action":"accept","content":{"city":"zrh","routes":["train","flight"]}})
+        );
+        answers[0] = vec!["unavailable".to_owned()];
+        assert!(
+            play.agent
+                .decision("squestion", &choose(answers), None)
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn provider_forms_respect_input_bounds_and_boolean_values() {
+    for (shape, invalid, valid, value) in [
+        (
+            json!({"type":"string","maxLength":1}),
+            vec!["aa"],
+            vec!["🚃"],
+            json!("🚃"),
+        ),
+        (
+            json!({"type":"integer","maximum":5}),
+            vec!["6"],
+            vec!["5"],
+            json!(5),
+        ),
+        (
+            json!({"type":"number","minimum":-1}),
+            vec!["-1.1"],
+            vec!["-1.0"],
+            json!(-1.0),
+        ),
+        (
+            json!({"type":"array","items":{"enum":["a","b"]},"minItems":2}),
+            vec!["a"],
+            vec!["a", "b"],
+            json!(["a", "b"]),
+        ),
+    ] {
+        for mut play in with_form(&json!({"properties":{"field":shape}})) {
+            let answer = |words: &[&str]| ChatAnswer::Answers {
+                answers: vec![words.iter().map(|word| (*word).to_owned()).collect()],
+            };
+            assert_eq!(
+                play.agent.decision("squestion", &answer(&invalid), None),
+                None
+            );
+            let reply = play
+                .agent
+                .decision("squestion", &answer(&valid), None)
+                .unwrap();
+            assert_eq!(reply["content"]["field"], value);
+        }
+    }
+    for mut play in with_form(&json!({"properties":{"field":{"type":"boolean"}}})) {
+        let AskBody::Question { questions } = &play.view.asks[0].body else {
+            panic!("a question")
+        };
+        for (choice, value) in questions[0].options.iter().zip([true, false]) {
+            let answer = ChatAnswer::Answers {
+                answers: vec![vec![choice.label.clone()]],
+            };
+            assert_eq!(
+                play.agent.decision("squestion", &answer, None).unwrap()["content"]["field"],
+                value
+            );
+        }
+    }
+}
+
+#[test]
+fn provider_forms_never_ask_a_blank_question_or_offer_a_partial_form() {
+    for schema in [
+        json!({}),
+        json!({"properties":{"nested":{"type":"object","title":"Not a field"}}}),
+        json!({"properties":{"route":{"type":"string","oneOf":[{"title":"Same","const":"one"},{"title":"Same","const":"two"}]}}}),
+        json!({"properties":{"route":{"type":"string","enum":(0..=MOST_OPTIONS).map(|n| n.to_string()).collect::<Vec<_>>()}}}),
+    ] {
+        for play in with_form(&schema) {
+            assert!(play.view.asks.is_empty(), "{}", play.agent.name());
+            assert!(
+                !play
+                    .tools()
+                    .iter()
+                    .any(|tool| tool.state == ToolState::Asking)
+            );
+        }
+    }
+}
+
+#[test]
+fn antigravity_routes_a_typed_alternative_only_to_the_associated_other_field() {
+    let schema = json!({"properties":{"q1":{"type":"string","title":"Destination","enum":["Berlin","Paris"]},
+        "q1_other":{"type":"string","title":"Other"}}});
+    let [mut play, _] = with_form(&schema);
+    let typed = ChatAnswer::Deny {
+        text: Some("Bern".to_owned()),
+    };
+    let value = play.agent.decision("squestion", &typed, None).unwrap();
+    assert_eq!(
+        value,
+        json!({"action":"accept","content":{"q1_other":"Bern"}})
+    );
+    play.agent.answered(&mut play.chat, "squestion", &value);
+    play.follow();
+    assert!(matches!(&play.tools().last().unwrap().detail,
+        Some(ToolDetail::Question { answers, .. }) if answers==&["Bern"]));
+}
+
 #[test]
 fn a_person_allows_a_command_and_a_file_of_antigravity_in_the_chat() {
     let (before, after) = split_at(antigravity!("allow"), "\"answer\"");

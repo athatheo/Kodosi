@@ -1,4 +1,6 @@
 {
+"Yes": "はい",
+"No": "いいえ",
 "A Dosi attachment is no longer available. Add it again.": "Dosi の添付ファイルを利用できません。もう一度追加してください。",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "添付ファイルを送るには Dosi のコンピュータに接続してください。下書きは送信されていません。",
 "A device that uses the code joins your account and gets full control of your sessions.": "このコードを使ったデバイスはあなたのアカウントに加わり、あなたのセッションをフル操作できるようになります。",

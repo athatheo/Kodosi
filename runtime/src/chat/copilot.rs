@@ -1,18 +1,19 @@
 use std::collections::{HashMap, VecDeque};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatFacts,
-    ChatGiven, ChatMode, ChatNote, ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep,
-    ChatTask, ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
-    ToolKind, ToolState, TurnEnd,
+    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatStep, ChatTask, ChatTool, MOST_OUTPUT,
+    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
         person, pictured, plan_command, reasoning, remember, show_state, sources, stop_open, text,
         words,
     },
-    diff, pictures,
+    diff,
+    form::Form,
+    pictures,
     state::{Chat, ends_of, start_of},
 };
 
@@ -21,7 +22,6 @@ const DRAWS: &str = "image_generation";
 const MOST_HELPERS: usize = 256;
 const MOST_SAID: usize = 400;
 const MOST_FIELDS: usize = 8;
-const MOST_CHOICES: usize = 16;
 const MOST_CHANGES: usize = 16;
 
 #[derive(Default)]
@@ -74,20 +74,8 @@ struct Asked {
 
 enum AskKind {
     Permission { commands: Vec<String> },
-    Form { fields: Vec<Field> },
+    Form(Form),
     Plan { actions: Vec<(PlanChoice, String)> },
-}
-
-struct Field {
-    name: String,
-    shape: Shape,
-}
-
-enum Shape {
-    Text,
-    Number { integer: bool },
-    One(Vec<(String, String)>),
-    Many(Vec<(String, String)>),
 }
 
 struct Handed {
@@ -657,7 +645,7 @@ impl Copilot {
 
     fn form(&mut self, chat: &mut Chat, event: &Value) {
         let ask = text(event, "ask");
-        let Some((questions, fields)) = form_of(&event["form"]) else {
+        let Some((questions, form)) = Form::copilot(&event["form"]) else {
             return;
         };
         if !chat.can_ask(ask) {
@@ -691,7 +679,7 @@ impl Copilot {
             Asked {
                 call,
                 item,
-                kind: AskKind::Form { fields },
+                kind: AskKind::Form(form),
                 request,
             },
         );
@@ -702,9 +690,7 @@ impl Copilot {
             return;
         }
         if let Some(asked) = self.asked.values_mut().find(|asked| {
-            matches!(asked.kind, AskKind::Form { .. })
-                && asked.call == call
-                && asked.request.is_none()
+            matches!(asked.kind, AskKind::Form(_)) && asked.call == call && asked.request.is_none()
         }) {
             asked.request = Some(request.to_owned());
             return;
@@ -809,10 +795,7 @@ impl Copilot {
             let refused = data.get("approved").and_then(Value::as_bool) == Some(false)
                 || matches!(text(data, "action"), "decline" | "cancel");
             let given = match &asked.kind {
-                AskKind::Form { fields } if !refused => fields
-                    .iter()
-                    .map(|field| field.shown(&data["content"][&field.name]))
-                    .collect(),
+                AskKind::Form(form) if !refused => form.labels(&data["content"]),
                 _ => Vec::new(),
             };
             chat.change_tool(item, |tool| {
@@ -1075,23 +1058,7 @@ impl Agent for Copilot {
                 || json!({"kind": "reject"}),
                 |words| json!({"kind": "reject", "feedback": words}),
             ),
-            (AskKind::Form { fields }, ChatAnswer::Answers { answers })
-                if answers.len() == fields.len() =>
-            {
-                let content = fields
-                    .iter()
-                    .zip(answers)
-                    .map(|(field, given)| Some((field.name.clone(), field.value(given)?)))
-                    .collect::<Option<Map<_, _>>>()?;
-                json!({"action": "accept", "content": content})
-            }
-            (AskKind::Form { fields }, ChatAnswer::Deny { .. }) => refusal
-                .and_then(|words| {
-                    let field = fields.iter().find(|field| field.takes_words())?;
-                    let value = field.value(&[words.to_owned()])?;
-                    Some(json!({"action": "accept", "content": {field.name.clone(): value}}))
-                })
-                .unwrap_or_else(|| json!({"action": "decline"})),
+            (AskKind::Form(form), answer) => return form.decision(answer),
             (AskKind::Plan { actions }, ChatAnswer::Plan { choice }) => {
                 let action = &actions.iter().find(|(offered, _)| offered == choice)?.1;
                 let mut decision = json!({"approved": true, "selectedAction": action});
@@ -1121,10 +1088,7 @@ impl Agent for Copilot {
             || decision.get("approved").and_then(Value::as_bool) == Some(false)
             || matches!(text(decision, "action"), "decline" | "cancel");
         let given = match &asked.kind {
-            AskKind::Form { fields } if !refused => fields
-                .iter()
-                .map(|field| field.shown(&decision["content"][&field.name]))
-                .collect(),
+            AskKind::Form(form) if !refused => form.labels(&decision["content"]),
             _ => Vec::new(),
         };
         if let Some(item) = &asked.item {
@@ -1208,7 +1172,7 @@ impl Agent for Copilot {
                     .filter_map(|ask| {
                         let refusal = match &self.asked.get(&ask.id)?.kind {
                             AskKind::Permission { .. } => json!({"kind": "reject"}),
-                            AskKind::Form { .. } => json!({"action": "cancel"}),
+                            AskKind::Form(_) => json!({"action": "cancel"}),
                             AskKind::Plan { .. } => json!({"approved": false}),
                         };
                         Some((ask.id.clone(), refusal))
@@ -1367,7 +1331,7 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         "ask_user" => (
             ToolKind::Question,
             text(arguments, "message").to_owned(),
-            form_of(arguments).map(|(questions, _)| ToolDetail::Question {
+            Form::copilot(arguments).map(|(questions, _)| ToolDetail::Question {
                 questions,
                 answers: Vec::new(),
             }),
@@ -1408,179 +1372,6 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         detail,
         pictures: Vec::new(),
     }
-}
-
-fn form_of(form: &Value) -> Option<(Vec<ChatQuestion>, Vec<Field>)> {
-    let message = text(form, "message");
-    let properties = form.pointer("/requestedSchema/properties")?.as_object()?;
-    if properties.is_empty() || properties.len() > MOST_FIELDS {
-        return None;
-    }
-    let mut questions = Vec::new();
-    let mut fields = Vec::new();
-    for (index, (name, schema)) in properties.iter().enumerate() {
-        let shape = shape_of(schema)?;
-        let title = text(schema, "title");
-        let about = Some(text(schema, "description"))
-            .filter(|about| !about.is_empty())
-            .unwrap_or(title);
-        let question = if index == 0 && !message.is_empty() {
-            message
-        } else if !about.is_empty() {
-            about
-        } else {
-            name.as_str()
-        };
-        let options = match &shape {
-            Shape::One(choices) | Shape::Many(choices) => choices
-                .iter()
-                .map(|(label, _)| ChatOption {
-                    label: label.clone(),
-                    description: String::new(),
-                })
-                .collect(),
-            Shape::Text | Shape::Number { .. } => Vec::new(),
-        };
-        questions.push(ChatQuestion {
-            question: start_of(question, MOST_TARGET * 2).to_owned(),
-            header: start_of(if title == question { "" } else { title }, MOST_TARGET).to_owned(),
-            multiple: matches!(shape, Shape::Many(_)),
-            options,
-        });
-        fields.push(Field {
-            name: name.clone(),
-            shape,
-        });
-    }
-    let words = fields
-        .iter()
-        .any(|field| matches!(field.shape, Shape::Text | Shape::Number { .. }));
-    (!words || fields.len() == 1).then_some((questions, fields))
-}
-
-fn shape_of(schema: &Value) -> Option<Shape> {
-    match text(schema, "type") {
-        "string" => Some(schema.get("enum").and_then(Value::as_array).map_or_else(
-            || {
-                if schema.get("oneOf").is_some() {
-                    Shape::One(titled(list(schema, "oneOf")))
-                } else {
-                    Shape::Text
-                }
-            },
-            |values| {
-                let names = schema.get("enumNames").and_then(Value::as_array);
-                Shape::One(
-                    values
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, value)| {
-                            let value = value.as_str()?;
-                            let label = names
-                                .and_then(|names| names.get(index))
-                                .and_then(Value::as_str)
-                                .unwrap_or(value);
-                            Some(choice(label, value))
-                        })
-                        .take(MOST_CHOICES)
-                        .collect(),
-                )
-            },
-        )),
-        "array" => {
-            let items = &schema["items"];
-            let choices = items.get("enum").and_then(Value::as_array).map_or_else(
-                || titled(list(items, "anyOf")),
-                |values| {
-                    values
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(|value| choice(value, value))
-                        .take(MOST_CHOICES)
-                        .collect()
-                },
-            );
-            (!choices.is_empty()).then_some(Shape::Many(choices))
-        }
-        "number" => Some(Shape::Number { integer: false }),
-        "integer" => Some(Shape::Number { integer: true }),
-        _ => None,
-    }
-}
-
-fn titled<'a>(choices: impl Iterator<Item = &'a Value>) -> Vec<(String, String)> {
-    choices
-        .filter_map(|each| {
-            let value = each.get("const")?.as_str()?;
-            let label = Some(text(each, "title"))
-                .filter(|title| !title.is_empty())
-                .unwrap_or(value);
-            Some(choice(label, value))
-        })
-        .take(MOST_CHOICES)
-        .collect()
-}
-
-fn choice(label: &str, value: &str) -> (String, String) {
-    (start_of(label, MOST_TARGET).to_owned(), value.to_owned())
-}
-
-impl Field {
-    fn value(&self, given: &[String]) -> Option<Value> {
-        let given = given
-            .iter()
-            .map(|part| part.trim())
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>();
-        let first = *given.first()?;
-        Some(match &self.shape {
-            Shape::Text => Value::String(given.join(", ")),
-            Shape::Number { integer: true } => json!(first.parse::<i64>().ok()?),
-            Shape::Number { integer: false } => json!(first.parse::<f64>().ok()?),
-            Shape::One(choices) => Value::String(chosen(choices, first)),
-            Shape::Many(choices) => given
-                .iter()
-                .map(|label| Value::String(chosen(choices, label)))
-                .collect(),
-        })
-    }
-
-    fn takes_words(&self) -> bool {
-        matches!(
-            self.shape,
-            Shape::Text | Shape::Number { .. } | Shape::One(_)
-        )
-    }
-
-    fn shown(&self, value: &Value) -> String {
-        let label = |value: &str| match &self.shape {
-            Shape::One(choices) | Shape::Many(choices) => choices
-                .iter()
-                .find(|(_, of)| of == value)
-                .map_or(value, |(label, _)| label.as_str())
-                .to_owned(),
-            Shape::Text | Shape::Number { .. } => value.to_owned(),
-        };
-        match value {
-            Value::String(value) => label(value),
-            Value::Array(values) => values
-                .iter()
-                .filter_map(Value::as_str)
-                .map(label)
-                .collect::<Vec<_>>()
-                .join(", "),
-            Value::Number(number) => number.to_string(),
-            _ => String::new(),
-        }
-    }
-}
-
-fn chosen(choices: &[(String, String)], label: &str) -> String {
-    choices
-        .iter()
-        .find(|(shown, _)| shown == label)
-        .map_or(label, |(_, value)| value.as_str())
-        .to_owned()
 }
 
 fn patched(patch: &str, places: &Places) -> String {

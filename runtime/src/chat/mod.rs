@@ -17,6 +17,8 @@ mod copilot;
 #[cfg(feature = "host")]
 mod diff;
 #[cfg(feature = "host")]
+mod form;
+#[cfg(feature = "host")]
 mod http;
 #[cfg(feature = "host")]
 mod link;
