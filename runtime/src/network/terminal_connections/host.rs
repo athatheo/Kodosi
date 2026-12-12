@@ -647,6 +647,7 @@ struct Stream<'a, T> {
     parts: VecDeque<Bytes>,
     waiting: VecDeque<Waiting>,
     waiting_bytes: usize,
+    terminal_run: usize,
     terminal: bool,
     live: bool,
     exact: Exact,
@@ -696,6 +697,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             parts: VecDeque::new(),
             waiting: VecDeque::new(),
             waiting_bytes: 0,
+            terminal_run: 0,
             terminal,
             live: !terminal,
             exact: if terminal { Exact::Owed } else { Exact::Held },
@@ -735,25 +737,15 @@ impl<'a, T: Transport> Stream<'a, T> {
         metadata.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let mut remaining = SEND_BURST;
-            if let Some(end) = self.advance_terminal(&mut remaining).await? {
+            if let Some(end) = self.send_ready(&mut remaining).await? {
                 self.channel.send(&Frame::End(end)).await?;
                 return Ok(());
             }
-            self.send_pipe_parts(&mut remaining).await?;
-            let idle = self.parts.is_empty() && self.pacer.in_transit() == 0;
             let switching = self
                 .metadata
                 .as_ref()
                 .is_some_and(|next| next.view() != self.shown);
-            let capture = (!self.live && idle)
-                .then(|| self.keyframe_at.map(|at| at + KEYFRAME_SPACING))
-                .flatten();
-            let exact = (self.exact == Exact::Owed && self.live && idle && self.waiting.is_empty())
-                .then(|| {
-                    let quiet = self.output_at + EXACT_AFTER_QUIET;
-                    self.keyframe_at
-                        .map_or(quiet, |at| quiet.max(at + KEYFRAME_SPACING))
-                });
+            let snapshot = self.snapshot_at().filter(|_| self.pacer.in_transit() == 0);
             tokio::select! {
                 biased;
                 () = self.controller.authorization.cancelled() => return Ok(()),
@@ -828,74 +820,84 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }
                 () = self.pipes.read(), if self.pipes.listening() => {}
                 Ok(()) = self.link.changed() => self.pipes.relink(self.link.borrow_and_update().as_ref()),
-                () = async { tokio::time::sleep_until(capture.unwrap_or_else(tokio::time::Instant::now)).await }, if capture.is_some() => {}
-                () = async { tokio::time::sleep_until(exact.unwrap_or_else(tokio::time::Instant::now)).await }, if exact.is_some() => {
+                () = async { tokio::time::sleep_until(snapshot.unwrap_or_else(tokio::time::Instant::now)).await }, if snapshot.is_some() => {}
+            }
+        }
+    }
+
+    // Both recovering the visible grid and filling in scrollback require
+    // draining the window. Do not refill it with canvas data once either is due.
+    fn snapshot_at(&self) -> Option<tokio::time::Instant> {
+        if !self.parts.is_empty() {
+            return None;
+        }
+        let next = self.keyframe_at.map(|at| at + KEYFRAME_SPACING);
+        if !self.live {
+            return Some(next.unwrap_or_else(tokio::time::Instant::now));
+        }
+        if self.exact != Exact::Owed || !self.waiting.is_empty() || !self.output.is_empty() {
+            return None;
+        }
+        let quiet = self.output_at + EXACT_AFTER_QUIET;
+        Some(next.map_or(quiet, |next| quiet.max(next)))
+    }
+
+    async fn send_ready(&mut self, remaining: &mut usize) -> Result<Option<End>> {
+        while *remaining > 0 {
+            if self
+                .snapshot_at()
+                .is_some_and(|at| at <= tokio::time::Instant::now())
+            {
+                if self.pacer.in_transit() != 0 {
+                    self.pacer.blocked();
+                    break;
+                }
+                self.pacer.idle();
+                if self.live {
                     self.live = false;
                     self.exact = Exact::Due;
-                }
-            }
-        }
-    }
-
-    async fn send_pipe_parts(&mut self, remaining: &mut usize) -> Result<()> {
-        let typing = self
-            .typed_at
-            .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
-        while *remaining > 0
-            && self.parts.is_empty()
-            && (!self.live || self.waiting.is_empty())
-            && self.pipes.pending()
-            && if typing {
-                self.pacer.beside_typing()
-            } else {
-                self.pacer.project()
-            }
-        {
-            let Some(frame) = self.pipes.take() else {
-                break;
-            };
-            let sent = self.send(&frame).await?;
-            *remaining -= 1;
-            if frame.carries_output() {
-                self.pacer.sent(sent as u64, tokio::time::Instant::now());
-            }
-        }
-        Ok(())
-    }
-
-    async fn advance_terminal(&mut self, remaining: &mut usize) -> Result<Option<End>> {
-        while *remaining > 0 {
-            if !self.live && self.parts.is_empty() && self.pacer.in_transit() == 0 {
-                self.pacer.idle();
-                if self
-                    .keyframe_at
-                    .is_some_and(|at| at.elapsed() < KEYFRAME_SPACING)
-                {
-                    return Ok(None);
                 }
                 if let Some(end) = self.capture().await? {
                     return Ok(Some(end));
                 }
                 if !self.live {
-                    return Ok(None);
+                    break;
                 }
                 continue;
             }
-            let ready = !self.parts.is_empty() || (self.live && !self.waiting.is_empty());
-            if !ready {
-                if self.live {
-                    self.pacer.idle();
-                } else {
-                    self.pacer.blocked();
+
+            let terminal = !self.parts.is_empty() || (self.live && !self.waiting.is_empty());
+            // Count across ACKs so even a narrow link gives a ready canvas
+            // a turn. An echo may already be in the publication queue before
+            // the select loop has moved it into the terminal send queue.
+            let canvas_turn = self.terminal_run >= SEND_BURST - 1;
+            if !terminal && self.live {
+                if !canvas_turn && !self.output.is_empty() {
+                    break;
                 }
-                return Ok(None);
+                self.pacer.idle();
+            }
+            let canvas =
+                self.parts.is_empty() && (!terminal || canvas_turn) && self.pipes.pending();
+            if !terminal && !canvas {
+                break;
             }
             if !self.pacer.project() {
-                return Ok(None);
+                break;
             }
-            let Some(frame) = self.next_frame() else {
-                return Ok(None);
+            let typing = self
+                .typed_at
+                .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
+            let frame = if canvas && (!typing || self.pacer.beside_typing()) {
+                self.terminal_run = 0;
+                self.pipes.take()
+            } else if terminal {
+                self.terminal_run = self.terminal_run.saturating_add(1);
+                self.next_frame()
+            } else {
+                break;
             };
+            let Some(frame) = frame else { break };
             let sent = self.send(&frame).await?;
             if frame.carries_output() {
                 self.pacer.sent(sent as u64, tokio::time::Instant::now());
@@ -954,7 +956,7 @@ impl<'a, T: Transport> Stream<'a, T> {
         })
     }
 
-    async fn cut(&mut self, full: bool) -> Captured {
+    async fn cut(&mut self, full: bool) -> Result<Captured> {
         self.keyframe_at = Some(tokio::time::Instant::now());
         let marker = Uuid::now_v7();
         let (reply, response) = oneshot::channel();
@@ -965,27 +967,40 @@ impl<'a, T: Transport> Stream<'a, T> {
             reply,
         };
         if self.requests.try_send(request).is_err() {
-            return Captured::Again;
+            return Ok(Captured::Again);
         }
-        let cut = match tokio::time::timeout(Duration::from_secs(5), response).await {
-            Ok(Ok(Ok(cut))) => cut,
-            Ok(Ok(Err(reason))) => {
-                tracing::warn!(%reason, "a terminal snapshot for a viewer failed; it will be tried again");
-                return Captured::Again;
+        // The host can take time to prepare the checkpoint. Keep the input
+        // path open without restarting its deadline or consuming the barrier.
+        let response = tokio::time::timeout(Duration::from_secs(5), response);
+        tokio::pin!(response);
+        let cut = loop {
+            tokio::select! {
+                biased;
+                result = &mut response => match result {
+                    Ok(Ok(Ok(cut))) => break cut,
+                    Ok(Ok(Err(reason))) => {
+                        tracing::warn!(%reason, "a terminal snapshot for a viewer failed; it will be tried again");
+                        return Ok(Captured::Again);
+                    }
+                    _ => return Ok(Captured::Again),
+                },
+                incoming = self.channel.receive() => {
+                    let (frame, _) = incoming?.ok_or(Error::Closed)?;
+                    self.received(frame).await?;
+                }
             }
-            _ => return Captured::Again,
         };
-        match self.skip(marker) {
+        Ok(match self.skip(marker) {
             Skip::Reached => Captured::Cut(cut),
             Skip::Lost => Captured::Again,
             Skip::Ended(end) => Captured::Ended(end),
-        }
+        })
     }
 
     async fn capture(&mut self) -> Result<Option<End>> {
         let full = self.exact == Exact::Due
             || (self.keyframe_bytes > 0 && self.keyframe_bytes <= self.window() / 2);
-        let cut = match self.cut(full).await {
+        let cut = match self.cut(full).await? {
             Captured::Cut(cut) => cut,
             Captured::Again => return Ok(None),
             Captured::Ended(end) => return Ok(Some(end)),

@@ -235,6 +235,145 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
     }
 }
 
+async fn stream_pair(
+    requests: &mpsc::Sender<HostRequest>,
+) -> (
+    Channel<Pipe>,
+    broadcast::Sender<PublishedFrame>,
+    Stream<'_, Pipe>,
+) {
+    let (viewer, channel) = pair(
+        &DeviceKeys::generate().unwrap(),
+        &DeviceKeys::generate().unwrap(),
+    )
+    .await;
+    let (frames, output) = broadcast::channel(4);
+    let stream = Stream::new(
+        channel,
+        output,
+        requests,
+        Controller {
+            connection: Uuid::now_v7(),
+            authorization: CancellationToken::new(),
+        },
+        Finder::relay(),
+        watch::channel(None).1,
+        true,
+    );
+    (viewer, frames, stream)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupt_does_not_wait_for_the_host_to_prepare_a_recovery_snapshot() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let HostRequest::Bootstrap { reply: _held, .. } = commands.try_recv().unwrap() else {
+        panic!("waiting for the snapshot")
+    };
+    viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: 0,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    assert!(matches!(commands.try_recv(),
+        Ok(HostRequest::Control { control: TerminalControl::Input { bytes }, .. }) if bytes == b"\x03"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_canvas_allows_a_due_terminal_snapshot_to_drain() {
+    for live in [false, true] {
+        let (requests, mut commands) = mpsc::channel(4);
+        let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+        stream.live = live;
+        let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+        frames.send(vec![1; wire::PIPE_PART * 6]).await.unwrap();
+        stream.pipes.read().await;
+        tokio::time::advance(EXACT_AFTER_QUIET).await;
+        stream.pacer.sent(128, tokio::time::Instant::now());
+        viewer.send(&Frame::Ack { received: 128 }).await.unwrap();
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        assert!(
+            matches!(commands.try_recv(), Ok(HostRequest::Bootstrap { history, .. }) if history == live)
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn terminal_output_gives_a_ready_canvas_a_turn_before_the_next_burst() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+    frames.send(b"cursor".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    for sequence in 0..SEND_BURST {
+        let bytes = Bytes::from(vec![1; wire::OUTPUT_FRAME / 2 + 1]);
+        stream.waiting_bytes += bytes.len();
+        stream.waiting.push_back(Waiting::Output {
+            sequence: sequence as u64,
+            bytes,
+        });
+    }
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let mut seen = 0;
+    for _ in 0..SEND_BURST {
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Output { first_sequence, .. } => {
+                assert_eq!(first_sequence, seen);
+                seen += 1;
+            }
+            Frame::PipeData { part, .. } => {
+                assert_eq!(part, b"cursor"[..]);
+                assert!(seen > 0);
+                return;
+            }
+            _ => panic!("unexpected frame"),
+        }
+    }
+    panic!("no room for the canvas");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_canvas_transfer_cannot_overtake_newly_published_terminal_output() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, output, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+    frames.send(vec![1; wire::PIPE_PART * 6]).await.unwrap();
+    stream.pipes.read().await;
+    assert!(
+        output
+            .send(PublishedFrame::Raw {
+                sequence: 0,
+                bytes: Bytes::from_static(b"echo"),
+            })
+            .is_ok()
+    );
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    loop {
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Heartbeat { .. } => {}
+            Frame::Output {
+                first_sequence: 0,
+                chunks,
+            } => {
+                assert_eq!(chunks, [Bytes::from_static(b"echo")]);
+                break;
+            }
+            _ => panic!("the echo must come first"),
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn typing_reaches_the_terminal_while_a_snapshot_or_output_is_stuck_in_the_channel() {
     for checkpoint in [true, false] {
