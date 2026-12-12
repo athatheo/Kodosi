@@ -37,7 +37,7 @@ public final class SessionChat {
     public private(set) var now: ChatNow?
     public private(set) var facts = ChatFacts()
     public private(set) var isEmpty = true
-    public private(set) var workingHelpers: [ChatItem] = []
+    public private(set) var workingHelpers: [ChatHelper] = []
     public private(set) var asks: [ChatAsk] = []
     public private(set) var queued: [ChatQueued] = []
     public private(set) var tasks: [ChatTask] = []
@@ -180,7 +180,6 @@ public final class SessionChat {
         // Keep only questions with pending replies until the host can confirm them.
         asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil && choices[$0.id] == nil }
         clearHistory()
-        itemsChanged()
     }
 
     private func startOpen() {
@@ -460,9 +459,7 @@ public final class SessionChat {
                 apply(change)
             }
             revision = update.revision
-            if update.changes.contains(where: \.changesItems) {
-                itemsChanged()
-            }
+            put(\.isEmpty, kept.isEmpty)
         }
     }
 
@@ -525,12 +522,8 @@ public final class SessionChat {
         put(\.commands, snapshot.commands)
         put(\.settings, snapshot.settings)
         put(\.peers, snapshot.peers)
-        itemsChanged()
-    }
-
-    private func itemsChanged() {
+        put(\.workingHelpers, snapshot.helpers)
         put(\.isEmpty, kept.isEmpty)
-        put(\.workingHelpers, kept.filter(\.isWorkingHelper))
     }
 
     private func writing(for item: ChatItem) -> ChatWriting? {
@@ -608,6 +601,8 @@ public final class SessionChat {
             put(\.queued, queued)
         case let .tasks(tasks):
             put(\.tasks, tasks)
+        case let .helpers(helpers):
+            put(\.workingHelpers, helpers)
         case let .commands(commands):
             put(\.commands, commands)
         case let .settings(settings):
@@ -632,20 +627,13 @@ public final class SessionChat {
         }
         writings = [:]
         put(\.tasks, [])
+        put(\.workingHelpers, [])
+        put(\.isEmpty, true)
     }
 
     private func renew() {
         closeLink()
         reopenIfNeeded()
-    }
-}
-
-private extension ChatChange {
-    var changesItems: Bool {
-        switch self {
-        case .prepend, .item, .remove, .reset: true
-        case .text, .toolText, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
-        }
     }
 }
 
@@ -656,10 +644,5 @@ private extension ChatItem {
         case let .tool(tool): tool.liveText
         default: nil
         }
-    }
-
-    var isWorkingHelper: Bool {
-        guard case let .tool(tool) = body else { return false }
-        return tool.kind == .agent && tool.state == .running
     }
 }

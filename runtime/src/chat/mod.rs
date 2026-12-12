@@ -134,6 +134,8 @@ pub struct ChatSnapshot {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<ChatTask>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub helpers: Vec<ChatHelper>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<ChatCommand>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<ChatSetting>,
@@ -187,6 +189,9 @@ pub enum ChatChange {
     },
     Tasks {
         tasks: Vec<ChatTask>,
+    },
+    Helpers {
+        helpers: Vec<ChatHelper>,
     },
     Commands {
         commands: Vec<ChatCommand>,
@@ -419,6 +424,17 @@ pub struct FileChange {
     pub added: u32,
     pub removed: u32,
     pub lines: Vec<ChangeLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ChatHelper {
+    pub id: String,
+    pub name: String,
+    pub task: String,
+    pub steps: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<ChatStep>,
+    pub said: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

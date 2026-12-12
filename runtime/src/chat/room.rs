@@ -953,7 +953,7 @@ impl Room {
                 } else {
                     agent.works_in()
                 },
-                helpers: self.chat.activity().helpers,
+                helpers: self.chat.activity().helper_count(),
                 runs: runs(agent.as_ref(), &self.chat),
                 plan: agent.plan(),
             });

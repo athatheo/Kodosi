@@ -223,6 +223,25 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 }
 
 @MainActor
+@Test func `helpers can work after a turn and leave when the conversation changes`() {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"idle","facts":{},"items":[],
+        "helpers":[{"id":"child:a","name":"check","task":"small","steps":0,"said":""}]}}
+    """#.utf8))
+    #expect(chat.workingHelpers.map(\.name) == ["check"])
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[{"change":"helpers","helpers":[
+        {"id":"child:b","name":"review","task":"large","steps":1,"said":"Ready"}
+    ]}]}}
+    """#.utf8))
+    #expect(chat.workingHelpers.map(\.said) == ["Ready"])
+    chat.receive(Data(#"{"update":{"revision":3,"changes":[{"change":"reset","destination":"01927cb7-97ae-727d-a720-751ee686bbc4"}]}}"#.utf8))
+    #expect(chat.workingHelpers.isEmpty)
+}
+
+@MainActor
 @Test func `chat command and plan grow independently without splitting emoji`() throws {
     let canvas = CanvasStore(commands: CommandSink())
     let chat = canvas.chat("session")

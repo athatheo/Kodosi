@@ -434,6 +434,28 @@ class ChatFrameTest {
     }
 
     @Test
+    fun helpersCanOutliveTheTurnAndLeaveWhenTheConversationChanges() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        chat.receive(
+            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"idle","facts":{},"items":[],
+                "helpers":[{"id":"child:a","name":"check","task":"small","steps":0,"said":""}]}}""".encodeToByteArray()
+        )
+        assertEquals(listOf("check"), chat.view.value.helpers.map { it.name })
+        chat.receive(
+            """{"update":{"revision":2,"changes":[{"change":"helpers","helpers":[
+                {"id":"child:b","name":"review","task":"large","steps":1,"said":"Ready"}
+            ]}]}}""".encodeToByteArray()
+        )
+        assertEquals(listOf("Ready"), chat.view.value.helpers.map { it.said })
+        chat.receive(
+            """{"update":{"revision":3,"changes":[
+                {"change":"reset","destination":"01927cb7-97ae-727d-a720-751ee686bbc4"}
+            ]}}""".encodeToByteArray()
+        )
+        assertTrue(chat.view.value.helpers.isEmpty())
+    }
+
+    @Test
     fun commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[

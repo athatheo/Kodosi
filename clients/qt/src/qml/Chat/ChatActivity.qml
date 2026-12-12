@@ -23,7 +23,9 @@ Flickable {
     signal linkActivated(string link)
     signal pictureOpened(string name)
 
-    visible: contentHeight > 0
+    readonly property bool hasContent: chat.tasks.length > 0 || chat.helpers.length > 0 || chat.queued.length > 0
+
+    visible: hasContent
     implicitHeight: Math.min(contentHeight, room)
     contentHeight: activity.implicitHeight
     contentWidth: width
@@ -35,7 +37,7 @@ Flickable {
     ScrollBar.vertical: KScrollBar {
         id: bar
 
-        prominent: true
+        prominent: root.interactive
         onPressedChanged: if (!pressed) root.rememberPosition()
     }
 
@@ -69,7 +71,7 @@ Flickable {
 
     onChatChanged: {
         tasks.open = false
-        helpers.open = true
+        helpers.open = false
         helpers.saying = []
         reading = null
         followsQueue = true
@@ -231,7 +233,7 @@ Flickable {
             id: helpers
 
             readonly property var list: root.chat.helpers
-            property bool open: true
+            property bool open: false
             property var saying: []
 
             Layout.fillWidth: true
@@ -317,7 +319,7 @@ Flickable {
                             id: helper
 
                             required property var modelData
-                            readonly property string kind: modelData.kind || ""
+                            readonly property string name: modelData.name || ""
                             readonly property string task: modelData.task || ""
                             readonly property int steps: modelData.steps ?? 0
                             readonly property var doing: modelData.doing || null
@@ -328,13 +330,14 @@ Flickable {
 
                             width: parent.width - 2
                             implicitHeight: helperRow.implicitHeight
-                            hoverEnabled: true
-                            activeFocusOnTab: true
+                            enabled: said.length > 0
+                            hoverEnabled: enabled
+                            activeFocusOnTab: enabled
                             objectName: "chat.helper." + modelData.id
-                            Accessible.role: Accessible.Button
-                            Accessible.name: [kind.length > 0 && task.length > 0 ? kind + " · " + task : kind + task, doing ? doing.target : "",
-                                doing || steps > 0 ? stepWords : "", says ? saidWords : ""].filter(part => part.length > 0).join(", ")
-                            Accessible.description: says ? qsTr("Hide what the helper said") : qsTr("Show what the helper said")
+                            Accessible.role: enabled ? Accessible.Button : Accessible.StaticText
+                            Accessible.name: [name.length > 0 && task.length > 0 ? name + " · " + task : name + task, doing ? doing.target : "",
+                                steps > 0 ? stepWords : "", says ? saidWords : ""].filter(part => part.length > 0).join(", ")
+                            Accessible.description: !enabled ? "" : says ? qsTr("Hide what the helper said") : qsTr("Show what the helper said")
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.description
                             ToolTip.delay: Tip.delay
@@ -370,8 +373,8 @@ Flickable {
                                             id: kindWords
 
                                             width: Math.min(implicitWidth, parent.width)
-                                            visible: helper.kind.length > 0
-                                            text: helper.kind
+                                            visible: helper.name.length > 0
+                                            text: helper.name
                                             color: root.look.ink
                                             font.pixelSize: KodosiTheme.fontFootnote
                                             font.weight: Font.DemiBold
@@ -380,8 +383,8 @@ Flickable {
                                         PlainLabel {
                                             width: Math.max(0, parent.width - (kindWords.visible ? kindWords.width : 0))
                                             visible: helper.task.length > 0
-                                            text: helper.kind.length > 0 ? " " + helper.task : helper.task
-                                            color: helper.kind.length > 0 ? root.look.inkMuted : root.look.ink
+                                            text: helper.name.length > 0 ? " " + helper.task : helper.task
+                                            color: helper.name.length > 0 ? root.look.inkMuted : root.look.ink
                                             font.pixelSize: KodosiTheme.fontFootnote
                                             elide: Text.ElideRight
                                         }
@@ -413,6 +416,7 @@ Flickable {
                                             id: stepsWords
 
                                             anchors.verticalCenter: parent.verticalCenter
+                                            visible: helper.steps > 0
                                             text: helper.stepWords
                                             color: root.look.inkFaint
                                             font.pixelSize: KodosiTheme.fontCaption

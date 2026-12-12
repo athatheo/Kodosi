@@ -231,6 +231,23 @@ private slots:
         QCOMPARE(commands.of(QStringLiteral("document.close")).size(), 2);
     }
 
+    void helpersCanOutliveTheTurnAndLeaveWhenTheConversationChanges()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"idle","facts":{},"items":[],
+            "helpers":[{"id":"child:a","name":"check","task":"small","steps":0,"said":""}]}})");
+        QCOMPARE(open.chat->helpers().size(), 1);
+        QCOMPARE(open.chat->helpers().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("check"));
+        frame(R"({"update":{"revision":2,"changes":[{"change":"helpers","helpers":[
+            {"id":"child:b","name":"review","task":"large","steps":1,"said":"Ready"}
+        ]}]}})");
+        QCOMPARE(open.chat->helpers().size(), 1);
+        QCOMPARE(open.chat->helpers().first().toMap().value(QStringLiteral("saidWords")).toString(), QStringLiteral("Ready"));
+        frame(R"({"update":{"revision":3,"changes":[{"change":"reset","destination":"01927cb7-97ae-727d-a720-751ee686bbc4"}]}})");
+        QVERIFY(open.chat->helpers().isEmpty());
+    }
+
     void hidingOneOrAllViewsKeepsTheOrderedReplyAndTheUnsentDraft()
     {
         OpenChat open;

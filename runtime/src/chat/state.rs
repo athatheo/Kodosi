@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{
-    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatClip, ChatCommand, ChatFacts,
-    ChatGiven, ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture, ChatQueued, ChatSetting,
-    ChatSnapshot, ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS,
-    MOST_ITEMS, MOST_OUTPUT, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT,
-    ToolDetail, ToolKind, ToolState,
+    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatChild, ChatClip, ChatCommand,
+    ChatFacts, ChatGiven, ChatHelper, ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture,
+    ChatQueued, ChatSetting, ChatSnapshot, ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate,
+    MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_OUTPUT, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET,
+    MOST_TASKS, MOST_TEXT, ToolDetail, ToolKind, ToolState,
     mention::{Message, picture},
 };
 
@@ -18,10 +18,85 @@ pub(super) struct OpenAsk {
     shown: ChatAsk,
 }
 
-#[derive(Clone, Copy, Default)]
+impl ChatBody {
+    fn affects_activity(&self) -> bool {
+        matches!(self, Self::Tool { tool } if tool.kind == ToolKind::Agent || tool.in_background())
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Activity {
-    pub(super) helpers: u8,
+    helpers: Vec<ChatHelper>,
     pub(super) background: u32,
+}
+
+impl Activity {
+    pub(super) fn helper_count(&self) -> u8 {
+        u8::try_from(self.helpers.len()).unwrap_or(u8::MAX)
+    }
+
+    fn of(items: &[ChatItem]) -> Self {
+        let mut activity = Self::default();
+        let mut seen = HashSet::new();
+        for item in items {
+            let ChatBody::Tool { tool } = &item.body else {
+                continue;
+            };
+            if tool.state.is_open() && tool.in_background() {
+                activity.background += 1;
+            }
+            if tool.kind != ToolKind::Agent {
+                continue;
+            }
+            // A delegation can finish while its workers are still running.
+            // Multiple calls (launch, message, wait) can refer to the same
+            // worker. Its live state is reflected on all of those cards.
+            if let Some(ToolDetail::Agent { children, .. }) = &tool.detail
+                && !children.is_empty()
+            {
+                for child in children {
+                    if child.state == ToolState::Running && seen.insert(&child.id) {
+                        activity.helpers.push(ChatHelper {
+                            id: format!("child:{}", child.id),
+                            name: if child.name.is_empty() {
+                                child.id.clone()
+                            } else {
+                                child.name.clone()
+                            },
+                            task: child.model.clone(),
+                            steps: 0,
+                            doing: None,
+                            said: child.text.clone(),
+                        });
+                    }
+                }
+            } else if tool.state == ToolState::Running && tool.name != super::codex::DELEGATION {
+                let mut helper = ChatHelper {
+                    id: item.id.clone(),
+                    name: String::new(),
+                    task: tool.target.clone(),
+                    steps: 0,
+                    doing: None,
+                    said: String::new(),
+                };
+                if let Some(ToolDetail::Agent {
+                    name,
+                    steps,
+                    doing,
+                    said,
+                    ..
+                }) = &tool.detail
+                {
+                    helper.name.clone_from(name);
+                    helper.steps = *steps;
+                    helper.doing.clone_from(doing);
+                    helper.said.clone_from(said);
+                }
+                activity.helpers.push(helper);
+            }
+        }
+        activity
+    }
 }
 
 impl ChatTool {
@@ -46,7 +121,8 @@ pub(super) struct Chat {
     now: Option<ChatNow>,
     facts: ChatFacts,
     items: Vec<ChatItem>,
-    activity: Option<Activity>,
+    activity: Activity,
+    activity_dirty: bool,
     asks: Vec<OpenAsk>,
     returned: usize,
     queued: Vec<ChatQueued>,
@@ -77,7 +153,7 @@ impl Chat {
         &self.destination
     }
 
-    pub(super) fn snapshot(&self) -> ChatSnapshot {
+    pub(super) fn snapshot(&mut self) -> ChatSnapshot {
         ChatSnapshot {
             destination: self.destination.clone(),
             revision: self.revision,
@@ -88,6 +164,7 @@ impl Chat {
             asks: self.shown_asks(),
             queued: self.queued.clone(),
             tasks: self.tasks.clone(),
+            helpers: self.activity().helpers.clone(),
             commands: self.commands.clone(),
             settings: self.settings.clone(),
             peers: self.peers.clone(),
@@ -108,6 +185,7 @@ impl Chat {
         if self.changes.is_empty() {
             return None;
         }
+        self.activity();
         self.revision += 1;
         Some(ChatUpdate {
             revision: self.revision,
@@ -159,7 +237,7 @@ impl Chat {
                 item
             })
             .collect::<Vec<_>>();
-        self.activity = None;
+        self.activity_dirty |= items.iter().any(|item| item.body.affects_activity());
         self.items.splice(..0, items.iter().cloned());
         self.changes.push(ChatChange::Prepend { items });
     }
@@ -187,11 +265,12 @@ impl Chat {
             at,
             body: self.sized(body),
         };
-        self.activity = None;
+        self.activity_dirty |= item.body.affects_activity();
         self.items.push(item.clone());
         self.changes.push(ChatChange::Item { item });
         while self.items.len() > MOST_ITEMS {
             let oldest = self.items.remove(0);
+            self.activity_dirty |= oldest.body.affects_activity();
             self.forget(&oldest.id);
             self.changes.push(ChatChange::Remove { id: oldest.id });
         }
@@ -228,7 +307,7 @@ impl Chat {
         if item.body == body {
             return;
         }
-        self.activity = None;
+        self.activity_dirty |= item.body.affects_activity() || body.affects_activity();
         item.body = body;
         let item = item.clone();
         self.publish(item);
@@ -258,6 +337,32 @@ impl Chat {
                 tool: Box::new(tool),
             },
         );
+    }
+
+    // Launch, message and wait can each show the same child. Visit the
+    // retained rows once and publish only the ones that actually changed.
+    pub(super) fn change_children(&mut self, change: impl Fn(&ChatChild) -> Option<ChatChild>) {
+        for index in 0..self.items.len() {
+            let row = &mut self.items[index];
+            let ChatBody::Tool { tool } = &mut row.body else {
+                continue;
+            };
+            let Some(ToolDetail::Agent { children, .. }) = &mut tool.detail else {
+                continue;
+            };
+            let mut changed = false;
+            for child in children {
+                if let Some(next) = change(child) {
+                    *child = next;
+                    changed = true;
+                }
+            }
+            if changed {
+                self.activity_dirty = true;
+                let item = row.clone();
+                self.publish(item);
+            }
+        }
     }
 
     pub(super) fn write_tool(&mut self, id: &str, kind: ToolKind, more: &str) {
@@ -399,7 +504,7 @@ impl Chat {
         let before = self.items.len();
         self.items.retain(|item| item.id != id);
         if self.items.len() != before {
-            self.activity = None;
+            self.activity_dirty = true;
             self.forget(id);
             self.changes.push(ChatChange::Remove { id: id.to_owned() });
         }
@@ -409,24 +514,22 @@ impl Chat {
         &self.items
     }
 
-    // Adding, replacing or removing a row invalidates these counts.
-    // Appending text or tool output leaves the running tools unchanged.
-    pub(super) fn activity(&mut self) -> Activity {
-        *self.activity.get_or_insert_with(|| {
-            let mut counts = Activity::default();
-            for item in &self.items {
-                let ChatBody::Tool { tool } = &item.body else {
-                    continue;
-                };
-                if tool.kind == ToolKind::Agent && tool.state == ToolState::Running {
-                    counts.helpers = counts.helpers.saturating_add(1);
-                }
-                if tool.state.is_open() && tool.in_background() {
-                    counts.background += 1;
-                }
+    // Text and command output deltas cannot change the roster. Share the
+    // same projection between the session count and every client's drawer.
+    pub(super) fn activity(&mut self) -> &Activity {
+        if self.activity_dirty {
+            self.activity_dirty = false;
+            let next = Activity::of(&self.items);
+            if next.helpers != self.activity.helpers {
+                self.changes
+                    .retain(|change| !matches!(change, ChatChange::Helpers { .. }));
+                self.changes.push(ChatChange::Helpers {
+                    helpers: next.helpers.clone(),
+                });
             }
-            counts
-        })
+            self.activity = next;
+        }
+        &self.activity
     }
 
     pub(super) fn asks(&self) -> &[OpenAsk] {
@@ -823,7 +926,8 @@ impl Chat {
     }
 
     pub(super) fn reset(&mut self) {
-        self.activity = None;
+        self.activity = Activity::default();
+        self.activity_dirty = false;
         self.items.clear();
         self.asks.clear();
         self.tasks.clear();

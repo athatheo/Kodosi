@@ -130,7 +130,7 @@ internal fun ChatDock(
     val tasks = view.tasks.takeIf { list -> list.any { it.state != TaskState.DONE } }.orEmpty()
     val leaving = remember { mutableStateOf(tasks) }
     SideEffect { if (tasks.isNotEmpty()) leaving.value = tasks }
-    val helpers = remember(view.items) { view.items.workingHelpers }
+    val helpers = view.helpers
     val leavingHelpers = remember { mutableStateOf(helpers) }
     SideEffect { if (helpers.isNotEmpty()) leavingHelpers.value = helpers }
     var modelOpen by remember { mutableStateOf(false) }
@@ -570,27 +570,10 @@ private fun TaskLine(task: ChatTask) {
     }
 }
 
-internal data class ChatHelper(
-    val id: String,
-    val kind: String,
-    val task: String,
-    val steps: Int,
-    val doing: ChatStep?,
-    val said: String
-)
-
-internal val List<ChatItem>.workingHelpers: List<ChatHelper>
-    get() = mapNotNull { item ->
-        val tool = (item.body as? ChatBody.Tool)?.tool ?: return@mapNotNull null
-        if (tool.kind != ChatToolKind.AGENT || tool.state != ChatToolState.RUNNING) return@mapNotNull null
-        val detail = tool.detail as? ChatToolDetail.Agent ?: ChatToolDetail.Agent()
-        ChatHelper(item.id, detail.name, tool.target, detail.steps, detail.doing, detail.said)
-    }
-
 @Composable
 private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
-    var open by rememberSaveable { mutableStateOf(true) }
+    var open by rememberSaveable { mutableStateOf(false) }
     var saying by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val turn by animateFloatAsState(if (open) 90f else 0f, snappy(), label = "helpers chevron")
     val action = stringResource(if (open) R.string.chat_hide_helpers else R.string.chat_show_helpers)
@@ -646,21 +629,26 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
     val colors = KodosiTheme.colors
     val action = stringResource(if (says) R.string.chat_hide_helper_said else R.string.chat_show_helper_said)
     val title = buildAnnotatedString {
-        if (helper.kind.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(helper.kind) }
+        if (helper.name.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(helper.name) }
         when {
             helper.task.isEmpty() -> Unit
-            helper.kind.isEmpty() -> append(helper.task)
+            helper.name.isEmpty() -> append(helper.task)
             else -> withStyle(SpanStyle(color = colors.inkMuted)) { append(" ${helper.task}") }
         }
     }
+    val row = Modifier.fillMaxWidth()
     Row(
-        Modifier.fillMaxWidth().clickable(
-            remember { MutableInteractionSource() },
-            indication = null,
-            role = Role.Button,
-            onClickLabel = action,
-            onClick = press
-        )
+        if (helper.said.isEmpty()) {
+            row
+        } else {
+            row.clickable(
+                remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = action,
+                onClick = press
+            )
+        }
     ) {
         AgentMark(agent, 18.dp, activity = MarkActivity.WORKING)
         Spacer(Modifier.width(8.dp))
@@ -681,13 +669,15 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(
-                        pluralStringResource(R.plurals.chat_steps, helper.steps, helper.steps),
-                        style = HelperSteps,
-                        color = colors.inkFaint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    if (helper.steps > 0) {
+                        Text(
+                            pluralStringResource(R.plurals.chat_steps, helper.steps, helper.steps),
+                            style = HelperSteps,
+                            color = colors.inkFaint,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
             Unfolding(says && helper.said.isNotEmpty()) {

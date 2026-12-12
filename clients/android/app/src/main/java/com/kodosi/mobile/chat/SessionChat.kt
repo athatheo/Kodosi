@@ -53,6 +53,7 @@ data class ChatView(
     val asks: List<ChatAsk> get() = chat?.asks.orEmpty()
     val queued: List<ChatQueued> get() = chat?.queued.orEmpty()
     val tasks: List<ChatTask> get() = chat?.tasks.orEmpty()
+    val helpers: List<ChatHelper> get() = chat?.helpers.orEmpty()
     val commands: List<ChatCommand> get() = chat?.commands.orEmpty()
     val settings: List<ChatSetting> get() = chat?.settings.orEmpty()
     val peers: List<ChatPeer> get() = chat?.peers.orEmpty()
@@ -640,6 +641,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     var asks = asks
     var queued = queued
     var tasks = tasks
+    var helpers = helpers
     var commands = commands
     var settings = settings
     var peers = peers
@@ -681,6 +683,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
 
             is ChatChange.Tasks -> tasks = change.tasks
 
+            is ChatChange.Helpers -> helpers = change.helpers
+
             is ChatChange.Commands -> commands = change.commands
 
             is ChatChange.Settings -> settings = change.settings
@@ -699,6 +703,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                 items.clear()
                 asks = emptyList()
                 tasks = emptyList()
+                helpers = emptyList()
             }
         }
     }
@@ -712,6 +717,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
         asks = asks,
         queued = queued,
         tasks = tasks,
+        helpers = helpers,
         commands = commands,
         settings = settings,
         peers = peers
