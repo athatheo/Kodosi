@@ -1545,6 +1545,17 @@ QVariantMap SessionChat::shapedFacts() const
 
 void SessionChat::shape()
 {
+    // The reading position survives releasing idle history. Item IDs can
+    // repeat after a restart and only identify a row in one conversation.
+    if (m_readingDestination != m_chat->destination) {
+        m_readingDestination = m_chat->destination;
+        m_reading.clear();
+        if (!m_opened.isEmpty()) {
+            m_opened.clear();
+            emit openedChanged();
+        }
+        emit conversationChanged();
+    }
     m_needsShape = m_visible == 0;
     if (m_needsShape)
         return;

@@ -133,13 +133,17 @@ Item {
             remember()
         }
     }
+    function restoreReading(): void {
+        if (!following && chat && chat.reading.id)
+            restore()
+    }
     function restore(): void {
         if (!shown || !chat || !chat.loaded || !list.count || list.moving || findBar.visible)
             return
         list.forceLayout()
         const position = chat.reading
         following = !position.id || !list.restorePosition(chat.thread.values, position.id, position.offset, index =>
-            root.shown && !root.following && root.chat.thread.values[index]?.id === position.id)
+            root.shown && !root.following && !findBar.visible && root.chat.thread.values[index]?.id === position.id)
         if (following) {
             chat.reading = {}
             measure()
@@ -171,7 +175,10 @@ Item {
         look: root.look
         thread: root.chat.thread
         hitsOf: root.rowHits
-        onClosed: root.finishedFinding()
+        onClosed: {
+            root.remember()
+            root.finishedFinding()
+        }
         onCurrentHitChanged: {
             if (currentHit) {
                 root.hold()
@@ -189,6 +196,17 @@ Item {
     }
 
     Connections {
+        function onConversationChanged() {
+            latest.stop()
+            root.following = true
+            root.settled = false
+            if (findBar.visible)
+                findBar.close()
+            Qt.callLater(() => {
+                root.measure()
+                root.settled = true
+            })
+        }
         function onRenewed() {
             Qt.callLater(root.restore)
         }
@@ -266,6 +284,7 @@ Item {
             onTapped: root.tapped()
         }
 
+        onWidthChanged: Qt.callLater(root.restoreReading)
         onContentHeightChanged: Qt.callLater(root.measure)
         onHeightChanged: Qt.callLater(root.measure)
         onCountChanged: Qt.callLater(root.measure)

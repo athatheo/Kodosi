@@ -262,6 +262,25 @@ private slots:
         QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
     }
 
+    void switchingConversationsDropsTheOldReadingPositionButKeepsTheDraft()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        const auto start = QJsonDocument::fromJson(snapshot(1, QStringLiteral("working"),
+            { words(QStringLiteral("a"), QStringLiteral("One"), true) })).object();
+        open.frame(start);
+        chat->setDraft(QStringLiteral("Unsent"));
+        const QVariantMap position { { QStringLiteral("id"), QStringLiteral("a") }, { QStringLiteral("offset"), 20 } };
+        chat->setProperty("reading", position);
+        open.frame(start);
+        QCOMPARE(chat->property("reading").toMap(), position);
+        chat->ensureOpen(QStringLiteral("work.a"));
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"reset","destination":"other"}]}})").object());
+        QVERIFY(chat->property("reading").toMap().isEmpty());
+        QVERIFY(chat->opened().isEmpty());
+        QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
+    }
+
     void typedAnswersAndButtonsUseTheSameQuestionBeforeConfirmation()
     {
         OpenChat open;

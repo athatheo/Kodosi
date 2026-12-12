@@ -24,17 +24,23 @@ ListView {
     }
 
     function restorePosition(rows: var, anchor: string, offset: real, current: var): bool {
-        const index = rows.findIndex(row => row.id === anchor)
+        const first = indexAt(1, contentY + spacing + 1)
+        const index = first >= 0 && rows[first]?.id === anchor ? first : rows.findIndex(row => row.id === anchor)
         if (index < 0)
             return false
-        positionViewAtIndex(index, ListView.Beginning)
+        // Resizing usually leaves the row on screen. Avoid moving to its
+        // beginning for one frame before restoring the reader's offset.
+        const visible = itemAtIndex(index)
+        if (!visible || visible.y >= contentY + height || visible.y + visible.height <= contentY)
+            positionViewAtIndex(index, ListView.Beginning)
         Qt.callLater(function() {
             if (!list || list.moving || !current(index))
                 return
             const item = list.itemAtIndex(index)
             if (item) {
                 const bottom = list.originY + list.contentHeight - list.height
-                list.contentY = Math.max(list.originY, Math.min(item.y + offset, bottom))
+                const within = Math.min(offset, Math.max(0, item.height - 2))
+                list.contentY = Math.max(list.originY, Math.min(item.y + within, bottom))
             }
         })
         return true

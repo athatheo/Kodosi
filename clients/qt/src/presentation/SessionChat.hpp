@@ -140,6 +140,7 @@ signals:
     void sendingChanged();
     void openedChanged();
     void renewed();
+    void conversationChanged();
     void linkQuestionRequested(const QUrl& link, const QString& target);
     void linkRefused(const QString& target, const QString& reason);
 
@@ -238,6 +239,7 @@ private:
     int m_watchers = 0;
     int m_visible = 0;
     bool m_needsShape = false;
+    QString m_readingDestination;
     QVariantMap m_reading;
     std::optional<Snapshot> m_chat;
     bool m_awaitsSnapshot = true;
