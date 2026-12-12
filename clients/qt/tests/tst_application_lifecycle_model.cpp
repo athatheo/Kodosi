@@ -13,6 +13,7 @@ class ApplicationLifecycleModelTest final : public QObject {
 private slots:
     void quietRestartChecksTheDesktopWhenThePackageArrives();
     void activeInputBeatsAnOldIdleReport();
+    void rollbackCancelsBothManualAndAutomaticRestarts();
     void anOutdatedHostRestartsOnlyWhenItRunsInTheBackground();
     void anOutdatedHostThatComesBackIsRestartedOnlyOnce();
 };
@@ -27,7 +28,7 @@ void ApplicationLifecycleModelTest::quietRestartChecksTheDesktopWhenThePackageAr
     model.beginInitialStart();
     QTRY_COMPARE(model.state(), kodosi::ApplicationLifecycleModel::State::Ready);
     model.applyRestart(true, 0);
-    model.setUpdateInstalled();
+    model.setUpdateInstalled(true);
     QVERIFY(!model.restartRequested());
     model.setUpdatesAutomatically(false);
     quiet = true;
@@ -38,6 +39,32 @@ void ApplicationLifecycleModelTest::quietRestartChecksTheDesktopWhenThePackageAr
     QVERIFY(!model.restartRequested());
     model.applyRestart(true, 0);
     QVERIFY(model.restartsQuietly());
+}
+
+void ApplicationLifecycleModelTest::rollbackCancelsBothManualAndAutomaticRestarts()
+{
+    for (const bool automatic : { false, true }) {
+        kodosi::RuntimeBridge runtime;
+        kodosi::ApplicationLifecycleModel model(
+            runtime, [](auto complete) { complete(kodosi::RuntimeBridge::Result {}); }, [](bool) {});
+        bool installed = true;
+        model.setQuietRestartCheck([] { return true; });
+        model.setUpdateCheck([&] { return installed; });
+        model.beginInitialStart();
+        QTRY_COMPARE(model.state(), kodosi::ApplicationLifecycleModel::State::Ready);
+        model.setUpdateInstalled(true);
+        installed = false;
+        if (automatic)
+            model.applyRestart(true, 0);
+        else
+            model.restart();
+        QVERIFY(!model.updateInstalled());
+        QVERIFY(!model.restartRequested());
+        model.restart();
+        QVERIFY(!model.restartRequested());
+        model.offerRestart(QStringLiteral("2"), QStringLiteral("1"));
+        QVERIFY(!model.updateInstalled());
+    }
 }
 
 void ApplicationLifecycleModelTest::activeInputBeatsAnOldIdleReport()

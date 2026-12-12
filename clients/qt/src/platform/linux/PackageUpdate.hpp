@@ -16,7 +16,7 @@ public:
     [[nodiscard]] static bool ready(const QString& executable);
 
 signals:
-    void staged();
+    void availabilityChanged(bool available);
 
 private:
     const QString m_executable;

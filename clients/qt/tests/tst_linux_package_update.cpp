@@ -35,6 +35,10 @@ void LinuxPackageUpdateTest::onlyAnExecutableReplacementIsAnUpdate()
     QVERIFY(!PackageUpdate::ready(path));
     QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::ExeOwner));
     QVERIFY(PackageUpdate::ready(path));
+    // A package rollback can leave a perfectly executable file at this path.
+    QVERIFY(QFile::remove(path));
+    QVERIFY(QFile::link(application, path));
+    QVERIFY(!PackageUpdate::ready(path));
 }
 
 QTEST_GUILESS_MAIN(LinuxPackageUpdateTest)

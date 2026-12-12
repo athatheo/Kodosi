@@ -1,7 +1,6 @@
 #include "app/ApplicationLifecycleModel.hpp"
 
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
@@ -105,12 +104,16 @@ void ApplicationLifecycleModel::retry()
         [this, token = beginAttempt()] { executeAttempt(token); });
 }
 
-void ApplicationLifecycleModel::setUpdateInstalled()
+void ApplicationLifecycleModel::setUpdateCheck(std::function<bool()> check)
 {
-    if (m_updateInstalled) {
+    m_updateCheck = std::move(check);
+}
+
+void ApplicationLifecycleModel::setUpdateInstalled(bool installed)
+{
+    if (m_updateInstalled == installed)
         return;
-    }
-    m_updateInstalled = true;
+    m_updateInstalled = installed;
     emit updateInstalledChanged();
     restartIfQuiet();
 }
@@ -149,7 +152,7 @@ void ApplicationLifecycleModel::restartIfQuiet()
 void ApplicationLifecycleModel::offerRestart(const QString& launched, const QString& running)
 {
     if (QVersionNumber::fromString(launched) > QVersionNumber::fromString(running))
-        setUpdateInstalled();
+        setUpdateInstalled(!m_updateCheck || m_updateCheck());
     if (m_updateInstalled)
         emit restartOffered();
 }
@@ -161,17 +164,13 @@ void ApplicationLifecycleModel::restart()
 
 void ApplicationLifecycleModel::requestRestart(bool quiet)
 {
-    if (m_restartRequested || m_stopping)
+    if (m_restartRequested || m_stopping || !m_updateInstalled)
         return;
-#ifdef Q_OS_LINUX
-    // A later package transaction can temporarily remove a staged update.
-    const QFileInfo installed(QCoreApplication::applicationFilePath());
-    if (!installed.isFile() || !installed.isExecutable() || installed.size() == 0) {
-        m_updateInstalled = false;
-        emit updateInstalledChanged();
+    // A rollback can restore the running executable while a prompt is open.
+    if (m_updateCheck && !m_updateCheck()) {
+        setUpdateInstalled(false);
         return;
     }
-#endif
     m_restartsQuietly = quiet;
     m_restartRequested = true;
     QCoreApplication::quit();

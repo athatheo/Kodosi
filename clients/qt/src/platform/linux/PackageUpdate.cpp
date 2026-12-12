@@ -36,11 +36,9 @@ bool PackageUpdate::ready(const QString& executable)
 
 void PackageUpdate::check()
 {
-    if (ready(m_executable)) {
-        emit staged();
-    } else if (QFileInfo::exists(m_executable) && !m_watch.files().contains(m_executable)) {
+    if (QFileInfo::exists(m_executable) && !m_watch.files().contains(m_executable))
         m_watch.addPath(m_executable);
-    }
+    emit availabilityChanged(ready(m_executable));
 }
 
 }

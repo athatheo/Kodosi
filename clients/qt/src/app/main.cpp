@@ -402,12 +402,13 @@ int main(int argc, char* argv[])
     QObject::connect(&tray, &kodosi::DesktopTray::openRequested, &app, [&] { desktop.bringToFront(); });
 #ifdef Q_OS_LINUX
     kodosi::PackageUpdate update(executable);
+    lifecycle.setUpdateCheck([executable] { return kodosi::PackageUpdate::ready(executable); });
+    QObject::connect(&update, &kodosi::PackageUpdate::availabilityChanged, &lifecycle,
+        &kodosi::ApplicationLifecycleModel::setUpdateInstalled);
 #elif defined(Q_OS_WIN)
     kodosi::PackageUpdate update;
-#endif
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     QObject::connect(&update, &kodosi::PackageUpdate::staged, &lifecycle,
-        &kodosi::ApplicationLifecycleModel::setUpdateInstalled);
+        [&lifecycle] { lifecycle.setUpdateInstalled(true); });
 #endif
     if (!quietly)
         open(launch);

@@ -59,7 +59,8 @@ public:
 
     void beginInitialStart();
     void stop() noexcept;
-    void setUpdateInstalled();
+    void setUpdateCheck(std::function<bool()> check);
+    void setUpdateInstalled(bool installed);
     void offerRestart(const QString& launched, const QString& running);
 
     Q_INVOKABLE void retry();
@@ -91,6 +92,7 @@ private:
     bool m_updateInstalled = false;
     bool m_restartRequested = false;
     std::function<bool()> m_locallyQuiet;
+    std::function<bool()> m_updateCheck;
     bool m_restartQuiet = false;
     bool m_restartsQuietly = false;
     bool m_updatesAutomatically = true;
