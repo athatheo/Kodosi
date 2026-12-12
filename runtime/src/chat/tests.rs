@@ -794,6 +794,98 @@ fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
 }
 
 #[test]
+fn codex_review_uses_the_active_turn_for_stop_and_the_review_for_completion() {
+    let start = json!({"id":"worker","rootTurnId":"review","status":"inProgress","items":[]});
+    let enter = json!({"id":"enter","type":"enteredReviewMode","review":"Check the patch."});
+    let exit = json!({"id":"exit","type":"exitedReviewMode","review":"Reviewer output."});
+    for from_history in [false, true] {
+        for interrupted in [false, true] {
+            let mut play = Play::codex(&[], &[]);
+            if from_history {
+                let tag = format!("history:{}", play.agent.conversation().unwrap());
+                play.take(&json!({"k":"reply","tag":tag,"r":{"data":[start]}}));
+            } else {
+                codex_note(
+                    &mut play,
+                    "item/started",
+                    json!({"turnId":"review","item":enter}),
+                );
+                codex_note(&mut play, "turn/started", json!({"turn":start}));
+            }
+            assert_eq!(play.view.state, ChatState::Working);
+            if interrupted {
+                play.stop();
+                let stop = play.calls.last().unwrap();
+                assert_eq!(stop["m"], "turn/interrupt");
+                assert_eq!(stop["p"]["turnId"], "worker");
+            }
+            let (status, expected, text) = if interrupted {
+                ("interrupted", TurnEnd::Stopped, "Review was interrupted.")
+            } else {
+                ("completed", TurnEnd::Done, "Reviewer output.")
+            };
+            let answer = json!({"id":"result","type":"agentMessage","text":text});
+            if from_history || interrupted {
+                codex_note(
+                    &mut play,
+                    "item/completed",
+                    json!({"turnId":"review","item":exit}),
+                );
+            }
+            codex_note(
+                &mut play,
+                "item/completed",
+                json!({"turnId":"review","item":answer}),
+            );
+            let finish = json!({"turn":{"id":"review","status":status,"items":[answer]}});
+            codex_note(&mut play, "turn/completed", finish.clone());
+            codex_note(&mut play, "turn/completed", finish);
+            assert_eq!(play.view.state, ChatState::Idle);
+            assert_eq!(play.ends(), [expected]);
+            assert_eq!(play.answers(), [text]);
+        }
+    }
+}
+
+#[test]
+fn codex_reopens_an_inline_review_without_an_extra_interruption() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"review","status":"completed","items":[
+            {"type":"enteredReviewMode","id":"enter","review":"Check this."},
+            {"type":"exitedReviewMode","id":"exit","review":"One change."},
+            {"type":"agentMessage","id":"result","text":"One change."}
+        ]},
+        {"id":"worker","rootTurnId":"review","status":"interrupted","items":[
+            {"type":"userMessage","id":"prompt","content":[{"type":"text","text":"Check this."}]}
+        ]},
+        {"id":"stopped","rootTurnId":"unrelated","status":"interrupted","items":[]}
+    ]}});
+    play.take(&history);
+    assert_eq!(play.ends(), [TurnEnd::Stopped, TurnEnd::Done]);
+    assert_eq!(play.answers(), ["One change."]);
+    assert!(transcript(&play.view, &[]).unwrap().contains("Check this."));
+}
+
+#[test]
+fn codex_does_not_end_an_ordinary_child_turn_when_its_root_finishes() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":{"id":"worker","rootTurnId":"parent"}}),
+    );
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"parent","status":"completed","items":[]}}),
+    );
+    assert_eq!(play.view.state, ChatState::Working);
+    assert!(play.ends().is_empty());
+}
+
+#[test]
 fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
     let mut play = Play::codex(&[], &[]);
     codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));

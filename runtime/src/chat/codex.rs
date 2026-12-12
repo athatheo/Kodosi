@@ -84,8 +84,25 @@ enum Follows {
 #[derive(Default)]
 struct Turn {
     id: Option<String>,
+    root: Option<String>,
+    review: bool,
     stopped: bool,
     refuses_messages: bool,
+}
+
+impl Turn {
+    // For an inline review, Codex starts a worker under the review turn. Only
+    // the worker ID can interrupt it, but the review ID reports completion.
+    fn identify(&mut self, turn: &Value) {
+        self.id = words(turn, "id");
+        if let Some(root) = words(turn, "rootTurnId") {
+            self.root = Some(root).filter(|root| Some(root) != self.id.as_ref());
+        }
+    }
+
+    fn finishes_review(&self, id: &str) -> bool {
+        self.review && self.root.as_deref() == Some(id)
+    }
 }
 
 struct Asked {
@@ -527,10 +544,14 @@ impl Codex {
                 _ => {}
             },
             "turn/started" => {
-                self.turn = Some(Turn {
-                    id: words(&params["turn"], "id"),
-                    ..Turn::default()
-                });
+                let mut active = Turn::default();
+                active.identify(&params["turn"]);
+                if let Some(root) = &active.root {
+                    active.review = self.turn.as_ref().is_some_and(|previous| {
+                        previous.review && previous.id.as_ref() == Some(root)
+                    });
+                }
+                self.turn = Some(active);
                 self.now = None;
                 self.summary_part = None;
                 self.held = false;
@@ -540,7 +561,12 @@ impl Codex {
             "turn/completed" => {
                 let turn = &params["turn"];
                 let id = text(turn, "id");
-                if !self.accepts_turn(id) {
+                if !self.accepts_turn(id)
+                    && !self
+                        .turn
+                        .as_ref()
+                        .is_some_and(|active| active.finishes_review(id))
+                {
                     return Vec::new();
                 }
                 self.last_ended = words(turn, "id");
@@ -574,9 +600,24 @@ impl Codex {
                     _ => TaskState::Pending,
                 },
             })),
+            "item/started" | "item/completed"
+                if text(&params["item"], "type") == "exitedReviewMode" =>
+            {
+                // On reconnect we may only have seen the worker in history.
+                // The following agentMessage is the user-facing result, including on cancellation.
+                if let Some(active) = &mut self.turn
+                    && active.root.as_deref() == Some(text(params, "turnId"))
+                {
+                    active.review = true;
+                }
+            }
             "item/started" if self.accepts_turn(text(params, "turnId")) => {
                 if let Some(turn) = words(params, "turnId") {
-                    self.turn.get_or_insert_default().id = Some(turn);
+                    let active = self.turn.get_or_insert_default();
+                    active.id = Some(turn);
+                    if text(&params["item"], "type") == "enteredReviewMode" {
+                        active.review = true;
+                    }
                 }
                 self.item(chat, &params["item"], at, false);
             }
@@ -1329,15 +1370,12 @@ impl Codex {
         // live item. Its text, outstanding prompts and client IDs stay intact.
         let mut prior = Self::default();
         chat.prepend(|prefix| {
-            let turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
-            for turn in turns.into_iter().rev() {
+            let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
+            while let Some(turn) = turns.pop() {
                 let active = text(turn, "status") == "inProgress";
                 let id = text(turn, "id");
-                if active
-                    && self.accepts_turn(id)
-                    && let Some(id) = words(turn, "id")
-                {
-                    self.turn.get_or_insert_default().id = Some(id);
+                if active && !id.is_empty() && self.accepts_turn(id) {
+                    self.turn.get_or_insert_default().identify(turn);
                 }
                 let at = turn["startedAt"]
                     .as_u64()
@@ -1359,6 +1397,16 @@ impl Codex {
                         .is_some_and(|turn| turn.id.as_deref() == Some(id))
                 {
                     return;
+                }
+                // History records the worker as interrupted even after a successful review.
+                // Keep its prompt and let the following review supply the single turn end.
+                if text(turn, "status") == "interrupted"
+                    && let Some(next) = turns.last()
+                    && text(turn, "rootTurnId") == text(next, "id")
+                    && !text(next, "id").is_empty()
+                    && list(next, "items").any(|item| text(item, "type") == "enteredReviewMode")
+                {
+                    continue;
                 }
                 let ended = turn["completedAt"]
                     .as_u64()
