@@ -15,6 +15,7 @@ public final class BrowserFeed {
     #endif
 
     public private(set) var window = BrowserWindow()
+    public private(set) var pointers: [BrowserWindow.Pointer] = []
     public private(set) var icons: [String: CGImage] = [:]
     public private(set) var picture = VideoPicture.waiting
     public private(set) var failure: String?
@@ -105,6 +106,9 @@ public final class BrowserFeed {
 
     private func disconnect() {
         settling?.cancel()
+        if !pointers.isEmpty {
+            pointers.removeAll()
+        }
         if window.chooser != nil {
             window.chooser = nil
         }
@@ -273,8 +277,18 @@ public final class BrowserFeed {
                 picture = .kept
             }
             failure = reason
-        case let .message(message):
-            let state = message.window
+        case let .message(.motion(changes)):
+            for pointer in changes {
+                if let index = pointers.firstIndex(where: { $0.viewer == pointer.viewer }) {
+                    pointers[index] = pointer
+                } else {
+                    pointers.append(pointer)
+                }
+            }
+        case let .message(.snapshot(state, visible, words, updatedIcons)):
+            if pointers != visible {
+                pointers = visible
+            }
             if framing.scale > 1 {
                 let old = window.tabs.first(where: \.active)
                 let next = state.tabs.first(where: \.active)
@@ -282,7 +296,7 @@ public final class BrowserFeed {
                     framing = VideoZoom()
                 }
             }
-            keep(message.icons, of: state.tabs)
+            keep(updatedIcons, of: state.tabs)
             if window != state {
                 window = state
             }
@@ -290,7 +304,7 @@ public final class BrowserFeed {
                 picture = .live
                 still = nil
             }
-            if let words = message.copied {
+            if let words {
                 copied(words)
             }
         case let .shown(number, _):

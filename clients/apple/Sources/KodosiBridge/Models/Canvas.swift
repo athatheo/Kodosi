@@ -306,21 +306,26 @@ public enum CanvasError: LocalizedError, Equatable {
     }
 }
 
-/// Clipboard deliveries and favicon changes travel with a window snapshot
-/// but aren't part of the visible state retained between messages.
-struct BrowserMessage: Decodable, Sendable {
-    let window: BrowserWindow
-    let copied: String?
-    let icons: [String: String]
+/// A snapshot replaces all visible pointers. Motion changes just the named viewers.
+enum BrowserMessage: Decodable, Sendable {
+    case motion([BrowserWindow.Pointer])
+    case snapshot(BrowserWindow, pointers: [BrowserWindow.Pointer], copied: String?, icons: [String: String])
 
     init(from decoder: any Decoder) throws {
-        window = try BrowserWindow(from: decoder)
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        copied = try container.decodeIfPresent(String.self, forKey: .copied)
-        icons = try container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
+        if container.contains(.motion) {
+            self = try .motion(container.decode([BrowserWindow.Pointer].self, forKey: .motion))
+        } else {
+            self = try .snapshot(
+                BrowserWindow(from: decoder),
+                pointers: container.decode([BrowserWindow.Pointer].self, forKey: .pointers),
+                copied: container.decodeIfPresent(String.self, forKey: .copied),
+                icons: container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:],
+            )
+        }
     }
 
-    private enum CodingKeys: String, CodingKey { case copied, icons }
+    private enum CodingKeys: String, CodingKey { case motion, pointers, copied, icons }
 }
 
 public struct BrowserWindow: Decodable, Equatable, Sendable {
@@ -419,7 +424,6 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public var width = 0
     public var height = 0
     public var shape = ""
-    public var pointers: [Pointer] = []
     public var menu: Menu?
     public var dialog: Dialog?
     public var chooser: Chooser?
@@ -438,7 +442,6 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         width = try container.decode(Int.self, forKey: .width)
         height = try container.decode(Int.self, forKey: .height)
         shape = try container.decode(String.self, forKey: .shape)
-        pointers = try container.decode([Pointer].self, forKey: .pointers)
         menu = try container.decodeIfPresent(Menu.self, forKey: .menu)
         dialog = try container.decodeIfPresent(Dialog.self, forKey: .dialog)
         chooser = try container.decodeIfPresent(Chooser.self, forKey: .chooser)
@@ -447,7 +450,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, width, height, shape, pointers, menu, dialog, chooser, layer, adblock
+        case tabs, width, height, shape, menu, dialog, chooser, layer, adblock
     }
 }
 

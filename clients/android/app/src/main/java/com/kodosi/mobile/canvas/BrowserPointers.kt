@@ -2,6 +2,7 @@ package com.kodosi.mobile.canvas
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
@@ -46,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.runtime.decimal
 import com.kodosi.mobile.runtime.number
-import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.ui.AgentMark
@@ -56,35 +56,38 @@ import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.dropShadow
 import com.kodosi.mobile.ui.personTint
 import com.kodosi.mobile.ui.reducedMotion
-import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.tint
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
 internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: BrowserFeed, zoom: VideoZoom) {
-    val window = sampled(latest, POINTERS_MILLIS)
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}) {
         val width = latest.number("width")?.toFloat() ?: return@BoxWithConstraints
         val height = latest.number("height")?.toFloat() ?: return@BoxWithConstraints
         val placement = zoom.placement(width, height, maxWidth.value, maxHeight.value) ?: return@BoxWithConstraints
         val project: (Offset) -> Offset = { placement.viewPoint(it, maxWidth.value, maxHeight.value) }
-        window.objects("pointers").forEachIndexed { index, pointer ->
-            val x = (pointer["x"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@forEachIndexed
-            val y = (pointer["y"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: return@forEachIndexed
-            if (!x.isFinite() || !y.isFinite()) return@forEachIndexed
-            key(pointer.string("viewer"), index) {
-                HumanPointer(
-                    Offset(x, y),
-                    project,
-                    pointer.string("name").orEmpty().take(80),
-                    personTint(pointer.string("person").orEmpty())
-                )
-            }
-        }
+        key(feed) { HumanPointers(feed, project) }
         AgentHighlight(browser, feed, project, maxWidth.value, maxHeight.value)
         AgentPointer(browser, feed, project)
+    }
+}
+
+@Composable
+private fun HumanPointers(feed: BrowserFeed, project: (Offset) -> Offset) {
+    val latest by feed.pointers.collectAsStateWithLifecycle()
+    for ((viewer, pointer) in sampled(latest, POINTERS_MILLIS)) {
+        val x = pointer.decimal("x")?.toFloat() ?: continue
+        val y = pointer.decimal("y")?.toFloat() ?: continue
+        if (!x.isFinite() || !y.isFinite()) continue
+        key(viewer) {
+            HumanPointer(
+                Offset(x, y),
+                project,
+                pointer.string("name").orEmpty().take(80),
+                personTint(pointer.string("person").orEmpty())
+            )
+        }
     }
 }
 
@@ -107,7 +110,7 @@ private const val POINTERS_MILLIS = 333L
 private fun HumanPointer(target: Offset, project: (Offset) -> Offset, name: String, tint: Color) {
     val point by animateOffsetAsState(
         target,
-        snappy(),
+        if (reducedMotion() || KodosiTheme.colors.paper) snap() else tween(33, easing = LinearEasing),
         label = "person pointer"
     )
     val at = project(point)

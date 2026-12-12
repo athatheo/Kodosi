@@ -31,6 +31,7 @@ use crate::{
 };
 
 const EVENTS: usize = 1024;
+const POINTER_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
 const TICK: Duration = Duration::from_millis(100);
 const SLEEP_AFTER: Duration = Duration::from_mins(10);
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
@@ -174,6 +175,7 @@ impl Window {
             viewer: id,
             seat,
             closed,
+            after_motion: false,
             mailbox,
             events: self.events.clone(),
         })
@@ -194,6 +196,7 @@ impl Window {
         &self.driver
     }
 
+    /// Page and window snapshots. Pointer-only changes go to the other viewers' pipes.
     pub fn state(&self) -> watch::Receiver<State> {
         self.state.clone()
     }
@@ -258,6 +261,7 @@ pub struct Pipe {
     viewer: String,
     seat: u64,
     closed: oneshot::Receiver<()>,
+    after_motion: bool,
     mailbox: Arc<Mailbox>,
     events: mpsc::Sender<Event>,
 }
@@ -265,7 +269,7 @@ pub struct Pipe {
 #[derive(Default)]
 pub(crate) struct Mailbox {
     pub(crate) pictures: viewer::Pictures,
-    state: Mutex<Option<State>>,
+    state: Mutex<Option<ToViewer>>,
     ready: Notify,
 }
 
@@ -280,7 +284,7 @@ impl Mailbox {
 
     fn put(&self, mut state: State) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(earlier) = waiting.take() {
+        if let Some(ToViewer::State(earlier)) = waiting.take() {
             if state.copied.is_none() {
                 state.copied = earlier.copied;
             }
@@ -288,12 +292,48 @@ impl Mailbox {
                 state.icons.entry(tab).or_insert(icon);
             }
         }
-        *waiting = Some(state);
+        *waiting = Some(ToViewer::State(Box::new(state)));
         drop(waiting);
         self.ready.notify_one();
     }
 
-    fn take(&self) -> Option<State> {
+    // A pending snapshot must keep its chooser, clipboard, icons and layer.
+    // Subsequent motion supersedes only the same viewer's earlier coordinates.
+    fn motion(&self, pointer: &Pointer) {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let pointers = match waiting.get_or_insert_with(|| ToViewer::Motion { motion: Vec::new() })
+        {
+            ToViewer::State(state) => &mut state.pointers,
+            ToViewer::Motion { motion } => motion,
+        };
+        if let Some(old) = pointers.iter_mut().find(|old| old.viewer == pointer.viewer) {
+            old.clone_from(pointer);
+        } else {
+            pointers.push(pointer.clone());
+        }
+        drop(waiting);
+        self.ready.notify_one();
+    }
+
+    fn next(&self, after_motion: &mut bool) -> Option<Bytes> {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        // A tab change must precede its picture. Continuous cursor traffic
+        // should never keep a slow reader from reaching that picture.
+        if !matches!(*waiting, Some(ToViewer::State(_)))
+            && (*after_motion || waiting.is_none())
+            && let Some(frame) = self.pictures.take()
+        {
+            *after_motion = false;
+            return Some(frame);
+        }
+        let update = waiting.take()?;
+        drop(waiting);
+        *after_motion = matches!(update, ToViewer::Motion { .. });
+        Some(update.encode())
+    }
+
+    #[cfg(test)]
+    fn take(&self) -> Option<ToViewer> {
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -316,10 +356,7 @@ impl Pipe {
 
     pub async fn receive(&mut self) -> Option<Bytes> {
         loop {
-            if let Some(state) = self.mailbox.take() {
-                return Some(ToViewer::State(Box::new(state)).encode());
-            }
-            if let Some(message) = self.mailbox.pictures.take() {
+            if let Some(message) = self.mailbox.next(&mut self.after_motion) {
                 return Some(message);
             }
             if self.closed.is_terminated() {
@@ -410,7 +447,6 @@ struct Seat {
     number: u64,
     _open: oneshot::Sender<()>,
     mailbox: Arc<Mailbox>,
-    pointer: Option<(f64, f64)>,
     size: Option<Size>,
     watching: Option<Watching>,
     decoders: Vec<Decoder>,
@@ -588,6 +624,8 @@ struct Live {
     published: watch::Sender<State>,
     used: watch::Sender<Option<Instant>>,
     dirty: bool,
+    moved: HashSet<String>,
+    next_motion: Instant,
     size: Size,
     reported: Vec<EngineTab>,
     active: Option<i64>,
@@ -646,6 +684,8 @@ impl Live {
             published,
             used,
             dirty: false,
+            moved: HashSet::new(),
+            next_motion: now,
             size: FIRST_SIZE,
             reported: Vec::new(),
             active: None,
@@ -705,6 +745,9 @@ impl Live {
                     if self.sync_adblock() {
                         self.publish();
                     }
+                }
+                _ = async { tokio::time::sleep_until(self.next_motion.into()).await }, if !self.moved.is_empty() => {
+                    self.publish_motion();
                 }
                 _ = tick.tick() => {
                     if self.tick() {
@@ -799,22 +842,59 @@ impl Live {
         !self.flow.is_empty() || self.seats.values().any(Seat::hosts_layer)
     }
 
+    fn point(&mut self, viewer: &str, x: f64, y: f64) {
+        let Some(seat) = self.seats.get(viewer) else {
+            return;
+        };
+        if let Some(old) = self.state.pointers.iter_mut().find(|p| p.viewer == viewer) {
+            if (old.x, old.y) == (x, y) {
+                return;
+            }
+            (old.x, old.y) = (x, y);
+        } else {
+            self.state.pointers.push(Pointer {
+                viewer: viewer.to_owned(),
+                person: seat.viewer.person.clone(),
+                name: seat.viewer.name.clone(),
+                x,
+                y,
+            });
+        }
+        if !self.moved.contains(viewer)
+            && self
+                .seats
+                .values()
+                .any(|other| other.watching.is_some() && other.viewer.person != seat.viewer.person)
+        {
+            self.moved.insert(viewer.to_owned());
+        }
+    }
+
+    fn forget_pointer(&mut self, viewer: &str) {
+        self.state.pointers.retain(|p| p.viewer != viewer);
+        self.moved.remove(viewer);
+    }
+
+    fn publish_motion(&mut self) {
+        self.next_motion = Instant::now() + POINTER_INTERVAL;
+        for pointer in self
+            .state
+            .pointers
+            .iter()
+            .filter(|p| self.moved.contains(&p.viewer))
+        {
+            for seat in self.seats.values() {
+                if seat.watching.is_some() && seat.viewer.person != pointer.person {
+                    seat.mailbox.motion(pointer);
+                }
+            }
+        }
+        self.moved.clear();
+    }
+
     fn publish(&mut self) {
         self.dirty = false;
-        self.state.pointers = self
-            .seats
-            .values()
-            .filter_map(|seat| {
-                let (x, y) = seat.pointer?;
-                Some(Pointer {
-                    viewer: seat.viewer.id.clone(),
-                    person: seat.viewer.person.clone(),
-                    name: seat.viewer.name.clone(),
-                    x,
-                    y,
-                })
-            })
-            .collect();
+        self.moved.clear();
         self.published.send_replace(self.state.clone());
         let icons = std::mem::take(&mut self.new_icons);
         for seat in self.seats.values().filter(|seat| seat.watching.is_some()) {
@@ -879,7 +959,6 @@ impl Live {
                         number: seat,
                         _open: open,
                         mailbox,
-                        pointer: None,
                         size: None,
                         watching: None,
                         decoders: Vec::new(),
@@ -889,6 +968,7 @@ impl Live {
                     },
                 );
                 if let Some(left) = replaced {
+                    self.forget_pointer(&left.viewer.id);
                     if self.in_control(&left.viewer.id) {
                         self.interrupt_input();
                         self.control = Some(Control::of(&left.viewer.id));
@@ -1196,13 +1276,13 @@ impl Live {
             return;
         }
         let now = Instant::now();
-        let message = ToViewer::Frame(Frame {
+        let message = Frame {
             id: self.next_frame,
             codec: picture.codec,
             kind: FrameKind::Key,
             region: picture.region,
             data: picture.data,
-        })
+        }
         .encode();
         for seat in self
             .seats
@@ -1217,6 +1297,9 @@ impl Live {
 
     fn retire_tab(&mut self) {
         self.interrupt_input();
+        self.dirty |= !self.state.pointers.is_empty();
+        self.state.pointers.clear();
+        self.moved.clear();
         // A URL entered during initial creation belongs to the first tab.
         // Once a tab is known its pending action must never follow a switch.
         if self.active.is_some()
@@ -1477,6 +1560,7 @@ impl Live {
     }
 
     fn gone(&mut self, left: &Seat) {
+        self.forget_pointer(&left.viewer.id);
         if self.in_control(&left.viewer.id) {
             self.interrupt_input();
             self.control = self
@@ -1652,12 +1736,8 @@ impl Live {
             Input::Device(input) => {
                 // A spectator's cursor is part of presence even when their
                 // movement must not reach Chromium during a held gesture.
-                if let viewer::Input::Mouse { x, y, .. } = input
-                    && let Some(seat) = self.seats.get_mut(viewer)
-                    && seat.pointer != Some((*x, *y))
-                {
-                    seat.pointer = Some((*x, *y));
-                    self.dirty = true;
+                if let viewer::Input::Mouse { x, y, .. } = input {
+                    self.point(viewer, *x, *y);
                 }
                 let acts = input.takes_control();
                 if switching
@@ -1854,9 +1934,11 @@ impl Live {
         context: Option<MenuContext>,
     ) -> Menu {
         let (x, y) = self
-            .seats
-            .get(&viewer)
-            .and_then(|seat| seat.pointer)
+            .state
+            .pointers
+            .iter()
+            .find(|p| p.viewer == viewer)
+            .map(|p| (p.x, p.y))
             .unwrap_or_else(|| {
                 (
                     f64::from(self.state.width) / 2.0,
@@ -2215,13 +2297,17 @@ mod tests {
             viewer: id.to_owned(),
             seat,
             closed,
+            after_motion: false,
             mailbox,
             events: mpsc::channel(1).0,
         }
     }
 
     fn newest(pipe: &Pipe) -> Option<State> {
-        pipe.mailbox.take()
+        match pipe.mailbox.take()? {
+            ToViewer::State(state) => Some(*state),
+            ToViewer::Motion { .. } => panic!("expected a window snapshot"),
+        }
     }
 
     fn copied(pipe: &Pipe) -> Option<String> {
@@ -2754,6 +2840,100 @@ mod tests {
             .map(|text| serde_json::from_str::<serde_json::Value>(&text).unwrap())
             .filter(|message| message["method"].as_str().unwrap().starts_with("Input."))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn pointer_motion_is_for_other_people_only_and_coalesces_per_viewer() {
+        let mut live = live();
+        let phone = watching_of(&mut live, "phone", "ana").await;
+        let mac = watching_of(&mut live, "mac", "ana").await;
+        live.publish();
+        newest(&phone);
+        newest(&mac);
+        live.point("phone", 10., 20.);
+        assert!(live.moved.is_empty());
+        let mut bob = watching(&mut live, "bob").await;
+        assert_eq!(newest(&bob).unwrap().pointers[0].x, 10.);
+        let observer = live.published.subscribe();
+        for x in 1..=80 {
+            live.point("phone", f64::from(x), 22.);
+            live.point("mac", 60., f64::from(x));
+            if x % 2 == 0 {
+                live.publish_motion();
+            }
+        }
+        assert!(!observer.has_changed().unwrap());
+        assert!(newest(&phone).is_none());
+        assert!(newest(&mac).is_none());
+        let message = bob.receive().await.unwrap();
+        let delta: serde_json::Value = viewer::from_json(&message).unwrap();
+        assert_eq!(
+            delta,
+            json!({"motion":[
+                {"viewer":"phone","person":"ana","name":"ana","x":80.,"y":22.},
+                {"viewer":"mac","person":"ana","name":"ana","x":60.,"y":80.}
+            ]})
+        );
+        live.point("phone", 80., 22.);
+        assert!(live.moved.is_empty());
+        assert!(newest(&bob).is_none());
+    }
+
+    #[tokio::test]
+    async fn pointer_motion_cannot_displace_a_picker_copy_or_next_tab() {
+        let mut live = live();
+        let ana = watching(&mut live, "ana").await;
+        let bob = watching(&mut live, "bob").await;
+        open_chooser(&mut live, 1).await;
+        live.copy("notes");
+        live.new_icons.insert("1".into(), "icon".into());
+        live.publish();
+        live.point("bob", 8., 9.);
+        live.publish_motion();
+        live.point("bob", 88., 99.);
+        live.publish_motion();
+        let snapshot = newest(&ana).unwrap();
+        assert_eq!(snapshot.pointers.len(), 1);
+        assert_eq!(snapshot.pointers[0].x, 88.);
+        assert_eq!(snapshot.copied.as_deref(), Some("notes"));
+        assert_eq!(snapshot.icons["1"], "icon");
+        assert!(snapshot.chooser.is_some());
+        assert!(newest(&bob).unwrap().copied.is_none());
+        live.point("bob", 71., 9.);
+        live.publish_motion();
+        live.handle(Event::Leave {
+            viewer: "bob".into(),
+            seat: bob.seat,
+        })
+        .await;
+        live.tick();
+        assert!(newest(&ana).unwrap().pointers.is_empty());
+        let _back = watching(&mut live, "bob").await;
+        live.point("bob", 117., 39.);
+        live.publish_motion();
+        live.tabs(vec![attached(&live.engine, 2)], Some(2));
+        assert!(newest(&ana).unwrap().pointers.is_empty());
+        assert!(live.moved.is_empty());
+    }
+
+    #[tokio::test]
+    async fn continuous_motion_cannot_starve_a_slow_viewers_video() {
+        let mut live = live();
+        let _ana = watching(&mut live, "ana").await;
+        let mut bob = watching(&mut live, "bob").await;
+        drop(newest(&bob));
+        let frame = viewer::unchanged();
+        assert!(bob.mailbox.picture(frame.clone()));
+        live.point("ana", 10., 20.);
+        live.publish_motion();
+        let _first = bob.receive().await;
+        live.point("ana", 20., 30.);
+        live.publish_motion();
+        assert_eq!(bob.receive().await, Some(frame));
+        live.publish();
+        assert!(bob.mailbox.picture(viewer::unchanged()));
+        let newest: serde_json::Value = viewer::from_json(&bob.receive().await.unwrap()).unwrap();
+        assert!(newest.get("tabs").is_some());
     }
 
     #[tokio::test]

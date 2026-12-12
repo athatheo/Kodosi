@@ -1,5 +1,6 @@
 #include "SessionFixture.hpp"
 #include "canvas/BrowserSurface.hpp"
+#include "canvas/BrowserVideo.hpp"
 #include "canvas/ScreenVideo.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/CanvasModel.hpp"
@@ -491,6 +492,39 @@ private slots:
         QVERIFY(first.value(QStringLiteral("more")).toBool());
         QCOMPARE(first.value(QStringLiteral("data")).toString().size() % 4, 0);
         QVERIFY(!commands.values.at(2).value(QStringLiteral("more")).toBool());
+    }
+
+    void movingBrowserPointersLeaveTheWindowAndChooserAlone()
+    {
+        class View final : public kodosi::BrowserVideo {
+        public:
+            using BrowserVideo::forget;
+            using BrowserVideo::take;
+        };
+        View video;
+        const auto pointer = [](const QString& viewer, int x) {
+            return QJsonObject { { QStringLiteral("viewer"), viewer }, { QStringLiteral("x"), x } };
+        };
+        const auto left = QStringLiteral("left");
+        const auto right = QStringLiteral("right");
+        const QJsonObject window { { QStringLiteral("width"), 800 },
+            { QStringLiteral("chooser"), QJsonObject { { QStringLiteral("id"), QStringLiteral("first") } } } };
+        video.take(window);
+        QSignalSpy windows(&video, &View::windowChanged);
+        QSignalSpy moves(&video, &View::pointersChanged);
+        const QJsonObject motion { { QStringLiteral("motion"), QJsonArray { pointer(left, 5), pointer(right, 80) } } };
+        video.take(motion);
+        video.take(motion);
+        video.take({ { QStringLiteral("motion"), QJsonArray { pointer(left, 12) } } });
+        QCOMPARE(windows.count(), 0);
+        QCOMPARE(moves.count(), 2);
+        QCOMPARE(video.window(), window.toVariantMap());
+        QCOMPARE(video.pointers(), (QJsonArray { pointer(left, 12), pointer(right, 80) }).toVariantList());
+        video.take(window);
+        QVERIFY(video.pointers().isEmpty());
+        video.take(motion);
+        video.forget();
+        QVERIFY(video.pointers().isEmpty());
     }
 
     void aNewControllerImmediatelyEndsLocalZoomControl()

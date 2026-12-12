@@ -1042,11 +1042,13 @@ Item {
                 }
             }
             Repeater {
-                model: root.parts.pointers || []
+                model: video.pointers.length
 
                 Rectangle {
-                    required property var modelData
-                    readonly property var at: video.viewPoint(modelData.x, modelData.y)
+                    required property int index
+                    readonly property var peer: video.pointers[index]
+                    readonly property var at: peer && video.width && video.height && root.parts.width && root.parts.height
+                        ? video.viewPoint(peer.x, peer.y) : null
 
                     x: at ? at.x : 0
                     y: at ? at.y : 0
@@ -1054,13 +1056,13 @@ Item {
                     width: name.implicitWidth + 10
                     height: name.implicitHeight + 2
                     radius: height / 2
-                    color: Identity.personTint(modelData.person)
+                    color: peer ? Identity.personTint(peer.person) : "transparent"
 
                     PlainLabel {
                         id: name
 
                         anchors.centerIn: parent
-                        text: parent.modelData.name
+                        text: parent.peer ? parent.peer.name : ""
                         color: KodosiTheme.onTint
                         font.pixelSize: KodosiTheme.fontCaption
                     }

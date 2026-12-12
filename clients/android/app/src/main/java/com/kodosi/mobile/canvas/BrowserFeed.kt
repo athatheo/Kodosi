@@ -20,6 +20,8 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
     internal val files = BrowserFiles()
     val window: StateFlow<JsonObject>
         field = MutableStateFlow(fields())
+    val pointers: StateFlow<Map<String, JsonObject>>
+        field = MutableStateFlow(emptyMap<String, JsonObject>())
     val icons: StateFlow<Map<String, ImageBitmap>>
         field = MutableStateFlow(emptyMap<String, ImageBitmap>())
 
@@ -42,19 +44,27 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
 
     override fun watchRequest(request: JsonObject) = files.watch(request)
 
-    override fun disconnected() = files.disconnected()
+    override fun disconnected() {
+        pointers.value = emptyMap()
+        files.disconnected()
+    }
 
     override fun take(message: JsonObject) {
+        val motion = "motion" in message
+        pointers.value = buildMap {
+            if (motion) putAll(pointers.value)
+            for (pointer in message.objects(if (motion) "motion" else "pointers")) {
+                val viewer = pointer.string("viewer") ?: continue
+                put(viewer, pointer)
+            }
+        }
+        if (motion) return
         files.received(message["chooser"] as? JsonObject)
         val changed = message["icons"] as? JsonObject
         if (!changed.isNullOrEmpty() || (icons.value.isNotEmpty() && message["tabs"] != window.value["tabs"])) {
             keepIcons(message)
         }
-        window.value = if ("copied" in message || "icons" in message || "chooser" in message) {
-            JsonObject(message - setOf("copied", "icons", "chooser"))
-        } else {
-            message
-        }
+        window.value = JsonObject(message - setOf("copied", "icons", "chooser", "pointers"))
     }
 
     private fun keepIcons(state: JsonObject) {

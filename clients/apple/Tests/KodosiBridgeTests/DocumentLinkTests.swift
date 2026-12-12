@@ -337,13 +337,29 @@ func `a rejected part retires the whole pipe before another edit can complete th
         return chooser
     }
 
+    func move(_ viewer: String, to x: Int) {
+        video.message(pipe, Data(#"""
+        {"motion":[{"viewer":"\#(viewer)","person":"id","name":"A","x":\#(x),"y":9.25}]}
+        """#.utf8))
+    }
+
     let first = try await choose("first")
+    let beforeMotion = feed.window
+    move("left", to: 5)
+    move("right", to: 80)
+    move("left", to: 12)
+    for _ in 0 ..< 100 where feed.pointers.first?.x != 12 {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    #expect(feed.pointers.map(\.x) == [12, 80])
+    #expect(feed.window == beforeMotion)
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
     try Data("test".utf8).write(to: file)
     defer { try? FileManager.default.removeItem(at: file) }
     let giving = Task { await feed.give([file], to: first) }
     let attach = try await log.next("canvas.attach")
     let second = try await choose("second")
+    #expect(feed.pointers.isEmpty)
     let reply = try documentEvent("canvas.result", [
         "operation": "canvas.attach", "requestId": #require(attach["requestId"]), "answer": ["key": "saved"],
     ])
