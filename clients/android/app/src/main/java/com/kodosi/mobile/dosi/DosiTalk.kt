@@ -19,6 +19,7 @@ import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.TalkRuntime
+import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
 import java.io.File
 import java.security.MessageDigest
@@ -70,6 +71,9 @@ internal class DosiTalk(
     var phase by mutableStateOf(Phase.OFF)
         private set
 
+    var computer by mutableStateOf<DosiComputer?>(null)
+        private set
+
     var shown by mutableStateOf<Shown?>(null)
         private set
 
@@ -85,7 +89,6 @@ internal class DosiTalk(
 
     private val main = Handler(Looper.getMainLooper())
 
-    @Volatile
     private var words: DosiTalkWords? = null
     private var sound: DosiTalkSound? = null
     private var opening: Job? = null
@@ -93,12 +96,13 @@ internal class DosiTalk(
     private var startedAt = 0L
     private var ending = false
     private var endingAt = 0L
-    private var startingTalk = false
+    private var startRequest: String? = null
 
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
         if (phase != Phase.OFF) return
         com.kodosi.mobile.chat.MessageReader.stop()
+        this.computer = computer
         phase = Phase.STARTING
         note = null
         changed()
@@ -121,12 +125,19 @@ internal class DosiTalk(
                 fail(TalkNote.FAILED)
                 return@launch
             }
-            words = DosiTalkWords(
-                context,
-                words = runtime::talkWords,
-                listening = { listens -> if (listens) listen(runtime, computer, models) },
-                stopped = ::fail
-            ).also { it.start(names) }
+            try {
+                val recognizer = DosiTalkWords(
+                    context,
+                    words = runtime::talkWords,
+                    listening = { listens -> if (listens) listen(runtime, computer, models) },
+                    stopped = ::fail
+                )
+                words = recognizer
+                recognizer.start(names)
+            } catch (error: Exception) {
+                Log.w(TAG, "The recognizer of a talk with Dosi could not start.", error)
+                fail(TalkNote.FAILED)
+            }
         }
     }
 
@@ -139,22 +150,23 @@ internal class DosiTalk(
     fun receive(event: RuntimeEvent) {
         when (event.type) {
             "talk.result" -> {
-                if (phase == Phase.STARTING && startingTalk && event.string("operation") == "talk.start") {
-                    startingTalk = false
+                // The first state can arrive in this batch before the awaiting coroutine resumes.
+                val id = startRequest ?: return
+                if (event.string("operation") == "talk.start" && event.string("requestId") == id) {
+                    startRequest = null
                     phase = Phase.ON
                 }
             }
 
             "talk.state" -> {
+                if (phase != Phase.ON) return
                 val next = (event["talk"] as? JsonObject)?.let {
                     RuntimeJson.decodeFromJsonElement(Shown.serializer(), it)
                 }
                 event.string("problem")?.let(notify)
-                // Before the runtime has this talk, a state is one of the talk before it.
-                if (phase != Phase.ON) return
                 if (next == null) {
                     close()
-                } else {
+                } else if (!ending) {
                     shown = next
                     sound?.lower(next.low)
                     DosiTalkService.show(next.phase)
@@ -162,17 +174,20 @@ internal class DosiTalk(
             }
 
             // The recognizer ends its session to settle its words, so it does that only for the last ones.
-            "talk.finish" -> if (event.bool("last") == true) words?.settle(SystemClock.uptimeMillis())
+            "talk.finish" -> if (phase == Phase.ON && !ending && event.bool("last") == true) {
+                words?.settle(SystemClock.uptimeMillis())
+            }
         }
     }
 
     private fun listen(runtime: TalkRuntime, computer: DosiComputer, models: File) {
         if (phase != Phase.STARTING || sound != null) return
+        val recognizer = words ?: return
         val device = DosiTalkSound(
             context,
             runtime,
-            heard = { heard, count -> words?.hear(heard, count) },
-            lost = { main.post(::end) }
+            heard = recognizer::hear,
+            lost = { main.post { if (words === recognizer) end() } }
         )
         if (!device.start()) {
             fail(TalkNote.FAILED)
@@ -181,21 +196,19 @@ internal class DosiTalk(
         sound = device
         runtime.talkSpeaker = device
         opening = scope.launch {
-            device.routed()
-            startingTalk = true
             try {
-                commands.request("talk.start", fields("device" to computer.device, "models" to models.path))
-                startingTalk = false
-                if (phase == Phase.OFF) {
-                    commands.perform("talk.stop")
-                    return@launch
-                }
-                phase = Phase.ON
+                device.routed()
+                if (sound !== device) return@launch
+                val id = UuidV7.generate()
+                startRequest = id
+                commands.request(
+                    "talk.start",
+                    fields("requestId" to id, "device" to computer.device, "models" to models.path)
+                )
             } catch (cancelled: CancellationException) {
-                startingTalk = false
                 throw cancelled
             } catch (error: Exception) {
-                startingTalk = false
+                if (sound !== device) return@launch
                 end()
                 error.localizedMessage?.let(notify)
             }
@@ -217,7 +230,8 @@ internal class DosiTalk(
     private fun close() {
         ending = false
         endingAt = 0L
-        startingTalk = false
+        startRequest = null
+        computer = null
         opening?.cancel()
         ticking?.cancel()
         opening = null
@@ -240,7 +254,7 @@ internal class DosiTalk(
         words?.tick(now)
         level = sound?.level ?: 0f
         if (ending && now - endingAt >= ENDING_MILLIS) {
-            close()
+            end()
             return
         }
         if (shown == null && !ending && now - startedAt >= READY_MILLIS) {

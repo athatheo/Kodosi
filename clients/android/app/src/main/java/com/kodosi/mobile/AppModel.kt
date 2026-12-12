@@ -21,6 +21,8 @@ import com.kodosi.mobile.dosi.DosiTalk
 import com.kodosi.mobile.dosi.DosiTalkService
 import com.kodosi.mobile.dosi.DosiTalkStartActivity
 import com.kodosi.mobile.dosi.computer
+import com.kodosi.mobile.dosi.mayContinueTalk
+import com.kodosi.mobile.dosi.talkComputer
 import com.kodosi.mobile.notes.NotesPages
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.notifications.MessagingService
@@ -111,7 +113,8 @@ class AppModel(
     val friendInvite = MutableStateFlow<String?>(null)
     val deviceJoin = MutableStateFlow<String?>(null)
 
-    val talkWanted = MutableStateFlow(false)
+    val talkWanted: StateFlow<Boolean>
+        field = MutableStateFlow(false)
     private var talkWish: Job? = null
 
     fun wantTalk() {
@@ -122,6 +125,13 @@ class AppModel(
             talkWanted.value = false
         }
     }
+
+    internal fun cancelTalkWish() {
+        talkWish?.cancel()
+        talkWish = null
+        talkWanted.value = false
+    }
+
     val projects = ProjectStore(commands)
     val people = PeopleStore(commands)
     val sharing = SharingApprovals(commands)
@@ -175,9 +185,21 @@ class AppModel(
     }
     internal val dosiTalk = DosiTalk(application, commands, scope, ::notify).also { it.changed = ::talkChanged }
 
-    internal fun talkNames(): List<String> = listOf("Dosi", "Kodosi") +
-        sessions.state.value.sessions.filter { !it.hidden }.map { it.name } +
-        projects.state.value.projects.map { it.name }
+    internal fun startDosiTalk(device: String) {
+        if (!inFront || lock.locked.value || !dosiTalk.available || !dosiTalk.permitted) return
+        val computer = dosi.state.value.talkComputer(account.state.value) ?: return
+        if (computer.device != device) return
+        val names = listOf("Dosi", "Kodosi") +
+            sessions.state.value.sessions.filter { !it.hidden }.map { it.name } +
+            projects.state.value.projects.map { it.name }
+        dosiTalk.start(computer, names)
+    }
+
+    private fun checkDosiTalkAccess() {
+        val computer = dosiTalk.computer ?: return
+        if (!dosi.state.value.mayContinueTalk(account.state.value, computer)) dosiTalk.end()
+    }
+
     val canvas = CanvasStore(commands, words)
     val video = VideoPipes(
         commands,
@@ -443,6 +465,8 @@ class AppModel(
         if (!restoring) incomingShare?.takeIf { it.account != userId }?.let(::dismissShare)
         releaseKeptTerminals()
         terminals.clear()
+        if (account.state.value.userId != null) cancelTalkWish()
+        dosiTalk.end()
         account.reset(userId)
         sessions.reset()
         launchers.clear()
@@ -452,10 +476,6 @@ class AppModel(
         people.reset()
         sharing.reset()
         dosi.reset()
-        dosiTalk.end()
-        talkWish?.cancel()
-        talkWish = null
-        talkWanted.value = false
         MessageReader.stop()
         documents.reset()
         canvas.reset()
@@ -494,6 +514,8 @@ class AppModel(
 
             "auth" -> {
                 account.receiveAuth(event)
+                if (event.type == "auth.required") cancelTalkWish()
+                checkDosiTalkAccess()
                 if (incomingShare != null &&
                     (event.type == "auth.required" || (event.type == "auth.ready" && !account.state.value.isReady))
                 ) {
@@ -512,6 +534,7 @@ class AppModel(
 
             "devices" -> {
                 account.receiveDevices(event)
+                if (event.type == "devices.list") checkDosiTalkAccess()
                 refreshShareShortcuts()
                 updatePush()
             }
@@ -545,7 +568,10 @@ class AppModel(
             "dosi" -> {
                 dosi.receive(event)
                 if (event.type == "dosi.canvases") observeCanvases()
-                if (event.type == "dosi.snapshot") refreshShareShortcuts()
+                if (event.type == "dosi.snapshot") {
+                    checkDosiTalkAccess()
+                    refreshShareShortcuts()
+                }
             }
 
             "talk" -> dosiTalk.receive(event)
@@ -581,6 +607,7 @@ class AppModel(
         notificationJob = null
         releaseKeptTerminals()
         terminals.clear()
+        cancelTalkWish()
         dosiTalk.end()
         dosiTalk.runtime = null
         MessageReader.stop()

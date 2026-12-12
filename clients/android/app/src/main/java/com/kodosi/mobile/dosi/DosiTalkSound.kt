@@ -77,9 +77,20 @@ internal class DosiTalkSound(
     private var noise: NoiseSuppressor? = null
     private var threads = emptyList<Thread>()
 
-    @SuppressLint("MissingPermission")
     fun start(): Boolean {
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        return try {
+            open()
+            true
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "The audio of a talk with Dosi could not start.", error)
+            stop()
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun open() {
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         route()
         val heardFormat = AudioFormat.Builder()
@@ -92,69 +103,68 @@ internal class DosiTalkSound(
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
             .build()
-        val record = runCatching {
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                .setAudioFormat(heardFormat)
-                .setBufferSizeInBytes(
-                    maxOf(
-                        AudioRecord.getMinBufferSize(
-                            Ffi.TALK_MICROPHONE_RATE,
-                            AudioFormat.CHANNEL_IN_MONO,
-                            AudioFormat.ENCODING_PCM_16BIT
-                        ),
-                        HEARD_SAMPLES * Short.SIZE_BYTES * 8
-                    )
+        val record = AudioRecord.Builder()
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setAudioFormat(heardFormat)
+            .setBufferSizeInBytes(
+                maxOf(
+                    AudioRecord.getMinBufferSize(
+                        Ffi.TALK_MICROPHONE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    ),
+                    HEARD_SAMPLES * Short.SIZE_BYTES * 8
                 )
-                .build()
-        }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED }
-        val track = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(voice)
-                .setAudioFormat(saidFormat)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(
-                    maxOf(
-                        AudioTrack.getMinBufferSize(
-                            Ffi.TALK_VOICE_RATE,
-                            AudioFormat.CHANNEL_OUT_MONO,
-                            AudioFormat.ENCODING_PCM_FLOAT
-                        ),
-                        Ffi.TALK_VOICE_RATE / 4 * Float.SIZE_BYTES
-                    )
-                )
-                .build()
-                // By itself the system waits for a full buffer before the first sound.
-                .also { it.startThresholdInFrames = Ffi.TALK_VOICE_RATE / 50 }
-        }.getOrNull()?.takeIf { it.state == AudioTrack.STATE_INITIALIZED }
+            )
+            .build()
         microphone = record
+        check(record.state == AudioRecord.STATE_INITIALIZED)
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(voice)
+            .setAudioFormat(saidFormat)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(
+                maxOf(
+                    AudioTrack.getMinBufferSize(
+                        Ffi.TALK_VOICE_RATE,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_FLOAT
+                    ),
+                    Ffi.TALK_VOICE_RATE / 4 * Float.SIZE_BYTES
+                )
+            )
+            .build()
         loudspeaker = track
-        if (record == null || track == null) {
-            stop()
-            return false
-        }
+        check(track.state == AudioTrack.STATE_INITIALIZED)
+        // By itself the system waits for a full buffer before the first sound.
+        track.startThresholdInFrames = Ffi.TALK_VOICE_RATE / 50
         if (AcousticEchoCanceler.isAvailable()) {
             echo = AcousticEchoCanceler.create(record.audioSessionId)?.also { it.enabled = true }
         }
         if (NoiseSuppressor.isAvailable()) {
             noise = NoiseSuppressor.create(record.audioSessionId)?.also { it.enabled = true }
         }
-        val started = runCatching {
-            record.startRecording()
-            track.play()
-        }.isSuccess
-        if (!started) {
-            stop()
-            return false
-        }
+        record.startRecording()
+        track.play()
         running = true
         audio.registerAudioDeviceCallback(devices, null)
         awake.acquire(AWAKE_MILLIS)
         threads = listOf(
-            thread(name = "kodosi-talk-microphone") { hear(record) },
-            thread(name = "kodosi-talk-loudspeaker") { play(track) }
+            audioThread("kodosi-talk-microphone") { hear(record) },
+            audioThread("kodosi-talk-loudspeaker") { play(track) }
         )
-        return true
+    }
+
+    private fun audioThread(name: String, work: () -> Unit): Thread = thread(name = name) {
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            work()
+        } catch (error: RuntimeException) {
+            if (running) {
+                Log.w(TAG, "A talk with Dosi lost its audio.", error)
+                lost()
+            }
+        }
     }
 
     // A Bluetooth headset takes a moment to carry the talk, and the first sound must not come before it.
@@ -197,7 +207,7 @@ internal class DosiTalkSound(
         loudspeaker = null
         // The thread of the microphone waits for sound until the microphone stops.
         runCatching { stoppingMic?.stop() }
-        runCatching { stoppingTrack?.stop() }
+        runCatching { stoppingTrack?.let(::discardAudio) }
         level = 0f
         audio.unregisterAudioDeviceCallback(devices)
         if (awake.isHeld) awake.release()
@@ -258,16 +268,12 @@ internal class DosiTalkSound(
     }
 
     private fun hear(record: AudioRecord) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val sound = ShortArray(HEARD_SAMPLES)
         val samples = FloatArray(HEARD_SAMPLES)
         while (running) {
             val count = record.read(sound, 0, sound.size)
-            if (count < 0) {
-                Log.w(TAG, "The microphone of a talk with Dosi stopped with $count.")
-                if (running) lost()
-                return
-            }
+            if (!running) return
+            check(count >= 0) { "The microphone stopped with $count." }
             var power = 0f
             for (index in 0 until count) {
                 samples[index] = sound[index] / FULL_SCALE
@@ -281,17 +287,24 @@ internal class DosiTalkSound(
         }
     }
 
+    // AudioTrack.stop() drains a stream. Interruptions and hangups must discard the queued voice.
+    private fun discardAudio(track: AudioTrack) {
+        synchronized(track) {
+            track.pause()
+            track.flush()
+            if (running) track.play()
+        }
+    }
+
     private fun play(track: AudioTrack) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val stamp = AudioTimestamp()
         var sound: FloatArray? = null
         var written = 0
         while (running) {
             if (sound == null) playback.awaitWork()
+            if (!running) return
             if (playback.takeHush()) {
-                track.pause()
-                track.flush()
-                track.play()
+                discardAudio(track)
                 sound = null
             }
             if (sound == null) {
@@ -301,11 +314,7 @@ internal class DosiTalkSound(
             var wrote = 0
             sound?.let { samples ->
                 wrote = track.write(samples, written, samples.size - written, AudioTrack.WRITE_NON_BLOCKING)
-                if (wrote < 0) {
-                    Log.w(TAG, "The loudspeaker of a talk with Dosi stopped with $wrote.")
-                    if (running) lost()
-                    return
-                }
+                check(wrote >= 0) { "The loudspeaker stopped with $wrote." }
                 written += wrote
                 if (written == samples.size) sound = null
             }

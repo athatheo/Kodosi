@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kodosi.mobile.account.AccountState
+import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.chat.ChatWriting
 import com.kodosi.mobile.chat.DraftAttachment
 import com.kodosi.mobile.chat.DraftFile
@@ -249,6 +250,7 @@ fun DosiState.rows(): List<DosiRow> = buildList {
 data class DosiSnapshot(
     val state: String,
     val shared: Boolean,
+    val syncProblem: String? = null,
     val items: List<DosiItem> = emptyList(),
     val earlier: Boolean = false,
     val queued: List<JsonObject> = emptyList(),
@@ -267,7 +269,7 @@ data class DosiState(
     val asked: String? = null
 ) {
     val busy: Boolean get() = snapshot?.state in setOf("working", "stopping")
-    val connected: Boolean get() = snapshot?.shared == true && snapshot.state != "connecting"
+    val connected: Boolean get() = snapshot?.shared == true && (snapshot.state == "idle" || busy)
     val questions: List<DosiItem> get() = items.filter {
         it.body.string("kind") == "question" &&
             it.body["answer"].toString() == "null"
@@ -319,14 +321,20 @@ fun DosiState.mood(listening: Boolean = false): DosiMood {
 private val READS = setOf("look", "read", "wait", "search", "fetch")
 
 fun DosiState.computers(account: AccountState): List<DosiComputer> {
-    val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }
-    val selected = account.devices.find { it.deviceId == device && !it.recoveryKey }
-        ?.let { DosiComputer(it.deviceId, it.label) }
-    val last = snapshot?.last?.takeIf { last ->
-        account.devices.any { it.deviceId == last.device && !it.recoveryKey }
-    }
-    return (computers + listOfNotNull(selected, last)).distinctBy { it.device }
+    val selected = account.otherDevice(device)
+    val last = account.otherDevice(snapshot?.last?.device)
+    return (account.computers + listOfNotNull(selected, last))
+        .distinctBy(Device::deviceId)
+        .map { DosiComputer(it.deviceId, it.label) }
 }
+
+internal fun DosiState.talkComputer(account: AccountState): DosiComputer? {
+    if (!account.isReady || !account.online || !connected) return null
+    return computer(account)?.takeIf { it.device in account.onlineHosts }
+}
+
+internal fun DosiState.mayContinueTalk(account: AccountState, computer: DosiComputer): Boolean =
+    account.isReady && connected && account.otherDevice(computer.device) != null
 
 fun DosiState.computer(account: AccountState): DosiComputer? {
     val computers = computers(account)
@@ -334,9 +342,10 @@ fun DosiState.computer(account: AccountState): DosiComputer? {
         ?: computers.firstOrNull { it.device == snapshot?.last?.device } ?: computers.firstOrNull()
 }
 
-fun DosiState.canvas(account: AccountState): RuntimeSession? = computer(account)?.let { chosen ->
-    canvases.firstOrNull { it.hostDeviceId == chosen.device && it.isOwner && it.ownerUserId == account.userId }
-}
+fun DosiState.canvas(account: AccountState, talking: DosiComputer? = null): RuntimeSession? =
+    (talking ?: computer(account))?.let { chosen ->
+        canvases.firstOrNull { it.hostDeviceId == chosen.device && it.isOwner && it.ownerUserId == account.userId }
+    }
 
 val DosiItem.showsOnCanvas: Boolean
     get() = body.string("action") == "show" &&
@@ -491,6 +500,7 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
     fun stop() = commands.perform("dosi.stop")
 
     suspend fun answer(item: DosiItem, choices: List<String>) {
+        if (item !in state.value.questions) return
         commands.request("dosi.answer", fields("itemId" to item.id, "choices" to choices))
     }
 

@@ -23,7 +23,7 @@ internal class TalkPlayback {
 
     fun sound(wave: Long, sentence: Long, samples: FloatArray) {
         lock.withLock {
-            if (wave < this.wave || samples.isEmpty()) return
+            if (closed || wave != this.wave || samples.isEmpty()) return
             val last = sentences.lastOrNull()
             if (last == null || last.id != sentence || last.to != null) sentences.addLast(Sentence(sentence, given))
             waiting.addLast(samples)
@@ -34,7 +34,7 @@ internal class TalkPlayback {
 
     fun ended(wave: Long, sentence: Long) {
         lock.withLock {
-            if (wave < this.wave) return
+            if (closed || wave != this.wave) return
             val last = sentences.lastOrNull()
             if (last == null || last.id != sentence || last.to != null) sentences.addLast(Sentence(sentence, given))
             sentences.last().to = given
@@ -44,21 +44,26 @@ internal class TalkPlayback {
 
     fun hush(wave: Long) {
         lock.withLock {
-            if (wave <= this.wave) return
+            if (closed || wave <= this.wave) return
             this.wave = wave
             hushed = true
-            waiting.clear()
-            sentences.clear()
-            given = 0
-            work.signal()
+            clear()
         }
     }
 
     fun close() {
         lock.withLock {
             closed = true
-            work.signal()
+            hushed = false
+            clear()
         }
+    }
+
+    private fun clear() {
+        waiting.clear()
+        sentences.clear()
+        given = 0
+        work.signal()
     }
 
     fun awaitWork() {

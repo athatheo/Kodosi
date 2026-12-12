@@ -36,8 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +115,7 @@ import com.kodosi.mobile.ui.LatestKey
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.MessageComposer
+import com.kodosi.mobile.ui.OfflineNote
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
@@ -125,6 +126,7 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
 import com.kodosi.mobile.ui.rememberRuntimePermission
 import com.kodosi.mobile.ui.snappy
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -138,8 +140,9 @@ fun DosiScreen(
     val state by model.dosi.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val computers = state.computers(account)
-    val computer = state.computer(account)
-    val shown = state.canvas(account)
+    val talk = model.dosiTalk
+    val computer = talk.computer ?: state.computer(account)
+    val shown = state.canvas(account, talk.computer)
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     var renewing by remember { mutableStateOf(false) }
@@ -182,19 +185,20 @@ fun DosiScreen(
         model.dosi.see()
         onPauseOrDispose { visible = false }
     }
-    val talk = model.dosiTalk
     val talking = talk.phase != DosiTalk.Phase.OFF
     LaunchedEffect(talking) {
         if (!talking) dismissedNotificationNote = false
     }
-    val canTalk = talk.available && computer != null && state.connected
-    val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }) {
-        computer?.let { talk.start(it, model.talkNames()) }
+    val canTalk = talk.available && state.talkComputer(account) != null
+    val startTalk = key(draft, computer?.device) {
+        rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }) {
+            if (model.dosi.draft === draft && computer != null) model.startDosiTalk(computer.device)
+        }
     }
     val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
     LaunchedEffect(talkWanted, canTalk, visible) {
         if (talkWanted && canTalk && visible) {
-            model.talkWanted.value = false
+            model.cancelTalkWish()
             if (!talking) startTalk()
         }
     }
@@ -215,7 +219,6 @@ fun DosiScreen(
         screen.keepScreenOn = talking
         onDispose { screen.keepScreenOn = false }
     }
-    SideEffect { if (talking && !canTalk) talk.end() }
     val fading = fade<Float>()
     val sizing = snappy<IntSize>()
     val rows = remember(state.items, state.canvases, state.busy) { state.rows() }
@@ -327,7 +330,9 @@ fun DosiScreen(
                                 )
                             } else {
                                 DosiWelcome(state.mood(listening = composing), model.dosi.canSubmit(account)) { ask ->
-                                    scope.launch { model.runAction { model.dosi.send(ask, computer) } }
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        model.runAction { model.dosi.send(ask, computer) }
+                                    }
                                 }
                             }
                         }
@@ -511,6 +516,20 @@ fun DosiScreen(
                 }
             }
         }
+        val connection = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+        val problem = state.snapshot?.syncProblem
+        when {
+            !account.online -> OfflineNote(model.account::retryConnection, connection)
+
+            problem != null -> ErrorNote(problem, connection) {
+                KodosiTextButton(onClick = model.account::retryConnection) { Text(stringResource(R.string.try_again)) }
+            }
+
+            state.snapshot?.state == "connecting" -> Row(connection, verticalAlignment = Alignment.CenterVertically) {
+                ProgressCaption(stringResource(R.string.connecting), Modifier.weight(1f))
+                KodosiTextButton(onClick = model.account::retryConnection) { Text(stringResource(R.string.try_again)) }
+            }
+        }
         Unfolding(attachments.refusal ?: draft.failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
         TalkNoteLine(talk.note, startTalk) { talk.note = null }
         val showNotificationNote = talking &&
@@ -609,7 +628,7 @@ fun DosiScreen(
             stringResource(R.string.new_chat),
             { renewing = false },
             {
-                scope.launch {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     model.runAction {
                         model.dosi.renew()
                         renewing = false
@@ -754,7 +773,7 @@ private fun DosiQuestion(model: AppModel, item: DosiItem) {
     val scope = rememberCoroutineScope()
     val answer: (List<String>) -> Unit = { values ->
         sending = true
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 model.runAction { model.dosi.answer(item, values) }
             } finally {
