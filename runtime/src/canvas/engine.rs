@@ -441,6 +441,14 @@ fn folder_of(version: &str) -> String {
 }
 
 fn usable(file: std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        // The host unpacks and owns the program, so it needs the owner execute bit.
+        if file.permissions().mode() & 0o100 == 0 {
+            return false;
+        }
+    }
     file.is_file() && file.len() > 0
 }
 
@@ -653,6 +661,15 @@ async fn remove_others(engines: &Path, version: &str) {
 mod tests {
     use super::*;
 
+    fn write_program(path: &Path) {
+        std::fs::write(path, b"program").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+
     fn browser_at(root: &Path) -> Arc<BrowserHost> {
         let host = BrowserHost::new(root, true);
         host.start(root.join("browser-fixture"));
@@ -797,7 +814,12 @@ mod tests {
         std::fs::create_dir(&program).unwrap();
         assert_eq!(installed(folder.path()).await, None);
         std::fs::remove_dir(&program).unwrap();
-        std::fs::write(&program, b"program").unwrap();
+        #[cfg(unix)]
+        {
+            std::fs::write(&program, b"no execute permission").unwrap();
+            assert!(installed(folder.path()).await.is_none());
+        }
+        write_program(&program);
         assert_eq!(
             installed(folder.path()).await,
             Some((
@@ -827,7 +849,7 @@ mod tests {
         let binary = bundle.join("Contents/MacOS/Kodosi Browser");
         std::fs::write(&binary, b"").unwrap();
         assert!(installed(folder.path()).await.is_none());
-        std::fs::write(&binary, b"program").unwrap();
+        write_program(&binary);
         assert_eq!(installed(folder.path()).await.unwrap().1, bundle);
     }
 
@@ -853,7 +875,7 @@ mod tests {
         assert_eq!(kept(folder.path(), earlier).await, None);
         let program = folder.path().join(folder_of(version)).join("bin/chrome");
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-        std::fs::write(&program, b"program").unwrap();
+        write_program(&program);
         let current = |link: u32| {
             serde_json::json!({ "version": version, "program": "bin/chrome", "link": link })
                 .to_string()
