@@ -412,12 +412,45 @@ wrap_load_handler! {
     }
 }
 
+fn separate_link(disposition: WindowOpenDisposition, user_gesture: bool, address: &str) -> bool {
+    user_gesture
+        && matches!(
+            disposition,
+            WindowOpenDisposition::NEW_BACKGROUND_TAB
+                | WindowOpenDisposition::NEW_FOREGROUND_TAB
+                | WindowOpenDisposition::NEW_WINDOW
+        )
+        && (address.starts_with("https://") || address.starts_with("http://"))
+}
+
 wrap_request_handler! {
     struct RequestHandlerBuilder {
         blocker: Option<ResourceRequestHandler>,
     }
 
     impl RequestHandler {
+        // Alloy would navigate the source tab for a modified link click.
+        // Use the same opener and focus rules as a popup in this window.
+        fn on_open_urlfrom_tab(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            disposition: WindowOpenDisposition,
+            user_gesture: c_int,
+        ) -> c_int {
+            let (Some(opener), Some(url)) = (id_of(browser), target_url) else {
+                return 0;
+            };
+            if !separate_link(disposition, user_gesture != 0, &url.to_string()) {
+                return 0;
+            }
+            let Some((origin, shared)) = engine::with(|engine| engine.place_popup(opener, disposition)).flatten() else {
+                return 0;
+            };
+            engine::create_tab(origin, shared, url)
+        }
+
         // CEF handles cookies itself for any request with a handler, bypassing Chromium's settings.
         fn resource_request_handler(
             &self,
@@ -581,6 +614,38 @@ wrap_dev_tools_message_observer! {
             if let Some(target) = target {
                 engine::with(|engine| engine.target_known(browser, target));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WindowOpenDisposition as Open, separate_link};
+
+    #[test]
+    fn only_explicit_web_links_open_another_tab() {
+        let link = "https://example.com/path";
+        for disposition in [
+            Open::NEW_BACKGROUND_TAB,
+            Open::NEW_FOREGROUND_TAB,
+            Open::NEW_WINDOW,
+        ] {
+            assert!(separate_link(disposition, true, link));
+            assert!(!separate_link(disposition, false, link));
+        }
+        assert!(separate_link(
+            Open::NEW_BACKGROUND_TAB,
+            true,
+            "http://localhost/"
+        ));
+        assert!(!separate_link(Open::CURRENT_TAB, true, link));
+        for address in [
+            "file:///page",
+            "about:blank",
+            "mailto:info@example.com",
+            "blob:https://example.com/id",
+        ] {
+            assert!(!separate_link(Open::NEW_BACKGROUND_TAB, true, address));
         }
     }
 }

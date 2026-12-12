@@ -1381,23 +1381,25 @@ fn quit() {
 }
 
 fn open_tab(window: i64, address: &str, ask: Option<i64>, focus: Option<u64>, shared: Rc<Shared>) {
-    let mut client = client::new(
-        Origin::Tab {
-            window,
-            opener: None,
-            ask,
-            focus,
-        },
-        shared,
-    );
+    let origin = Origin::Tab {
+        window,
+        opener: None,
+        ask,
+        focus,
+    };
+    create_tab(origin, shared, &CefString::from(address));
+}
+
+pub(crate) fn create_tab(origin: Origin, shared: Rc<Shared>, address: &CefString) -> c_int {
+    let mut client = client::new(origin, shared);
     browser_host_create_browser(
         Some(&window_info()),
         Some(&mut client),
-        Some(&CefString::from(address)),
+        Some(address),
         Some(&browser_settings()),
         None,
         None,
-    );
+    )
 }
 
 fn page_size(width: u32, height: u32) -> Size {
