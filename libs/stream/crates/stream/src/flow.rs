@@ -653,7 +653,7 @@ impl Flow {
         now: Instant,
     ) -> Option<u32> {
         let seat = self.seats.get_mut(viewer)?;
-        seat.transported = (bitrate > 0).then(|| u32::try_from(bitrate).unwrap_or(u32::MAX));
+        seat.transported = (bitrate > 0).then(|| Self::encoder_bitrate(bitrate));
         let rate = seat.transported?;
         if seat.local || rate >= self.bitrate {
             return None;
@@ -874,8 +874,15 @@ impl Flow {
         self.set_bitrate(bitrate, now)
     }
 
+    /// Map a link estimate to the range used by the video encoder.
+    pub fn encoder_bitrate(bitrate: u64) -> u32 {
+        u32::try_from(bitrate)
+            .unwrap_or(u32::MAX)
+            .clamp(LOWEST_BITRATE, HIGHEST_BITRATE)
+    }
+
     fn set_bitrate(&mut self, bitrate: u32, now: Instant) -> Option<u32> {
-        let bitrate = bitrate.clamp(LOWEST_BITRATE, HIGHEST_BITRATE);
+        let bitrate = Self::encoder_bitrate(u64::from(bitrate));
         if bitrate < self.bitrate {
             self.cut_at = Some(now);
         }

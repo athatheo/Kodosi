@@ -140,6 +140,14 @@ fn lost(id: u32) -> Vec<u8> {
     .to_vec()
 }
 
+fn rate_due(before: u64, share: u64, elapsed: Duration) -> bool {
+    // Preserve the raw transport estimate for congestion control. Changes
+    // beyond the encoder's range need only the periodic refresh.
+    elapsed >= RATE_EVERY
+        || (before.abs_diff(share) as f64 > RATE_CHANGE * before as f64
+            && stream::Flow::encoder_bitrate(share) != stream::Flow::encoder_bitrate(before))
+}
+
 async fn when_room(media: &Media, shard: Option<Bytes>) -> bool {
     match shard {
         Some(shard) => media.send_when_room(shard).await,
@@ -224,13 +232,12 @@ async fn send_frames(
         {
             let share = target.bitrate(carried) / u64::try_from(media.hosted().max(1)).unwrap_or(1);
             let share = if last_sound.is_some_and(|at| now - at < RATE_EVERY) {
-                share.saturating_sub(SOUND_RATE).max(1)
+                share.saturating_sub(SOUND_RATE)
             } else {
                 share
-            };
-            let moved =
-                |before: u64| (share as f64 - before as f64).abs() > RATE_CHANGE * before as f64;
-            let due = told.is_none_or(|(before, at)| moved(before) || now - at >= RATE_EVERY);
+            }
+            .max(1);
+            let due = told.is_none_or(|(before, at)| rate_due(before, share, now - at));
             if due && pipes.document.try_send(rate(share).to_vec()).is_ok() {
                 told = Some((share, now));
             }
@@ -241,6 +248,19 @@ async fn send_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rate_reports_follow_the_encoder_range_and_refresh_idle_viewers() {
+        let soon = RATE_EVERY - Duration::from_millis(1);
+        assert!(!rate_due(100_000_000, 70_000_000, soon));
+        assert!(!rate_due(40_000_000, 80_000_000, soon));
+        assert!(!rate_due(150_000, 200_000, soon));
+        assert!(!rate_due(10_000_000, 9_500_000, soon));
+        assert!(rate_due(10_000_000, 9_499_999, soon));
+        assert!(rate_due(90_000_000, 39_999_999, soon));
+        assert!(rate_due(150_000, 300_000, soon));
+        assert!(rate_due(80_000_000, 80_000_000, RATE_EVERY));
+    }
 
     #[test]
     fn a_full_loss_queue_keeps_the_original_frame_for_reliable_delivery() {
