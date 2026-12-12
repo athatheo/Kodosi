@@ -60,6 +60,7 @@ public struct SessionChatView<ModelKey: View>: View {
         VStack(spacing: 0) {
             ChatThread(chat: chat, agent: chat.facts.agent.flatMap(AgentKind.init(rawValue:)) ?? agent, me: me,
                        wantsNextTurn: $wantsNextTurn, finding: finding)
+                .id(chat.destination)
             #if os(macOS)
                 ChatDock(chat: chat, agent: agent, names: names, focused: $focused, focusRequest: $focusRequest, blurRequest: $blurRequest,
                          modelKey: modelKey, goOn: goOn, showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
@@ -112,6 +113,14 @@ public struct SessionChatView<ModelKey: View>: View {
             return .handled
         })
         .task(id: ObjectIdentifier(chat)) { await chat.watch() }
+        .onChange(of: chat.destination) { previous, _ in
+            guard !previous.isEmpty else { return }
+            finding.wrappedValue = false
+            wantsNextTurn = false
+            if opened != nil {
+                closePicture()
+            }
+        }
         .onChange(of: chat.canWrite ? keys : nil, initial: true) { _, keys in
             guard keys != nil else { return }
             #if os(macOS)

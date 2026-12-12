@@ -78,7 +78,6 @@ fun SessionChatView(
         launch { chat.attempt.collect { unsentMessage = it?.saved() } }
         snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
     }
-    var sent by remember(session.id) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -86,8 +85,16 @@ fun SessionChatView(
         focus.clearFocus()
         keyboard?.hide()
     }
-    var viewing by remember(session.id) { mutableStateOf<String?>(null) }
-    val pictureSource = remember(chat) {
+    val destination = view.chat?.destination
+    var previous by rememberSaveable { mutableStateOf(destination) }
+    val switched = destination != null && previous != null && previous != destination
+    LaunchedEffect(destination) {
+        if (switched && finding) closeFind()
+        if (destination != null) previous = destination
+    }
+    var sent by remember(chat, destination) { mutableIntStateOf(0) }
+    var viewing by remember(chat, destination) { mutableStateOf<String?>(null) }
+    val pictureSource = remember(chat, destination) {
         ChatPictureSource(chat) { picture ->
             hideKeyboard()
             viewing = picture.name
@@ -158,28 +165,30 @@ fun SessionChatView(
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                 val writer = AgentKind.of(view.facts.agent).takeIf { it.isAgent } ?: session.agent
-                ChatThread(
-                    view,
-                    writer,
-                    account.userId,
-                    sent,
-                    terminals,
-                    hideKeyboard,
-                    openFile = { key ->
-                        val current = model.sessions.state.value.sessions.firstOrNull {
-                            it.id == session.id && it.incarnationId == session.incarnationId
-                        }
-                        if (current?.canvas?.availableFile(key) != null) {
-                            openCanvas(key)
-                        }
-                    },
-                    finding = finding,
-                    closeFind = {
-                        hideKeyboard()
-                        closeFind()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
+                key(destination) {
+                    ChatThread(
+                        view,
+                        writer,
+                        account.userId,
+                        sent,
+                        terminals,
+                        hideKeyboard,
+                        openFile = { key ->
+                            val current = model.sessions.state.value.sessions.firstOrNull {
+                                it.id == session.id && it.incarnationId == session.incarnationId
+                            }
+                            if (current?.canvas?.availableFile(key) != null) {
+                                openCanvas(key)
+                            }
+                        },
+                        finding = finding && !switched,
+                        closeFind = {
+                            hideKeyboard()
+                            closeFind()
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
                 ChatDock(
                     chat,
                     view,

@@ -31,6 +31,7 @@ public final class ChatWriting {
 @MainActor
 @Observable
 public final class SessionChat {
+    public private(set) var destination = ""
     public private(set) var loaded = false
     public private(set) var state = ChatState.away
     public private(set) var now: ChatNow?
@@ -75,7 +76,6 @@ public final class SessionChat {
     @ObservationIgnored private var kept: [ChatItem] = []
     @ObservationIgnored private var writings: [String: ChatWriting] = [:]
     @ObservationIgnored private var awaitsSnapshot = true
-    @ObservationIgnored private var destination = ""
     @ObservationIgnored private var revision: UInt64 = 0
     @ObservationIgnored private var draftMessage: (id: String, attachments: [UUID])?
     @ObservationIgnored private let pictureLoads = ChatPictureLoads()
@@ -449,7 +449,10 @@ public final class SessionChat {
     }
 
     private func show(_ snapshot: ChatSnapshot) {
-        destination = snapshot.destination
+        if destination != snapshot.destination {
+            writings = [:]
+            destination = snapshot.destination
+        }
         revision = snapshot.revision
         put(\.loaded, true)
         put(\.state, snapshot.state)

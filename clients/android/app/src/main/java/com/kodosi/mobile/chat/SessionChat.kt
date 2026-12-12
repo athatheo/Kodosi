@@ -396,7 +396,7 @@ class SessionChat internal constructor(
         frame.snapshot?.let { snapshot ->
             awaitsSnapshot = false
             revision = snapshot.revision
-            follow(snapshot.items)
+            follow(snapshot, view.value.chat)
             view.update { it.copy(chat = snapshot, answers = emptyMap(), linked = true, failure = null) }
             openings.update { it + 1 }
         }
@@ -410,7 +410,7 @@ class SessionChat internal constructor(
             revision = update.revision
             if (grows(update)) return
             val next = written(shown).applying(update)
-            follow(next.items)
+            follow(next, shown)
             view.update { it.copy(chat = next, answers = it.answers.asked(next)) }
         }
     }
@@ -450,9 +450,10 @@ class SessionChat internal constructor(
         return items?.let { chat.copy(items = it) } ?: chat
     }
 
-    private fun follow(items: List<ChatItem>) {
+    private fun follow(chat: ChatSnapshot, previous: ChatSnapshot?) {
+        if (previous?.destination != chat.destination) writings.clear()
         val live = HashMap<String, String>()
-        for (item in items) {
+        for (item in chat.items) {
             val words = when (val body = item.body) {
                 is ChatBody.Text -> body.text.takeIf { body.live }
                 is ChatBody.Reasoning -> body.text.takeIf { body.live }

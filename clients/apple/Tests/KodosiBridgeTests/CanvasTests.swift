@@ -185,6 +185,27 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(chat.draft == "An unfinished reply" && chat.quote == "A passage")
 }
 
+@MainActor
+@Test func `chat reconnect preserves a writing but a new conversation cannot rewrite the old row`() throws {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    func show(_ destination: String, _ words: String) {
+        chat.receive(Data("""
+        {"snapshot":{"destination":"\(destination)","revision":1,"state":"working","facts":{},"items":[
+            {"id":"a","at":1,"body":{"kind":"text","text":"\(words)","live":true}}
+        ]}}
+        """.utf8))
+    }
+    chat.draft = "Keep my words"
+    show("one", "Here")
+    let old = try #require(chat.writing("a"))
+    show("one", "Here again")
+    #expect(chat.writing("a") === old)
+    show("two", "Elsewhere")
+    #expect(chat.destination == "two" && chat.writing("a")?.text == "Elsewhere")
+    #expect(old.text == "Here again" && chat.draft == "Keep my words")
+}
+
 @Test func `chat approval keeps the duration of a rule separate from its subject`() throws {
     for session in [true, false] {
         let body = """

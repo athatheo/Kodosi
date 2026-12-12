@@ -156,6 +156,27 @@ class ChatFrameTest {
     }
 
     @Test
+    fun reconnectKeepsTheLiveRowButAReplacementConversationCannotRewriteIt() {
+        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+        fun show(destination: String, words: String) {
+            chat.receive(
+                """{"snapshot":{"destination":"$destination","revision":1,"state":"working","facts":{},"items":[
+                    {"id":"a","at":1,"body":{"kind":"text","text":"$words","live":true}}
+                ]}}""".encodeToByteArray()
+            )
+        }
+        chat.draft = "Keep my words"
+        show("one", "Here")
+        val old = checkNotNull(chat.writing("a"))
+        show("one", "Here again")
+        assertTrue(chat.writing("a") === old)
+        show("two", "Elsewhere")
+        assertEquals("Here again", old.text)
+        assertEquals("Elsewhere", chat.writing("a")?.text)
+        assertEquals("Keep my words", chat.draft)
+    }
+
+    @Test
     fun commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
