@@ -45,9 +45,7 @@
 #include <optional>
 #include <utility>
 #ifdef Q_OS_LINUX
-#include <QFile>
-#include <QFileSystemWatcher>
-#include <sys/stat.h>
+#include "platform/linux/PackageUpdate.hpp"
 #endif
 #ifdef Q_OS_WIN
 #include "platform/windows/PackageUpdate.hpp"
@@ -402,18 +400,11 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&tray, &kodosi::DesktopTray::openRequested, &app, [&] { desktop.bringToFront(); });
 #ifdef Q_OS_LINUX
-    const auto program = QFile::encodeName(executable);
-    struct stat running {};
-    ::stat(program.constData(), &running);
-    QFileSystemWatcher update { QStringList { executable } };
-    QObject::connect(&update, &QFileSystemWatcher::fileChanged, &lifecycle, [&lifecycle, program, running] {
-        struct stat installed {};
-        if (::stat(program.constData(), &installed) != 0 || installed.st_ino != running.st_ino)
-            lifecycle.setUpdateInstalled();
-    });
-#endif
-#ifdef Q_OS_WIN
+    kodosi::PackageUpdate update(executable);
+#elif defined(Q_OS_WIN)
     kodosi::PackageUpdate update;
+#endif
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     QObject::connect(&update, &kodosi::PackageUpdate::staged, &lifecycle,
         &kodosi::ApplicationLifecycleModel::setUpdateInstalled);
 #endif

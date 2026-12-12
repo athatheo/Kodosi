@@ -96,6 +96,7 @@ private:
     bool m_outdatedHostRestarted = false;
 
     void restartIfQuiet();
+    void requestRestart(bool quiet);
     std::uint64_t beginAttempt();
     void executeAttempt(std::uint64_t token);
     void completeAttempt(

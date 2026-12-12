@@ -35,6 +35,8 @@ set(KODOSI_PLATFORM_SOURCES
     platform/linux/IdleWatch.hpp
     platform/linux/LinuxPresenceSource.cpp
     platform/linux/LinuxPresenceSource.hpp
+    platform/linux/PackageUpdate.cpp
+    platform/linux/PackageUpdate.hpp
     platform/linux/X11IdleWatch.cpp
 )
 set(KODOSI_PLATFORM_LIBRARIES Qt6::DBus Qt6::WaylandClient X11::X11 X11::Xext)

@@ -1,6 +1,7 @@
 #include "app/ApplicationLifecycleModel.hpp"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
@@ -116,7 +117,7 @@ void ApplicationLifecycleModel::setUpdateInstalled()
 
 void ApplicationLifecycleModel::applyRestart(bool quiet, int stops)
 {
-    m_restartQuiet = quiet;
+    m_restartQuiet = quiet && stops == 0;
     if (m_restartStops != stops) {
         m_restartStops = stops;
         emit restartStopsChanged();
@@ -126,15 +127,17 @@ void ApplicationLifecycleModel::applyRestart(bool quiet, int stops)
 
 void ApplicationLifecycleModel::setUpdatesAutomatically(bool automatic)
 {
+    if (m_updatesAutomatically == automatic)
+        return;
     m_updatesAutomatically = automatic;
+    restartIfQuiet();
 }
 
 void ApplicationLifecycleModel::restartIfQuiet()
 {
-    if (!m_updatesAutomatically || !m_updateInstalled || !m_restartQuiet || m_restartRequested || m_stopping)
+    if (!m_updatesAutomatically || !m_updateInstalled || !m_restartQuiet || m_state != State::Ready || m_restartRequested || m_stopping)
         return;
-    m_restartsQuietly = true;
-    restart();
+    requestRestart(true);
 }
 
 void ApplicationLifecycleModel::offerRestart(const QString& launched, const QString& running)
@@ -147,6 +150,23 @@ void ApplicationLifecycleModel::offerRestart(const QString& launched, const QStr
 
 void ApplicationLifecycleModel::restart()
 {
+    requestRestart(false);
+}
+
+void ApplicationLifecycleModel::requestRestart(bool quiet)
+{
+    if (m_restartRequested || m_stopping)
+        return;
+#ifdef Q_OS_LINUX
+    // A later package transaction can temporarily remove a staged update.
+    const QFileInfo installed(QCoreApplication::applicationFilePath());
+    if (!installed.isFile() || !installed.isExecutable() || installed.size() == 0) {
+        m_updateInstalled = false;
+        emit updateInstalledChanged();
+        return;
+    }
+#endif
+    m_restartsQuietly = quiet;
     m_restartRequested = true;
     QCoreApplication::quit();
 }
@@ -248,6 +268,7 @@ void ApplicationLifecycleModel::completeAttempt(
     m_state = State::Ready;
     m_errorText.clear();
     emit stateChanged();
+    restartIfQuiet();
 }
 
 void ApplicationLifecycleModel::handleRuntimeRunningChanged(
@@ -258,6 +279,7 @@ void ApplicationLifecycleModel::handleRuntimeRunningChanged(
     }
     ++m_attemptToken;
     m_attemptInFlight = false;
+    m_restartQuiet = false;
     fail(tr("Kodosi stopped unexpectedly. Try again."));
 }
 

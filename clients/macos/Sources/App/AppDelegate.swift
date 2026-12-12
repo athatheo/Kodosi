@@ -140,15 +140,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let local = dependencies.sessions.count(where: { $0.kind == .local })
         let restarting = dependencies.updater.restarting
         let stops = dependencies.restartStops
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
         if dependencies.updater.restartingQuietly {
-            guard stops == 0 else {
+            guard dependencies.updater.canFinishQuietRestart(
+                stops: stops, listening: listening, working: dependencies.dosi.workingHere,
+            ) else {
                 dependencies.updater.restartCancelled()
                 return .terminateCancel
             }
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
         let guiding = PrivacyGuide.shared.isShowing && !restarting
-        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
         if !quitChosen, !storageBootstrap.isIsolated,
            !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding),
            let warning = Self.quitWarning(

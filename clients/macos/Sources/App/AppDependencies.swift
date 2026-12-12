@@ -281,6 +281,7 @@ final class AppDependencies {
     }
 
     func shutdownProcess(completion: @escaping @MainActor () -> Void = {}) {
+        updater.quiet = false
         signInPresented = false
         account.endSignIn()
         sessionNotifications.clear()

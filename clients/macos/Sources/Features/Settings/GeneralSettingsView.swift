@@ -55,8 +55,8 @@ struct GeneralSettingsView: View {
         VStack(alignment: .leading, spacing: 22) {
             ListGroup(footer: updatesFooter) {
                 ListRow(String(localized: "Version"), subtitle: version, symbol: .about, tint: TileTint.blue) {
-                    Button("Check for Updates…") { updater.check() }
-                        .disabled(!updater.started)
+                    Button(updater.actionTitle) { updater.restart() }
+                        .disabled(!updater.canAct)
                         .accessibilityIdentifier("settings.updates.check")
                 }
                 Toggle(isOn: $updater.automatic) {
@@ -66,7 +66,7 @@ struct GeneralSettingsView: View {
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 52)
-                .disabled(!updater.configured)
+                .disabled(!updater.canAct)
                 .accessibilityIdentifier("settings.updates.automatic")
             }
             ListGroup {

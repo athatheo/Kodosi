@@ -7,6 +7,7 @@ public protocol AppUpdateDriver: AnyObject {
     func setHandlers(
         willInstallOnQuit: @escaping @MainActor (_ critical: Bool, _ install: @escaping () -> Void) -> Void,
         willInstall: @escaping @MainActor () -> Void,
+        aborted: @escaping @MainActor () -> Void,
     )
     func start() throws -> Bool
     func setAutomatic(_ automatic: Bool)
@@ -19,6 +20,7 @@ final class NoopUpdateDriver: AppUpdateDriver {
     func setHandlers(
         willInstallOnQuit _: @escaping @MainActor (Bool, @escaping () -> Void) -> Void,
         willInstall _: @escaping @MainActor () -> Void,
+        aborted _: @escaping @MainActor () -> Void,
     ) {}
 
     func start() throws -> Bool {
@@ -43,22 +45,24 @@ final class AppUpdater {
 
     var automatic = false {
         didSet {
-            if configured {
-                driver.setAutomatic(automatic)
-            }
+            guard started, automatic != oldValue else { return }
+            driver.setAutomatic(automatic)
+            restartIfQuiet()
         }
     }
 
-    let configured: Bool = {
-        let info = Bundle.main.infoDictionary ?? [:]
-        return (info["SUFeedURL"] as? String)?.hasPrefix("https://") == true
-            && (info["SUPublicEDKey"] as? String)?.isEmpty == false
-    }()
+    let configured: Bool
+
+    var canAct: Bool {
+        started && !restarting
+    }
 
     @ObservationIgnored private var install: (() -> Void)?
     @ObservationIgnored private let driver: any AppUpdateDriver
 
-    init(driver: any AppUpdateDriver = NoopUpdateDriver()) {
+    init(driver: any AppUpdateDriver = NoopUpdateDriver(), info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
+        configured = (info["SUFeedURL"] as? String)?.hasPrefix("https://") == true
+            && (info["SUPublicEDKey"] as? String)?.isEmpty == false
         self.driver = driver
         driver.setHandlers(
             willInstallOnQuit: { [weak self] critical, install in
@@ -67,11 +71,14 @@ final class AppUpdater {
             willInstall: { [weak self] in
                 self?.restarting = true
             },
+            aborted: { [weak self] in
+                self?.updateAborted()
+            },
         )
     }
 
     func start() {
-        guard configured else { return }
+        guard configured, !started else { return }
         do {
             automatic = try driver.start()
             started = true
@@ -80,13 +87,8 @@ final class AppUpdater {
         }
     }
 
-    func check() {
-        guard started else { return }
-        driver.check()
-    }
-
     func checkInBackground() {
-        guard started, !waiting else { return }
+        guard canAct, !waiting else { return }
         driver.checkInBackground()
     }
 
@@ -95,7 +97,8 @@ final class AppUpdater {
     }
 
     func restart() {
-        guard let install else { return check() }
+        guard canAct else { return }
+        guard let install else { return driver.check() }
         restarting = true
         install()
     }
@@ -105,8 +108,21 @@ final class AppUpdater {
         restartingQuietly = false
     }
 
+    func canFinishQuietRestart(stops: Int, listening: Bool, working: Bool) -> Bool {
+        automatic && quiet && stops == 0 && !listening && !working
+    }
+
+    /// A cancelled app quit keeps Sparkle's pending install available. A
+    /// failed update cycle invalidates its handler and requires a new check.
+    private func updateAborted() {
+        install = nil
+        waiting = false
+        critical = false
+        restartCancelled()
+    }
+
     private func restartIfQuiet() {
-        guard automatic, quiet, waiting, !restarting, install != nil else { return }
+        guard canAct, automatic, quiet, waiting else { return }
         restartingQuietly = true
         restart()
     }
