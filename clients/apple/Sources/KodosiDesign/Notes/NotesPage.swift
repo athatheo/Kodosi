@@ -38,12 +38,11 @@ public struct NotesFilePayload: Equatable, Decodable, Sendable {
 }
 
 private struct NotesSendEnvelope: Decodable {
-    let reqId: String
     let targetId: String
     let payload: NotesSharePayload
 }
 
-private struct NotesPickedFile: Encodable {
+private struct NotesPickedFile: Encodable, Sendable {
     let name: String
     let mime: String
     let size: Int
@@ -51,7 +50,7 @@ private struct NotesPickedFile: Encodable {
     let localPath: String?
 }
 
-private struct NotesImportedDoc: Encodable {
+private struct NotesImportedDoc: Encodable, Sendable {
     let name: String
     let text: String
 }
@@ -70,11 +69,6 @@ final class NotesPage {
         case restyle([String: String])
         case rescale(Double)
         case targets([NotesTarget])
-        case pickedFiles([NotesPickedFile])
-        case pastedImage(NotesPickedFile?)
-        case importedDocs([NotesImportedDoc])
-        case sendResult(String, Bool)
-        case shownFile(Bool)
     }
 
     // A page in a window of its own stays until the person closes the window.
@@ -100,30 +94,13 @@ final class NotesPage {
         ready: () => webkit.messageHandlers.ready.postMessage(true),
         close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
-        send: (targetId, payload) => new Promise((resolve) => {
-          const reqId = crypto.randomUUID();
-          window._notesSendResolvers = window._notesSendResolvers || new Map();
-          window._notesSendResolvers.set(reqId, resolve);
-          webkit.messageHandlers.send.postMessage(JSON.stringify({ reqId, targetId, payload }));
-        }),
+        send: (targetId, payload) => webkit.messageHandlers.send.postMessage(JSON.stringify({ targetId, payload })),
         share: (payload) => webkit.messageHandlers.share.postMessage(JSON.stringify(payload)),
-        pickFile: hasHostPick ? () => new Promise((resolve) => {
-          window._notesPickResolve = resolve;
-          webkit.messageHandlers.pickFile.postMessage(true);
-        }) : undefined,
-        readClipboardImage: hasHostPick ? () => new Promise((resolve) => {
-          window._notesPasteImageResolve = resolve;
-          webkit.messageHandlers.readClipboardImage.postMessage(true);
-        }) : undefined,
-        importMarkdown: hasHostImport ? () => new Promise((resolve) => {
-          window._notesImportResolve = resolve;
-          webkit.messageHandlers.importMarkdown.postMessage(true);
-        }) : undefined,
+        pickFile: hasHostPick ? () => webkit.messageHandlers.pickFile.postMessage(true).then(JSON.parse) : undefined,
+        readClipboardImage: hasHostPick ? () => webkit.messageHandlers.readClipboardImage.postMessage(true).then(JSON.parse) : undefined,
+        importMarkdown: hasHostImport ? () => webkit.messageHandlers.importMarkdown.postMessage(true).then(JSON.parse) : undefined,
         saveFile: hasHostSave ? (file) => webkit.messageHandlers.saveFile.postMessage(JSON.stringify(file)) : undefined,
-        showFile: hasHostShow ? (path) => new Promise((resolve) => {
-          window._notesShowResolve = resolve;
-          webkit.messageHandlers.showFile.postMessage(path);
-        }) : undefined,
+        showFile: hasHostShow ? (path) => webkit.messageHandlers.showFile.postMessage(path) : undefined,
         openUrl: (url) => webkit.messageHandlers.openUrl.postMessage(url),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
@@ -163,35 +140,18 @@ final class NotesPage {
         for name in NotesMessages.names {
             scripts.add(messages, contentWorld: .page, name: name)
         }
+        for name in NotesMessages.requests {
+            scripts.addScriptMessageHandler(messages, contentWorld: .page, name: name)
+        }
         page = WebPage(configuration: configuration, navigationDecider: NotesNavigation())
         let (stream, calls) = AsyncStream.makeStream(of: Call.self)
         self.calls = calls
         messages.frame = post
         messages.close = close
         messages.ready = { [weak self] in self?.ready = true }
-        messages.onSend = { [weak self] reqId, targetId, payload in
-            guard let self else { return }
-            Task { @MainActor [weak self] in
-                let ok = await onSend?(targetId, payload) ?? false
-                self?.ask(.sendResult(reqId, ok))
-            }
-        }
-        messages.onShare = onShare
-        messages.onOpenUrl = onOpenUrl
-        messages.onPickFile = { [weak self] in
-            self?.presentFilePicker()
-        }
-        messages.onReadClipboardImage = { [weak self] in
-            self?.readClipboardImage()
-        }
-        messages.onImportMarkdown = { [weak self] in
-            self?.presentMarkdownImporter()
-        }
+        updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
         messages.onSaveFile = { [weak self] file in
             self?.presentFileSaver(file)
-        }
-        messages.onShowFile = { [weak self] path in
-            self?.showFile(path)
         }
         tasks = [
             Task { [weak self] in
@@ -212,13 +172,7 @@ final class NotesPage {
         onShare: ((NotesSharePayload) -> Void)?,
         onOpenUrl: ((URL) -> Void)?,
     ) {
-        messages.onSend = { [weak self] reqId, targetId, payload in
-            guard let self else { return }
-            Task { @MainActor [weak self] in
-                let ok = await onSend?(targetId, payload) ?? false
-                self?.ask(.sendResult(reqId, ok))
-            }
-        }
+        messages.onSend = onSend
         messages.onShare = onShare
         messages.onOpenUrl = onOpenUrl
     }
@@ -274,6 +228,7 @@ final class NotesPage {
     }
 
     func close() {
+        messages.stopped = true
         messages.finished = nil
         scripts.removeAllScriptMessageHandlers()
         tasks.forEach { $0.cancel() }
@@ -320,204 +275,7 @@ final class NotesPage {
                 arguments: ["targetsJson": json],
                 contentWorld: .page,
             )
-        case let .pickedFiles(files):
-            let json = encodeJSON(files)
-            _ = try? await page.callJavaScript(
-                "if (window._notesPickResolve) { const r = window._notesPickResolve; window._notesPickResolve = undefined; r(JSON.parse(filesJson)); }",
-                arguments: ["filesJson": json],
-                contentWorld: .page,
-            )
-        case let .pastedImage(file):
-            let json = file.map { encodeJSON($0) } ?? "null"
-            _ = try? await page.callJavaScript(
-                "if (window._notesPasteImageResolve) { const r = window._notesPasteImageResolve; window._notesPasteImageResolve = undefined; r(JSON.parse(fileJson)); }",
-                arguments: ["fileJson": json],
-                contentWorld: .page,
-            )
-        case let .importedDocs(docs):
-            let json = encodeJSON(docs)
-            _ = try? await page.callJavaScript(
-                "if (window._notesImportResolve) { const r = window._notesImportResolve; window._notesImportResolve = undefined; r(JSON.parse(docsJson)); }",
-                arguments: ["docsJson": json],
-                contentWorld: .page,
-            )
-        case let .sendResult(reqId, ok):
-            _ = try? await page.callJavaScript(
-                "if (window._notesSendResolvers?.has(reqId)) { const r = window._notesSendResolvers.get(reqId); window._notesSendResolvers.delete(reqId); r(ok); }",
-                arguments: ["reqId": reqId, "ok": ok],
-                contentWorld: .page,
-            )
-        case let .shownFile(here):
-            _ = try? await page.callJavaScript(
-                "if (window._notesShowResolve) { const r = window._notesShowResolve; window._notesShowResolve = undefined; r(here); }",
-                arguments: ["here": here],
-                contentWorld: .page,
-            )
         }
-    }
-
-    private nonisolated static func readBounded(_ url: URL, maxBytes: Int) -> Data? {
-        guard maxBytes > 0, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: maxBytes + 1), data.count <= maxBytes else { return nil }
-        return data
-    }
-
-    private func presentMarkdownImporter() {
-        #if os(macOS)
-            let panel = NSOpenPanel()
-            panel.allowsMultipleSelection = true
-            panel.canChooseDirectories = false
-            panel.canChooseFiles = true
-            var types: [UTType] = [.plainText]
-            if let md = UTType(filenameExtension: "md") {
-                types.insert(md, at: 0)
-            }
-            if let markdown = UTType(filenameExtension: "markdown") {
-                types.append(markdown)
-            }
-            panel.allowedContentTypes = types
-            panel.begin { [weak self] response in
-                guard let self else { return }
-                guard response == .OK else {
-                    ask(.importedDocs([]))
-                    return
-                }
-                let urls = Array(panel.urls.prefix(20))
-                Task.detached(priority: .userInitiated) {
-                    var budget = 2 * 1024 * 1024
-                    var docs: [NotesImportedDoc] = []
-                    for url in urls {
-                        let maxRead = min(budget, 256 * 1024)
-                        guard maxRead > 0 else { break }
-                        if let reported = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, reported > maxRead {
-                            continue
-                        }
-                        guard let data = Self.readBounded(url, maxBytes: maxRead),
-                              let text = String(data: data, encoding: .utf8)
-                        else { continue }
-                        budget -= data.count
-                        docs.append(NotesImportedDoc(name: url.lastPathComponent, text: text))
-                    }
-                    await MainActor.run { [weak self] in
-                        self?.ask(.importedDocs(docs))
-                    }
-                }
-            }
-        #else
-            ask(.importedDocs([]))
-        #endif
-    }
-
-    private func presentFilePicker() {
-        #if os(macOS)
-            let panel = NSOpenPanel()
-            panel.allowsMultipleSelection = true
-            panel.canChooseDirectories = false
-            panel.canChooseFiles = true
-            panel.begin { [weak self] response in
-                guard let self else { return }
-                guard response == .OK else {
-                    ask(.pickedFiles([]))
-                    return
-                }
-                let urls = Array(panel.urls.prefix(20))
-                Task.detached(priority: .userInitiated) {
-                    var budget = 30 * 1024 * 1024
-                    var picked: [NotesPickedFile] = []
-                    for url in urls {
-                        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
-                        let reportedSize = values?.fileSize ?? -1
-                        let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
-                        let mime = type?.preferredMIMEType ?? "application/octet-stream"
-                        let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
-                        let maxRead = min(budget, isImage ? 25 * 1024 * 1024 : 22 * 1024)
-                        var encoded: String?
-                        var actualSize = max(0, reportedSize)
-                        if maxRead > 0, reportedSize <= maxRead, let bytes = Self.readBounded(url, maxBytes: maxRead) {
-                            budget -= bytes.count
-                            actualSize = bytes.count
-                            encoded = bytes.base64EncodedString()
-                        }
-                        picked.append(NotesPickedFile(
-                            name: url.lastPathComponent,
-                            mime: mime,
-                            size: actualSize,
-                            data: encoded,
-                            localPath: url.path(percentEncoded: false),
-                        ))
-                    }
-                    await MainActor.run { [weak self] in
-                        self?.ask(.pickedFiles(picked))
-                    }
-                }
-            }
-        #else
-            ask(.pickedFiles([]))
-        #endif
-    }
-
-    private func readClipboardImage() {
-        #if os(macOS)
-            let pasteboard = NSPasteboard.general
-            let maxBytes = 25 * 1024 * 1024
-            if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-                for url in urls {
-                    let type = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? UTType(filenameExtension: url.pathExtension)
-                    let mime = type?.preferredMIMEType ?? ""
-                    guard type?.conforms(to: .image) == true || mime.hasPrefix("image/") else { continue }
-                    if let bytes = Self.readBounded(url, maxBytes: maxBytes) {
-                        let resolvedMime = mime.isEmpty ? "image/png" : mime
-                        ask(.pastedImage(NotesPickedFile(
-                            name: url.lastPathComponent,
-                            mime: resolvedMime,
-                            size: bytes.count,
-                            data: bytes.base64EncodedString(),
-                            localPath: url.path(percentEncoded: false),
-                        )))
-                        return
-                    }
-                }
-            }
-            if let png = pasteboard.data(forType: .png), png.count <= maxBytes {
-                ask(.pastedImage(NotesPickedFile(
-                    name: "image.png",
-                    mime: "image/png",
-                    size: png.count,
-                    data: png.base64EncodedString(),
-                    localPath: nil,
-                )))
-                return
-            }
-            if let image = NSImage(pasteboard: pasteboard),
-               let tiff = image.tiffRepresentation,
-               let rep = NSBitmapImageRep(data: tiff),
-               let png = rep.representation(using: .png, properties: [:]),
-               png.count <= maxBytes
-            {
-                ask(.pastedImage(NotesPickedFile(
-                    name: "image.png",
-                    mime: "image/png",
-                    size: png.count,
-                    data: png.base64EncodedString(),
-                    localPath: nil,
-                )))
-                return
-            }
-            ask(.pastedImage(nil))
-        #else
-            ask(.pastedImage(nil))
-        #endif
-    }
-
-    private func showFile(_ path: String) {
-        #if os(macOS)
-            let here = FileManager.default.fileExists(atPath: path)
-            if here {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
-            }
-            ask(.shownFile(here))
-        #endif
     }
 
     private func presentFileSaver(_ file: NotesFilePayload) {
@@ -593,23 +351,22 @@ final class NotesPage {
 }
 
 @MainActor
-private final class NotesMessages: NSObject, WKScriptMessageHandler {
-    static let names = ["notes", "finished", "ready", "close", "copy", "send", "share", "pickFile", "readClipboardImage", "importMarkdown", "saveFile", "showFile", "openUrl"]
+private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
+    static let names = ["notes", "finished", "ready", "close", "copy", "share", "saveFile", "openUrl"]
+    static let requests = ["send", "pickFile", "readClipboardImage", "importMarkdown", "showFile"]
 
     var frame: (String) -> Void = { _ in }
+    var stopped = false
     var finished: (() -> Void)?
     var ready: () -> Void = {}
     var close: () -> Void = {}
-    var onSend: ((String, String, NotesSharePayload) -> Void)?
+    var onSend: ((String, NotesSharePayload) async -> Bool)?
     var onShare: ((NotesSharePayload) -> Void)?
-    var onPickFile: () -> Void = {}
-    var onReadClipboardImage: () -> Void = {}
-    var onImportMarkdown: () -> Void = {}
     var onSaveFile: (NotesFilePayload) -> Void = { _ in }
-    var onShowFile: (String) -> Void = { _ in }
     var onOpenUrl: ((URL) -> Void)?
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard !stopped, message.frameInfo.isMainFrame else { return }
         let text = message.body as? String
         switch message.name {
         case "finished":
@@ -628,27 +385,13 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
             if let text {
                 copy(text)
             }
-        case "send":
-            if let text, let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8)) {
-                onSend?(envelope.reqId, envelope.targetId, envelope.payload)
-            }
         case "share":
             if let text, let payload = try? JSONDecoder().decode(NotesSharePayload.self, from: Data(text.utf8)) {
                 onShare?(payload)
             }
-        case "pickFile":
-            onPickFile()
-        case "readClipboardImage":
-            onReadClipboardImage()
-        case "importMarkdown":
-            onImportMarkdown()
         case "saveFile":
             if let text, let payload = try? JSONDecoder().decode(NotesFilePayload.self, from: Data(text.utf8)) {
                 onSaveFile(payload)
-            }
-        case "showFile":
-            if let text {
-                onShowFile(text)
             }
         case "openUrl":
             if let text, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
@@ -656,6 +399,62 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
             }
         default:
             break
+        }
+    }
+
+    /// WebKit routes each reply to the document and Promise that requested it.
+    func userContentController(
+        _: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void,
+    ) {
+        Task { @MainActor in
+            let result = try? await reply(to: message)
+            replyHandler(result ?? NSNull(), nil)
+        }
+    }
+
+    private func reply(to message: WKScriptMessage) async throws -> Any? {
+        guard !stopped, finished == nil, message.frameInfo.isMainFrame else { return nil }
+        switch message.name {
+        case "send":
+            guard let text = message.body as? String,
+                  let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8))
+            else { return false }
+            return await onSend?(envelope.targetId, envelope.payload) ?? false
+        #if os(macOS)
+            case "pickFile", "importMarkdown":
+                let markdown = message.name == "importMarkdown"
+                let panel = NSOpenPanel()
+                panel.allowsMultipleSelection = true
+                panel.canChooseDirectories = false
+                if markdown {
+                    panel.allowedContentTypes = ["md", "markdown"].compactMap { UTType(filenameExtension: $0) } + [.plainText]
+                }
+                guard await panel.begin() == .OK, !stopped else { return "[]" }
+                return try await Self.selection(Array(panel.urls.prefix(20)), markdown: markdown)
+            case "readClipboardImage":
+                let board = NSPasteboard.general
+                let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+                let change = board.changeCount
+                if let file = try await Self.clipboardFile(Array(urls.prefix(20))) {
+                    return file
+                }
+                guard !stopped, change == board.changeCount else { return "null" }
+                if let png = board.data(forType: .png) {
+                    return try await Self.clipboardPNG(png)
+                }
+                guard let image = NSImage(pasteboard: board),
+                      let tiff = image.tiffRepresentation
+                else { return "null" }
+                return try await Self.clipboardPNG(tiff, convert: true)
+            case "showFile":
+                guard let path = message.body as? String, FileManager.default.fileExists(atPath: path) else { return false }
+                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
+                return true
+        #endif
+        default:
+            return nil
         }
     }
 
@@ -668,6 +467,100 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler {
         #endif
     }
 }
+
+#if os(macOS)
+    private extension NotesMessages {
+        nonisolated static func readBounded(_ url: URL, maxBytes: Int) -> Data? {
+            guard maxBytes > 0, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? handle.close() }
+            guard let data = try? handle.read(upToCount: maxBytes + 1), data.count <= maxBytes else { return nil }
+            return data
+        }
+
+        @concurrent
+        static func selection(_ urls: [URL], markdown: Bool) async throws -> String {
+            if markdown {
+                var budget = 2 * 1024 * 1024
+                var docs: [NotesImportedDoc] = []
+                for url in urls {
+                    let maxRead = min(budget, 256 * 1024)
+                    guard maxRead > 0 else { break }
+                    if let reported = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, reported > maxRead {
+                        continue
+                    }
+                    guard let data = Self.readBounded(url, maxBytes: maxRead),
+                          let text = String(data: data, encoding: .utf8)
+                    else { continue }
+                    budget -= data.count
+                    docs.append(NotesImportedDoc(name: url.lastPathComponent, text: text))
+                }
+                return try encoded(docs)
+            }
+            var budget = 30 * 1024 * 1024
+            var picked: [NotesPickedFile] = []
+            for url in urls {
+                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+                let reportedSize = values?.fileSize ?? -1
+                let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension)
+                let mime = type?.preferredMIMEType ?? "application/octet-stream"
+                let isImage = type?.conforms(to: .image) == true || mime.hasPrefix("image/")
+                let maxRead = min(budget, isImage ? 25 * 1024 * 1024 : 22 * 1024)
+                var encoded: String?
+                var actualSize = max(0, reportedSize)
+                if maxRead > 0, reportedSize <= maxRead, let bytes = Self.readBounded(url, maxBytes: maxRead) {
+                    budget -= bytes.count
+                    actualSize = bytes.count
+                    encoded = bytes.base64EncodedString()
+                }
+                picked.append(NotesPickedFile(
+                    name: url.lastPathComponent,
+                    mime: mime,
+                    size: actualSize,
+                    data: encoded,
+                    localPath: url.path(percentEncoded: false),
+                ))
+            }
+            return try encoded(picked)
+        }
+
+        @concurrent
+        static func clipboardFile(_ urls: [URL]) async throws -> String? {
+            for url in urls {
+                let type = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? UTType(filenameExtension: url.pathExtension)
+                guard let type, type.conforms(to: .image),
+                      let data = readBounded(url, maxBytes: 25 * 1024 * 1024)
+                else { continue }
+                return try encoded(NotesPickedFile(
+                    name: url.lastPathComponent, mime: type.preferredMIMEType ?? "image/png",
+                    size: data.count, data: data.base64EncodedString(), localPath: url.path(percentEncoded: false),
+                ))
+            }
+            return nil
+        }
+
+        @concurrent
+        static func clipboardPNG(_ data: Data, convert: Bool = false) async throws -> String {
+            let maxBytes = 25 * 1024 * 1024
+            let png: Data
+            if convert {
+                guard let image = NSBitmapImageRep(data: data),
+                      let converted = image.representation(using: .png, properties: [:])
+                else { return "null" }
+                png = converted
+            } else {
+                png = data
+            }
+            guard png.count <= maxBytes else { return "null" }
+            return try encoded(NotesPickedFile(
+                name: "image.png", mime: "image/png", size: png.count, data: png.base64EncodedString(), localPath: nil,
+            ))
+        }
+
+        nonisolated static func encoded(_ value: some Encodable) throws -> String {
+            try String(decoding: JSONEncoder().encode(value), as: UTF8.self)
+        }
+    }
+#endif
 
 private struct NotesNavigation: WebPage.NavigationDeciding {
     func decidePolicy(for action: WebPage.NavigationAction, preferences _: inout WebPage.NavigationPreferences) async -> WKNavigationActionPolicy {
