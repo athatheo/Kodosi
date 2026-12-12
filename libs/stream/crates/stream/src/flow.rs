@@ -64,6 +64,7 @@ struct Seat {
     late_since: Option<Instant>,
     heard_at: Instant,
     queue: Option<Duration>,
+    pipe_full: bool,
     least_round: Option<Duration>,
     window_least: Option<Duration>,
     window_at: Instant,
@@ -88,6 +89,7 @@ impl Seat {
             late_since: None,
             heard_at: now,
             queue: None,
+            pipe_full: false,
             least_round: None,
             window_least: None,
             window_at: now,
@@ -108,13 +110,29 @@ impl Seat {
     }
 
     fn behind(&mut self, queued: usize, now: Instant) -> bool {
-        let late = self.late(now);
-        if !late {
+        let full = self.waiting > WAITING_MOST || queued >= QUEUED_MOST;
+        if !self.late(now) {
             self.late_since = None;
+            return full;
         }
-        self.waiting > WAITING_MOST
-            || queued >= QUEUED_MOST
-            || late && now.duration_since(*self.late_since.get_or_insert(now)) >= LATE_FOR
+        if full {
+            return true;
+        }
+        // Without a first acknowledgement there is no measured round trip.
+        // Count the startup grace from the first frame, so a slow keyframe
+        // cannot queue another half second of changes at the initial rate.
+        if !self.local
+            && self.transported.is_none()
+            && self.taken == 0
+            && self.waiting > WAITING_DRAINED
+            && self
+                .sent
+                .front()
+                .is_some_and(|first| now.duration_since(first.at) >= LATE_FOR)
+        {
+            return true;
+        }
+        now.duration_since(*self.late_since.get_or_insert(now)) >= LATE_FOR
     }
 
     fn caught_up(&self, queued: usize, now: Instant) -> bool {
@@ -352,7 +370,8 @@ impl Flow {
             self.keyframe_at = Some(now);
         }
         for (viewer, seat) in &mut self.seats {
-            let behind = seat.behind(queued(viewer), now);
+            let waiting = queued(viewer);
+            let behind = seat.behind(waiting, now);
             let takes = match kind {
                 FrameKind::Key => seat.waiting <= WAITING_MOST,
                 FrameKind::Anchor => seat.holds != Holds::Nothing && !behind,
@@ -368,6 +387,9 @@ impl Flow {
             } else if kind == FrameKind::Key {
                 seat.holds = Holds::Nothing;
             } else if seat.holds == Holds::Stream {
+                // A late acknowledgement can arrive before the next rate
+                // decision. Remember that we already had to skip a frame.
+                seat.pipe_full |= waiting >= QUEUED_MOST;
                 seat.fall(now);
             }
         }
@@ -578,8 +600,10 @@ impl Flow {
         let mut carried: Option<u64> = None;
         let mut transported: Option<u32> = None;
         let mut linked = false;
+        let mut full = false;
         for (viewer, seat) in &mut self.seats {
             let fresh = seat.queue.take();
+            let pipe_full = std::mem::take(&mut seat.pipe_full);
             if seat.local || followed.is_some_and(|followed| viewer.as_str() != followed) {
                 continue;
             }
@@ -588,6 +612,7 @@ impl Flow {
                 continue;
             }
             linked = true;
+            full |= pipe_full;
             if seat.holds == Holds::Stream {
                 queue = queue.max(fresh);
             }
@@ -597,7 +622,7 @@ impl Flow {
         }
         let mut bitrate = if !linked {
             transported.unwrap_or(HIGHEST_BITRATE)
-        } else if queue.is_some_and(|queue| queue > QUEUE_LIMIT) {
+        } else if full || queue.is_some_and(|queue| queue > QUEUE_LIMIT) {
             self.bitrate / 5 * 4
         } else if queue.is_some_and(|queue| queue < QUEUE_LIMIT / 2)
             && self
@@ -812,6 +837,70 @@ mod tests {
         flow.ack("controller", 10, next);
         flow.lost("observer", 10, next);
         assert_eq!(flow.ask(next, none), Some(Ask::Keyframe));
+    }
+
+    #[test]
+    fn a_full_reliable_pipe_backs_off_once_even_if_the_last_ack_was_fast() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.ack("phone", 1, after(now, 10));
+        send(&mut flow, 2, FrameKind::Delta, after(now, 20));
+        let missed = flow.frame(3, FrameKind::Delta, None, 3000, after(now, 30), |_| {
+            QUEUED_MOST
+        });
+        assert!(missed.to.is_empty());
+        flow.ack("phone", 2, after(now, 40));
+        assert_eq!(
+            flow.steer(None, after(now, 100)),
+            Some(FIRST_BITRATE / 5 * 4)
+        );
+        assert_eq!(flow.steer(None, after(now, 400)), None);
+    }
+
+    #[test]
+    fn a_full_observer_pipe_does_not_cut_a_controllers_rate_after_handoff() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["controller", "observer"], now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        let missed = flow.frame(2, FrameKind::Delta, None, 3000, after(now, 30), |viewer| {
+            if viewer == "observer" { QUEUED_MOST } else { 0 }
+        });
+        assert_eq!(missed.to, ["controller"]);
+        assert_eq!(flow.steer(Some("controller"), after(now, 100)), None);
+        assert_eq!(flow.steer(Some("observer"), after(now, 400)), None);
+    }
+
+    #[test]
+    fn speculative_frames_are_bounded_until_a_reliable_viewer_answers() {
+        let now = Instant::now();
+        let mut flow = Flow::new();
+        for viewer in ["first", "answered", "transport"] {
+            flow.seat(viewer, false, false, now);
+        }
+        flow.seat("local", false, true, now);
+        flow.rate("transport", 1_000_000);
+        flow.frame(1, FrameKind::Key, None, 50_000, now, none);
+        flow.ack("answered", 1, after(now, 100));
+        flow.frame(2, FrameKind::Delta, None, 300_000, after(now, 150), none);
+        assert_eq!(
+            send(&mut flow, 3, FrameKind::Delta, after(now, 400))
+                .to
+                .len(),
+            4
+        );
+        let next = send(&mut flow, 4, FrameKind::Delta, now + LATE_FOR);
+        assert_eq!(next.to, ["answered", "local", "transport"]);
+        for id in 1..=3 {
+            flow.ack("first", id, after(now, 650));
+        }
+        assert_eq!(flow.ask(now + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+        assert_eq!(
+            send(&mut flow, 5, FrameKind::Key, now + KEYFRAME_FLOOR)
+                .to
+                .len(),
+            4
+        );
     }
 
     #[test]
