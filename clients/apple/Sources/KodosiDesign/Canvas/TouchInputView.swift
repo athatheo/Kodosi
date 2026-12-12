@@ -6,7 +6,15 @@
         private static let dragDistance: CGFloat = 10
         private static let slowestMomentum: CGFloat = 20
 
-        var target: any InputTarget
+        var target: any InputTarget {
+            willSet {
+                if target !== newValue {
+                    interrupt()
+                }
+            }
+        }
+
+        private var heldInput = InputPresses()
         private let pinch = UIPinchGestureRecognizer()
         private let move = UIPanGestureRecognizer()
         private var keyboard = false
@@ -17,13 +25,10 @@
         var trackpad = false {
             didSet {
                 guard oldValue != trackpad else { return }
-                stopMomentum()
-                taps.forget()
-                clearAim()
+                interrupt()
             }
         }
 
-        private var lastPressed: ViewerInput.Point?
         private var pointerButton: ViewerInput.MouseButton?
         private var momentum: CADisplayLink?
         private var momentumVelocity = CGPoint.zero
@@ -70,20 +75,45 @@
             followKeyboard()
         }
 
+        override func willMove(toWindow newWindow: UIWindow?) {
+            if window !== newWindow {
+                interrupt()
+                let center = NotificationCenter.default
+                center.removeObserver(self, name: UIScene.willDeactivateNotification, object: nil)
+                center.removeObserver(self, name: UIWindow.didResignKeyNotification, object: nil)
+                if let newWindow {
+                    if let scene = newWindow.windowScene {
+                        center.addObserver(self, selector: #selector(deactivated), name: UIScene.willDeactivateNotification, object: scene)
+                    }
+                    center.addObserver(self, selector: #selector(deactivated), name: UIWindow.didResignKeyNotification, object: newWindow)
+                }
+            }
+            super.willMove(toWindow: newWindow)
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window == nil {
-                if dragging || pointerButton != nil, let down = lastPressed {
-                    target.send(.mouse(.mouseReleased, x: down.x, y: down.y, button: pointerButton ?? .left, clicks: 1))
-                }
-                lastPressed = nil
-                dragging = false
-                holdStart = nil
-                pointerButton = nil
-                clearAim()
-                stopMomentum()
-            }
             followKeyboard()
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            heldInput.releaseKeys(on: target)
+            return true
+        }
+
+        @objc private func deactivated(_: Notification) {
+            interrupt()
+        }
+
+        func interrupt() {
+            heldInput.release(on: target)
+            dragging = false
+            holdStart = nil
+            pointerButton = nil
+            taps.forget()
+            clearAim()
+            stopMomentum()
         }
 
         private func followKeyboard() {
@@ -148,7 +178,7 @@
                 guard let pressed = press.key, let key = ViewerKeys.key(hidUsage: pressed.keyCode.rawValue) else { continue }
                 let held = ViewerInput.Modifiers(pressed.modifierFlags)
                 let typed = held.isDisjoint(with: [.control, .meta]) ? pressed.characters : pressed.charactersIgnoringModifiers
-                target.press(key, typed: typed.isEmpty ? nil : typed, down: down, modifiers: held)
+                heldInput.key(key, typed: typed.isEmpty ? nil : typed, down: down, modifiers: held, on: target)
                 handled = true
             }
             return handled
@@ -182,15 +212,22 @@
 
         private func pointer(_ touches: Set<UITouch>, _ type: ViewerInput.MouseEvent, _ event: UIEvent?) -> Bool {
             guard let touch = touches.first(where: { $0.type == .indirectPointer }) else { return false }
+            let button: ViewerInput.MouseButton
             if type == .mousePressed {
-                pointerButton = event?.buttonMask.contains(.secondary) == true ? .right : .left
+                guard pointerButton == nil else { return true }
+                button = event?.buttonMask.contains(.secondary) == true ? .right : .left
+            } else if let pointerButton {
+                button = pointerButton
+            } else {
+                return true
             }
-            guard let button = pointerButton else { return true }
-            if type == .mouseReleased {
+            let accepted = mouse(type, at: touch.location(in: self), button: button, clicks: type == .mouseMoved ? 0 : touch.tapCount,
+                                 modifiers: ViewerInput.Modifiers(event?.modifierFlags ?? []))
+            if type == .mousePressed, accepted {
+                pointerButton = button
+            } else if type == .mouseReleased {
                 pointerButton = nil
             }
-            mouse(type, at: touch.location(in: self), button: button, clicks: type == .mouseMoved ? 0 : touch.tapCount,
-                  modifiers: ViewerInput.Modifiers(event?.modifierFlags ?? []))
             return true
         }
 
@@ -317,8 +354,9 @@
         }
 
         private func scroll(by moved: CGPoint, at location: CGPoint) {
-            guard moved != .zero, let fit = target.placement(in: bounds.size)?.fit(in: bounds.size), fit > 0,
-                  let point = target.streamPoint(location, in: bounds.size) else { return }
+            guard moved != .zero, let placement = target.placement(in: bounds.size),
+                  let point = placement.sourcePoint(location, in: bounds.size, clamped: heldInput.button != .none) else { return }
+            let fit = placement.fit(in: bounds.size)
             target.send(.mouse(.mouseWheel, x: point.x, y: point.y, deltaX: Double(-moved.x / fit), deltaY: Double(-moved.y / fit)))
         }
 
@@ -362,16 +400,7 @@
         private func mouse(_ type: ViewerInput.MouseEvent, at location: CGPoint, button: ViewerInput.MouseButton,
                            clicks: Int = 0, modifiers: ViewerInput.Modifiers = []) -> Bool
         {
-            let fallback = type == .mouseReleased ? lastPressed : nil
-            guard let point = target.streamPoint(location, in: bounds.size) ?? fallback else { return false }
-            if type == .mousePressed || (type == .mouseMoved && lastPressed != nil) {
-                lastPressed = point
-            }
-            if type == .mouseReleased {
-                lastPressed = nil
-            }
-            target.send(.mouse(type, x: point.x, y: point.y, button: button, clicks: clicks, modifiers: modifiers))
-            return true
+            heldInput.mouse(type, at: location, in: bounds.size, on: target, button: button, clicks: clicks, modifiers: modifiers)
         }
     }
 #endif

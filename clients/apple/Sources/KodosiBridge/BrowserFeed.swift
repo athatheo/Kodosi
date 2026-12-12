@@ -215,10 +215,6 @@ public final class BrowserFeed {
         send(.files(keys, chooser: chooser.id))
     }
 
-    public func browserPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        placement(in: size)?.sourcePoint(point, in: size, clamped: holding).map { ViewerInput.Point(x: $0.x, y: $0.y) }
-    }
-
     public func viewPoint(x: Double, y: Double, in size: CGSize) -> CGPoint? {
         placement(in: size)?.viewPoint(CGPoint(x: x, y: y), in: size)
     }

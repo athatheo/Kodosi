@@ -17,16 +17,23 @@ struct BrowserInputArea {
         }
 
         func updateNSView(_ view: BrowserInputView, context _: Context) {
-            view.feed = feed
+            if view.feed !== feed {
+                view.show(menu: nil)
+                view.feed = feed
+            }
             view.ask = ask
             view.notes = notes
             view.show(shape: feed.window.shape)
             view.show(menu: feed.window.menu)
         }
+
+        static func dismantleNSView(_ view: BrowserInputView, coordinator _: ()) {
+            view.interrupt()
+            view.show(menu: nil)
+        }
     }
 
-    final class BrowserInputView: NSView {
-        var feed: BrowserFeed
+    final class BrowserInputView: StreamInputView<BrowserFeed> {
         var ask: CanvasAsk?
         var notes: MyNotes?
         private var shape = ""
@@ -53,15 +60,13 @@ struct BrowserInputArea {
         private func pop(_ menu: BrowserWindow.Menu) {
             guard menu == pageMenu, shownMenu == nil, window != nil,
                   let place = feed.viewPoint(x: menu.x, y: menu.y, in: bounds.size) else { return }
-            let held = NSEvent.pressedMouseButtons
-            for (bit, button) in [(0, ViewerInput.MouseButton.left), (1, .right), (2, .middle)] where held & 1 << bit != 0 {
-                feed.send(.mouse(.mouseReleased, x: menu.x, y: menu.y, button: button, clicks: 1))
-            }
+            presses.releaseButton(on: feed)
+            let owner = feed
             let native = menu.context.map { context in contextMenu(menu, context) } ?? list(menu)
             shownMenu = native
             let chose = native.popUp(positioning: native.items.first { $0.state == .on }, at: place, in: self)
             shownMenu = nil
-            if menu == pageMenu {
+            if owner === feed, menu == pageMenu {
                 if !chose {
                     feed.send(.choose(menu: menu.id, choice: nil))
                 }
@@ -96,11 +101,14 @@ struct BrowserInputArea {
                     feed.send(.choose(menu: menu.id, choice: BrowserWindow.MenuContext.copyLink))
                 })
             }
-            let paste = NSMenuItem(title: String(localized: "Paste", bundle: .module), action: #selector(paste(_:)), keyEquivalent: "")
+            let paste = MenuAction.item(String(localized: "Paste", bundle: .module),
+                                        enabled: NSPasteboard.general.availableType(from: [.string]) != nil)
+            { [weak self] in
+                guard let self, self.feed === feed, feed.window.menu == menu else { return }
+                feed.send(.choose(menu: menu.id, choice: nil))
+                self.paste(nil)
+            }
             paste.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
-            paste.target = self
-            paste.representedObject = menu.id
-            paste.isEnabled = NSPasteboard.general.availableType(from: [.string]) != nil
             native.addItem(paste)
             let notes = notes.flatMap { $0.notebook == nil ? nil : $0 }
             if ask != nil || notes != nil {
@@ -119,28 +127,6 @@ struct BrowserInputArea {
                 })
             }
             return native
-        }
-
-        init(feed: BrowserFeed) {
-            self.feed = feed
-            super.init(frame: .zero)
-        }
-
-        @available(*, unavailable)
-        required init?(coder _: NSCoder) {
-            nil
-        }
-
-        override var isFlipped: Bool {
-            true
-        }
-
-        override var acceptsFirstResponder: Bool {
-            true
-        }
-
-        override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
-            true
         }
 
         private static let cursors: [String: NSCursor] = [
@@ -185,67 +171,7 @@ struct BrowserInputArea {
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
         }
 
-        override func mouseDown(with event: NSEvent) {
-            window?.makeFirstResponder(self)
-            mouse(.mousePressed, event, button: .left)
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            mouse(.mouseReleased, event, button: .left)
-        }
-
-        override func rightMouseDown(with event: NSEvent) {
-            window?.makeFirstResponder(self)
-            mouse(.mousePressed, event, button: .right)
-        }
-
-        override func rightMouseUp(with event: NSEvent) {
-            mouse(.mouseReleased, event, button: .right)
-        }
-
-        override func otherMouseDown(with event: NSEvent) {
-            mouse(.mousePressed, event, button: .middle)
-        }
-
-        override func otherMouseUp(with event: NSEvent) {
-            mouse(.mouseReleased, event, button: .middle)
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            mouse(.mouseMoved, event, button: .left)
-        }
-
-        override func rightMouseDragged(with event: NSEvent) {
-            mouse(.mouseMoved, event, button: .right)
-        }
-
-        override func otherMouseDragged(with event: NSEvent) {
-            mouse(.mouseMoved, event, button: .middle)
-        }
-
-        override func mouseMoved(with event: NSEvent) {
-            mouse(.mouseMoved, event, button: .none)
-        }
-
-        override func scrollWheel(with event: NSEvent) {
-            guard let point = feed.browserPoint(convert(event.locationInWindow, from: nil), in: bounds.size) else { return }
-            let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 40
-            feed.send(.mouse(.mouseWheel, x: point.x, y: point.y, deltaX: Double(-event.scrollingDeltaX * scale),
-                             deltaY: Double(-event.scrollingDeltaY * scale), modifiers: ViewerInput.Modifiers(event.modifierFlags)))
-        }
-
-        override func keyDown(with event: NSEvent) {
-            key(event, down: true)
-        }
-
-        override func keyUp(with event: NSEvent) {
-            key(event, down: false)
-        }
-
-        @objc func paste(_ sender: Any?) {
-            if let menu = (sender as? NSMenuItem)?.representedObject as? Int {
-                feed.send(.choose(menu: menu, choice: nil))
-            }
+        @objc func paste(_: Any?) {
             if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
                 feed.send(.text(text))
             }
@@ -267,19 +193,6 @@ struct BrowserInputArea {
             guard let key = ViewerKeys.key(macKeyCode: keyCode) else { return }
             feed.press(key, typed: letter, down: true, modifiers: .meta)
             feed.press(key, typed: letter, down: false, modifiers: .meta)
-        }
-
-        private func mouse(_ type: ViewerInput.MouseEvent, _ event: NSEvent, button: ViewerInput.MouseButton) {
-            guard let point = feed.browserPoint(convert(event.locationInWindow, from: nil), in: bounds.size) else { return }
-            let clicks = type == .mouseMoved ? 0 : event.clickCount
-            feed.send(.mouse(type, x: point.x, y: point.y, button: button, clicks: clicks, modifiers: ViewerInput.Modifiers(event.modifierFlags)))
-        }
-
-        private func key(_ event: NSEvent, down: Bool) {
-            guard let key = ViewerKeys.key(macKeyCode: event.keyCode) else { return }
-            let held = ViewerInput.Modifiers(event.modifierFlags)
-            let typed = held.isDisjoint(with: [.control, .meta]) ? event.characters : event.charactersIgnoringModifiers
-            feed.press(key, typed: typed?.isEmpty == false ? typed : nil, down: down, modifiers: held)
         }
     }
 
@@ -315,6 +228,10 @@ struct BrowserInputArea {
         func updateUIView(_ view: TouchInputView, context _: Context) {
             view.target = feed
             view.wantsKeyboard(typing)
+        }
+
+        static func dismantleUIView(_ view: TouchInputView, coordinator _: ()) {
+            view.interrupt()
         }
     }
 #endif

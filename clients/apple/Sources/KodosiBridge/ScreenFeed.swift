@@ -68,7 +68,6 @@ public final class ScreenFeed {
     @ObservationIgnored private var sentLook: CGRect?
     @ObservationIgnored private var lookSent: ContinuousClock.Instant?
     @ObservationIgnored private var looking: Task<Void, Never>?
-    @ObservationIgnored private var holding = false
     @ObservationIgnored private var taking = false
     @ObservationIgnored private var joined = false
     @ObservationIgnored private var opened = false
@@ -144,7 +143,6 @@ public final class ScreenFeed {
         looking?.cancel()
         lookSent = nil
         aiming = nil
-        holding = false
         taking = false
         joined = false
         opened = false
@@ -184,13 +182,6 @@ public final class ScreenFeed {
 
     public func send(_ input: ViewerInput) {
         channel.post(ToScreen.input(input))
-        if case let .mouse(action, _, _, _, _, _, _, _) = input {
-            if action == .mousePressed {
-                holding = true
-            } else if action == .mouseReleased {
-                holding = false
-            }
-        }
         if input.acts {
             takeControl()
         }
@@ -259,10 +250,6 @@ public final class ScreenFeed {
         guard size.width > 0, size.height > 0, view.width > 0, view.height > 0 else { return nil }
         guard control else { return VideoPlacement(source: size, look: followed ?? CGRect(origin: .zero, size: size)) }
         return framing.placement(of: size, in: view)
-    }
-
-    public func point(_ point: CGPoint, in view: CGSize) -> ViewerInput.Point? {
-        placement(in: view)?.sourcePoint(point, in: view, clamped: holding).map { ViewerInput.Point(x: $0.x, y: $0.y) }
     }
 
     public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {

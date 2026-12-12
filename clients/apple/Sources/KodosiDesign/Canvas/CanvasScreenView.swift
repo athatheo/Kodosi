@@ -115,6 +115,7 @@ private struct ThisScreen: View {
 }
 
 private struct ScreenStage: View {
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.onScreen) private var onScreen
@@ -143,10 +144,11 @@ private struct ScreenStage: View {
                 }
                 if pictured, feed.access?.input != false {
                     ScreenInputArea(feed: feed, typing: typing, inside: $inside)
+                        .onDisappear { inside = false }
                 }
                 if pictured {
                     ScreenPointer(feed: feed, placement: placement, size: area.size)
-                        .opacity(inside ? 0 : 1)
+                        .opacity(inside && appearsActive ? 0 : 1)
                 }
                 VideoCover(showing: showing, computer: computer, failed: String(localized: "Can't show the screen", bundle: .module),
                            failure: feed.failure, identifier: "canvas.screen") { tries += 1 }
@@ -157,11 +159,6 @@ private struct ScreenStage: View {
         .clipped()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { feed.viewSize = $0 }
         .onChange(of: displayScale, initial: true) { _, scale in feed.viewScale = scale }
-        .onChange(of: feed.access?.input) { _, input in
-            if input == false {
-                inside = false
-            }
-        }
         .onChange(of: feed.offline) { _, offline in
             if !offline, feed.failure != nil {
                 tries += 1

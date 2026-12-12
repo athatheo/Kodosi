@@ -8,7 +8,6 @@ import SwiftUI
 
 @MainActor
 protocol InputTarget: AnyObject {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point?
     func placement(in size: CGSize) -> VideoPlacement?
     #if os(iOS)
         func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize)
@@ -17,17 +16,8 @@ protocol InputTarget: AnyObject {
     func send(_ input: ViewerInput)
 }
 
-extension BrowserFeed: InputTarget {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        browserPoint(point, in: size)
-    }
-}
-
-extension ScreenFeed: InputTarget {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        self.point(point, in: size)
-    }
-}
+extension BrowserFeed: InputTarget {}
+extension ScreenFeed: InputTarget {}
 
 extension InputTarget {
     func type(_ text: String) {

@@ -18,16 +18,6 @@ public enum ViewerInput: Encodable, Equatable, Sendable {
         public static let shift = Modifiers(rawValue: 8)
     }
 
-    public struct Point: Encodable, Equatable, Sendable {
-        public let x: Double
-        public let y: Double
-
-        public init(x: Double, y: Double) {
-            self.x = x
-            self.y = y
-        }
-    }
-
     case mouse(MouseEvent, x: Double, y: Double, button: MouseButton = .none, clicks: Int = 0, deltaX: Double = 0, deltaY: Double = 0,
                modifiers: Modifiers = [])
     case key(KeyEvent, key: String, code: String, text: String? = nil, keyCode: Int = 0, modifiers: Modifiers = [])
