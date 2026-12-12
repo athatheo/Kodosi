@@ -36,12 +36,12 @@ public enum VideoAway: Equatable, Sendable {
     case unrecorded
 }
 
-public struct VideoStill {
-    public let picture: CVPixelBuffer
+public struct VideoStill: Sendable {
+    public let buffer: CVReadOnlyPixelBuffer
     public let region: CGRect?
 
-    public init(picture: CVPixelBuffer, region: CGRect?) {
-        self.picture = picture
+    public init(buffer: CVReadOnlyPixelBuffer, region: CGRect?) {
+        self.buffer = buffer
         self.region = region
     }
 }
