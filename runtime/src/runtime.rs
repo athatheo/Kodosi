@@ -2384,6 +2384,10 @@ impl Runtime {
         }
         events.push(self.listing(self.entries()).event());
         events.push(self.event(self.dosi.snapshot())?);
+        #[cfg(feature = "talk")]
+        if let Some(state) = self.talk.snapshot() {
+            events.push(self.event(state)?);
+        }
         events.push(self.dosi_canvases_event(self.dosi_canvases()));
         events.push(self.event(self.power_event())?);
         events.push(self.event(self.notes_state())?);

@@ -805,6 +805,46 @@ async fn an_app_that_fell_behind_gets_the_whole_state_again_also_after_an_accoun
     assert!(heard.iter().any(|(kind, ..)| *kind == "sessions.snapshot"));
 }
 
+#[cfg(feature = "talk")]
+#[tokio::test]
+async fn catching_up_preserves_the_last_talk_update_and_recovers_a_missed_hangup() {
+    use crate::protocol::EventBody;
+    let (mut runtime, root) = registry_fixture();
+    let line = Arc::new(TalkLine::default());
+    line.play_through(Arc::new(|_, _| {}));
+    runtime.talk = talk::Talks::new(line);
+    let recovered = |runtime: &Runtime| {
+        runtime
+            .snapshot_events()
+            .unwrap()
+            .into_iter()
+            .find_map(|event| match event.event {
+                EventBody::TalkState { talk, .. } => Some(talk),
+                _ => None,
+            })
+    };
+    for _ in 0..2 {
+        runtime
+            .talk_command(&Command::TalkStart {
+                request_id: Uuid::now_v7().to_string(),
+                device: None,
+                models: root.path().display().to_string(),
+            })
+            .unwrap();
+        assert_eq!(recovered(&runtime), None);
+        runtime.talk_input(TalkInput::Words {
+            done: String::new(),
+            pending: "hello".to_owned(),
+            from: 0.0,
+            to: 0.5,
+            settled: false,
+        });
+        assert_eq!(recovered(&runtime).flatten().unwrap().words, "hello");
+        runtime.talk_end(None);
+        assert_eq!(recovered(&runtime), Some(None));
+    }
+}
+
 struct OpenDocument {
     pipe: Uuid,
     consumer: Uuid,
