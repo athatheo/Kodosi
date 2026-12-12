@@ -1,3 +1,4 @@
+mod disk;
 mod journal;
 mod live;
 mod memory;

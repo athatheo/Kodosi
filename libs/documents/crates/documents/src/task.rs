@@ -6,10 +6,10 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
-use document::{ClosedReason, Effect, Hash, Input, PipeId, Rev, Viewer};
+use document::{ClosedReason, Effect, Hash, Input, PipeId, Viewer};
 use sha2::{Digest as _, Sha256};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -18,6 +18,7 @@ use tokio::{
 
 use crate::{
     OpenError,
+    disk::{self, Stamp},
     journal::{Found, Journal},
     live::{Live, Opener},
     memory::{self, Memory, Remembered},
@@ -53,19 +54,6 @@ struct Outgoing {
     waiting: Arc<AtomicUsize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
-    size: u64,
-    changed: Option<SystemTime>,
-}
-
-fn stamp_of(metadata: &std::fs::Metadata) -> Stamp {
-    Stamp {
-        size: metadata.len(),
-        changed: metadata.modified().ok(),
-    }
-}
-
 fn hash_of(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
@@ -75,38 +63,13 @@ fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
 
-async fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<std::fs::Metadata> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let temporary = path.with_file_name(format!(".{name}.saving"));
-    let result = async {
-        let current = tokio::fs::metadata(path).await?;
-        tokio::fs::write(&temporary, bytes).await?;
-        // `sync_data` fails on Windows for a handle without write access.
-        tokio::fs::OpenOptions::new()
-            .write(true)
-            .open(&temporary)
-            .await?
-            .sync_data()
-            .await?;
-        tokio::fs::set_permissions(&temporary, current.permissions()).await?;
-        tokio::fs::rename(&temporary, path).await?;
-        tokio::fs::metadata(path).await
-    }
-    .await;
-    if result.is_err() {
-        drop(tokio::fs::remove_file(&temporary).await);
-    }
-    result
-}
-
 pub(crate) async fn start(
     path: PathBuf,
     folder: PathBuf,
     format: Arc<dyn Opener>,
     memory: Arc<Memory>,
 ) -> Result<mpsc::Sender<Command>, OpenError> {
-    let file = tokio::fs::read(&path).await?;
-    let stamp = stamp_of(&tokio::fs::metadata(&path).await?);
+    let (file, stamp) = disk::read(&path).await?;
     let (document, journal, journaled, remembered) =
         match open_or_restore(&path, &folder, &file, format.as_ref(), &memory) {
             Ok(opened) => opened,
@@ -205,9 +168,6 @@ impl Task {
         if self.look_at_file().await {
             return;
         }
-        if self.document.needs_seal() {
-            self.save().await;
-        }
         let mut watch = tokio::time::interval_at(Instant::now() + WATCH_EVERY, WATCH_EVERY);
         watch.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
@@ -269,14 +229,15 @@ impl Task {
                     effects.extend(self.document.step(input));
                 }
                 Command::Close { reason, done } => {
-                    self.run_effects(std::mem::take(&mut effects)).await;
+                    self.run_effects(effects);
                     self.finish(reason).await;
                     let _sent = done.send(());
                     return true;
                 }
             }
         }
-        self.run_effects(effects).await;
+        self.run_effects(effects);
+        self.rotate_if_needed().await;
         if self.document.is_empty() && self.close_at.is_none() {
             let wait = if self.journal.is_some() {
                 CLOSE_AFTER
@@ -310,7 +271,7 @@ impl Task {
         false
     }
 
-    async fn run_effects(&mut self, effects: Vec<Effect>) {
+    fn run_effects(&mut self, effects: Vec<Effect>) {
         let mut appended = false;
         let mut sends = Vec::new();
         for effect in effects {
@@ -346,10 +307,12 @@ impl Task {
                     let more = self.document.step(Input::Left { pipe });
                     self.send_all(more);
                 }
-                Effect::Write { rev, file } => self.write(rev, file).await,
                 _ => {}
             }
         }
+    }
+
+    async fn rotate_if_needed(&mut self) {
         if self.retry_at.is_none() && self.should_rotate() {
             self.save().await;
         }
@@ -398,48 +361,54 @@ impl Task {
     }
 
     async fn save(&mut self) {
-        let file = self.disk.clone();
-        let effects = self.document.step(Input::Save { file });
-        self.first_unsaved = None;
-        self.last_unsaved = None;
-        for effect in effects {
-            match effect {
-                Effect::Write { rev, file } => self.write(rev, file).await,
-                Effect::Send { to, frame, catchup } => {
-                    self.retry_at = Some(Instant::now() + RETRY_SAVE);
-                    self.send(&to, &frame, catchup);
-                }
-                _ => {}
+        if self.document.rev() != self.document.saved_rev() {
+            let result = self.save_changes().await;
+            self.first_unsaved = None;
+            self.last_unsaved = None;
+            if let Err(problem) = result {
+                tracing::debug!(%problem, "the save waits");
+                let effects = self.document.step(Input::SaveWaits);
+                self.send_all(effects);
+            }
+            if self.document.rev() != self.document.saved_rev() {
+                self.retry_at = Some(Instant::now() + RETRY_SAVE);
+                return;
             }
         }
-        // The first write can fail. Rotate only after the matching bytes are
-        // durable, including when a timer or a restored journal retries the save.
-        if self.document.rev() == self.document.saved_rev() && self.should_rotate() {
+        // Rotate only after the matching bytes are durable, including when
+        // a timer or a restored journal retries the save.
+        if self.should_rotate() {
             self.start_new_journal();
         }
     }
 
-    async fn write(&mut self, rev: Rev, file: Vec<u8>) {
-        let Some(journal) = &mut self.journal else {
-            return;
-        };
-        match write_whole(&self.path, &file).await {
-            Ok(metadata) => {
-                self.stamp = Some(stamp_of(&metadata));
-                if let Err(problem) = journal.saved(rev, &hash_of(&file)) {
-                    tracing::warn!(%problem, "the journal missed a save");
+    async fn save_changes(&mut self) -> io::Result<()> {
+        // A final save can precede the next watch event. Reconcile first,
+        // including replacements that preserved the timestamp and file size.
+        let expected = self.refresh().await?;
+        let effects = self.document.step(Input::Save {
+            file: self.disk.clone(),
+        });
+        for effect in effects {
+            match effect {
+                Effect::Write { rev, file } => {
+                    let Some(journal) = &mut self.journal else {
+                        return Err(io::Error::other("the journal is unavailable"));
+                    };
+                    let (saved, stamp) = disk::replace(&self.path, file, expected).await?;
+                    if let Err(problem) = journal.saved(rev, &hash_of(&saved)) {
+                        tracing::warn!(%problem, "the journal missed a save");
+                    }
+                    self.disk = saved;
+                    self.stamp = Some(stamp);
+                    let effects = self.document.step(Input::Saved { rev });
+                    self.send_all(effects);
                 }
-                self.disk = file;
-                let effects = self.document.step(Input::Saved { rev });
-                self.send_all(effects);
-            }
-            Err(problem) => {
-                tracing::debug!(%problem, "the save waits");
-                self.retry_at = Some(Instant::now() + RETRY_SAVE);
-                let effects = self.document.step(Input::SaveWaits);
-                self.send_all(effects);
+                Effect::Send { to, frame, catchup } => self.send(&to, &frame, catchup),
+                _ => {}
             }
         }
+        Ok(())
     }
 
     fn start_new_journal(&mut self) {
@@ -477,26 +446,31 @@ impl Task {
             }
             Err(_) => return false,
         };
-        let stamp = Some(stamp_of(&metadata));
-        if self.journal.is_none() || stamp == self.stamp {
-            return false;
+        if self.journal.is_some()
+            && Some(Stamp::of(&metadata)) != self.stamp
+            && let Err(problem) = self.refresh().await
+        {
+            tracing::debug!(%problem, "waiting for the outside edit");
         }
-        let Ok(file) = tokio::fs::read(&self.path).await else {
-            return false;
-        };
-        self.stamp = stamp;
-        if hash_of(&file) == hash_of(&self.disk) {
-            return false;
-        }
-        let effects = self.document.step(Input::FileChanged {
-            file: file.clone(),
-            writer: OUTSIDE.to_owned(),
-        });
-        if effects.contains(&Effect::FileTaken) {
-            self.disk = file;
-        }
-        self.run_effects(effects).await;
+        self.rotate_if_needed().await;
         false
+    }
+
+    async fn refresh(&mut self) -> io::Result<Stamp> {
+        let (file, stamp) = disk::read(&self.path).await?;
+        if file != self.disk {
+            let effects = self.document.step(Input::FileChanged {
+                file: file.clone(),
+                writer: OUTSIDE.to_owned(),
+            });
+            if !effects.contains(&Effect::FileTaken) {
+                return Err(io::Error::other("the outside edit is unreadable"));
+            }
+            self.disk = file;
+            self.run_effects(effects);
+        }
+        self.stamp = Some(stamp);
+        Ok(stamp)
     }
 
     fn remove_gone(&mut self) {
