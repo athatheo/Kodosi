@@ -11,6 +11,7 @@ import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
@@ -20,7 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CanvasStoreTest {
     private val sent = SentCommands()
-    private val store = CanvasStore(sent.sink, TestWords)
+    private val store = CanvasStore(sent.sink, TestWords, TestScope())
     private val item = CanvasItem("file", "report.txt", "text", revision = 1, bytes = 3, changed = 0)
 
     @Test

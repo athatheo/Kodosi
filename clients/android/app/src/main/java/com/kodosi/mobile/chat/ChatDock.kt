@@ -188,21 +188,12 @@ internal fun ChatDock(
         }
     }
     val composer = remember { FocusRequester() }
-    var typing by remember { mutableStateOf(false) }
-    val type = {
-        typing = true
-        talk.end()
-    }
-    LaunchedEffect(chat, draft) {
-        chat.written.collect { words ->
-            if (words.isNotEmpty()) {
-                draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), chat.take()))
-                type()
-            }
-        }
+    val type = { chat.focusDraft = true }
+    LaunchedEffect(chat.focusDraft, talk) {
+        if (chat.focusDraft) talk.end()
     }
     val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
-    val attachments = rememberDockAttachments(chat.attachments)
+    val attachments = rememberDockAttachments(chat.attachments, chat.scope)
     val refused = stringResource(R.string.did_not_work)
     val sendDraft = {
         val control = view.control(draft.text.toString())
@@ -216,7 +207,7 @@ internal fun ChatDock(
     val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
-    val ready = !sending && (attachments.preparing == 0 || view.question != null)
+    val ready = attachments.preparing == 0 || view.question != null
     val ask = view.displayedQuestion
     val fading = fade<Float>()
     val exitFade = if (reducedMotion()) snap<Float>() else tween(120)
@@ -336,7 +327,7 @@ internal fun ChatDock(
                     } else {
                         MessageComposer(
                             draft,
-                            busy = false,
+                            busy = sending,
                             send = sendDraft,
                             enabled = view.canCompose,
                             focusRequester = composer,
@@ -353,7 +344,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            attachments = attachments.composer(view.canCompose, attachedSend, ready),
+                            attachments = attachments.composer(view.canCompose && !sending, attachedSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -365,11 +356,11 @@ internal fun ChatDock(
                             }
                         )
                         // The field takes the focus once it can, as when the chat links again.
-                        if (typing && view.canCompose) {
+                        if (chat.focusDraft && view.canCompose) {
                             LaunchedEffect(Unit) {
                                 composer.requestFocus()
                                 keyboard?.show()
-                                typing = false
+                                chat.focusDraft = false
                             }
                         }
                     }

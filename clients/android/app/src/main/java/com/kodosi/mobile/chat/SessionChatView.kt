@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,12 +69,11 @@ fun SessionChatView(
         val watching = scope.launch { chat.watch() }
         onPauseOrDispose { watching.cancel() }
     }
-    val draft = remember(session.id) { TextFieldState(chat.draft) }
+    val draft = chat.draft
     var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
-    LaunchedEffect(draft) {
-        chat.resume(draft.text.toString(), unsentMessage?.let { SessionChat.Attempt.of(it) })
-        launch { chat.attempt.collect { unsentMessage = it?.saved() } }
-        snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
+    LaunchedEffect(chat) {
+        chat.restore(unsentMessage?.let { SessionChat.Attempt.of(it) })
+        chat.attempt.collect { unsentMessage = it?.saved() }
     }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -131,28 +128,19 @@ fun SessionChatView(
     val compact = !currentWindowAdaptiveInfoV2()
         .windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
-        chat.submit(text, scope) { taken ->
-            if (taken) {
-                draft.leave(typed)
-                sent++
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (compact) hideKeyboard()
-            } else {
-                lost()
+    LifecycleResumeEffect(chat, destination, compact) {
+        val feedback = scope.launch {
+            chat.submitted.collect { sentTo ->
+                if (sentTo == destination && chat.view.value.chat?.destination == sentTo) {
+                    sent++
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    if (compact && draft.text.isEmpty()) hideKeyboard()
+                }
             }
         }
+        onPauseOrDispose { feedback.cancel() }
     }
-    val talkSubmit: (String) -> Boolean = { message ->
-        val typed = draft.text.toString()
-        submit(joinedWords(typed.trim(), message), typed) {
-            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), message))
-        }
-    }
-    val talk = rememberChatTalk(chat, session, view, talkSubmit) { words ->
-        draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), words))
-        chat.draft = draft.text.toString()
-    }
+    val talk = rememberChatTalk(chat, session, view, { chat.submit(destination, it) }, chat::keep)
     CompositionLocalProvider(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
@@ -196,10 +184,7 @@ fun SessionChatView(
                     draft,
                     talk,
                     known,
-                    send = {
-                        val typed = draft.text.toString()
-                        submit(typed, typed) {}
-                    },
+                    send = { chat.submit(destination) },
                     handOff = { peer ->
                         chat.handOff(peer).also { handed ->
                             if (handed) {
@@ -244,8 +229,3 @@ internal class DraftActions(private val draft: TextFieldState, private val write
 internal val LocalDraftActions = compositionLocalOf<DraftActions?> { null }
 
 internal val LocalChatWritings = staticCompositionLocalOf<(String) -> ChatWriting?> { { null } }
-
-private fun TextFieldState.leave(sent: String) {
-    val now = text.toString()
-    if (now.startsWith(sent)) setTextAndPlaceCursorAtEnd(now.removePrefix(sent).trimStart())
-}

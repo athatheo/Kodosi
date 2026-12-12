@@ -190,7 +190,9 @@ internal fun rememberChatTalk(
     keep: (String) -> Unit
 ): ChatTalk {
     val context = LocalContext.current
-    val talk = remember(chat) { ChatTalk(context, submit, keep, asking = { chat.view.value.question != null }) }
+    val talk = remember(chat, view.chat?.destination) {
+        ChatTalk(context, submit, keep, asking = { chat.view.value.question != null })
+    }
     val hints = talkHints(session, view.facts.folder)
     SideEffect { talk.hints = hints }
     LifecycleStartEffect(talk) { onStopOrDispose { talk.end() } }

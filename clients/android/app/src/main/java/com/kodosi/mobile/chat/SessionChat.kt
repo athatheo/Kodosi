@@ -1,5 +1,8 @@
 package com.kodosi.mobile.chat
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,15 +19,21 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +93,7 @@ class ChatWriting internal constructor(text: String) {
 class SessionChat internal constructor(
     private val store: CanvasStore,
     val session: String,
+    private val parent: CoroutineScope,
     private val unreadable: (String) -> Unit
 ) {
     val view: StateFlow<ChatView>
@@ -94,11 +104,11 @@ class SessionChat internal constructor(
 
     fun writing(id: String): ChatWriting? = writings[id]
 
-    var draft = ""
-        set(value) {
-            if (value != field) attempt.value = null
-            field = value
-        }
+    // The screen can disappear while a picker prepares a file or the host sends a receipt.
+    internal val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    internal val draft = TextFieldState()
+    internal val submitted: SharedFlow<String>
+        field = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     val attempt: StateFlow<Attempt?>
         field = MutableStateFlow(null)
@@ -112,18 +122,29 @@ class SessionChat internal constructor(
         }
     }
 
-    fun resume(draft: String, attempt: Attempt?) {
-        if (this.draft.isNotEmpty() || this.attempt.value != null) return
-        this.draft = draft
+    private var restored = false
+
+    internal fun restore(attempt: Attempt?) {
+        if (restored || !scope.isActive) return
+        restored = true
+        if (attempt == null || draft.text.isNotEmpty() || this.attempt.value != null) return
+        draft.setTextAndPlaceCursorAtEnd(attempt.words)
         this.attempt.value = attempt
     }
 
-    /**
-     * Words for the end of the draft that come from outside the composer. Its field keeps its own text
-     * while another screen shows, so it takes these words when it shows again.
-     */
-    val written: StateFlow<String>
-        field = MutableStateFlow("")
+    internal fun keep(words: String) {
+        if (words.isNotEmpty() && scope.isActive) {
+            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), words))
+        }
+    }
+
+    internal var focusDraft by mutableStateOf(false)
+
+    fun write(words: String) {
+        if (words.isEmpty() || !scope.isActive) return
+        keep(words)
+        focusDraft = true
+    }
 
     internal val attachments = DraftAttachments({ sending.value }) {
         attempt.value = null
@@ -137,6 +158,7 @@ class SessionChat internal constructor(
         field = MutableStateFlow(null)
 
     private var link: DocumentLink? = null
+    private var opening: Job? = null
     private var watchers = 0
 
     private var awaitsSnapshot = true
@@ -144,6 +166,7 @@ class SessionChat internal constructor(
     private val openings = MutableStateFlow(0)
 
     suspend fun watch() {
+        if (!scope.isActive) return
         watchers++
         try {
             while (true) {
@@ -155,24 +178,32 @@ class SessionChat internal constructor(
                 openings.first { it != generation && link == null && view.value.failure == null }
             }
         } finally {
-            watchers--
-            if (watchers == 0) close()
+            release()
         }
     }
 
-    fun write(words: String) {
-        written.update { joinedWords(it, words) }
+    internal fun close() {
+        scope.cancel()
+        disconnect()
+        draft.clearText()
+        attempt.value = null
+        parent.launch(start = CoroutineStart.UNDISPATCHED) { attachments.discard(attachments.items) }
     }
 
-    fun take(): String = written.getAndUpdate { "" }
+    private fun release() {
+        watchers--
+        if (watchers == 0) disconnect()
+    }
 
-    internal fun close() {
+    private fun disconnect() {
         link?.close()
         link = null
+        opening?.cancel()
+        opening = null
         view.update { it.copy(linked = false) }
     }
 
-    private suspend fun connect() {
+    private fun connect() {
         view.update { it.copy(failure = null) }
         val next = store.link(session, KEY)
         link = next
@@ -188,29 +219,25 @@ class SessionChat internal constructor(
                 is DocumentLink.News.Lost -> view.update { it.copy(linked = false, failure = news.reason) }
 
                 DocumentLink.News.Closed -> {
-                    link = null
-                    next.close()
-                    val previous = view.getAndUpdate { it.copy(linked = false) }
-                    if (previous.linked) openings.update { it + 1 }
+                    val linked = view.value.linked
+                    disconnect()
+                    if (linked) openings.update { it + 1 }
                 }
             }
         }
-        try {
-            next.open()
-        } catch (cancelled: CancellationException) {
-            if (link === next) {
+        // A viewer may leave while another viewer or a pending send still needs this pipe.
+        opening = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                next.open()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (link !== next) return@launch
                 link = null
                 next.close()
+                view.update { it.copy(linked = false, failure = failure.message) }
+                openings.update { it + 1 }
             }
-            openings.update { it + 1 }
-            throw cancelled
-        } catch (failure: Exception) {
-            if (link === next) {
-                link = null
-                next.close()
-            }
-            view.update { it.copy(failure = failure.message) }
-            openings.update { it + 1 }
         }
     }
 
@@ -229,7 +256,7 @@ class SessionChat internal constructor(
         promptFor: Pair<String, String>? = null
     ) {
         val words = text.trim()
-        if (words.isEmpty() && pictures.isEmpty() && files.isEmpty()) throw RuntimeFailure("")
+        if (!scope.isActive || (words.isEmpty() && pictures.isEmpty() && files.isEmpty())) throw RuntimeFailure("")
         watchers += 1
         try {
             if (link == null) {
@@ -250,41 +277,38 @@ class SessionChat internal constructor(
             }
             store.sendMessage(pipe, destination, UuidV7.generate(), words, pictures, files, promptFor)
         } finally {
-            watchers = (watchers - 1).coerceAtLeast(0)
-            if (watchers == 0) {
-                link?.close()
-                link = null
-                view.update { it.copy(linked = false) }
-            }
+            release()
         }
     }
 
-    fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
-        val words = text.trim()
+    internal fun submit(destination: String?, spoken: String = ""): Boolean {
         val current = view.value
-        if (!current.canCompose) return false
-        val question = current.question
-        if (question != null) {
-            if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
-            done(true)
-            return true
-        }
-        val destination = current.chat?.destination ?: return false
-        val sent = attachments.items
-        val pipe = link?.pipe
-        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0 || sending.value ||
-            pipe == null
+        if (!scope.isActive || sending.value || !current.canCompose ||
+            destination == null || current.chat?.destination != destination
         ) {
             return false
         }
+        val typed = draft.text.toString()
+        val words = joinedWords(typed.trim(), spoken).trim()
+        val question = current.question
+        if (question != null) {
+            if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
+            draft.clearText()
+            submitted.tryEmit(destination)
+            return true
+        }
+        val sent = attachments.items
+        val pipe = link?.pipe ?: return false
+        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0) return false
         val files = sent.map { it.file.absolutePath }
         val message = attempt.value?.takeIf { it.words == words && it.files == files }
             ?: Attempt(UuidV7.generate(), words, files)
         attempt.value = message
         sending.value = true
         unsent.value = null
-        scope.launch {
-            val taken = try {
+        watchers++
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
                 store.sendMessage(
                     pipe,
                     destination,
@@ -293,16 +317,27 @@ class SessionChat internal constructor(
                     sent.filterIsInstance<DraftPicture>().map { it.file },
                     sent.filterIsInstance<DraftFile>().map { it.file }
                 )
+                val currentText = draft.text
+                if (typed.isNotEmpty() && currentText.startsWith(typed)) {
+                    // A single space separates words. Keep indentation and newlines in the next draft.
+                    val space = currentText.getOrNull(typed.length) == ' ' &&
+                        currentText.getOrNull(typed.length + 1)?.isWhitespace() != true
+                    draft.edit { replace(0, if (space) typed.length + 1 else typed.length, "") }
+                }
                 attachments.discard(sent)
-                attempt.value = null
-                true
+                submitted.tryEmit(destination)
             } catch (failure: RuntimeFailure) {
+                if (spoken.isNotEmpty() && draft.text.toString() == typed) {
+                    // A retry must contain exactly the words paired with the previous message ID.
+                    draft.setTextAndPlaceCursorAtEnd(words)
+                } else {
+                    keep(spoken)
+                }
                 unsent.value = failure.message
-                false
             } finally {
                 sending.value = false
+                release()
             }
-            done(taken)
         }
         return true
     }

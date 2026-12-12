@@ -66,6 +66,7 @@ fun MessageComposer(
     val colors = KodosiTheme.colors
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(20.dp)
+    val paste = attachments?.paste?.takeIf { enabled && !busy }
     val field: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
         BasicTextField(
             draft,
@@ -75,7 +76,7 @@ fun MessageComposer(
             cursorBrush = SolidColor(colors.accent),
             modifier = modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .then(if (attachments != null) Modifier.pastedFiles(attachments.paste) else Modifier)
+                .then(if (paste != null) Modifier.pastedFiles(paste) else Modifier)
                 .padding(padding).semantics { contentDescription = placeholder },
             enabled = enabled,
             decorator = { input ->

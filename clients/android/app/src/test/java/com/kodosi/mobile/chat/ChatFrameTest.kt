@@ -1,5 +1,6 @@
 package com.kodosi.mobile.chat
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
@@ -20,7 +21,7 @@ class ChatFrameTest {
     @Test
     fun aSendKeepsTheConversationAtSubmitEvenIfThePipeResetsBeforeDispatch() = runTest {
         val sent = SentCommands()
-        val store = CanvasStore(sent.sink, TestWords)
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
         val chat = store.chat("session")
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
         val pipe = sent.last("document.open").string("pipe")
@@ -32,8 +33,8 @@ class ChatFrameTest {
             """{"snapshot":{"destination":"$first","revision":1,"state":"idle","facts":{},"items":[]}}"""
                 .encodeToByteArray()
         )
-        var accepted: Boolean? = null
-        assertTrue(chat.submit("First", this) { accepted = it })
+        chat.draft.setTextAndPlaceCursorAtEnd("First")
+        assertTrue(chat.submit(first))
         chat.receive(
             """{"update":{"revision":2,"changes":[{"change":"reset","destination":"$second"}]}}""".encodeToByteArray()
         )
@@ -43,19 +44,104 @@ class ChatFrameTest {
         val requestId = request.string("requestId")
         sent.sink.receive(answer("chat.error", requestId, "chat.send", """"message":"Conversation changed""""))
         testScheduler.runCurrent()
-        assertEquals(false, accepted)
-        assertTrue(chat.submit("Second", this) { accepted = it })
+        assertEquals("First", chat.draft.text.toString())
+        assertEquals("Conversation changed", chat.unsent.value)
+        assertTrue(!chat.submit(first, "Late dictation"))
+        chat.draft.setTextAndPlaceCursorAtEnd("Second")
+        assertTrue(chat.submit(second))
         testScheduler.runCurrent()
         assertEquals(second, sent.last("chat.send").string("destination"))
         sent.reply("chat.send")
         testScheduler.runCurrent()
-        assertEquals(true, accepted)
+        assertEquals("", chat.draft.text.toString())
+    }
+
+    @Test
+    fun sendSettlesAfterLeavingTheScreenAndIgnoresOldSavedState() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        chat.restore(null)
+        val watching = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+        chat.receive(
+            """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[]}}"""
+                .encodeToByteArray()
+        )
+        chat.draft.setTextAndPlaceCursorAtEnd("one message")
+        assertTrue(chat.submit("one"))
+        val saved = checkNotNull(chat.attempt.value)
+        watching.cancel()
+        testScheduler.runCurrent()
+        assertTrue(chat.sending.value)
+        assertTrue(!chat.submit("one"))
+        assertEquals(listOf("document.open", "chat.send"), sent.types)
+        sent.reply("chat.send")
+        testScheduler.runCurrent()
+        chat.restore(saved)
+        assertEquals("", chat.draft.text.toString())
+        assertTrue(!chat.sending.value)
+        assertEquals(null, chat.attempt.value)
+        assertEquals(listOf("document.open", "chat.send", "document.close"), sent.types)
+    }
+
+    @Test
+    fun lostSpokenReplyKeepsItsWordsAndRetryIdAndLateSuccessLeavesEditsAlone() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+        chat.receive(
+            """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[]}}"""
+                .encodeToByteArray()
+        )
+        chat.draft.setTextAndPlaceCursorAtEnd("typed   ")
+        assertTrue(chat.submit("one", "spoken"))
+        val id = sent.last("chat.send").string("messageId")
+        sent.sink.abandonPending()
+        testScheduler.runCurrent()
+        assertTrue(chat.submit("one"))
+        assertEquals(id, sent.last("chat.send").string("messageId"))
+        assertEquals("typed spoken", chat.draft.text.toString())
+        chat.draft.setTextAndPlaceCursorAtEnd("new draft")
+        sent.reply("chat.send")
+        testScheduler.runCurrent()
+        assertEquals("new draft", chat.draft.text.toString())
+        assertTrue(chat.submit("one"))
+        chat.draft.edit { append("  indented") }
+        sent.reply("chat.send")
+        testScheduler.runCurrent()
+        assertEquals("  indented", chat.draft.text.toString())
+        assertTrue(chat.submit("one"))
+        chat.draft.edit { append(" and") }
+        sent.reply("chat.send")
+        testScheduler.runCurrent()
+        assertEquals("and", chat.draft.text.toString())
+    }
+
+    @Test
+    fun canvasWordsJoinTheSameDraftEvenWithNoChatScreen() = runTest {
+        val store = CanvasStore(SentCommands().sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        chat.draft.setTextAndPlaceCursorAtEnd("Review")
+        chat.write("the selected passage")
+        assertEquals("Review the selected passage", chat.draft.text.toString())
+        assertTrue(chat.focusDraft)
+        store.reset()
+        chat.write("Late text")
+        assertEquals("", chat.draft.text.toString())
+        assertTrue(!chat.submit("one"))
     }
 
     @Test
     fun controlsUseTheVisibleConversationAndTheLatestStreamedRevision() = runTest {
         val sent = SentCommands()
-        val store = CanvasStore(sent.sink, TestWords)
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
         val chat = store.chat("session")
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
         val pipe = sent.last("document.open").string("pipe")
@@ -107,7 +193,7 @@ class ChatFrameTest {
     @Test
     fun answersAdvanceTheCardAndComposerTogetherBeforeConfirmation() = runTest {
         val sent = SentCommands()
-        val store = CanvasStore(sent.sink, TestWords)
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
         val chat = store.chat("session")
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
         val pipe = sent.last("document.open").string("pipe")
@@ -125,7 +211,8 @@ class ChatFrameTest {
         assertEquals("second", chat.view.value.displayedQuestion?.id)
         assertEquals(chat.view.value.displayedQuestion, chat.view.value.question)
         assertTrue(!chat.answer(first, ChatAnswer.Plan(PlanChoice.GO)))
-        assertTrue(chat.submit("Only read", this) {})
+        chat.draft.setTextAndPlaceCursorAtEnd("Only read")
+        assertTrue(chat.submit(chat.view.value.chat?.destination))
         assertEquals(ChatAnswer.Deny("Only read"), chat.view.value.answers["second"])
         assertEquals("second", chat.view.value.displayedQuestion?.id)
         assertEquals(null, chat.view.value.question)
@@ -135,12 +222,13 @@ class ChatFrameTest {
         )
         assertEquals(AskBody.Terminal, chat.view.value.displayedQuestion?.body)
         assertTrue(!chat.view.value.canCompose)
-        assertTrue(!chat.submit("Private", this) {})
+        chat.draft.setTextAndPlaceCursorAtEnd("Private")
+        assertTrue(!chat.submit(chat.view.value.chat?.destination))
     }
 
     @Test
-    fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() {
-        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+    fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(plan: String) {
             chat.receive(
                 """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
@@ -156,8 +244,8 @@ class ChatFrameTest {
     }
 
     @Test
-    fun reconnectKeepsTheLiveRowButAReplacementConversationCannotRewriteIt() {
-        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+    fun reconnectKeepsTheLiveRowButAReplacementConversationCannotRewriteIt() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(destination: String, words: String) {
             chat.receive(
                 """{"snapshot":{"destination":"$destination","revision":1,"state":"working","facts":{},"items":[
@@ -165,7 +253,7 @@ class ChatFrameTest {
                 ]}}""".encodeToByteArray()
             )
         }
-        chat.draft = "Keep my words"
+        chat.draft.setTextAndPlaceCursorAtEnd("Keep my words")
         show("one", "Here")
         val old = checkNotNull(chat.writing("a"))
         show("one", "Here again")
@@ -173,7 +261,7 @@ class ChatFrameTest {
         show("two", "Elsewhere")
         assertEquals("Here again", old.text)
         assertEquals("Elsewhere", chat.writing("a")?.text)
-        assertEquals("Keep my words", chat.draft)
+        assertEquals("Keep my words", chat.draft.text.toString())
     }
 
     @Test
@@ -197,8 +285,8 @@ class ChatFrameTest {
     }
 
     @Test
-    fun searchTracksPlansAndClippedOutputWithoutReplacingTheTranscript() {
-        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+    fun searchTracksPlansAndClippedOutputWithoutReplacingTheTranscript() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         chat.receive(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
                 {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
