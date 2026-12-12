@@ -87,11 +87,10 @@ impl Antigravity {
     pub(super) const NAME: &'static str = "antigravity";
 
     fn show(&self, chat: &mut Chat) {
-        let background = open_items(chat)
-            .iter()
-            .filter(|item| chat.tool(item).is_some_and(background))
-            .count();
-        chat.change_facts(|facts| facts.background = u32::try_from(background).unwrap_or(u32::MAX));
+        let background = chat.activity().background;
+        if chat.facts().background != background {
+            chat.change_facts(|facts| facts.background = background);
+        }
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
     }
 
@@ -590,8 +589,6 @@ impl Antigravity {
 
     fn tool(&mut self, chat: &mut Chat, update: &Value, at: u64) -> Option<()> {
         let id = words(update, "toolCallId")?;
-        self.told = None;
-        self.finish_writing(chat);
         let item = self.item_of(chat, &id, update, at);
         let (looked_at, for_person) = pictures_of(update);
         self.show_pictures(chat, at, for_person);
@@ -605,15 +602,20 @@ impl Antigravity {
             }
             if stopped
                 && (tool.state.is_open() || tool.state == ToolState::Failed)
-                && !background(tool)
+                && !tool.in_background()
             {
                 tool.state = ToolState::Stopped;
             } else if asking && tool.state.is_open() {
                 tool.state = ToolState::Asking;
             }
         });
-        if self.turn.is_some() && chat.tool(&item).is_some_and(|tool| tool.state.is_open()) {
-            self.now = Some(ChatNow::Tool { item });
+        let tool = chat.tool(&item)?;
+        if self.turn.is_some() && !stopped && !tool.in_background() {
+            if tool.state.is_open() && self.writing.is_none() {
+                self.now = Some(ChatNow::Tool { item });
+            } else if matches!(&self.now, Some(ChatNow::Tool { item: active }) if active == &item) {
+                self.now = Some(ChatNow::Thinking);
+            }
         }
         Some(())
     }
@@ -622,6 +624,10 @@ impl Antigravity {
         if let Some(item) = self.items.get(id) {
             return item.clone();
         }
+        // A new tool separates messages. Updates to an earlier command can
+        // arrive between two fragments of the same reply.
+        self.told = None;
+        self.finish_writing(chat);
         let item = chat.push(
             at,
             ChatBody::Tool {
@@ -786,7 +792,7 @@ impl Antigravity {
 
     fn finish_tools(chat: &mut Chat, end: TurnEnd) {
         for item in open_items(chat) {
-            if chat.tool(&item).is_none_or(background) {
+            if chat.tool(&item).is_none_or(ChatTool::in_background) {
                 continue;
             }
             chat.change_tool(&item, |tool| {
@@ -1278,16 +1284,6 @@ fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
             .collect::<Vec<_>>()
     };
     (Some(pictures(looked_at)), pictures(for_person))
-}
-
-fn background(tool: &ChatTool) -> bool {
-    matches!(
-        tool.detail,
-        Some(ToolDetail::Command {
-            background: true,
-            ..
-        })
-    )
 }
 
 fn news(tool: &mut ChatTool, update: &Value, places: &Places) {

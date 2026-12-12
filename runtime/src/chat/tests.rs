@@ -1677,6 +1677,41 @@ fn antigravity_refuses_to_send_into_an_unexpected_restored_session() {
 }
 
 #[test]
+fn activity_counts_only_visible_running_tools() {
+    let mut chat = Chat::default();
+    let helper = || ChatBody::Tool {
+        tool: Box::new(ChatTool {
+            name: "worker".into(),
+            kind: ToolKind::Agent,
+            state: ToolState::Running,
+            target: String::new(),
+            detail: None,
+            pictures: vec![],
+        }),
+    };
+    assert_eq!(chat.activity().helpers, 0);
+    let first = chat.push(0, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.change_tool(&first, |tool| tool.state = ToolState::Done);
+    assert_eq!(chat.activity().helpers, 0);
+    chat.put(&first, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.remove(&first);
+    assert_eq!(chat.activity().helpers, 0);
+    chat.push(0, helper());
+    for _ in 1..MOST_ITEMS {
+        chat.push(0, agent::answer("next", false));
+    }
+    assert_eq!(chat.activity().helpers, 1);
+    chat.push(0, agent::answer("last", false));
+    assert_eq!(chat.activity().helpers, 0);
+    chat.push(0, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.reset();
+    assert_eq!(chat.activity().helpers, 0);
+}
+
+#[test]
 fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
     let mut play = Play::antigravity(&before, &[]);
@@ -1691,6 +1726,21 @@ fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     let old = play.view.facts.background;
     assert!(old > 0);
     play.more(r#"{"prompt":"Next"}"#, &[]);
+    let say = |text: &str| {
+        json!({"k":"note","m":"session/update","p":{
+            "sessionId":session,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}
+        }})
+    };
+    play.take(&say("One"));
+    play.take(&update("background", "in_progress"));
+    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    play.take(&say(" answer"));
+    assert_eq!(play.answers().last(), Some(&"One answer"));
+    assert_eq!(play.view.facts.background, old);
+    play.take(&update("first", "in_progress"));
+    assert!(matches!(play.view.now, Some(ChatNow::Tool { .. })));
+    play.take(&update("first", "completed"));
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&update("active", "in_progress"));
     play.stop();
     play.follow();
@@ -1701,6 +1751,9 @@ fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     play.take(&json!({"k":"reply","tag":"prompt:2","r":{"stopReason":"cancelled"}}));
     assert_eq!(play.tools().last().unwrap().state, ToolState::Done);
     assert_eq!(play.view.facts.background, old);
+    play.take(&update("background", "completed"));
+    assert_eq!(play.view.facts.background, old - 1);
+    assert_eq!(play.view.now, None);
 }
 
 fn with_form(schema: &Value) -> [Play; 2] {

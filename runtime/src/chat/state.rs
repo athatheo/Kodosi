@@ -18,6 +18,24 @@ pub(super) struct OpenAsk {
     shown: ChatAsk,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Activity {
+    pub(super) helpers: u8,
+    pub(super) background: u32,
+}
+
+impl ChatTool {
+    pub(super) fn in_background(&self) -> bool {
+        matches!(
+            self.detail,
+            Some(ToolDetail::Command {
+                background: true,
+                ..
+            })
+        )
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Chat {
     // A pipe can outlive both the provider and the conversation it displayed.
@@ -28,6 +46,7 @@ pub(super) struct Chat {
     now: Option<ChatNow>,
     facts: ChatFacts,
     items: Vec<ChatItem>,
+    activity: Option<Activity>,
     asks: Vec<OpenAsk>,
     returned: usize,
     queued: Vec<ChatQueued>,
@@ -135,6 +154,7 @@ impl Chat {
             at,
             body: self.sized(body),
         };
+        self.activity = None;
         self.items.push(item.clone());
         self.changes.push(ChatChange::Item { item });
         while self.items.len() > MOST_ITEMS {
@@ -175,6 +195,7 @@ impl Chat {
         if item.body == body {
             return;
         }
+        self.activity = None;
         item.body = body;
         let item = item.clone();
         self.publish(item);
@@ -345,6 +366,7 @@ impl Chat {
         let before = self.items.len();
         self.items.retain(|item| item.id != id);
         if self.items.len() != before {
+            self.activity = None;
             self.forget(id);
             self.changes.push(ChatChange::Remove { id: id.to_owned() });
         }
@@ -354,16 +376,24 @@ impl Chat {
         &self.items
     }
 
-    pub(super) fn helpers(&self) -> u8 {
-        let working = self
-            .items
-            .iter()
-            .filter(|item| {
-                matches!(&item.body, ChatBody::Tool { tool }
-                    if tool.kind == ToolKind::Agent && tool.state == ToolState::Running)
-            })
-            .count();
-        u8::try_from(working).unwrap_or(u8::MAX)
+    // Adding, replacing or removing a row invalidates these counts.
+    // Appending text or tool output leaves the running tools unchanged.
+    pub(super) fn activity(&mut self) -> Activity {
+        *self.activity.get_or_insert_with(|| {
+            let mut counts = Activity::default();
+            for item in &self.items {
+                let ChatBody::Tool { tool } = &item.body else {
+                    continue;
+                };
+                if tool.kind == ToolKind::Agent && tool.state == ToolState::Running {
+                    counts.helpers = counts.helpers.saturating_add(1);
+                }
+                if tool.state.is_open() && tool.in_background() {
+                    counts.background += 1;
+                }
+            }
+            counts
+        })
     }
 
     pub(super) fn asks(&self) -> &[OpenAsk] {
@@ -760,6 +790,7 @@ impl Chat {
     }
 
     pub(super) fn reset(&mut self) {
+        self.activity = None;
         self.items.clear();
         self.asks.clear();
         self.tasks.clear();
