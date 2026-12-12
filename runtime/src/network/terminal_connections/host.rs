@@ -14,7 +14,7 @@ use super::{
     *,
 };
 use crate::{
-    canvas::{MOST_PIPE_FRAME, PIPE_QUEUE},
+    canvas::PIPE_QUEUE,
     network::{CheckpointCut, HostFile, TerminalStatus},
     terminal::{MOST_FILE_BYTES, SentFile, SessionView, TerminalMetadata},
     text::Text,
@@ -643,11 +643,6 @@ enum Leaving {
     Closed { pipe: Uuid },
 }
 
-struct PipeIn {
-    sender: mpsc::Sender<Vec<u8>>,
-    filling: Vec<u8>,
-}
-
 async fn leave(pipe: Uuid, mut frames: mpsc::Receiver<Vec<u8>>, leaving: mpsc::Sender<Leaving>) {
     while let Some(frame) = frames.recv().await {
         if leaving.send(Leaving::Frame { pipe, frame }).await.is_err() {
@@ -683,7 +678,7 @@ struct Stream<'a, T> {
     typed_at: Option<tokio::time::Instant>,
     inputs: Inputs,
     controls: Controls,
-    pipes: HashMap<Uuid, PipeIn>,
+    pipes: HashMap<Uuid, pipe::Incoming>,
     pipe_parts: VecDeque<Frame>,
     videos: HashMap<Uuid, Option<media::Flow>>,
     link: watch::Receiver<Option<Media>>,
@@ -909,14 +904,12 @@ impl<'a, T: Transport> Stream<'a, T> {
                     },
                     _ => frame,
                 };
-                let parts = frame.len().div_ceil(wire::PIPE_PART);
-                for (index, part) in frame.chunks(wire::PIPE_PART).enumerate() {
-                    self.pipe_parts.push_back(Frame::PipeData {
+                self.pipe_parts
+                    .extend(pipe::parts(frame).map(|(more, part)| Frame::PipeData {
                         pipe,
-                        more: index + 1 < parts,
-                        part: Bytes::copy_from_slice(part),
-                    });
-                }
+                        more,
+                        part,
+                    }));
             }
         }
     }
@@ -932,7 +925,7 @@ impl<'a, T: Transport> Stream<'a, T> {
     fn flow(&mut self, pipe: Uuid, media: Option<&Media>) {
         let flow = media
             .zip(self.pipes.get(&pipe))
-            .and_then(|(media, open)| media::Flow::start(media, open.sender.clone()));
+            .and_then(|(media, open)| media::Flow::start(media, open.frames.clone()));
         if let Some(flow) = &flow {
             self.pipe_parts.push_front(Frame::MediaOffer {
                 pipe,
@@ -948,13 +941,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             return;
         }
         let (sender, mut waiting) = mpsc::channel(PIPE_QUEUE);
-        self.pipes.insert(
-            pipe,
-            PipeIn {
-                sender,
-                filling: Vec::new(),
-            },
-        );
+        self.pipes.insert(pipe, pipe::Incoming::new(sender));
         if key == crate::canvas::BROWSER_PIPE || key == crate::canvas::SCREEN_PIPE {
             let media = self.link.borrow().clone();
             self.flow(pipe, media.as_ref());
@@ -987,20 +974,11 @@ impl<'a, T: Transport> Stream<'a, T> {
         });
     }
 
-    fn pipe_part(&mut self, pipe: Uuid, more: bool, part: &Bytes) -> Result<()> {
+    fn pipe_part(&mut self, pipe: Uuid, more: bool, part: Bytes) -> Result<()> {
         let Some(open) = self.pipes.get_mut(&pipe) else {
             return Ok(());
         };
-        if open.filling.len() + part.len() > MOST_PIPE_FRAME {
-            return Err(invalid("A document frame exceeds its bound."));
-        }
-        open.filling.extend_from_slice(part);
-        if !more
-            && open
-                .sender
-                .try_send(std::mem::take(&mut open.filling))
-                .is_err()
-        {
+        if !open.accept(part, more)? {
             self.pipes.remove(&pipe);
             self.videos.remove(&pipe);
             self.pipe_parts.push_back(Frame::PipeClose { pipe });
@@ -1350,7 +1328,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }));
             }
             Frame::PipeOpen { pipe, key, name } => self.open_pipe(pipe, key, name),
-            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, &part)?,
+            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, part)?,
             Frame::PipeClose { pipe } => {
                 self.pipes.remove(&pipe);
                 self.videos.remove(&pipe);

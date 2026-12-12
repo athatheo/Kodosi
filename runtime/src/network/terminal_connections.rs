@@ -42,6 +42,7 @@ mod media;
 mod pacer;
 mod participant;
 mod peers;
+mod pipe;
 mod route;
 mod scream;
 
@@ -181,13 +182,8 @@ async fn carry_pipe(
         return;
     }
     while let Some(frame) = from_view.recv().await {
-        let parts = frame.len().div_ceil(wire::PIPE_PART);
-        for (index, part) in frame.chunks(wire::PIPE_PART).enumerate() {
-            let data = RemoteRequest::PipeData {
-                pipe,
-                more: index + 1 < parts,
-                part: Bytes::copy_from_slice(part),
-            };
+        for (more, part) in pipe::parts(frame) {
+            let data = RemoteRequest::PipeData { pipe, more, part };
             if commands.send(data).await.is_err() {
                 return;
             }

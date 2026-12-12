@@ -339,11 +339,6 @@ async fn host_trusted(
     Ok(())
 }
 
-struct PipeOut {
-    frames: mpsc::Sender<Vec<u8>>,
-    filling: Vec<u8>,
-}
-
 struct Viewer<T> {
     channel: Channel<T>,
     commands: mpsc::Receiver<RemoteRequest>,
@@ -366,7 +361,7 @@ struct Viewer<T> {
     path: Option<watch::Receiver<Path>>,
     told_path: Path,
     link: Option<watch::Receiver<Option<Media>>>,
-    pipes: BTreeMap<Uuid, PipeOut>,
+    pipes: BTreeMap<Uuid, pipe::Incoming>,
     views: HashMap<Uuid, AbortHandle>,
     offered: HashMap<Uuid, u16>,
     finder: Finder,
@@ -661,13 +656,7 @@ impl<T: Transport> Viewer<T> {
                 name,
                 frames,
             } => {
-                self.pipes.insert(
-                    pipe,
-                    PipeOut {
-                        frames,
-                        filling: Vec::new(),
-                    },
-                );
+                self.pipes.insert(pipe, pipe::Incoming::new(frames));
                 self.channel
                     .send(&Frame::PipeOpen { pipe, key, name })
                     .await?;
@@ -717,20 +706,11 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    async fn pipe_part(&mut self, pipe: Uuid, more: bool, part: &[u8]) -> Result<()> {
+    async fn pipe_part(&mut self, pipe: Uuid, more: bool, part: Bytes) -> Result<()> {
         let Some(open) = self.pipes.get_mut(&pipe) else {
             return Ok(());
         };
-        if open.filling.len() + part.len() > crate::canvas::MOST_PIPE_FRAME {
-            return Err(invalid("A document frame exceeds its bound."));
-        }
-        open.filling.extend_from_slice(part);
-        if !more
-            && open
-                .frames
-                .try_send(std::mem::take(&mut open.filling))
-                .is_err()
-        {
+        if !open.accept(part, more)? {
             self.pipes.remove(&pipe);
             self.stop_view(pipe);
             self.channel.send(&Frame::PipeClose { pipe }).await?;
@@ -851,7 +831,7 @@ impl<T: Transport> Viewer<T> {
                     drop(pending.reply.send(Ok(value)));
                 }
             }
-            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, &part).await?,
+            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, part).await?,
             Frame::PipeClose { pipe } => {
                 self.pipes.remove(&pipe);
                 self.stop_view(pipe);
