@@ -375,6 +375,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/DayDivider.qml
         qml/Controls/LatestKey.qml
         qml/Controls/MentionList.qml
+        qml/Controls/SuggestionList.qml
         qml/Controls/MentionText.qml
         qml/Controls/PersonBubble.qml
         qml/Controls/Prose.qml
