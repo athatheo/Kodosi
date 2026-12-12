@@ -11,6 +11,8 @@ const BURST: Duration = Duration::from_millis(67);
 const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
 const MOVING_AREA: f64 = 1.0 / 8.0;
+const LARGE_CHANGE: f64 = 0.5;
+const MOTION_QUALITY: u8 = 26;
 const START_BUDGET: f64 = 0.7;
 const QUIET: Duration = Duration::from_millis(250);
 const UNSEEN: f64 = 2.0;
@@ -27,6 +29,7 @@ const LONGEST_WAIT: f64 = 1.0;
 enum Content {
     Detail,
     Motion,
+    LargeMotion,
 }
 
 #[derive(Debug)]
@@ -172,7 +175,12 @@ impl Rate {
             self.changed_at = Some(now);
         }
         let (content, complexity, moved) = if moving {
-            (Content::Motion, self.motion, 1.0)
+            let motion = if self.pace == Pace::Acting && fresh >= LARGE_CHANGE {
+                Content::LargeMotion
+            } else {
+                Content::Motion
+            };
+            (motion, self.motion, 1.0)
         } else if whole {
             (Content::Detail, self.detail, 0.0)
         } else {
@@ -197,7 +205,15 @@ impl Rate {
         let quantizer = (SHARP..=COARSEST)
             .find(|&quantizer| {
                 let (new, refined) = costs(quantizer);
-                new + refined <= target
+                // During a scroll, spending the whole burst on fine detail
+                // can delay the next few pictures. Keep the burst available
+                // for legible text, and improve further when one frame fits.
+                let budget = if content == Content::LargeMotion && quantizer < MOTION_QUALITY {
+                    share
+                } else {
+                    target
+                };
+                new + refined <= budget
                     || (step == Some(quantizer) && new <= share && new + refined <= spare)
             })
             .unwrap_or(COARSEST);
@@ -264,10 +280,18 @@ impl Rate {
         let correction = (bytes / choice.expected)
             .clamp(MOST_CORRECTION.recip(), MOST_CORRECTION)
             .sqrt();
+        // A scroll can alternate cheap translated frames and expensive
+        // new content. Smooth the estimate without discounting actual bytes.
+        let correction =
+            if choice.content == Content::LargeMotion && choice.quantizer <= MOTION_QUALITY {
+                correction.sqrt()
+            } else {
+                correction
+            };
         let learned = (choice.complexity * correction).clamp(SIMPLEST, MOST_COMPLEX);
         match choice.content {
             Content::Detail => self.detail = learned,
-            Content::Motion => self.motion = learned,
+            Content::Motion | Content::LargeMotion => self.motion = learned,
         }
     }
 
@@ -501,6 +525,47 @@ mod tests {
         let next = rate.picture(0.9, false, pixels, start + 2 * FRAME).unwrap();
         rate.coded(next, 8_000, start + 2 * FRAME);
         assert!(rate.picture(0.9, false, pixels, start + 3 * FRAME).is_ok());
+    }
+
+    #[test]
+    fn repeated_large_changes_save_room_for_the_next_frame() {
+        let now = Instant::now();
+        let moving = |width, height, bitrate, changed| {
+            let mut rate = Rate::new(bitrate, Pace::Acting, now);
+            rate.changed_at = Some(now - FRAME);
+            rate.picture(changed, false, pixels(width, height), now)
+                .unwrap()
+                .quantizer
+        };
+        // Small or cheap changes can still get full detail immediately.
+        assert_eq!(moving(1280, 720, 40_000_000, 1.0), SHARP);
+        assert_eq!(moving(1920, 1080, 20_000_000, 0.4), SHARP);
+        // At 1080p, a single sharp frame costs almost two 60 Hz budgets.
+        assert_eq!(moving(1920, 1080, 40_000_000, 1.0), 26);
+        // A slow link still gets its full burst to keep text legible.
+        assert_eq!(moving(1920, 1080, 8_000_000, 1.0), 32);
+    }
+
+    #[test]
+    fn smoothing_detail_during_motion_still_charges_every_byte() {
+        let now = Instant::now();
+        let estimate = |pace, bitrate, changed| {
+            let mut rate = Rate::new(bitrate, pace, now);
+            rate.changed_at = Some(now - FRAME);
+            let choice = rate
+                .picture(changed, false, pixels(1920, 1080), now)
+                .unwrap();
+            let bytes = choice.expected as usize * 4;
+            rate.coded(choice, bytes, now);
+            assert_eq!(rate.queued, bytes as f64);
+            assert_eq!(rate.reserved, 0.0);
+            rate.motion
+        };
+        let full = estimate(Pace::Acting, 40_000_000, 1.0);
+        let small = estimate(Pace::Acting, 40_000_000, 0.4);
+        assert!(FIRST_MOTION < full && full < small);
+        assert_eq!(estimate(Pace::Watching, 40_000_000, 1.0), small);
+        assert_eq!(estimate(Pace::Acting, 8_000_000, 1.0), small);
     }
 
     #[test]
