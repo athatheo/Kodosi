@@ -1291,6 +1291,10 @@
         <translation>%1: %2</translation>
     </message>
     <message>
+        <source>Chat rewound. File changes remain.</source>
+        <translation>Η συνομιλία επέστρεψε σε αυτό το σημείο. Οι αλλαγές στα αρχεία παραμένουν.</translation>
+    </message>
+    <message>
         <source>compacted</source>
         <translation>η συνομιλία συμπτύχθηκε</translation>
     </message>

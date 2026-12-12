@@ -211,6 +211,7 @@ public enum TurnEnd: String, Decodable, Sendable {
 
 public enum ChatNote: Decodable, Equatable, Sendable {
     case compacted
+    case reverted
     case signedOut
     case recap(String)
     case failed(error: String, text: String)
@@ -223,6 +224,7 @@ public enum ChatNote: Decodable, Equatable, Sendable {
         let fields = try decoder.container(keyedBy: Key.self)
         switch try fields.decode(String.self, forKey: .kind) {
         case "compacted": self = .compacted
+        case "reverted": self = .reverted
         case "signedOut": self = .signedOut
         case "recap": self = try .recap(fields.decode(String.self, forKey: .text))
         case "failed":

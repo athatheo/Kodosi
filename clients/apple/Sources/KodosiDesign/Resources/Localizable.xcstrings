@@ -5300,6 +5300,58 @@
         }
       }
     },
+    "Chat rewound. File changes remain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat zurückgesetzt. Dateiänderungen bleiben erhalten."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η συνομιλία επέστρεψε σε αυτό το σημείο. Οι αλλαγές στα αρχεία παραμένουν."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El chat volvió a este punto. Se mantienen los cambios en los archivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le chat est revenu à ce point. Les modifications des fichiers sont conservées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chat è tornata a questo punto. Le modifiche ai file restano."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットをここまで戻しました。ファイルの変更はそのままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅을 이 지점으로 되돌렸어요. 파일 변경 사항은 유지돼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聊天已回退到此处。文件更改已保留。"
+          }
+        }
+      }
+    },
     "Check for updates" : {
       "localizations" : {
         "de" : {

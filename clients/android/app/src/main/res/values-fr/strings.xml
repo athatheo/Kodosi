@@ -579,6 +579,7 @@
     <string name="chat_approve_helpers">Approuver et laisser les assistants travailler seuls</string>
     <string name="chat_leave_plan">Quitter le mode plan</string>
     <string name="chat_compacted">conversation compactée</string>
+    <string name="chat_reverted">Le chat est revenu à ce point. Les modifications des fichiers sont conservées.</string>
     <string name="chat_signed_out_detail">Connectez-vous avec ses propres étapes dans le terminal.</string>
     <string name="chat_stopped">Arrêté</string>
     <string name="chat_refused">Refusé</string>

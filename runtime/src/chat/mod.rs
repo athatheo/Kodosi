@@ -309,6 +309,7 @@ pub enum TurnEnd {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatNote {
     Compacted,
+    Reverted,
     SignedOut,
     Recap {
         text: String,

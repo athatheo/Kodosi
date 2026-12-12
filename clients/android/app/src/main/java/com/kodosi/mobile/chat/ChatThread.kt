@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -122,9 +123,9 @@ private sealed interface ThreadEntry {
         override val key: String get() = row.id
     }
 
-    data class Compacted(val row: ChatRow) : ThreadEntry {
-        override val key: String get() = row.id
-    }
+    data class Compacted(override val key: String) : ThreadEntry
+
+    data class Reverted(override val key: String) : ThreadEntry
 
     data object Live : ThreadEntry {
         override val key = "live"
@@ -167,10 +168,12 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
                 add(ThreadEntry.Person(row, kind, mine, opens = previous == null, closes = true))
             }
 
-            is ChatRow.Kind.Note if kind.note is ChatNote.Compacted -> {
+            is ChatRow.Kind.Note if kind.note == ChatNote.Compacted || kind.note == ChatNote.Reverted -> {
                 grouped = false
                 anchor = row.id
-                add(ThreadEntry.Compacted(row))
+                add(
+                    if (kind.note == ChatNote.Compacted) ThreadEntry.Compacted(row.id) else ThreadEntry.Reverted(row.id)
+                )
             }
 
             else -> {
@@ -373,6 +376,14 @@ private fun Entry(
         is ThreadEntry.Compacted ->
             DayCapsule(stringResource(R.string.chat_compacted), Modifier.fillMaxWidth().padding(vertical = 12.dp))
 
+        is ThreadEntry.Reverted -> Text(
+            stringResource(R.string.chat_reverted),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            style = KodosiType.caption,
+            color = colors.inkMuted,
+            textAlign = TextAlign.Center
+        )
+
         ThreadEntry.Live -> RollingText(
             doing,
             KodosiType.caption,
@@ -462,7 +473,7 @@ private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFil
                 }
             }
 
-            ChatNote.Compacted -> Unit
+            ChatNote.Compacted, ChatNote.Reverted -> Unit
         }
 
         is ChatRow.Kind.Person -> Unit

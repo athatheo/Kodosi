@@ -570,6 +570,7 @@
     <string name="chat_approve_helpers">Freigeben und Helfer allein arbeiten lassen</string>
     <string name="chat_leave_plan">Planmodus verlassen</string>
     <string name="chat_compacted">Verlauf gekürzt</string>
+    <string name="chat_reverted">Chat zurückgesetzt. Dateiänderungen bleiben erhalten.</string>
     <string name="chat_signed_out_detail">Melde dich mit seinen eigenen Schritten im Terminal an.</string>
     <string name="chat_stopped">Gestoppt</string>
     <string name="chat_refused">Verweigert</string>

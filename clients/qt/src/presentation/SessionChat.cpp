@@ -205,7 +205,7 @@ struct Row {
         if (kind == QStringLiteral("person"))
             return false;
         if (kind == QStringLiteral("note"))
-            return text != QStringLiteral("compacted");
+            return text != QStringLiteral("compacted") && text != QStringLiteral("reverted");
         return true;
     }
 };
@@ -1663,7 +1663,7 @@ void SessionChat::shape()
         }
         const bool agents = row.agents();
         QVariantMap line { { QStringLiteral("id"), row.id }, { QStringLiteral("kind"), row.kind },
-            { QStringLiteral("at"), row.at }, { QStringLiteral("lead"), agents && !agentBefore } };
+            { QStringLiteral("at"), row.at }, { QStringLiteral("agents"), agents }, { QStringLiteral("lead"), agents && !agentBefore } };
         agentBefore = agents;
         if (row.kind == QStringLiteral("person")) {
             const auto values = body(row.item);
@@ -1945,7 +1945,8 @@ void SessionChat::shape()
     });
     if (live && m_chat->asks.isEmpty() && !reporting)
         lines.append(QVariantMap { { QStringLiteral("id"), QStringLiteral("now") }, { QStringLiteral("kind"), QStringLiteral("now") },
-            { QStringLiteral("lead"), !agentBefore }, { QStringLiteral("at"), 0 }, { QStringLiteral("words"), nowWords() } });
+            { QStringLiteral("agents"), true }, { QStringLiteral("lead"), !agentBefore }, { QStringLiteral("at"), 0 },
+            { QStringLiteral("words"), nowWords() } });
     if (m_chat->state == QStringLiteral("working")) {
         for (auto index = lines.size() - 1; index >= 0; --index) {
             auto line = lines.at(index).toMap();

@@ -1291,6 +1291,10 @@
         <translation>%1: %2</translation>
     </message>
     <message>
+        <source>Chat rewound. File changes remain.</source>
+        <translation>Chat zurückgesetzt. Dateiänderungen bleiben erhalten.</translation>
+    </message>
+    <message>
         <source>compacted</source>
         <translation>Verlauf gekürzt</translation>
     </message>
