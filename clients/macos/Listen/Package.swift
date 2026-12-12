@@ -20,7 +20,7 @@ let package = Package(
         .package(path: "../../apple"),
         // Without the text-normalization trait the library links no Rust code of its own, which
         // would collide with Kodosi's runtime in one app.
-        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.6", traits: ["Diarizer"]),
+        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.7", traits: ["Diarizer"]),
     ],
     targets: [
         .target(
