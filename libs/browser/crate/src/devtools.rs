@@ -27,6 +27,29 @@ pub(crate) struct Event {
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, Error>>>>>;
 
+// A resize may stop waiting for a mouse event, or the caller may cancel
+// a page command. Neither case should leave a sender in the reply table.
+pub(crate) struct Answer {
+    pending: Pending,
+    id: u64,
+    result: oneshot::Receiver<Result<Value, Error>>,
+}
+
+impl Answer {
+    pub(crate) async fn wait(mut self) -> Result<Value, Error> {
+        (&mut self.result).await.map_err(|_| Error::Stopped)?
+    }
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.id);
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Devtools {
     outgoing: mpsc::Sender<String>,
@@ -107,12 +130,16 @@ impl Devtools {
     }
 
     #[cfg(test)]
-    pub(crate) fn idle() -> Self {
-        Self {
-            outgoing: mpsc::channel(OUTGOING).0,
-            pending: Pending::default(),
-            next: Arc::new(AtomicU64::new(1)),
-        }
+    pub(crate) fn idle() -> (Self, mpsc::Receiver<String>) {
+        let (outgoing, messages) = mpsc::channel(OUTGOING);
+        (
+            Self {
+                outgoing,
+                pending: Pending::default(),
+                next: Arc::new(AtomicU64::new(1)),
+            },
+            messages,
+        )
     }
 
     pub(crate) async fn call(
@@ -121,34 +148,26 @@ impl Devtools {
         params: Value,
         session: Option<&str>,
     ) -> Result<Value, Error> {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (reply, answered) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, reply);
-        self.outgoing
-            .send(command(method, &params, session, id))
+        let room = self.outgoing.reserve().await.map_err(|_| Error::Stopped)?;
+        let answer = self.request(room, method, &params, session);
+        tokio::time::timeout(CALL_LIMIT, answer.wait())
             .await
-            .map_err(|_| Error::Stopped)?;
-        let answer = tokio::time::timeout(CALL_LIMIT, answered).await;
-        if answer.is_err() {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-        }
-        answer
             .map_err(|_| Error::Engine(format!("{method} did not answer")))?
-            .map_err(|_| Error::Stopped)?
     }
 
     pub(crate) fn send(&self, method: &str, params: &Value, session: Option<&str>) {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let message = command(method, params, session, id);
-        if self.outgoing.try_send(message).is_err() {
+        if !self.try_send(method, params, session) {
             tracing::debug!(method, "the debug connection is full");
         }
+    }
+
+    pub(crate) fn try_send(&self, method: &str, params: &Value, session: Option<&str>) -> bool {
+        let Ok(permit) = self.outgoing.try_reserve() else {
+            return false;
+        };
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        permit.send(command(method, params, session, id));
+        true
     }
 
     pub(crate) fn ask(
@@ -156,26 +175,30 @@ impl Devtools {
         method: &str,
         params: &Value,
         session: Option<&str>,
-    ) -> Option<oneshot::Receiver<Result<Value, Error>>> {
+    ) -> Option<Answer> {
+        let room = self.outgoing.try_reserve().ok()?;
+        Some(self.request(room, method, params, session))
+    }
+
+    fn request(
+        &self,
+        room: mpsc::Permit<'_, String>,
+        method: &str,
+        params: &Value,
+        session: Option<&str>,
+    ) -> Answer {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (reply, answered) = oneshot::channel();
+        let (reply, result) = oneshot::channel();
         self.pending
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, reply);
-        if self
-            .outgoing
-            .try_send(command(method, params, session, id))
-            .is_err()
-        {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-            tracing::debug!(method, "the debug connection is full");
-            return None;
+        room.send(command(method, params, session, id));
+        Answer {
+            pending: Arc::clone(&self.pending),
+            id,
+            result,
         }
-        Some(answered)
     }
 }
 
@@ -208,4 +231,33 @@ fn answer(
         drop(waiter.send(outcome));
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancelled_and_late_replies_do_not_accumulate_or_resolve_another_request() {
+        let (devtools, _messages) = Devtools::idle();
+        let old = devtools.ask("first", &json!({}), None).unwrap();
+        let id = old.id;
+        let current = devtools.ask("second", &json!({}), None).unwrap();
+        drop(old);
+        assert_eq!(devtools.pending.lock().unwrap().len(), 1);
+        assert!(answer(
+            &devtools.pending,
+            Some(id),
+            Some(json!("late")),
+            None
+        ));
+        assert!(answer(
+            &devtools.pending,
+            Some(current.id),
+            Some(json!("ok")),
+            None
+        ));
+        assert_eq!(current.wait().await.unwrap(), "ok");
+        assert!(devtools.pending.lock().unwrap().is_empty());
+    }
 }

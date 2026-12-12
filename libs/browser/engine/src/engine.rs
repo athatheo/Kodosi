@@ -22,7 +22,7 @@ use stream_encode::{Encoder, Settings};
 use crate::layer::Layer;
 use crate::{client, filters, link::Link, renderer};
 
-const REPORT_DELAY_MS: i64 = 50;
+const REPORT_INTERVAL: Duration = Duration::from_millis(50);
 const QUIT_LIMIT_MS: i64 = 3000;
 const SETTLE_LIMIT_MS: i64 = 1000;
 const PAGE_SCALE: f32 = 1.0;
@@ -124,10 +124,10 @@ wrap_task! {
 
     impl Task {
         fn execute(&self) {
-            with(|engine| {
-                if engine.report_waiting {
-                    engine.report();
-                }
+            with(|engine| match engine.reports.wake(Instant::now()) {
+                Some(Duration::ZERO) => engine.report(),
+                Some(_) => engine.report_soon(),
+                None => {}
             });
         }
     }
@@ -326,16 +326,42 @@ pub(crate) enum Origin {
         window: i64,
         opener: Option<i64>,
         ask: Option<i64>,
+        focus: Option<u64>,
     },
     Page {
         page: i64,
     },
 }
 
+// Tab creation is asynchronous. Honor the latest request for focus even
+// when popups and user-created tabs finish in a different order.
+#[derive(Default)]
+struct Focus {
+    active: Option<i64>,
+    revision: u64,
+}
+
+impl Focus {
+    fn request(&mut self) -> u64 {
+        self.revision = self.revision.wrapping_add(1);
+        self.revision
+    }
+
+    fn select(&mut self, tab: i64) -> bool {
+        self.request();
+        self.active.replace(tab) != Some(tab)
+    }
+
+    fn created(&mut self, tab: i64, requested: Option<u64>) {
+        if self.active.is_none() || requested == Some(self.revision) {
+            self.active = Some(tab);
+        }
+    }
+}
+
 struct Window {
     shared: Shared,
-    active: Option<i64>,
-    wanted: bool,
+    focus: Focus,
     closing: bool,
 }
 
@@ -362,6 +388,42 @@ struct Page {
     closing: bool,
 }
 
+// Coalesce changes from the current UI turn and rate-limit continuous
+// updates. An idle window should not pay the interval on its first change.
+#[derive(Default)]
+struct Reports {
+    pending: bool,
+    posted: bool,
+    next: Option<Instant>,
+}
+
+impl Reports {
+    fn wait(&self, now: Instant) -> Duration {
+        self.next
+            .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
+    }
+
+    fn request(&mut self, now: Instant) -> Option<Duration> {
+        self.pending = true;
+        if self.posted {
+            return None;
+        }
+        self.posted = true;
+        Some(self.wait(now))
+    }
+
+    fn wake(&mut self, now: Instant) -> Option<Duration> {
+        self.posted = false;
+        self.pending.then(|| self.wait(now))
+    }
+
+    fn sent(&mut self, now: Instant) {
+        // A selection or icon can flush ahead of an outstanding task.
+        self.pending = false;
+        self.next = Some(now + REPORT_INTERVAL);
+    }
+}
+
 pub(crate) struct Engine {
     link: Link,
     windows: BTreeMap<i64, Window>,
@@ -372,7 +434,7 @@ pub(crate) struct Engine {
     frame_handles: HashMap<(i64, String), i64>,
     next_frame: i64,
     next_message: c_int,
-    report_waiting: bool,
+    reports: Reports,
     quitting: bool,
     page_context: Option<RequestContext>,
 }
@@ -389,7 +451,7 @@ impl Engine {
             frame_handles: HashMap::new(),
             next_frame: 1,
             next_message: 1,
-            report_waiting: false,
+            reports: Reports::default(),
             quitting: false,
             page_context: None,
         }
@@ -418,16 +480,37 @@ impl Engine {
     }
 
     fn report_soon(&mut self) {
-        if self.report_waiting {
+        let Some(wait) = self.reports.request(Instant::now()) else {
             return;
-        }
-        self.report_waiting = true;
+        };
         let mut task = ReportTaskBuilder::new();
-        post_delayed_task(ThreadId::UI, Some(&mut task), REPORT_DELAY_MS);
+        let posted = if wait.is_zero() {
+            post_task(ThreadId::UI, Some(&mut task))
+        } else {
+            let delay = i64::try_from(wait.as_nanos().div_ceil(1_000_000)).unwrap_or(i64::MAX);
+            post_delayed_task(ThreadId::UI, Some(&mut task), delay)
+        };
+        if posted == 0 {
+            self.reports.posted = false;
+        }
     }
 
     fn report(&mut self) {
-        self.report_waiting = false;
+        self.reports.sent(Instant::now());
+        // The host needs the request identity before the matching tab list.
+        // Keep it on the tab until the bounded report queue accepts it.
+        for tab in self.tabs.values_mut() {
+            if let (Some(ask), Some(target)) = (tab.ask, &tab.target) {
+                if !self.link.send(&FromEngine::TabOpened {
+                    ask,
+                    target: target.clone(),
+                }) {
+                    self.report_soon();
+                    return;
+                }
+                tab.ask = None;
+            }
+        }
         let tabs = self
             .tabs
             .iter()
@@ -440,7 +523,7 @@ impl Engine {
                 active: self
                     .windows
                     .get(&tab.window)
-                    .is_some_and(|window| window.active == Some(*id)),
+                    .is_some_and(|window| window.focus.active == Some(*id)),
                 loading: tab.loading,
                 blocked: filters::blocked(*id),
             })
@@ -466,14 +549,14 @@ impl Engine {
             .windows
             .get_mut(&window)
             .filter(|known| !known.closing)?;
-        if disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB {
-            known.wanted = true;
-        }
+        let focus = (disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB)
+            .then(|| known.focus.request());
         Some((
             Origin::Tab {
                 window,
                 opener: Some(opener),
                 ask: None,
+                focus,
             },
             known.shared.clone(),
         ))
@@ -487,13 +570,11 @@ impl Engine {
                 window,
                 opener,
                 ask,
+                focus,
             } => {
                 let kept = match self.windows.get_mut(&window) {
                     Some(known) if !known.closing && !quitting => {
-                        if known.wanted || known.active.is_none() {
-                            known.active = Some(id);
-                            known.wanted = false;
-                        }
+                        known.focus.created(id, focus);
                         true
                     }
                     _ => false,
@@ -547,12 +628,13 @@ impl Engine {
 
     pub(crate) fn target_known(&mut self, browser: i64, target: String) {
         if let Some(tab) = self.tabs.get_mut(&browser) {
-            tab.target = Some(target.clone());
+            tab.target = Some(target);
             tab.observer = None;
-            if let Some(ask) = tab.ask.take() {
-                self.link.send(&FromEngine::TabOpened { ask, target });
+            if tab.ask.is_some() {
+                self.report();
+            } else {
+                self.report_soon();
             }
-            self.report_soon();
         } else if let Some(page) = self.page_of_browser.get(&browser).copied() {
             if let Some(known) = self.pages.get_mut(&page) {
                 known.observer = None;
@@ -592,8 +674,8 @@ impl Engine {
         let mut gone = false;
         let mut shown = None;
         if let Some(window) = self.windows.get_mut(&tab.window) {
-            if window.active == Some(browser) {
-                window.active = next;
+            if window.focus.active == Some(browser) {
+                window.focus.active = next;
                 shown = Some(tab.window);
             }
             let capturing = window
@@ -611,7 +693,11 @@ impl Engine {
         if gone {
             self.windows.remove(&tab.window);
         }
-        self.report_soon();
+        if shown.is_some() {
+            self.report();
+        } else {
+            self.report_soon();
+        }
         Closed {
             window: shown.filter(|_| !gone),
             end: self.ended(),
@@ -686,7 +772,7 @@ impl Engine {
             .get(&browser)
             .is_some_and(|tab| tab.icon == address)
         {
-            if self.report_waiting {
+            if self.reports.pending {
                 self.report();
             }
             let png = STANDARD.encode(png);
@@ -813,7 +899,10 @@ impl Engine {
     }
 
     fn shown(&self, window: i64) -> Vec<(Browser, bool)> {
-        let active = self.windows.get(&window).and_then(|window| window.active);
+        let active = self
+            .windows
+            .get(&window)
+            .and_then(|window| window.focus.active);
         self.tabs
             .iter()
             .filter(|(_, tab)| tab.window == window)
@@ -895,8 +984,7 @@ fn open_window(window: i64, address: &str, size: Size) {
             window,
             Window {
                 shared: shared.clone(),
-                active: None,
-                wanted: true,
+                focus: Focus::default(),
                 closing: false,
             },
         );
@@ -904,7 +992,7 @@ fn open_window(window: i64, address: &str, size: Size) {
     })
     .flatten();
     if let Some(shared) = shared {
-        open_tab(window, address, None, shared);
+        open_tab(window, address, None, None, shared);
     }
 }
 
@@ -1094,8 +1182,10 @@ fn still(_window: i64) {}
 fn activate(tab: i64) {
     let shown = with(|engine| {
         let window = engine.tabs.get(&tab)?.window;
-        engine.windows.get_mut(&window)?.active = Some(tab);
-        engine.report_soon();
+        if engine.windows.get_mut(&window)?.focus.select(tab) {
+            // Selection controls both input routing and the next capture.
+            engine.report();
+        }
         Some(engine.shown(window))
     })
     .flatten()
@@ -1109,12 +1199,11 @@ fn new_tab(window: i64, address: &str, ask: Option<i64>) {
             .windows
             .get_mut(&window)
             .filter(|known| !known.closing)?;
-        known.wanted = true;
-        Some(known.shared.clone())
+        Some((known.shared.clone(), known.focus.request()))
     })
     .flatten();
-    if let Some(shared) = shared {
-        open_tab(window, address, ask, shared);
+    if let Some((shared, focus)) = shared {
+        open_tab(window, address, ask, Some(focus), shared);
     }
 }
 
@@ -1166,12 +1255,13 @@ fn quit() {
     }
 }
 
-fn open_tab(window: i64, address: &str, ask: Option<i64>, shared: Shared) {
+fn open_tab(window: i64, address: &str, ask: Option<i64>, focus: Option<u64>, shared: Shared) {
     let mut client = client::new(
         Origin::Tab {
             window,
             opener: None,
             ask,
+            focus,
         },
         shared,
     );
@@ -1316,5 +1406,62 @@ pub(crate) fn before_close(browser: &Browser) {
     }
     if closed.end {
         quit_message_loop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Focus, Instant, REPORT_INTERVAL, Reports};
+
+    #[test]
+    fn late_tabs_and_background_popups_cannot_take_focus_from_a_newer_choice() {
+        let mut focus = Focus::default();
+        focus.created(1, None);
+        let early = focus.request();
+        let latest = focus.request();
+        focus.created(2, None);
+        focus.created(3, Some(early));
+        assert_eq!(focus.active, Some(1));
+        focus.created(4, Some(latest));
+        assert_eq!(focus.active, Some(4));
+        let late = focus.request();
+        assert!(focus.select(1));
+        focus.created(5, Some(late));
+        assert_eq!(focus.active, Some(1));
+        let pending = focus.request();
+        assert!(!focus.select(1));
+        focus.created(6, Some(pending));
+        assert_eq!(focus.active, Some(1));
+    }
+
+    #[test]
+    fn isolated_changes_are_immediate_and_bursts_share_one_pending_report() {
+        let now = Instant::now();
+        let mut reports = Reports::default();
+        assert_eq!(reports.request(now), Some(Duration::ZERO));
+        assert_eq!(reports.request(now), None);
+        assert_eq!(reports.wake(now), Some(Duration::ZERO));
+        reports.sent(now);
+        let elapsed = Duration::from_millis(5);
+        assert_eq!(
+            reports.request(now + elapsed),
+            Some(REPORT_INTERVAL - elapsed)
+        );
+        // Switching tabs flushes early. The existing task must not replay
+        // the snapshot and a further change must respect the new deadline.
+        reports.sent(now + elapsed);
+        assert!(!reports.pending);
+        assert_eq!(reports.request(now + 2 * elapsed), None);
+        let scheduled = now + REPORT_INTERVAL;
+        assert_eq!(reports.wake(scheduled), Some(elapsed));
+        assert_eq!(reports.request(scheduled), Some(elapsed));
+        assert_eq!(reports.wake(scheduled + elapsed), Some(Duration::ZERO));
+        reports.sent(scheduled + elapsed);
+        assert_eq!(
+            reports.request(now + 3 * REPORT_INTERVAL),
+            Some(Duration::ZERO)
+        );
+        reports.sent(now + 3 * REPORT_INTERVAL);
+        assert_eq!(reports.wake(now + 3 * REPORT_INTERVAL), None);
     }
 }

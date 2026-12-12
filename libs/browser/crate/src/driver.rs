@@ -164,9 +164,10 @@ async fn serve(stream: TcpStream, engine: Arc<Engine>, window: i64, authorizatio
                     Ask::Open { id, address } => {
                         if opening.len() == MOST_OPENING {
                             out.push(Message::text(failure(id, None, "Too many tabs are opening.")));
+                        } else if let Some(tab) = engine.open_tab(window, &address) {
+                            opening.spawn(async move { (id, tab.wait().await) });
                         } else {
-                            let engine = Arc::clone(&engine);
-                            opening.spawn(async move { (id, engine.open_tab(window, &address).await) });
+                            out.push(Message::text(failure(id, None, "The browser is busy.")));
                         }
                     }
                 }

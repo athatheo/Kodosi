@@ -29,7 +29,7 @@ use crate::{
 };
 
 const START_LIMIT: Duration = Duration::from_secs(30);
-const ATTACH_LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const ATTACH_LIMIT: Duration = Duration::from_secs(5);
 const COMMANDS: usize = 256;
 const QUIT_LIMIT: Duration = Duration::from_secs(5);
 const LINK_FILE: &str = "link.json";
@@ -45,7 +45,7 @@ pub(crate) struct Routes {
     downloads: HashMap<String, i64>,
     pages: HashMap<String, mpsc::UnboundedSender<devtools::Event>>,
     opening: HashMap<i64, oneshot::Sender<String>>,
-    asked: HashMap<i64, oneshot::Sender<String>>,
+    asked: HashMap<i64, watch::Sender<Option<String>>>,
     attaching: HashSet<String>,
     last_tabs: Vec<EngineTab>,
     pending_tabs: HashSet<i64>,
@@ -95,6 +95,38 @@ impl Routes {
                 tokio::spawn(async move { drop(sender.send(Event::RefreshTabs).await) });
             }
         }
+    }
+}
+
+// A viewer and an automation client can open tabs at the same time. Match
+// the reply to the request, never to the next tab that happens to appear.
+pub(crate) struct Opening {
+    engine: Arc<Engine>,
+    ask: i64,
+    target: watch::Receiver<Option<String>>,
+}
+
+impl Opening {
+    pub(crate) fn tab(&self, tabs: &[EngineTab]) -> Option<i64> {
+        let target = self.target.borrow();
+        let name = target.as_deref()?;
+        tabs.iter()
+            .find(|tab| tab.target.as_deref() == Some(name))
+            .map(|tab| tab.id)
+    }
+
+    pub(crate) async fn wait(mut self) -> Option<String> {
+        tokio::time::timeout(ATTACH_LIMIT, self.target.changed())
+            .await
+            .ok()?
+            .ok()?;
+        self.target.borrow().clone()
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        self.engine.routes().asked.remove(&self.ask);
     }
 }
 
@@ -204,11 +236,20 @@ impl Engine {
 
     #[cfg(test)]
     pub(crate) fn idle_with_commands() -> (Arc<Self>, mpsc::Receiver<ToEngine>) {
+        let (engine, incoming, mut messages) = Self::idle_with_queues();
+        tokio::spawn(async move { while messages.recv().await.is_some() {} });
+        (engine, incoming)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn idle_with_queues() -> (Arc<Self>, mpsc::Receiver<ToEngine>, mpsc::Receiver<String>)
+    {
         let (commands, incoming) = mpsc::channel(COMMANDS);
+        let (devtools, messages) = Devtools::idle();
         (
             Arc::new(Self {
                 process: Some(42),
-                devtools: Devtools::idle(),
+                devtools,
                 address: String::new(),
                 encodable: vec![Codec::H264, Codec::Hevc],
                 commands,
@@ -222,6 +263,7 @@ impl Engine {
                 next_ask: AtomicI64::new(1),
             }),
             incoming,
+            messages,
         )
     }
 
@@ -301,19 +343,27 @@ impl Engine {
             .and_then(|tab| tab.target.clone())
     }
 
-    pub(crate) async fn open_tab(&self, window: i64, address: &str) -> Option<String> {
+    pub(crate) fn open_tab(self: &Arc<Self>, window: i64, address: &str) -> Option<Opening> {
+        let permit = self.commands.try_reserve().ok()?;
         let ask = self.next_ask.fetch_add(1, Ordering::Relaxed);
-        let (named, target) = oneshot::channel();
+        let (named, target) = watch::channel(None);
         self.routes().asked.insert(ask, named);
-        let _asking = DropGuard::new(ask, |ask| {
-            self.routes().asked.remove(&ask);
-        });
-        self.command(ToEngine::NewTab {
+        permit.send(ToEngine::NewTab {
             window,
             address: address.to_owned(),
             ask: Some(ask),
         });
-        tokio::time::timeout(ATTACH_LIMIT, target).await.ok()?.ok()
+        Some(Opening {
+            engine: Arc::clone(self),
+            ask,
+            target,
+        })
+    }
+
+    pub(crate) fn tab_opened(&self, ask: i64, target: String) {
+        if let Some(named) = self.routes().asked.remove(&ask) {
+            drop(named.send(Some(target)));
+        }
     }
 
     fn routes(&self) -> std::sync::MutexGuard<'_, Routes> {
@@ -676,10 +726,7 @@ impl Engine {
                 Vec::new()
             }
             FromEngine::TabOpened { ask, target } => {
-                let named = self.routes().asked.remove(&ask);
-                if let Some(named) = named {
-                    drop(named.send(target));
-                }
+                self.tab_opened(ask, target);
                 Vec::new()
             }
         }
@@ -872,6 +919,20 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn tab_replies_can_arrive_before_the_driver_waits_and_abandoned_requests_are_removed() {
+        let (engine, _commands) = Engine::idle_with_commands();
+        let abandoned = engine.open_tab(1, "about:blank").unwrap();
+        let kept = engine.open_tab(1, "about:blank").unwrap();
+        let obsolete = abandoned.ask;
+        drop(abandoned);
+        assert_eq!(engine.routes().asked.len(), 1);
+        engine.tab_opened(obsolete, "ignored".into());
+        engine.tab_opened(kept.ask, "ours".into());
+        assert_eq!(kept.wait().await.as_deref(), Some("ours"));
+        assert!(engine.routes().asked.is_empty());
+    }
 
     #[tokio::test]
     async fn a_full_window_gets_one_fresh_tab_list_without_stalling_a_second_window() {

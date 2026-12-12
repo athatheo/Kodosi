@@ -18,8 +18,9 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 use crate::{
     Error,
+    devtools::Answer,
     driver::{self, Driver},
-    engine::Engine,
+    engine::{ATTACH_LIMIT, Engine, Opening},
     host::{AdblockConfig, AdblockControl},
     input,
     link::{EncodedFrame, EngineTab, MOST_ICON, ToEngine},
@@ -522,9 +523,22 @@ struct Context {
     link: Option<String>,
 }
 
+enum Selection {
+    New(Option<Opening>),
+    Tab { id: i64, sent: bool },
+}
+
+enum Navigation {
+    Open(String),
+    Reload,
+}
+
 struct Control {
     viewer: String,
     held: bool,
+    selection: Option<Selection>,
+    deadline: Instant,
+    navigation: Option<Navigation>,
 }
 
 impl Control {
@@ -532,6 +546,9 @@ impl Control {
         Self {
             viewer: viewer.to_owned(),
             held: false,
+            selection: None,
+            deadline: Instant::now(),
+            navigation: None,
         }
     }
 }
@@ -572,7 +589,7 @@ struct Live {
     used_at: Instant,
     control: Option<Control>,
     actor: Actor,
-    answer: Option<oneshot::Receiver<Result<serde_json::Value, Error>>>,
+    answer: Option<Answer>,
     answering: bool,
     events: mpsc::WeakSender<Event>,
     copied: Option<Copied>,
@@ -585,7 +602,6 @@ struct Live {
     downloads: HashMap<String, String>,
     may_download: bool,
     refused: HashSet<String>,
-    waiting: Vec<(&'static str, serde_json::Value)>,
     adblock_control: Arc<AdblockControl>,
     adblock: watch::Receiver<AdblockConfig>,
 }
@@ -642,7 +658,6 @@ impl Live {
             downloads: HashMap::new(),
             may_download: true,
             refused: HashSet::new(),
-            waiting: Vec::new(),
             adblock_control,
             adblock,
         }
@@ -700,6 +715,8 @@ impl Live {
     }
 
     fn tick(&mut self) -> bool {
+        // Give a pending user action the first slot after backpressure.
+        self.send_navigation();
         let now = Instant::now();
         if std::mem::take(&mut self.retry_view) {
             self.follow();
@@ -761,7 +778,6 @@ impl Live {
         if self.dirty {
             self.publish();
         }
-        self.send_waiting();
         !self.watched() && now.duration_since(self.used_at) >= SLEEP_AFTER
     }
 
@@ -1176,6 +1192,14 @@ impl Live {
     }
 
     fn retire_tab(&mut self) {
+        // A URL entered during initial creation belongs to the first tab.
+        // Once a tab is known its pending action must never follow a switch.
+        if self.active.is_some()
+            && let Some(control) = &mut self.control
+            && control.selection.is_none()
+        {
+            control.navigation = None;
+        }
         self.stop_video();
         self.capturing.retire();
         self.layering.retire();
@@ -1183,15 +1207,27 @@ impl Live {
     }
 
     fn tabs(&mut self, tabs: Vec<EngineTab>, active: Option<i64>) -> bool {
-        let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
-        fn address(tabs: &[EngineTab], active: Option<i64>) -> Option<&str> {
-            tabs.iter()
-                .find(|tab| Some(tab.id) == active)
-                .map(|tab| tab.address.as_str())
+        if self.active == active && self.reported == tabs {
+            // DevTools can finish attaching without changing a tab field.
+            self.send_navigation();
+            if self.capturing == Feed::Retired || self.layering == Feed::Retired {
+                self.update_capture();
+            }
+            return false;
         }
-        if self.active != active {
+        let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
+        let before = self.reported.iter().find(|tab| Some(tab.id) == self.active);
+        let after = tabs.iter().find(|tab| Some(tab.id) == active);
+        let switched = self.active != active;
+        let changed_address = before.map(|tab| &tab.address) != after.map(|tab| &tab.address);
+        let foreground = switched
+            || changed_address
+            || before
+                .zip(after)
+                .is_some_and(|(old, new)| old.title != new.title || old.loading != new.loading);
+        if switched {
             self.retire_tab();
-        } else if address(&self.reported, active) != address(&tabs, active) {
+        } else if changed_address {
             self.flow.invalidate_picture();
             self.dismiss_chooser();
         }
@@ -1212,9 +1248,15 @@ impl Live {
         let open: HashSet<&str> = self.state.tabs.iter().map(|tab| tab.id.as_str()).collect();
         self.icons.retain(|tab, _| open.contains(tab.as_str()));
         self.new_icons.retain(|tab, _| open.contains(tab.as_str()));
-        self.dirty = true;
-        self.send_waiting();
+        self.send_navigation();
         self.update_capture();
+        // CEF already batches these reports. Do not hold visible navigation
+        // behind the periodic tick for background activity and counters.
+        if foreground {
+            self.publish();
+        } else {
+            self.dirty = true;
+        }
         emptied
     }
 
@@ -1339,6 +1381,7 @@ impl Live {
     }
 
     fn driven(&mut self) {
+        self.cancel_navigation();
         self.dismiss_chooser();
         self.used_at = Instant::now();
         self.may_download = true;
@@ -1412,7 +1455,7 @@ impl Live {
             self.answering = true;
             let events = self.events.clone();
             tokio::spawn(async move {
-                drop(tokio::time::timeout(ANSWER_LIMIT, answer).await);
+                drop(tokio::time::timeout(ANSWER_LIMIT, answer.wait()).await);
                 if let Some(events) = events.upgrade() {
                     drop(events.send(Event::Answered).await);
                 }
@@ -1435,6 +1478,16 @@ impl Live {
         }
     }
 
+    fn select(&mut self, selection: Selection) {
+        self.dismiss_chooser();
+        if let Some(control) = &mut self.control {
+            control.navigation = None;
+            control.selection = Some(selection);
+            control.deadline = Instant::now() + ATTACH_LIMIT;
+            self.send_navigation();
+        }
+    }
+
     fn active_session(&self) -> Option<String> {
         let tab = self.active?;
         let target = self
@@ -1454,23 +1507,85 @@ impl Live {
         }
     }
 
-    fn page_soon(&mut self, method: &'static str, params: serde_json::Value) {
-        if let Some(session) = self.active_session() {
-            self.engine.devtools().send(method, &params, Some(&session));
+    fn navigate(&mut self, navigation: Navigation) {
+        let Some(control) = &mut self.control else {
             return;
+        };
+        // Reloading before attachment should still open the requested URL.
+        if control.navigation.is_none() || matches!(navigation, Navigation::Open(_)) {
+            control.navigation = Some(navigation);
+            if control.selection.is_none() {
+                control.deadline = Instant::now() + ATTACH_LIMIT;
+            }
         }
-        keep_latest(&mut self.waiting, method, params);
+        self.send_navigation();
     }
 
-    fn send_waiting(&mut self) {
-        if self.waiting.is_empty() {
+    fn cancel_navigation(&mut self) {
+        if let Some(control) = &mut self.control {
+            control.selection = None;
+            control.navigation = None;
+        }
+    }
+
+    // A selection and a following address can arrive in one read. Wait
+    // for the requested tab and never fall back to the previous page.
+    fn send_navigation(&mut self) {
+        let Some(control) = &mut self.control else {
+            return;
+        };
+        if control.selection.is_none() && control.navigation.is_none() {
             return;
         }
+        if Instant::now() >= control.deadline {
+            self.cancel_navigation();
+            return;
+        }
+        match &mut control.selection {
+            Some(Selection::Tab { id, sent }) => {
+                if !self.reported.iter().any(|known| known.id == *id) {
+                    self.cancel_navigation();
+                    return;
+                }
+                if !*sent {
+                    *sent = self.engine.try_command(ToEngine::Activate { tab: *id });
+                }
+                if !*sent || self.active != Some(*id) {
+                    return;
+                }
+            }
+            Some(Selection::New(opening)) => {
+                let Some(request) = opening else {
+                    *opening = self.engine.open_tab(self.id, BLANK);
+                    return;
+                };
+                let Some(tab) = request.tab(&self.reported) else {
+                    return;
+                };
+                if self.active != Some(tab) {
+                    self.cancel_navigation();
+                    return;
+                }
+            }
+            None => {}
+        }
+        control.selection = None;
+        let Some(navigation) = &control.navigation else {
+            return;
+        };
+        let (method, params) = match navigation {
+            Navigation::Open(address) => ("Page.navigate", json!({ "url": address })),
+            Navigation::Reload => ("Page.reload", json!({})),
+        };
         let Some(session) = self.active_session() else {
             return;
         };
-        for (method, params) in std::mem::take(&mut self.waiting) {
-            self.engine.devtools().send(method, &params, Some(&session));
+        if self
+            .engine
+            .devtools()
+            .try_send(method, &params, Some(&session))
+        {
+            self.cancel_navigation();
         }
     }
 
@@ -1515,11 +1630,6 @@ impl Live {
                 ..
             })
         );
-        if !plain_move && !file_reply {
-            self.used_at = Instant::now();
-            self.used.send_replace(Some(self.used_at));
-            self.may_download = true;
-        }
         let acts = !matches!(
             event,
             Input::Device(
@@ -1532,6 +1642,25 @@ impl Live {
                 }
             )
         );
+        // Do not type, paste or click into the page being left. Still
+        // release any button or key pressed before the switch.
+        if acts
+            && matches!(
+                event,
+                Input::Device(_) | Input::Browser(Act::Back | Act::Forward)
+            )
+            && self
+                .control
+                .as_ref()
+                .is_some_and(|control| control.viewer == viewer && control.selection.is_some())
+        {
+            return;
+        }
+        if !plain_move && !file_reply {
+            self.used_at = Instant::now();
+            self.used.send_replace(Some(self.used_at));
+            self.may_download = true;
+        }
         if acts && !file_reply {
             self.acted(viewer);
         }
@@ -1587,26 +1716,31 @@ impl Live {
         self.follow();
     }
 
+    fn known_tab(&self, id: &str) -> Option<i64> {
+        let tab = id.parse().ok()?;
+        self.reported
+            .iter()
+            .any(|seen| seen.id == tab)
+            .then_some(tab)
+    }
+
     fn act(&mut self, viewer: &str, act: Act) {
         match act {
-            Act::Open { address } => {
-                self.page_soon("Page.navigate", json!({ "url": input::address(&address) }));
-            }
+            Act::Open { address } => self.navigate(Navigation::Open(input::address(&address))),
             Act::Back => self.move_in_history(-1),
             Act::Forward => self.move_in_history(1),
-            Act::Reload => self.page_soon("Page.reload", json!({})),
+            Act::Reload => self.navigate(Navigation::Reload),
             Act::Tab { id } => {
-                if let Ok(tab) = id.parse() {
-                    self.engine.command(ToEngine::Activate { tab });
+                if let Some(tab) = self.known_tab(&id) {
+                    self.select(Selection::Tab {
+                        id: tab,
+                        sent: false,
+                    });
                 }
             }
-            Act::NewTab => self.engine.command(ToEngine::NewTab {
-                window: self.id,
-                address: BLANK.to_owned(),
-                ask: None,
-            }),
+            Act::NewTab => self.select(Selection::New(None)),
             Act::CloseTab { id } => {
-                if let Ok(tab) = id.parse() {
+                if let Some(tab) = self.known_tab(&id) {
                     self.engine.command(ToEngine::CloseTab { tab });
                 }
             }
@@ -1901,15 +2035,6 @@ impl Live {
         }
         self.dirty = true;
     }
-}
-
-fn keep_latest(
-    waiting: &mut Vec<(&'static str, serde_json::Value)>,
-    method: &'static str,
-    params: serde_json::Value,
-) {
-    waiting.retain(|(kind, _)| *kind != method);
-    waiting.push((method, params));
 }
 
 fn fitted(size: Size, views: impl IntoIterator<Item = Size>) -> Option<Size> {
@@ -2461,6 +2586,226 @@ mod tests {
         local.mailbox.take();
         assert_eq!(local.receive().await, None);
         assert_eq!(local.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_navigation_waiting_for_attachment_stays_with_its_tab_and_controller() {
+        let mut live = live();
+        let _phone = watching(&mut live, "phone").await;
+        let _laptop = watching(&mut live, "laptop").await;
+        let open = || {
+            Input::Browser(Act::Open {
+                address: "https://example.org/".into(),
+            })
+        };
+        live.input("phone", open());
+        live.handle(open_tab(5)).await;
+        assert!(live.control.as_ref().unwrap().navigation.is_some());
+        live.handle(open_tab(6)).await;
+        assert!(live.control.as_ref().unwrap().navigation.is_none());
+        live.input("phone", open());
+        live.acted("laptop");
+        assert!(live.control.as_ref().unwrap().navigation.is_none());
+        live.input("laptop", open());
+        live.driven();
+        assert!(live.control.as_ref().unwrap().navigation.is_none());
+    }
+
+    #[tokio::test]
+    async fn attachment_can_finish_without_a_new_tab_list_or_a_second_navigation() {
+        let mut live = live();
+        let phone = watching(&mut live, "phone").await;
+        live.handle(open_tab(5)).await;
+        let mut tabs = live.reported.clone();
+        tabs[0].target = Some("waiting".into());
+        live.tabs(tabs.clone(), Some(5));
+        for address in ["https://example.org/one", "https://example.org/two"] {
+            live.input(
+                "phone",
+                Input::Browser(Act::Open {
+                    address: address.into(),
+                }),
+            );
+        }
+        live.input("phone", Input::Browser(Act::Reload));
+        assert!(matches!(
+            &live.control.as_ref().unwrap().navigation,
+            Some(Navigation::Open(address)) if address == "https://example.org/two"
+        ));
+        newest(&phone);
+        live.engine
+            .attached(&json!({"sessionId":"page","targetInfo":{"targetId":"waiting"}}));
+        live.tabs(tabs, Some(5));
+        assert!(live.control.as_ref().unwrap().navigation.is_none());
+        assert!(newest(&phone).is_none());
+    }
+
+    fn attached(engine: &Engine, id: i64) -> EngineTab {
+        let target = format!("target{id}");
+        engine.attached(&json!({
+            "sessionId": format!("session{id}"),
+            "targetInfo": {"targetId": target},
+        }));
+        let Event::Tabs { mut tabs, .. } = open_tab(id) else {
+            unreachable!()
+        };
+        let mut tab = tabs.pop().unwrap();
+        tab.target = Some(target);
+        tab
+    }
+
+    fn navigate(live: &mut Live) {
+        live.input(
+            "phone",
+            Input::Browser(Act::Open {
+                address: "https://example.org/arrival".to_owned(),
+            }),
+        );
+    }
+
+    fn destinations(messages: &mut mpsc::Receiver<String>) -> Vec<String> {
+        let mut pages = Vec::new();
+        while let Ok(text) = messages.try_recv() {
+            let command: serde_json::Value = serde_json::from_str(&text).unwrap();
+            if command["method"] == "Page.navigate" {
+                assert_eq!(command["params"]["url"], "https://example.org/arrival");
+                pages.push(command["sessionId"].as_str().unwrap().to_owned());
+            }
+        }
+        pages
+    }
+
+    #[tokio::test]
+    async fn switching_and_navigating_in_one_batch_survives_both_queues_being_full() {
+        let mut live = live();
+        let (engine, mut commands, mut messages) = Engine::idle_with_queues();
+        let tabs = vec![attached(&engine, 1), attached(&engine, 2)];
+        live.engine = engine;
+        live.tabs(tabs.clone(), Some(1));
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        live.input("phone", Input::Browser(Act::Tab { id: "2".into() }));
+        navigate(&mut live);
+        assert!(destinations(&mut messages).is_empty());
+        commands.try_recv().unwrap();
+        live.tick();
+        let mut activations = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let ToEngine::Activate { tab } = command {
+                activations.push(tab);
+            }
+        }
+        assert_eq!(activations, [2]);
+        while live.engine.devtools().try_send("test", &json!({}), None) {}
+        live.tabs(tabs, Some(2));
+        assert!(destinations(&mut messages).is_empty());
+        live.tick();
+        live.tick();
+        assert_eq!(destinations(&mut messages), ["session2"]);
+    }
+
+    #[tokio::test]
+    async fn a_new_address_waits_for_its_own_tab_even_when_a_popup_appears_first() {
+        let mut live = live();
+        let (engine, mut commands, mut messages) = Engine::idle_with_queues();
+        let mut tabs = vec![attached(&engine, 1)];
+        live.engine = engine;
+        live.tabs(tabs.clone(), Some(1));
+        live.input("phone", Input::Browser(Act::NewTab));
+        navigate(&mut live);
+        let ToEngine::NewTab { ask: Some(ask), .. } = commands.try_recv().unwrap() else {
+            panic!("expected a new tab request")
+        };
+        tabs.push(attached(&live.engine, 2));
+        live.tabs(tabs.clone(), Some(2));
+        live.engine.tab_opened(ask, "target3".into());
+        live.tick();
+        assert!(destinations(&mut messages).is_empty());
+        tabs.push(attached(&live.engine, 3));
+        live.tabs(tabs, Some(3));
+        assert_eq!(destinations(&mut messages), ["session3"]);
+    }
+
+    #[tokio::test]
+    async fn a_missing_destination_discards_its_address_instead_of_navigating_the_previous_tab() {
+        let mut live = live();
+        let (engine, _commands, mut messages) = Engine::idle_with_queues();
+        let mut tabs = vec![attached(&engine, 1), attached(&engine, 2)];
+        live.engine = engine;
+        live.tabs(tabs.clone(), Some(1));
+        live.input("phone", Input::Browser(Act::Tab { id: "2".into() }));
+        navigate(&mut live);
+        tabs.pop();
+        live.tabs(tabs, Some(1));
+        live.tick();
+        assert!(destinations(&mut messages).is_empty());
+        let control = live.control.as_ref().unwrap();
+        assert!(control.navigation.is_none() && control.selection.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_pending_switch_never_pastes_into_the_old_page_or_replays_after_timeout() {
+        let mut live = live();
+        let (engine, _commands, mut messages) = Engine::idle_with_queues();
+        let tabs = vec![attached(&engine, 1), attached(&engine, 2)];
+        live.engine = engine;
+        live.tabs(tabs.clone(), Some(1));
+        while messages.try_recv().is_ok() {}
+        live.input("phone", Input::Browser(Act::Tab { id: "2".into() }));
+        let paste = || {
+            Input::Device(viewer::Input::Text {
+                text: "test".to_owned(),
+            })
+        };
+        live.input("phone", paste());
+        navigate(&mut live);
+        assert!(messages.try_recv().is_err());
+        live.control.as_mut().unwrap().deadline = Instant::now();
+        live.tabs(tabs, Some(2));
+        live.tick();
+        assert!(messages.try_recv().is_err());
+        live.input("phone", paste());
+        let command: serde_json::Value =
+            serde_json::from_str(&messages.try_recv().unwrap()).unwrap();
+        assert_eq!(command["method"], "Input.insertText");
+        assert_eq!(command["sessionId"], "session2");
+    }
+
+    #[tokio::test]
+    async fn tab_actions_are_scoped_to_the_current_window() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        live.handle(open_tab(5)).await;
+        live.acted("phone");
+        for id in ["8", "5"] {
+            live.act("phone", Act::Tab { id: id.into() });
+            live.act("phone", Act::CloseTab { id: id.into() });
+        }
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::Activate { tab: 5 })
+        ));
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::CloseTab { tab: 5 })
+        ));
+        assert!(commands.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn active_title_and_tab_changes_reach_the_viewer_before_the_next_tick() {
+        let mut live = live();
+        let phone = watching(&mut live, "phone").await;
+        newest(&phone);
+        live.handle(open_tab(5)).await;
+        assert_eq!(newest(&phone).unwrap().tabs[0].id, "5");
+        let mut tabs = live.reported.clone();
+        tabs[0].title = "Saved".to_owned();
+        live.tabs(tabs.clone(), Some(5));
+        assert_eq!(newest(&phone).unwrap().tabs[0].title, "Saved");
+        live.tabs(tabs, Some(5));
+        live.tick();
+        assert!(newest(&phone).is_none());
     }
 
     #[tokio::test]
