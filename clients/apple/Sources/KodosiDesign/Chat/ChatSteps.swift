@@ -884,11 +884,13 @@ struct ChatStepDetail: View {
                 .raised(Radius.lg, fill: theme.colors.raised)
         case let .agent(name, steps, doing, said, children):
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if !name.isEmpty {
-                        Text(verbatim: name).appTextStyle(.footnote).fontWeight(.semibold).foregroundStyle(theme.colors.ink)
+                if steps > 0 || children.isEmpty {
+                    HStack(spacing: 6) {
+                        if !name.isEmpty {
+                            Text(verbatim: name).appTextStyle(.footnote).fontWeight(.semibold).foregroundStyle(theme.colors.ink)
+                        }
+                        Text("\(steps) steps", bundle: .module).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                     }
-                    Text("\(steps) steps", bundle: .module).appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                 }
                 if let doing {
                     HStack(spacing: 6) {

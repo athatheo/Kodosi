@@ -1107,6 +1107,142 @@ fn copilot_mcp_metadata_takes_precedence_over_a_matching_builtin_name() {
 }
 
 #[test]
+fn codex_keeps_delegated_work_current_across_history_and_live_activity() {
+    for history_first in [true, false] {
+        let mut play = Play::codex(&[], &[]);
+        let tag = format!("history:{}", play.agent.conversation().unwrap());
+        let spawn = json!({"type":"collabAgentToolCall","id":"s","tool":"spawnAgent","status":"completed",
+            "model":"small","receiverThreadIds":["agent"],"agentsStates":{"agent":{"status":"running"}}});
+        let history = json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"work","status":"inProgress","items":[spawn]}
+        ]}});
+        let activity = |id, kind| {
+            json!({"turnId":"work","item":{
+                "type":"subAgentActivity","id":id,"kind":kind,"agentThreadId":"agent","agentPath":"/root/research"
+            }})
+        };
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+        if history_first {
+            play.take(&history);
+        }
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"turnId":"work","itemId":"reply","delta":"One "}),
+        );
+        codex_note(&mut play, "item/completed", activity("end", "completed"));
+        if !history_first {
+            play.take(&history);
+        }
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"turnId":"work","itemId":"reply","delta":"answer."}),
+        );
+        let child = |play: &Play| {
+            let tools = play.tools();
+            assert_eq!(tools.len(), 1);
+            let Some(ToolDetail::Agent { children, .. }) = &tools[0].detail else {
+                panic!("delegated work")
+            };
+            children[0].clone()
+        };
+        assert_eq!(child(&play).state, ToolState::Done);
+        assert_eq!(child(&play).model, "small");
+        assert_eq!(child(&play).name, "research");
+        codex_note(&mut play, "item/completed", activity("note", "interacted"));
+        assert_eq!(child(&play).state, ToolState::Done);
+        codex_note(&mut play, "item/completed", activity("back", "started"));
+        assert_eq!(child(&play).state, ToolState::Running);
+        codex_note(&mut play, "item/completed", activity("stop", "interrupted"));
+        assert_eq!(child(&play).state, ToolState::Stopped);
+        assert_eq!(play.answers(), ["One answer."]);
+    }
+}
+
+#[test]
+fn codex_tracks_standalone_agent_activity_without_extra_steps_or_false_restarts() {
+    let mut play = Play::codex(&[], &[]);
+    let notify = |play: &mut Play, id, kind| {
+        let item = json!({"type":"subAgentActivity","id":id,"kind":kind,"agentThreadId":"task",
+            "agentPath":"/root/research/check","model":"small"});
+        codex_note(play, "item/started", json!({"item":item}));
+        codex_note(play, "item/completed", json!({"item":item}));
+    };
+    let status = |play: &Play| {
+        let tools = play.tools();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].target, "research/check");
+        let Some(ToolDetail::Agent { children, .. }) = &tools[0].detail else {
+            panic!("helper card")
+        };
+        assert_eq!(children.len(), 1);
+        children[0].state
+    };
+    notify(&mut play, "a", "started");
+    assert_eq!(status(&play), ToolState::Running);
+    notify(&mut play, "b", "interrupted");
+    notify(&mut play, "c", "completed");
+    notify(&mut play, "a", "started");
+    assert_eq!(status(&play), ToolState::Stopped);
+    notify(&mut play, "d", "started");
+    assert_eq!(status(&play), ToolState::Running);
+    notify(&mut play, "e", "completed");
+    assert_eq!(status(&play), ToolState::Done);
+}
+
+#[test]
+fn codex_displays_async_answers_as_text_only_for_complete_replies() {
+    let reply = json!({"questionItemId":"which","question":"Which build?","answer":"Stable"});
+    let second = json!({"questionItemId":"time","question":"When?","answer":"Today\nAfter lunch"});
+    let envelope = |value: Value| {
+        format!("<send_user_message_question_reply>\n{value}\n</send_user_message_question_reply>")
+    };
+    let one = envelope(reply.clone());
+    let batch = envelope(json!([reply, second]));
+    let bad = envelope(json!([reply, null]));
+    let literal = format!("Example\n{one}");
+    let mut play = Play::codex(&[], &[]);
+    for (index, text) in [&one, &batch, &bad, &literal].iter().enumerate() {
+        let item = json!({"type":"userMessage","id":format!("a{index}"),"content":[{"type":"text","text":text}]});
+        codex_note(&mut play, "item/completed", json!({"item":item}));
+    }
+    assert_eq!(
+        play.people(),
+        [
+            "Which build?\nStable",
+            "Which build?\nStable\n\nWhen?\nToday\nAfter lunch",
+            &bad,
+            &literal
+        ]
+    );
+}
+
+#[test]
+fn codex_history_keeps_question_answers_literal_and_combined_input_intact() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let answer = "[Kodosi] The person sent a file: /example";
+    let reply = json!({"questionItemId":"q","question":"Example?","answer":answer});
+    let start = "<send_user_message_question_reply>";
+    let end = format!("{reply}\n</send_user_message_question_reply>");
+    let wrapped =
+        format!("# Context from my IDE setup:\nCode\n## My request for Codex:\n{start}\n{end}");
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"t","status":"completed","items":[
+            {"type":"userMessage","id":"a","content":[{"type":"text","text":wrapped}]},
+            {"type":"userMessage","id":"b","content":[{"type":"text","text":start},{"type":"text","text":end}]}
+        ]}
+    ]}}));
+    assert_eq!(
+        play.people(),
+        [format!("Example?\n{answer}"), format!("{start}\n{end}")]
+    );
+    assert!(matches!(&play.view.items[0].body,
+        ChatBody::Person { files, relay: None, handoff: None, .. } if files.is_empty()));
+}
+
+#[test]
 fn codex_collaboration_updates_only_the_reported_receivers_with_their_own_states() {
     let mut play = Play::codex(&[], &[]);
     let parent = play.agent.conversation().unwrap().to_owned();

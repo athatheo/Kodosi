@@ -943,13 +943,17 @@ private fun StepDetail(id: String, tool: ChatTool, modifier: Modifier = Modifier
             }
 
             is ChatToolDetail.Agent -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (detail.name.isNotEmpty()) Text(detail.name, style = ChatType.monoCaption, color = colors.ink)
-                    Text(
-                        pluralStringResource(R.plurals.chat_steps, detail.steps, detail.steps),
-                        style = ChatType.monoCaption,
-                        color = colors.inkFaint
-                    )
+                if (detail.steps > 0 || detail.children.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (detail.name.isNotEmpty()) {
+                            Text(detail.name, style = ChatType.monoCaption, color = colors.ink)
+                        }
+                        Text(
+                            pluralStringResource(R.plurals.chat_steps, detail.steps, detail.steps),
+                            style = ChatType.monoCaption,
+                            color = colors.inkFaint
+                        )
+                    }
                 }
                 detail.doing?.let { step ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
