@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
@@ -39,11 +40,23 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
         dismissedHighlight.value = at
     }
 
-    internal fun keep(picture: Bitmap) {
-        still.value = picture
+    // Pause and surface destruction can request the same copy. PixelCopy
+    // owns the destination until it calls back on the main thread.
+    private var copying: Bitmap? = null
+
+    internal fun beginStill(width: Int, height: Int): Bitmap? {
+        if (copying != null || width < 2 || height < 2) return null
+        return createBitmap(width / 2, height / 2).also { copying = it }
+    }
+
+    internal fun finishStill(picture: Bitmap, success: Boolean) {
+        val current = copying === picture
+        if (current) copying = null
+        if (current && success) still.value = picture else picture.recycle()
     }
 
     override fun freeStill() {
+        copying = null
         still.value = null
     }
 

@@ -72,6 +72,8 @@ abstract class VideoFeed(
 
     protected var watching = false
         private set
+
+    @Volatile
     private var surface: Surface? = null
 
     @Volatile
@@ -100,7 +102,6 @@ abstract class VideoFeed(
     fun surface(surface: Surface, width: Int, height: Int, density: Float) = pipes.execute {
         this.surface = surface
         picture.value = false
-        live.value = false
         undecodable.value = false
         resetDecoder()
         settle(width, height, density)
@@ -108,35 +109,33 @@ abstract class VideoFeed(
     }
 
     // Drawing to a surface after its view releases it is an error, so this waits until the decoder stops using it.
-    fun detach() {
+    fun detach(leaving: Surface) {
         val detached = CountDownLatch(1)
-        pipes.execute {
-            surface = null
-            resetDecoder()
-            picture.value = false
-            live.value = false
-            undecodable.value = false
-            detached.countDown()
-        }
+        detachAsync(leaving, detached::countDown)
         detached.await(DETACH_MS, TimeUnit.MILLISECONDS)
     }
 
-    fun detachAsync(onDetached: () -> Unit = {}) {
-        pipes.execute {
-            surface = null
-            resetDecoder()
-            picture.value = false
-            live.value = false
-            undecodable.value = false
+    fun detachAsync(leaving: Surface, onDetached: () -> Unit = {}) = pipes.execute {
+        try {
+            // A new view may already be using this feed.
+            if (surface === leaving) {
+                surface = null
+                resetDecoder()
+                picture.value = false
+                undecodable.value = false
+            }
+        } finally {
             onDetached()
         }
     }
 
     private fun resetDecoder() {
-        decoder?.close()
+        val previous = decoder
         decoder = null
+        live.value = false
+        previous?.close()
         val surface = surface
-        if (streaming && surface != null) {
+        if (openPipe != null && surface != null) {
             undecodable.value = false
             decoder = VideoDecoder(
                 surface,
@@ -173,6 +172,8 @@ abstract class VideoFeed(
     protected fun stale() {
         live.value = false
     }
+
+    internal fun shows(surface: Surface) = this.surface === surface && picture.value
 
     internal open fun freeStill() = Unit
 
@@ -217,14 +218,11 @@ abstract class VideoFeed(
 
     private fun stream() {
         if (streaming) {
-            resetDecoder()
             join()
         } else {
             disconnect()
             joining?.cancel()
             link.detach()
-            resetDecoder()
-            live.value = false
         }
     }
 
@@ -234,16 +232,15 @@ abstract class VideoFeed(
         holding = false
         settling?.cancel()
         disconnected()
+        resetDecoder()
     }
 
     protected open fun disconnected() = Unit
 
     fun retry() = pipes.execute {
         failure.value = null
-        live.value = false
         disconnect()
         link.detach()
-        if (decoder == null) resetDecoder()
         join()
     }
 
@@ -298,6 +295,7 @@ abstract class VideoFeed(
             DocumentLink.News.Open -> {
                 failure.value = null
                 openPipe = link.pipe
+                resetDecoder()
                 opened()
                 watch()
             }
@@ -305,13 +303,9 @@ abstract class VideoFeed(
             is DocumentLink.News.Lost -> {
                 disconnect()
                 failure.value = news.reason
-                live.value = false
             }
 
-            DocumentLink.News.Closed -> {
-                disconnect()
-                live.value = false
-            }
+            DocumentLink.News.Closed -> disconnect()
         }
     }
 
@@ -342,7 +336,7 @@ abstract class VideoFeed(
             pipes.wake(this)
             if (took) {
                 region.value = shows
-                live.value = true
+                live.value = decoder.showed
             }
         }
         return took
@@ -362,7 +356,7 @@ abstract class VideoFeed(
         if (openPipe != pipe) return@execute
         if (stale) {
             stale()
-        } else if (picture.value && decoder != null) {
+        } else if (decoder?.showed == true) {
             live.value = true
         }
         if (!stale && pipes.paced) decoder?.newest()
@@ -380,13 +374,10 @@ abstract class VideoFeed(
         closed = true
         active = false
         disconnect()
-        live.value = false
         pipes.unfollow(this)
         joining?.cancel()
         link.close()
-        decoder?.close()
-        decoder = null
-        shows()
+        surface = null
     }
 
     private fun shows() = pipes.shows(this, active && decoder != null)
@@ -457,7 +448,10 @@ internal class VideoDecoder(
     private var configured: Stream? = null
     private var closed = false
     private var waiting = true
-    private var showed = false
+
+    @Volatile
+    var showed = false
+        private set
 
     private var askedFullSpeed = false
 
@@ -524,7 +518,6 @@ internal class VideoDecoder(
             fullSpeed(chosen)
         }
         name = chosen
-        showed = false
         configured = stream
         val next = MediaCodec.createByCodecName(chosen)
         codec = next
@@ -677,6 +670,7 @@ internal class VideoDecoder(
         name = null
         askedFullSpeed = false
         configured = null
+        showed = false
         again = null
         pacer.reset()
         handler.removeCallbacks(showHeld)

@@ -311,8 +311,13 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     internal fun textureMade(made: SurfaceTexture, width: Int, height: Int, density: Float) {
+        if (texture === made) {
+            viewed = true
+            resize(width, height, density)
+            return
+        }
         if (!viewed) release()
-        output?.release()
+        output?.let { previous -> detachAsync(previous, previous::release) }
         texture = made
         viewed = true
         output = Surface(made).also { surface(it, width, height, density) }
@@ -322,7 +327,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     internal fun textureLeft(left: SurfaceTexture) {
         if (left !== texture) {
-            left.release()
+            execute { left.release() }
             return
         }
         viewed = false
@@ -341,10 +346,10 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private fun release() {
         val kept = texture ?: return
         texture = null
-        val oldOutput = output
+        val oldOutput = checkNotNull(output)
         output = null
-        detachAsync {
-            oldOutput?.release()
+        detachAsync(oldOutput) {
+            oldOutput.release()
             kept.release()
         }
     }

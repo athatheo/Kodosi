@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.PopupProperties
-import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -733,19 +732,17 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
 
     fun keepStill() {
         val surface = video.holder.surface
-        if (!surface.isValid || !feed.picture.value || video.width < 2 || video.height < 2) return
-        val still = createBitmap(video.width / 2, video.height / 2)
+        if (!surface.isValid || !feed.shows(surface)) return
+        val still = feed.beginStill(video.width, video.height) ?: return
         val requested = runCatching {
             PixelCopy.request(
                 video,
                 still,
-                { copied ->
-                    if (copied == PixelCopy.SUCCESS) feed.keep(still) else still.recycle()
-                },
+                { copied -> feed.finishStill(still, copied == PixelCopy.SUCCESS) },
                 Handler(Looper.getMainLooper())
             )
         }
-        if (requested.isFailure) still.recycle()
+        if (requested.isFailure) feed.finishStill(still, false)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) =
@@ -753,7 +750,7 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         keepStill()
-        feed.detach()
+        feed.detach(holder.surface)
     }
 }
 
