@@ -5,7 +5,9 @@ struct ChatQuote: View {
     let text: String
     let insert: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var selected = ""
+    #if os(macOS)
+        @State private var selected = SelectedWords()
+    #endif
 
     init(text: String, insert: @escaping (String) -> Void) {
         self.text = text
@@ -23,13 +25,13 @@ struct ChatQuote: View {
         #if os(macOS)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Quote selection", bundle: .module).appTextStyle(.headline)
-                QuoteSelection(text: text, selected: $selected)
+                QuoteSelection(text: text, selected: selected)
                 HStack {
                     Spacer()
                     Button { dismiss() } label: { Text("Cancel", bundle: .module) }
                         .keyboardShortcut(.cancelAction)
                     Button {
-                        quote(selected.isEmpty ? text : selected)
+                        quote(selected.isEmpty ? text : selected.words)
                         dismiss()
                     } label: {
                         Text(selected.isEmpty ? "Quote message" : "Quote selection", bundle: .module)
@@ -52,22 +54,22 @@ struct ChatQuote: View {
 #if os(macOS)
     private struct QuoteSelection: NSViewRepresentable {
         let text: String
-        @Binding var selected: String
+        let selected: SelectedWords
 
         final class Coordinator: NSObject, NSTextViewDelegate {
-            let selected: Binding<String>
-            init(_ selected: Binding<String>) {
+            let selected: SelectedWords
+            init(_ selected: SelectedWords) {
                 self.selected = selected
             }
 
             func textViewDidChangeSelection(_ notification: Notification) {
-                guard let view = notification.object as? NSTextView, let range = Range(view.selectedRange(), in: view.string) else { return }
-                selected.wrappedValue = String(view.string[range])
+                guard let view = notification.object as? NSTextView else { return }
+                selected.update(view.textStorage, range: view.selectedRange())
             }
         }
 
         func makeCoordinator() -> Coordinator {
-            Coordinator($selected)
+            Coordinator(selected)
         }
 
         func makeNSView(context: Context) -> NSScrollView {
