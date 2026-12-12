@@ -23,7 +23,7 @@ struct SharingApprovalsTests {
     }
 
     @Test(arguments: 0 ..< 16)
-    func duplicateApprovalsKeepTheirFirstPosition(_ pattern: Int) throws {
+    func `duplicate approvals keep their first position`(_ pattern: Int) throws {
         try ask(first)
         for bit in 0 ..< 4 {
             try ask(pattern & (1 << bit) == 0 ? first : second)
@@ -44,7 +44,7 @@ struct SharingApprovalsTests {
     }
 
     @Test(arguments: [true, false], [true, false])
-    func onlyTheFirstAnswerToAnApprovalReachesTheRuntime(_ allow: Bool, _ repeated: Bool) async throws {
+    func `only the first answer to an approval reaches the runtime`(_ allow: Bool, _ repeated: Bool) async throws {
         try ask(first)
         try ask(second)
         let question = try #require(approvals.current)
