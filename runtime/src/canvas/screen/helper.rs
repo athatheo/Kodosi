@@ -3,7 +3,6 @@ use std::{
     sync::Arc,
 };
 
-use bytes::Bytes;
 use shared_browser::Viewer;
 use tokio::sync::watch;
 
@@ -105,11 +104,11 @@ fn beside_the_host() -> Option<PathBuf> {
 }
 
 impl Viewed for screen::Pipe {
-    async fn send(&self, message: &[u8]) -> bool {
-        Self::send(self, message).await.is_ok()
+    async fn send(&self, message: Vec<u8>) -> bool {
+        Self::send(self, &message).await.is_ok()
     }
 
-    async fn receive(&mut self) -> Option<Bytes> {
-        Self::receive(self).await
+    async fn receive(&mut self) -> Option<Vec<u8>> {
+        Self::receive(self).await.map(Into::into)
     }
 }

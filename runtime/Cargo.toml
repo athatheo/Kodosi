@@ -129,6 +129,7 @@ xn = { version = "=0.2.15", optional = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+document = { path = "../libs/documents/crates/document" }
 kodosi-os = { workspace = true, features = ["test-programs"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = { workspace = true }

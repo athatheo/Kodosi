@@ -13,7 +13,7 @@ mod files;
 #[cfg(feature = "host")]
 mod page;
 #[cfg(feature = "host")]
-mod pipe;
+pub(crate) mod pipe;
 #[cfg(feature = "host")]
 mod place;
 #[cfg(feature = "host")]
