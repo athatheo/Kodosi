@@ -32,48 +32,63 @@ internal interface OutlineSink {
     fun close()
 }
 
-internal fun outline(points: List<PenPoint>, width: Double, sink: OutlineSink) {
-    val first = points.firstOrNull() ?: return
-    val half = width / 2
-    if (points.size == 1) {
-        sink.dot(first.x, first.y, half)
-        sink.close()
-        return
-    }
-    val last = points.size - 1
-    val left = DoubleArray(points.size * 2)
-    val right = DoubleArray(points.size * 2)
-    points.forEachIndexed { at, point ->
-        val before = points[max(0, at - 1)]
-        val after = points[min(last, at + 1)]
-        val length = hypot(after.x - before.x, after.y - before.y).takeIf { it != 0.0 } ?: 1.0
-        val nx = -(after.y - before.y) / length
-        val ny = (after.x - before.x) / length
-        val pressed = if (point.p != 0.0) 0.45 + 1.1 * point.p else 1.0
-        val end = min(1.0, 0.55 + 0.45 * min(at, last - at))
-        val reach = half * pressed * end
-        left[at * 2] = point.x + nx * reach
-        left[at * 2 + 1] = point.y + ny * reach
-        right[(last - at) * 2] = point.x - nx * reach
-        right[(last - at) * 2 + 1] = point.y - ny * reach
-    }
-    val cap = rounded(half * 0.55)
-    sink.moveTo(left[0], left[1])
-    through(left, sink)
-    sink.arcTo(cap, right[0], right[1])
-    through(right, sink)
-    sink.arcTo(cap, left[0], left[1])
-    sink.close()
-}
+// Both sides are kept in input order. The last real sample depends on
+// its next neighbor, so also redraw it when replacing the predicted tail.
+internal class PenOutline {
+    private var left = DoubleArray(64)
+    private var right = DoubleArray(64)
 
-private fun through(side: DoubleArray, sink: OutlineSink) {
-    val count = side.size / 2
-    for (at in 1 until count) {
-        val (x, y) = side[at * 2] to side[at * 2 + 1]
-        if (at + 1 < count) {
-            sink.quadTo(x, y, (x + side[at * 2 + 2]) / 2, (y + side[at * 2 + 3]) / 2)
-        } else {
-            sink.lineTo(x, y)
+    fun draw(points: List<PenPoint>, width: Double, sink: OutlineSink, firstChanged: Int = 0) {
+        val first = points.firstOrNull() ?: return
+        val half = width / 2
+        if (points.size == 1) {
+            sink.dot(first.x, first.y, half)
+            sink.close()
+            return
+        }
+        val last = points.lastIndex
+        if (points.size * 2 > left.size) {
+            val size = max(left.size * 2, points.size * 2)
+            left = left.copyOf(size)
+            right = right.copyOf(size)
+        }
+        for (at in max(0, firstChanged - 1)..last) {
+            val point = points[at]
+            val before = points[max(0, at - 1)]
+            val after = points[min(last, at + 1)]
+            val distance = hypot(after.x - before.x, after.y - before.y)
+            val length = if (distance == 0.0) 1.0 else distance
+            val nx = -(after.y - before.y) / length
+            val ny = (after.x - before.x) / length
+            val pressed = if (point.p != 0.0) 0.45 + 1.1 * point.p else 1.0
+            val end = min(1.0, 0.55 + 0.45 * min(at, last - at))
+            val reach = half * pressed * end
+            left[at * 2] = point.x + nx * reach
+            left[at * 2 + 1] = point.y + ny * reach
+            right[at * 2] = point.x - nx * reach
+            right[at * 2 + 1] = point.y - ny * reach
+        }
+        val cap = rounded(half * 0.55)
+        sink.moveTo(left[0], left[1])
+        through(left, last, 1, sink)
+        sink.arcTo(cap, right[last * 2], right[last * 2 + 1])
+        through(right, last, -1, sink)
+        sink.arcTo(cap, left[0], left[1])
+        sink.close()
+    }
+
+    private fun through(side: DoubleArray, last: Int, step: Int, sink: OutlineSink) {
+        var at = if (step > 0) 0 else last
+        repeat(last) {
+            at += step
+            val x = side[at * 2]
+            val y = side[at * 2 + 1]
+            if (at == 0 || at == last) {
+                sink.lineTo(x, y)
+            } else {
+                val next = (at + step) * 2
+                sink.quadTo(x, y, (x + side[next]) / 2, (y + side[next + 1]) / 2)
+            }
         }
     }
 }
