@@ -30,7 +30,7 @@ pub use live::{AgentLive, AgentSettings};
 pub(crate) use shell::path_with_installed_agents;
 #[cfg(feature = "host")]
 pub(crate) use usage::{
-    PlanReading, UsageGroup, antigravity_plan, antigravity_status, claude_limits,
+    GroupedPlan, PlanReading, antigravity_plan, antigravity_status, claude_limits,
     codex as codex_limits, copilot_limits,
 };
 

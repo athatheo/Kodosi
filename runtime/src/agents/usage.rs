@@ -31,9 +31,41 @@ pub(super) const fn reports(agent: Agent) -> bool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct UsageGroup {
-    pub(crate) models: Vec<String>,
-    pub(crate) limits: Vec<UsageLimit>,
+struct UsageGroup {
+    models: Vec<String>,
+    limits: Vec<UsageLimit>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupedPlan {
+    read_at_ms: u64,
+    groups: Vec<UsageGroup>,
+}
+
+impl GroupedPlan {
+    pub(crate) fn for_model(&self, name: &str, now_ms: u64) -> Vec<UsageLimit> {
+        self.groups
+            .iter()
+            .find(|group| group.models.iter().any(|model| model == name))
+            .into_iter()
+            .flat_map(|group| &group.limits)
+            .filter(|limit| limit.active_at(now_ms))
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn reading(&self) -> PlanReading {
+        PlanReading {
+            agent: Agent::Antigravity,
+            account: None,
+            read_at_ms: self.read_at_ms,
+            limits: self
+                .groups
+                .iter()
+                .flat_map(|group| group.limits.iter().cloned())
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -388,8 +420,12 @@ fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
         .collect()
 }
 
-pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
-    result
+pub(crate) fn antigravity_plan(
+    result: &Value,
+    read_at_ms: u64,
+    now_ms: u64,
+) -> Option<GroupedPlan> {
+    let groups = result
         .pointer("/command/data/groups")
         .and_then(Value::as_array)
         .into_iter()
@@ -437,7 +473,8 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
                 });
             (!limits.is_empty()).then(|| UsageGroup { models, limits })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    (!groups.is_empty()).then_some(GroupedPlan { read_at_ms, groups })
 }
 
 pub(crate) fn antigravity_status(status: &Value, now_ms: u64) -> Option<PlanReading> {
@@ -536,6 +573,22 @@ mod tests {
             UsageLevel::Near
         );
         assert!(limit(None, f64::NAN, false, false).is_none());
+    }
+
+    #[test]
+    fn switching_models_does_not_bring_an_expired_window_back() {
+        let usage = json!({"command":{"data":{"groups":[{
+            "description":"Models: Pro, Flash",
+            "buckets":[
+                {"window":"5h","remaining_fraction":0.0,"reset_time":"1970-01-01T00:02:00Z"},
+                {"window":"weekly","remaining_fraction":0.75,"reset_time":"1970-01-01T00:03:00Z"}
+            ]
+        }]}}});
+        let plan = antigravity_plan(&usage, 100_000, 100_000).unwrap();
+        assert_eq!(plan.for_model("Pro", 119_999).len(), 2);
+        assert_eq!(plan.for_model("Flash", 120_000), plan.reading().limits[1..]);
+        assert!(plan.for_model("Other", 120_000).is_empty());
+        assert!(plan.for_model("Pro", 180_000).is_empty());
     }
 
     #[test]

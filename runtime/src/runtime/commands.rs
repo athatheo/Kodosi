@@ -670,7 +670,7 @@ impl Runtime {
                 chat.linked()
                     .borrow()
                     .as_ref()
-                    .and_then(|agent| agent.plan.clone()),
+                    .and_then(|agent| agent.plan.as_ref().map(|plan| plan.reading())),
             );
         }
         plans

@@ -216,7 +216,7 @@ pub(crate) struct ChatAgent {
     pub face: TerminalFace,
     pub helpers: u8,
     pub runs: Option<AgentRuns>,
-    pub plan: Option<crate::agents::PlanReading>,
+    pub plan: Option<std::sync::Arc<crate::agents::GroupedPlan>>,
 }
 
 #[cfg(feature = "host")]

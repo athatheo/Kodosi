@@ -1677,6 +1677,35 @@ fn antigravity_refuses_to_send_into_an_unexpected_restored_session() {
 }
 
 #[test]
+fn antigravity_shares_one_usage_reading_until_it_changes() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let usage = json!({"k":"usage","t":1234,"usage":{"command":{"data":{"groups":[
+        {"name":"Pro","description":"Models: Gemini 3.1 Pro","buckets":[{"window":"5h","remaining_fraction":0.75}]},
+        {"name":"Other","description":"Models: Other","buckets":[{"window":"weekly","remaining_fraction":0.25}]}
+    ]}}}});
+    play.take(&usage);
+    let plan = play.agent.plan().unwrap();
+    let reading = plan.reading();
+    assert_eq!(reading.read_at_ms, 1234);
+    assert_eq!(reading.limits.len(), 2);
+    assert_eq!(play.view.facts.limits, reading.limits[..1]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    play.take(&json!({"k":"note","m":"session/update","p":{
+        "sessionId":session,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Continuing"}}
+    }}));
+    assert!(std::sync::Arc::ptr_eq(&plan, &play.agent.plan().unwrap()));
+    play.take(&json!({"k":"usage","t":4567,"usage":{"command":{"data":{"groups":[]}}}}));
+    assert!(play.agent.plan().is_none());
+    assert!(play.view.facts.limits.is_empty());
+    play.take(&usage);
+    play.take(&json!({"k":"reply","tag":"session:new","e":{"code":-32000}}));
+    play.take(&usage);
+    assert!(play.agent.plan().is_none());
+    assert!(play.view.facts.limits.is_empty());
+}
+
+#[test]
 fn activity_counts_only_visible_running_tools() {
     let mut chat = Chat::default();
     let helper = || ChatBody::Tool {

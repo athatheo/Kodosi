@@ -74,7 +74,7 @@ pub(super) trait Agent: Send {
         None
     }
 
-    fn plan(&self) -> Option<crate::agents::PlanReading> {
+    fn plan(&self) -> Option<std::sync::Arc<crate::agents::GroupedPlan>> {
         None
     }
 }

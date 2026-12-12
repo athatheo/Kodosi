@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -18,7 +21,7 @@ use super::{
     state::{Chat, ends_of, start_of},
 };
 use crate::{
-    agents::UsageGroup,
+    agents::GroupedPlan,
     terminal::{Picture, TerminalFace},
 };
 
@@ -47,8 +50,7 @@ pub(super) struct Antigravity {
     options: Vec<Value>,
     modes: Vec<String>,
     models: Vec<String>,
-    plan: Vec<UsageGroup>,
-    plan_read_at: u64,
+    plan: Option<Arc<GroupedPlan>>,
     now: Option<ChatNow>,
     shown: HashSet<String>,
 }
@@ -228,6 +230,7 @@ impl Antigravity {
                 },
             );
             self.conversation = None;
+            self.clear_plan(chat);
             self.calls.push_back(json!({"m": SIGN_IN}));
             return;
         }
@@ -282,10 +285,11 @@ impl Antigravity {
             }
         }
         if let (Some(model), Some(option)) = (words(&self.start, "model"), self.model_option())
-            && text(&option, "currentValue") != model
-            && (offers(&option, &model) || self.models.contains(&model))
+            && text(option, "currentValue") != model
+            && (offers(option, &model) || self.models.contains(&model))
         {
-            self.set("option:model", &conversation, &option, &model);
+            let command = Self::set_option("option:model", &conversation, option, &model);
+            self.calls.push_back(command);
             return true;
         }
         self.choose_effort();
@@ -297,33 +301,32 @@ impl Antigravity {
             self.conversation.clone(),
             words(&self.start, "effort"),
             self.effort_option(),
-        ) && text(&option, "currentValue") != effort
-            && offers(&option, &effort)
+        ) && text(option, "currentValue") != effort
+            && offers(option, &effort)
         {
-            self.set("option:effort", &conversation, &option, &effort);
+            let command = Self::set_option("option:effort", &conversation, option, &effort);
+            self.calls.push_back(command);
         }
     }
 
-    fn set(&mut self, tag: &str, conversation: &str, option: &Value, value: &str) {
-        self.call(
-            tag,
-            "session/set_config_option",
-            json!({"sessionId": conversation, "configId": text(option, "id"), "value": value}),
-        );
+    fn set_option(tag: &str, conversation: &str, option: &Value, value: &str) -> Value {
+        json!({
+            "tag": tag,
+            "m": "session/set_config_option",
+            "p": {"sessionId": conversation, "configId": text(option, "id"), "value": value},
+        })
     }
 
-    fn model_option(&self) -> Option<Value> {
+    fn model_option(&self) -> Option<&Value> {
         self.options
             .iter()
             .find(|option| text(option, "id") == "model" || text(option, "category") == "model")
-            .cloned()
     }
 
-    fn effort_option(&self) -> Option<Value> {
+    fn effort_option(&self) -> Option<&Value> {
         self.options
             .iter()
             .find(|option| text(option, "category") == "thought_level")
-            .cloned()
     }
 
     fn took(&mut self, chat: &mut Chat, result: &Value) {
@@ -348,33 +351,32 @@ impl Antigravity {
     fn show_options(&self, chat: &mut Chat) {
         let model = self.model_option();
         let effort = self.effort_option();
-        let limits = self.plan_limits();
+        let limits = self
+            .plan
+            .as_ref()
+            .zip(model)
+            .and_then(|(plan, option)| {
+                let current = text(option, "currentValue");
+                let choice = choices(option).find(|choice| text(choice, "value") == current)?;
+                let name = choice.get("name")?.as_str()?;
+                Some(plan.for_model(name, crate::identity::now_ms()))
+            })
+            .unwrap_or_default();
         chat.change_facts(|facts| {
-            facts.model = model
-                .as_ref()
-                .and_then(|option| words(option, "currentValue"))
-                .or_else(|| facts.model.take());
-            facts.effort = effort
-                .as_ref()
-                .and_then(|option| words(option, "currentValue"))
-                .or_else(|| facts.effort.take());
+            if let Some(model) = model.and_then(|option| words(option, "currentValue")) {
+                facts.model = Some(model);
+            }
+            if let Some(effort) = effort.and_then(|option| words(option, "currentValue")) {
+                facts.effort = Some(effort);
+            }
             facts.limits = limits;
         });
     }
 
-    fn plan_limits(&self) -> Vec<crate::agents::UsageLimit> {
-        let Some(name) = self.model_option().and_then(|option| {
-            let current = text(&option, "currentValue").to_owned();
-            choices(&option)
-                .find(|choice| text(choice, "value") == current)
-                .and_then(|choice| words(choice, "name"))
-        }) else {
-            return Vec::new();
-        };
-        self.plan
-            .iter()
-            .find(|group| group.models.contains(&name))
-            .map_or_default(|group| group.limits.clone())
+    fn clear_plan(&mut self, chat: &mut Chat) {
+        if self.plan.take().is_some() {
+            chat.change_facts(|facts| facts.limits.clear());
+        }
     }
 
     fn show_mode(&self, chat: &mut Chat, mode: &str) {
@@ -815,7 +817,7 @@ impl Antigravity {
     }
 
     fn setting(&self, line: &str) -> Option<Value> {
-        let conversation = self.conversation.clone()?;
+        let conversation = self.conversation.as_deref()?;
         let (command, value) = changes(line)?;
         if command == "/mode" {
             return (!self.offers.unrestricted).then(|| {
@@ -830,11 +832,7 @@ impl Antigravity {
             "/model" => self.model_option(),
             _ => self.effort_option(),
         }?;
-        Some(json!({
-            "tag": "option",
-            "m": "session/set_config_option",
-            "p": {"sessionId": conversation, "configId": text(&option, "id"), "value": value},
-        }))
+        Some(Self::set_option("option", conversation, option, value))
     }
 
     fn typed(&mut self, chat: &mut Chat, event: &Value) {
@@ -880,12 +878,13 @@ impl Agent for Antigravity {
                 self.typed(chat, event);
                 Vec::new()
             }
-            "usage" => {
+            "usage" if self.conversation.is_some() => {
                 self.plan = crate::agents::antigravity_plan(
                     event.get("usage").unwrap_or(&Value::Null),
+                    at,
                     crate::identity::now_ms(),
-                );
-                self.plan_read_at = at;
+                )
+                .map(Arc::new);
                 self.show_options(chat);
                 Vec::new()
             }
@@ -905,6 +904,7 @@ impl Agent for Antigravity {
 
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
+        self.clear_plan(chat);
         if let Some(handed) = self.turn.take().and_then(|turn| turn.handed) {
             // A connection loss doesn't tell us whether the steer was applied.
             chat.return_unconfirmed(&handed.queued);
@@ -935,18 +935,8 @@ impl Agent for Antigravity {
         TerminalFace::Chat
     }
 
-    fn plan(&self) -> Option<crate::agents::PlanReading> {
-        let limits = self
-            .plan
-            .iter()
-            .flat_map(|group| group.limits.iter().cloned())
-            .collect::<Vec<_>>();
-        (!limits.is_empty()).then(|| crate::agents::PlanReading {
-            agent: crate::agents::Agent::Antigravity,
-            account: None,
-            read_at_ms: self.plan_read_at,
-            limits,
-        })
+    fn plan(&self) -> Option<Arc<GroupedPlan>> {
+        self.plan.clone()
     }
 
     fn retry(&mut self) {}
@@ -1184,9 +1174,12 @@ fn changes(line: &str) -> Option<(&str, &str)> {
 fn choices(option: &Value) -> impl Iterator<Item = &Value> {
     list(option, "options").flat_map(|entry| {
         if entry.get("value").is_some() {
-            vec![entry]
+            std::slice::from_ref(entry)
         } else {
-            list(entry, "options").collect()
+            entry
+                .get("options")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
         }
     })
 }
