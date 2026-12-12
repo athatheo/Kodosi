@@ -609,19 +609,21 @@ private fun ProseCode(language: String, text: String, modifier: Modifier) {
     val colors = KodosiTheme.colors
     CodeWell(modifier.fillMaxWidth(), padding = PaddingValues()) {
         Column {
-            Row(
-                Modifier.fillMaxWidth().height(CodeBarHeight).padding(start = CodePadding),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    language,
-                    Modifier.weight(1f),
-                    style = ChatType.mono,
-                    color = colors.inkFaint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                CopyKey(text, 24.dp)
+            DisableSelection {
+                Row(
+                    Modifier.fillMaxWidth().height(CodeBarHeight).padding(start = CodePadding),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        language,
+                        Modifier.weight(1f),
+                        style = ChatType.mono,
+                        color = colors.inkFaint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    CopyKey(text, 24.dp)
+                }
             }
             Box(Modifier.fillMaxWidth().height(Hairline).background(colors.hairline))
             Text(
