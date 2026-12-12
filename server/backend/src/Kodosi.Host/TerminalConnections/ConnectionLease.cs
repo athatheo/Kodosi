@@ -9,7 +9,7 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
 {
     private const long Key = 0x4B4F444F5349;
     internal static readonly TimeSpan HolderSilence = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan Probe = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(5);
     private enum Attempt { Held, Other, Unreachable }
     private readonly CancellationTokenSource stopping = new();
     private readonly Lock stopSync = new();
@@ -20,7 +20,8 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
 
     internal TimeSpan AcquireWait { get; init; } = HolderSilence + TimeSpan.FromSeconds(15);
 
-    public bool Held => connection is not null && monitor is not { IsCompleted: true };
+    public bool Held => connection is not null && monitor is not { IsCompleted: true }
+        && !stopping.IsCancellationRequested && !lifetime.ApplicationStopping.IsCancellationRequested;
 
     public async Task AcquireAsync(CancellationToken ct)
     {
@@ -82,10 +83,10 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
             using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
             probe.CancelAfter(TimeSpan.FromSeconds(3));
             await using var command = new NpgsqlCommand("SELECT 1", connection) { CommandTimeout = 3 };
-            await command.ExecuteScalarAsync(probe.Token).WaitAsync(TimeSpan.FromSeconds(4), clock, ct);
+            await command.ExecuteScalarAsync(probe.Token);
             return true;
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (Exception)
         {
             return false;
         }
@@ -95,14 +96,25 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
     {
         try
         {
-            using var timer = new PeriodicTimer(Probe, clock);
+            using var timer = new PeriodicTimer(ProbeInterval, clock);
             while (await timer.WaitForNextTickAsync(ct))
             {
-                if (await HeldAsync(ct)) continue;
-                connections.StopAll();
-                LeaseLost(logger);
-                Environment.ExitCode = 1;
-                lifetime.StopApplication();
+                var check = HeldAsync(ct);
+                try
+                {
+                    if (await check.WaitAsync(TimeSpan.FromSeconds(4), clock)) continue;
+                }
+                catch (TimeoutException) { }
+
+                if (!ct.IsCancellationRequested)
+                {
+                    connections.StopAll();
+                    LeaseLost(logger);
+                    Environment.ExitCode = 1;
+                    lifetime.StopApplication();
+                }
+                // The deadline stops service immediately. Drain the command before closing its connection.
+                await check;
                 return;
             }
         }
