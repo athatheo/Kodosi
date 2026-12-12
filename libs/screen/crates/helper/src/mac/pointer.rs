@@ -1,8 +1,4 @@
-use std::{
-    collections::HashSet,
-    hash::{DefaultHasher, Hash, Hasher},
-    ptr::{self, NonNull},
-};
+use std::ptr::{self, NonNull};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use block2::RcBlock;
@@ -31,7 +27,7 @@ pub(super) struct Pointing {
     source: Option<Source>,
     timer: Option<Retained<NSTimer>>,
     told: Known,
-    shapes: HashSet<u64>,
+    shapes: link::CursorCache<()>,
     last: Option<(Retained<NSImage>, CGPoint, u64)>,
 }
 
@@ -42,7 +38,7 @@ impl Pointing {
             source: None,
             timer: None,
             told: Known::Nothing,
-            shapes: HashSet::new(),
+            shapes: link::CursorCache::default(),
             last: None,
         }
     }
@@ -104,24 +100,17 @@ impl Pointing {
         let cursor = NSCursor::currentSystemCursor()?;
         let image = cursor.image();
         let hotspot = cursor.hotSpot();
-        let id = match &self.last {
-            Some((last, at, id))
-                if *at == hotspot && Retained::as_ptr(last) == Retained::as_ptr(&image) =>
-            {
-                *id
-            }
-            _ => identity(&image, hotspot)?,
-        };
-        if self.shapes.insert(id) {
-            let told = picture(&image, hotspot, id).is_some_and(|shape| {
-                self.say
-                    .try_send(link::json(&FromHelper::Shape { shape }))
-                    .is_ok()
-            });
-            if !told {
-                self.shapes.remove(&id);
-                return None;
-            }
+        if let Some((last, at, id)) = &self.last
+            && *at == hotspot
+            && Retained::as_ptr(last) == Retained::as_ptr(&image)
+        {
+            return Some(*id);
+        }
+        let id = identity(&image, hotspot)?;
+        if self.shapes.get(id).is_none() {
+            crate::common::send_shape(&self.say, &mut self.shapes, || {
+                picture(&image, hotspot, id)
+            })?;
         }
         self.last = Some((image, hotspot, id));
         Some(id)
@@ -133,12 +122,16 @@ fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
     let picture =
         unsafe { image.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let pixels = CGDataProvider::data(CGImage::data_provider(Some(&picture)).as_deref())?;
-    let mut hasher = DefaultHasher::new();
+    let size = image.size();
     // SAFETY: nothing changes the data while it is read.
-    unsafe { pixels.as_bytes_unchecked() }.hash(&mut hasher);
-    hotspot.x.to_bits().hash(&mut hasher);
-    hotspot.y.to_bits().hash(&mut hasher);
-    Some(hasher.finish())
+    let bytes = unsafe { pixels.as_bytes_unchecked() };
+    Some(crate::common::shape_id((
+        bytes,
+        size.width.to_bits(),
+        size.height.to_bits(),
+        hotspot.x.to_bits(),
+        hotspot.y.to_bits(),
+    )))
 }
 
 fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {

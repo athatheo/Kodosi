@@ -1,8 +1,32 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
 use stream::viewer::{Input, KeyAction, MouseAction};
 use stream_encode::{Encoder, Output, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+// JSON clients that read numbers as doubles must agree on the exact identifier.
+pub(crate) fn shape_id(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish() & ((1 << 53) - 1)
+}
+
+// Reserve before encoding a Mac image or taking a pending bitmap. If the link is
+// full, the helper still has the picture to retry before it sends its position.
+pub(crate) fn send_shape(
+    say: &mpsc::Sender<Bytes>,
+    known: &mut link::CursorCache<()>,
+    picture: impl FnOnce() -> Option<link::Shape>,
+) -> Option<()> {
+    let room = say.try_reserve().ok()?;
+    let shape = picture()?;
+    let id = shape.id;
+    room.send(link::json(&link::FromHelper::Shape { shape }));
+    known.remember(id, ());
+    Some(())
+}
 
 pub(crate) struct Pictures<E> {
     pub generation: u64,
@@ -114,5 +138,31 @@ pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
         {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_link_neither_consumes_the_cursor_nor_marks_it_sent() {
+        let (say, mut read) = mpsc::channel(1);
+        let mut known = link::CursorCache::default();
+        let mut image = Some(link::Shape {
+            id: 42,
+            png: "cursor".into(),
+            x: 1.,
+            y: 2.,
+            width: 16.,
+            height: 16.,
+        });
+        say.try_send(Bytes::new()).unwrap();
+        assert!(send_shape(&say, &mut known, || image.take()).is_none());
+        assert!(known.get(42).is_none());
+        assert!(read.try_recv().unwrap().is_empty());
+        assert!(send_shape(&say, &mut known, || image.take()).is_some());
+        assert!(known.get(42).is_some());
+        assert!(!read.try_recv().unwrap().is_empty());
     }
 }

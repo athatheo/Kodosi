@@ -19,15 +19,9 @@ constexpr int lookEvery = 200;
 constexpr qreal closest = 4;
 constexpr qreal smallestPointer = 0.6;
 constexpr int largestPointer = 256;
-constexpr qsizetype mostShapes = 256;
 constexpr int mostCursorScale = 4;
 constexpr qsizetype mostClipboardBytes = 1024 * 1024;
 constexpr qint64 claimWait = 1000;
-
-QString shapeKey(const QVariant& id)
-{
-    return QString::number(id.toDouble(), 'g', 17);
-}
 
 QSizeF measured(qreal width, qreal height)
 {
@@ -129,11 +123,11 @@ void ScreenVideo::take(const QJsonObject& message)
 
 void ScreenVideo::takeShape(const QVariantMap& shape)
 {
-    const auto key = shapeKey(shape.value(QStringLiteral("id")));
+    bool valid = false;
+    const auto key = shape.value(QStringLiteral("id")).toULongLong(&valid);
     const auto size = measured(shape.value(QStringLiteral("width")).toDouble(), shape.value(QStringLiteral("height")).toDouble());
     const QPointF hotspot(shape.value(QStringLiteral("x")).toDouble(), shape.value(QStringLiteral("y")).toDouble());
-    if ((m_shapes.size() >= mostShapes && !m_shapes.contains(key)) || size.isEmpty() || !std::isfinite(hotspot.x())
-        || !std::isfinite(hotspot.y()))
+    if (!valid || size.isEmpty() || !std::isfinite(hotspot.x()) || !std::isfinite(hotspot.y()))
         return;
     const auto png = shape.value(QStringLiteral("png")).toString();
     auto bytes = QByteArray::fromBase64(png.toLatin1());
@@ -145,19 +139,20 @@ void ScreenVideo::takeShape(const QVariantMap& shape)
     const auto picture = reader.read();
     if (picture.isNull())
         return;
-    m_shapes.insert(key, { QStringLiteral("data:image/png;base64,") + png, picture, hotspot, size.boundedTo(QSizeF(largestPointer, largestPointer)) });
+    m_shapes.insert(key,
+        new Shape { QStringLiteral("data:image/png;base64,") + png, picture, hotspot, size.boundedTo(QSizeF(largestPointer, largestPointer)) });
 }
 
 void ScreenVideo::followShape()
 {
-    if (!takesInput()) {
-        if (!std::exchange(m_cursorShape, {}).isEmpty())
+    const auto key = m_pointerAt.value(QStringLiteral("shape")).toULongLong();
+    const auto found = takesInput() && !m_pointerAt.isEmpty() ? m_shapes.object(key) : nullptr;
+    if (!found) {
+        if (std::exchange(m_cursorShape, std::nullopt))
             unsetCursor();
         return;
     }
-    const auto key = shapeKey(m_pointerAt.value(QStringLiteral("shape")));
-    const auto found = m_shapes.constFind(key);
-    if (m_pointerAt.isEmpty() || key == m_cursorShape || found == m_shapes.cend())
+    if (key == m_cursorShape)
         return;
     m_cursorShape = key;
     const auto cursor = cursorPicture(found->size, found->hotspot, window() ? window()->effectiveDevicePixelRatio() : 1.0);
@@ -178,7 +173,7 @@ void ScreenVideo::forget()
     m_sourceSize = {};
     m_pointerAt.clear();
     m_shapes.clear();
-    m_cursorShape.clear();
+    m_cursorShape.reset();
     unsetCursor();
     m_zoom = 1;
     m_sentLook.reset();
@@ -346,9 +341,9 @@ QRectF ScreenVideo::pictureRect() const
 QVariantMap ScreenVideo::computerPointer() const
 {
     const auto shown = look();
-    const auto shape = m_shapes.constFind(shapeKey(m_pointerAt.value(QStringLiteral("shape"))));
+    const auto shape = m_shapes.object(m_pointerAt.value(QStringLiteral("shape")).toULongLong());
     const QPointF pointed(m_pointerAt.value(QStringLiteral("x")).toDouble(), m_pointerAt.value(QStringLiteral("y")).toDouble());
-    if (!shown || m_pointerAt.isEmpty() || shape == m_shapes.cend() || !std::isfinite(pointed.x()) || !std::isfinite(pointed.y()))
+    if (!shown || m_pointerAt.isEmpty() || !shape || !std::isfinite(pointed.x()) || !std::isfinite(pointed.y()))
         return {};
     const auto scale = std::max(std::min(width() / shown->width(), height() / shown->height()), smallestPointer);
     const auto at = viewPoint(pointed, *shown);

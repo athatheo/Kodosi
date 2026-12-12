@@ -1,7 +1,5 @@
 use std::{
-    collections::HashSet,
     ffi::c_void,
-    hash::{DefaultHasher, Hash as _, Hasher as _},
     os::fd::OwnedFd,
     ptr::NonNull,
     sync::{
@@ -672,7 +670,7 @@ struct Pointing {
     say: mpsc::Sender<Bytes>,
     hand: Arc<Hand>,
     told: Known,
-    shapes: HashSet<u64>,
+    shapes: link::CursorCache<()>,
     shape: Option<u64>,
     untold: Option<Shape>,
 }
@@ -683,7 +681,7 @@ impl Pointing {
             say,
             hand,
             told: Known::Nothing,
-            shapes: HashSet::new(),
+            shapes: link::CursorCache::default(),
             shape: None,
             untold: None,
         }
@@ -700,6 +698,7 @@ impl Pointing {
         let (width, height) = (image.width, image.height);
         if width == 0 || height == 0 || width > LARGEST_POINTER || height > LARGEST_POINTER {
             self.shape = None;
+            self.untold = None;
             return;
         }
         let rgba: Vec<u8> = image
@@ -715,14 +714,17 @@ impl Pointing {
                 ]
             })
             .collect();
-        let mut hasher = DefaultHasher::new();
-        (&rgba, width, height, image.xhot, image.yhot).hash(&mut hasher);
-        let id = hasher.finish();
+        let id = crate::common::shape_id((&rgba, width, height, image.xhot, image.yhot));
         self.shape = Some(id);
-        self.untold = if self.shapes.contains(&id) {
+        self.untold = if self.shapes.get(id).is_some() {
             None
         } else {
-            png(&rgba, u32::from(width), u32::from(height)).map(|png| Shape {
+            let Some(png) = png(&rgba, u32::from(width), u32::from(height)) else {
+                self.shape = None;
+                self.untold = None;
+                return;
+            };
+            Some(Shape {
                 id,
                 png: STANDARD.encode(png),
                 x: f64::from(image.xhot),
@@ -734,19 +736,11 @@ impl Pointing {
     }
 
     fn look(&mut self, x: &RustConnection, root: Window, monitor: Monitor) {
-        if let Some(shape) = self.untold.take() {
-            let id = shape.id;
-            if self
-                .say
-                .try_send(link::json(&FromHelper::Shape {
-                    shape: shape.clone(),
-                }))
-                .is_ok()
-            {
-                self.shapes.insert(id);
-            } else {
-                self.untold = Some(shape);
-            }
+        if self.untold.is_some()
+            && crate::common::send_shape(&self.say, &mut self.shapes, || self.untold.take())
+                .is_none()
+        {
+            return;
         }
         let Some(at) = x
             .query_pointer(root)
@@ -763,7 +757,6 @@ impl Pointing {
         let (across, down) = (f64::from(at.root_x) - left, f64::from(at.root_y) - top);
         let pointer = self
             .shape
-            .filter(|_| self.untold.is_none())
             .filter(|_| (0.0..width).contains(&across) && (0.0..height).contains(&down))
             .map(|shape| Pointer {
                 x: across,

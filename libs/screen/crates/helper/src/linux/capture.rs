@@ -1,7 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet},
-    hash::{DefaultHasher, Hash as _, Hasher as _},
+    collections::HashMap,
     os::fd::{BorrowedFd, OwnedFd},
     ptr::NonNull,
     rc::Rc,
@@ -805,7 +804,7 @@ struct Pointing {
     say: mpsc::Sender<Bytes>,
     hand: Arc<Hand>,
     told: Known,
-    shapes: HashSet<u64>,
+    shapes: link::CursorCache<()>,
     shape: Option<u64>,
     unsent: Option<Shape>,
 }
@@ -816,7 +815,7 @@ impl Pointing {
             say,
             hand,
             told: Known::Nothing,
-            shapes: HashSet::new(),
+            shapes: link::CursorCache::default(),
             shape: None,
             unsent: None,
         }
@@ -833,16 +832,11 @@ impl Pointing {
         if let Some(picture) = cursor.picture {
             self.learn(&picture, scale);
         }
-        if let Some(shape) = &self.unsent {
-            let id = shape.id;
-            let message = link::json(&FromHelper::Shape {
-                shape: shape.clone(),
-            });
-            if self.say.try_send(message).is_err() {
-                return;
-            }
-            self.shapes.insert(id);
-            self.unsent = None;
+        if self.unsent.is_some()
+            && crate::common::send_shape(&self.say, &mut self.shapes, || self.unsent.take())
+                .is_none()
+        {
+            return;
         }
         let pointer = match (cursor.at, self.shape) {
             (Some((x, y)), Some(shape)) => Some(Pointer {
@@ -864,7 +858,7 @@ impl Pointing {
     }
 
     fn place(&mut self, at: (f64, f64)) {
-        let Some(shape) = self.shape else {
+        let Some(shape) = self.shape.filter(|_| self.unsent.is_none()) else {
             return;
         };
         let pointer = Some(Pointer {
@@ -886,13 +880,17 @@ impl Pointing {
         let Some(rgba) = straight(picture) else {
             return;
         };
-        let mut hasher = DefaultHasher::new();
-        rgba.hash(&mut hasher);
-        picture.width.hash(&mut hasher);
-        picture.hotspot.0.to_bits().hash(&mut hasher);
-        picture.hotspot.1.to_bits().hash(&mut hasher);
-        let id = hasher.finish();
-        if !self.shapes.contains(&id) {
+        let id = crate::common::shape_id((
+            &rgba,
+            picture.width,
+            picture.height,
+            picture.hotspot.0.to_bits(),
+            picture.hotspot.1.to_bits(),
+            scale.to_bits(),
+        ));
+        if self.shapes.get(id).is_some() {
+            self.unsent = None;
+        } else {
             let Some(png) = png(&rgba, picture.width, picture.height) else {
                 return;
             };

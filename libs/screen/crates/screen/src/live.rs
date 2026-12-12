@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, PoisonError},
     time::{Duration, Instant},
 };
@@ -72,8 +72,14 @@ pub enum Wanted {
 #[derive(Default)]
 pub(crate) struct Mailbox {
     pub(crate) pictures: viewer::Pictures,
-    state: std::sync::Mutex<Option<Update>>,
+    state: std::sync::Mutex<Waiting>,
     pub(crate) ready: Notify,
+}
+
+#[derive(Default)]
+struct Waiting {
+    update: Option<Update>,
+    delivered: link::CursorCache<()>,
 }
 
 impl Mailbox {
@@ -85,34 +91,55 @@ impl Mailbox {
         true
     }
 
-    fn put(&self, state: State) {
+    fn put(&self, mut state: State, shape: Option<&Shape>) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = match waiting.take() {
+        if let Some(shape) = shape
+            && waiting.delivered.get(shape.id).is_none()
+        {
+            state.shapes.push(shape.clone());
+        }
+        let state = match waiting.update.take() {
             Some(Update::State(earlier)) => state.after(earlier),
             _ => state,
         };
-        *waiting = Some(Update::State(state));
+        waiting.update = Some(Update::State(state));
         drop(waiting);
         self.ready.notify_one();
     }
 
     fn motion(&self, pointer: Option<Pointer>) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        // A slow viewer still needs every outstanding shape, source and clipboard change.
-        if let Some(Update::State(state)) = waiting.as_mut() {
+        // A move can hide the pointer but never introduces an unseen shape.
+        if let Some(Update::State(state)) = waiting.update.as_mut() {
             state.pointer = pointer;
+            if pointer.is_none() {
+                state.shapes.clear();
+            }
         } else {
-            *waiting = Some(Update::Motion { pointer });
+            waiting.update = Some(Update::Motion { pointer });
         }
         drop(waiting);
         self.ready.notify_one();
     }
 
     pub(crate) fn take(&self) -> Option<Update> {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let update = waiting.update.take()?;
+        // Coalesced images never reached this viewer. Only remember ones taken for delivery.
+        if let Update::State(state) = &update {
+            for shape in &state.shapes {
+                waiting.delivered.remember(shape.id, ());
+            }
+        }
+        Some(update)
+    }
+
+    fn restart(&self) {
+        self.pictures.retire();
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take()
+            .delivered = link::CursorCache::default();
     }
 }
 
@@ -128,7 +155,6 @@ struct Seat {
     watching: bool,
     look: Option<Region>,
     has_sources: bool,
-    shapes: HashSet<u64>,
     pressed: Pressed,
 }
 
@@ -252,7 +278,7 @@ pub(crate) struct Live {
     chosen: bool,
     pointer: Option<Pointer>,
     copied: Option<String>,
-    shapes: HashMap<u64, Shape>,
+    shapes: link::CursorCache<Shape>,
     control: Option<String>,
     capture: Option<Capture>,
     generation: u64,
@@ -340,7 +366,7 @@ impl Live {
             chosen: false,
             pointer: None,
             copied: None,
-            shapes: HashMap::new(),
+            shapes: link::CursorCache::default(),
             control: None,
             capture: None,
             generation: 0,
@@ -417,7 +443,6 @@ impl Live {
                         watching: false,
                         look: None,
                         has_sources: false,
-                        shapes: HashSet::new(),
                         pressed: Pressed::default(),
                     },
                 );
@@ -513,12 +538,11 @@ impl Live {
                 seat.size = Some(size);
                 seat.command_key = command_key;
                 if start_video {
-                    seat.mailbox.pictures.retire();
+                    seat.mailbox.restart();
                     seat.decoders = decoders;
                     seat.anchors = anchors;
                     seat.watching = true;
                     seat.has_sources = false;
-                    seat.shapes.clear();
                     self.flow.seat(viewer, anchors, seat.viewer.local, now);
                 }
                 if opened {
@@ -699,7 +723,11 @@ impl Live {
                 FromHelper::Pointer { .. } | FromHelper::Copied { .. }
                     if self.capture.is_none() => {}
                 FromHelper::Pointer { pointer } => {
-                    if self.dirty {
+                    if self.dirty
+                        || pointer.is_some_and(|next| {
+                            self.pointer.is_none_or(|at| at.shape != next.shape)
+                        })
+                    {
                         self.pointer = pointer;
                         self.publish();
                     } else if self.pointer != pointer {
@@ -710,8 +738,7 @@ impl Live {
                     }
                 }
                 FromHelper::Shape { shape } => {
-                    self.shapes.insert(shape.id, shape);
-                    self.dirty = true;
+                    self.shapes.remember(shape.id, shape);
                 }
                 FromHelper::Copied { text } => {
                     if text.len() <= MOST_CLIPBOARD {
@@ -1089,30 +1116,28 @@ impl Live {
             .copied
             .take()
             .filter(|_| control.is_some_and(|control| self.seats.contains_key(control)));
+        let shape = self.pointer.and_then(|at| self.shapes.get(at.shape));
         for (viewer, seat) in self.seats.iter_mut().filter(|(_, seat)| seat.watching) {
-            let shapes: Vec<Shape> = self
-                .shapes
-                .values()
-                .filter(|shape| seat.shapes.insert(shape.id))
-                .cloned()
-                .collect();
-            seat.mailbox.put(State {
-                sources: (!std::mem::replace(&mut seat.has_sources, true))
-                    .then(|| self.sources.clone()),
-                source: shown.map(|(source, _)| source),
-                width,
-                height,
-                pointer: self.pointer,
-                shapes,
-                access: self.access,
-                away: self.away,
-                control: control == Some(viewer.as_str()),
-                copied: if control == Some(viewer.as_str()) {
-                    copied.take()
-                } else {
-                    None
+            seat.mailbox.put(
+                State {
+                    sources: (!std::mem::replace(&mut seat.has_sources, true))
+                        .then(|| self.sources.clone()),
+                    source: shown.map(|(source, _)| source),
+                    width,
+                    height,
+                    pointer: self.pointer,
+                    shapes: Vec::new(),
+                    access: self.access,
+                    away: self.away,
+                    control: control == Some(viewer.as_str()),
+                    copied: if control == Some(viewer.as_str()) {
+                        copied.take()
+                    } else {
+                        None
+                    },
                 },
-            });
+                shape,
+            );
         }
     }
 }
@@ -1621,6 +1646,68 @@ mod tests {
         assert_eq!(input, click);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn slow_and_late_viewers_get_only_the_active_cursor_and_can_return_to_an_old_one() {
+        async fn cursor(mailbox: &Mailbox, id: u64) -> State {
+            loop {
+                if let Some(Update::State(state)) = mailbox.take()
+                    && state.pointer.is_some_and(|at| at.shape == id)
+                {
+                    return state;
+                }
+                mailbox.ready.notified().await;
+            }
+        }
+
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        let fast = computer.watch("laptop", size, vec![HEVC], true).await;
+        let phone = computer.watch("phone", size, vec![HEVC], false).await;
+        computer.generation().await;
+        let image = |id| FromHelper::Shape {
+            shape: Shape {
+                id,
+                png: id.to_string(),
+                x: 0.,
+                y: 0.,
+                width: 12.,
+                height: 24.,
+            },
+        };
+        let point = |shape| FromHelper::Pointer {
+            pointer: Some(Pointer {
+                x: 10.,
+                y: 20.,
+                shape,
+            }),
+        };
+        for id in 1..=300 {
+            computer.tell(image(id)).await;
+            computer.tell(point(id)).await;
+        }
+        // Leave the phone's mailbox unread for the whole burst.
+        cursor(&fast, 300).await;
+        let state = cursor(&phone, 300).await;
+        assert_eq!(state.shapes.len(), 1);
+        assert_eq!(state.shapes[0].id, 300);
+
+        let late = computer.watch("tablet", size, vec![HEVC], false).await;
+        let state = cursor(&late, 300).await;
+        assert_eq!(state.shapes.len(), 1);
+        assert_eq!(state.shapes[0].id, 300);
+
+        // 299 reached the host but was never delivered to either viewer.
+        computer.tell(point(299)).await;
+        for viewer in [&phone, &late] {
+            let state = cursor(viewer, 299).await;
+            assert_eq!(state.shapes.len(), 1);
+            assert_eq!(state.shapes[0].id, 299);
+        }
+        computer.tell(image(1)).await;
+        computer.tell(point(1)).await;
+        assert_eq!(cursor(&phone, 1).await.shapes[0].id, 1);
+    }
+
     #[test]
     fn motion_is_latest_only_but_never_displaces_a_pending_screen_change() {
         let mailbox = Mailbox::default();
@@ -1630,11 +1717,14 @@ mod tests {
             shape: 7,
         });
         mailbox.motion(pointer);
-        mailbox.put(State {
-            copied: Some("keep".into()),
-            control: true,
-            ..State::default()
-        });
+        mailbox.put(
+            State {
+                copied: Some("keep".into()),
+                control: true,
+                ..State::default()
+            },
+            None,
+        );
         mailbox.motion(pointer);
         let Some(Update::State(state)) = mailbox.take() else {
             panic!("lost screen state")
@@ -1685,11 +1775,14 @@ mod tests {
         .enumerate()
         {
             let mailbox = Mailbox::default();
-            mailbox.put(State {
-                copied: Some("copied".into()),
-                ..state.clone()
-            });
-            mailbox.put(next);
+            mailbox.put(
+                State {
+                    copied: Some("copied".into()),
+                    ..state.clone()
+                },
+                None,
+            );
+            mailbox.put(next, None);
             let Some(Update::State(view)) = mailbox.take() else {
                 panic!("missing state")
             };

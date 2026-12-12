@@ -90,10 +90,6 @@ impl State {
         {
             self.copied = earlier.copied;
         }
-        let mut shapes = earlier.shapes;
-        shapes.retain(|shape| self.shapes.iter().all(|newer| newer.id != shape.id));
-        shapes.append(&mut self.shapes);
-        self.shapes = shapes;
         self
     }
 }

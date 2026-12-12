@@ -2,8 +2,8 @@
 
 #include "canvas/StreamVideo.hpp"
 
+#include <QCache>
 #include <QElapsedTimer>
-#include <QHash>
 #include <QImage>
 #include <QVariantList>
 #include <QVariantMap>
@@ -101,8 +101,8 @@ private:
     QElapsedTimer m_claimed;
     QSizeF m_sourceSize;
     QVariantMap m_pointerAt;
-    QHash<QString, Shape> m_shapes;
-    QString m_cursorShape;
+    QCache<quint64, Shape> m_shapes { 256 };
+    std::optional<quint64> m_cursorShape;
     qreal m_zoom = 1;
     QPointF m_center;
     std::optional<QRectF> m_sentLook;

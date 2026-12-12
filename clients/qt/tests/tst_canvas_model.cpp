@@ -5,6 +5,7 @@
 #include "presentation/CanvasModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
+#include <QBuffer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -489,6 +490,36 @@ private slots:
         QVERIFY(first.value(QStringLiteral("more")).toBool());
         QCOMPARE(first.value(QStringLiteral("data")).toString().size() % 4, 0);
         QVERIFY(!commands.values.at(2).value(QStringLiteral("more")).toBool());
+    }
+
+    void aLongScreenShareCanStillShowNewAndReturningCursors()
+    {
+        class View final : public kodosi::ScreenVideo {
+        public:
+            using ScreenVideo::take;
+        };
+        View video;
+        video.setSize(QSizeF(1600, 1000));
+        QImage image(16, 16, QImage::Format_ARGB32);
+        image.fill(Qt::black);
+        QBuffer png;
+        QVERIFY(png.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&png, "PNG"));
+        const auto bytes = QString::fromLatin1(png.data().toBase64());
+        const auto point = [&](int id) {
+            const QJsonObject shape { { QStringLiteral("id"), id }, { QStringLiteral("png"), bytes },
+                { QStringLiteral("width"), 16 }, { QStringLiteral("height"), 16 } };
+            video.take(screen({ { QStringLiteral("shapes"), QJsonArray { shape } },
+                { QStringLiteral("pointer"), QJsonObject { { QStringLiteral("shape"), id } } } }));
+        };
+        for (int id = 1; id <= 300; ++id)
+            point(id);
+        QVERIFY(!video.computerPointer().isEmpty());
+        point(1);
+        QVERIFY(!video.computerPointer().isEmpty());
+        video.take({ { QStringLiteral("move"), QJsonValue::Null } });
+        QVERIFY(video.computerPointer().isEmpty());
+        QCOMPARE(video.cursor().shape(), Qt::ArrowCursor);
     }
 
     void aComputersPointerBecomesACursorAtAWholeScaleWhateverTheComputerSays()
