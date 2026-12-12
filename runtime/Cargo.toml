@@ -48,6 +48,7 @@ serde = "1.0.230"
 serde_json = "1.0.157"
 socket2 = "0.6.5"
 specta = "=2.0.0-rc.28"
+stream = { path = "../libs/stream/crates/stream" }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = "0.3.55"
@@ -106,7 +107,7 @@ serde_json = { workspace = true, features = ["raw_value"] }
 serde_yaml = { version = "0.9.34", optional = true }
 specta = { workspace = true, features = ["derive", "serde_json"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
-stream = { path = "../libs/stream/crates/stream" }
+stream = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
