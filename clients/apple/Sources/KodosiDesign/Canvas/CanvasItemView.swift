@@ -33,9 +33,13 @@ public struct CanvasItemView: View {
     public var body: some View {
         switch shown {
         case let .browser(browser):
-            CanvasBrowserView(browser: browser, feed: store.feed(session.id), computer: session.hostLabel, typing: typing, ask: ask)
+            let feed = store.feed(session.id)
+            CanvasBrowserView(browser: browser, feed: feed, computer: session.hostLabel, typing: typing, ask: ask)
+                .id(ObjectIdentifier(feed))
         case .screen:
-            CanvasScreenView(session: session, feed: store.screenFeed(session.id), typing: typing)
+            let feed = store.screenFeed(session.id)
+            CanvasScreenView(session: session, feed: feed, typing: typing)
+                .id(ObjectIdentifier(feed))
         case let .item(item):
             Group {
                 if let view = item.view, !item.missing, viewers.shows(view) {

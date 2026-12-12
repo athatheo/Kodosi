@@ -101,7 +101,7 @@ public final class ScreenFeed {
     public func watch() async {
         guard shared else { return }
         let link = store.screen(of: session)
-        guard let heard = channel.start(link) else { return }
+        guard let heard = await channel.start(link) else { return }
         failure = nil
         defer {
             channel.stop()
@@ -312,13 +312,12 @@ public final class ScreenFeed {
             failure = reason
         case let .message(message):
             take(message)
-        case let .shown(number):
-            if number == surfaces {
+        case let .shown(number, region):
+            if number == surfaces, surface != nil {
+                followed = region
                 picture = .live
                 still = nil
             }
-        case let .region(region):
-            followed = region
         case let .stale(stale):
             picture = picture.stale(stale)
         case .news(.open), .news(.closed):

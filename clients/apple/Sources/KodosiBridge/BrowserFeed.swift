@@ -74,7 +74,7 @@ public final class BrowserFeed {
 
     public func watch() async {
         let link = store.browser(of: session)
-        guard let heard = channel.start(link) else { return }
+        guard let heard = await channel.start(link) else { return }
         failure = nil
         defer {
             channel.stop()
@@ -282,8 +282,8 @@ public final class BrowserFeed {
             if let words = state.copied {
                 copied(words)
             }
-        case let .shown(number):
-            if number == surfaces {
+        case let .shown(number, _):
+            if number == surfaces, surface != nil {
                 picture = .live
                 still = nil
             }
@@ -291,7 +291,7 @@ public final class BrowserFeed {
             if window.layer == nil {
                 picture = picture.stale(stale)
             }
-        case .news(.open), .news(.closed), .region:
+        case .news(.open), .news(.closed):
             break
         }
     }
