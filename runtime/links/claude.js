@@ -311,6 +311,16 @@ async function hello($, rewound) {
   flush($)
 }
 
+// Claude rejects outstanding timers when it unloads the plugin.
+async function pause($, ms) {
+  try {
+    await $.clock.sleep(ms)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function stop($) {
   if (!turn || stopping) return
   stopping = true
@@ -332,7 +342,7 @@ async function stop($) {
       }
       tell($, 'halted', { id: command.call, ok })
     }
-    await $.clock.sleep(50)
+    if (!(await pause($, 50))) break
   }
   stopping = false
   moved.length = 0
@@ -400,8 +410,8 @@ function run($, command) {
     if (model && chosen === model) chosen = ''
   })
   if (slash) {
-    $.clock.sleep(SHOWN_MS).then(() => {
-      if (!ended && !turn) tell($, 'waits', { n: command.n })
+    pause($, SHOWN_MS).then(elapsed => {
+      if (elapsed && !ended && !turn) tell($, 'waits', { n: command.n })
     })
   }
 }
@@ -421,20 +431,39 @@ async function listen($) {
     for (const command of commands) run($, command)
     if (commands.length === 0 && Date.now() - began < QUICK_MS) {
       quick += 1
-      if (quick < FAILURES) await $.clock.sleep(100)
+      if (quick < FAILURES && !(await pause($, 100))) return
     } else {
       quick = 0
     }
   }
 }
 
-async function ask($, body) {
-  try {
-    const reply = await post($, '/v1/ask', body)
-    if (!reply.ok) return { closed: true }
-    return reply.text ? JSON.parse(reply.text) : null
-  } catch (error) {
-    return { closed: true }
+async function ask($, id, signal) {
+  await settled($)
+  let quick = 0
+  while (socket && !signal.aborted && quick < FAILURES) {
+    const began = Date.now()
+    try {
+      const reply = await post($, '/v1/ask', { ask: id })
+      if (!reply.ok) return
+      const answer = reply.text && JSON.parse(reply.text)
+      if (answer) return answer.decision
+    } catch (error) {
+      return
+    }
+    quick = Date.now() - began < QUICK_MS ? quick + 1 : 0
+  }
+}
+
+// PermissionRequest omits tool_use_id. Keep identical checks in arrival
+// order within the agent that made them.
+function takeCall(e) {
+  const input = JSON.stringify(e.tool_input)
+  for (const [id, check] of asked) {
+    if (check.agent === e.agent_id && check.tool === e.tool_name && check.input === input) {
+      asked.delete(id)
+      return id
+    }
   }
 }
 
@@ -454,6 +483,7 @@ export function register(on) {
   })
 
   on('session.end', async ($, e, next) => {
+    asked.clear()
     tell($, 'end', { reason: e.reason })
     const ended = await next(e)
     if (socket && (e.reason === 'clear' || e.reason === 'resume')) hello($)
@@ -504,68 +534,78 @@ export function register(on) {
 
   on('turn.step', async function* ($, e, next) {
     if (!socket || e.agentId) return yield* next(e)
-    tell($, 'step', { model: e.model, effort: e.effort })
     const stream = next(e)
-    let item = await stream.next()
-    while (!item.done) {
-      const piece = item.value
-      if (piece.kind === 'text') tell($, 'text', { block: piece.index, text: piece.text })
-      else if (piece.kind === 'tool') tell($, 'tool', { id: piece.id, name: piece.name })
-      else if (piece.kind === 'thinking') tell($, 'think', { block: piece.index, text: display(piece.text, DISPLAY_WORDS) })
-      yield piece
+    tell($, 'step', { model: e.model, effort: e.effort })
+    let item
+    try {
       item = await stream.next()
+      while (!item.done) {
+        const piece = item.value
+        if (piece.kind === 'text') tell($, 'text', { block: piece.index, text: piece.text })
+        else if (piece.kind === 'tool') tell($, 'tool', { id: piece.id, name: piece.name })
+        else if (piece.kind === 'thinking') tell($, 'think', { block: piece.index, text: display(piece.text, DISPLAY_WORDS) })
+        const input = yield piece
+        item = await stream.next(input)
+      }
+      return item.value
+    } finally {
+      tell($, 'stepEnd', {})
+      if (item && !item.done) await stream.return?.()
     }
-    tell($, 'stepEnd', {})
-    return item.value
   })
 
   on('turn.complete', async ($, e, next) => {
     if (!e.agentId && turn === e.turnId) turn = ''
+    for (const [id, check] of asked) {
+      if (check.agent === e.agentId) asked.delete(id)
+    }
     tell($, 'turnEnd', { agent: e.agentId, ms: e.durationMs, reason: e.reason })
     return next(e)
   })
 
-  // PermissionRequest omits tool_use_id, so tool.check records it for the request that follows.
   on('tool.check', async ($, e, next) => {
     const decided = await next(e)
-    if (socket && decided && decided.decision === 'ask' && e.tool_use_id) {
+    if (socket && !next.signal.aborted && decided && decided.decision === 'ask' && e.tool_use_id) {
       if (asked.size >= ASKED) asked.delete(asked.keys().next().value)
-      asked.set(e.tool + JSON.stringify(e.input), e.tool_use_id)
+      asked.set(e.tool_use_id, { agent: e.agentId, tool: e.tool, input: JSON.stringify(e.input) })
     }
     return decided
   })
 
   on('classic.PermissionRequest', async ($, e, next) => {
-    if (!socket) return next(e)
+    if (!socket || next.signal.aborted) return next(e)
     asks += 1
     const id = loaded + '-' + asks
-    const key = e.tool_name + JSON.stringify(e.tool_input)
-    const call = asked.get(key)
-    asked.delete(key)
     tell($, 'ask', {
       ask: id,
-      call,
+      call: takeCall(e),
       tool: e.tool_name,
       input: toolInput(e.tool_name, e.tool_input),
       suggestions: e.permission_suggestions,
       mode: e.permission_mode,
       agent: e.agent_id,
     })
-    await settled($)
-    let answer = null
-    let quick = 0
-    while (socket && !answer && !next.signal.aborted && quick < FAILURES) {
-      const began = Date.now()
-      answer = await ask($, { ask: id })
-      quick = !answer && Date.now() - began < QUICK_MS ? quick + 1 : 0
+    // The host can hold a poll longer than Claude keeps an interrupted hook alive.
+    const signal = next.signal
+    let cancel
+    const cancelled = new Promise(resolve => {
+      cancel = () => resolve()
+    })
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const decision = await Promise.race([ask($, id, signal), cancelled])
+      if (!signal.aborted && decision) return { decision }
+    } finally {
+      signal.removeEventListener('abort', cancel)
     }
-    if (answer && answer.decision) return { decision: answer.decision }
+    tell($, 'releaseAsk', { ask: id })
     return next(e)
   })
 
   // Telemetry alone reports decisions and mode changes, and its other fields identify the user.
   on('telemetry.log', { to: 'collector' }, async ($, e, next) => {
     if (e.event === 'tool_decision' && e.attributes) {
+      asked.delete(e.attributes.tool_use_id)
       tell($, 'decided', {
         id: e.attributes.tool_use_id,
         decision: e.attributes.decision,

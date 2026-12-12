@@ -1636,6 +1636,76 @@ async fn a_replacement_connection_to_the_same_agent_takes_only_the_unremoved_mes
     );
 }
 
+async fn wait_for_ask(
+    chat: &ChatHandle,
+    link: &str,
+    ask: &str,
+) -> tokio::sync::oneshot::Receiver<super::room::Asked> {
+    let (reply, asked) = tokio::sync::oneshot::channel();
+    chat.jobs()
+        .upgrade()
+        .unwrap()
+        .send(Job::Ask {
+            link: link.into(),
+            ask: ask.into(),
+            reply,
+        })
+        .await
+        .unwrap();
+    asked
+}
+
+#[tokio::test]
+async fn handing_one_permission_back_to_claude_releases_only_its_waiter() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("interrupt".into(), None, None, None);
+    let (before, _) = split_at(record!("always"), "\"answer\"");
+    let mut batch = vec![json!({"k":"hello","agent":"claude"})];
+    batch.extend(events(&before));
+    let first = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    batch.push(json!({"k":"ask","ask":"other","tool":"Bash","input":{"command":"date"}}));
+    assert!(report(&chat, "one", 1, batch).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let shown = initial(&mut viewer).await;
+    assert_eq!(shown.asks.len(), 2);
+    let mut cancelled = wait_for_ask(&chat, "one", &first).await;
+    let mut other = wait_for_ask(&chat, "one", "other").await;
+    let release = json!({"k":"releaseAsk","ask":first});
+    assert!(report(&chat, "one", 2, vec![release.clone(), release]).await);
+    let remaining = snapshot(&chat).await;
+    assert_eq!(remaining.asks, shown.asks[1..]);
+    assert_eq!(remaining.state, ChatState::Asking);
+    assert!(matches!(cancelled.try_recv(), Ok(Asked::Closed)));
+    assert!(!remaining.items.iter().any(|item| matches!(&item.body,
+        ChatBody::Tool { tool } if tool.state == ToolState::Asking)));
+    for (index, question) in shown.asks.iter().enumerate() {
+        send(
+            &viewer,
+            &ChatRequest::Answer {
+                ask: question.id.clone(),
+                answer: ChatAnswer::Allow,
+            },
+        )
+        .await;
+        accepted(
+            &mut viewer,
+            &message(&shown.destination, &question.id, "barrier"),
+        )
+        .await;
+        if index == 0 {
+            assert_eq!(snapshot(&chat).await.asks, remaining.asks);
+        }
+    }
+    assert!(
+        matches!(other.try_recv(), Ok(Asked::Decision(answer)) if answer["behavior"] == "allow")
+    );
+    assert!(matches!(
+        wait_for_ask(&chat, "one", &first).await.await,
+        Ok(Asked::Closed)
+    ));
+    assert_eq!(snapshot(&chat).await.state, ChatState::Working);
+}
+
 #[tokio::test]
 async fn a_replacement_link_alone_can_collect_its_answer() {
     use super::room::Asked;
@@ -1672,17 +1742,7 @@ async fn a_replacement_link_alone_can_collect_its_answer() {
     accepted(&mut viewer, &message(&destination, "after", "later")).await;
     assert!(snapshot(&chat).await.asks.is_empty());
     for (link, expects) in [("stale", false), ("current", true)] {
-        let (reply, asked) = tokio::sync::oneshot::channel();
-        chat.jobs()
-            .upgrade()
-            .unwrap()
-            .send(Job::Ask {
-                link: link.into(),
-                ask: native.clone(),
-                reply,
-            })
-            .await
-            .unwrap();
+        let asked = wait_for_ask(&chat, link, &native).await;
         assert_eq!(matches!(asked.await.unwrap(), Asked::Decision(_)), expects);
     }
 }

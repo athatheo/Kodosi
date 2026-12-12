@@ -889,6 +889,22 @@ impl Claude {
         });
     }
 
+    fn finish_ask(&mut self, chat: &mut Chat, id: &str, state: ToolState) {
+        let Some(asked) = self.asked.remove(id) else {
+            return;
+        };
+        chat.close_asks(|open| open.id == id);
+        if let Some(call) = asked.call
+            && let Some(item) = self.calls.get(&call).and_then(|call| call.item.as_deref())
+        {
+            chat.change_tool(item, |tool| {
+                if tool.state == ToolState::Asking {
+                    tool.state = state;
+                }
+            });
+        }
+    }
+
     fn decided(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let id = text(event, "id");
         self.saw_mode(chat, event);
@@ -1189,6 +1205,14 @@ impl Agent for Claude {
             "turnEnd" if helper.is_empty() => closed = self.end_turn(chat, event, at),
             "turnEnd" => self.end_helper(chat, helper, text(event, "reason")),
             "ask" => self.ask(chat, event),
+            "releaseAsk" => {
+                // Claude may still decide in the terminal. Returning control is
+                // neither a refusal nor an indication that the tool has run.
+                if let Some(id) = words(event, "ask") {
+                    self.finish_ask(chat, &id, ToolState::Preparing);
+                    closed.push(id);
+                }
+            }
             "decided" => closed = self.decided(chat, event),
             "done" => self.done(chat, event),
             "halted" => self.halted(chat, event),
@@ -1377,30 +1401,14 @@ impl Agent for Claude {
     }
 
     fn answered(&mut self, chat: &mut Chat, ask: &str, decision: &Value) -> bool {
-        let said = self.said.take();
-        let Some(asked) = self.asked.remove(ask) else {
-            return true;
+        let state = if text(decision, "behavior") == "allow" {
+            ToolState::Running
+        } else {
+            ToolState::Denied
         };
-        chat.close_asks(|open| open.id == ask);
-        if let Some((words, by)) = said {
+        self.finish_ask(chat, ask, state);
+        if let Some((words, by)) = self.said.take() {
             chat.push(crate::identity::now_ms(), person(&words, by));
-        }
-        let allowed = text(decision, "behavior") == "allow";
-        let item = asked
-            .call
-            .as_ref()
-            .and_then(|call| self.calls.get(call))
-            .and_then(|call| call.item.clone());
-        if let Some(item) = item {
-            chat.change_tool(&item, |tool| {
-                if tool.state == ToolState::Asking {
-                    tool.state = if allowed {
-                        ToolState::Running
-                    } else {
-                        ToolState::Denied
-                    };
-                }
-            });
         }
         self.show(chat);
         true
