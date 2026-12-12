@@ -161,7 +161,8 @@ impl Rate {
         self.drain(now);
         let share = self.carried(self.pace.frame_time());
         let burst = self.carried(BURST);
-        let room = burst - self.queued - self.reserved;
+        let pending = self.queued + self.reserved;
+        let room = burst - pending;
         if room < share {
             return Err(self.after(share - room));
         }
@@ -184,10 +185,20 @@ impl Rate {
             )
         };
         let target = room.min((burst - share).mul_add(fresh, share));
+        // A small moving area can keep the normal budget below the cost of
+        // even one step of refinement indefinitely. Borrow just that step
+        // from the unused sharpening budget if motion fits its own frame.
+        let spare = self.carried(PASS) - pending;
+        let step = if moving && target < spare {
+            self.coarsest().map(|level| level - 1)
+        } else {
+            None
+        };
         let quantizer = (SHARP..=COARSEST)
-            .find(|quantizer| {
-                let (new, refined) = costs(*quantizer);
+            .find(|&quantizer| {
+                let (new, refined) = costs(quantizer);
                 new + refined <= target
+                    || (step == Some(quantizer) && new <= share && new + refined <= spare)
             })
             .unwrap_or(COARSEST);
         let (new, refined) = costs(quantizer);
@@ -370,6 +381,34 @@ mod tests {
                 assert_eq!(typed.quantizer, SHARP);
                 assert!(typed.expected <= share(&rate));
             }
+        }
+    }
+
+    #[test]
+    fn a_small_video_can_sharpen_the_surrounding_text_only_with_spare_capacity() {
+        let now = Instant::now();
+        let pixels = pixels(1920, 1080);
+        let video = 1.0 / 9.0;
+        for (queued, reserved, motion, detail, expected) in [
+            (0.0, 0.0, FIRST_MOTION, 2.5, 43),
+            (5_000.0, 0.0, FIRST_MOTION, 2.5, 44),
+            (0.0, 5_000.0, FIRST_MOTION, 2.5, 44),
+            (0.0, 0.0, 1.6, 1.0, 44),
+            (0.0, 0.0, 1.33, 0.92, 43),
+        ] {
+            let mut rate = Rate::new(4_000_000, Pace::Acting, now);
+            rate.code(44, 0.0, 1.0);
+            rate.changed_at = Some(now - FRAME);
+            rate.queued = queued;
+            rate.reserved = reserved;
+            rate.motion = motion;
+            rate.detail = detail;
+
+            let choice = rate.picture(video, false, pixels, now).unwrap();
+            assert_eq!(choice.quantizer, expected);
+            assert!(rate.reserved + rate.queued <= rate.carried(PASS));
+            rate.coded(choice, 0, now);
+            assert_eq!(rate.reserved, reserved);
         }
     }
 
