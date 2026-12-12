@@ -11,7 +11,7 @@ use tokio::{sync::mpsc, time::Instant};
 use zbus::OwnedObjectPath;
 
 use super::{
-    Arguments, Told,
+    Arguments, FIRST_LOOK, Told,
     away::Watch,
     capture::{Video, Wanted},
     clipboard::Clipboard,
@@ -29,7 +29,6 @@ const RESTORE_LIMIT: Duration = Duration::from_secs(20);
 const ASK_LIMIT: Duration = Duration::from_mins(5);
 /// GNOME closes the portal session on screen lock, so a close waits this long to check for a lock.
 const LOCKING: Duration = Duration::from_secs(1);
-pub(super) const FIRST_LOOK: Duration = Duration::from_secs(3);
 const POINTER_SHOWING: Duration = Duration::from_millis(100);
 
 pub(super) enum Event {
@@ -41,8 +40,12 @@ pub(super) enum Event {
     Closed,
     Settled,
     Stopped,
-    Copied(String),
-    Failed(String),
+    Copied {
+        generation: u64,
+        text: String,
+    },
+    Failed(u64, String),
+    Disconnected(String),
     Redraw,
     Changed,
     Sized {
@@ -61,8 +64,8 @@ impl Told for Event {
         Self::Changed
     }
 
-    fn failed(problem: String) -> Self {
-        Self::Failed(problem)
+    fn failed(generation: u64, problem: String) -> Self {
+        Self::Failed(generation, problem)
     }
 
     fn redraw() -> Self {
@@ -74,11 +77,8 @@ pub(super) async fn serve(arguments: Arguments) {
     let (say, saying) = mpsc::channel(MESSAGES);
     tokio::spawn(write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
-    let (reached, watch) = tokio::join!(
-        tokio::time::timeout(FIRST_LOOK, reach()),
-        tokio::time::timeout(FIRST_LOOK, Watch::start(events.clone())),
-    );
-    let (portal, preauthorized) = reached.ok().flatten().unzip();
+    let (reached, watch) = tokio::join!(reach(), Watch::start(events.clone()));
+    let (portal, preauthorized) = reached.unzip();
     let tray = Tray::start(events.clone(), None);
     let mut session = Session {
         say,
@@ -89,7 +89,7 @@ pub(super) async fn serve(arguments: Arguments) {
         grant: Grant::read(arguments.grant),
         access: Access::default(),
         away: None,
-        watch: watch.ok(),
+        watch,
         watched: false,
         sharing: Sharing::Off,
         sources: Sources::default(),
@@ -110,9 +110,14 @@ pub(super) async fn serve(arguments: Arguments) {
 }
 
 async fn reach() -> Option<(Portal, bool)> {
-    let portal = Portal::connect().await?;
-    let preauthorized = portal.preauthorized().await;
-    Some((portal, preauthorized))
+    tokio::time::timeout(FIRST_LOOK, async {
+        let portal = Portal::connect().await?;
+        let preauthorized = portal.preauthorized().await;
+        Some((portal, preauthorized))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 struct Session {
@@ -124,7 +129,7 @@ struct Session {
     grant: Grant,
     access: Access,
     away: Option<Away>,
-    watch: Option<Watch>,
+    watch: Watch,
     watched: bool,
     sharing: Sharing,
     sources: Sources,
@@ -167,7 +172,7 @@ type Place = (i64, i64, i64, i64);
 impl Session {
     async fn hello(&mut self, token: String) {
         self.access = self.granted();
-        self.away = self.watch.as_ref().and_then(Watch::away);
+        self.away = self.watch.away();
         self.tell(FromHelper::Hello {
             token,
             version: VERSION,
@@ -210,6 +215,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 size,
                 region,
@@ -224,20 +230,24 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                let shown = self.capture(source, size, region, (width, height), settings);
+                let shown =
+                    self.capture(generation, source, size, region, (width, height), settings);
                 if let Err(problem) = shown.await {
-                    self.fail(problem).await;
+                    self.fail(Some(generation), problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
             ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover => self.encoder(Encoder::recover),
+            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
             ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
             ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
             ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
+                if !self.watched || self.away.is_some() || !self.access.screen {
+                    return true;
+                }
                 self.copied = Some(text.clone());
                 if let Some(clipboard) = self.linked().and_then(|linked| linked.clipboard.as_ref())
                 {
@@ -259,6 +269,7 @@ impl Session {
 
     async fn capture(
         &mut self,
+        generation: u64,
         source: Source,
         size: (f64, f64),
         region: Option<Region>,
@@ -276,12 +287,20 @@ impl Session {
         if !same_size(known.points, size) {
             return Ok(());
         }
-        let frames =
-            Arc::clone(self.frames.get_or_insert_with(|| {
-                Frames::new(settings, self.say.clone(), self.events.clone())
-            }));
-        frames.encode_as(settings);
+        let frames = if let Some(frames) = &self.frames
+            && frames.generation == generation
+        {
+            frames.encode_as(settings);
+            Arc::clone(frames)
+        } else {
+            let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+            self.frames = Some(Arc::clone(&frames));
+            frames
+        };
         if let Some(linked) = self.linked() {
+            if let Some(clipboard) = &linked.clipboard {
+                clipboard.follow(Some(generation));
+            }
             linked.video.show(
                 Wanted {
                     node: shared.node,
@@ -306,19 +325,27 @@ impl Session {
 
     async fn stop(&mut self) {
         if let Some(linked) = self.linked() {
+            if let Some(clipboard) = &linked.clipboard {
+                clipboard.follow(None);
+            }
             linked.video.hide();
         }
         self.capture = None;
+        self.copied = None;
         self.frames = None;
         if let (Some(portal), Some(awake)) = (&self.portal, self.awake.take()) {
             portal.uninhibit(&awake).await;
         }
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: Option<u64>, problem: String) {
         self.stop().await;
         self.unshare().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation,
+            problem,
+        })
+        .await;
     }
 
     fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
@@ -375,8 +402,8 @@ impl Session {
             self.unshare().await;
             return;
         }
-        if first && let Some(watch) = &self.watch {
-            watch.wake();
+        if first {
+            self.watch.wake();
         }
         self.share();
     }
@@ -440,6 +467,7 @@ impl Session {
 
     async fn unshare(&mut self) {
         self.capture = None;
+        self.copied = None;
         self.frames = None;
         if matches!(self.sharing, Sharing::On(_)) {
             self.sharing = Sharing::Off;
@@ -468,7 +496,11 @@ impl Session {
             }
             Err(Problem::Failed(problem)) => {
                 if self.watched {
-                    self.tell(FromHelper::Failed { problem }).await;
+                    self.tell(FromHelper::Failed {
+                        generation: None,
+                        problem,
+                    })
+                    .await;
                 }
             }
         }
@@ -558,15 +590,32 @@ impl Session {
                 }
             }
             Event::Stopped => self.stopped().await,
-            Event::Copied(text) => {
-                if self.copied.as_ref() != Some(&text) {
+            Event::Copied { generation, text } => {
+                if self.watched
+                    && self.away.is_none()
+                    && self.access.screen
+                    && self
+                        .frames
+                        .as_ref()
+                        .is_some_and(|frames| frames.generation == generation)
+                    && self.copied.as_ref() != Some(&text)
+                {
                     self.copied = Some(text.clone());
-                    self.tell(FromHelper::Copied { text }).await;
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
-            Event::Failed(problem) => {
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(Some(generation), problem).await;
+                }
+            }
+            Event::Disconnected(problem) => {
                 if self.linked().is_some() {
-                    self.fail(problem).await;
+                    self.fail(None, problem).await;
                 }
             }
             Event::Redraw => {
@@ -605,7 +654,7 @@ impl Session {
     }
 
     async fn look_away(&mut self) {
-        let away = self.watch.as_ref().and_then(Watch::away);
+        let away = self.watch.away();
         if away != self.away {
             self.away = away;
             self.tell(FromHelper::Away { away }).await;

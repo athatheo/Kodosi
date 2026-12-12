@@ -36,12 +36,12 @@ public enum VideoAway: Equatable, Sendable {
     case unrecorded
 }
 
-public struct VideoStill {
-    public let picture: CVPixelBuffer
+public struct VideoStill: Sendable {
+    public let buffer: CVReadOnlyPixelBuffer
     public let region: CGRect?
 
-    public init(picture: CVPixelBuffer, region: CGRect?) {
-        self.picture = picture
+    public init(buffer: CVReadOnlyPixelBuffer, region: CGRect?) {
+        self.buffer = buffer
         self.region = region
     }
 }
@@ -60,14 +60,25 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
     enum Heard: Sendable {
         case news(DocumentLink.News)
         case message(Message)
-        case shown(Int)
-        case region(CGRect?)
+        case shown(Int, CGRect?)
         case stale(Bool)
     }
 
+    /// Each connection owns its stream and codec headers. An old callback
+    /// can only publish into the stream that was created for its link.
+    private final class Playback: Sendable {
+        let link: DocumentLink
+        let teller: AsyncStream<Heard>.Continuation
+        let samples = Mutex(VideoSamples())
+
+        init(_ link: DocumentLink, _ teller: AsyncStream<Heard>.Continuation) {
+            self.link = link
+            self.teller = teller
+        }
+    }
+
     private struct State {
-        var link: DocumentLink?
-        var teller: AsyncStream<Heard>.Continuation?
+        var playback: Playback?
         var display: any VideoDisplay?
         var surface = 0
         var shown = false
@@ -75,38 +86,67 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
     }
 
     private let state = Mutex(State())
-    private let samples = Mutex(VideoSamples())
 
-    func start(_ link: DocumentLink) -> AsyncStream<Heard>? {
-        let (heard, teller) = AsyncStream.makeStream(of: Heard.self)
-        let starts = state.withLock { state in
-            guard state.link == nil else { return false }
-            state.link = link
-            state.teller = teller
-            return true
+    @MainActor private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
+
+    @MainActor
+    func start(_ link: DocumentLink) async -> AsyncStream<Heard>? {
+        // A replacement view can start watching before the old view's
+        // cancelled task has unwound. Keep one connection per feed.
+        while !Task.isCancelled, state.withLock({ $0.playback != nil }) {
+            let id = UUID()
+            let (end, release) = AsyncStream<Void>.makeStream()
+            waiting[id] = release
+            for await _ in end {}
+            waiting[id] = nil
         }
-        guard starts else { return nil }
-        link.onNews = { [weak self] in self?.hear($0) }
+        guard !Task.isCancelled else { return nil }
+        let (heard, teller) = AsyncStream.makeStream(of: Heard.self)
+        let playback = Playback(link, teller)
+        state.withLock { $0.playback = playback }
+        link.onNews = { [weak self, weak playback] news in
+            guard let playback else { return }
+            if case .lost = news {
+                self?.rest(playback)
+            }
+            playback.teller.yield(.news(news))
+        }
         link.video = VideoCalls(
-            frame: { [weak self] in self?.frame($0) ?? true },
-            message: { [weak self] in self?.receive($0) },
-            stale: { [weak self] in self?.stale($0) },
+            frame: { [weak self, weak playback] frame in
+                guard let playback else { return true }
+                return self?.frame(frame, on: playback) ?? true
+            },
+            message: { [weak playback] json in
+                guard let playback, let message = try? JSONDecoder().decode(Message.self, from: json) else { return }
+                playback.teller.yield(.message(message))
+            },
+            stale: { [weak self, weak playback] stale in
+                guard let playback else { return }
+                if stale {
+                    self?.rest(playback)
+                }
+                playback.teller.yield(.stale(stale))
+            },
         )
         return heard
     }
 
+    @MainActor
     func stop() {
-        let (link, teller) = state.withLock { state in
+        let (playback, display) = state.withLock { state in
             defer {
-                state.link = nil
-                state.teller = nil
+                state.playback = nil
                 state.shown = false
             }
-            return (state.link, state.teller)
+            return (state.playback, state.display)
         }
-        link?.close()
-        state.withLock { $0.display }?.stop()
-        teller?.finish()
+        guard let playback else { return }
+        playback.teller.finish()
+        playback.link.close()
+        playback.samples.withLock { _ in display?.stop() }
+        for release in waiting.values {
+            release.finish()
+        }
     }
 
     func show(on surface: Int, _ display: any VideoDisplay) {
@@ -120,70 +160,66 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
     }
 
     func hide() {
-        state.withLock { $0.display = nil }
+        state.withLock { state in
+            state.display = nil
+            state.shown = false
+        }
     }
 
     func restart() {
-        state.withLock { $0.link }?.restartVideo()
+        state.withLock { $0.playback }?.link.restartVideo()
     }
 
     func rest() {
         state.withLock { $0.shown = false }
     }
 
+    private func rest(_ playback: Playback) {
+        state.withLock { state in
+            if state.playback === playback {
+                state.shown = false
+            }
+        }
+    }
+
+    @MainActor
+    func listen(_ listener: BrowserSound?) {
+        guard let link = state.withLock({ $0.playback?.link }) else { return }
+        if let listener {
+            link.video.sound = { [weak listener] stream, samples in
+                listener?.receive(stream, samples)
+            }
+        } else {
+            link.video.sound = nil
+        }
+    }
+
     func post(_ message: some Encodable) {
         guard let body = try? JSONEncoder().encode(message) else { return }
-        state.withLock { $0.link }?.send(Data([0]) + body)
+        state.withLock { $0.playback }?.link.send(Data([0]) + body)
     }
 
-    private func receive(_ json: Data) {
-        if let decoded = try? JSONDecoder().decode(Message.self, from: json) {
-            tell(.message(decoded))
-        }
-    }
-
-    private func hear(_ news: DocumentLink.News) {
-        if case .lost = news {
-            state.withLock { $0.shown = false }
-        }
-        tell(.news(news))
-    }
-
-    private func stale(_ stale: Bool) {
-        if stale {
-            state.withLock { $0.shown = false }
-        }
-        tell(.stale(stale))
-    }
-
-    private func tell(_ heard: Heard) {
-        state.withLock { $0.teller }?.yield(heard)
-    }
-
-    private func frame(_ frame: VideoFrame) -> Bool {
-        let (display, surface) = state.withLock { ($0.display, $0.surface) }
-        let decoded = samples.withLock { samples -> Bool? in
-            guard let sample = samples.sample(of: frame.bytes, codec: frame.codec) else { return nil }
-            return display?.enqueue(VideoSample(buffer: sample, region: frame.region)) ?? true
-        }
-        guard let going = decoded else { return false }
-        let told = state.withLock { state -> [Heard] in
-            guard state.link != nil else { return [] }
-            var told: [Heard] = []
-            if frame.region != state.region {
-                state.region = frame.region
-                told.append(.region(frame.region))
+    private func frame(_ frame: VideoFrame, on playback: Playback) -> Bool {
+        playback.samples.withLock { samples in
+            let (display, surface) = state.withLock { state in
+                (state.playback === playback ? state.display : nil, state.surface)
             }
-            if going, !state.shown, state.surface == surface {
+            guard let display else { return true }
+            guard let sample = samples.sample(of: frame.bytes, codec: frame.codec),
+                  display.enqueue(VideoSample(buffer: sample, region: frame.region))
+            else { return false }
+            let changed = state.withLock { state in
+                guard state.playback === playback, state.display != nil, state.surface == surface,
+                      !state.shown || frame.region != state.region else { return false }
                 state.shown = true
-                told.append(.shown(surface))
+                state.region = frame.region
+                return true
             }
-            return told
+            if changed {
+                playback.teller.yield(.shown(surface, frame.region))
+            }
+            return true
         }
-        for heard in told {
-            tell(heard)
-        }
-        return going
     }
 }
 

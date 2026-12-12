@@ -25,7 +25,6 @@ use crate::{
 
 const BT709: u8 = 1;
 const UNSPECIFIED_FORMAT: u8 = 5;
-const HALF: i32 = 1 << 15;
 
 struct Planes {
     luma: Vec<u8>,
@@ -47,30 +46,31 @@ impl Planes {
         }
     }
 
-    fn read(&mut self, bgra: &[u8]) {
-        let width = self.width;
-        for row in (0..self.height).step_by(2) {
-            for column in (0..width).step_by(2) {
-                let (mut red, mut green, mut blue) = (0_i32, 0_i32, 0_i32);
-                for (dy, dx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
-                    let at = (row + dy) * width + column + dx;
-                    let pixel = &bgra[at * 4..at * 4 + 3];
-                    let (b, g, r) = (
-                        i32::from(pixel[0]),
-                        i32::from(pixel[1]),
-                        i32::from(pixel[2]),
-                    );
-                    self.luma[at] = clamp(16 + ((11966 * r + 40254 * g + 4064 * b + HALF) >> 16));
-                    red += r;
-                    green += g;
-                    blue += b;
-                }
-                let (r, g, b) = ((red + 2) >> 2, (green + 2) >> 2, (blue + 2) >> 2);
-                let at = (row / 2) * (width / 2) + column / 2;
-                self.blue[at] = clamp(128 + ((-6596 * r - 22189 * g + 28785 * b + HALF) >> 16));
-                self.red[at] = clamp(128 + ((28785 * r - 26145 * g - 2639 * b + HALF) >> 16));
-            }
-        }
+    fn read(&mut self, bgra: &[u8]) -> Result<(), yuv::YuvError> {
+        use yuv::{
+            BufferStoreMut::Borrowed, YuvConversionMode, YuvPlanarImageMut, YuvRange,
+            YuvStandardMatrix,
+        };
+
+        let (width, height) = (self.width as u32, self.height as u32);
+        let mut planes = YuvPlanarImageMut {
+            y_plane: Borrowed(&mut self.luma),
+            u_plane: Borrowed(&mut self.blue),
+            v_plane: Borrowed(&mut self.red),
+            y_stride: width,
+            u_stride: width / 2,
+            v_stride: width / 2,
+            width,
+            height,
+        };
+        yuv::bgra_to_yuv420(
+            &mut planes,
+            bgra,
+            width * 4,
+            YuvRange::Limited,
+            YuvStandardMatrix::Bt709,
+            YuvConversionMode::Professional,
+        )
     }
 
     fn slices(&self) -> YUVSlices<'_> {
@@ -80,10 +80,6 @@ impl Planes {
             (self.width, self.width / 2, self.width / 2),
         )
     }
-}
-
-fn clamp(value: i32) -> u8 {
-    u8::try_from(value.clamp(0, 255)).unwrap_or_default()
 }
 
 struct Running {
@@ -329,7 +325,11 @@ impl Worker<'_> {
                 return None;
             }
         }
-        self.running.as_mut()?.planes.read(&picture.bgra);
+        if let Err(error) = self.running.as_mut()?.planes.read(&picture.bgra) {
+            self.output
+                .failed(format!("the encoder could not convert a picture: {error}"));
+            return None;
+        }
         self.region = picture.region;
         pixels::lock(self.shared).spare = picture.bgra;
         self.sharpening = Convergence::default();
@@ -403,7 +403,7 @@ mod tests {
 
     fn converted(blue: u8, green: u8, red: u8) -> (u8, u8, u8) {
         let mut planes = Planes::new(2, 2);
-        planes.read(&[blue, green, red, 255].repeat(4));
+        planes.read(&[blue, green, red, 255].repeat(4)).unwrap();
         (planes.luma[0], planes.blue[0], planes.red[0])
     }
 

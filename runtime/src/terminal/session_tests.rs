@@ -247,6 +247,41 @@ async fn resize_checkpoint_precedes_bootstrap_barrier_at_the_same_output_cut() {
 }
 
 #[tokio::test]
+async fn taking_over_an_identical_grid_keeps_the_display_steady_and_transfers_ownership() {
+    let (session, _changes, _root) = shell("sleep 30").await;
+    let first = session.subscribe().await.unwrap();
+    let second = session.subscribe().await.unwrap();
+    let size = TerminalSize::new(16, 48).unwrap();
+    session
+        .resize(first.connection_id, size, None, true)
+        .await
+        .unwrap();
+    let mut output = session.output();
+    session
+        .resize(second.connection_id, size, None, true)
+        .await
+        .unwrap();
+    let smaller = TerminalSize::new(14, 48).unwrap();
+    assert!(
+        session
+            .resize(first.connection_id, smaller, None, false)
+            .await
+            .is_err()
+    );
+    session
+        .resize(second.connection_id, smaller, None, false)
+        .await
+        .unwrap();
+    loop {
+        if let PublishedFrame::Resize { rows, .. } = output.recv().await.unwrap() {
+            assert_eq!(rows, 14);
+            break;
+        }
+    }
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_remote_bootstrap_holds_image_pixels_up_to_its_budget() {
     let (width, height) = (1100, 1000);
     let mut compressed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());

@@ -416,10 +416,6 @@
         <translation>Los sitios dentro de una página, como un vídeo de YouTube, te reconocen</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>Después de copiar, los sitios te reconocen en tus sesiones privadas de este ordenador. Las llaves de acceso se quedan en su propio navegador.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Chrome mantiene bloqueados sus accesos en Windows, así que accede en el lienzo.</translation>
     </message>
@@ -489,6 +485,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>Sitios excluidos</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>Los agentes de tus sesiones privadas en este ordenador pueden usar los accesos copiados. Las llaves de acceso se quedan en tu navegador.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>Copiar…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>Copiar accesos</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Dominio</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>Todos los sitios</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>Copiar todos los sitios</translation>
     </message>
 </context>
 <context>
@@ -603,6 +623,30 @@
             <numerusform>%n bloqueado</numerusform>
             <numerusform>%n bloqueados</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Turn on sound on this device</source>
+        <translation>Activar el sonido en este dispositivo</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Silenciar en este dispositivo</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Si no hay sonido, pausa el vídeo y reanuda la reproducción.</translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>Opciones de inicio de sesión</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>Aquí no se pueden usar llaves de acceso. Elige otra opción en el sitio, como un código o la aprobación en su app.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>Para sesiones privadas, puedes copiar accesos en Ajustes › Navegador en el ordenador donde se ejecuta la sesión.</translation>
     </message>
 </context>
 <context>
@@ -943,6 +987,14 @@
         <translation>Siempre %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>Esta sesión · %1</translation>
+    </message>
+    <message>
+        <source>Answer in terminal</source>
+        <translation>Responder en la terminal</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Enviar</translation>
     </message>
@@ -953,6 +1005,10 @@
 </context>
 <context>
     <name>ChatDock</name>
+    <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>No se confirmó tu respuesta. Compruébala antes de volver a enviarla.</translation>
+    </message>
     <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>Tareas: %1 de %2 listas</translation>

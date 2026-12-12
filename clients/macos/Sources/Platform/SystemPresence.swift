@@ -36,7 +36,7 @@ private final class InputWatch {
 
     init(_ action: @escaping @MainActor () -> Void) {
         let fire: @MainActor () -> Void = { [weak self] in
-            guard let self, !monitors.isEmpty else { return }
+            guard let self, self.reading != nil else { return }
             cancel()
             action()
         }

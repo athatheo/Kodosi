@@ -11,7 +11,7 @@ build = "build.rs"
 [lib]
 doctest = false
 [build-dependencies]
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 
 [lints.rust]
 unsafe_code = "allow"

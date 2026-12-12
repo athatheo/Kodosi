@@ -41,6 +41,22 @@ pub struct SignIns {
     cookies: Vec<Cookie>,
 }
 
+impl SignIns {
+    pub fn is_empty(&self) -> bool {
+        self.cookies.is_empty()
+    }
+}
+
+// A leading dot records a domain cookie. Never widen a selection to a parent or sibling site.
+fn selected(site: Option<&str>, domain: &str) -> bool {
+    site.is_none_or(|host| {
+        domain
+            .strip_prefix('.')
+            .unwrap_or(domain)
+            .eq_ignore_ascii_case(host)
+    })
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CopyError {
     #[error("{0} did not give Kodosi the key of its sign-ins.")]
@@ -113,17 +129,16 @@ impl SignInSource {
         }
     }
 
-    pub async fn read(&self, working: &Path) -> Result<SignIns, CopyError> {
-        let reader = {
-            let source = self.clone();
-            let working = working.to_owned();
-            tokio::task::spawn_blocking(move || read_source(&source, &working))
-        };
-        let cookies = reader
-            .await
-            .map_err(|error| CopyError::Store(error.to_string()));
-        drop(tokio::fs::remove_dir_all(working).await);
-        Ok(SignIns { cookies: cookies?? })
+    pub async fn read(&self, working: &Path, site: Option<String>) -> Result<SignIns, CopyError> {
+        let source = self.clone();
+        let working = working.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let cookies = read_source(&source, &working, site.as_deref());
+            drop(std::fs::remove_dir_all(working));
+            Ok(SignIns { cookies: cookies? })
+        })
+        .await
+        .map_err(|error| CopyError::Store(error.to_string()))?
     }
 }
 
@@ -192,14 +207,18 @@ fn copy_data(from: &Path, to: &Path) -> io::Result<()> {
     io::copy(&mut source, &mut target).map(drop)
 }
 
-fn read_source(source: &SignInSource, working: &Path) -> Result<Vec<Cookie>, CopyError> {
+fn read_source(
+    source: &SignInSource,
+    working: &Path,
+    site: Option<&str>,
+) -> Result<Vec<Cookie>, CopyError> {
     if source.protected {
         return Err(CopyError::Protected(source.name.clone()));
     }
     let cookies = match &source.kind {
-        Kind::Chromium(family) => chromium::read(family, &source.folder, working),
-        Kind::Firefox => firefox::read(&source.folder, working),
-        Kind::Safari => safari::read(&source.folder),
+        Kind::Chromium(family) => chromium::read(family, &source.folder, working, site),
+        Kind::Firefox => firefox::read(&source.folder, working, site),
+        Kind::Safari => safari::read(&source.folder, site),
     };
     cookies.map_err(|error| match error {
         CopyError::NoAccess(_) => CopyError::NoAccess(source.name.clone()),

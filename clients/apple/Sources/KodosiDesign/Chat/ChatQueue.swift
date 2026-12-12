@@ -52,6 +52,14 @@ struct ChatQueuedRow: View {
                     bubble
                 }
             }
+            if let refusal = queued.refused, !queued.terminal {
+                Text(verbatim: refusal)
+                    .appTextStyle(.caption)
+                    .foregroundStyle(theme.colors.caution)
+                    .multilineTextAlignment(.trailing)
+                    .padding(.leading, 40)
+                    .accessibilityHidden(true)
+            }
             if queued.terminal {
                 Button(action: showTerminal) {
                     Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: .terminal, tone: .accent)

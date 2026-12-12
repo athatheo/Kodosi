@@ -53,12 +53,14 @@ public:
     [[nodiscard]] bool restartRequested() const noexcept { return m_restartRequested; }
     [[nodiscard]] bool restartsQuietly() const noexcept { return m_restartsQuietly; }
     [[nodiscard]] int restartStops() const noexcept { return m_restartStops; }
+    void setQuietRestartCheck(std::function<bool()> check);
     void applyRestart(bool quiet, int stops);
     void setUpdatesAutomatically(bool automatic);
 
     void beginInitialStart();
     void stop() noexcept;
-    void setUpdateInstalled();
+    void setUpdateCheck(std::function<bool()> check);
+    void setUpdateInstalled(bool installed);
     void offerRestart(const QString& launched, const QString& running);
 
     Q_INVOKABLE void retry();
@@ -89,6 +91,8 @@ private:
     bool m_stopping = false;
     bool m_updateInstalled = false;
     bool m_restartRequested = false;
+    std::function<bool()> m_locallyQuiet;
+    std::function<bool()> m_updateCheck;
     bool m_restartQuiet = false;
     bool m_restartsQuietly = false;
     bool m_updatesAutomatically = true;
@@ -96,6 +100,7 @@ private:
     bool m_outdatedHostRestarted = false;
 
     void restartIfQuiet();
+    void requestRestart(bool quiet);
     std::uint64_t beginAttempt();
     void executeAttempt(std::uint64_t token);
     void completeAttempt(

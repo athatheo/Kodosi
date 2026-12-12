@@ -59,8 +59,8 @@ class TerminalView(
         }
     var onControlChanged: (Boolean) -> Unit = {}
     var onLink: (String) -> Unit = {}
-    var onClipboardRead: (((String) -> Boolean) -> Unit) = { it("") }
     var onFailure: () -> Unit = {}
+    var onClipboardRead: (((String) -> Boolean) -> Unit) = { if (!it("")) onFailure() }
 
     var onPasteFiles: (List<Uri>) -> Unit = {}
     var onSelectionChanged: (Boolean) -> Unit = {}

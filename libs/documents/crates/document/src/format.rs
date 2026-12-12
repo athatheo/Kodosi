@@ -22,6 +22,10 @@ impl Assets {
         hash
     }
 
+    pub fn retain_only(&mut self, hash: &Hash) {
+        self.held.retain(|key, _| key == hash);
+    }
+
     pub fn get(&self, hash: &Hash) -> Option<&Arc<[u8]>> {
         self.held.get(hash)
     }
@@ -131,6 +135,11 @@ pub trait Format: 'static {
 
     fn write(model: &Self::Model, file: &[u8], assets: &Assets) -> Result<Vec<u8>, Unwritable>;
 
+    /// Existing viewer coordinates for a targeted read. Broad reads have no location.
+    fn query_place(_model: &Self::Model, _query: &Self::Query) -> Option<Value> {
+        None
+    }
+
     fn query(model: &Self::Model, query: Self::Query) -> Answer;
 
     fn guide() -> Guide;
@@ -140,7 +149,19 @@ pub trait Format: 'static {
         false
     }
 
-    fn map_place(_place: &mut Value, _change: &Self::Change) {}
+    fn map_places<'a>(_places: impl Iterator<Item = &'a mut Value>, _change: &Self::Change) {}
+
+    /// A deleted object can leave a peer on its parent or with no target.
+    /// Unlike mapped offsets, this correction must also reach existing views.
+    fn retarget(_place: &Value, _change: &Self::Change) -> Option<Value> {
+        None
+    }
+
+    fn retarget_group(place: &Value, changes: &[Self::Change]) -> Option<Value> {
+        changes.iter().fold(None, |moved, inner| {
+            Self::retarget(moved.as_ref().unwrap_or(place), inner).or(moved)
+        })
+    }
 
     fn describe_place(_model: &Self::Model, place: &Value) -> Value {
         place.clone()

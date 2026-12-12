@@ -52,7 +52,7 @@ impl Default for Format {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Viewing<'a> {
     pub decoders: &'a [Decoder],
     pub anchors: bool,

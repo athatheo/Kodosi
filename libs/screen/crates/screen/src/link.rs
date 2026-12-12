@@ -1,16 +1,16 @@
-use std::io;
+use std::{collections::VecDeque, io};
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 10;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
 const FRAME: u8 = 1;
-const FRAME_HEADER: usize = 1 + 1 + 1 + 8;
+const FRAME_HEADER: usize = 1 + 1 + 1 + 8 + 8;
 const REGION_BYTES: usize = 4 * 4;
 const KEY: u8 = 1;
 const ANCHOR: u8 = 2;
@@ -25,6 +25,7 @@ const REGION: u8 = 8;
 )]
 pub enum ToHelper {
     Capture {
+        generation: u64,
         source: Source,
         size: (f64, f64),
         region: Option<Region>,
@@ -36,7 +37,9 @@ pub enum ToHelper {
     },
     Stop,
     Keyframe,
-    Recover,
+    Recover {
+        marks: Vec<u64>,
+    },
     Held {
         marks: Vec<u64>,
     },
@@ -92,16 +95,19 @@ pub enum FromHelper {
         away: Option<Away>,
     },
     Pointer {
+        generation: u64,
         pointer: Option<Pointer>,
     },
     Shape {
         shape: Shape,
     },
     Copied {
+        generation: u64,
         text: String,
     },
     Stopped,
     Failed {
+        generation: Option<u64>,
         problem: String,
     },
     Unnoticed,
@@ -198,10 +204,40 @@ pub struct Shape {
     pub height: f64,
 }
 
+/// Keep the same recent announcements on both ends of the helper link. Lookups
+/// never reorder entries, since a pointer move can be skipped or coalesced.
+pub struct CursorCache<T>(VecDeque<(u64, T)>);
+
+impl<T> Default for CursorCache<T> {
+    fn default() -> Self {
+        Self(VecDeque::new())
+    }
+}
+
+impl<T> CursorCache<T> {
+    pub fn get(&self, id: u64) -> Option<&T> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == id)
+            .map(|(_, value)| value)
+    }
+
+    pub fn remember(&mut self, id: u64, value: T) {
+        const LIMIT: usize = 32;
+        if let Some(index) = self.0.iter().position(|(key, _)| *key == id) {
+            self.0.remove(index);
+        } else if self.0.len() == LIMIT {
+            self.0.pop_front();
+        }
+        self.0.push_back((id, value));
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message<T> {
     Said(T),
-    Frame(Encoded),
+    Frame { generation: u64, picture: Encoded },
 }
 
 pub fn json(value: &impl Serialize) -> Bytes {
@@ -213,7 +249,7 @@ pub fn json(value: &impl Serialize) -> Bytes {
     message.freeze()
 }
 
-pub fn frame(picture: &Encoded) -> Bytes {
+pub fn frame(generation: u64, picture: &Encoded) -> Bytes {
     let mut flags = match picture.kind {
         FrameKind::Delta => 0,
         FrameKind::Key => KEY,
@@ -233,6 +269,7 @@ pub fn frame(picture: &Encoded) -> Bytes {
     message.put_u8(flags);
     message.put_u8(picture.codec.wire());
     message.put_u64(picture.mark.unwrap_or_default());
+    message.put_u64(generation);
     if let Some(region) = picture.region {
         for value in [region.x, region.y, region.width, region.height] {
             message.put_f32(value as f32);
@@ -270,7 +307,9 @@ pub async fn read<T: DeserializeOwned>(
             } else {
                 FrameKind::Delta
             };
-            let mark = u64::from_be_bytes(body[3..FRAME_HEADER].try_into().unwrap_or_default());
+            let mut header = &body[3..FRAME_HEADER];
+            let mark = header.get_u64();
+            let generation = header.get_u64();
             let (region, data) = if flags & REGION == 0 {
                 (None, FRAME_HEADER)
             } else {
@@ -278,14 +317,15 @@ pub async fn read<T: DeserializeOwned>(
             };
             Codec::from_wire(body[2])
                 .filter(|_| data <= body.len() && (flags & REGION == 0 || region.is_some()))
-                .map(|codec| {
-                    Message::Frame(Encoded {
+                .map(|codec| Message::Frame {
+                    generation,
+                    picture: Encoded {
                         codec,
                         kind,
                         mark: (flags & MARKED != 0).then_some(mark),
                         region,
                         data: body.slice(data..),
-                    })
+                    },
                 })
         }
         _ => None,
@@ -320,9 +360,29 @@ fn region(bytes: &[u8]) -> Option<Region> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_cursor_announcement_refreshes_its_place_even_after_capture_restarts() {
+        let mut host = CursorCache::default();
+        for id in 0..300 {
+            host.remember(id, id);
+        }
+        assert!(host.get(0).is_none());
+        let mut fresh = CursorCache::default();
+        for id in (268..300).rev().chain(300..340) {
+            fresh.remember(id, ());
+            host.remember(id, id);
+            for old in 268..340 {
+                if fresh.get(old).is_some() {
+                    assert_eq!(host.get(old), Some(&old));
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     async fn messages_and_frames_come_back_as_they_went() {
         let said = FromHelper::Pointer {
+            generation: 17,
             pointer: Some(Pointer {
                 x: 4.5,
                 y: 9.0,
@@ -349,8 +409,8 @@ mod tests {
             data: Bytes::from_static(&[0, 0, 0, 1, 0x41]),
         };
         let mut written = json(&said).to_vec();
-        written.extend_from_slice(&frame(&picture));
-        written.extend_from_slice(&frame(&zoomed));
+        written.extend_from_slice(&frame(11, &picture));
+        written.extend_from_slice(&frame(12, &zoomed));
         let mut reading = written.as_slice();
         assert_eq!(
             read::<FromHelper>(&mut reading).await.unwrap(),
@@ -358,11 +418,17 @@ mod tests {
         );
         assert_eq!(
             read::<FromHelper>(&mut reading).await.unwrap(),
-            Some(Message::Frame(picture))
+            Some(Message::Frame {
+                generation: 11,
+                picture
+            })
         );
         assert_eq!(
             read::<FromHelper>(&mut reading).await.unwrap(),
-            Some(Message::Frame(zoomed))
+            Some(Message::Frame {
+                generation: 12,
+                picture: zoomed
+            })
         );
         assert_eq!(read::<FromHelper>(&mut reading).await.unwrap(), None);
     }

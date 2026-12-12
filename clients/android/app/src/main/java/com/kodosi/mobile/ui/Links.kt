@@ -108,8 +108,7 @@ fun LinkActions(content: @Composable () -> Unit) {
             confirmButton = {
                 if (review is LinkReview.Open) {
                     KodosiTextButton(onClick = {
-                        launch(context, address)
-                        pending = null
+                        pending = if (launch(context, address)) null else address to LinkReview.Invalid
                     }) {
                         Text(stringResource(R.string.open_link))
                     }
@@ -127,8 +126,11 @@ fun LinkActions(content: @Composable () -> Unit) {
     }
 }
 
-private fun launch(context: Context, address: String): Boolean = try {
-    context.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+private fun launch(context: Context, address: String): Boolean =
+    context.launchExternal(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+
+internal fun Context.launchExternal(intent: Intent): Boolean = try {
+    startActivity(intent)
     true
 } catch (_: ActivityNotFoundException) {
     false

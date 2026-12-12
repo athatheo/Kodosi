@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use futures_util::stream::{FuturesOrdered, FuturesUnordered};
 use tokio::{sync::watch, task::JoinSet};
@@ -14,7 +14,7 @@ use super::{
     *,
 };
 use crate::{
-    canvas::{MOST_PIPE_FRAME, PIPE_QUEUE},
+    canvas::PIPE_QUEUE,
     network::{CheckpointCut, HostFile, TerminalStatus},
     terminal::{MOST_FILE_BYTES, SentFile, SessionView, TerminalMetadata},
     text::Text,
@@ -23,6 +23,8 @@ use crate::{
 const VIEWERS: usize = crate::protocol::TERMINAL_VIEWERS_MOST;
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const LATE_HEARTBEATS: u32 = 2;
+// Recheck input and revocation between output bursts even on a wide open path.
+const SEND_BURST: usize = 4;
 const KEYFRAME_SPACING: Duration = Duration::from_millis(500);
 const EXACT_AFTER_QUIET: Duration = Duration::from_secs(1);
 const UNCONFIRMED_INPUT: u64 = 256 * 1024;
@@ -602,8 +604,7 @@ async fn device_key(
     }
 }
 
-const LEAVING_FRAMES: usize = 64;
-const PIPE_PARTS_WAITING: usize = 256;
+mod pipes;
 
 struct Controller {
     connection: Uuid,
@@ -636,25 +637,6 @@ enum Captured {
     Ended(End),
 }
 
-enum Leaving {
-    Frame { pipe: Uuid, frame: Vec<u8> },
-    Closed { pipe: Uuid },
-}
-
-struct PipeIn {
-    sender: mpsc::Sender<Vec<u8>>,
-    filling: Vec<u8>,
-}
-
-async fn leave(pipe: Uuid, mut frames: mpsc::Receiver<Vec<u8>>, leaving: mpsc::Sender<Leaving>) {
-    while let Some(frame) = frames.recv().await {
-        if leaving.send(Leaving::Frame { pipe, frame }).await.is_err() {
-            return;
-        }
-    }
-    drop(leaving.send(Leaving::Closed { pipe }).await);
-}
-
 struct Stream<'a, T> {
     channel: Channel<T>,
     output: PublicationOutput,
@@ -665,6 +647,7 @@ struct Stream<'a, T> {
     parts: VecDeque<Bytes>,
     waiting: VecDeque<Waiting>,
     waiting_bytes: usize,
+    terminal_run: usize,
     terminal: bool,
     live: bool,
     exact: Exact,
@@ -681,14 +664,11 @@ struct Stream<'a, T> {
     typed_at: Option<tokio::time::Instant>,
     inputs: Inputs,
     controls: Controls,
-    pipes: HashMap<Uuid, PipeIn>,
-    pipe_parts: VecDeque<Frame>,
-    videos: HashMap<Uuid, Option<media::Flow>>,
+    pipes: pipes::Pipes,
     link: watch::Receiver<Option<Media>>,
-    leaving: mpsc::Receiver<Leaving>,
-    leaving_to: mpsc::Sender<Leaving>,
     file: Option<Receiving>,
     file_answer: Option<FileAnswer>,
+    file_arrival: Option<FileArrival>,
 }
 
 enum Skip {
@@ -707,7 +687,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         link: watch::Receiver<Option<Media>>,
         terminal: bool,
     ) -> Self {
-        let (leaving_to, leaving) = mpsc::channel(LEAVING_FRAMES);
         Self {
             channel,
             output,
@@ -718,6 +697,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             parts: VecDeque::new(),
             waiting: VecDeque::new(),
             waiting_bytes: 0,
+            terminal_run: 0,
             terminal,
             live: !terminal,
             exact: if terminal { Exact::Owed } else { Exact::Held },
@@ -734,15 +714,20 @@ impl<'a, T: Transport> Stream<'a, T> {
             typed_at: None,
             inputs: Inputs::new(),
             controls: Controls::new(),
-            pipes: HashMap::new(),
-            pipe_parts: VecDeque::new(),
-            videos: HashMap::new(),
+            pipes: pipes::Pipes::default(),
             link,
-            leaving,
-            leaving_to,
             file: None,
             file_answer: None,
+            file_arrival: None,
         }
+    }
+
+    async fn send(&mut self, frame: &Frame) -> Result<usize> {
+        let size = self.channel.queue(frame)?;
+        while let Some(incoming) = self.channel.flush_or_receive().await? {
+            self.received(incoming).await?;
+        }
+        Ok(size)
     }
 
     async fn serve(&mut self) -> Result<()> {
@@ -751,39 +736,37 @@ impl<'a, T: Transport> Stream<'a, T> {
         let mut metadata = tokio::time::interval(Duration::from_secs(1));
         metadata.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            if let Some(end) = self.advance().await? {
+            let mut remaining = SEND_BURST;
+            if let Some(end) = self.send_ready(&mut remaining).await? {
                 self.channel.send(&Frame::End(end)).await?;
                 return Ok(());
             }
-            let idle = self.parts.is_empty() && self.pacer.in_transit() == 0;
             let switching = self
                 .metadata
                 .as_ref()
                 .is_some_and(|next| next.view() != self.shown);
-            let capture = (!self.live && idle)
-                .then(|| self.keyframe_at.map(|at| at + KEYFRAME_SPACING))
-                .flatten();
-            let exact = (self.exact == Exact::Owed && self.live && idle && self.waiting.is_empty())
-                .then(|| {
-                    let quiet = self.output_at + EXACT_AFTER_QUIET;
-                    self.keyframe_at
-                        .map_or(quiet, |at| quiet.max(at + KEYFRAME_SPACING))
-                });
+            let snapshot = self.snapshot_at().filter(|_| self.pacer.in_transit() == 0);
             tokio::select! {
                 biased;
                 () = self.controller.authorization.cancelled() => return Ok(()),
+                Ok(()) = self.link.changed() => self.pipes.relink(self.link.borrow_and_update().as_ref()),
                 Some((offset, accepted)) = self.inputs.next(), if !self.inputs.is_empty() => {
                     if !accepted {
                         return Err(Error::Text(text!("The terminal did not accept input from this connection.")));
                     }
+                    self.send(&Frame::InputAck { offset }).await?;
                     self.input_confirmed = offset;
-                    self.channel.send(&Frame::InputAck { offset }).await?;
                 }
                 Some(answer) = self.controls.next(), if !self.controls.is_empty() => {
-                    self.channel.send(&answer).await?;
+                    self.send(&answer).await?;
                 }
                 Some(frame) = self.finder.next() => {
-                    self.channel.send(&frame).await?;
+                    self.send(&frame).await?;
+                }
+                () = std::future::ready(()), if self.file_arrival.is_some() => {
+                    if let Some(arrival) = self.file_arrival.take() {
+                        self.send(&Frame::FileArrival(arrival)).await?;
+                    }
                 }
                 answer = async { match self.file_answer.as_mut() { Some(answer) => answer.await, None => std::future::pending().await } }, if self.file_answer.is_some() => {
                     self.file_answer = None;
@@ -794,7 +777,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                         return Err(invalid("The viewer did not answer."));
                     }
                     self.heartbeat = self.heartbeat.wrapping_add(1);
-                    self.channel.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
+                    self.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
                 }
                 () = async {
                     if !switching {
@@ -803,19 +786,17 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }, if self.metadata.is_some() && self.live => {
                     if let Some(current) = self.metadata.take() {
                         self.shown = current.view();
-                        self.channel.send(&Frame::Metadata(current)).await?;
+                        self.send(&Frame::Metadata(current)).await?;
                         if switching {
                             metadata.reset();
                         }
                     }
                 }
                 frame = self.channel.receive() => match frame? {
-                    Some((frame, _)) => {
-                        self.heard = tokio::time::Instant::now();
-                        self.received(frame).await?;
-                    }
+                    Some((frame, _)) => self.received(frame).await?,
                     None => return Err(Error::Closed),
                 },
+                () = std::future::ready(()), if remaining == 0 => continue,
                 mut published = self.output.recv() => {
                     for count in 1..=wire::RAW_BATCH_LIMIT {
                         if let Some(end) = self.published(published) {
@@ -838,253 +819,145 @@ impl<'a, T: Transport> Stream<'a, T> {
                         };
                     }
                 }
-                Some(left) = self.leaving.recv(), if self.pipe_parts.len() < PIPE_PARTS_WAITING => {
-                    self.left(left);
+                () = self.pipes.read(), if self.pipes.listening() => {}
+                () = async { tokio::time::sleep_until(snapshot.unwrap_or_else(tokio::time::Instant::now)).await }, if snapshot.is_some() => {}
+            }
+        }
+    }
+
+    // Both recovering the visible grid and filling in scrollback require
+    // draining the window. Do not refill it with canvas data once either is due.
+    fn snapshot_at(&self) -> Option<tokio::time::Instant> {
+        if !self.parts.is_empty() {
+            return None;
+        }
+        let next = self.keyframe_at.map(|at| at + KEYFRAME_SPACING);
+        if !self.live {
+            return Some(next.unwrap_or_else(tokio::time::Instant::now));
+        }
+        if self.exact != Exact::Owed || !self.waiting.is_empty() || !self.output.is_empty() {
+            return None;
+        }
+        let quiet = self.output_at + EXACT_AFTER_QUIET;
+        Some(next.map_or(quiet, |next| quiet.max(next)))
+    }
+
+    async fn send_ready(&mut self, remaining: &mut usize) -> Result<Option<End>> {
+        // Rebuild media offers before sending anything queued for the old route.
+        while *remaining > 0 && !self.link.has_changed().unwrap_or(false) {
+            if self
+                .snapshot_at()
+                .is_some_and(|at| at <= tokio::time::Instant::now())
+            {
+                if self.pacer.in_transit() != 0 {
+                    self.pacer.blocked();
+                    break;
                 }
-                Ok(()) = self.link.changed() => self.relink(),
-                () = async { tokio::time::sleep_until(capture.unwrap_or_else(tokio::time::Instant::now)).await }, if capture.is_some() => {}
-                () = async { tokio::time::sleep_until(exact.unwrap_or_else(tokio::time::Instant::now)).await }, if exact.is_some() => {
+                self.pacer.idle();
+                if self.live {
                     self.live = false;
                     self.exact = Exact::Due;
-                }
-            }
-        }
-    }
-
-    async fn advance(&mut self) -> Result<Option<End>> {
-        let end = self.advance_terminal().await?;
-        if end.is_none() {
-            self.send_pipe_parts().await?;
-        }
-        Ok(end)
-    }
-
-    async fn send_pipe_parts(&mut self) -> Result<()> {
-        let typing = self
-            .typed_at
-            .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
-        while !self.pipe_parts.is_empty()
-            && self.parts.is_empty()
-            && (!self.live || self.waiting.is_empty())
-            && if typing {
-                self.pacer.beside_typing()
-            } else {
-                self.pacer.project()
-            }
-        {
-            let Some(frame) = self.pipe_parts.pop_front() else {
-                break;
-            };
-            let sent = self.channel.send(&frame).await?;
-            if frame.carries_output() {
-                self.pacer.sent(sent as u64, tokio::time::Instant::now());
-            }
-        }
-        Ok(())
-    }
-
-    fn left(&mut self, left: Leaving) {
-        match left {
-            Leaving::Closed { pipe } => {
-                self.pipes.remove(&pipe);
-                self.videos.remove(&pipe);
-                self.pipe_parts.push_back(Frame::PipeClose { pipe });
-            }
-            Leaving::Frame { pipe, frame } => {
-                let frame = match self.videos.get(&pipe) {
-                    Some(Some(flow)) => match flow.take(frame) {
-                        Ok(()) => return,
-                        Err(frame) => frame,
-                    },
-                    _ => frame,
-                };
-                let parts = frame.len().div_ceil(wire::PIPE_PART);
-                for (index, part) in frame.chunks(wire::PIPE_PART).enumerate() {
-                    self.pipe_parts.push_back(Frame::PipeData {
-                        pipe,
-                        more: index + 1 < parts,
-                        part: Bytes::copy_from_slice(part),
-                    });
-                }
-            }
-        }
-    }
-
-    fn relink(&mut self) {
-        let media = self.link.borrow_and_update().clone();
-        let pipes: Vec<Uuid> = self.videos.keys().copied().collect();
-        for pipe in pipes {
-            self.flow(pipe, media.as_ref());
-        }
-    }
-
-    fn flow(&mut self, pipe: Uuid, media: Option<&Media>) {
-        let flow = media
-            .zip(self.pipes.get(&pipe))
-            .and_then(|(media, open)| media::Flow::start(media, open.sender.clone()));
-        if let Some(flow) = &flow {
-            self.pipe_parts.push_front(Frame::MediaOffer {
-                pipe,
-                flow: flow.number,
-            });
-        }
-        self.videos.insert(pipe, flow);
-    }
-
-    fn open_pipe(&mut self, pipe: Uuid, key: String, name: String) {
-        if self.pipes.len() >= MOST_PIPES {
-            self.pipe_parts.push_back(Frame::PipeClose { pipe });
-            return;
-        }
-        let (sender, mut waiting) = mpsc::channel(PIPE_QUEUE);
-        self.pipes.insert(
-            pipe,
-            PipeIn {
-                sender,
-                filling: Vec::new(),
-            },
-        );
-        if key == crate::canvas::BROWSER_PIPE || key == crate::canvas::SCREEN_PIPE {
-            let media = self.link.borrow().clone();
-            self.flow(pipe, media.as_ref());
-        }
-        let requests = self.requests.clone();
-        let leaving = self.leaving_to.clone();
-        let connection_id = self.controller.connection;
-        tokio::spawn(async move {
-            let (reply, response) = oneshot::channel();
-            let request = HostRequest::Document {
-                connection_id,
-                key,
-                name,
-                reply,
-            };
-            let ends = match requests.send(request).await {
-                Ok(()) => response.await.ok().and_then(std::result::Result::ok),
-                Err(_) => None,
-            };
-            let Some(ends) = ends else {
-                drop(leaving.send(Leaving::Closed { pipe }).await);
-                return;
-            };
-            tokio::spawn(leave(pipe, ends.receiver, leaving));
-            while let Some(frame) = waiting.recv().await {
-                if ends.sender.send(frame).await.is_err() {
-                    return;
-                }
-            }
-        });
-    }
-
-    fn pipe_part(&mut self, pipe: Uuid, more: bool, part: &Bytes) -> Result<()> {
-        let Some(open) = self.pipes.get_mut(&pipe) else {
-            return Ok(());
-        };
-        if open.filling.len() + part.len() > MOST_PIPE_FRAME {
-            return Err(invalid("A document frame exceeds its bound."));
-        }
-        open.filling.extend_from_slice(part);
-        if !more
-            && open
-                .sender
-                .try_send(std::mem::take(&mut open.filling))
-                .is_err()
-        {
-            self.pipes.remove(&pipe);
-            self.videos.remove(&pipe);
-            self.pipe_parts.push_back(Frame::PipeClose { pipe });
-        }
-        Ok(())
-    }
-
-    async fn advance_terminal(&mut self) -> Result<Option<End>> {
-        loop {
-            if !self.live && self.parts.is_empty() && self.pacer.in_transit() == 0 {
-                self.pacer.idle();
-                if self
-                    .keyframe_at
-                    .is_some_and(|at| at.elapsed() < KEYFRAME_SPACING)
-                {
-                    return Ok(None);
                 }
                 if let Some(end) = self.capture().await? {
                     return Ok(Some(end));
                 }
                 if !self.live {
-                    return Ok(None);
+                    break;
                 }
                 continue;
             }
-            let ready = !self.parts.is_empty() || (self.live && !self.waiting.is_empty());
-            if !ready {
-                if self.live {
-                    self.pacer.idle();
-                } else {
-                    self.pacer.blocked();
+
+            let terminal = !self.parts.is_empty() || (self.live && !self.waiting.is_empty());
+            // Count across ACKs so even a narrow link gives a ready canvas
+            // a turn. An echo may already be in the publication queue before
+            // the select loop has moved it into the terminal send queue.
+            let canvas_turn = self.terminal_run >= SEND_BURST - 1;
+            if !terminal && self.live {
+                if !canvas_turn && !self.output.is_empty() {
+                    break;
                 }
-                return Ok(None);
+                self.pacer.idle();
+            }
+            let canvas =
+                self.parts.is_empty() && (!terminal || canvas_turn) && self.pipes.pending();
+            if !terminal && !canvas {
+                break;
             }
             if !self.pacer.project() {
-                return Ok(None);
+                break;
             }
-            self.send_next().await?;
+            let typing = self
+                .typed_at
+                .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
+            let frame = if canvas && (!typing || self.pacer.beside_typing()) {
+                self.terminal_run = 0;
+                self.pipes.take()
+            } else if terminal {
+                self.terminal_run = self.terminal_run.saturating_add(1);
+                self.next_frame()
+            } else {
+                break;
+            };
+            let Some(frame) = frame else { break };
+            let sent = self.send(&frame).await?;
+            if frame.carries_output() {
+                self.pacer.sent(sent as u64, tokio::time::Instant::now());
+            }
+            if matches!(frame, Frame::Keyframe { .. }) {
+                self.pacer.bulk();
+            }
+            *remaining -= 1;
         }
+        Ok(None)
     }
 
-    async fn send_next(&mut self) -> Result<()> {
-        let frame = if let Some(part) = self.parts.pop_front() {
-            Frame::Keyframe {
+    fn next_frame(&mut self) -> Option<Frame> {
+        if let Some(part) = self.parts.pop_front() {
+            return Some(Frame::Keyframe {
                 next_sequence: self.next_sequence,
                 more: !self.parts.is_empty(),
                 part,
-            }
-        } else {
-            match self.waiting.pop_front() {
-                Some(Waiting::Resize {
-                    rows,
-                    cols,
-                    cell,
-                    at_sequence,
-                }) => Frame::Resize {
-                    rows,
-                    cols,
-                    cell,
-                    at_sequence,
-                },
-                Some(Waiting::Output { sequence, bytes }) => {
-                    let limit = wire::OUTPUT_FRAME.min(self.window());
-                    let mut size = bytes.len();
+            });
+        }
+        if !self.live {
+            return None;
+        }
+        Some(match self.waiting.pop_front()? {
+            Waiting::Resize {
+                rows,
+                cols,
+                cell,
+                at_sequence,
+            } => Frame::Resize {
+                rows,
+                cols,
+                cell,
+                at_sequence,
+            },
+            Waiting::Output { sequence, bytes } => {
+                let limit = wire::OUTPUT_FRAME.min(self.window());
+                let mut size = bytes.len();
+                self.waiting_bytes -= bytes.len();
+                let mut chunks = vec![bytes];
+                while chunks.len() < wire::RAW_BATCH_LIMIT
+                    && let Some(Waiting::Output { bytes, .. }) = self.waiting.front()
+                    && size + bytes.len() <= limit
+                    && let Some(Waiting::Output { bytes, .. }) = self.waiting.pop_front()
+                {
+                    size += bytes.len();
                     self.waiting_bytes -= bytes.len();
-                    let mut chunks = vec![bytes];
-                    while chunks.len() < wire::RAW_BATCH_LIMIT
-                        && let Some(Waiting::Output { bytes, .. }) = self.waiting.front()
-                        && size + bytes.len() <= limit
-                        && let Some(Waiting::Output { bytes, .. }) = self.waiting.pop_front()
-                    {
-                        size += bytes.len();
-                        self.waiting_bytes -= bytes.len();
-                        chunks.push(bytes);
-                    }
-                    self.next_sequence = sequence + chunks.len() as u64;
-                    Frame::Output {
-                        first_sequence: sequence,
-                        chunks,
-                    }
+                    chunks.push(bytes);
                 }
-                None => return Ok(()),
+                self.next_sequence = sequence + chunks.len() as u64;
+                Frame::Output {
+                    first_sequence: sequence,
+                    chunks,
+                }
             }
-        };
-        let sent = self.channel.send(&frame).await?;
-        if frame.carries_output() {
-            self.pacer.sent(sent as u64, tokio::time::Instant::now());
-        }
-        if matches!(frame, Frame::Keyframe { .. }) {
-            self.pacer.bulk();
-        }
-        Ok(())
+        })
     }
 
-    async fn cut(&mut self, full: bool) -> Captured {
+    async fn cut(&mut self, full: bool) -> Result<Captured> {
         self.keyframe_at = Some(tokio::time::Instant::now());
         let marker = Uuid::now_v7();
         let (reply, response) = oneshot::channel();
@@ -1095,27 +968,40 @@ impl<'a, T: Transport> Stream<'a, T> {
             reply,
         };
         if self.requests.try_send(request).is_err() {
-            return Captured::Again;
+            return Ok(Captured::Again);
         }
-        let cut = match tokio::time::timeout(Duration::from_secs(5), response).await {
-            Ok(Ok(Ok(cut))) => cut,
-            Ok(Ok(Err(reason))) => {
-                tracing::warn!(%reason, "a terminal snapshot for a viewer failed; it will be tried again");
-                return Captured::Again;
+        // The host can take time to prepare the checkpoint. Keep the input
+        // path open without restarting its deadline or consuming the barrier.
+        let response = tokio::time::timeout(Duration::from_secs(5), response);
+        tokio::pin!(response);
+        let cut = loop {
+            tokio::select! {
+                biased;
+                result = &mut response => match result {
+                    Ok(Ok(Ok(cut))) => break cut,
+                    Ok(Ok(Err(reason))) => {
+                        tracing::warn!(%reason, "a terminal snapshot for a viewer failed; it will be tried again");
+                        return Ok(Captured::Again);
+                    }
+                    _ => return Ok(Captured::Again),
+                },
+                incoming = self.channel.receive() => {
+                    let (frame, _) = incoming?.ok_or(Error::Closed)?;
+                    self.received(frame).await?;
+                }
             }
-            _ => return Captured::Again,
         };
-        match self.skip(marker) {
+        Ok(match self.skip(marker) {
             Skip::Reached => Captured::Cut(cut),
             Skip::Lost => Captured::Again,
             Skip::Ended(end) => Captured::Ended(end),
-        }
+        })
     }
 
     async fn capture(&mut self) -> Result<Option<End>> {
         let full = self.exact == Exact::Due
             || (self.keyframe_bytes > 0 && self.keyframe_bytes <= self.window() / 2);
-        let cut = match self.cut(full).await {
+        let cut = match self.cut(full).await? {
             Captured::Cut(cut) => cut,
             Captured::Again => return Ok(None),
             Captured::Ended(end) => return Ok(Some(end)),
@@ -1246,13 +1132,16 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn drain(&mut self) -> Result<()> {
-        while !self.parts.is_empty() || (self.live && !self.waiting.is_empty()) {
-            self.send_next().await?;
+        // Once the terminal has ended, finish the ordered tail without
+        // accepting new commands or letting a refresh discard the tail.
+        while let Some(frame) = self.next_frame() {
+            self.channel.send(&frame).await?;
         }
         Ok(())
     }
 
     async fn received(&mut self, frame: Frame) -> Result<()> {
+        self.heard = tokio::time::Instant::now();
         match frame {
             Frame::Ack { received } => self
                 .pacer
@@ -1331,12 +1220,20 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                 }));
             }
-            Frame::PipeOpen { pipe, key, name } => self.open_pipe(pipe, key, name),
-            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, &part)?,
-            Frame::PipeClose { pipe } => {
-                self.pipes.remove(&pipe);
-                self.videos.remove(&pipe);
+            Frame::PipeOpen { pipe, key, name } => {
+                // A pending route change will link every open pipe together.
+                let media = self.link.borrow();
+                self.pipes.open(
+                    pipe,
+                    key,
+                    name,
+                    self.controller.connection,
+                    self.requests,
+                    media.as_ref().filter(|_| !media.has_changed()),
+                );
             }
+            Frame::PipeData { pipe, more, part } => self.pipes.accept(pipe, more, part)?,
+            Frame::PipeClose { pipe } => self.pipes.close(pipe),
             frame @ Frame::PathOffer { .. } => self.finder.heard(frame),
             Frame::File(offer) => self.offered(offer).await?,
             Frame::FilePart { id, offset, bytes } => self.part(id, offset, &bytes).await?,
@@ -1353,6 +1250,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             .ok_or_else(|| invalid("The file offer is not valid."))?;
         self.file = None;
         self.file_answer = None;
+        self.file_arrival = None;
         if offer.to == FileUse::Dosi && self.terminal {
             return self
                 .file_answered((offer, Err(Text::plain("Not a Dosi session."))))
@@ -1395,16 +1293,16 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
         receiving.bytes.extend_from_slice(bytes);
         let received = receiving.bytes.len() as u64;
-        self.channel
-            .send(&Frame::FileArrival(FileArrival {
-                id,
-                received,
-                at: u64::try_from(receiving.asked.elapsed().as_micros()).unwrap_or(u64::MAX),
-                step: FileStep::Receiving,
-                message: None,
-                key: None,
-            }))
-            .await?;
+        // Receipt offsets are cumulative. Keep just the latest while a write
+        // is blocked, and send it before the final answer to this upload.
+        self.file_arrival = Some(FileArrival {
+            id,
+            received,
+            at: u64::try_from(receiving.asked.elapsed().as_micros()).unwrap_or(u64::MAX),
+            step: FileStep::Receiving,
+            message: None,
+            key: None,
+        });
         if received == receiving.offer.size
             && let Some(receiving) = self.file.take()
         {
@@ -1449,17 +1347,15 @@ impl<'a, T: Transport> Stream<'a, T> {
         (offer, answer): (FileOffer, std::result::Result<Taken, Text>),
     ) -> Result<()> {
         let (id, size) = (offer.id, offer.size);
-        let arrival = move |step, message: Option<Text>, key: Option<String>| {
-            Frame::FileArrival(FileArrival {
-                id,
-                received: if step == FileStep::Done { size } else { 0 },
-                at: 0,
-                step,
-                message,
-                key,
-            })
+        let arrival = move |step, message: Option<Text>, key: Option<String>| FileArrival {
+            id,
+            received: if step == FileStep::Done { size } else { 0 },
+            at: 0,
+            step,
+            message,
+            key,
         };
-        let frame = match answer {
+        let receipt = match answer {
             Ok(Taken::Done(key)) => arrival(FileStep::Done, None, key),
             Err(message) => arrival(FileStep::Refused, Some(message), None),
             Ok(Taken::Missing) => {
@@ -1493,7 +1389,8 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }
             }
         };
-        self.channel.send(&frame).await.map(|_| ())
+        self.file_arrival = Some(receipt);
+        Ok(())
     }
 
     async fn submit_file(&mut self, file: HostFile, offer: &FileOffer) -> Result<Reply> {

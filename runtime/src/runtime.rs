@@ -956,15 +956,11 @@ enum Completion {
         own: crate::wake::OwnNetwork,
         connects: Option<u64>,
     },
-    Roused {
+    WakeFinished {
         device: String,
         details: crate::protocol::WakeDetails,
-        roused: crate::wake::Roused,
-    },
-    WakeTested {
-        device: String,
-        details: crate::protocol::WakeDetails,
-        tested: crate::wake::Tested,
+        lifetime: CancellationToken,
+        result: Option<crate::wake::Tested>,
     },
     #[cfg(feature = "host")]
     WakeRead {
@@ -2089,6 +2085,8 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.follow_agents(&entries);
         #[cfg(feature = "host")]
+        self.sessions_changed_for_restart();
+        #[cfg(feature = "host")]
         self.tell_peers(&entries);
         #[cfg(feature = "host")]
         self.note_details(&self.session_details());
@@ -2164,8 +2162,13 @@ impl Runtime {
         }
     }
 
-    fn leave(&mut self) {
-        if !self.attention.left() {
+    fn person_changed(&mut self) {
+        let Some(present) = self.attention.person_changed() else {
+            return;
+        };
+        if present {
+            #[cfg(feature = "host")]
+            self.postpone_restart();
             return;
         }
         let now = tokio::time::Instant::now();
@@ -2198,7 +2201,7 @@ impl Runtime {
         if let Some(presence) = self.attention.changed_presence() {
             self.network.inner.link.present(presence);
         }
-        self.leave();
+        self.person_changed();
         let watched = self.watched();
         let now = tokio::time::Instant::now();
         let ended = self.attention.look(&watched);
@@ -2938,6 +2941,9 @@ impl Runtime {
             })
             .collect();
         self.restore.save(live);
+        if !self.restore.ready_for_update() {
+            self.postpone_restart();
+        }
     }
 
     #[cfg(feature = "host")]
@@ -3895,12 +3901,14 @@ impl Runtime {
             self.notes_changed(&event.event);
         } else if kind == "network.terminal" {
             self.terminal_changed(&event.event);
+        } else if kind == "network.hosts" {
+            self.hosts_heard(&event.event["deviceIds"]);
         } else if kind == "network.presence" {
             let heard = event.event["heard"] == true;
             match serde_json::from_value::<crate::network::Elsewhere>(event.event) {
                 Ok(elsewhere) if heard => {
                     self.attention.hear_elsewhere(elsewhere);
-                    self.leave();
+                    self.person_changed();
                 }
                 Ok(_) => self.attention.lose_elsewhere(),
                 Err(error) => tracing::warn!(%error, "a presence notice was unreadable"),
@@ -3942,7 +3950,6 @@ impl Runtime {
                 kind,
                 "friends.snapshot"
                     | "devices.list"
-                    | "devices.hosts"
                     | "devices.link.snapshot"
                     | "projects.snapshot"
                     | "system.updateRequired"
@@ -3950,7 +3957,9 @@ impl Runtime {
                 self.cached_events.insert(kind.to_owned(), event.clone());
             }
             let content = (kind == "project.snapshot").then(|| event["content"].clone());
-            self.devices_changed(kind, &event);
+            if kind == "devices.list" {
+                self.devices_listed();
+            }
             self.emit(event);
             if let Some(content) = content {
                 #[cfg(feature = "host")]

@@ -78,7 +78,13 @@ body {
   gap: 4px;
 }
 
+.document-peer.document-agent {
+  border-radius: 6px;
+}
+
 .document-peer {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
   display: grid;
   width: 22px;
   height: 22px;

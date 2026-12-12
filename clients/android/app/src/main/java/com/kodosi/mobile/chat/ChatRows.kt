@@ -43,157 +43,113 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
             fun fold(ended: Boolean, close: ChatItem? = null, end: End = End()) {
                 if (turn.isEmpty() && !(close != null && end.says)) {
-                    turn.clear()
                     return
                 }
-                val answer = when {
-                    ended -> turn.indexOfLast { it.answers }.takeIf { it >= 0 }
-                    turn.lastOrNull()?.answers == true -> turn.lastIndex
-                    else -> null
-                }
-
-                if (ended) {
-                    val trail = mutableListOf<ChatItem>()
-                    val outputs = mutableListOf<ChatRow>()
-                    val citations = mutableListOf<ChatSource>()
-                    var citationsId: String? = null
-                    var citationsAt = 0L
-                    var finalAnswer: ChatRow? = null
-
-                    turn.forEachIndexed { index, item ->
-                        if (index == answer) {
-                            finalAnswer = answerRow(item, End(how = end.how, ms = 0))
-                            return@forEachIndexed
-                        }
-                        when (val body = item.body) {
-                            is ChatBody.Reasoning -> if (body.text.isNotEmpty()) trail += item
-
-                            is ChatBody.Tool -> trail += item
-
-                            is ChatBody.Text -> if (body.text.isNotEmpty()) trail += item
-
-                            is ChatBody.CanvasFile ->
-                                outputs +=
-                                    ChatRow(item.id, item.at, Kind.CanvasFile(body.key, body.name))
-
-                            is ChatBody.Pictures ->
-                                outputs +=
-                                    ChatRow(item.id, item.at, Kind.Pictures(body.pictures, body.text))
-
-                            is ChatBody.Sources -> {
-                                if (citationsId == null) {
-                                    citationsId = item.id
-                                    citationsAt = item.at
-                                }
-                                citations += body.sources
-                            }
-
-                            else -> Unit
-                        }
-                    }
-
-                    val hasTrailing = outputs.isNotEmpty() || (citationsId != null && citations.isNotEmpty())
-                    val footerEnd = End(how = end.how, ms = if (trail.isEmpty()) end.ms else 0L)
-                    var footerWords: String? = null
-                    var footerId: String? = null
-                    var footerAt = 0L
-                    finalAnswer?.let { ans ->
-                        if (hasTrailing) {
-                            when (val k = ans.kind) {
-                                is Kind.Answer -> {
-                                    finalAnswer = ans.copy(kind = k.copy(end = null))
-                                    footerWords = k.text
-                                    footerId = "foot.${ans.id}"
-                                    footerAt = ans.at
-                                }
-
-                                is Kind.Plan -> {
-                                    finalAnswer = ans.copy(kind = k.copy(end = null))
-                                    footerWords = k.text
-                                    footerId = "foot.${ans.id}"
-                                    footerAt = ans.at
-                                }
-
-                                else -> Unit
-                            }
-                        } else if (trail.isEmpty()) {
-                            finalAnswer = when (val k = ans.kind) {
-                                is Kind.Answer -> ans.copy(kind = k.copy(end = footerEnd))
-                                is Kind.Plan -> ans.copy(kind = k.copy(end = footerEnd))
-                                else -> ans
-                            }
-                        }
-                    }
-                    val firstTrail = trail.firstOrNull()
-                    if (firstTrail != null) {
-                        add(ChatRow("work.${firstTrail.id}", firstTrail.at, Kind.Work(trail.toList(), ms = end.ms)))
-                    }
-                    finalAnswer?.let { add(it) }
-                    addAll(outputs)
-                    val srcId = citationsId
-                    if (srcId != null && citations.isNotEmpty()) {
-                        add(ChatRow(srcId, citationsAt, Kind.Sources(citations.toList())))
-                    }
-                    val fId = footerId
-                    if (fId != null && footerWords != null) {
-                        add(ChatRow(fId, footerAt, Kind.Ended(footerEnd, words = footerWords)))
-                    } else if (close != null && finalAnswer == null && end.says) {
-                        add(ChatRow(close.id, close.at, Kind.Ended(end)))
-                    }
-                    turn.clear()
-                    return
-                }
-
+                // Public replies keep their place when a tool starts and when history is replayed.
+                val plan = if (ended) turn.indexOfLast { it.answers } else turn.lastIndex
                 val work = mutableListOf<ChatItem>()
+                var groups = 0
+                var group = 0
+                var reply = -1
+                val outputs = mutableListOf<ChatRow>()
+                val citations = mutableListOf<ChatSource>()
+                var firstSource: ChatItem? = null
+
                 fun endWork() {
                     val first = work.firstOrNull() ?: return
-                    add(ChatRow("work.${first.id}", first.at, Kind.Work(work.toList(), ms = 0)))
+                    group = size
+                    groups++
+                    add(ChatRow("work.${first.id}", first.at, Kind.Work(work.toList())))
                     work.clear()
                 }
-                turn.forEachIndexed { index, item ->
-                    val body = item.body
-                    when {
-                        index == answer -> {
-                            endWork()
-                            answerRow(item, null)?.let { add(it) }
+
+                for ((index, item) in turn.withIndex()) {
+                    val kind = when (val body = item.body) {
+                        is ChatBody.Text -> {
+                            if (body.text.isEmpty() && !(body.live && !ended)) continue
+                            Kind.Answer(body.text, body.live && !ended)
                         }
 
-                        body is ChatBody.Text -> {
-                            if (body.live || index == turn.lastIndex) {
-                                endWork()
-                                add(ChatRow(item.id, item.at, Kind.Answer(body.text, body.live)))
-                            } else if (body.text.isNotEmpty()) {
+                        is ChatBody.Tool -> {
+                            val text = (body.tool.detail as? ChatToolDetail.Plan)?.text
+                            if (index != plan || body.tool.state == ChatToolState.ASKING || text.isNullOrEmpty()) {
                                 work += item
+                                continue
                             }
+                            Kind.Plan(text, body.tool.state.isOpen && !ended)
                         }
 
-                        body is ChatBody.Reasoning -> {
-                            if (body.text.isNotEmpty()) {
-                                if (body.live) {
-                                    endWork()
-                                    add(ChatRow(item.id, item.at, Kind.Reasoning(body.text, true)))
-                                } else {
-                                    work += item
-                                }
+                        is ChatBody.Reasoning -> {
+                            if (body.text.isEmpty()) continue
+                            if (ended || !body.live) {
+                                work += item
+                                continue
                             }
+                            Kind.Reasoning(body.text, true)
                         }
 
-                        body is ChatBody.Tool -> work += item
+                        is ChatBody.CanvasFile -> Kind.CanvasFile(body.key, body.name)
 
-                        else -> {
-                            endWork()
-                            val kind = when (body) {
-                                is ChatBody.CanvasFile -> Kind.CanvasFile(body.key, body.name)
-                                is ChatBody.Sources -> Kind.Sources(body.sources)
-                                is ChatBody.Pictures -> Kind.Pictures(body.pictures, body.text)
-                                else -> return@forEachIndexed
+                        is ChatBody.Pictures -> Kind.Pictures(body.pictures, body.text)
+
+                        is ChatBody.Sources -> {
+                            if (body.sources.isEmpty()) continue
+                            if (ended) {
+                                if (firstSource == null) firstSource = item
+                                citations += body.sources
+                                continue
                             }
-                            add(ChatRow(item.id, item.at, kind))
+                            Kind.Sources(body.sources)
                         }
+
+                        else -> continue
+                    }
+                    val row = ChatRow(item.id, item.at, kind)
+                    if (ended && (kind is Kind.CanvasFile || kind is Kind.Pictures)) {
+                        outputs += row
+                    } else {
+                        endWork()
+                        if (kind is Kind.Answer || kind is Kind.Plan) reply = size
+                        add(row)
                     }
                 }
                 endWork()
                 turn.clear()
+                if (!ended) return
+                addAll(outputs)
+                firstSource?.let { add(ChatRow(it.id, it.at, Kind.Sources(citations))) }
+
+                // A turn with multiple groups gets one total duration at the end.
+                var footer = end
+                if (groups == 1 && (reply >= 0 || !end.says)) {
+                    val row = this[group]
+                    this[group] = row.copy(kind = (row.kind as Kind.Work).copy(ms = end.ms))
+                    footer = end.copy(ms = 0)
+                }
+                if (reply < 0) {
+                    if (close != null && end.says) add(ChatRow(close.id, close.at, Kind.Ended(end)))
+                    return
+                }
+                val row = this[reply]
+                val words: String
+                val final = when (val kind = row.kind) {
+                    is Kind.Answer -> {
+                        words = kind.text
+                        kind.copy(end = footer)
+                    }
+
+                    is Kind.Plan -> {
+                        words = kind.text
+                        kind.copy(end = footer)
+                    }
+
+                    else -> return
+                }
+                if (reply == lastIndex) {
+                    this[reply] = row.copy(kind = final)
+                } else {
+                    add(ChatRow("foot.${row.id}", row.at, Kind.Ended(footer, words)))
+                }
             }
             for (item in items) {
                 when (val body = item.body) {
@@ -246,28 +202,17 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                 )
             }
         }
-
-        private fun answerRow(item: ChatItem, end: End?): ChatRow? = when (val body = item.body) {
-            is ChatBody.Text -> ChatRow(item.id, item.at, Kind.Answer(body.text, body.live && end == null, end))
-
-            is ChatBody.Tool -> {
-                val plan = (body.tool.detail as? ChatToolDetail.Plan)?.text.orEmpty()
-                if (plan.isEmpty()) {
-                    null
-                } else {
-                    ChatRow(item.id, item.at, Kind.Plan(plan, body.tool.state.isOpen && end == null, end))
-                }
-            }
-
-            else -> null
-        }
     }
 }
 
 private val ChatItem.answers: Boolean
     get() = when (val body = body) {
-        is ChatBody.Text -> true
-        is ChatBody.Tool -> body.tool.detail is ChatToolDetail.Plan && body.tool.state != ChatToolState.ASKING
+        is ChatBody.Text -> body.text.isNotEmpty()
+
+        is ChatBody.Tool ->
+            body.tool.state != ChatToolState.ASKING &&
+                !(body.tool.detail as? ChatToolDetail.Plan)?.text.isNullOrEmpty()
+
         else -> false
     }
 

@@ -9,8 +9,13 @@ version.workspace = true
 
 [lib]
 doctest = false
+
+[features]
+sound = ["dep:opus1"]
+
 [dependencies]
 bytes = { workspace = true }
+opus1 = { version = "=0.3.0", default-features = false, features = ["std", "heap"], optional = true }
 reed-solomon-simd = "3.1.0"
 serde = { workspace = true }
 serde_json = { workspace = true }

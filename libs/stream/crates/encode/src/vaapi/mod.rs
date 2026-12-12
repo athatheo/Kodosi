@@ -327,7 +327,8 @@ impl Worker<'_> {
             region,
             data: Bytes::from(data),
         });
-        self.rate.coded(job.choice, if taken { size } else { 0 });
+        self.rate
+            .coded(job.choice, if taken { size } else { 0 }, Instant::now());
         if taken {
             self.refusals = 0;
         } else {

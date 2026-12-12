@@ -36,6 +36,8 @@ pub(crate) enum ToScreen {
     Look {
         source: Source,
         region: Option<Region>,
+        #[serde(default)]
+        claim: bool,
     },
     Rate {
         bitrate: u64,
@@ -45,6 +47,16 @@ pub(crate) enum ToScreen {
     },
     Clipboard {
         text: String,
+    },
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Update {
+    State(State),
+    Motion {
+        #[serde(rename = "move")]
+        pointer: Option<Pointer>,
     },
 }
 
@@ -72,13 +84,14 @@ impl State {
         if self.sources.is_none() {
             self.sources = earlier.sources;
         }
-        if self.copied.is_none() {
+        if self.copied.is_none()
+            && self.control
+            && self.access.screen
+            && self.away.is_none()
+            && self.source == earlier.source
+        {
             self.copied = earlier.copied;
         }
-        let mut shapes = earlier.shapes;
-        shapes.retain(|shape| self.shapes.iter().all(|newer| newer.id != shape.id));
-        shapes.append(&mut self.shapes);
-        self.shapes = shapes;
         self
     }
 }

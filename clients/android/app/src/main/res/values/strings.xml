@@ -107,6 +107,7 @@
     <string name="settings">Settings</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notes</string>
+    <string name="notes_export_failed">The file could not be saved. Try a different location.</string>
     <string name="machines">Machines</string>
     <string name="next_to_sessions">Next to Sessions</string>
     <string name="bar_no_place">None</string>
@@ -340,6 +341,7 @@
     <string name="stop">Stop</string>
     <string name="take_back">Take back</string>
     <string name="queued_message">Waiting for its computer</string>
+    <string name="chat_answer_unconfirmed">Your answer was not confirmed. Check before sending again.</string>
     <string name="your_answer">Your answer</string>
     <string name="thinking">Thinking</string>
     <string name="dosi_fresh_start">Fresh start</string>
@@ -411,6 +413,8 @@
     <string name="screen_display">Display %1$d</string>
     <string name="screen_window">Window</string>
     <string name="screen_choose">Show another display or window</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Slide to move, tap to click, hold to drag. Scroll with two fingers.</string>
     <string name="screen_whole">Show the whole screen</string>
     <string name="screen_sharing_off">Sharing is off on %1$s</string>
     <string name="computer_offline">%1$s is offline</string>
@@ -426,6 +430,12 @@
     <string name="choose_file">Choose a file</string>
     <string name="browser_menu">Page menu</string>
     <string name="shared">Shared</string>
+    <string name="browser_listen">Turn on sound on this device</string>
+    <string name="browser_mute">Mute on this device</string>
+    <string name="browser_sound_hint">If there’s no sound, pause the video and play it again.</string>
+    <string name="browser_sign_in_options">Sign-in options</string>
+    <string name="browser_passkey_help">Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</string>
+    <string name="browser_private_sign_ins">For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</string>
     <string name="browser_shared_explained">This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</string>
     <string name="session_actions">Session actions</string>
     <string name="interrupt">Interrupt</string>
@@ -557,6 +567,8 @@
     <string name="chat_allow">Allow</string>
     <string name="chat_deny">Deny</string>
     <string name="chat_always">Always %1$s</string>
+    <string name="chat_this_session">This session · %1$s</string>
+    <string name="chat_answer_terminal">Answer in terminal</string>
     <string name="chat_keep_planning">Keep planning</string>
     <string name="chat_approve_ask">Approve, and ask before each change</string>
     <string name="chat_approve_edits">Approve, and allow its edits</string>

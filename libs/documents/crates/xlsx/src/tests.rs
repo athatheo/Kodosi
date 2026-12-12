@@ -442,3 +442,123 @@ fn hidden_lines_and_frozen_panes_reach_the_file() {
     let xml = part(&saved(&model, &hidden), "xl/worksheets/sheet1.xml");
     assert!(!xml.contains("hidden") && !xml.contains("<cols") && !xml.contains("<pane"));
 }
+
+#[test]
+fn lookups_and_copied_formulas_keep_their_own_inputs_on_read_and_save() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    let mut changes = vec![
+        set("D1", Value::Number(7.)),
+        set("E1", Value::Number(3.125)),
+        set_formula("F1", "MATCH(TRUE,{1,TRUE},0)"),
+        set_formula("G1", r#"LEN("A🦀")"#),
+    ];
+    for row in 1..=40 {
+        changes.push(set(&format!("J{row}"), Value::Number(7.)));
+        changes.push(set_formula(
+            &format!("K{row}"),
+            &format!("ROUNDUP(VLOOKUP(J{row},$D$1:$E$1,2,0),{})", row % 2),
+        ));
+    }
+    ops(&mut model, changes).unwrap();
+    let rows = cells(&model);
+    let saved = read(&saved(&model, &file));
+    let check = |name: &str, row, col, expected| {
+        let cell = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|cell| cell["cell"] == name)
+            .unwrap();
+        assert_eq!(cell["value"], expected, "{name}");
+        assert_eq!(
+            saved.sheets[0].cells[&(row, col)].value,
+            Some(Value::Number(expected)),
+            "{name}"
+        );
+    };
+    for row in 1..=40 {
+        check(
+            &format!("K{row}"),
+            row - 1,
+            10,
+            if row % 2 == 1 { 3.2 } else { 4. },
+        );
+    }
+    check("F1", 0, 5, 2.);
+    check("G1", 0, 6, 3.);
+}
+
+#[test]
+fn formulas_preserve_excel_text_and_date_rules_through_save() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    ops(
+        &mut model,
+        vec![
+            set_formula("D1", r#"TEXTJOIN(",",,"a","","b")"#),
+            set_formula("E1", r#"TEXTJOIN(",",FALSE,"a","","b")"#),
+            set_formula("F1", "EOMONTH(DATE(9999,12,1),1)"),
+            set_formula("G1", r#"LEN(REPT("🦀",16384))"#),
+        ],
+    )
+    .unwrap();
+    let saved = read(&saved(&model, &file));
+    for (col, expected) in [
+        (3, Value::Text("a,b".into())),
+        (4, Value::Text("a,,b".into())),
+        (
+            5,
+            Value::Error {
+                error: "#NUM!".into(),
+            },
+        ),
+        (
+            6,
+            Value::Error {
+                error: "#VALUE!".into(),
+            },
+        ),
+    ] {
+        assert_eq!(saved.sheets[0].cells[&(0, col)].value, Some(expected));
+    }
+}
+
+#[test]
+fn a_literal_sheet_needs_no_evaluation_or_copy() {
+    let file = xlsx_file_with(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
+        WORKBOOK,
+        STYLES,
+    );
+    let model = read(&file);
+    let result = crate::calculate::calculated(&model, Duration::ZERO).unwrap();
+    assert!(matches!(result.model, std::borrow::Cow::Borrowed(_)));
+    assert_eq!(
+        crate::write::write(&model, &file, Duration::ZERO).unwrap(),
+        file
+    );
+}
+
+#[test]
+fn replacing_a_sheet_does_not_revive_a_selection_on_it() {
+    let change = Change::Group {
+        changes: vec![
+            Change::RemoveSheet {
+                sheet: "old".into(),
+            },
+            Change::AddSheet {
+                id: "old".into(),
+                name: "Restored".into(),
+            },
+        ],
+    };
+    assert_eq!(
+        Xlsx::retarget(&json!({"sheet":"old","row":1,"column":2}), &change),
+        Some(json!(null))
+    );
+    assert_eq!(
+        Xlsx::retarget(&json!({"sheet":"other","row":1,"column":2}), &change),
+        None
+    );
+}

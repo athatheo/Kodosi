@@ -54,6 +54,10 @@ impl Format for Notes {
         Answer(query)
     }
 
+    fn seals(change: &Self::Change) -> bool {
+        change.0 == "redacted"
+    }
+
     fn guide() -> Guide {
         Guide {
             format: "notes".to_owned(),
@@ -152,6 +156,48 @@ fn noise(seed: u64) -> TestResult<String> {
 fn file_value(path: &Path, key: &str) -> TestResult<Option<String>> {
     let file: Model = serde_json::from_slice(&std::fs::read(path)?)?;
     Ok(file.get(key).cloned())
+}
+
+#[tokio::test]
+async fn a_delayed_seal_replaces_the_original_only_after_a_successful_save() -> TestResult {
+    let rig = rig()?;
+    std::fs::write(&rig.file, r#"{"redacted":"private"}"#)?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    // An incomplete external save must hold the seal and its journal.
+    std::fs::write(&rig.file, b"unfinished")?;
+    change(&ana, 1, 0, "redacted", "removed").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: true, .. }
+    ));
+    let original = std::fs::read_dir(&rig.state)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join("original"))
+        .find(|file| file.exists())
+        .ok_or("no journal")?;
+    assert_eq!(
+        file_value(&original, "redacted")?.as_deref(),
+        Some("private")
+    );
+    std::fs::write(&rig.file, r#"{"redacted":"private"}"#)?;
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: false, .. }
+    ));
+    // A reply to a later request means the save and rotation have finished.
+    change(&ana, 2, 1, "a2", "after").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert_eq!(
+        file_value(&original, "redacted")?.as_deref(),
+        Some("removed")
+    );
+    assert_eq!(
+        file_value(&rig.file, "redacted")?.as_deref(),
+        Some("removed")
+    );
+    rig.documents.close().await;
+    Ok(())
 }
 
 #[tokio::test]
@@ -284,6 +330,49 @@ fn an_unreplayable_edit_leaves_the_saved_file_readable_and_the_history_untouched
     Ok(())
 }
 
+#[tokio::test(start_paused = true)]
+async fn close_merges_an_external_replacement_before_the_next_file_check() -> TestResult {
+    let rig = rig()?;
+    std::fs::write(&rig.file, r#"{"b1":"old"}"#)?;
+    let neighbor = rig.file.with_file_name(".a.notes.saving");
+    std::fs::write(&neighbor, b"unrelated")?;
+    let modified = std::fs::metadata(&rig.file)?.modified()?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    change(&ana, 1, 0, "a1", "from ana").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    let other = rig.file.with_file_name("replacement");
+    std::fs::write(&other, r#"{"b1":"new"}"#)?;
+    std::fs::File::options()
+        .write(true)
+        .open(&other)?
+        .set_modified(modified)?;
+    std::fs::rename(&other, &rig.file)?;
+    rig.documents.close().await;
+    assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("from ana"));
+    assert_eq!(file_value(&rig.file, "b1")?.as_deref(), Some("new"));
+    assert_eq!(std::fs::read(&neighbor)?, b"unrelated");
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn close_preserves_an_unreadable_external_write_and_the_local_journal() -> TestResult {
+    let rig = rig()?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    change(&ana, 1, 0, "a1", "from ana").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    std::fs::write(&rig.file, b"unfinished")?;
+    rig.documents.close().await;
+    assert_eq!(std::fs::read(&rig.file)?, b"unfinished");
+    std::fs::write(&rig.file, r#"{"b1":"finished"}"#)?;
+    let reopened = Documents::new(&rig.state, formats());
+    let (_ben, answer) = connect(&reopened, &rig.file, "ben").await?;
+    assert!(matches!(answer, ToClient::Joined {
+        catchup: Catchup::Snapshot { snapshot }, ..
+    } if snapshot == json!({"a1":"from ana", "b1":"finished"})));
+    reopened.close().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_write_of_another_program_merges_in() -> TestResult {
     let rig = rig()?;
@@ -391,5 +480,18 @@ async fn a_view_that_reads_nothing_loses_its_pipe_and_others_go_on() -> TestResu
         frames += 1;
     }
     assert!(frames < 20, "{frames} frames waited");
+    Ok(())
+}
+
+#[tokio::test]
+async fn closing_without_reading_replies_keeps_edits_across_command_batches() -> TestResult {
+    let rig = rig()?;
+    let ana = joined(&rig.documents, &rig.file, "ana").await?;
+    for seq in 1..=100 {
+        change(&ana, seq, seq - 1, "last", &seq.to_string()).await?;
+    }
+    drop(ana);
+    rig.documents.close().await;
+    assert_eq!(file_value(&rig.file, "last")?.as_deref(), Some("100"));
     Ok(())
 }

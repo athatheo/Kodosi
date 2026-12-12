@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.util.Log
 import android.view.Surface
 import androidx.compose.ui.unit.IntSize
 import com.kodosi.mobile.runtime.RuntimeJson
@@ -34,7 +35,7 @@ data class FrameRegion(val x: Float, val y: Float, val width: Float, val height:
 abstract class VideoFeed(
     private val pipes: VideoPipes,
     internal val session: String,
-    key: String,
+    internal val part: String,
     scope: CoroutineScope,
     private val decoders: List<JsonObject>
 ) : AutoCloseable {
@@ -59,15 +60,20 @@ abstract class VideoFeed(
     val copies: SharedFlow<String>
         field = MutableSharedFlow<String>(extraBufferCapacity = 8)
     protected val work = CoroutineScope(scope.coroutineContext + pipes.dispatcher)
-    private val link = pipes.link(this, key)
+    private val link = pipes.link(this, part)
     private var joining: Job? = null
     private var active = false
     private var shared = true
     private var closed = false
     private val streaming get() = active && shared && !closed
-    private var open = false
+
+    @Volatile
+    private var openPipe: String? = null
+
     protected var watching = false
         private set
+
+    @Volatile
     private var surface: Surface? = null
 
     @Volatile
@@ -96,7 +102,6 @@ abstract class VideoFeed(
     fun surface(surface: Surface, width: Int, height: Int, density: Float) = pipes.execute {
         this.surface = surface
         picture.value = false
-        live.value = false
         undecodable.value = false
         resetDecoder()
         settle(width, height, density)
@@ -104,35 +109,33 @@ abstract class VideoFeed(
     }
 
     // Drawing to a surface after its view releases it is an error, so this waits until the decoder stops using it.
-    fun detach() {
+    fun detach(leaving: Surface) {
         val detached = CountDownLatch(1)
-        pipes.execute {
-            surface = null
-            resetDecoder()
-            picture.value = false
-            live.value = false
-            undecodable.value = false
-            detached.countDown()
-        }
+        detachAsync(leaving, detached::countDown)
         detached.await(DETACH_MS, TimeUnit.MILLISECONDS)
     }
 
-    fun detachAsync(onDetached: () -> Unit = {}) {
-        pipes.execute {
-            surface = null
-            resetDecoder()
-            picture.value = false
-            live.value = false
-            undecodable.value = false
+    fun detachAsync(leaving: Surface, onDetached: () -> Unit = {}) = pipes.execute {
+        try {
+            // A new view may already be using this feed.
+            if (surface === leaving) {
+                surface = null
+                resetDecoder()
+                picture.value = false
+                undecodable.value = false
+            }
+        } finally {
             onDetached()
         }
     }
 
     private fun resetDecoder() {
-        decoder?.close()
+        val previous = decoder
         decoder = null
+        live.value = false
+        previous?.close()
         val surface = surface
-        if (streaming && surface != null) {
+        if (openPipe != null && surface != null) {
             undecodable.value = false
             decoder = VideoDecoder(
                 surface,
@@ -170,6 +173,8 @@ abstract class VideoFeed(
         live.value = false
     }
 
+    internal fun shows(surface: Surface) = this.surface === surface && picture.value
+
     internal open fun freeStill() = Unit
 
     fun resize(width: Int, height: Int, density: Float) = pipes.execute { settle(width, height, density) }
@@ -184,7 +189,7 @@ abstract class VideoFeed(
             "scale" to pipes.scale(density)
         )
         settling?.cancel()
-        if (open && !watching) {
+        if (openPipe != null && !watching) {
             watch()
             return
         }
@@ -213,25 +218,29 @@ abstract class VideoFeed(
 
     private fun stream() {
         if (streaming) {
-            resetDecoder()
             join()
         } else {
-            open = false
-            watching = false
+            disconnect()
             joining?.cancel()
             link.detach()
-            resetDecoder()
-            live.value = false
         }
     }
 
+    private fun disconnect() {
+        openPipe = null
+        watching = false
+        holding = false
+        settling?.cancel()
+        disconnected()
+        resetDecoder()
+    }
+
+    protected open fun disconnected() = Unit
+
     fun retry() = pipes.execute {
         failure.value = null
-        live.value = false
-        open = false
-        watching = false
+        disconnect()
         link.detach()
-        if (decoder == null) resetDecoder()
         join()
     }
 
@@ -246,7 +255,9 @@ abstract class VideoFeed(
         inputAt = System.nanoTime()
         pipes.wake(this)
         post(fields("type" to "input", "input" to value))
-        if (value.string("kind") == "mouse") {
+        val kind = value.string("kind")
+        if (kind == "cancelInput") holding = false
+        if (kind == "mouse") {
             when (value.string("action")) {
                 "move" -> if (value.string("button") == "none") return@execute
                 "press" -> holding = true
@@ -283,23 +294,18 @@ abstract class VideoFeed(
         when (news) {
             DocumentLink.News.Open -> {
                 failure.value = null
-                open = true
+                openPipe = link.pipe
+                resetDecoder()
                 opened()
                 watch()
             }
 
             is DocumentLink.News.Lost -> {
-                open = false
-                watching = false
+                disconnect()
                 failure.value = news.reason
-                live.value = false
             }
 
-            DocumentLink.News.Closed -> {
-                open = false
-                watching = false
-                live.value = false
-            }
+            DocumentLink.News.Closed -> disconnect()
         }
     }
 
@@ -307,47 +313,50 @@ abstract class VideoFeed(
         val size = size ?: return
         sent = size
         watching = true
-        post(
-            fields(
-                "type" to "watch",
-                "size" to size,
-                "decoders" to decoders,
-                "opened" to pipes.takeChoice(session)
-            )
+        val request = fields(
+            "type" to "watch",
+            "size" to size,
+            "decoders" to decoders,
+            "opened" to pipes.takeChoice(this)
         )
+        post(watchRequest(request))
         watched()
     }
 
+    protected open fun watchRequest(request: JsonObject): JsonObject = request
+
     protected open fun watched() = Unit
 
-    internal fun frame(codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
-        val decoder = decoder
-        val took = decoder?.frame(bytes, key, codec) ?: true
+    internal fun frame(pipe: String, codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
+        val decoder = decoder ?: return true
+        if (openPipe != pipe) return true
+        val took = decoder.frame(bytes, key, codec)
         execute {
+            if (openPipe != pipe || this.decoder !== decoder) return@execute
             pipes.wake(this)
-            if (took && decoder != null && this.decoder === decoder) {
+            if (took) {
                 region.value = shows
-                live.value = true
+                live.value = decoder.showed
             }
         }
         return took
     }
 
-    internal fun message(json: ByteArray) {
+    internal fun message(pipe: String, json: ByteArray) {
         val message = runCatching { RuntimeJson.parseToJsonElement(json.decodeToString()) as? JsonObject }.getOrNull()
             ?: return
         execute {
-            if (!streaming) return@execute
+            if (openPipe != pipe) return@execute
             message.string("copied")?.let(copies::tryEmit)
             take(message)
         }
     }
 
-    internal fun stale(stale: Boolean) = execute {
-        if (!streaming) return@execute
+    internal fun stale(pipe: String, stale: Boolean) = execute {
+        if (openPipe != pipe) return@execute
         if (stale) {
             stale()
-        } else if (picture.value && decoder != null) {
+        } else if (decoder?.showed == true) {
             live.value = true
         }
         if (!stale && pipes.paced) decoder?.newest()
@@ -364,15 +373,11 @@ abstract class VideoFeed(
     override fun close() = pipes.execute {
         closed = true
         active = false
-        open = false
-        watching = false
-        live.value = false
+        disconnect()
         pipes.unfollow(this)
         joining?.cancel()
         link.close()
-        decoder?.close()
-        decoder = null
-        shows()
+        surface = null
     }
 
     private fun shows() = pipes.shows(this, active && decoder != null)
@@ -393,6 +398,33 @@ internal fun deviceDecoders(codec: VideoCodec, size: IntSize): List<String> {
         .filter { !it.isEncoder && !it.isAlias && type in it.supportedTypes }
         .sortedWith(compareBy({ !it.getCapabilitiesForType(type).isFormatSupported(format) }, { it.isSoftwareOnly }))
         .map { it.name }
+}
+
+// A slow display needs only the newest decoded picture. Its deadline is relative to
+// the last presentation, so replacing it cannot postpone a refresh indefinitely.
+internal class VideoPacer {
+    private var pending: Int? = null
+    private var shownAt = Long.MIN_VALUE
+
+    fun take(): Int? = pending.also { pending = null }
+
+    inline fun offer(index: Int, now: Long, gap: Long, discard: (Int) -> Unit): Long {
+        take()?.let(discard)
+        if (shownAt == Long.MIN_VALUE || gap == 0L) return 0
+        val remaining = gap - (now - shownAt)
+        if (remaining <= 0L) return 0
+        pending = index
+        return (remaining + 999_999) / 1_000_000
+    }
+
+    fun shown(now: Long) {
+        shownAt = now
+    }
+
+    fun reset() {
+        pending = null
+        shownAt = Long.MIN_VALUE
+    }
 }
 
 internal class VideoDecoder(
@@ -416,7 +448,10 @@ internal class VideoDecoder(
     private var configured: Stream? = null
     private var closed = false
     private var waiting = true
-    private var showed = false
+
+    @Volatile
+    var showed = false
+        private set
 
     private var askedFullSpeed = false
 
@@ -428,8 +463,7 @@ internal class VideoDecoder(
     private val failures = mutableMapOf<String, Int>()
     private val buffers = ArrayDeque<Int>()
 
-    private var held: Int? = null
-    private var shownAt = 0L
+    private val pacer = VideoPacer()
     private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
     fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec): Boolean = lock.withLock {
@@ -439,13 +473,14 @@ internal class VideoDecoder(
         try {
             if (key) {
                 again = null
-                val stream = type.pictureSize(bytes)?.let { Stream(type, it) }
-                if (stream != null && stream != configured) {
+                val size = type.pictureSize(bytes) ?: return false
+                val stream = Stream(type, size)
+                if (stream != configured) {
                     reset()
                     start = Keyframe(bytes.copied(), stream)
                     create(stream)
                 }
-            } else if (waiting) {
+            } else if (waiting || configured?.codec != type) {
                 return false
             }
             val current = checkNotNull(codec)
@@ -483,7 +518,6 @@ internal class VideoDecoder(
             fullSpeed(chosen)
         }
         name = chosen
-        showed = false
         configured = stream
         val next = MediaCodec.createByCodecName(chosen)
         codec = next
@@ -511,19 +545,14 @@ internal class VideoDecoder(
                     lock.withLock {
                         if (closed || this@VideoDecoder.codec !== codec) return
                         if (info.size <= 0) {
-                            runCatching { codec.releaseOutputBuffer(index, false) }
+                            discard(codec, index)
                             return
                         }
-                        val gap = pace()
-                        val now = System.nanoTime()
-                        if (gap > 0 && (held != null || now - shownAt < gap)) {
-                            held?.let { runCatching { codec.releaseOutputBuffer(it, false) } }
-                            held = index
+                        val delay = pacer.offer(index, System.nanoTime(), pace()) {
                             handler.removeCallbacks(showHeld)
-                            handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
-                        } else {
-                            show(codec, index)
+                            if (!discard(codec, it)) return
                         }
+                        if (delay > 0) handler.postDelayed(showHeld, delay) else show(codec, index)
                     }
                 }
 
@@ -564,22 +593,33 @@ internal class VideoDecoder(
         next.start()
     }
 
+    private fun discard(codec: MediaCodec, index: Int): Boolean = try {
+        codec.releaseOutputBuffer(index, false)
+        true
+    } catch (_: IllegalStateException) {
+        failed()
+        false
+    }
+
     private fun show(codec: MediaCodec, index: Int) {
-        runCatching { codec.releaseOutputBuffer(index, System.nanoTime()) }.onSuccess {
-            shownAt = System.nanoTime()
-            if (!showed) {
-                showed = true
-                start = null
-                name?.let(failures::remove)
-                rendered(this)
-            }
+        try {
+            codec.releaseOutputBuffer(index, System.nanoTime())
+        } catch (_: IllegalStateException) {
+            failed()
+            return
+        }
+        pacer.shown(System.nanoTime())
+        if (!showed) {
+            showed = true
+            start = null
+            name?.let(failures::remove)
+            rendered(this)
         }
     }
 
     private fun showHeld() {
         handler.removeCallbacks(showHeld)
-        val index = held ?: return
-        held = null
+        val index = pacer.take() ?: return
         codec?.let { show(it, index) }
     }
 
@@ -630,11 +670,15 @@ internal class VideoDecoder(
         name = null
         askedFullSpeed = false
         configured = null
+        showed = false
         again = null
-        held = null
+        pacer.reset()
         handler.removeCallbacks(showHeld)
-        runCatching { current?.stop() }
-        runCatching { current?.release() }
+        try {
+            current?.release()
+        } catch (error: IllegalStateException) {
+            Log.w("Kodosi", "Could not release the video decoder.", error)
+        }
         buffers.clear()
         waiting = true
         changed.signalAll()
@@ -642,15 +686,18 @@ internal class VideoDecoder(
 
     override fun close() {
         val released = CountDownLatch(1)
-        handler.post {
-            lock.withLock {
-                closed = true
-                reset()
+        val posted = handler.post {
+            try {
+                lock.withLock {
+                    closed = true
+                    reset()
+                }
+            } finally {
+                thread.quitSafely()
+                released.countDown()
             }
-            thread.quitSafely()
-            released.countDown()
         }
-        released.await(CLOSE_MS, TimeUnit.MILLISECONDS)
+        if (posted) released.await(CLOSE_MS, TimeUnit.MILLISECONDS)
     }
 
     // MediaFormat crop bounds are inclusive.

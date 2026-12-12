@@ -6,6 +6,7 @@ import Sparkle
 final class SparkleUpdateDriver: NSObject, AppUpdateDriver, SPUUpdaterDelegate {
     private var onWillInstallOnQuit: (@MainActor (Bool, @escaping () -> Void) -> Void)?
     private var onWillInstall: (@MainActor () -> Void)?
+    private var onAbort: (@MainActor () -> Void)?
     private lazy var controller = SPUStandardUpdaterController(
         startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil,
     )
@@ -13,9 +14,11 @@ final class SparkleUpdateDriver: NSObject, AppUpdateDriver, SPUUpdaterDelegate {
     func setHandlers(
         willInstallOnQuit: @escaping @MainActor (Bool, @escaping () -> Void) -> Void,
         willInstall: @escaping @MainActor () -> Void,
+        aborted: @escaping @MainActor () -> Void,
     ) {
         onWillInstallOnQuit = willInstallOnQuit
         onWillInstall = willInstall
+        onAbort = aborted
     }
 
     func start() throws -> Bool {
@@ -38,8 +41,13 @@ final class SparkleUpdateDriver: NSObject, AppUpdateDriver, SPUUpdaterDelegate {
     func updater(_: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock: @escaping () -> Void) -> Bool
     {
-        onWillInstallOnQuit?(item.isCriticalUpdate, immediateInstallationBlock)
+        guard let onWillInstallOnQuit else { return false }
+        onWillInstallOnQuit(item.isCriticalUpdate, immediateInstallationBlock)
         return true
+    }
+
+    func updater(_: SPUUpdater, didAbortWithError _: any Error) {
+        onAbort?()
     }
 
     func updater(_: SPUUpdater, willInstallUpdate _: SUAppcastItem) {

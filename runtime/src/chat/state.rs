@@ -1,23 +1,54 @@
 use std::collections::HashMap;
 
 use super::{
-    ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven, ChatItem, ChatNow, ChatPeer,
-    ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot, ChatSource, ChatState,
-    ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED,
-    MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
+    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatClip, ChatCommand, ChatFacts,
+    ChatGiven, ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture, ChatQueued, ChatSetting,
+    ChatSnapshot, ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS,
+    MOST_ITEMS, MOST_OUTPUT, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT,
+    ToolDetail, ToolKind, ToolState,
     mention::{Message, picture},
 };
 
 const MOST_SIZES: usize = 1024;
 
+// Providers can recycle a request number after a reconnect. Viewers only
+// answer the particular question they saw, by its own unique ID.
+pub(super) struct OpenAsk {
+    pub(super) id: String,
+    shown: ChatAsk,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Activity {
+    pub(super) helpers: u8,
+    pub(super) background: u32,
+}
+
+impl ChatTool {
+    pub(super) fn in_background(&self) -> bool {
+        matches!(
+            self.detail,
+            Some(ToolDetail::Command {
+                background: true,
+                ..
+            })
+        )
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Chat {
+    // A pipe can outlive both the provider and the conversation it displayed.
+    destination: String,
     revision: u64,
+    turn_since: u64,
     state: ChatState,
     now: Option<ChatNow>,
     facts: ChatFacts,
     items: Vec<ChatItem>,
-    asks: Vec<ChatAsk>,
+    activity: Option<Activity>,
+    asks: Vec<OpenAsk>,
+    returned: usize,
     queued: Vec<ChatQueued>,
     tasks: Vec<ChatTask>,
     commands: Vec<ChatCommand>,
@@ -32,6 +63,7 @@ pub(super) struct Chat {
 impl Chat {
     pub(super) fn at_home(home: Option<String>) -> Self {
         Self {
+            destination: uuid::Uuid::now_v7().to_string(),
             home,
             ..Self::default()
         }
@@ -41,14 +73,19 @@ impl Chat {
         self.home.as_deref()
     }
 
+    pub(super) fn destination(&self) -> &str {
+        &self.destination
+    }
+
     pub(super) fn snapshot(&self) -> ChatSnapshot {
         ChatSnapshot {
+            destination: self.destination.clone(),
             revision: self.revision,
             state: self.state,
             now: self.now.clone(),
             facts: self.facts.clone(),
             items: self.items.clone(),
-            asks: self.asks.clone(),
+            asks: self.shown_asks(),
             queued: self.queued.clone(),
             tasks: self.tasks.clone(),
             commands: self.commands.clone(),
@@ -59,10 +96,12 @@ impl Chat {
 
     pub(super) fn only_grew(&self) -> bool {
         !self.changes.is_empty()
-            && self
-                .changes
-                .iter()
-                .all(|change| matches!(change, ChatChange::Text { .. }))
+            && self.changes.iter().all(|change| {
+                matches!(
+                    change,
+                    ChatChange::Text { .. } | ChatChange::ToolText { .. }
+                )
+            })
     }
 
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
@@ -92,6 +131,39 @@ impl Chat {
         self.push_named(id, at, body);
     }
 
+    // Read older conversation items without replaying historical questions, turn
+    // transitions or queued messages into the active session.
+    pub(super) fn prepend(&mut self, load: impl FnOnce(&mut Chat)) {
+        let room = MOST_ITEMS - self.items.len();
+        if room == 0 {
+            return;
+        }
+        let mut prior = Self {
+            made: self.made,
+            home: self.home.clone(),
+            facts: self.facts.clone(),
+            ..Self::default()
+        };
+        load(&mut prior);
+        if prior.items.is_empty() {
+            return;
+        }
+        self.made = prior.made;
+        let skip = prior.items.len().saturating_sub(room);
+        let items = prior
+            .items
+            .into_iter()
+            .skip(skip)
+            .map(|mut item| {
+                item.body = self.sized(item.body);
+                item
+            })
+            .collect::<Vec<_>>();
+        self.activity = None;
+        self.items.splice(..0, items.iter().cloned());
+        self.changes.push(ChatChange::Prepend { items });
+    }
+
     pub(super) fn set_sources(&mut self, parent: &str, at: u64, sources: Vec<ChatSource>) {
         if sources.is_empty() || self.body(parent).is_none() {
             return;
@@ -106,11 +178,16 @@ impl Chat {
     }
 
     fn push_named(&mut self, id: String, at: u64, body: ChatBody) {
+        if matches!(body, ChatBody::Turn { .. }) {
+            // One provider batch can finish a turn and start the next.
+            self.turn_since = self.revision + 1;
+        }
         let item = ChatItem {
             id,
             at,
             body: self.sized(body),
         };
+        self.activity = None;
         self.items.push(item.clone());
         self.changes.push(ChatChange::Item { item });
         while self.items.len() > MOST_ITEMS {
@@ -123,7 +200,7 @@ impl Chat {
     fn forget(&mut self, id: &str) {
         self.changes.retain(|change| match change {
             ChatChange::Item { item } => item.id != id,
-            ChatChange::Text { id: text, .. } => text != id,
+            ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } => text != id,
             _ => true,
         });
     }
@@ -151,12 +228,18 @@ impl Chat {
         if item.body == body {
             return;
         }
+        self.activity = None;
         item.body = body;
         let item = item.clone();
+        self.publish(item);
+    }
+
+    fn publish(&mut self, item: ChatItem) {
+        let id = &item.id;
         self.changes
-            .retain(|change| !matches!(change, ChatChange::Text { id: text, .. } if text == id));
+            .retain(|change| !matches!(change, ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } if text == id));
         let earlier = self.changes.iter_mut().find(
-            |change| matches!(change, ChatChange::Item { item: earlier } if earlier.id == id),
+            |change| matches!(change, ChatChange::Item { item: earlier } if &earlier.id == id),
         );
         match earlier {
             Some(change) => *change = ChatChange::Item { item },
@@ -177,6 +260,87 @@ impl Chat {
         );
     }
 
+    pub(super) fn write_tool(&mut self, id: &str, kind: ToolKind, more: &str) {
+        let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
+            return;
+        };
+        let ChatBody::Tool { tool } = &mut item.body else {
+            return;
+        };
+        if more.is_empty() || !tool.state.is_open() {
+            return;
+        }
+        let (more, preview, limit, clip) = match (kind, &mut tool.detail) {
+            (ToolKind::Plan, Some(ToolDetail::Plan { text })) => {
+                let more = start_of(more, MOST_TEXT.saturating_sub(text.len()));
+                if more.is_empty() {
+                    return;
+                }
+                text.push_str(more);
+                (more, text, MOST_TEXT, None)
+            }
+            (ToolKind::Command, Some(ToolDetail::Command { output, .. })) => {
+                let clip = append_output(output, more);
+                (more, output, MOST_OUTPUT, clip)
+            }
+            _ => return,
+        };
+
+        // A new row needs its whole body. Otherwise keep just one append and
+        // one cut per tool until the next frame, even for very large bursts.
+        let pending = self.changes.iter_mut().rev().find(|change| match change {
+            ChatChange::Item { item } => item.id == id,
+            ChatChange::ToolText { id: earlier, .. } => earlier == id,
+            _ => false,
+        });
+        if let Some(ChatChange::Item { item: row }) = pending {
+            row.clone_from(item);
+            return;
+        }
+        // The last cut subsumes earlier ones unless a multibyte boundary
+        // shifted the prefix. In that case retain only the fresh preview.
+        if let Some(ChatChange::ToolText {
+            text,
+            clip: earlier,
+            ..
+        }) = pending
+            && text.len() + more.len() <= limit
+            && earlier
+                .as_ref()
+                .zip(clip.as_ref())
+                .is_none_or(|(a, b)| a.head == b.head)
+        {
+            text.push_str(more);
+            if clip.is_some() {
+                *earlier = clip;
+            } else if let Some(earlier) = earlier {
+                earlier.tail += more.encode_utf16().count() as u32;
+            }
+            return;
+        }
+        let (text, clip) = if pending.is_some() || more.len() > limit {
+            (
+                preview.clone(),
+                Some(ChatClip {
+                    head: 0,
+                    tail: preview.encode_utf16().count() as u32,
+                    separator: String::new(),
+                }),
+            )
+        } else {
+            (more.to_owned(), clip)
+        };
+        let next = ChatChange::ToolText {
+            id: id.to_owned(),
+            text,
+            clip,
+        };
+        match pending {
+            Some(change) => *change = next,
+            None => self.changes.push(next),
+        }
+    }
+
     pub(super) fn write(&mut self, id: &str, more: &str) {
         let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
             return;
@@ -191,49 +355,51 @@ impl Chat {
             return;
         }
         text.push_str(more);
-        let whole = self.changes.iter_mut().find_map(|change| match change {
-            ChatChange::Item {
-                item:
-                    ChatItem {
-                        id: earlier,
-                        body: ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. },
-                        ..
-                    },
-            } if earlier == id => Some(text),
-            _ => None,
-        });
-        if let Some(text) = whole {
+        let pending = self
+            .changes
+            .iter_mut()
+            .rev()
+            .find_map(|change| match change {
+                ChatChange::Text { id: earlier, text } if earlier == id => Some(text),
+                ChatChange::Item {
+                    item:
+                        ChatItem {
+                            id: earlier,
+                            body: ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. },
+                            ..
+                        },
+                } if earlier == id => Some(text),
+                _ => None,
+            });
+        if let Some(text) = pending {
             text.push_str(more);
-            return;
-        }
-        match self.changes.last_mut() {
-            Some(ChatChange::Text { id: last, text }) if last == id => text.push_str(more),
-            _ => self.changes.push(ChatChange::Text {
+        } else {
+            self.changes.push(ChatChange::Text {
                 id: id.to_owned(),
                 text: more.to_owned(),
-            }),
+            });
         }
     }
 
     pub(super) fn finish_text(&mut self, id: &str) {
-        let body = match self.body(id) {
-            Some(ChatBody::Text { text, live: true }) => ChatBody::Text {
-                text: text.clone(),
-                live: false,
-            },
-            Some(ChatBody::Reasoning { text, live: true }) => ChatBody::Reasoning {
-                text: text.clone(),
-                live: false,
-            },
-            _ => return,
+        let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
+            return;
         };
-        self.put(id, body);
+        match &mut item.body {
+            ChatBody::Text { live, .. } | ChatBody::Reasoning { live, .. } if *live => {
+                *live = false
+            }
+            _ => return,
+        }
+        let item = item.clone();
+        self.publish(item);
     }
 
     pub(super) fn remove(&mut self, id: &str) {
         let before = self.items.len();
         self.items.retain(|item| item.id != id);
         if self.items.len() != before {
+            self.activity = None;
             self.forget(id);
             self.changes.push(ChatChange::Remove { id: id.to_owned() });
         }
@@ -243,31 +409,66 @@ impl Chat {
         &self.items
     }
 
-    pub(super) fn helpers(&self) -> u8 {
-        let working = self
-            .items
-            .iter()
-            .filter(|item| {
-                matches!(&item.body, ChatBody::Tool { tool }
-                    if tool.kind == ToolKind::Agent && tool.state == ToolState::Running)
-            })
-            .count();
-        u8::try_from(working).unwrap_or(u8::MAX)
+    // Adding, replacing or removing a row invalidates these counts.
+    // Appending text or tool output leaves the running tools unchanged.
+    pub(super) fn activity(&mut self) -> Activity {
+        *self.activity.get_or_insert_with(|| {
+            let mut counts = Activity::default();
+            for item in &self.items {
+                let ChatBody::Tool { tool } = &item.body else {
+                    continue;
+                };
+                if tool.kind == ToolKind::Agent && tool.state == ToolState::Running {
+                    counts.helpers = counts.helpers.saturating_add(1);
+                }
+                if tool.state.is_open() && tool.in_background() {
+                    counts.background += 1;
+                }
+            }
+            counts
+        })
     }
 
-    pub(super) fn asks(&self) -> &[ChatAsk] {
+    pub(super) fn asks(&self) -> &[OpenAsk] {
         &self.asks
     }
 
-    pub(super) fn ask(&mut self, ask: ChatAsk) {
-        if self.asks.len() >= MOST_ASKS {
-            self.asks.remove(0);
+    fn shown_asks(&self) -> Vec<ChatAsk> {
+        self.asks.iter().map(|open| open.shown.clone()).collect()
+    }
+
+    pub(super) fn provider_ask(&self, shown: &str, answer: &ChatAnswer) -> Option<&str> {
+        let open = self.asks.iter().find(|open| open.shown.id == shown)?;
+        if matches!(answer, ChatAnswer::Always)
+            && !matches!(
+                open.shown.body,
+                AskBody::Permission {
+                    always: Some(_),
+                    ..
+                }
+            )
+        {
+            return None;
         }
-        self.asks.push(ask);
+        Some(&open.id)
+    }
+
+    // A displayed question may already have a person answering it and a
+    // provider waiting. Leave excess requests to the provider's fallback.
+    pub(super) fn can_ask(&self, id: &str) -> bool {
+        !id.is_empty()
+            && (self.asks.len() < MOST_ASKS || self.asks.iter().any(|open| open.id == id))
+    }
+
+    pub(super) fn ask(&mut self, mut ask: ChatAsk) {
+        debug_assert!(self.can_ask(&ask.id));
+        let id = std::mem::replace(&mut ask.id, uuid::Uuid::now_v7().to_string());
+        self.asks.retain(|open| open.id != id);
+        self.asks.push(OpenAsk { id, shown: ask });
         self.tell_asks();
     }
 
-    pub(super) fn close_asks(&mut self, over: impl Fn(&ChatAsk) -> bool) -> Vec<String> {
+    pub(super) fn close_asks(&mut self, over: impl Fn(&OpenAsk) -> bool) -> Vec<String> {
         let closed = self
             .asks
             .iter()
@@ -285,12 +486,41 @@ impl Chat {
         self.changes
             .retain(|change| !matches!(change, ChatChange::Asks { .. }));
         self.changes.push(ChatChange::Asks {
-            asks: self.asks.clone(),
+            asks: self.shown_asks(),
         });
     }
 
+    // Returned messages stay visible and removable, outside the dispatch queue.
     pub(super) fn queued(&self) -> &[ChatQueued] {
-        &self.queued
+        &self.queued[self.returned..]
+    }
+
+    pub(super) fn return_pending(&mut self) {
+        if self.queued().is_empty() {
+            return;
+        }
+        let reason = text!("This message was not sent to the new conversation.").to_string();
+        for queued in &mut self.queued[self.returned..] {
+            queued.given = None;
+            queued.starting = false;
+            queued.terminal = false;
+            queued.refused = Some(reason.clone());
+        }
+        self.returned = self.queued.len();
+        self.tell_queued();
+    }
+
+    pub(super) fn return_unconfirmed(&mut self, id: &str) {
+        if self.queued().first().is_some_and(|queued| queued.id == id) {
+            self.returned += 1;
+            self.refuse(
+                id,
+                Some(
+                    text!("Delivery is unconfirmed. Check the conversation before sending again.")
+                        .to_string(),
+                ),
+            );
+        }
     }
 
     pub(super) fn is_full(&self) -> bool {
@@ -307,6 +537,9 @@ impl Chat {
     }
 
     pub(super) fn queue_prompt(&mut self, text: &str, by: Option<ChatPerson>) -> Option<String> {
+        if text.trim().is_empty() || text.len() > super::MOST_MESSAGE {
+            return None;
+        }
         self.enqueue(text.to_owned().into(), by, Vec::new(), true)
     }
 
@@ -378,6 +611,9 @@ impl Chat {
     pub(super) fn unqueue(&mut self, id: &str) -> Option<ChatQueued> {
         let index = self.queued.iter().position(|queued| queued.id == id)?;
         let queued = self.queued.remove(index);
+        if index < self.returned {
+            self.returned -= 1;
+        }
         self.tell_queued();
         Some(queued)
     }
@@ -400,8 +636,12 @@ impl Chat {
     pub(super) fn give(&mut self, id: &str, given: ChatGiven) {
         let starts = self.state == ChatState::Idle
             && given == ChatGiven::Turn
-            && self.queued.first().is_some_and(|first| first.id == id)
-            && self.queued.iter().skip(1).all(|next| next.given.is_none());
+            && self.queued().first().is_some_and(|first| first.id == id)
+            && self
+                .queued()
+                .iter()
+                .skip(1)
+                .all(|next| next.given.is_none());
         self.change_queued(id, |queued| {
             queued.given = Some(given);
             queued.starting = starts && !queued.terminal && queued.refused.is_none();
@@ -559,9 +799,17 @@ impl Chat {
         });
     }
 
+    pub(super) fn can_stop(&self, revision: u64) -> bool {
+        matches!(self.state, ChatState::Working | ChatState::Asking)
+            && (self.turn_since..=self.revision).contains(&revision)
+    }
+
     pub(super) fn set_state(&mut self, state: ChatState, now: Option<ChatNow>) {
         if state == self.state && now == self.now {
             return;
+        }
+        if matches!(self.state, ChatState::Idle | ChatState::Away) {
+            self.turn_since = self.revision + 1;
         }
         self.state = state;
         self.now.clone_from(&now);
@@ -570,7 +818,12 @@ impl Chat {
         self.changes.push(ChatChange::State { state, now });
     }
 
+    pub(super) fn has_reset(&self) -> bool {
+        matches!(self.changes.first(), Some(ChatChange::Reset { .. }))
+    }
+
     pub(super) fn reset(&mut self) {
+        self.activity = None;
         self.items.clear();
         self.asks.clear();
         self.tasks.clear();
@@ -585,7 +838,13 @@ impl Chat {
                     | ChatChange::Peers { .. }
             )
         });
-        self.changes.insert(0, ChatChange::Reset);
+        self.destination = uuid::Uuid::now_v7().to_string();
+        self.changes.insert(
+            0,
+            ChatChange::Reset {
+                destination: self.destination.clone(),
+            },
+        );
         self.take_back_all();
     }
 }
@@ -613,15 +872,42 @@ pub(super) fn joined<'a>(
     result
 }
 
+const BREAK: &str = "\n…\n";
+
+fn ends(text: &str, budget: usize) -> (&str, &str) {
+    let head = start_of(text, budget * 3 / 5);
+    let tail = text.ceil_char_boundary(text.len() - (budget - head.len()));
+    (head, &text[tail..])
+}
+
+fn append_output(output: &mut String, more: &str) -> Option<ChatClip> {
+    if more.len() > 2 * MOST_OUTPUT {
+        // Neither end of the preview can reach the middle of this piece.
+        output.push_str(start_of(more, MOST_OUTPUT));
+        output.push_str(&more[more.ceil_char_boundary(more.len() - MOST_OUTPUT)..]);
+    } else {
+        output.push_str(more);
+    }
+    if output.len() <= MOST_OUTPUT {
+        return None;
+    }
+    let (head, tail) = ends(output, MOST_OUTPUT - BREAK.len());
+    let clip = ChatClip {
+        head: head.encode_utf16().count() as u32,
+        tail: tail.encode_utf16().count() as u32,
+        separator: BREAK.to_owned(),
+    };
+    output.replace_range(head.len()..output.len() - tail.len(), BREAK);
+    Some(clip)
+}
+
 pub(super) fn ends_of(text: &str, most: usize) -> String {
     if text.len() <= most {
         return text.to_owned();
     }
-    const BREAK: &str = "\n…\n";
     let Some(budget) = most.checked_sub(BREAK.len()) else {
         return start_of(text, most).to_owned();
     };
-    let head = start_of(text, budget * 3 / 5);
-    let tail = text.ceil_char_boundary(text.len() - (budget - head.len()));
-    format!("{head}{BREAK}{}", &text[tail..])
+    let (head, tail) = ends(text, budget);
+    format!("{head}{BREAK}{tail}")
 }

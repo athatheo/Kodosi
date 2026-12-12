@@ -621,10 +621,10 @@ Item {
                             CanvasStage {
                                 id: projectStage
 
-                                readonly property var shown: Models.Sessions.sessions.find(item => item.id === root.shownTerminal) || ({})
+                                readonly property SessionTile tile: terminal.item as SessionTile
 
-                                look: KodosiTheme.lookNamed(shown.look)
-                                chatting: (terminal.item as SessionTile)?.chatting ?? false
+                                look: tile?.look ?? KodosiTheme.look
+                                chatting: tile?.chatting ?? false
                                 anchors.fill: parent
                                 anchors.leftMargin: 6
                                 anchors.rightMargin: 6
@@ -634,7 +634,7 @@ Item {
                                 projectEmbedded: true
                                 radius: KodosiTheme.radiusXl
                                 tab: root.tabRect
-                                canvasSessionId: root.terminalShown && root.presentation.showsCanvas === true ? root.shownTerminal : ""
+                                canvasSession: root.terminalShown && root.presentation.showsCanvas === true ? tile?.session : null
                                 wide: root.presentation.canvasWide === true
                                 chosenWidth: root.presentation.canvasWidth || 0
                                 onHideRequested: {
@@ -644,23 +644,11 @@ Item {
                                 }
                                 onWideChosen: chosen => Models.Projects.setPresentation("canvasWide", chosen)
                                 onWidthChosen: chosen => Models.Projects.setPresentation("canvasWidth", chosen)
-                                onAsked: {
-                                    const tile = terminal.item as SessionTile;
-                                    if (tile)
-                                        tile.forceTerminalFocus();
-                                }
+                                onAsked: tile?.forceTerminalFocus()
                                 onInspectSessionRequested: id => root.inspectSessionRequested(id)
                                 onShareSessionRequested: id => root.shareSessionRequested(id)
-                                onCloseRequested: {
-                                    const tile = terminal.item as SessionTile;
-                                    if (tile)
-                                        tile.requestClose();
-                                }
-                                onFindRequested: {
-                                    const tile = terminal.item as SessionTile;
-                                    if (tile)
-                                        tile.findInChat();
-                                }
+                                onCloseRequested: tile?.requestClose()
+                                onFindRequested: tile?.findInChat()
                                 onYChanged: Qt.callLater(root.placeTab)
                                 onWidthChanged: Qt.callLater(root.placeTab)
 

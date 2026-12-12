@@ -125,10 +125,10 @@ private struct SidebarMenuList: View {
                 NSApp.orderFrontStandardAboutPanel(nil)
             }
             .closesFlyout($usage)
-            PanelMenuRow(Text("Check for Updates…"), icon: .symbol(.download), identifier: "sidebar.updates") {
-                deps.updater.check()
+            PanelMenuRow(Text(verbatim: deps.updater.actionTitle), icon: .symbol(.download), identifier: "sidebar.updates") {
+                deps.updater.restart()
             }
-            .disabled(!deps.updater.started)
+            .disabled(!deps.updater.canAct)
             .closesFlyout($usage)
             if deps.account.userId != nil {
                 PanelMenuDivider()

@@ -62,8 +62,10 @@ class DocumentLink(
         if (pipe != registering) renew(pipe)
     }
 
-    fun send(bytes: ByteArray) {
-        val pipe = pipe ?: return
+    /** True only when the runtime accepted every part on this pipe. */
+    fun send(bytes: ByteArray): Boolean {
+        val pipe = pipe ?: return false
+        if (next == null || bytes.isEmpty()) return false
         var offset = 0
         while (offset < bytes.size) {
             val end = minOf(offset + PART_BYTES, bytes.size)
@@ -77,10 +79,11 @@ class DocumentLink(
             )
             if (result != Ffi.OK) {
                 renew(pipe)
-                return
+                return false
             }
             offset = end
         }
+        return true
     }
 
     fun receive(event: RuntimeEvent) {
@@ -94,6 +97,7 @@ class DocumentLink(
             }
 
             "document.lost" -> {
+                next = null
                 filling.reset()
                 onNews(News.Lost(event.string("message")))
             }

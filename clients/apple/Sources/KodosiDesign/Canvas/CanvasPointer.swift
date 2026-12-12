@@ -59,7 +59,7 @@ struct BrowserPointersLayer: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ForEach(feed.window.pointers) { pointer in
+            ForEach(feed.pointers) { pointer in
                 if let at = feed.viewPoint(x: pointer.x, y: pointer.y, in: geometry.size) {
                     let tint = PersonTint.color(for: pointer.person)
                     ZStack(alignment: .topLeading) {
@@ -72,7 +72,7 @@ struct BrowserPointersLayer: View {
                             .fixedSize()
                     }
                     .offset(x: at.x, y: at.y)
-                    .animation(theme.motion.snappy, value: pointer)
+                    .animation(theme.motion.reduced ? nil : .linear(duration: 1.0 / 30), value: pointer)
                 }
             }
         }

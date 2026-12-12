@@ -37,6 +37,23 @@ public sealed class ConnectionLeaseTests(PostgresFixture postgres)
         Assert.True(third.Held);
     }
 
+    [Fact]
+    public async Task StoppingDuringAProbeReleasesTheLeaseForTheNextHost()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await postgres.CreateDatabaseAsync(ct);
+        var clock = new ManualClock();
+        for (var i = 0; i < 5; i++)
+        {
+            await using var host = Lease(connection, TimeSpan.Zero, clock);
+            await host.StartAsync(ct);
+            Assert.True(host.Held);
+            clock.Advance(ConnectionLease.ProbeInterval);
+            await Task.WhenAll(host.StopAsync(ct), host.StopAsync(ct));
+            Assert.False(host.Held);
+        }
+    }
+
     private sealed class Lifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

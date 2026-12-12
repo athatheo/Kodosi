@@ -18,7 +18,6 @@ Item {
     property string askTitle: ""
     property real pressedAt: 0
     property point pressedPoint: Qt.point(0, 0)
-    property int pressedButton: Qt.NoButton
     property int clicks: 0
     readonly property string browserState: browser.state || ""
     readonly property var activeTab: (browser.tabs || []).find(tab => tab.active) || null
@@ -29,7 +28,7 @@ Item {
         : video.showing
     readonly property bool live: showing === "live"
     readonly property bool pictured: live || showing === "resting"
-    readonly property bool wakes: browserState === "asleep" && failure.length === 0 && !offline && KodosiTheme.shown
+    readonly property bool wakes: visible && browserState === "asleep" && failure.length === 0 && !offline && KodosiTheme.shown
     readonly property var parts: video.window
     readonly property var tabs: (parts.tabs || []).length > 0 ? parts.tabs
         : (browser.tabs || []).map(tab => ({ id: tab.id, title: tab.title, address: tab.url, active: tab.active, loading: false, blocked: 0 }))
@@ -42,13 +41,42 @@ Item {
         : adblockPaused ? qsTr("Paused on this site")
         : blockedCount > 0 ? qsTr("%n blocked", "", blockedCount)
         : qsTr("Nothing blocked")
-    readonly property bool choosing: !!parts.chooser
+    readonly property string fileRequest: parts.chooser ? (parts.chooser.id || "legacy") : ""
+    property string picking: ""
 
     signal asking(string words)
 
-    onChoosingChanged: {
-        if (choosing && !Models.DesktopFiles.requestPageFiles(sessionId, parts.chooser.several === true))
-            video.step({ kind: "files", paths: [] });
+    function pickFiles(): void {
+        if (!fileRequest || picking === fileRequest || Models.DesktopFiles.busy || !visible)
+            return;
+        picking = fileRequest;
+        if (!Models.DesktopFiles.requestPageFiles(sessionId, fileRequest, parts.chooser.several === true))
+            video.step({ kind: "files", chooser: fileRequest, paths: [] });
+    }
+    onFileRequestChanged: {
+        picking = "";
+        pickFiles();
+    }
+    onVisibleChanged: {
+        if (!visible)
+            video.mute();
+        pickFiles();
+    }
+    onOfflineChanged: {
+        if (offline)
+            video.mute();
+    }
+    Connections {
+        target: Models.DesktopFiles
+
+        function onBusyChanged() {
+            if (!Models.DesktopFiles.busy)
+                Qt.callLater(root.pickFiles);
+        }
+        function onPageFilesPicked(sessionId: string, chooser: string, files: list<url>) {
+            if (sessionId === root.sessionId && chooser === root.fileRequest && chooser === root.picking)
+                Models.Canvas.giveFiles(sessionId, chooser, files);
+        }
     }
     onWakesChanged: {
         if (wakes)
@@ -62,9 +90,9 @@ Item {
     Connections {
         target: Models.Canvas
 
-        function onFilesGiven(sessionId: string, paths: list<string>) {
-            if (sessionId === root.sessionId)
-                video.step({ kind: "files", paths: paths });
+        function onFilesGiven(sessionId: string, chooser: string, keys: list<string>) {
+            if (sessionId === root.sessionId && chooser === root.fileRequest)
+                video.step({ kind: "files", chooser: chooser, paths: keys });
         }
     }
 
@@ -128,7 +156,6 @@ Item {
         clicks = now - pressedAt < 450 && near ? Math.min(3, clicks + 1) : 1;
         pressedAt = now;
         pressedPoint = Qt.point(mouse.x, mouse.y);
-        pressedButton = mouse.button;
         video.pointer("press", mouse.x, mouse.y, mouse.button, clicks, mouse.modifiers);
     }
 
@@ -147,7 +174,7 @@ Item {
                 id: tabsArea
 
                 x: 6
-                width: Math.min(contentWidth, strip.width - x - newTab.width - 10)
+                width: Math.max(0, Math.min(contentWidth, strip.width - x - newTab.width - sound.width - signIns.width - 16))
                 height: 26
                 anchors.verticalCenter: parent.verticalCenter
                 contentWidth: tabRow.implicitWidth
@@ -314,6 +341,47 @@ Item {
                 Accessible.name: qsTr("New tab")
                 objectName: "canvas.browser.newTab"
                 onClicked: root.newTab()
+            }
+            KIconButton {
+                id: sound
+
+                anchors.right: signIns.left
+                anchors.rightMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "speaker"
+                size: 26
+                active: video.listening
+                open: video.waitingForSound && (soundDelay.running || soundHint.running)
+                enabled: video.listening || (!root.offline && root.parts.selection != null)
+                Accessible.name: active ? qsTr("Mute on this device") : qsTr("Turn on sound on this device")
+                objectName: "canvas.browser.sound"
+                onClicked: video.toggleSound()
+            }
+            KIconButton {
+                id: signIns
+
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "key"
+                size: 26
+                Accessible.name: qsTr("Sign-in options")
+                objectName: "canvas.browser.signIns"
+                open: signInHelp.visible
+                onClicked: signInHelp.open()
+            }
+            KDialog {
+                id: signInHelp
+
+                title: qsTr("Sign-in options")
+                standardButtons: Dialog.Ok
+                PlainLabel {
+                    width: 340
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.")
+                        + "\n\n" + (root.browser.ownSignIns === true ? sharedTag.explanation
+                            : qsTr("For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session."))
+                }
             }
             KMenu {
                 id: tabMenu
@@ -624,6 +692,8 @@ Item {
                 }
             }
             Tag {
+                id: sharedTag
+
                 readonly property string explanation: qsTr("This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.")
 
                 visible: root.browser.ownSignIns === true
@@ -669,7 +739,13 @@ Item {
 
             Behavior on color { ColorAnimation { duration: KodosiTheme.motionFade } }
 
+            onActiveFocusChanged: {
+                if (!activeFocus && root.live)
+                    video.step({ kind: "cancelInput" });
+            }
             Keys.onPressed: event => {
+                if (!root.live)
+                    return;
                 pointer.shown = null;
                 highlight.dismiss();
                 if (event.matches(StandardKey.Paste)) {
@@ -692,7 +768,7 @@ Item {
                 canvas: Models.Canvas
                 sessionId: root.sessionId
                 offline: root.offline
-                active: !root.browser.problem && KodosiTheme.shown
+                active: root.visible && !root.browser.problem && KodosiTheme.shown
                 rest: root.live ? 0 : 1
                 opacity: root.pictured ? 1 : 0
                 visible: opacity > 0
@@ -716,7 +792,7 @@ Item {
             }
             MouseArea {
                 anchors.fill: parent
-                enabled: root.pictured
+                enabled: root.live
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 hoverEnabled: true
                 cursorShape: root.cursor(root.parts.shape || "")
@@ -728,7 +804,7 @@ Item {
                     root.press(mouse);
                 }
                 onReleased: mouse => video.pointer("release", mouse.x, mouse.y, mouse.button, root.clicks, mouse.modifiers)
-                onCanceled: video.pointer("release", root.pressedPoint.x, root.pressedPoint.y, root.pressedButton, root.clicks, 0)
+                onCanceled: video.step({ kind: "cancelInput" })
                 onPositionChanged: mouse => {
                     const held = mouse.buttons & Qt.LeftButton ? Qt.LeftButton : mouse.buttons & Qt.RightButton ? Qt.RightButton
                         : mouse.buttons & Qt.MiddleButton ? Qt.MiddleButton : Qt.NoButton;
@@ -989,11 +1065,13 @@ Item {
                 }
             }
             Repeater {
-                model: root.parts.pointers || []
+                model: video.pointers.length
 
                 Rectangle {
-                    required property var modelData
-                    readonly property var at: video.viewPoint(modelData.x, modelData.y)
+                    required property int index
+                    readonly property var peer: video.pointers[index]
+                    readonly property var at: peer && video.width && video.height && root.parts.width && root.parts.height
+                        ? video.viewPoint(peer.x, peer.y) : null
 
                     x: at ? at.x : 0
                     y: at ? at.y : 0
@@ -1001,17 +1079,48 @@ Item {
                     width: name.implicitWidth + 10
                     height: name.implicitHeight + 2
                     radius: height / 2
-                    color: Identity.personTint(modelData.person)
+                    color: peer ? Identity.personTint(peer.person) : "transparent"
 
                     PlainLabel {
                         id: name
 
                         anchors.centerIn: parent
-                        text: parent.modelData.name
+                        text: parent.peer ? parent.peer.name : ""
                         color: KodosiTheme.onTint
                         font.pixelSize: KodosiTheme.fontCaption
                     }
                 }
+            }
+            Timer {
+                id: soundDelay
+
+                interval: 1000
+                running: video.waitingForSound
+                onTriggered: soundHint.restart()
+            }
+            Timer {
+                id: soundHint
+
+                interval: 4000
+            }
+            PlainLabel {
+                anchors.top: parent.top
+                anchors.topMargin: 12
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(0, Math.min(implicitWidth, parent.width - 24))
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                leftPadding: 16
+                rightPadding: 16
+                topPadding: 9
+                bottomPadding: 9
+                font.pixelSize: KodosiTheme.fontFootnote
+                text: qsTr("If there’s no sound, pause the video and play it again.")
+                opacity: root.live && video.waitingForSound && !soundDelay.running && soundHint.running ? 1 : 0
+                visible: opacity > 0
+                background: Raised { radius: 16; fill: KodosiTheme.lifted; elevation: 2 }
+
+                Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
             }
             KMenu {
                 id: pageMenu

@@ -316,7 +316,7 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
                         when (form) {
                             FactsForm.WHOLE -> stringResource(
                                 R.string.chat_limit_percent,
-                                shortUsageWindow(limit.hours, limit.scope),
+                                shortUsageWindow(limit.minutes, limit.scope),
                                 limit.used
                             )
 
@@ -324,7 +324,7 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
 
                             FactsForm.LEAST -> null
                         },
-                        stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
+                        stringResource(R.string.chat_usage_used, usageWindow(limit.minutes, limit.scope), limit.used)
                     )
                 }
             }
@@ -390,7 +390,7 @@ internal fun ChatUsage(facts: ChatFacts) {
         facts.limits.forEach { limit ->
             UsageLine(
                 { UsageDial(limit, 22.dp) },
-                stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used),
+                stringResource(R.string.chat_usage_used, usageWindow(limit.minutes, limit.scope), limit.used),
                 ChatWords.resetIn(limit)?.let { stringResource(R.string.chat_resets_in, it) }
             )
         }

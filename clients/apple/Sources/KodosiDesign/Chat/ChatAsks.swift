@@ -6,10 +6,15 @@ struct ChatAskCard: View {
     let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
+    let showTerminal: () -> Void
 
     var body: some View {
         Group {
             switch ask.body {
+            case .terminal:
+                Button(action: showTerminal) { Text("Answer in terminal", bundle: .module) }
+                    .buttonStyle(.kodosi(.primary, size: .small))
+                    .accessibilityIdentifier("chat.ask.terminal")
             case let .permission(tool, always, helper):
                 ChatPermission(chat: chat, ask: ask, agent: agent, tool: tool, always: always, helper: helper)
             case let .question(questions):
@@ -84,7 +89,7 @@ private struct ChatPermission: View {
         ViewThatFits(in: .vertical) {
             card(command: 140, lines: 14)
             card(command: 56, lines: 4)
-            card(command: 0, lines: 0)
+            SteadyScrollView { card(command: 140, lines: 14) }
         }
     }
 
@@ -95,7 +100,7 @@ private struct ChatPermission: View {
                     StepSymbol(kind: tool.kind)
                     Text(verbatim: tool.target.isEmpty ? tool.name : tool.target)
                         .appTextStyle(.mono).foregroundStyle(theme.colors.ink)
-                        .lineLimit(whole == nil || command == 0 ? 3 : 1).truncationMode(.middle)
+                        .lineLimit(whole == nil ? 3 : 1).truncationMode(.middle)
                         .textSelection(.enabled)
                         .help(tool.name)
                 }
@@ -104,9 +109,9 @@ private struct ChatPermission: View {
                 Label { Text(verbatim: helper) } icon: { Image(icon: .agents) }
                     .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
             }
-            if let whole, command > 0 {
+            if let whole {
                 CodeTile(text: whole, most: command)
-            } else if whole == nil, case let .change(_, _, _, lines, _)? = tool.detail, !lines.isEmpty, most > 0 {
+            } else if case let .change(_, _, _, lines, _)? = tool.detail, !lines.isEmpty {
                 ChangeLines(lines: lines, most: most)
             }
             ViewThatFits(in: .horizontal) {
@@ -133,28 +138,23 @@ private struct ChatPermission: View {
 
     @ContentBuilder
     private var alwaysKey: some View {
-        if let offer {
-            let offered = Text(verbatim: offer).monospaced(Self.code(always)).foregroundStyle(theme.colors.inkMuted)
-            AnswerKey(chat: chat, ask: ask, answer: .always, kind: .secondary, label: Text("Always \(offered)", bundle: .module))
-                .help(offer)
+        if let always {
+            let offer = label(for: always.target)
+            let offered = Text(verbatim: offer.text).monospaced(offer.code).foregroundStyle(theme.colors.inkMuted)
+            let label = always.session
+                ? Text("This session · \(offered)", bundle: .module)
+                : Text("Always \(offered)", bundle: .module)
+            AnswerKey(chat: chat, ask: ask, answer: .always, kind: .secondary, label: label)
+                .help(label)
                 .accessibilityIdentifier("chat.ask.always")
         }
     }
 
-    private var offer: String? {
-        switch always {
-        case let .rule(_, text): text
-        case let .mode(mode): ChatWords.mode(mode)
-        case let .folder(name): name
-        case nil: nil
+    private func label(for target: AskAlways.Target) -> (text: String, code: Bool) {
+        switch target {
+        case let .rule(text): (text, true)
+        case let .mode(mode): (ChatWords.mode(mode), false)
         }
-    }
-
-    private static func code(_ always: AskAlways?) -> Bool {
-        if case .mode? = always {
-            return false
-        }
-        return true
     }
 }
 
@@ -164,7 +164,9 @@ private struct ChatQuestions: View {
     let ask: ChatAsk
     let agent: AgentKind
     let questions: [ChatQuestion]
-    @State private var picked: [Int: [String]] = [:]
+    private var picked: [Int: [String]] {
+        chat.picks(for: ask)
+    }
 
     private var direct: Bool {
         questions.count == 1 && !questions[0].multiple
@@ -179,17 +181,22 @@ private struct ChatQuestions: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            VStack(alignment: .leading, spacing: 10) {
-                header
-                list
-                sendKey
-            }
+            complete
             VStack(alignment: .leading, spacing: 10) {
                 header
                 SteadyScrollView { VStack(alignment: .leading, spacing: 14) { list } }
                     .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true)
                 sendKey
             }
+            SteadyScrollView { complete }
+        }
+    }
+
+    private var complete: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            list
+            sendKey
         }
     }
 
@@ -210,8 +217,19 @@ private struct ChatQuestions: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(question.question).appTextStyle(.body).foregroundStyle(theme.colors.ink).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
-                            sent: sent != nil) { choose($0, in: index) }
+                if !question.options.isEmpty {
+                    ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
+                                sent: sent != nil) { choose($0, in: index) }
+                } else if !direct {
+                    TextField("", text: Binding(
+                        get: { picked[index]?.first ?? "" },
+                        set: { chat.pick([$0], at: index, for: ask) },
+                    ))
+                    .textFieldStyle(WellTextFieldStyle())
+                    .disabled(sent != nil)
+                    .accessibilityLabel(Text(verbatim: question.question))
+                    .accessibilityIdentifier("chat.ask.field.\(index)")
+                }
             }
         }
     }
@@ -221,7 +239,9 @@ private struct ChatQuestions: View {
         if !direct {
             Button { send() } label: { Text("Send", bundle: .module) }
                 .buttonStyle(.kodosi(.primary, size: .small))
-                .disabled(sent != nil || questions.indices.contains { (picked[$0] ?? []).isEmpty })
+                .disabled(!chat.canWrite || sent != nil || questions.indices.contains { index in
+                    (picked[index] ?? []).allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                })
                 .accessibilityIdentifier("chat.ask.send")
         }
     }
@@ -241,7 +261,7 @@ private struct ChatQuestions: View {
         } else {
             chosen = [label]
         }
-        withAnimation(theme.motion.snappy) { picked[index] = chosen }
+        withAnimation(theme.motion.snappy) { chat.pick(chosen, at: index, for: ask) }
     }
 
     private func send() {
@@ -323,7 +343,7 @@ private struct ChatPlan: View {
         ViewThatFits(in: .vertical) {
             card(most: 260)
             card(most: 120)
-            card(most: 0)
+            SteadyScrollView { card(most: 260) }
         }
     }
 
@@ -335,7 +355,7 @@ private struct ChatPlan: View {
                     Text(verbatim: ChatWords.mode(.plan)).appTextStyle(.subhead).foregroundStyle(theme.colors.ink)
                 }
             }
-            if !text.isEmpty, most > 0 {
+            if !text.isEmpty {
                 SteadyScrollView {
                     AgentProse(text: text, live: false).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }

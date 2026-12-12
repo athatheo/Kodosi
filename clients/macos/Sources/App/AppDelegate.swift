@@ -140,15 +140,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let local = dependencies.sessions.count(where: { $0.kind == .local })
         let restarting = dependencies.updater.restarting
         let stops = dependencies.restartStops
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
         if dependencies.updater.restartingQuietly {
-            guard stops == 0 else {
+            guard dependencies.updater.canFinishQuietRestart(
+                stops: stops, listening: listening, working: dependencies.dosi.workingHere,
+            ) else {
                 dependencies.updater.restartCancelled()
                 return .terminateCancel
             }
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
         let guiding = PrivacyGuide.shared.isShowing && !restarting
-        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
         if !quitChosen, !storageBootstrap.isIsolated,
            !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding),
            let warning = Self.quitWarning(
@@ -206,16 +208,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         dosiWorkingHere: Bool,
         dosiListening: Bool,
     ) -> QuitWarning? {
-        if restarting {
-            guard stopsHost, restartStops > 0 else { return nil }
-            return QuitWarning(
-                title: String(localized: "Restart Kodosi to update?"),
-                message: String(localized: "\(restartStops) running programs stop."),
-                confirm: String(localized: "Restart"),
-            )
-        }
         var parts: [String] = []
-        if stopsHost, localSessions > 0 {
+        if restarting {
+            if stopsHost, restartStops > 0 {
+                parts.append(String(localized: "\(restartStops) running programs stop."))
+            }
+        } else if stopsHost, localSessions > 0 {
             parts.append(String(localized: "\(localSessions) sessions on this Mac stop. They start again when Kodosi opens."))
         }
         if let dosi = dosiQuitNote(stopsHost: stopsHost, workingHere: dosiWorkingHere, listening: dosiListening) {
@@ -223,9 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         guard !parts.isEmpty else { return nil }
         return QuitWarning(
-            title: String(localized: "Quit Kodosi?"),
+            title: restarting ? String(localized: "Restart Kodosi to update?") : String(localized: "Quit Kodosi?"),
             message: parts.joined(separator: " "),
-            confirm: String(localized: "Quit"),
+            confirm: restarting ? String(localized: "Restart") : String(localized: "Quit"),
         )
     }
 

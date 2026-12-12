@@ -306,6 +306,28 @@ public enum CanvasError: LocalizedError, Equatable {
     }
 }
 
+/// A snapshot replaces all visible pointers. Motion changes just the named viewers.
+enum BrowserMessage: Decodable, Sendable {
+    case motion([BrowserWindow.Pointer])
+    case snapshot(BrowserWindow, pointers: [BrowserWindow.Pointer], copied: String?, icons: [String: String])
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.motion) {
+            self = try .motion(container.decode([BrowserWindow.Pointer].self, forKey: .motion))
+        } else {
+            self = try .snapshot(
+                BrowserWindow(from: decoder),
+                pointers: container.decode([BrowserWindow.Pointer].self, forKey: .pointers),
+                copied: container.decodeIfPresent(String.self, forKey: .copied),
+                icons: container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:],
+            )
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case motion, pointers, copied, icons }
+}
+
 public struct BrowserWindow: Decodable, Equatable, Sendable {
     public struct Pointer: Decodable, Equatable, Identifiable, Sendable {
         public let viewer: String
@@ -354,6 +376,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     public struct Chooser: Decodable, Equatable, Sendable {
+        public let id: String?
         public let several: Bool
     }
 
@@ -398,15 +421,13 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     public var tabs: [Tab] = []
+    public var selection: UInt32?
     public var width = 0
     public var height = 0
     public var shape = ""
-    public var pointers: [Pointer] = []
     public var menu: Menu?
     public var dialog: Dialog?
     public var chooser: Chooser?
-    public var copied: String?
-    public var icons: [String: String] = [:]
     public var layer: UInt32?
     public var adblock = Adblock()
 
@@ -419,26 +440,25 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tabs = try container.decodeIfPresent([Tab].self, forKey: .tabs) ?? []
+        selection = try container.decodeIfPresent(UInt32.self, forKey: .selection)
         width = try container.decode(Int.self, forKey: .width)
         height = try container.decode(Int.self, forKey: .height)
         shape = try container.decode(String.self, forKey: .shape)
-        pointers = try container.decode([Pointer].self, forKey: .pointers)
         menu = try container.decodeIfPresent(Menu.self, forKey: .menu)
         dialog = try container.decodeIfPresent(Dialog.self, forKey: .dialog)
         chooser = try container.decodeIfPresent(Chooser.self, forKey: .chooser)
-        copied = try container.decodeIfPresent(String.self, forKey: .copied)
-        icons = try container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
         layer = try container.decodeIfPresent(UInt32.self, forKey: .layer)
         adblock = try container.decodeIfPresent(Adblock.self, forKey: .adblock) ?? Adblock()
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, width, height, shape, pointers, menu, dialog, chooser, copied, icons, layer, adblock
+        case tabs, selection, width, height, shape, menu, dialog, chooser, layer, adblock
     }
 }
 
 public enum BrowserInput: Encodable, Equatable, Sendable {
     case viewer(ViewerInput)
+    case cancelInput
     case open(String)
     case back, forward, reload
     case tab(String)
@@ -446,7 +466,7 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
     case closeTab(String)
     case choose(menu: Int, choice: Int?)
     case dialog(accept: Bool, text: String?)
-    case files([String])
+    case files([String], chooser: String?)
     case adblock(enabled: Bool, site: Bool)
 
     public func encode(to encoder: any Encoder) throws {
@@ -458,6 +478,8 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
         switch self {
         case .viewer:
             break
+        case .cancelInput:
+            try container.encode("cancelInput", forKey: .kind)
         case let .open(address):
             try container.encode("open", forKey: .kind)
             try container.encode(address, forKey: .address)
@@ -483,7 +505,8 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
             try container.encode("dialog", forKey: .kind)
             try container.encode(accept, forKey: .accept)
             try container.encodeIfPresent(text, forKey: .text)
-        case let .files(paths):
+        case let .files(paths, chooser):
+            try container.encodeIfPresent(chooser, forKey: .chooser)
             try container.encode("files", forKey: .kind)
             try container.encode(paths, forKey: .paths)
         case let .adblock(enabled, site):
@@ -494,7 +517,7 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
     }
 
     private enum Field: String, CodingKey {
-        case kind, text, address, id, menu, choice, accept, paths, enabled, site
+        case kind, text, address, id, menu, choice, accept, paths, chooser, enabled, site
     }
 }
 

@@ -116,7 +116,7 @@ FocusScope {
             onPictureOpened: name => viewer.show(name)
             onFinishedFinding: dock.focusComposer()
             onDraftRequested: words => {
-                if (!root.chat.canWrite || root.chat.asking)
+                if (!root.shown || !root.chat.canWrite || root.chat.ask.id)
                     return
                 root.chat.draft = words
                 dock.focusComposer()
@@ -189,8 +189,8 @@ FocusScope {
         identifier: "chat.drop"
         onMentionChosen: target => dock.mention(target)
         onHandOffChosen: target => {
-            root.chat.handOff(target.id)
-            thread.toEnd(true)
+            if (root.chat.handOff(target.id))
+                thread.toEnd(true)
         }
     }
 }

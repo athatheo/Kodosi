@@ -1,5 +1,5 @@
 import { say } from "@notes/words";
-import { button, type IconName, icon, label, make } from "./dom";
+import { button, type IconName, icon, label, make, moveFocus } from "./dom";
 import type { SharePayload, ShareTarget } from "./share";
 
 export interface ContextAction {
@@ -10,6 +10,7 @@ export interface ContextAction {
 }
 
 export interface ContextMenuRequest {
+  readonly source?: HTMLElement | undefined;
   readonly x: number;
   readonly y: number;
   readonly heading: string;
@@ -23,11 +24,12 @@ export interface ContextMenuRequest {
 export class ContextMenu {
   readonly root = make("div", "ctx-menu");
   private isOpen = false;
+  private source: HTMLElement | undefined;
   private readonly onToggle: (() => void) | undefined;
   private readonly onOutside = (event: PointerEvent) => {
     if (!this.isOpen) return;
     if (event.target instanceof Node && this.root.contains(event.target)) return;
-    this.hide();
+    this.hide(false);
   };
   private readonly onKey = (event: KeyboardEvent) => {
     if (!this.isOpen) return;
@@ -35,7 +37,14 @@ export class ContextMenu {
       event.preventDefault();
       event.stopPropagation();
       this.hide();
+      return;
     }
+    if (!this.source) return;
+    if (event.key === "Tab") {
+      this.hide();
+      return;
+    }
+    moveFocus(event, this.root, "button");
   };
   private readonly onClose = () => this.hide();
 
@@ -88,6 +97,7 @@ export class ContextMenu {
           });
 
           const sendNow = button("target-now");
+          sendNow.setAttribute("role", "menuitem");
           sendNow.append(icon("send"));
           label(sendNow, say("Send now to {name}", { name: target.name }));
           sendNow.addEventListener("mousedown", (e) => e.preventDefault());
@@ -122,15 +132,17 @@ export class ContextMenu {
       parts.push(actSec);
     }
 
+    this.source?.setAttribute("aria-expanded", "false");
+    this.source = req.source;
+    this.source?.setAttribute("aria-expanded", "true");
     this.root.replaceChildren(...parts);
     this.root.hidden = false;
     this.isOpen = true;
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const rect = this.root.getBoundingClientRect();
-    const w = rect.width || 272;
-    const h = rect.height || 240;
+    const w = this.root.offsetWidth;
+    const h = this.root.offsetHeight;
 
     const flipX = req.x + w > vw - 10;
     const flipY = req.y + h > vh - 10;
@@ -141,12 +153,16 @@ export class ContextMenu {
     this.root.style.top = `${top}px`;
     this.root.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
     this.root.dataset.open = "true";
+    if (this.source) this.root.querySelector("button")?.focus({ preventScroll: true });
     this.onToggle?.();
   }
 
-  hide(): void {
+  hide(returnFocus = true): void {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.source?.setAttribute("aria-expanded", "false");
+    if (returnFocus) this.source?.focus({ preventScroll: true });
+    this.source = undefined;
     delete this.root.dataset.open;
     this.root.hidden = true;
     this.onToggle?.();

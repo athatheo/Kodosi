@@ -27,9 +27,10 @@ read without opening it; the mark shows on all your devices until you open it on
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
 When the provider sends readable thinking, it opens in a bounded scrollable panel while the agent
-works and folds when the turn ends unless you toggled it. Once a turn finishes, its thinking, tool
-steps and earlier commentary fold into one quiet line above the answer, marking any reported
-question or failure even when the call that started a helper succeeded. Opening that line shows
+works and folds when the turn ends unless you toggled it. Each public reply stays in the
+conversation where the agent wrote it, including updates between commands. Consecutive steps
+and completed thinking share a quiet line that marks any reported question or failure even
+when the call that started a helper succeeded. Opening that line shows
 aggregated outcomes—including a filterable file list when many files changed—and a borderless step
 rail with each step's reported arguments, results, errors and helper activity. A file shown on the
 session's canvas has its own row with the Kodosi mark and an open arrow without absorbing earlier
@@ -68,6 +69,8 @@ friendship.
 
 ### Canvas
 Every session has a canvas beside it where the agent can display files and use a shared browser.
+Each person chooses whether to hear the active browser tab on their device. Everyone shares
+playback controls. Switching tabs mutes the browser on each device.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
 If the edit history cannot be recovered, Kodosi keeps it intact and opens the saved file read-only.
 A computer can also show its screen on the canvas of its sessions, where its owner watches and
@@ -196,8 +199,10 @@ the agent's real prompt, and permissions stay with the provider. A message sent 
 works goes to the agent as early as its interface takes it, as typing in the agent's terminal
 does: into the running turn where the interface takes it there, else into the agent's own queue
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
-that the agent hasn't read. Agents that don't report chat events simply use the normal
-terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
+that the agent hasn't read. Reconnecting to the same conversation keeps those messages in
+the queue. If the conversation changes, unsent messages stay visible with an explanation so
+the person can decide what to send again. Agents that don't report chat events simply use the
+normal terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
 the person chose the chat for that agent, across all devices, and each device remembers the view
 that a person picks for it. Until the chat connects, the terminal shows, so questions that an agent
 asks in its terminal as it starts stay in sight.

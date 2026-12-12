@@ -99,6 +99,7 @@
     <string name="settings">Réglages</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notes</string>
+    <string name="notes_export_failed">Impossible d’enregistrer le fichier. Essayez un autre emplacement.</string>
     <string name="machines">Machines</string>
     <string name="next_to_sessions">À côté de Sessions</string>
     <string name="bar_no_place">Aucun</string>
@@ -332,6 +333,7 @@
     <string name="stop">Arrêter</string>
     <string name="take_back">Reprendre</string>
     <string name="queued_message">En attente de son ordinateur</string>
+    <string name="chat_answer_unconfirmed">Votre réponse n’a pas été confirmée. Vérifiez-la avant de la renvoyer.</string>
     <string name="your_answer">Votre réponse</string>
     <string name="thinking">Réflexion</string>
     <string name="dosi_fresh_start">Nouveau départ</string>
@@ -409,6 +411,8 @@
     <string name="screen_display">Écran %1$d</string>
     <string name="screen_window">Fenêtre</string>
     <string name="screen_choose">Afficher un autre écran ou une autre fenêtre</string>
+    <string name="screen_trackpad">Pavé tactile</string>
+    <string name="screen_trackpad_hint">Glissez pour déplacer le pointeur, touchez pour cliquer et maintenez pour faire glisser. Faites défiler avec deux doigts.</string>
     <string name="screen_whole">Afficher tout l’écran</string>
     <string name="screen_sharing_off">Le partage est désactivé sur %1$s</string>
     <string name="computer_offline">%1$s est hors ligne</string>
@@ -424,6 +428,12 @@
     <string name="choose_file">Choisir un fichier</string>
     <string name="browser_menu">Menu de la page</string>
     <string name="shared">Partagé</string>
+    <string name="browser_listen">Activer le son sur cet appareil</string>
+    <string name="browser_mute">Couper le son sur cet appareil</string>
+    <string name="browser_sound_hint">Si vous n’entendez rien, mettez la vidéo en pause puis relancez-la.</string>
+    <string name="browser_sign_in_options">Options de connexion</string>
+    <string name="browser_passkey_help">Les clés d’accès sont indisponibles ici. Sur le site, choisissez une autre méthode, comme un code ou une validation dans son app.</string>
+    <string name="browser_private_sign_ins">Pour vos sessions privées, copiez les connexions dans Réglages › Navigateur sur l’ordinateur qui exécute cette session.</string>
     <string name="browser_shared_explained">Cette session est partagée : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans la session les utilise.</string>
     <string name="session_actions">Actions de la session</string>
     <string name="interrupt">Interrompre</string>
@@ -559,6 +569,8 @@
     <string name="chat_allow">Autoriser</string>
     <string name="chat_deny">Refuser</string>
     <string name="chat_always">Toujours %1$s</string>
+    <string name="chat_this_session">Cette session · %1$s</string>
+    <string name="chat_answer_terminal">Répondre dans le terminal</string>
     <string name="chat_keep_planning">Continuer à planifier</string>
     <string name="chat_approve_ask">Approuver et demander avant chaque modification</string>
     <string name="chat_approve_edits">Approuver et autoriser ses modifications</string>

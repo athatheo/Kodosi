@@ -31,7 +31,16 @@ fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     };
     let slack = Pace::Acting.frame_time() / 2;
     let frame = last + pace.frame_time();
-    (now + slack >= frame).ok_or(frame + slack)
+    if now + slack >= frame {
+        return Ok(());
+    }
+    // During interaction an isolated update should go out at the next
+    // frame boundary. At 30 Hz, allow the newer of two 60 Hz captures
+    // to replace the pending picture even if the second arrives late.
+    Err(match pace {
+        Pace::Acting => frame,
+        Pace::Watching => frame + slack,
+    })
 }
 
 pub trait Output: Send + Sync + 'static {
@@ -48,9 +57,13 @@ pub enum Picture<'a> {
         height: usize,
     },
     #[cfg(target_os = "macos")]
-    Surface(*mut std::ffi::c_void),
+    /// A borrowed surface, only valid until encode returns.
+    Surface(&'a objc2_io_surface::IOSurfaceRef),
+    /// A recycled BGRA surface. Its owner must check IOSurfaceIsInUse before writing it again.
     #[cfg(target_os = "macos")]
-    Nv12(*mut std::ffi::c_void),
+    Pooled(&'a objc2_io_surface::IOSurfaceRef),
+    #[cfg(target_os = "macos")]
+    Nv12(&'a objc2_core_video::CVPixelBuffer),
 }
 
 #[cfg(target_os = "linux")]
@@ -217,12 +230,15 @@ impl Encoder {
         }
     }
 
-    pub fn recover(&mut self) {
+    pub fn recover(&mut self, marks: &[u64]) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.recover(),
+            Backend::VideoToolbox(encoder) => encoder.recover(marks),
             #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.want_key(),
+            Backend::Pixels { encoder, .. } => {
+                let _ = marks;
+                encoder.want_key();
+            }
         }
     }
 
@@ -262,5 +278,30 @@ impl Encoder {
             #[cfg(not(target_os = "macos"))]
             Backend::Pixels { encoder, .. } => encoder.set_format(format),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_isolated_update_during_interaction_wakes_at_the_next_frame_boundary() {
+        let last = Instant::now();
+        let frame = Pace::Acting.frame_time();
+        let early = last + Duration::from_millis(3);
+        assert_eq!(due(Pace::Acting, Some(last), early), Err(last + frame));
+        assert!(due(Pace::Acting, Some(last), last + frame).is_ok());
+        assert!(due(Pace::Acting, Some(last), last + Duration::from_secs(3)).is_ok());
+    }
+
+    #[test]
+    fn a_watcher_can_replace_the_first_of_two_captures_until_the_second_arrives() {
+        let last = Instant::now();
+        let first = last + Pace::Acting.frame_time();
+        let second = last + Pace::Watching.frame_time() + Duration::from_millis(3);
+        assert!(matches!(due(Pace::Watching, Some(last), first), Err(wake) if wake > second));
+        assert!(due(Pace::Watching, Some(last), second).is_ok());
+        assert!(due(Pace::Acting, Some(last), first).is_ok());
     }
 }

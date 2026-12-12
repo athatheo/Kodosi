@@ -58,10 +58,11 @@ impl Play {
     }
 
     fn at_home(agent: Box<dyn Agent>, home: &str) -> Self {
+        let chat = Chat::at_home(Some(home.to_owned()));
         Self {
-            chat: Chat::at_home(Some(home.to_owned())),
+            view: chat.snapshot(),
+            chat,
             agent,
-            view: ChatSnapshot::default(),
             changes: Vec::new(),
             calls: Vec::new(),
             answers_by: None,
@@ -115,7 +116,7 @@ impl Play {
                     let answer = answers.next().expect("an answer for each question");
                     let decision = self
                         .agent
-                        .decision(ask, answer, self.answers_by.as_ref())
+                        .decision(&mut self.chat, ask, answer, self.answers_by.as_ref())
                         .expect("a decision");
                     assert_eq!(decision, recorded["decision"]);
                     self.agent.answered(&mut self.chat, ask, &decision);
@@ -133,7 +134,7 @@ impl Play {
     }
 
     fn stop(&mut self) {
-        match self.agent.stop(&self.chat) {
+        match self.agent.stop(&mut self.chat) {
             Stop::Command(command) => self.calls.push(command),
             Stop::Decisions(decisions) => {
                 for (ask, decision) in decisions {
@@ -158,6 +159,9 @@ impl Play {
         self.view.revision = update.revision;
         for change in &update.changes {
             match change {
+                ChatChange::Prepend { items } => {
+                    self.view.items.splice(..0, items.iter().cloned());
+                }
                 ChatChange::Item { item } => {
                     match self.view.items.iter_mut().find(|known| known.id == item.id) {
                         Some(known) => *known = item.clone(),
@@ -173,6 +177,34 @@ impl Play {
                     };
                     text.push_str(more);
                 }
+                ChatChange::ToolText {
+                    id,
+                    text: more,
+                    clip,
+                } => {
+                    let item = self
+                        .view
+                        .items
+                        .iter_mut()
+                        .find(|item| &item.id == id)
+                        .unwrap();
+                    let ChatBody::Tool { tool } = &mut item.body else {
+                        panic!("missing tool");
+                    };
+                    let Some(ToolDetail::Plan { text } | ToolDetail::Command { output: text, .. }) =
+                        &mut tool.detail
+                    else {
+                        panic!("unexpected tool detail");
+                    };
+                    text.push_str(more);
+                    if let Some(clip) = clip {
+                        let units = text.encode_utf16().collect::<Vec<_>>();
+                        let start = String::from_utf16(&units[..clip.head as usize]).unwrap();
+                        let end =
+                            String::from_utf16(&units[units.len() - clip.tail as usize..]).unwrap();
+                        *text = start + &clip.separator + &end;
+                    }
+                }
                 ChatChange::Remove { id } => self.view.items.retain(|item| &item.id != id),
                 ChatChange::Asks { asks } => self.view.asks.clone_from(asks),
                 ChatChange::Queued { queued } => self.view.queued.clone_from(queued),
@@ -185,7 +217,8 @@ impl Play {
                     self.view.state = *state;
                     self.view.now.clone_from(now);
                 }
-                ChatChange::Reset => {
+                ChatChange::Reset { destination } => {
+                    self.view.destination.clone_from(destination);
                     self.view.items.clear();
                     self.view.asks.clear();
                     self.view.tasks.clear();
@@ -273,6 +306,34 @@ fn always_gives_the_agent_its_own_offer_and_the_next_call_asks_nothing() {
 }
 
 #[test]
+fn a_claude_offer_never_grants_unlisted_rules_or_directories() {
+    for suggestion in [
+        json!({"type":"addRules","behavior":"allow","destination":"session","rules":[
+            {"toolName":"Read","ruleContent":"./notes"},
+            {"toolName":"Edit","ruleContent":"./other"}
+        ]}),
+        json!({"type":"addDirectories","destination":"session","directories":["/tmp/notes","/tmp/other"]}),
+        json!({"type":"removeRules","destination":"session","rules":[]}),
+    ] {
+        let mut play = Play::default();
+        play.take(&json!({"k":"ask","ask":"multi","tool":"Read","input":{"file_path":"./notes"},"suggestions":[suggestion]}));
+        let decision = play
+            .agent
+            .decision(&mut play.chat, "multi", &ChatAnswer::Always, None);
+        assert!(decision.is_none(), "{decision:?}");
+        assert!(matches!(
+            &play.view.asks[0].body,
+            AskBody::Permission { always: None, .. }
+        ));
+        assert_eq!(
+            play.agent
+                .decision(&mut play.chat, "multi", &ChatAnswer::Allow, None),
+            Some(json!({"behavior":"allow"}))
+        );
+    }
+}
+
+#[test]
 fn a_plan_waits_for_approval_and_a_refusal_without_words_stops_the_turn() {
     let approval = ChatAnswer::Plan {
         choice: PlanChoice::Ask,
@@ -351,7 +412,7 @@ fn a_message_that_claude_code_held_waits_in_the_chat_again_when_it_ends() {
         play.view.queued[0].given, None,
         "the person can take it back"
     );
-    play.take(&json!({"k": "hello", "agent": "claude", "session": "s2"}));
+    play.take(&events(record!("text"))[0]);
     assert_eq!(
         play.agent.commands(&mut play.chat),
         [json!({"do": "prompt", "n": 2, "text": "Also count the pens."})]
@@ -402,6 +463,545 @@ fn streamed_claude_blocks_finish_in_place_without_entering_the_handoff() {
 fn codex_note(play: &mut Play, method: &str, mut params: Value) {
     params["threadId"] = json!(play.agent.conversation().expect("the root thread"));
     play.take(&json!({"k":"note","m":method,"p":params}));
+}
+
+#[test]
+fn reconnecting_only_keeps_messages_for_the_same_conversation() {
+    for name in ["claude", "copilot", "codex", "antigravity"] {
+        for resume in ["first", "second"] {
+            let mut play = Play::new(agent::named(name).unwrap());
+            let hello = |session: &str| {
+                json!({
+                    "k":"hello","agent":name,"session":session,"start":{"resume":session},
+                    "started":{"agentCapabilities":{"loadSession":true}}
+                })
+            };
+            play.take(&hello("first"));
+            if name == "codex" {
+                open_thread(&mut play, "first");
+            }
+            let id = play
+                .chat
+                .queue(
+                    "Only for the first conversation".to_owned(),
+                    None,
+                    Vec::new(),
+                )
+                .unwrap();
+            play.agent.lost(&mut play.chat);
+            play.agent.relinked(&mut play.chat);
+            play.take(&hello(resume));
+            if name == "codex" {
+                open_thread(&mut play, resume);
+            }
+            assert_eq!(play.view.queued[0].id, id);
+            assert_eq!(
+                play.view.queued[0].refused.is_none(),
+                resume == "first",
+                "{name} {resume}"
+            );
+            assert_eq!(
+                play.chat.queued().len(),
+                usize::from(resume == "first"),
+                "{name} {resume}"
+            );
+        }
+    }
+}
+
+#[test]
+fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+    play.chat
+        .queue("Before".to_owned(), None, Vec::new())
+        .unwrap();
+    play.take(&json!({"k":"end","reason":"resume"}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    play.take(&json!({"k":"hello","agent":"claude","session":"second"}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn codex_uses_the_requested_command_and_the_offered_permission_duration() {
+    let amendment =
+        json!({"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["cargo","check"]}});
+    for (extra, session) in [
+        (vec![amendment.clone(), json!("acceptForSession")], true),
+        (vec![amendment.clone()], false),
+    ] {
+        let mut play = Play::codex(&[], &[]);
+        let thread = play.agent.conversation().unwrap().to_owned();
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":{
+                "type":"commandExecution","id":"job","command":"initial","status":"inProgress"
+            }}),
+        );
+        let mut decisions = vec![json!("accept"), json!("cancel")];
+        decisions.extend(extra);
+        let mut request = json!({
+            "k":"request","m":"item/commandExecution/requestApproval","id":7,
+            "p":{"threadId":thread,"itemId":"job","command":"cargo check --all","availableDecisions":decisions}
+        });
+        let mut restricted = request.clone();
+        restricted["p"]["availableDecisions"] = json!(["cancel"]);
+        play.take(&restricted);
+        assert_eq!(play.view.asks[0].body, AskBody::Terminal);
+        request["p"]["networkApprovalContext"] = json!({"host":"example.org","protocol":"https"});
+        play.take(&request);
+        assert_eq!(play.view.asks[0].body, AskBody::Terminal);
+        request["p"]["networkApprovalContext"] = Value::Null;
+        play.take(&request);
+        let AskBody::Permission { tool, always, .. } = &play.view.asks[0].body else {
+            panic!("a permission");
+        };
+        assert_eq!(tool.target, "cargo check --all");
+        let label = if session {
+            "cargo check --all"
+        } else {
+            "cargo check"
+        };
+        assert_eq!(*always, AskAlways::rule(label.into(), session));
+        let decision = if session {
+            json!("acceptForSession")
+        } else {
+            amendment.clone()
+        };
+        assert_eq!(
+            play.agent
+                .decision(&mut play.chat, "r7", &ChatAnswer::Always, None),
+            Some(json!({"decision":decision}))
+        );
+    }
+}
+
+#[test]
+fn terminal_only_codex_questions_keep_their_fields_out_of_chat_until_resolved() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"active"}}));
+    play.take(&json!({
+        "k":"request","m":"item/tool/requestUserInput","id":7,
+        "p":{"threadId":thread,"questions":[{"id":"key","isSecret":true,"question":"only in terminal"}]}
+    }));
+    assert_eq!(play.view.state, ChatState::Asking);
+    assert_eq!(play.view.asks[0].body, AskBody::Terminal);
+    assert!(
+        !serde_json::to_string(&play.view)
+            .unwrap()
+            .contains("only in terminal")
+    );
+    assert!(
+        play.agent
+            .decision(&mut play.chat, "r7", &ChatAnswer::Allow, None)
+            .is_none()
+    );
+    assert!(
+        matches!(play.agent.stop(&mut play.chat), Stop::Command(command) if command["m"]=="turn/interrupt")
+    );
+    codex_note(&mut play, "serverRequest/resolved", json!({"requestId":7}));
+    assert!(play.view.asks.is_empty());
+    assert_eq!(play.view.state, ChatState::Working);
+}
+
+#[test]
+fn codex_keeps_string_and_numeric_questions_separate() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    for id in [json!(7), json!("7")] {
+        play.take(&json!({
+            "k":"request","m":"item/tool/requestUserInput","id":id,
+            "p":{"threadId":thread,"questions":[{"id":"test","question":"Which file?"}]}
+        }));
+    }
+    assert_eq!(play.view.asks.len(), 2);
+    let second = play.view.asks[1].clone();
+    codex_note(&mut play, "serverRequest/resolved", json!({"requestId":7}));
+    assert_eq!(play.view.asks, [second]);
+    codex_note(
+        &mut play,
+        "serverRequest/resolved",
+        json!({"requestId":"7"}),
+    );
+    assert!(play.view.asks.is_empty());
+}
+
+fn open_thread(play: &mut Play, id: &str) {
+    play.take(&json!({
+        "k":"note", "m":"thread/started", "p":{"thread":{"id":id,"ephemeral":false}}
+    }));
+}
+
+#[test]
+fn codex_ignores_a_thread_lookup_overtaken_by_a_new_conversation() {
+    let mut play = Play::codex(&[], &[]);
+    play.take(&json!({"k":"note","m":"thread/goal/cleared","p":{"threadId":"earlier"}}));
+    let calls = play.agent.commands(&mut play.chat);
+    let lookup = calls
+        .iter()
+        .find(|call| call["m"] == "thread/read")
+        .unwrap();
+    open_thread(&mut play, "current");
+    play.take(
+        &json!({"k":"reply","tag":lookup["tag"],"r":{"thread":{"id":"earlier","ephemeral":false}}}),
+    );
+    assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
+fn codex_does_not_dispatch_queued_work_into_a_different_conversation() {
+    let mut play = Play::codex(&[], &[]);
+    play.chat
+        .queue("First project only".to_owned(), None, Vec::new())
+        .unwrap();
+    open_thread(&mut play, "second");
+    let commands = play.agent.commands(&mut play.chat);
+    assert!(commands.iter().all(|call| call["m"] != "turn/start"));
+    assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn codex_follows_only_the_last_thread_in_a_batch() {
+    let mut play = Play::codex(&[], &[]);
+    open_thread(&mut play, "first");
+    open_thread(&mut play, "second");
+    let commands = play.agent.commands(&mut play.chat);
+    let followed: Vec<_> = commands
+        .iter()
+        .filter(|call| call["m"] == "thread/resume")
+        .map(|call| call["p"]["threadId"].as_str().unwrap())
+        .collect();
+    assert_eq!(followed, ["second"]);
+}
+
+#[test]
+fn codex_applies_a_late_steering_reply_only_to_its_original_turn() {
+    for accepted in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"first"}}));
+        play.chat
+            .queue("More detail".to_owned(), None, Vec::new())
+            .unwrap();
+        let steer = play.agent.commands(&mut play.chat);
+        assert_eq!(steer[0]["m"], "turn/steer");
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"first","status":"completed"}}),
+        );
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"next"}}));
+        let mut reply = json!({"k":"reply","tag":steer[0]["tag"]});
+        if accepted {
+            reply["r"] = json!({"turnId":"first"});
+        } else {
+            reply["e"] = json!({"message":"turn ended"});
+        }
+        play.take(&reply);
+        if accepted {
+            assert!(play.chat.queued().is_empty());
+            assert!(play.agent.commands(&mut play.chat).is_empty());
+        } else {
+            let retry = play.agent.commands(&mut play.chat);
+            assert_eq!(retry.len(), 1);
+            assert_eq!(retry[0]["p"]["expectedTurnId"], "next");
+        }
+    }
+}
+
+#[test]
+fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order() {
+    let mut play = Play::codex(&[], &[]);
+    for id in ["earlier", "current", "helper"] {
+        play.take(&json!({"k":"note","m":"thread/status/changed","p":{"threadId":id,"status":{"type":"active"}}}));
+    }
+    let reads = play.agent.commands(&mut play.chat);
+    assert_eq!(reads.len(), 3);
+    for call in reads.iter().rev() {
+        let id = &call["p"]["threadId"];
+        let mut thread = json!({"id":id,"ephemeral":false});
+        if id == "helper" {
+            thread["parentThreadId"] = json!("current");
+        }
+        play.take(&json!({"k":"reply","tag":call["tag"],"r":{"thread":thread}}));
+    }
+    assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
+fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
+    let first =
+        json!({"type":"agentMessage","id":"intro","phase":"commentary","text":"Let me check."});
+    let middle = json!({"type":"agentMessage","id":"progress","phase":"partial_answer","text":"One result."});
+    let last =
+        json!({"type":"agentMessage","id":"final","phase":"final_answer","text":"Both are ready."});
+    for history_first in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        let tag = format!("history:{}", play.agent.conversation().unwrap());
+        let history = json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"work","status":"inProgress","items":[first,
+                {"type":"commandExecution","id":"a","command":"printf a","status":"completed"},
+                {"type":"commandExecution","id":"b","command":"printf b","status":"completed"}
+            ]},
+            {"id":"before","status":"completed","items":[{"type":"agentMessage","id":"before","text":"Earlier."}]}
+        ]}});
+        codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+        if history_first {
+            play.take(&history);
+        }
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"turnId":"work","item":{"id":"progress","type":"agentMessage","text":""}}),
+        );
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"turnId":"work","itemId":"progress","delta":"One "}),
+        );
+        let live = play.view.items.last().unwrap().id.clone();
+        if !history_first {
+            play.take(&history);
+        }
+        assert_eq!(play.answers(), ["Earlier.", "Let me check.", "One "]);
+        assert_eq!(play.tools().len(), 2);
+        assert_eq!(play.ends(), [TurnEnd::Done]);
+        assert_eq!(play.view.state, ChatState::Working);
+        assert_eq!(play.view.items.last().unwrap().id, live);
+        codex_note(
+            &mut play,
+            "item/completed",
+            json!({"turnId":"work","item":middle}),
+        );
+        // An observer can miss item/completed. The final turn often includes just this answer.
+        let close = json!({"turn":{"id":"work","status":"completed","items":[last]}});
+        codex_note(&mut play, "turn/completed", close.clone());
+        codex_note(&mut play, "turn/completed", close);
+        assert_eq!(
+            play.answers(),
+            [
+                "Earlier.",
+                "Let me check.",
+                "One result.",
+                "Both are ready."
+            ]
+        );
+        assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
+        assert_eq!(play.view.state, ChatState::Idle);
+    }
+}
+
+#[test]
+fn codex_review_uses_the_active_turn_for_stop_and_the_review_for_completion() {
+    let start = json!({"id":"worker","rootTurnId":"review","status":"inProgress","items":[]});
+    let enter = json!({"id":"enter","type":"enteredReviewMode","review":"Check the patch."});
+    let exit = json!({"id":"exit","type":"exitedReviewMode","review":"Reviewer output."});
+    for from_history in [false, true] {
+        for interrupted in [false, true] {
+            let mut play = Play::codex(&[], &[]);
+            if from_history {
+                let tag = format!("history:{}", play.agent.conversation().unwrap());
+                play.take(&json!({"k":"reply","tag":tag,"r":{"data":[start]}}));
+            } else {
+                codex_note(
+                    &mut play,
+                    "item/started",
+                    json!({"turnId":"review","item":enter}),
+                );
+                codex_note(&mut play, "turn/started", json!({"turn":start}));
+            }
+            assert_eq!(play.view.state, ChatState::Working);
+            if interrupted {
+                play.stop();
+                let stop = play.calls.last().unwrap();
+                assert_eq!(stop["m"], "turn/interrupt");
+                assert_eq!(stop["p"]["turnId"], "worker");
+            }
+            let (status, expected, text) = if interrupted {
+                ("interrupted", TurnEnd::Stopped, "Review was interrupted.")
+            } else {
+                ("completed", TurnEnd::Done, "Reviewer output.")
+            };
+            let answer = json!({"id":"result","type":"agentMessage","text":text});
+            if from_history || interrupted {
+                codex_note(
+                    &mut play,
+                    "item/completed",
+                    json!({"turnId":"review","item":exit}),
+                );
+            }
+            codex_note(
+                &mut play,
+                "item/completed",
+                json!({"turnId":"review","item":answer}),
+            );
+            let finish = json!({"turn":{"id":"review","status":status,"items":[answer]}});
+            codex_note(&mut play, "turn/completed", finish.clone());
+            codex_note(&mut play, "turn/completed", finish);
+            assert_eq!(play.view.state, ChatState::Idle);
+            assert_eq!(play.ends(), [expected]);
+            assert_eq!(play.answers(), [text]);
+        }
+    }
+}
+
+#[test]
+fn codex_reopens_an_inline_review_without_an_extra_interruption() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"review","status":"completed","items":[
+            {"type":"enteredReviewMode","id":"enter","review":"Check this."},
+            {"type":"exitedReviewMode","id":"exit","review":"One change."},
+            {"type":"agentMessage","id":"result","text":"One change."}
+        ]},
+        {"id":"worker","rootTurnId":"review","status":"interrupted","items":[
+            {"type":"userMessage","id":"prompt","content":[{"type":"text","text":"Check this."}]}
+        ]},
+        {"id":"stopped","rootTurnId":"unrelated","status":"interrupted","items":[]}
+    ]}});
+    play.take(&history);
+    assert_eq!(play.ends(), [TurnEnd::Stopped, TurnEnd::Done]);
+    assert_eq!(play.answers(), ["One change."]);
+    assert!(transcript(&play.view, &[]).unwrap().contains("Check this."));
+}
+
+#[test]
+fn codex_does_not_end_an_ordinary_child_turn_when_its_root_finishes() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":{"id":"worker","rootTurnId":"parent"}}),
+    );
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"parent","status":"completed","items":[]}}),
+    );
+    assert_eq!(play.view.state, ChatState::Working);
+    assert!(play.ends().is_empty());
+}
+
+#[test]
+fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+    let delta = json!({"itemId":"first","turnId":"work","delta":"Checking."});
+    codex_note(&mut play, "item/agentMessage/delta", delta.clone());
+    assert_eq!(play.answers(), ["Checking."]);
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"agentMessage","id":"first"}}),
+    );
+    codex_note(&mut play, "item/agentMessage/delta", delta);
+    assert_eq!(play.answers(), ["Checking."]);
+    for mode in ["hide", "block"] {
+        let hidden = json!({"id":mode,"type":"agentMessage","text":"Hidden.",
+            "moderation":{"moderated":true,"display":{"version":1,"mode":mode}}});
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":hidden,"turnId":"work"}),
+        );
+        codex_note(
+            &mut play,
+            "item/agentMessage/delta",
+            json!({"itemId":mode,"turnId":"work","delta":"Hidden."}),
+        );
+        assert_eq!(play.answers(), ["Checking."]);
+        codex_note(&mut play, "item/completed", json!({"item":hidden}));
+    }
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"work","status":"interrupted","items":[]}}),
+    );
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"itemId":"late","turnId":"work","delta":"Late."}),
+    );
+    assert_eq!(play.answers(), ["Checking."]);
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+}
+
+#[test]
+fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let items = (0..=MOST_ITEMS)
+        .map(|index| {
+            json!({
+                "id":format!("item-{index}"), "type":"agentMessage", "text":index.to_string()
+            })
+        })
+        .collect::<Vec<_>>();
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"working","status":"inProgress","items":items}
+    ]}});
+    play.take(&history);
+    assert_eq!(play.view.state, ChatState::Working);
+    assert_eq!(play.view.items.len(), MOST_ITEMS);
+    assert_eq!(play.answers()[0], "1");
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"itemId":"next","turnId":"working","delta":"Live."}),
+    );
+    assert_eq!(play.answers().last(), Some(&"Live."));
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"working","status":"interrupted","items":[]}}),
+    );
+    play.take(&history);
+    assert_eq!(play.view.state, ChatState::Idle);
+    assert_eq!(play.view.items.len(), MOST_ITEMS);
+    assert_eq!(play.answers().last(), Some(&"Live."));
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+}
+
+#[test]
+fn codex_does_not_replay_a_command_or_finalize_a_newer_turn_from_old_history() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let command =
+        json!({"id":"cmd","type":"commandExecution","command":"printf one","status":"inProgress"});
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"now","item":command}),
+    );
+    let tool = play.view.items[0].id.clone();
+    let history = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"now","status":"inProgress","items":[
+            {"id":"early","type":"agentMessage","text":"Checking."},command
+        ]}
+    ]}});
+    play.take(&history);
+    play.take(&history);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"before","status":"completed","items":[]}}),
+    );
+    assert_eq!(play.view.state, ChatState::Working);
+    assert_eq!(play.answers(), ["Checking."]);
+    assert_eq!(play.view.items[1].id, tool);
+    assert_eq!(play.tools().len(), 1);
+    assert_eq!(play.tools()[0].state, ToolState::Running);
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"turnId":"now","item":{
+            "id":"cmd","type":"commandExecution","command":"printf one","status":"completed"
+        }}),
+    );
+    assert_eq!(play.tools()[0].state, ToolState::Done);
 }
 
 #[test]
@@ -756,6 +1356,129 @@ fn calls<'a>(play: &'a Play, method: &str) -> Vec<&'a Value> {
 }
 
 #[test]
+fn codex_treats_new_and_deleted_files_as_text_even_when_they_contain_patch_markers() {
+    let mut play = Play::codex(&[], &[]);
+    let content = "@@ example @@\r\n+keep\r\n-keep\r\nplain\r\n";
+    let changes = json!([
+        {"kind":{"type":"add"},"path":"new","diff":content},
+        {"kind":{"type":"delete"},"path":"old","diff":content}
+    ]);
+    let update = json!({"id":"files","type":"fileChange","changes":changes,"status":"completed"});
+    codex_note(&mut play, "item/completed", json!({"item":update}));
+    let Some(ToolDetail::Change {
+        files,
+        added,
+        removed,
+        ..
+    }) = &play.tools()[0].detail
+    else {
+        panic!("missing file preview");
+    };
+    assert_eq!((*added, *removed), (4, 4));
+    for (file, sign) in files.iter().zip([ChangeSign::Added, ChangeSign::Removed]) {
+        assert_eq!(
+            file.lines,
+            content.lines().map(|s| line(sign, s)).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn chat_previews_show_the_actual_edit_inside_a_long_file() {
+    let before = "same line\r\n".repeat(10_000);
+    let after = "end\n".repeat(10_000);
+    let change = diff::between(
+        &format!("{before}old\n{after}"),
+        &format!("{before}new\n{after}"),
+    );
+    assert_eq!((change.added, change.removed), (1, 1));
+    assert!(change.lines.contains(&line(ChangeSign::Removed, "old")));
+    assert!(change.lines.contains(&line(ChangeSign::Added, "new")));
+    let large = "new line\n".repeat(100_000);
+    let all = diff::written(&large);
+    assert_eq!(
+        (all.added, all.removed, all.lines.len()),
+        (100_000, 0, MOST_LINES)
+    );
+    let erased = diff::between(&large, "");
+    assert_eq!(
+        (erased.added, erased.removed, erased.lines.len()),
+        (0, 100_000, MOST_LINES)
+    );
+}
+
+#[test]
+fn codex_replaces_the_proposed_change_with_the_actual_file() {
+    let mut play = Play::codex(&[], &[]);
+    let change = |content: &str, status: &str| {
+        json!({"item":{
+            "id":"edit", "type":"fileChange", "status":status,
+            "changes":[{"path":"example.txt","kind":{"type":"add"},"diff":content}]
+        }})
+    };
+    codex_note(&mut play, "item/started", change("draft", "inProgress"));
+    let row = play.view.items.last().unwrap().id.clone();
+    codex_note(
+        &mut play,
+        "item/completed",
+        change("saved\ncontents\n", "completed"),
+    );
+    assert_eq!(play.view.items.last().unwrap().id, row);
+    assert_eq!(play.tools().len(), 1);
+    let tool = play.tools()[0];
+    assert_eq!(tool.state, ToolState::Done);
+    assert!(
+        matches!(&tool.detail,Some(ToolDetail::Change{added:2, lines,..}) if lines[0].text=="saved")
+    );
+}
+
+#[test]
+fn every_file_in_a_large_codex_change_gets_some_preview_budget() {
+    let mut play = Play::codex(&[], &[]);
+    let changes = (0..100)
+        .map(|i| {
+            json!({"path":format!("{i}.txt"), "kind":{"type":"add"},
+        "diff": "abc\n".repeat(100)})
+        })
+        .collect::<Vec<_>>();
+    let item = json!({"id":"batch","type":"fileChange","changes":changes,"status":"completed"});
+    codex_note(&mut play, "item/completed", json!({"item":item}));
+    let Some(ToolDetail::Change { files, .. }) = &play.tools()[0].detail else {
+        panic!("missing file preview");
+    };
+    assert_eq!(files.len(), 64);
+    assert!(
+        files
+            .iter()
+            .all(|file| file.added == 100 && file.lines.len() == 10)
+    );
+}
+
+#[test]
+fn chat_previews_keep_utf8_boundaries_line_endings_and_both_sides_of_a_rewrite() {
+    for (left, right) in [("é", "è"), ("é", "ĩ"), ("💨", "💧"), ("", "🙂")] {
+        let before = format!("{}{}\r\n{}", "same\n".repeat(12), left, "tail\n".repeat(21));
+        let after = format!(
+            "{}{}\r\n{}",
+            "same\n".repeat(12),
+            right,
+            "tail\n".repeat(21)
+        );
+        let change = diff::between(&before, &after);
+        assert_eq!((change.added, change.removed), (1, 1));
+        assert!(change.lines.contains(&line(ChangeSign::Removed, left)));
+        assert!(change.lines.contains(&line(ChangeSign::Added, right)));
+    }
+    let large = diff::between(&"α\n".repeat(5000), &"β\n".repeat(5100));
+    assert_eq!(
+        (large.added, large.removed, large.lines.len()),
+        (5100, 5000, MOST_LINES)
+    );
+    assert_eq!(large.lines[0].sign, ChangeSign::Removed);
+    assert_eq!(large.lines.last().unwrap().sign, ChangeSign::Added);
+}
+
+#[test]
 fn a_change_of_a_file_by_codex_shows_its_lines_and_is_allowed_once_or_for_the_session() {
     let play = Play::codex(&[codex!("first"), codex!("edit")], &[ChatAnswer::Allow]);
 
@@ -793,13 +1516,50 @@ fn stopped_turn() -> (String, String) {
     )
 }
 
+#[tokio::test(start_paused = true)]
+async fn codex_bursts_are_paced_and_a_joiner_starts_after_the_same_preview() {
+    let chat = ChatHandle::spawn("preview".into(), None, None, None);
+    let (before, _) = stopped_turn();
+    let mut start = events(codex!("start"));
+    start.extend(events(&before));
+    let mut delta = start.pop().unwrap();
+    assert!(report(&chat, "one", 1, start).await);
+    let mut first = chat.attach("a".into(), "A".into()).await.unwrap();
+    let base = initial(&mut first).await;
+    delta["p"]["delta"] = json!("☔".repeat(10000));
+    for batch in 2..=12 {
+        assert!(report(&chat, "one", batch, vec![delta.clone()]).await);
+    }
+    assert!(first.receiver.is_empty());
+    let mut second = chat.attach("b".into(), "B".into()).await.unwrap();
+    let joined = initial(&mut second).await;
+    let ChatFrame::Update(flush) = frame(&mut first).await else {
+        panic!("preview")
+    };
+    assert_eq!(flush.revision, base.revision + 1);
+    assert_eq!(joined.revision, flush.revision);
+    let [ChatChange::ToolText { id, text, .. }] = &flush.changes[..] else {
+        panic!("one preview")
+    };
+    assert!(text.len() <= MOST_OUTPUT);
+    let tool = joined.items.iter().find(|item| &item.id == id).unwrap();
+    assert!(
+        matches!(&tool.body,ChatBody::Tool {tool} if matches!(&tool.detail,Some(ToolDetail::Command {output,..}) if output == text))
+    );
+    delta["p"]["delta"] = json!("!");
+    assert!(report(&chat, "one", 13, vec![delta]).await);
+    let next = frame(&mut first).await;
+    assert_eq!(next, frame(&mut second).await);
+    assert!(matches!(next,ChatFrame::Update(update) if update.revision == joined.revision+1));
+}
+
 #[test]
 fn a_stop_of_the_chat_ends_the_turn_of_codex_and_the_command_that_codex_lets_run() {
     let (before, after) = stopped_turn();
     let mut play = Play::codex(&[codex!("first"), &before], &[]);
     assert_eq!(play.view.state, ChatState::Working);
 
-    let Stop::Command(stop) = play.agent.stop(&play.chat) else {
+    let Stop::Command(stop) = play.agent.stop(&mut play.chat) else {
         panic!("a turn runs");
     };
     assert_eq!(stop["m"], "turn/interrupt");
@@ -1029,6 +1789,78 @@ fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_n
 }
 
 #[test]
+fn an_idle_report_during_copilot_withdrawal_does_not_lose_or_duplicate_the_message() {
+    for withdrawn in [false, true] {
+        let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+        let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+        play.chat
+            .queue("Still needed".to_owned(), None, Vec::new())
+            .unwrap();
+        let prompt = play.agent.commands(&mut play.chat);
+        assert_eq!(prompt[0]["steer"], true);
+        play.stop();
+        play.take(&json!({"k":"did","n":1}));
+        play.take(&json!({"k":"event","type":"session.idle","data":{}}));
+        assert_eq!(play.chat.queued().len(), 1);
+        assert!(play.agent.commands(&mut play.chat).is_empty());
+        if withdrawn {
+            play.take(&json!({"k":"did","n":1,"back":true}));
+        }
+        play.take(&json!({"k":"did","stop":true}));
+        let next = play.agent.commands(&mut play.chat);
+        assert_eq!(next.len(), usize::from(withdrawn));
+        if withdrawn {
+            assert_eq!(next[0]["text"], "Still needed");
+            assert!(next[0].get("steer").is_none());
+        }
+    }
+}
+
+#[test]
+fn an_unconfirmed_copilot_withdrawal_stays_visible_without_blocking_or_resending() {
+    for idle_first in [false, true] {
+        let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+        let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+        play.chat
+            .queue("Uncertain".to_owned(), None, Vec::new())
+            .unwrap();
+        play.chat
+            .queue("Next".to_owned(), None, Vec::new())
+            .unwrap();
+        assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
+        play.stop();
+        let idle = json!({"k":"event","type":"session.idle","data":{}});
+        let failed = json!({"k":"did","stop":true,"timedOut":true});
+        for event in if idle_first {
+            [&idle, &failed]
+        } else {
+            [&failed, &idle]
+        } {
+            play.take(event);
+        }
+        assert!(play.view.queued[0].refused.is_some());
+        assert!(play.view.queued[0].given.is_none());
+        let commands = play.agent.commands(&mut play.chat);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0]["text"], "Next");
+    }
+}
+
+#[test]
+fn a_failed_copilot_stop_surfaces_the_error_and_can_be_retried() {
+    let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+    play.stop();
+    assert!(matches!(play.agent.stop(&mut play.chat), Stop::Nothing));
+    play.take(&json!({"k":"did","stop":true,"error":"Stop refused"}));
+    assert!(matches!(
+        &play.view.items.last().unwrap().body,
+        ChatBody::Note { note: ChatNote::Failed { error, .. } } if error == "Stop refused"
+    ));
+    assert!(matches!(play.agent.stop(&mut play.chat), Stop::Command(_)));
+}
+
+#[test]
 fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_the_turn() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
     let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
@@ -1057,6 +1889,7 @@ fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_th
         "the message waits for the end of the stopped turn"
     );
 
+    play.take(&json!({"k":"did","stop":true}));
     for kind in ["abort", "session.idle"] {
         play.take(&json!({"k": "event", "type": kind, "data": {}, "at": 1_795_270_669_615_u64}));
     }
@@ -1098,6 +1931,534 @@ fn split_at(record: &str, mark: &str) -> (String, String) {
         .expect("the mark");
     let lines = record.lines().collect::<Vec<_>>();
     (lines[..at].join("\n"), lines[at..].join("\n"))
+}
+
+#[test]
+fn an_unavailable_one_time_rejection_never_becomes_a_permanent_rejection() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let mut request = events(antigravity!("allow"))
+        .into_iter()
+        .find(|line| line["k"] == "request")
+        .unwrap();
+    request["p"]["options"][1]["kind"] = json!("reject_always");
+    play.take(&request);
+    let ask = &play.view.asks[0];
+    assert_eq!(play.chat.provider_ask(&ask.id, &ChatAnswer::Always), None);
+    let deny = ChatAnswer::Deny { text: None };
+    let id = play.chat.provider_ask(&ask.id, &deny).unwrap().to_owned();
+    assert_eq!(
+        play.agent.decision(&mut play.chat, &id, &deny, None),
+        Some(json!({"outcome":{"outcome":"cancelled"}}))
+    );
+}
+
+#[tokio::test]
+async fn antigravity_ending_a_turn_releases_the_waiting_permission_and_question() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("acp".into(), None, None, None);
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut setup = events(&before);
+    let prompt = setup.iter().find_map(|e| e.get("prompt")).unwrap().clone();
+    setup[0]["start"]["prompt"] = prompt;
+    assert!(report(&chat, "link", 1, vec![setup[0].clone()]).await);
+    assert_eq!(commands_for(&chat, "link").await[0]["m"], "session/new");
+    assert!(report(&chat, "link", 2, vec![setup[1].clone()]).await);
+    assert!(
+        commands_for(&chat, "link")
+            .await
+            .iter()
+            .any(|c| c["tag"] == "prompt:1")
+    );
+    let permission = events(antigravity!("allow"))
+        .into_iter()
+        .find(|e| e["k"] == "request")
+        .unwrap();
+    let question = json!({"k":"request","id":1,"m":"elicitation/create","p":{
+        "requestedSchema":{"properties":{"answer":{"type":"string","title":"Which one?"}}}
+    }});
+    assert!(report(&chat, "link", 3, vec![permission, question]).await);
+    assert_eq!(snapshot(&chat).await.asks.len(), 2);
+    let mut command = wait_for_ask(&chat, "link", "s1").await;
+    let mut form = wait_for_ask(&chat, "link", "r1").await;
+    let ended = json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"cancelled"}});
+    assert!(report(&chat, "link", 4, vec![ended]).await);
+    let after = snapshot(&chat).await;
+    assert!(after.asks.is_empty());
+    assert_eq!(after.state, ChatState::Idle);
+    assert!(matches!(command.try_recv(), Ok(Asked::Closed)));
+    assert!(matches!(form.try_recv(), Ok(Asked::Closed)));
+}
+
+#[test]
+fn antigravity_only_takes_questions_for_the_running_conversation() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let mut request = events(antigravity!("allow"))
+        .into_iter()
+        .find(|e| e["k"] == "request")
+        .unwrap();
+    let session = request["p"]["sessionId"].take();
+    request["p"]["sessionId"] = json!("another");
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+    request["p"]["sessionId"] = session;
+    play.stop();
+    play.follow();
+    assert_eq!(play.tools()[0].state, ToolState::Stopped);
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+    play.take(&json!({"k":"interrupt"}));
+    play.more(
+        r#"{"k":"reply","tag":"prompt:1","r":{"stopReason":"cancelled"}}"#,
+        &[],
+    );
+    assert_eq!(calls(&play, "session/cancel").len(), 1);
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+    play.take(&request);
+    assert!(play.view.asks.is_empty());
+}
+
+#[test]
+fn antigravity_keeps_a_follow_up_until_the_agent_takes_it() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more(r#"{"prompt":"Also include names."}"#, &[]);
+    assert_eq!(calls(&play, "session/prompt").len(), 2);
+    play.take(
+        &json!({"k":"note","m":"session/update","p":{"sessionId":"other","update":{
+            "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"unrelated"}
+        }}}),
+    );
+    play.take(&json!({"k":"reply","tag":"mode","r":{}}));
+    play.take(&json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"end_turn"}}));
+    assert_eq!(play.view.queued.len(), 1);
+    assert!(play.answers().is_empty());
+    play.take(&json!({"k":"reply","tag":"prompt:2","e":{"message":"Too late"}}));
+    assert_eq!(play.view.queued[0].said, "Also include names.");
+    assert_eq!(play.view.queued[0].given, None);
+    assert_eq!(play.people().len(), 1);
+}
+
+#[test]
+fn antigravity_does_not_repeat_an_unconfirmed_follow_up_after_reconnect() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more("{\"prompt\":\"Unconfirmed\"}\n{\"prompt\":\"Next\"}", &[]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    assert_eq!(calls(&play, "session/prompt").len(), 2);
+    play.take(&json!({"k":"end"}));
+    play.take(
+        &json!({"k":"hello","agent":"antigravity","start":{"resume":session},
+        "started":{"agentCapabilities":{"loadSession":true}}}),
+    );
+    let load = play.agent.commands(&mut play.chat);
+    assert_eq!(load[0]["p"]["sessionId"], session);
+    play.take(&json!({"k":"reply","tag":"session:load","r":{}}));
+    let prompts = play.agent.commands(&mut play.chat);
+    play.follow();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["p"]["prompt"][0]["text"], "Next");
+    assert_eq!(play.view.queued.len(), 1);
+    assert_eq!(play.view.queued[0].said, "Unconfirmed");
+    assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn antigravity_refuses_to_send_into_an_unexpected_restored_session() {
+    let (before, _) = split_at(antigravity!("load"), "\"tag\":\"session:load\"");
+    let mut play = Play::antigravity(&before, &[]);
+    play.more(r#"{"prompt":"Waiting"}"#, &[]);
+    play.take(&json!({"k":"reply","tag":"session:load","r":{"sessionId":"different"}}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert_eq!(play.view.queued[0].said, "Waiting");
+    assert_eq!(play.agent.conversation(), None);
+    assert_eq!(play.view.state, ChatState::Away);
+}
+
+#[test]
+fn antigravity_shares_one_usage_reading_until_it_changes() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let usage = json!({"k":"usage","t":1234,"usage":{"command":{"data":{"groups":[
+        {"name":"Pro","description":"Models: Gemini 3.1 Pro","buckets":[{"window":"5h","remaining_fraction":0.75}]},
+        {"name":"Other","description":"Models: Other","buckets":[{"window":"weekly","remaining_fraction":0.25}]}
+    ]}}}});
+    play.take(&usage);
+    let plan = play.agent.plan().unwrap();
+    let reading = plan.reading();
+    assert_eq!(reading.read_at_ms, 1234);
+    assert_eq!(reading.limits.len(), 2);
+    assert_eq!(play.view.facts.limits, reading.limits[..1]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    play.take(&json!({"k":"note","m":"session/update","p":{
+        "sessionId":session,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Continuing"}}
+    }}));
+    assert!(std::sync::Arc::ptr_eq(&plan, &play.agent.plan().unwrap()));
+    play.take(&json!({"k":"usage","t":4567,"usage":{"command":{"data":{"groups":[]}}}}));
+    assert!(play.agent.plan().is_none());
+    assert!(play.view.facts.limits.is_empty());
+    play.take(&usage);
+    play.take(&json!({"k":"reply","tag":"session:new","e":{"code":-32000}}));
+    play.take(&usage);
+    assert!(play.agent.plan().is_none());
+    assert!(play.view.facts.limits.is_empty());
+}
+
+#[test]
+fn activity_counts_only_visible_running_tools() {
+    let mut chat = Chat::default();
+    let helper = || ChatBody::Tool {
+        tool: Box::new(ChatTool {
+            name: "worker".into(),
+            kind: ToolKind::Agent,
+            state: ToolState::Running,
+            target: String::new(),
+            detail: None,
+            pictures: vec![],
+        }),
+    };
+    assert_eq!(chat.activity().helpers, 0);
+    let first = chat.push(0, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.change_tool(&first, |tool| tool.state = ToolState::Done);
+    assert_eq!(chat.activity().helpers, 0);
+    chat.put(&first, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.remove(&first);
+    assert_eq!(chat.activity().helpers, 0);
+    chat.push(0, helper());
+    for _ in 1..MOST_ITEMS {
+        chat.push(0, agent::answer("next", false));
+    }
+    assert_eq!(chat.activity().helpers, 1);
+    chat.push(0, agent::answer("last", false));
+    assert_eq!(chat.activity().helpers, 0);
+    chat.push(0, helper());
+    assert_eq!(chat.activity().helpers, 1);
+    chat.reset();
+    assert_eq!(chat.activity().helpers, 0);
+}
+
+#[test]
+fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let session = play.agent.conversation().unwrap().to_owned();
+    let update = |id: &str, status: &str| {
+        json!({"k":"note","m":"session/update","p":{
+            "sessionId":session,"update":{"sessionUpdate":"tool_call_update","toolCallId":id,"status":status,"name":"run_command","kind":"execute"}
+        }})
+    };
+    play.take(&update("background", "in_progress"));
+    play.take(&json!({"k":"reply","tag":"prompt:1","r":{"stopReason":"end_turn"}}));
+    let old = play.view.facts.background;
+    assert!(old > 0);
+    play.more(r#"{"prompt":"Next"}"#, &[]);
+    let say = |text: &str| {
+        json!({"k":"note","m":"session/update","p":{
+            "sessionId":session,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}
+        }})
+    };
+    play.take(&say("One"));
+    play.take(&update("background", "in_progress"));
+    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    play.take(&say(" answer"));
+    assert_eq!(play.answers().last(), Some(&"One answer"));
+    assert_eq!(play.view.facts.background, old);
+    play.take(&update("first", "in_progress"));
+    assert!(matches!(play.view.now, Some(ChatNow::Tool { .. })));
+    play.take(&update("first", "completed"));
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
+    play.take(&update("active", "in_progress"));
+    play.stop();
+    play.follow();
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Stopped);
+    play.take(&update("active", "in_progress"));
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Stopped);
+    play.take(&update("active", "completed"));
+    play.take(&json!({"k":"reply","tag":"prompt:2","r":{"stopReason":"cancelled"}}));
+    assert_eq!(play.tools().last().unwrap().state, ToolState::Done);
+    assert_eq!(play.view.facts.background, old);
+    play.take(&update("background", "completed"));
+    assert_eq!(play.view.facts.background, old - 1);
+    assert_eq!(play.view.now, None);
+}
+
+fn with_form(schema: &Value) -> [Play; 2] {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut antigravity = Play::antigravity(&before, &[]);
+    let mut copilot = Play::copilot("", &[]);
+    let form = json!({"message":"Choose a destination", "requestedSchema":schema});
+    antigravity.take(&json!({"k":"request", "id":"question", "m":"elicitation/create", "p":form}));
+    copilot.take(&json!({"k":"ask","ask":"squestion","form":form}));
+    [antigravity, copilot]
+}
+
+#[test]
+fn provider_forms_keep_typed_text_and_numbers_and_distinguish_declines() {
+    for (kind, typed, value) in [
+        ("string", " Montréal 🚃 ", json!("Montréal 🚃")),
+        ("integer", "42", json!(42)),
+        ("number", "3.5", json!(3.5)),
+    ] {
+        let schema = json!({"properties":{"field":{"type":kind,"title":"Answer"}}});
+        for mut play in with_form(&schema) {
+            assert_eq!(play.view.asks.len(), 1);
+            let answer = |text: Option<&str>| ChatAnswer::Deny {
+                text: text.map(str::to_owned),
+            };
+            let ask = "squestion";
+            assert_eq!(
+                play.agent
+                    .decision(&mut play.chat, ask, &answer(None), None),
+                Some(json!({"action":"decline"}))
+            );
+            if kind != "string" {
+                assert_eq!(
+                    play.agent
+                        .decision(&mut play.chat, ask, &answer(Some("NaN")), None),
+                    None
+                );
+            }
+            let given = play
+                .agent
+                .decision(&mut play.chat, ask, &answer(Some(typed)), None)
+                .unwrap();
+            assert_eq!(
+                given,
+                json!({"action":"accept","content":{"field":value}}),
+                "{}",
+                play.agent.name()
+            );
+            play.agent.answered(&mut play.chat, ask, &given);
+            play.follow();
+            assert!(play.view.asks.is_empty());
+        }
+    }
+}
+
+#[test]
+fn provider_forms_keep_labels_distinct_from_the_values_the_agent_requested() {
+    let schema = json!({"properties":{
+        "city":{"title":"City","type":"string","oneOf":[{"title":"Zürich","const":"zrh"},{"title":"Basel","const":"bsl"}]},
+        "routes":{"title":"Routes","type":"array","items":{"anyOf":[{"title":"Rail","const":"train"},{"title":"Air","const":"flight"}]}}
+    }});
+    for mut play in with_form(&schema) {
+        let choose = |answers| ChatAnswer::Answers { answers };
+        let mut answers = vec![vec!["Zürich".to_owned()]];
+        assert!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &choose(answers.clone()), None)
+                .is_none()
+        );
+        answers.push(vec!["Rail".to_owned(), "Air".to_owned()]);
+        let decision = play
+            .agent
+            .decision(&mut play.chat, "squestion", &choose(answers.clone()), None)
+            .unwrap();
+        assert_eq!(
+            decision,
+            json!({"action":"accept","content":{"city":"zrh","routes":["train","flight"]}})
+        );
+        answers[0] = vec!["unavailable".to_owned()];
+        assert!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &choose(answers), None)
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn provider_forms_respect_input_bounds_and_boolean_values() {
+    for (shape, invalid, valid, value) in [
+        (
+            json!({"type":"string","maxLength":1}),
+            vec!["aa"],
+            vec!["🚃"],
+            json!("🚃"),
+        ),
+        (
+            json!({"type":"integer","maximum":5}),
+            vec!["6"],
+            vec!["5"],
+            json!(5),
+        ),
+        (
+            json!({"type":"number","minimum":-1}),
+            vec!["-1.1"],
+            vec!["-1.0"],
+            json!(-1.0),
+        ),
+        (
+            json!({"type":"array","items":{"enum":["a","b"]},"minItems":2}),
+            vec!["a"],
+            vec!["a", "b"],
+            json!(["a", "b"]),
+        ),
+    ] {
+        for mut play in with_form(&json!({"properties":{"field":shape}})) {
+            let answer = |words: &[&str]| ChatAnswer::Answers {
+                answers: vec![words.iter().map(|word| (*word).to_owned()).collect()],
+            };
+            assert_eq!(
+                play.agent
+                    .decision(&mut play.chat, "squestion", &answer(&invalid), None),
+                None
+            );
+            let reply = play
+                .agent
+                .decision(&mut play.chat, "squestion", &answer(&valid), None)
+                .unwrap();
+            assert_eq!(reply["content"]["field"], value);
+        }
+    }
+    for mut play in with_form(&json!({"properties":{"field":{"type":"boolean"}}})) {
+        let AskBody::Question { questions } = &play.view.asks[0].body else {
+            panic!("a question")
+        };
+        for (choice, value) in questions[0].options.iter().zip([true, false]) {
+            let answer = ChatAnswer::Answers {
+                answers: vec![vec![choice.label.clone()]],
+            };
+            assert_eq!(
+                play.agent
+                    .decision(&mut play.chat, "squestion", &answer, None)
+                    .unwrap()["content"]["field"],
+                value
+            );
+        }
+    }
+}
+
+#[test]
+fn provider_forms_require_all_fields_and_send_each_under_its_own_key() {
+    let schema = json!({"properties":{
+        "city":{"title":"Destination","type":"string"},
+        "route":{"title":"Route","type":"string","enum":["Rail","Air"]},
+        "travellers":{"title":"Travellers","type":"integer","minimum":1}
+    }});
+    for mut play in with_form(&schema) {
+        let AskBody::Question { questions } = &play.view.asks[0].body else {
+            panic!("a question")
+        };
+        assert_eq!(
+            questions
+                .iter()
+                .map(|q| q.question.as_str())
+                .collect::<Vec<_>>(),
+            ["Destination", "Route", "Travellers"]
+        );
+        assert!(questions[0].options.is_empty() && questions[2].options.is_empty());
+        let answer = |count: &str| ChatAnswer::Answers {
+            answers: vec![
+                vec!["Zürich 🚃".into()],
+                vec!["Rail".into()],
+                vec![count.into()],
+            ],
+        };
+        for invalid in [answer(" "), answer("0")] {
+            assert!(
+                play.agent
+                    .decision(&mut play.chat, "squestion", &invalid, None)
+                    .is_none()
+            );
+        }
+        let given = play
+            .agent
+            .decision(&mut play.chat, "squestion", &answer("2"), None)
+            .unwrap();
+        assert_eq!(
+            given,
+            json!({"action":"accept","content":{"city":"Zürich 🚃","route":"Rail","travellers":2}})
+        );
+        play.agent.answered(&mut play.chat, "squestion", &given);
+        play.follow();
+        assert!(play.view.asks.is_empty());
+    }
+}
+
+#[test]
+fn form_instructions_stay_in_order_and_leave_the_card_open_if_there_is_no_room() {
+    let schema = json!({"properties":{
+        "city":{"title":"Destination","type":"string"},
+        "route":{"title":"Route","type":"string","enum":["Rail","Air"]}
+    }});
+    let typed = ChatAnswer::Deny {
+        text: Some(" /plan something else ".into()),
+    };
+    for mut play in with_form(&schema) {
+        let ask = "squestion";
+        for index in 0..MOST_QUEUED {
+            play.chat
+                .queue(format!("earlier {index}"), None, Vec::new())
+                .unwrap();
+        }
+        assert!(
+            play.agent
+                .decision(&mut play.chat, ask, &typed, Some(&sam()))
+                .is_none()
+        );
+        play.follow();
+        assert_eq!(play.view.asks.len(), 1);
+        play.chat.unqueue(&play.view.queued[0].id);
+        let value = play
+            .agent
+            .decision(&mut play.chat, ask, &typed, Some(&sam()))
+            .unwrap();
+        assert_eq!(value, json!({"action":"decline"}));
+        play.agent.answered(&mut play.chat, ask, &value);
+        play.follow();
+        assert!(play.view.asks.is_empty());
+        assert_eq!(play.view.queued.len(), MOST_QUEUED);
+        let last = play.view.queued.last().unwrap();
+        assert_eq!(last.said, "/plan something else");
+        assert!(last.literal);
+        assert_eq!(last.by, Some(sam()));
+    }
+}
+
+#[test]
+fn provider_forms_never_ask_a_blank_question_or_offer_a_partial_form() {
+    for schema in [
+        json!({}),
+        json!({"properties":{"nested":{"type":"object","title":"Not a field"}}}),
+        json!({"properties":{"route":{"type":"string","oneOf":[{"title":"Same","const":"one"},{"title":"Same","const":"two"}]}}}),
+        json!({"properties":{"route":{"type":"string","enum":(0..=MOST_OPTIONS).map(|n| n.to_string()).collect::<Vec<_>>()}}}),
+    ] {
+        for play in with_form(&schema) {
+            assert!(play.view.asks.is_empty(), "{}", play.agent.name());
+            assert!(
+                !play
+                    .tools()
+                    .iter()
+                    .any(|tool| tool.state == ToolState::Asking)
+            );
+        }
+    }
+}
+
+#[test]
+fn antigravity_routes_a_typed_alternative_only_to_the_associated_other_field() {
+    let schema = json!({"properties":{"q1":{"type":"string","title":"Destination","enum":["Berlin","Paris"]},
+        "q1_other":{"type":"string","title":"Other"}}});
+    let [mut play, _] = with_form(&schema);
+    let typed = ChatAnswer::Deny {
+        text: Some("Bern".to_owned()),
+    };
+    let value = play
+        .agent
+        .decision(&mut play.chat, "squestion", &typed, None)
+        .unwrap();
+    assert_eq!(
+        value,
+        json!({"action":"accept","content":{"q1_other":"Bern"}})
+    );
+    play.agent.answered(&mut play.chat, "squestion", &value);
+    play.follow();
+    assert!(matches!(&play.tools().last().unwrap().detail,
+        Some(ToolDetail::Question { answers, .. }) if answers==&["Bern"]));
 }
 
 #[test]
@@ -1246,7 +2607,7 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
         .await
     );
     let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
-    frame(&mut viewer).await;
+    let destination = initial(&mut viewer).await.destination;
     let text = "  /plan @another\n  keep this line\t ";
     for (id, agent, refused) in [
         ("stale", Agent::Claude, true),
@@ -1255,6 +2616,7 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
         send(
             &viewer,
             &ChatRequest::Send {
+                destination: destination.clone(),
                 id: id.into(),
                 text: text.into(),
                 prompt_for: Some(agent),
@@ -1271,24 +2633,438 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
             }
         }
     }
+    assert_eq!(
+        commands_for(&chat, "chosen").await,
+        [json!({"do":"prompt","n":1,"text":text})]
+    );
+}
+
+async fn commands_for(chat: &ChatHandle, link: &str) -> Vec<Value> {
     let (reply, next) = tokio::sync::oneshot::channel();
     chat.jobs()
         .upgrade()
         .unwrap()
         .send(Job::Next {
-            link: "chosen".into(),
+            link: link.into(),
             reply,
         })
         .await
-        .ok();
-    assert_eq!(
-        tokio::time::timeout(std::time::Duration::from_secs(5), next)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap(),
-        [json!({"do":"prompt","n":1,"text":text})]
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), next)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+}
+
+async fn accepted(viewer: &mut crate::canvas::PipeEnds, request: &ChatRequest) {
+    send(viewer, request).await;
+    loop {
+        if let ChatFrame::Sent { refusal, .. } = frame(viewer).await {
+            assert!(refusal.is_none(), "{refusal:?}");
+            return;
+        }
+    }
+}
+
+async fn snapshot(chat: &ChatHandle) -> Box<ChatSnapshot> {
+    let mut viewer = chat.attach("other".into(), "Other".into()).await.unwrap();
+    initial(&mut viewer).await
+}
+
+async fn initial(viewer: &mut crate::canvas::PipeEnds) -> Box<ChatSnapshot> {
+    let ChatFrame::Snapshot(snapshot) = frame(viewer).await else {
+        panic!("snapshot")
+    };
+    snapshot
+}
+
+#[tokio::test]
+async fn delayed_controls_do_not_reach_a_new_conversation_or_interrupt_its_next_turn() {
+    let terminal = "other".to_owned();
+    let peer = Peer {
+        shown: ChatPeer {
+            terminal: terminal.clone(),
+            name: "Review".into(),
+            agent: "codex".into(),
+            place: String::new(),
+        },
+        name: "Review".into(),
+        agent: crate::agents::Agent::Codex,
+    };
+    let (_peers, watch) = tokio::sync::watch::channel(std::sync::Arc::new(vec![peer]));
+    let chat = ChatHandle::spawn("controls".into(), Some(watch), None, None);
+    let hello = |session| {
+        vec![
+            json!({"k":"hello","agent":"claude","session":session,"settings":true}),
+            json!({"k":"settings","rows":[{"key":"mode","kind":"choice","value":"ask","options":["ask","auto"]}]}),
+            json!({"k":"turn"}),
+        ]
+    };
+    assert!(report(&chat, "one", 1, hello("first")).await);
+    let mut viewer = chat.attach("a".into(), "A".into()).await.unwrap();
+    let old = initial(&mut viewer).await;
+    assert!(report(&chat, "two", 1, hello("second")).await);
+    let next = snapshot(&chat).await;
+    assert_ne!(next.destination, old.destination);
+    let settings = ChatRequest::Settings {
+        destination: next.destination.clone(),
+    };
+    for action in [
+        ChatRequest::Stop {
+            destination: old.destination.clone(),
+            revision: old.revision,
+        },
+        ChatRequest::HandOff {
+            destination: old.destination.clone(),
+            terminal: terminal.clone(),
+        },
+        ChatRequest::Set {
+            destination: old.destination.clone(),
+            key: "mode".into(),
+            value: "auto".into(),
+        },
+        settings.clone(),
+    ] {
+        send(&viewer, &action).await;
+    }
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+    let state = snapshot(&chat).await;
+    assert!(state.queued.is_empty());
+    assert_eq!(state.settings[0].value, "ask");
+    assert!(
+        report(
+            &chat,
+            "two",
+            2,
+            vec![
+                json!({"k":"turnEnd","reason":"answer"}),
+                json!({"k":"turn"})
+            ]
+        )
+        .await
     );
+    let fresh = snapshot(&chat).await;
+    assert_eq!(fresh.destination, next.destination);
+    let stop = |revision| ChatRequest::Stop {
+        destination: next.destination.clone(),
+        revision,
+    };
+    send(&viewer, &stop(next.revision)).await;
+    send(&viewer, &settings).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+    assert!(
+        report(
+            &chat,
+            "two",
+            3,
+            vec![json!({"k":"text","block":0,"text":"Writing"})]
+        )
+        .await
+    );
+    send(&viewer, &stop(fresh.revision)).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"stop"})]);
+    send(
+        &viewer,
+        &ChatRequest::Set {
+            destination: fresh.destination.clone(),
+            key: "mode".into(),
+            value: "auto".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        commands_for(&chat, "two").await,
+        [json!({"do":"set","key":"mode","value":"auto"})]
+    );
+
+    // A stop can also be waiting for a provider that has no open poll.
+    // The empty message acts as a barrier on the viewer's ordered pipe.
+    send(&viewer, &stop(fresh.revision)).await;
+    accepted(&mut viewer, &message(&fresh.destination, "barrier", "")).await;
+    assert!(
+        report(
+            &chat,
+            "two",
+            4,
+            vec![
+                json!({"k":"turnEnd","reason":"answer"}),
+                json!({"k":"turn"})
+            ]
+        )
+        .await
+    );
+    send(&viewer, &settings).await;
+    assert_eq!(commands_for(&chat, "two").await, [json!({"do":"settings"})]);
+
+    send(
+        &viewer,
+        &ChatRequest::HandOff {
+            destination: fresh.destination.clone(),
+            terminal,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message(&fresh.destination, "final", "")).await;
+    assert!(
+        snapshot(&chat)
+            .await
+            .queued
+            .iter()
+            .any(|queued| queued.handoff.is_some())
+    );
+}
+
+#[tokio::test]
+async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
+    let chat = ChatHandle::spawn("replace".into(), None, None, None);
+    let hello = || vec![json!({"k":"hello","agent":"copilot"})];
+    assert!(report(&chat, "one", 1, hello()).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let destination = initial(&mut viewer).await.destination;
+    accepted(
+        &mut viewer,
+        &ChatRequest::Send {
+            destination: destination.clone(),
+            id: "old".into(),
+            text: "only for Copilot".into(),
+            prompt_for: Some(crate::agents::Agent::Copilot),
+            pictures: Vec::new(),
+            files: Vec::new(),
+        },
+    )
+    .await;
+    assert!(snapshot(&chat).await.queued[0].given.is_none());
+
+    assert!(report(&chat, "two", 1, vec![json!({"k":"hello","agent":"claude"})]).await);
+    assert!(!report(&chat, "one", 1, hello()).await, "late greeting");
+    let destination = snapshot(&chat).await.destination;
+    accepted(&mut viewer, &message(&destination, "new", "for Claude")).await;
+    assert_eq!(
+        commands_for(&chat, "two").await,
+        [json!({"do":"prompt","n":1,"text":"for Claude"})]
+    );
+    let shown = snapshot(&chat).await;
+    let old = &shown.queued[0];
+    assert_eq!(old.text, "only for Copilot");
+    assert!(old.refused.is_some());
+    assert!(old.given.is_none());
+    assert!(shown.queued[1].starting);
+    send(&viewer, &ChatRequest::Unqueue { id: old.id.clone() }).await;
+    accepted(&mut viewer, &message(&destination, "last", "one more")).await;
+    assert_eq!(
+        commands_for(&chat, "two").await,
+        [json!({"do":"prompt","n":2,"text":"one more"})]
+    );
+    assert_eq!(snapshot(&chat).await.queued.len(), 2);
+}
+
+#[tokio::test]
+async fn a_replacement_connection_to_the_same_agent_takes_only_the_unremoved_message() {
+    let chat = ChatHandle::spawn("reconnect".into(), None, None, None);
+    let hello = || vec![json!({"k":"hello","agent":"claude","session":"convo"})];
+    assert!(report(&chat, "first", 1, hello()).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let destination = initial(&mut viewer).await.destination;
+    accepted(&mut viewer, &message(&destination, "one", "remove")).await;
+    let first = snapshot(&chat).await.queued[0].id.clone();
+    send(&viewer, &ChatRequest::Unqueue { id: first }).await;
+    accepted(&mut viewer, &message(&destination, "two", "keep")).await;
+    assert!(report(&chat, "second", 1, hello()).await);
+    assert_eq!(
+        commands_for(&chat, "second").await,
+        [json!({"do":"prompt","n":1,"text":"keep"})]
+    );
+}
+
+#[test]
+fn full_approval_lists_keep_the_first_question_and_leave_excess_requests_to_the_provider() {
+    let (antigravity, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let (copilot, _) = split_at(copilot!("always"), "\"k\":\"ask\"");
+    let (codex, _) = split_at(codex!("session"), "\"k\":\"request\"");
+    for (mut play, record, key) in [
+        (Play::default(), record!("always"), "ask"),
+        (Play::copilot(&copilot, &[]), copilot!("always"), "ask"),
+        (Play::codex(&[&codex], &[]), codex!("session"), "id"),
+        (
+            Play::antigravity(&antigravity, &[]),
+            antigravity!("allow"),
+            "id",
+        ),
+    ] {
+        let mut request = events(record)
+            .into_iter()
+            .find(|event| matches!(event["k"].as_str(), Some("ask" | "request")))
+            .unwrap();
+        for n in 0..MOST_ASKS {
+            request[key] = json!(n.to_string());
+            play.take(&request);
+        }
+        assert_eq!(play.view.asks.len(), MOST_ASKS, "{}", play.agent.name());
+        let before = play.view.asks.clone();
+        request[key] = json!("overflow");
+        play.take(&request);
+        assert!(play.view.asks == before, "{}", play.agent.name());
+        let first = play
+            .chat
+            .provider_ask(&before[0].id, &ChatAnswer::Allow)
+            .unwrap()
+            .to_owned();
+        let decision = play
+            .agent
+            .decision(&mut play.chat, &first, &ChatAnswer::Allow, None)
+            .unwrap();
+        assert!(play.agent.answered(&mut play.chat, &first, &decision));
+        play.take(&request);
+        assert_eq!(play.view.asks.len(), MOST_ASKS);
+        assert_ne!(play.view.asks.last().unwrap().id, before.last().unwrap().id);
+    }
+}
+
+async fn wait_for_ask(
+    chat: &ChatHandle,
+    link: &str,
+    ask: &str,
+) -> tokio::sync::oneshot::Receiver<super::room::Asked> {
+    let (reply, asked) = tokio::sync::oneshot::channel();
+    chat.jobs()
+        .upgrade()
+        .unwrap()
+        .send(Job::Ask {
+            link: link.into(),
+            ask: ask.into(),
+            reply,
+        })
+        .await
+        .unwrap();
+    asked
+}
+
+#[tokio::test]
+async fn a_rejected_answer_reopens_only_for_its_sender() {
+    let chat = ChatHandle::spawn("answer".into(), None, None, None);
+    let (before, _) = split_at(record!("always"), "\"answer\"");
+    let mut batch = vec![json!({"k":"hello","agent":"claude"})];
+    batch.extend(events(&before));
+    let native = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    assert!(report(&chat, "one", 1, batch).await);
+    let mut sender = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let mut other = chat.attach("pat".into(), "Pat".into()).await.unwrap();
+    let ask = initial(&mut sender).await.asks[0].id.clone();
+    assert_eq!(initial(&mut other).await.asks[0].id, ask);
+    let mut waiting = wait_for_ask(&chat, "one", &native).await;
+    let answer = |answer| ChatRequest::Answer {
+        ask: ask.clone(),
+        answer,
+    };
+    send(&sender, &answer(ChatAnswer::Answers { answers: vec![] })).await;
+    assert_eq!(
+        frame(&mut sender).await,
+        ChatFrame::AnswerRejected(ask.clone())
+    );
+    assert!(matches!(
+        waiting.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+    ));
+    send(&other, &answer(ChatAnswer::Allow)).await;
+    assert!(matches!(frame(&mut other).await, ChatFrame::Update(_)));
+    assert!(matches!(
+        waiting.try_recv(),
+        Ok(super::room::Asked::Decision(_))
+    ));
+    assert!(snapshot(&chat).await.asks.is_empty());
+}
+
+#[tokio::test]
+async fn handing_one_permission_back_to_claude_releases_only_its_waiter() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("interrupt".into(), None, None, None);
+    let (before, _) = split_at(record!("always"), "\"answer\"");
+    let mut batch = vec![json!({"k":"hello","agent":"claude"})];
+    batch.extend(events(&before));
+    let first = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    batch.push(json!({"k":"ask","ask":"other","tool":"Bash","input":{"command":"date"}}));
+    assert!(report(&chat, "one", 1, batch).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let shown = initial(&mut viewer).await;
+    assert_eq!(shown.asks.len(), 2);
+    let mut cancelled = wait_for_ask(&chat, "one", &first).await;
+    let mut other = wait_for_ask(&chat, "one", "other").await;
+    let release = json!({"k":"releaseAsk","ask":first});
+    assert!(report(&chat, "one", 2, vec![release.clone(), release]).await);
+    let remaining = snapshot(&chat).await;
+    assert_eq!(remaining.asks, shown.asks[1..]);
+    assert_eq!(remaining.state, ChatState::Asking);
+    assert!(matches!(cancelled.try_recv(), Ok(Asked::Closed)));
+    assert!(!remaining.items.iter().any(|item| matches!(&item.body,
+        ChatBody::Tool { tool } if tool.state == ToolState::Asking)));
+    for (index, question) in shown.asks.iter().enumerate() {
+        send(
+            &viewer,
+            &ChatRequest::Answer {
+                ask: question.id.clone(),
+                answer: ChatAnswer::Allow,
+            },
+        )
+        .await;
+        accepted(
+            &mut viewer,
+            &message(&shown.destination, &question.id, "barrier"),
+        )
+        .await;
+        if index == 0 {
+            assert_eq!(snapshot(&chat).await.asks, remaining.asks);
+        }
+    }
+    assert!(
+        matches!(other.try_recv(), Ok(Asked::Decision(answer)) if answer["behavior"] == "allow")
+    );
+    assert!(matches!(
+        wait_for_ask(&chat, "one", &first).await.await,
+        Ok(Asked::Closed)
+    ));
+    assert_eq!(snapshot(&chat).await.state, ChatState::Working);
+}
+
+#[tokio::test]
+async fn a_replacement_link_alone_can_collect_its_answer() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("question".into(), None, None, None);
+    let mut batch = vec![json!({"k":"hello","agent":"copilot"})];
+    let (before, _) = split_at(copilot!("always"), "\"answer\"");
+    batch.extend(events(&before));
+    let native = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    assert!(report(&chat, "stale", 1, batch.clone()).await);
+    let old = snapshot(&chat).await.asks[0].id.clone();
+    assert!(report(&chat, "current", 1, batch).await);
+    let ask = snapshot(&chat).await.asks[0].id.clone();
+    assert_ne!(old, ask, "the provider reused the same number");
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let destination = initial(&mut viewer).await.destination;
+    send(
+        &viewer,
+        &ChatRequest::Answer {
+            ask: old,
+            answer: ChatAnswer::Allow,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message(&destination, "barrier", "wait")).await;
+    assert_eq!(snapshot(&chat).await.asks[0].id, ask);
+    send(
+        &viewer,
+        &ChatRequest::Answer {
+            ask,
+            answer: ChatAnswer::Allow,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message(&destination, "after", "later")).await;
+    assert!(snapshot(&chat).await.asks.is_empty());
+    for (link, expects) in [("stale", false), ("current", true)] {
+        let asked = wait_for_ask(&chat, link, &native).await;
+        assert_eq!(matches!(asked.await.unwrap(), Asked::Decision(_)), expects);
+    }
 }
 
 #[tokio::test]
@@ -1304,12 +3080,13 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         .attach("sam".to_owned(), "Sam".to_owned())
         .await
         .expect("the chat opens");
-    frame(&mut viewer).await;
+    let destination = initial(&mut viewer).await.destination;
     for number in 1..MOST_QUEUED {
         let text = format!("Message {number}");
         send(
             &viewer,
             &ChatRequest::Send {
+                destination: destination.clone(),
                 id: number.to_string(),
                 text,
                 prompt_for: None,
@@ -1322,6 +3099,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     send(
         &viewer,
         &ChatRequest::Send {
+            destination: destination.clone(),
             id: "command".to_owned(),
             text: "/compact".to_owned(),
             prompt_for: None,
@@ -1333,6 +3111,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     send(
         &viewer,
         &ChatRequest::Send {
+            destination: destination.clone(),
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
             prompt_for: None,
@@ -1351,13 +3130,14 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     };
     assert_eq!(
         refusal.map(|refusal| refusal.to_string()).as_deref(),
-        Some("The agent already has 16 messages waiting. Send this one once it has read one.")
+        Some("There are 16 messages waiting. Remove one or wait for the agent to read one.")
     );
     assert!(!kept.exists());
 }
 
-fn message(id: &str, text: &str) -> ChatRequest {
+fn message(destination: &str, id: &str, text: &str) -> ChatRequest {
     ChatRequest::Send {
+        destination: destination.to_owned(),
         id: id.to_owned(),
         text: text.to_owned(),
         prompt_for: None,
@@ -1440,26 +3220,72 @@ async fn answered_and_waiting(
                     .map(|queued| queued.text)
                     .collect();
             }
-            ChatFrame::Picture { .. } => {}
+            ChatFrame::Picture { .. } | ChatFrame::AnswerRejected(_) => {}
         }
     }
     (heard, queued)
 }
 
-async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
+async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds, String) {
     let chat = ChatHandle::spawn("a".to_owned(), None, None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
         .await
         .expect("the chat opens");
-    frame(&mut viewer).await;
-    (chat, viewer)
+    let destination = initial(&mut viewer).await.destination;
+    (chat, viewer, destination)
+}
+
+#[tokio::test]
+async fn a_late_attachment_cannot_cross_a_chat_reset_on_the_same_pipe() {
+    use base64::Engine as _;
+    let (chat, mut viewer, original) = chat_with_a_queue().await;
+    let delivered = message(&original, "accepted", "Earlier");
+    accepted(&mut viewer, &delivered).await;
+    let mut upload = message(&original, "upload", "Review my file");
+    let ChatRequest::Send { files, .. } = &mut upload else {
+        unreachable!()
+    };
+    files.push(ChatSentFile {
+        name: "private.txt".into(),
+        data: base64::engine::general_purpose::STANDARD.encode("original chat"),
+    });
+    assert!(
+        report(
+            &chat,
+            "next",
+            1,
+            vec![json!({"k":"hello", "agent":"copilot"})]
+        )
+        .await
+    );
+    let current = loop {
+        if let ChatFrame::Update(update) = frame(&mut viewer).await
+            && let Some(ChatChange::Reset { destination }) = update.changes.first()
+        {
+            break destination.clone();
+        }
+    };
+    assert_ne!(current, original);
+    assert_eq!(current, snapshot(&chat).await.destination);
+    send(&viewer, &upload).await;
+    let (replies, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+    assert_eq!(
+        replies[0].1.as_ref().unwrap().to_string(),
+        "This message was not sent to the new conversation."
+    );
+    accepted(&mut viewer, &delivered).await;
+    accepted(&mut viewer, &message(&current, "current", "Now")).await;
+    let shown = snapshot(&chat).await;
+    assert_eq!(shown.queued.len(), 2);
+    assert!(shown.queued[0].refused.is_some());
+    assert_eq!(shown.queued[1].text, "Now");
 }
 
 #[tokio::test]
 async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
-    let (chat, slow) = chat_with_a_queue().await;
+    let (chat, slow, _) = chat_with_a_queue().await;
     let last = 2 + slow.receiver.max_capacity() as u64;
     for batch in 2..=last {
         assert!(
@@ -1484,9 +3310,9 @@ async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
 
 #[tokio::test]
 async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message() {
-    let (chat, mut old) = chat_with_a_queue().await;
+    let (chat, mut old, destination) = chat_with_a_queue().await;
     old.receiver.close();
-    send(&old, &message("unread", "Please wait")).await;
+    send(&old, &message(&destination, "unread", "Please wait")).await;
     tokio::time::timeout(std::time::Duration::from_secs(2), old.sender.closed())
         .await
         .expect("the old request pipe is retired too");
@@ -1502,14 +3328,188 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
     );
 }
 
+#[test]
+fn codex_tool_streams_keep_one_delta_each_and_a_final_result_wins() {
+    let mut play = Play::codex(&[], &[]);
+    let command =
+        json!({"type":"commandExecution","id":"job","command":"list","status":"inProgress"});
+    let plan = json!({"type":"plan","id":"steps","text":""});
+    for item in [command, plan] {
+        codex_note(&mut play, "item/started", json!({"item":item}));
+    }
+    let command_id = play.view.items[play.view.items.len() - 2].id.clone();
+    let plan_id = play.view.items.last().unwrap().id.clone();
+    play.changes.clear();
+    for _ in 0..20 {
+        play.chat.write_tool(&command_id, ToolKind::Command, "ok\n");
+        play.chat.write_tool(&plan_id, ToolKind::Plan, "α✅");
+    }
+    assert!(play.chat.only_grew());
+    play.follow();
+    assert_eq!(play.changes.len(), 2);
+    assert!(
+        matches!(&play.changes[0], ChatChange::ToolText {text, clip: None,..} if text == &"ok\n".repeat(20))
+    );
+    assert!(
+        matches!(&play.changes[1], ChatChange::ToolText {text, clip: None,..} if text == &"α✅".repeat(20))
+    );
+    play.changes.clear();
+    play.chat
+        .write_tool(&command_id, ToolKind::Command, "discard");
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"commandExecution","id":"job","command":"list","status":"completed","aggregatedOutput":"done"}}),
+    );
+    play.chat.write_tool(&plan_id, ToolKind::Plan, "discard");
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"plan","id":"steps","text":"final"}}),
+    );
+    assert!(
+        !play
+            .changes
+            .iter()
+            .any(|c| matches!(c, ChatChange::ToolText { .. }))
+    );
+    let finished = play.view.clone();
+    codex_note(
+        &mut play,
+        "item/plan/delta",
+        json!({"itemId":"steps","delta":"late"}),
+    );
+    codex_note(
+        &mut play,
+        "item/commandExecution/outputDelta",
+        json!({"itemId":"job","delta":"late"}),
+    );
+    assert_eq!(play.view, finished);
+}
+
+#[test]
+fn streamed_previews_match_every_snapshot_across_unicode_cuts_and_large_bursts() {
+    for batch in [1, 2, 7, 31] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":{"type":"commandExecution","id":"job","command":"list","status":"inProgress"}}),
+        );
+        let id = play.view.items.last().unwrap().id.clone();
+        let mut expected = String::new();
+        let fragments = [
+            "a".repeat(2453),
+            "🙂".repeat(411),
+            "x".into(),
+            "α".into(),
+            "y".into(),
+            "🧑‍💻".repeat(18),
+            "e\u{301}".repeat(9),
+            "x".repeat(17),
+            "\n".into(),
+            "語".repeat(12),
+        ];
+        for (i, more) in fragments
+            .iter()
+            .cycle()
+            .take(250)
+            .chain([&"☔".repeat(3000)])
+            .enumerate()
+        {
+            expected = state::ends_of(&(expected + more), MOST_OUTPUT);
+            play.chat.write_tool(&id, ToolKind::Command, more);
+            assert!(play.chat.only_grew());
+            assert!(
+                matches!(&play.chat.tool(&id).unwrap().detail,Some(ToolDetail::Command {output,..}) if output == &expected)
+            );
+            if (i + 1) % batch == 0 {
+                play.follow();
+            }
+        }
+        play.follow();
+        play.chat.write_tool(&id, ToolKind::Command, "discard");
+        if batch % 2 == 0 {
+            play.chat.reset();
+        } else {
+            play.chat.remove(&id);
+        }
+        play.follow();
+    }
+}
+
+#[test]
+fn interleaved_reasoning_and_text_grow_once_each_per_update() {
+    let mut chat = Chat::default();
+    let a = chat.push(
+        1,
+        ChatBody::Reasoning {
+            text: String::new(),
+            live: true,
+        },
+    );
+    let b = chat.push(
+        2,
+        ChatBody::Text {
+            text: String::new(),
+            live: true,
+        },
+    );
+    chat.take();
+    for _ in 0..20 {
+        chat.write(&a, "α");
+        chat.write(&b, "B");
+    }
+    let update = chat.take().unwrap();
+    assert_eq!(update.changes.len(), 2);
+    assert!(
+        matches!(&update.changes[0], ChatChange::Text { id, text } if id == &a && text == &"α".repeat(20))
+    );
+    assert!(
+        matches!(&update.changes[1], ChatChange::Text { id, text } if id == &b && text == &"B".repeat(20))
+    );
+    chat.write(&b, "!");
+    chat.finish_text(&b);
+    chat.finish_text(&b);
+    let update = chat.take().unwrap();
+    assert!(
+        matches!(&update.changes[..], [ChatChange::Item {item}] if item.id == b &&
+        matches!(&item.body, ChatBody::Text {text,live:false} if text == &("B".repeat(20)+"!")))
+    );
+}
+
+#[tokio::test]
+async fn a_message_cannot_silently_lose_an_attachment_without_file_storage() {
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
+    let mut request = message(&destination, "m", "Please see the file");
+    let ChatRequest::Send { files, .. } = &mut request else {
+        unreachable!()
+    };
+    files.push(ChatSentFile {
+        name: "sample.txt".into(),
+        data: "YWJj".into(),
+    });
+    send(&viewer, &request).await;
+    let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+    assert!(answers[0].1.is_some());
+    send(&viewer, &message(&destination, "m", "Corrected")).await;
+    let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
+    assert!(answers[0].1.is_none());
+    assert_eq!(queued, ["Corrected"]);
+}
+
 #[tokio::test]
 async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_corrected() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
-    send(&viewer, &message("m", &"x".repeat(MOST_MESSAGE + 1))).await;
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
+    send(
+        &viewer,
+        &message(&destination, "m", &"x".repeat(MOST_MESSAGE + 1)),
+    )
+    .await;
     let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
     assert!(answers[0].1.is_some());
 
-    send(&viewer, &message("m", "A shorter message")).await;
+    send(&viewer, &message(&destination, "m", "A shorter message")).await;
     let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert!(answers[0].1.is_none());
     assert_eq!(queued, ["A shorter message"]);
@@ -1519,9 +3519,9 @@ async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_correcte
 async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_messages() {
     let words = ["first", "second", "first"];
     for retries in 0..1 << words.len() {
-        let (chat, mut viewer) = chat_with_a_queue().await;
+        let (chat, mut viewer, destination) = chat_with_a_queue().await;
         for (index, text) in words.iter().enumerate() {
-            send(&viewer, &message(&index.to_string(), text)).await;
+            send(&viewer, &message(&destination, &index.to_string(), text)).await;
         }
         let (_, queued) = answered_and_waiting(&mut viewer, words.len(), words.len()).await;
         assert_eq!(queued, words);
@@ -1530,11 +3530,15 @@ async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_me
         let mut expected = Vec::new();
         for index in (0..words.len()).rev() {
             if retries & (1 << index) != 0 {
-                send(&again, &message(&index.to_string(), words[index])).await;
+                send(
+                    &again,
+                    &message(&destination, &index.to_string(), words[index]),
+                )
+                .await;
                 expected.push((index.to_string(), None));
             }
         }
-        send(&again, &message("new", "last")).await;
+        send(&again, &message(&destination, "new", "last")).await;
         expected.push(("new".to_owned(), None));
         let (heard, queued) =
             answered_and_waiting(&mut again, expected.len(), words.len() + 1).await;
@@ -1545,14 +3549,18 @@ async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_me
 
 #[tokio::test]
 async fn a_message_with_too_long_an_id_is_refused() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
 
     send(
         &viewer,
-        &message(&"x".repeat(MOST_MESSAGE_ID + 1), "Keep this id"),
+        &message(
+            &destination,
+            &"x".repeat(MOST_MESSAGE_ID + 1),
+            "Keep this id",
+        ),
     )
     .await;
-    send(&viewer, &message("m", "Fix the login test")).await;
+    send(&viewer, &message(&destination, "m", "Fix the login test")).await;
 
     let (heard, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert_eq!(heard, [("m".to_owned(), None)]);

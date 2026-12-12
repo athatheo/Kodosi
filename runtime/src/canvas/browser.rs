@@ -223,7 +223,7 @@ pub(super) struct Session {
 pub(super) struct Browser {
     session: Session,
     places: Places,
-    host: BrowserHost,
+    host: Arc<BrowserHost>,
     stamp: Stamp,
     state: watch::Sender<CanvasBrowser>,
     commands: tokio::sync::Mutex<()>,
@@ -236,7 +236,7 @@ impl Browser {
     pub(super) fn start(
         session: Session,
         places: Places,
-        host: BrowserHost,
+        host: Arc<BrowserHost>,
         stamp: Stamp,
     ) -> Arc<Self> {
         let (width, height) = FIRST_SIZE;
@@ -280,6 +280,11 @@ impl Browser {
 
     pub(super) fn page(&self) -> Option<String> {
         self.activity(|activity| activity.address.clone())
+    }
+
+    pub(super) async fn page_file(&self, path: PathBuf) -> Option<String> {
+        let window = self.window.lock().await.clone()?;
+        window.page_file(path).await
     }
 
     fn activity<T>(&self, use_it: impl FnOnce(&mut Activity) -> T) -> T {
@@ -472,9 +477,9 @@ impl Browser {
         }
         let _one = self.commands.lock().await;
         let window = self.window().await?;
-        window.driven().await;
-        let driver = window.driver().clone();
         let acting = is_acting(&arguments);
+        window.driven(acting).await;
+        let driver = window.driver().clone();
         let used = self.activity(|activity| {
             let used = window
                 .used_at()
@@ -1549,11 +1554,15 @@ pub(super) fn left_profiles(data_root: &Path, returning: &HashSet<Uuid>) -> Vec<
 }
 
 impl Viewed for shared_browser::Pipe {
-    async fn send(&self, message: &[u8]) -> bool {
-        Self::send(self, message).await.is_ok()
+    // Keep backpressure at the browser mailbox, where stale sound can
+    // expire and superseded pictures can still be retired.
+    const OUTGOING: usize = 4;
+
+    async fn send(&self, message: Vec<u8>) -> bool {
+        Self::send(self, &message).await.is_ok()
     }
 
-    async fn receive(&mut self) -> Option<bytes::Bytes> {
-        Self::receive(self).await
+    async fn receive(&mut self) -> Option<Vec<u8>> {
+        Self::receive(self).await.map(Into::into)
     }
 }

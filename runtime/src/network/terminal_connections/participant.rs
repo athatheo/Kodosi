@@ -1,6 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
-use tokio::{sync::watch, task::AbortHandle};
+use tokio::sync::watch;
+use tokio_util::{sync::DropGuard, task::AbortOnDropHandle};
 
 use super::{
     channel::{Channel, Transport},
@@ -14,7 +15,9 @@ use crate::network::untrusted;
 use crate::text::Text;
 
 const ACKNOWLEDGE_BYTES: u64 = 4 * 1024;
-const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(100);
+// Coalesce small writes but settle a quiet tail promptly so recovery can
+// start as soon as the sender's in-flight count reaches zero.
+const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(20);
 const UNCONFIRMED_INPUT: u64 = 64 * 1024;
 const PROGRESS_SPACING: Duration = Duration::from_millis(100);
 const FILE_TRANSIT_SECONDS: f64 = 0.5;
@@ -337,9 +340,38 @@ async fn host_trusted(
     Ok(())
 }
 
-struct PipeOut {
-    frames: mpsc::Sender<Vec<u8>>,
-    filling: Vec<u8>,
+struct ViewerPipe {
+    incoming: pipe::Incoming,
+    _forwarder: DropGuard,
+    video: Video,
+}
+
+enum Video {
+    Idle,
+    Offered(u16),
+    Playing {
+        media: Media,
+        _receiver: AbortOnDropHandle<()>,
+    },
+}
+
+impl ViewerPipe {
+    fn relink(&mut self, link: Option<&Media>) {
+        match (&self.video, link) {
+            (Video::Offered(flow), Some(media)) => {
+                if let Some(receiver) = media::receive(media, *flow, self.incoming.frames.clone()) {
+                    self.video = Video::Playing {
+                        media: media.clone(),
+                        _receiver: receiver,
+                    };
+                }
+            }
+            // The offer can arrive before the notification for its lane.
+            (Video::Playing { media, .. }, Some(current)) if media.same(current) => {}
+            (Video::Playing { .. }, _) => self.video = Video::Idle,
+            _ => {}
+        }
+    }
 }
 
 struct Viewer<T> {
@@ -364,9 +396,7 @@ struct Viewer<T> {
     path: Option<watch::Receiver<Path>>,
     told_path: Path,
     link: Option<watch::Receiver<Option<Media>>>,
-    pipes: BTreeMap<Uuid, PipeOut>,
-    views: HashMap<Uuid, AbortHandle>,
-    offered: HashMap<Uuid, u16>,
+    pipes: BTreeMap<Uuid, ViewerPipe>,
     finder: Finder,
     upload: Option<Upload>,
 }
@@ -407,8 +437,6 @@ impl<T: Transport> Viewer<T> {
             told_path: Path::Relay,
             link: Some(link),
             pipes: BTreeMap::new(),
-            views: HashMap::new(),
-            offered: HashMap::new(),
             finder,
             upload: None,
         }
@@ -493,9 +521,9 @@ impl<T: Transport> Viewer<T> {
                 if !alive {
                     self.link = None;
                 }
-                self.stop_views();
-                for (pipe, flow) in std::mem::take(&mut self.offered) {
-                    self.view(pipe, flow);
+                let media = self.link.as_mut().and_then(|link| link.borrow_and_update().clone());
+                for pipe in self.pipes.values_mut() {
+                    pipe.relink(media.as_ref());
                 }
             }
             () = std::future::ready(()), if self.upload.as_ref().is_some_and(Upload::wants_part) => self.send_part().await?,
@@ -658,12 +686,14 @@ impl<T: Transport> Viewer<T> {
                 key,
                 name,
                 frames,
+                lifetime,
             } => {
                 self.pipes.insert(
                     pipe,
-                    PipeOut {
-                        frames,
-                        filling: Vec::new(),
+                    ViewerPipe {
+                        incoming: pipe::Incoming::new(frames),
+                        _forwarder: lifetime.drop_guard(),
+                        video: Video::Idle,
                     },
                 );
                 self.channel
@@ -671,14 +701,16 @@ impl<T: Transport> Viewer<T> {
                     .await?;
             }
             RemoteRequest::PipeData { pipe, more, part } => {
-                self.channel
-                    .send(&Frame::PipeData { pipe, more, part })
-                    .await?;
+                if self.pipes.contains_key(&pipe) {
+                    self.channel
+                        .send(&Frame::PipeData { pipe, more, part })
+                        .await?;
+                }
             }
             RemoteRequest::PipeClose { pipe } => {
-                self.pipes.remove(&pipe);
-                self.stop_view(pipe);
-                self.channel.send(&Frame::PipeClose { pipe }).await?;
+                if self.pipes.remove(&pipe).is_some() {
+                    self.channel.send(&Frame::PipeClose { pipe }).await?;
+                }
             }
             RemoteRequest::Control { .. }
             | RemoteRequest::File { .. }
@@ -688,49 +720,12 @@ impl<T: Transport> Viewer<T> {
         Ok(())
     }
 
-    fn view(&mut self, pipe: Uuid, flow: u16) {
-        self.stop_view(pipe);
-        let Some(open) = self.pipes.get(&pipe) else {
-            return;
-        };
-        let Some(media) = self.link.as_ref().and_then(|link| link.borrow().clone()) else {
-            self.offered.insert(pipe, flow);
-            return;
-        };
-        if let Some(view) = media::receive(&media, flow, open.frames.clone()) {
-            self.views.insert(pipe, view);
-        }
-    }
-
-    fn stop_view(&mut self, pipe: Uuid) {
-        self.offered.remove(&pipe);
-        if let Some(view) = self.views.remove(&pipe) {
-            view.abort();
-        }
-    }
-
-    fn stop_views(&mut self) {
-        for (_, view) in self.views.drain() {
-            view.abort();
-        }
-    }
-
-    async fn pipe_part(&mut self, pipe: Uuid, more: bool, part: &[u8]) -> Result<()> {
+    async fn pipe_part(&mut self, pipe: Uuid, more: bool, part: Bytes) -> Result<()> {
         let Some(open) = self.pipes.get_mut(&pipe) else {
             return Ok(());
         };
-        if open.filling.len() + part.len() > crate::canvas::MOST_PIPE_FRAME {
-            return Err(invalid("A document frame exceeds its bound."));
-        }
-        open.filling.extend_from_slice(part);
-        if !more
-            && open
-                .frames
-                .try_send(std::mem::take(&mut open.filling))
-                .is_err()
-        {
+        if !open.incoming.accept(part, more)? {
             self.pipes.remove(&pipe);
-            self.stop_view(pipe);
             self.channel.send(&Frame::PipeClose { pipe }).await?;
         }
         Ok(())
@@ -849,12 +844,17 @@ impl<T: Transport> Viewer<T> {
                     drop(pending.reply.send(Ok(value)));
                 }
             }
-            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, &part).await?,
+            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, part).await?,
             Frame::PipeClose { pipe } => {
                 self.pipes.remove(&pipe);
-                self.stop_view(pipe);
             }
-            Frame::MediaOffer { pipe, flow } => self.view(pipe, flow),
+            Frame::MediaOffer { pipe, flow } => {
+                if let Some(open) = self.pipes.get_mut(&pipe) {
+                    open.video = Video::Offered(flow);
+                    let media = self.link.as_ref().and_then(|link| link.borrow().clone());
+                    open.relink(media.as_ref());
+                }
+            }
             frame @ Frame::PathAnswer { .. } => self.finder.heard(frame),
             Frame::FileArrival(arrival) => self.file_arrival(arrival).await?,
             _ => return Err(invalid("Unsupported terminal host frame.")),

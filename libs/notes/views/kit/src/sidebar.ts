@@ -1,5 +1,6 @@
 import type { DayEntry, PageEntry } from "@notes/contract";
 import { say } from "@notes/words";
+import { samePage } from "./book";
 import {
   bucketLabel,
   type DateRange,
@@ -12,7 +13,7 @@ import {
   monthLabel,
   weekdayLetters,
 } from "./dates";
-import { button, icon, iconButton, label, make } from "./dom";
+import { arrange, button, icon, iconButton, label, make, moveFocus } from "./dom";
 import { extractPreview } from "./lines";
 
 export type RailMode = "notes" | "calendar";
@@ -32,6 +33,18 @@ export interface NoteItem {
   readonly openTasks: number;
   readonly hasInk: boolean;
   readonly hasFiles: boolean;
+}
+
+interface NoteRow {
+  readonly root: HTMLElement;
+  readonly main: HTMLButtonElement;
+  readonly pin: HTMLButtonElement;
+  readonly more: HTMLButtonElement;
+  item?: NoteItem;
+  today?: string;
+  query?: string;
+  sort?: SortMode;
+  category?: string;
 }
 
 export const UNCATEGORIZED = "__uncategorized__";
@@ -55,7 +68,7 @@ interface Hooks {
   removeCategory(name: string): void;
   importMarkdown(): void;
   droppedMarkdown(files: readonly File[]): void;
-  contextMenu(leaf: string, x: number, y: number): void;
+  contextMenu(leaf: string, x: number, y: number, source?: HTMLElement): void;
   searched(query: string): void;
   queryChanged(query: string): void;
 }
@@ -196,7 +209,6 @@ export class Sidebar {
   private readonly calCountEl = make("span", "rail-count");
 
   private readonly hooks: Hooks;
-  private visibleLeaves: string[] = [];
   private allCategories: string[] = [];
   private categoryCounts = new Map<string, number>();
   private totalNotesCount = 0;
@@ -208,9 +220,10 @@ export class Sidebar {
   private dragDepth = 0;
   private lastData: SidebarData | undefined;
   private lastCalTabDay = "";
+  private readonly rows = new Map<string, NoteRow>();
   private readonly previewCache = new Map<
     string,
-    { text: string; name: string; info: ReturnType<typeof extractPreview> }
+    { page: PageEntry; text: string; item: NoteItem }
   >();
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -219,6 +232,32 @@ export class Sidebar {
     this.root.setAttribute("aria-label", say("Notes"));
 
     this.modeTrack.setAttribute("role", "tablist");
+    this.modeTrack.setAttribute("aria-label", say("Notes"));
+    for (const [name, tab, panel] of [
+      ["notes", this.notesTabBtn, this.notesPane],
+      ["calendar", this.calTabBtn, this.calPane],
+    ] as const) {
+      tab.id = `tab-${name}`;
+      panel.id = `panel-${name}`;
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+    }
+    this.modeTrack.addEventListener("keydown", (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const next = event.target === this.notesTabBtn ? this.calTabBtn : this.notesTabBtn;
+      const target =
+        event.key === "Home"
+          ? this.notesTabBtn
+          : event.key === "End"
+            ? this.calTabBtn
+            : event.key === "ArrowLeft" || event.key === "ArrowRight"
+              ? next
+              : undefined;
+      if (!target) return;
+      event.preventDefault();
+      target.focus();
+    });
     this.notesTabBtn.setAttribute("role", "tab");
     this.notesTabBtn.append(make("span", "", say("Notes")));
     this.notesTabBtn.addEventListener("click", () => this.hooks.modeChanged("notes"));
@@ -275,7 +314,7 @@ export class Sidebar {
     this.searchRow.append(searchWrap);
     this.searchRow.hidden = true;
 
-    this.list.setAttribute("role", "listbox");
+    this.list.setAttribute("role", "group");
     this.list.setAttribute("aria-label", say("Notes"));
 
     const notesFoot = make("div", "rail-foot");
@@ -353,9 +392,11 @@ export class Sidebar {
           this.searchOpen = false;
           this.syncSearchVisibility();
         }
-      } else if (event.key === "ArrowDown" && this.visibleLeaves[0]) {
+      } else if (event.key === "ArrowDown" && !event.isComposing) {
+        const first = this.list.querySelector<HTMLButtonElement>(".note-row-main");
+        if (!first) return;
         event.preventDefault();
-        this.hooks.picked(this.visibleLeaves[0]);
+        first.focus();
       }
     });
 
@@ -390,19 +431,8 @@ export class Sidebar {
     });
 
     this.list.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-      const current = this.lastData?.activeLeaf ?? "";
-      const at = this.visibleLeaves.indexOf(current);
-      if (at < 0 && !this.visibleLeaves.length) return;
-      event.preventDefault();
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      const next =
-        at < 0
-          ? this.visibleLeaves[0]
-          : this.visibleLeaves[
-              (at + delta + this.visibleLeaves.length) % this.visibleLeaves.length
-            ];
-      if (next) this.hooks.picked(next);
+      const row = event.target instanceof HTMLElement ? event.target.closest(".note-row") : null;
+      moveFocus(event, this.list, ".note-row-main", row?.querySelector(".note-row-main") ?? null);
     });
   }
 
@@ -443,6 +473,8 @@ export class Sidebar {
     this.lastData = data;
     const isCal = data.mode === "calendar";
     this.modeTrack.dataset.mode = data.mode;
+    this.notesTabBtn.tabIndex = isCal ? -1 : 0;
+    this.calTabBtn.tabIndex = isCal ? 0 : -1;
     this.notesTabBtn.setAttribute("aria-selected", String(!isCal));
     this.calTabBtn.setAttribute("aria-selected", String(isCal));
     this.notesPane.hidden = isCal;
@@ -506,7 +538,6 @@ export class Sidebar {
 
     const filtered = this.applyNoteFilters(items, data);
     this.sortNoteItems(filtered);
-    this.visibleLeaves = filtered.map((item) => item.leaf);
 
     this.footFilterBtn.classList.toggle("active", this.hasActiveFilter());
     this.drawActiveChips();
@@ -611,17 +642,23 @@ export class Sidebar {
       active.add(leaf);
       const body = data.bodyOf(leaf);
       const cached = this.previewCache.get(leaf);
-      const info =
-        cached && cached.text === body.text && cached.name === page.name
-          ? cached.info
-          : extractPreview(body.text, page.name);
-      if (!cached || cached.text !== body.text || cached.name !== page.name) {
-        this.previewCache.set(leaf, { text: body.text, name: page.name, info });
+      if (
+        cached &&
+        samePage(page, cached.page) &&
+        cached.text === body.text &&
+        cached.item.hasInk === body.hasInk &&
+        cached.item.hasFiles === body.hasFiles
+      ) {
+        return cached.item;
       }
+      const info =
+        cached && cached.text === body.text && cached.page.name === page.name
+          ? cached.item
+          : extractPreview(body.text, page.name);
       const ts = page.updatedAt || page.createdAt;
-      return {
+      const item: NoteItem = {
         leaf,
-        kind: (page.kind === "copy" ? "prompt" : "note") as "note" | "prompt",
+        kind: page.kind === "copy" ? "prompt" : "note",
         id: page.id,
         title: info.title || say("New note"),
         summary: info.summary,
@@ -633,10 +670,15 @@ export class Sidebar {
         hasInk: body.hasInk,
         hasFiles: body.hasFiles,
       };
+      this.previewCache.set(leaf, { page, text: body.text, item });
+      return item;
     });
     if (this.previewCache.size > active.size) {
       for (const leaf of this.previewCache.keys()) {
-        if (!active.has(leaf)) this.previewCache.delete(leaf);
+        if (!active.has(leaf)) {
+          this.previewCache.delete(leaf);
+          this.rows.delete(leaf);
+        }
       }
     }
     return items;
@@ -794,23 +836,68 @@ export class Sidebar {
         children.push(row);
       }
     }
-    this.list.replaceChildren(...children);
+    const focused = document.activeElement;
+    arrange(this.list, children);
+    if (
+      focused instanceof HTMLButtonElement &&
+      this.list.contains(focused) &&
+      focused !== document.activeElement
+    ) {
+      focused.focus({ preventScroll: true });
+    }
+  }
+
+  private createNoteRow(leaf: string, id: string): NoteRow {
+    const root = make("div", "note-row");
+    const main = button("note-row-main");
+    main.addEventListener("click", () => this.hooks.picked(leaf));
+    root.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.hooks.contextMenu(leaf, event.clientX, event.clientY);
+    });
+    const actions = make("div", "note-row-actions");
+    const pin = iconButton("row-act", "pin", say("Pin"));
+    pin.addEventListener("click", () => this.hooks.pinned(id));
+    const remove = iconButton("row-act danger", "trash", say("Remove note"));
+    remove.addEventListener("click", () => this.hooks.removed(id));
+    actions.append(pin, remove);
+    const more = iconButton("row-more", "more", say("More"));
+    more.setAttribute("aria-haspopup", "menu");
+    more.addEventListener("click", () => {
+      const rect = more.getBoundingClientRect();
+      this.hooks.contextMenu(leaf, rect.right, rect.bottom, more);
+    });
+    root.append(main, actions, more);
+    const row = { root, main, pin, more };
+    this.rows.set(leaf, row);
+    return row;
   }
 
   private renderNoteRow(item: NoteItem, data: SidebarData, query: string): HTMLElement {
+    const row = this.rows.get(item.leaf) ?? this.createNoteRow(item.leaf, item.id);
     const selected = item.leaf === data.activeLeaf;
-    const row = make("div", "note-row");
-    row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", String(selected));
-    row.classList.toggle("selected", selected);
-    row.tabIndex = selected ? 0 : -1;
-
-    const main = button("note-row-main");
-    main.addEventListener("click", () => this.hooks.picked(item.leaf));
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      this.hooks.contextMenu(item.leaf, event.clientX, event.clientY);
-    });
+    if (selected !== row.root.classList.contains("selected")) {
+      row.root.classList.toggle("selected", selected);
+      if (selected) row.main.setAttribute("aria-current", "page");
+      else row.main.removeAttribute("aria-current");
+    }
+    const { sort, category } = this.filter;
+    if (
+      row.item === item &&
+      row.query === query &&
+      row.today === data.today &&
+      row.sort === sort &&
+      row.category === category
+    )
+      return row.root;
+    row.item = item;
+    row.query = query;
+    row.today = data.today;
+    row.sort = sort;
+    row.category = category;
+    row.pin.classList.toggle("active", item.pinned);
+    label(row.pin, item.pinned ? say("Unpin") : say("Pin"));
+    label(row.more, `${say("More")} · ${item.title}`);
 
     const topLine = make("div", "note-row-top");
     const titleEl = make("span", "note-row-title");
@@ -839,25 +926,8 @@ export class Sidebar {
     appendMarked(snippetEl, item.summary || say("No additional text"), query);
     subLine.append(snippetEl);
 
-    main.append(topLine, subLine);
-    row.append(main);
-
-    const actions = make("div", "note-row-actions");
-    const pinBtn = iconButton("row-act", "pin", item.pinned ? say("Unpin") : say("Pin"));
-    pinBtn.classList.toggle("active", item.pinned);
-    pinBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.hooks.pinned(item.id);
-    });
-    const delBtn = iconButton("row-act danger", "trash", say("Remove note"));
-    delBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.hooks.removed(item.id);
-    });
-    actions.append(pinBtn, delBtn);
-    row.append(actions);
-
-    return row;
+    row.main.replaceChildren(topLine, subLine);
+    return row.root;
   }
 
   /* ── Dedicated Calendar Pane (Never Mixed with Notes) ──────────────────── */

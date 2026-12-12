@@ -1,8 +1,12 @@
 package com.kodosi.mobile.chat
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -16,24 +20,33 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+
+internal data class ChatTarget(val destination: String, val question: ChatAsk? = null)
 
 data class ChatView(
     val chat: ChatSnapshot? = null,
     val linked: Boolean = false,
     val failure: String? = null,
-    val answers: Map<String, ChatAnswer> = emptyMap()
+    val answers: Map<String, ChatAnswer> = emptyMap(),
+    val unconfirmed: Map<String, ChatAnswer> = emptyMap()
 ) {
     val state: ChatState get() = chat?.state ?: ChatState.AWAY
     val items: List<ChatItem> get() = chat?.items.orEmpty()
@@ -47,8 +60,11 @@ data class ChatView(
     val now: ChatNow? get() = chat?.now
 
     val question: ChatAsk? get() = asks.firstOrNull { it.id !in answers }
+    internal val target: ChatTarget? get() = chat?.let { ChatTarget(it.destination, question) }
+    val displayedQuestion: ChatAsk? get() = question ?: asks.lastOrNull()
     val working: Boolean get() = state == ChatState.WORKING || state == ChatState.ASKING
     val canWrite: Boolean get() = linked && state != ChatState.AWAY
+    val canCompose: Boolean get() = canWrite && question?.body != AskBody.Terminal
 
     fun item(id: String): ChatItem? = chat?.items?.lastOrNull { it.id == id }
 
@@ -79,9 +95,27 @@ class ChatWriting internal constructor(text: String) {
     }
 }
 
+@Stable
+internal class QuestionDraft(private val questions: List<ChatQuestion>) {
+    val picked = mutableStateMapOf<Int, List<String>>()
+    val fields = questions.map { if (questions.size > 1 && it.options.isEmpty()) TextFieldState() else null }
+
+    val complete: Boolean
+        get() = questions.indices.all { index ->
+            fields[index]?.text?.isNotBlank() ?: !picked[index].isNullOrEmpty()
+        }
+
+    fun answers(): ChatAnswer.Answers = ChatAnswer.Answers(
+        questions.indices.map { index ->
+            fields[index]?.let { listOf(it.text.toString().trim()) } ?: picked[index].orEmpty()
+        }
+    )
+}
+
 class SessionChat internal constructor(
     private val store: CanvasStore,
     val session: String,
+    private val parent: CoroutineScope,
     private val unreadable: (String) -> Unit
 ) {
     val view: StateFlow<ChatView>
@@ -89,14 +123,19 @@ class SessionChat internal constructor(
 
     private var revision = 0L
     private val writings = HashMap<String, ChatWriting>()
+    private val forms = mutableMapOf<ChatAsk, QuestionDraft>()
+
+    internal fun questions(ask: ChatAsk): QuestionDraft = forms.getOrPut(ask) {
+        QuestionDraft((ask.body as AskBody.Question).questions)
+    }
 
     fun writing(id: String): ChatWriting? = writings[id]
 
-    var draft = ""
-        set(value) {
-            if (value != field) attempt.value = null
-            field = value
-        }
+    // The screen can disappear while a picker prepares a file or the host sends a receipt.
+    internal val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    internal val draft = TextFieldState()
+    internal val submitted: SharedFlow<String>
+        field = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     val attempt: StateFlow<Attempt?>
         field = MutableStateFlow(null)
@@ -110,18 +149,29 @@ class SessionChat internal constructor(
         }
     }
 
-    fun resume(draft: String, attempt: Attempt?) {
-        if (this.draft.isNotEmpty() || this.attempt.value != null) return
-        this.draft = draft
+    private var restored = false
+
+    internal fun restore(attempt: Attempt?) {
+        if (restored || !scope.isActive) return
+        restored = true
+        if (attempt == null || draft.text.isNotEmpty() || this.attempt.value != null) return
+        draft.setTextAndPlaceCursorAtEnd(attempt.words)
         this.attempt.value = attempt
     }
 
-    /**
-     * Words for the end of the draft that come from outside the composer. Its field keeps its own text
-     * while another screen shows, so it takes these words when it shows again.
-     */
-    val written: StateFlow<String>
-        field = MutableStateFlow("")
+    internal fun keep(words: String) {
+        if (words.isNotEmpty() && scope.isActive) {
+            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), words))
+        }
+    }
+
+    internal var focusDraft by mutableStateOf(false)
+
+    fun write(words: String) {
+        if (words.isEmpty() || !scope.isActive) return
+        keep(words)
+        focusDraft = true
+    }
 
     internal val attachments = DraftAttachments({ sending.value }) {
         attempt.value = null
@@ -135,6 +185,7 @@ class SessionChat internal constructor(
         field = MutableStateFlow(null)
 
     private var link: DocumentLink? = null
+    private var opening: Job? = null
     private var watchers = 0
 
     private var awaitsSnapshot = true
@@ -142,6 +193,7 @@ class SessionChat internal constructor(
     private val openings = MutableStateFlow(0)
 
     suspend fun watch() {
+        if (!scope.isActive) return
         watchers++
         try {
             while (true) {
@@ -153,28 +205,37 @@ class SessionChat internal constructor(
                 openings.first { it != generation && link == null && view.value.failure == null }
             }
         } finally {
-            watchers--
-            if (watchers == 0) close()
+            release()
         }
     }
 
-    fun write(words: String) {
-        written.update { joinedWords(it, words) }
+    internal fun close() {
+        scope.cancel()
+        disconnect()
+        draft.clearText()
+        forms.clear()
+        attempt.value = null
+        parent.launch(start = CoroutineStart.UNDISPATCHED) { attachments.discard(attachments.items) }
     }
 
-    fun take(): String = written.getAndUpdate { "" }
+    private fun release() {
+        watchers--
+        if (watchers == 0) disconnect()
+    }
 
-    internal fun close() {
+    private fun disconnect() {
         link?.close()
         link = null
+        opening?.cancel()
+        opening = null
         view.update { it.copy(linked = false) }
     }
 
-    private suspend fun connect() {
+    private fun connect() {
         view.update { it.copy(failure = null) }
         val next = store.link(session, KEY)
         link = next
-        next.onFrame = ::receive
+        next.onFrame = { if (link === next) receive(it) }
         next.onNews = news@{ news ->
             if (link !== next) return@news
             when (news) {
@@ -186,28 +247,25 @@ class SessionChat internal constructor(
                 is DocumentLink.News.Lost -> view.update { it.copy(linked = false, failure = news.reason) }
 
                 DocumentLink.News.Closed -> {
-                    link = null
-                    next.close()
-                    view.update { it.copy(linked = false) }
+                    val linked = view.value.linked
+                    disconnect()
+                    if (linked) openings.update { it + 1 }
                 }
             }
         }
-        try {
-            next.open()
-        } catch (cancelled: CancellationException) {
-            if (link === next) {
+        // A viewer may leave while another viewer or a pending send still needs this pipe.
+        opening = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                next.open()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (link !== next) return@launch
                 link = null
                 next.close()
+                view.update { it.copy(linked = false, failure = failure.message) }
+                openings.update { it + 1 }
             }
-            openings.update { it + 1 }
-            throw cancelled
-        } catch (failure: Exception) {
-            if (link === next) {
-                link = null
-                next.close()
-            }
-            view.update { it.copy(failure = failure.message) }
-            openings.update { it + 1 }
         }
     }
 
@@ -226,7 +284,7 @@ class SessionChat internal constructor(
         promptFor: Pair<String, String>? = null
     ) {
         val words = text.trim()
-        if (words.isEmpty() && pictures.isEmpty() && files.isEmpty()) throw RuntimeFailure("")
+        if (!scope.isActive || (words.isEmpty() && pictures.isEmpty() && files.isEmpty())) throw RuntimeFailure("")
         watchers += 1
         try {
             if (link == null) {
@@ -239,65 +297,75 @@ class SessionChat internal constructor(
             }
             val current = view.value
             val pipe = link?.pipe
+            val destination = current.chat?.destination ?: throw RuntimeFailure(current.failure.orEmpty())
             if (!current.canWrite || current.question != null || pipe == null ||
                 (promptFor != null && current.facts.agent != promptFor.first)
             ) {
                 throw RuntimeFailure(current.failure.orEmpty())
             }
-            store.sendMessage(pipe, UuidV7.generate(), words, pictures, files, promptFor)
+            store.sendMessage(pipe, destination, UuidV7.generate(), words, pictures, files, promptFor)
         } finally {
-            watchers = (watchers - 1).coerceAtLeast(0)
-            if (watchers == 0) {
-                link?.close()
-                link = null
-                view.update { it.copy(linked = false) }
-            }
+            release()
         }
     }
 
-    fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
-        val words = text.trim()
+    internal fun submit(target: ChatTarget?, spoken: String = ""): Boolean {
         val current = view.value
-        if (!current.canWrite) return false
-        val question = current.question
-        if (question != null) {
-            if (words.isEmpty()) return false
-            answer(question, ChatAnswer.Deny(words))
-            done(true)
-            return true
-        }
-        val sent = attachments.items
-        val pipe = link?.pipe
-        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0 || sending.value ||
-            pipe == null
+        if (!scope.isActive || sending.value || !current.canCompose ||
+            target == null || target != current.target
         ) {
             return false
         }
+        val destination = target.destination
+        val typed = draft.text.toString()
+        val words = joinedWords(typed.trim(), spoken).trim()
+        val question = target.question
+        if (question != null) {
+            if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
+            submitted.tryEmit(destination)
+            return true
+        }
+        val sent = attachments.items
+        val pipe = link?.pipe ?: return false
+        if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0) return false
         val files = sent.map { it.file.absolutePath }
         val message = attempt.value?.takeIf { it.words == words && it.files == files }
             ?: Attempt(UuidV7.generate(), words, files)
         attempt.value = message
         sending.value = true
         unsent.value = null
-        scope.launch {
-            val taken = try {
+        watchers++
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
                 store.sendMessage(
                     pipe,
+                    destination,
                     message.id,
                     words,
                     sent.filterIsInstance<DraftPicture>().map { it.file },
                     sent.filterIsInstance<DraftFile>().map { it.file }
                 )
+                val currentText = draft.text
+                if (typed.isNotEmpty() && currentText.startsWith(typed)) {
+                    // A single space separates words. Keep indentation and newlines in the next draft.
+                    val space = currentText.getOrNull(typed.length) == ' ' &&
+                        currentText.getOrNull(typed.length + 1)?.isWhitespace() != true
+                    draft.edit { replace(0, if (space) typed.length + 1 else typed.length, "") }
+                }
                 attachments.discard(sent)
-                attempt.value = null
-                true
+                submitted.tryEmit(destination)
             } catch (failure: RuntimeFailure) {
+                if (spoken.isNotEmpty() && draft.text.toString() == typed) {
+                    // A retry must contain exactly the words paired with the previous message ID.
+                    draft.setTextAndPlaceCursorAtEnd(words)
+                } else {
+                    keep(spoken)
+                }
                 unsent.value = failure.message
-                false
             } finally {
                 sending.value = false
+                release()
             }
-            done(taken)
         }
         return true
     }
@@ -326,26 +394,44 @@ class SessionChat internal constructor(
 
     internal fun keptPicture(key: PictureKey): ImageBitmap? = store.pictures.kept(key)
 
-    fun answer(ask: ChatAsk, answer: ChatAnswer) {
+    fun answer(ask: ChatAsk, answer: ChatAnswer): Boolean {
         val current = view.value
-        if (!current.linked || ask.id in current.answers || ask !in current.asks) return
-        view.update { it.copy(answers = it.answers + (ask.id to answer)) }
-        request(ChatRequest.Answer(ask.id, answer))
-    }
-
-    fun handOff(peer: ChatPeer): Boolean {
-        if (!view.value.canWrite) return false
-        request(ChatRequest.HandOff(peer.terminal))
+        if (!current.canCompose || current.question != ask) return false
+        if (!request(ChatRequest.Answer(ask.id, answer))) {
+            view.update { it.copy(unconfirmed = it.unconfirmed + (ask.id to answer)) }
+            return false
+        }
+        if (answer is ChatAnswer.Deny && answer.text != null) draft.clearText()
+        updateQuestions(
+            current.copy(
+                answers = current.answers + (ask.id to answer),
+                unconfirmed = current.unconfirmed - ask.id
+            )
+        )
         return true
     }
 
-    fun unqueue(queued: ChatQueued) = request(ChatRequest.Unqueue(queued.id))
+    fun handOff(peer: ChatPeer): Boolean {
+        val shown = view.value
+        return shown.canWrite && peer in shown.peers && request(ChatRequest.HandOff(peer.terminal))
+    }
 
-    fun stop() = request(ChatRequest.Stop)
+    fun unqueue(queued: ChatQueued) {
+        request(ChatRequest.Unqueue(queued.id))
+    }
 
-    fun askSettings() = request(ChatRequest.Settings)
+    fun stop() {
+        if (view.value.working) request(ChatRequest.Stop)
+    }
+
+    fun askSettings() {
+        if (view.value.canWrite) request(ChatRequest.Settings)
+    }
 
     fun set(setting: ChatSetting, value: String) {
+        val shown = view.value
+        if (!shown.canWrite || setting.locked || setting !in shown.settings) return
+        if (!request(ChatRequest.Set(setting.key, value))) return
         view.update { current ->
             val chat = current.chat ?: return@update current
             current.copy(
@@ -356,28 +442,61 @@ class SessionChat internal constructor(
                 )
             )
         }
-        request(ChatRequest.Set(setting.key, value))
     }
 
-    private fun request(request: ChatRequest) {
-        link?.send(request.json().toString().encodeToByteArray())
+    private fun request(request: ChatRequest): Boolean {
+        val shown = view.value
+        val destination = shown.chat?.destination ?: return false
+        if (!shown.linked) return false
+        val frame = request.json(destination, revision).toString().encodeToByteArray()
+        if (link?.send(frame) == true) return true
+        awaitsSnapshot = true
+        view.update { it.copy(linked = false) }
+        return false
     }
 
     internal fun receive(bytes: ByteArray) {
         val frame = try {
             val read = RuntimeJson.decodeFromString(ChatFrame.serializer(), bytes.decodeToString())
-            require((read.snapshot == null) != (read.update == null)) { "a chat frame without one snapshot or update" }
+            require(
+                if (read.answerRejected == null) {
+                    (read.snapshot == null) != (read.update == null)
+                } else {
+                    read.snapshot == null && read.update == null
+                }
+            ) { "Expected one chat frame" }
             read
         } catch (failure: IllegalArgumentException) {
             unreadable(failure.message.orEmpty())
             if (!awaitsSnapshot) renew()
             return
         }
+        frame.answerRejected?.let { id ->
+            if (awaitsSnapshot) return
+            val previous = view.value
+            val answer = previous.answers[id] ?: return
+            updateQuestions(
+                previous.copy(
+                    answers = previous.answers - id,
+                    unconfirmed = previous.unconfirmed + (id to answer)
+                )
+            )
+            return
+        }
         frame.snapshot?.let { snapshot ->
             awaitsSnapshot = false
             revision = snapshot.revision
-            follow(snapshot.items)
-            view.update { it.copy(chat = snapshot, answers = emptyMap(), linked = true, failure = null) }
+            val previous = view.value
+            follow(snapshot, previous.chat)
+            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
+            val pending = if (previous.answers.isEmpty()) {
+                previous.unconfirmed
+            } else {
+                previous.unconfirmed + previous.answers
+            }
+            updateQuestions(
+                ChatView(chat = snapshot, linked = true, unconfirmed = previous.matching(pending, snapshot))
+            )
             openings.update { it + 1 }
         }
         frame.update?.let { update ->
@@ -390,18 +509,33 @@ class SessionChat internal constructor(
             revision = update.revision
             if (grows(update)) return
             val next = written(shown).applying(update)
-            follow(next.items)
-            view.update { it.copy(chat = next, answers = it.answers.asked(next)) }
+            follow(next, shown)
+            val previous = view.value
+            if (shown.asks === next.asks && shown.destination == next.destination) {
+                view.value = previous.copy(chat = next)
+            } else {
+                updateQuestions(
+                    previous.copy(
+                        chat = next,
+                        answers = previous.matching(previous.answers, next),
+                        unconfirmed = previous.matching(previous.unconfirmed, next)
+                    )
+                )
+            }
         }
     }
 
     private fun grows(update: ChatUpdate): Boolean {
-        val grown = update.changes.map { change ->
-            if (change !is ChatChange.Text) return false
-            val writing = writings[change.id]?.takeIf { it.text.isNotEmpty() } ?: return false
-            writing to change.text
+        // A mixed batch must be applied exactly once. First words can reveal a row or its disclosure.
+        for (change in update.changes) {
+            if (change !is ChatChange.Writing || writings[change.id]?.text.isNullOrEmpty()) return false
         }
-        grown.forEach { (writing, words) -> writing.append(words) }
+        for (change in update.changes) {
+            if (change is ChatChange.Writing) {
+                val writing = writings.getValue(change.id)
+                if (change.clip == null) writing.append(change.text) else writing.set(change.appendTo(writing.text))
+            }
+        }
         return true
     }
 
@@ -416,6 +550,8 @@ class SessionChat internal constructor(
                 is ChatBody.Reasoning ->
                     body.takeIf { it.text.length != writing.text.length }?.copy(text = writing.text)
 
+                is ChatBody.Tool -> body.takeIf { it.tool.liveText != writing.text }?.editText { writing.text }
+
                 else -> null
             } ?: continue
             val changed = items ?: chat.items.toMutableList().also { items = it }
@@ -424,12 +560,14 @@ class SessionChat internal constructor(
         return items?.let { chat.copy(items = it) } ?: chat
     }
 
-    private fun follow(items: List<ChatItem>) {
+    private fun follow(chat: ChatSnapshot, previous: ChatSnapshot?) {
+        if (previous?.destination != chat.destination) writings.clear()
         val live = HashMap<String, String>()
-        for (item in items) {
+        for (item in chat.items) {
             val words = when (val body = item.body) {
                 is ChatBody.Text -> body.text.takeIf { body.live }
                 is ChatBody.Reasoning -> body.text.takeIf { body.live }
+                is ChatBody.Tool -> body.tool.liveText
                 else -> null
             }
             if (words == null) live.remove(item.id) else live[item.id] = words
@@ -445,16 +583,60 @@ class SessionChat internal constructor(
         current.renewAfterLoss()
     }
 
-    private fun Map<String, ChatAnswer>.asked(chat: ChatSnapshot): Map<String, ChatAnswer> =
-        if (isEmpty()) this else filterKeys { id -> chat.asks.any { it.id == id } }
+    private fun ChatView.matching(replies: Map<String, ChatAnswer>, next: ChatSnapshot): Map<String, ChatAnswer> {
+        if (replies.isEmpty() || chat?.destination != next.destination) return emptyMap()
+        return replies.filterKeys { id -> next.asks.any { it.id == id && it in asks } }
+    }
+
+    private var recoveredDraft: String? = null
+
+    private fun updateQuestions(next: ChatView) {
+        val previous = view.value
+        if (previous.chat?.destination != next.chat?.destination) {
+            forms.clear()
+        } else if (forms.isNotEmpty()) {
+            forms.keys.retainAll(next.asks)
+        }
+        view.value = next
+        val ask = next.question
+        if (previous.question == ask && previous.chat?.destination == next.chat?.destination &&
+            (ask == null || previous.unconfirmed[ask.id] == next.unconfirmed[ask.id])
+        ) {
+            return
+        }
+        // Only retire text we restored ourselves. Preserve any subsequent edits.
+        if (recoveredDraft != null && draft.text.toString() == recoveredDraft) draft.clearText()
+        recoveredDraft = null
+        if (ask == null || draft.text.isNotEmpty()) return
+        val words = (next.unconfirmed[ask.id] as? ChatAnswer.Deny)?.text ?: return
+        recoveredDraft = words
+        draft.setTextAndPlaceCursorAtEnd(words)
+    }
 
     private companion object {
         const val KEY = "chat"
     }
 }
 
+private inline fun ChatBody.Tool.editText(edit: (String) -> String): ChatBody.Tool {
+    val detail = when (val detail = tool.detail) {
+        is ChatToolDetail.Plan -> detail.copy(text = edit(detail.text))
+        is ChatToolDetail.Command -> detail.copy(output = edit(detail.output))
+        else -> return this
+    }
+    return copy(tool = tool.copy(detail = detail))
+}
+
+private fun ChatChange.Writing.appendTo(previous: String): String {
+    val words = previous + text
+    val cut = clip ?: return words
+    if (cut.head !in 0..words.length || cut.tail !in 0..(words.length - cut.head)) return previous
+    return words.take(cut.head) + cut.separator + words.takeLast(cut.tail)
+}
+
 internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     val items = items.toMutableList()
+    var destination = destination
     var asks = asks
     var queued = queued
     var tasks = tasks
@@ -466,6 +648,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     var now = now
     for (change in update.changes) {
         when (change) {
+            is ChatChange.Prepend -> items.addAll(0, change.items)
+
             is ChatChange.Item -> {
                 val index = items.indexOfLast { it.id == change.item.id }
                 if (index >= 0) items[index] = change.item else items += change.item
@@ -480,6 +664,13 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                     else -> continue
                 }
                 items[index] = item.copy(body = appended)
+            }
+
+            is ChatChange.ToolText -> {
+                val index = items.indexOfLast { it.id == change.id }
+                val item = items.getOrNull(index) ?: continue
+                val body = item.body as? ChatBody.Tool ?: continue
+                items[index] = item.copy(body = body.editText(change::appendTo))
             }
 
             is ChatChange.Remove -> items.removeAll { it.id == change.id }
@@ -503,7 +694,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                 now = change.now
             }
 
-            ChatChange.Reset -> {
+            is ChatChange.Reset -> {
+                destination = change.destination
                 items.clear()
                 asks = emptyList()
                 tasks = emptyList()
@@ -511,6 +703,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
         }
     }
     return copy(
+        destination = destination,
         revision = update.revision,
         state = state,
         now = now,
@@ -538,13 +731,13 @@ internal sealed interface ChatRequest {
 
     data class Set(val key: String, val value: String) : ChatRequest
 
-    fun json(): JsonObject = when (this) {
-        is HandOff -> fields("do" to "handOff", "terminal" to terminal)
+    fun json(destination: String, revision: Long): JsonObject = when (this) {
+        is HandOff -> fields("do" to "handOff", "destination" to destination, "terminal" to terminal)
         is Unqueue -> fields("do" to "unqueue", "id" to id)
         is Answer -> fields("do" to "answer", "ask" to ask, "answer" to answer.json())
-        Stop -> fields("do" to "stop")
-        Settings -> fields("do" to "settings")
-        is Set -> fields("do" to "set", "key" to key, "value" to value)
+        Stop -> fields("do" to "stop", "destination" to destination, "revision" to revision)
+        Settings -> fields("do" to "settings", "destination" to destination)
+        is Set -> fields("do" to "set", "destination" to destination, "key" to key, "value" to value)
     }
 }
 

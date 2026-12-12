@@ -34,10 +34,9 @@ use objc2_video_toolbox::{
 };
 use stream::{Codec, Format};
 
-use super::Gate;
+use super::{Gate, Repair};
 use crate::FRAME_RATE;
 
-pub(super) const RECOVERY: usize = 1;
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
 const KEY_INTERVAL: i64 = 3600;
 const PROBE: (i32, i32) = (640, 360);
@@ -270,12 +269,11 @@ impl Session {
         &self,
         picture: &CVPixelBuffer,
         since: Duration,
-        key: bool,
-        recovery: bool,
+        repair: Repair,
         held: &[u64],
         quantizer: u8,
         marker: usize,
-    ) -> i32 {
+    ) -> (i32, bool) {
         let yes: &CFType = CFBoolean::new(true);
         let quantizer = CFNumber::new_i32(i32::from(quantizer));
         let tokens: Vec<CFRetained<CFNumber>> =
@@ -287,11 +285,11 @@ impl Session {
         let mut values: Vec<&CFType> = vec![&quantizer];
         // SAFETY: VideoToolbox constant keys with the values they expect.
         unsafe {
-            if key {
+            if repair == Repair::Key {
                 keys.push(kVTEncodeFrameOptionKey_ForceKeyFrame);
                 values.push(yes);
             }
-            if recovery {
+            if repair == Repair::Recover {
                 keys.push(kVTEncodeFrameOptionKey_ForceLTRRefresh);
                 values.push(yes);
             }
@@ -307,17 +305,20 @@ impl Session {
             flags: CMTimeFlags::Valid,
             epoch: 0,
         };
-        // SAFETY: the session and picture are valid, and VideoToolbox retains the picture.
-        unsafe {
+        let mut flags = VTEncodeInfoFlags::empty();
+        // SAFETY: the session and picture are valid, the flags are writable,
+        // and VideoToolbox retains the picture as long as needed.
+        let status = unsafe {
             self.raw.encode_frame(
                 picture,
                 time,
                 INVALID_TIME,
                 Some(options.as_opaque()),
                 ptr::without_provenance_mut(marker),
-                ptr::null_mut(),
+                &mut flags,
             )
-        }
+        };
+        (status, flags.contains(VTEncodeInfoFlags::FrameDropped))
     }
 }
 

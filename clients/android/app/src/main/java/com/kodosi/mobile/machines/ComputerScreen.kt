@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,14 +70,20 @@ private val awakeChoices = listOf(
 
 @Composable
 fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (String) -> Unit) {
+    key(id) { ComputerDetail(model, id, back, terminal) }
+}
+
+@Composable
+private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, terminal: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
-    val device = account.devices.firstOrNull { it.deviceId == id }
+    val device = account.otherDevice(id)
     val power = account.power[id]
-    val online = account.computers.any { it.deviceId == id }
-    var sleeping by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
+    val online = account.online && device != null && id in account.onlineHosts
+    val ready = account.readyForSleep(id)
+    var sleeping by remember(ready) { mutableStateOf(false) }
+    var testing by remember(ready) { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var retryAfterGrant by remember { mutableStateOf(false) }
     val localNetworkGate = rememberLocalNetworkGate(
@@ -151,7 +158,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (
                         KodosiButton(stringResource(R.string.wake_computer), {
                             localNetworkGate.run { model.account.wakeComputer(id) }
                         })
-                    } else if (online) {
+                    } else if (ready != null) {
                         KodosiButton(stringResource(R.string.sleep_computer), {
                             sleeping = true
                         }, kind = ButtonKind.SECONDARY)
@@ -194,7 +201,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (
                                     if (!chosen) model.account.keepAwake(id, choice.value)
                                 },
                                 Modifier.semantics { selected = chosen },
-                                enabled = online && power.busy == null
+                                enabled = ready != null
                             ) {
                                 ListLine(
                                     stringResource(choice.title),
@@ -221,7 +228,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (
                                 "tested" -> StatusSign(StatusForm.DONE, 14.dp)
                                 "blocked" -> StatusSign(StatusForm.FAILED, 14.dp)
                             }
-                            if (power.canTest) {
+                            if (ready?.canTest == true) {
                                 KodosiButton(
                                     stringResource(R.string.check_wake),
                                     { testing = true },
@@ -413,19 +420,19 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (
         }
     }
     if (device == null) return
-    if (sleeping) {
+    if (sleeping && ready != null) {
         ConfirmDialog(
             stringResource(R.string.sleep_computer_title, device.label),
-            listOfNotNull(stringResource(R.string.sleep_computer_message), power?.sleepWarning).joinToString("\n\n"),
+            listOfNotNull(stringResource(R.string.sleep_computer_message), ready.sleepWarning).joinToString("\n\n"),
             stringResource(R.string.sleep_computer),
             { sleeping = false },
             {
                 sleeping = false
-                scope.launch { model.runAction { model.account.sleepComputer(device) } }
+                scope.launch { model.runAction { model.account.sleepComputer(ready) } }
             }
         )
     }
-    if (testing) {
+    if (testing && ready?.canTest == true) {
         ConfirmDialog(
             stringResource(R.string.check_wake_title, device.label),
             stringResource(R.string.check_wake_message),
@@ -433,7 +440,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?, terminal: (
             { testing = false },
             {
                 testing = false
-                localNetworkGate.run { model.account.testWake(device) }
+                localNetworkGate.run { model.account.testWake(ready) }
             }
         )
     }

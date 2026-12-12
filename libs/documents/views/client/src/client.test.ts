@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Changed, ToClient, ToDocument } from "@documents/contract";
+import type { Changed, Peer, ToClient, ToDocument } from "@documents/contract";
 import { Client, type Editor, type Pipe, type Sent } from "./client";
 import { encodeAssetRequest } from "./frame";
 import { batchOf, Outbox } from "./outbox";
@@ -51,7 +51,11 @@ class OutboxEditor implements Editor {
     return batchOf(this.outbox.next());
   }
 
-  peers(): void {}
+  people: readonly Peer[] = [];
+
+  peers(peers: readonly Peer[]): void {
+    this.people = peers;
+  }
   saved(): void {}
   closed(): void {}
 }
@@ -110,6 +114,48 @@ test("a batch that the document took goes once, and what came after it goes on t
     again.sent.map((message) => (message.type === "change" ? message.body : message.type)),
   ).toEqual(["join", "after"]);
   expect(editor.dropped).toBe(false);
+});
+
+test("a reconnect clears absent peers and restores the last cursor only on the same document", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(6));
+  const peer = { id: "agent-1", person: "ben", name: "Ben", place: { from: 1, to: 2 } };
+  await first.deliver({ type: "peer", ...peer });
+  expect(editor.people.map(({ id }) => id)).toEqual(["agent-1"]);
+  client.place({ from: 4, to: 6 });
+  client.detach();
+  expect(editor.people).toEqual([]);
+
+  const next = new TestPipe();
+  client.attach(next);
+  await next.deliver({
+    type: "joined",
+    id: "ana",
+    name: "Ana",
+    rev: 7,
+    seq: 0,
+    epoch: 7,
+    canEdit: true,
+    peers: [peer],
+    catchup: {
+      kind: "missed",
+      changes: [{ rev: 7, author: "Ben", client: "agent-1", seq: 1, body: {} }],
+    },
+  });
+  expect(next.sent.slice(1)).toEqual([{ type: "place", rev: 6, body: { from: 4, to: 6 } }]);
+  expect(editor.people).toEqual([peer]);
+  await next.deliver({ type: "left", id: peer.id });
+  expect(editor.people).toEqual([]);
+
+  client.place({ from: 5, to: 7 });
+  const replaced = new TestPipe();
+  client.attach(replaced);
+  await replaced.deliver(joined(0, 0, 8));
+  expect(replaced.sent.map((message) => message.type)).toEqual(["join"]);
 });
 
 test("an edit encoded during reconnect waits for the new document to join", async () => {
@@ -221,4 +267,43 @@ test("reconnecting requests each missing asset once and keeps every pending read
       expect(await read).toEqual([expected, expected]);
     }
   }
+});
+
+test("a replaced PDF cannot return through a late asset or reconnection", async () => {
+  const client = new Client();
+  const pipe = new TestPipe();
+  const hash = "b7".repeat(32);
+  client.attach(pipe);
+  const old = client.asset(hash);
+  client.forgetAsset(hash);
+  await expect(old).rejects.toMatchObject({ name: "AbortError" });
+  pipe.deliverAsset(hash, [1]);
+  await settled();
+  expect(client.heldAsset(hash)).toBeUndefined();
+  const next = new TestPipe();
+  client.attach(next);
+  expect(next.requested).toEqual([]);
+  const fresh = client.asset(hash);
+  next.deliverAsset(hash, [2]);
+  expect(await fresh).toEqual(new Uint8Array([2]));
+  client.forgetAsset(hash);
+  expect(client.heldAsset(hash)).toBeUndefined();
+});
+
+test("a closed document cannot send more edits and reopens with a fresh snapshot", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver(joined(6));
+  await pipe.deliver({ type: "closed", reason: "removed" });
+  editor.outbox.add("late");
+  client.pull();
+  await settled();
+  expect(pipe.sent.map((message) => message.type)).toEqual(["join"]);
+  const next = new TestPipe();
+  client.attach(next);
+  await settled();
+  expect(next.sent[0]).toMatchObject({ type: "join", epoch: 0, rev: 0 });
 });

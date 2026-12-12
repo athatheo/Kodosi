@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{borrow::Cow, time::Duration};
 
 use document::{Guide, Ordered, Refused, guide_field as field, guide_op as op};
 use serde::{Deserialize, Serialize};
@@ -381,8 +381,10 @@ pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
     match query {
         Query::Read { sheet, range } => {
             let worked_out = calculation.is_some();
-            let current =
-                calculation.map_or_else(|| without_results(model), |calculation| calculation.model);
+            let current = calculation.map_or_else(
+                || Cow::Owned(without_results(model)),
+                |calculation| calculation.model,
+            );
             let sheets: Vec<Json> = current
                 .sheets
                 .iter()

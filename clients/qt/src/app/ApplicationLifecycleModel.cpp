@@ -104,19 +104,28 @@ void ApplicationLifecycleModel::retry()
         [this, token = beginAttempt()] { executeAttempt(token); });
 }
 
-void ApplicationLifecycleModel::setUpdateInstalled()
+void ApplicationLifecycleModel::setUpdateCheck(std::function<bool()> check)
 {
-    if (m_updateInstalled) {
+    m_updateCheck = std::move(check);
+}
+
+void ApplicationLifecycleModel::setUpdateInstalled(bool installed)
+{
+    if (m_updateInstalled == installed)
         return;
-    }
-    m_updateInstalled = true;
+    m_updateInstalled = installed;
     emit updateInstalledChanged();
     restartIfQuiet();
 }
 
+void ApplicationLifecycleModel::setQuietRestartCheck(std::function<bool()> check)
+{
+    m_locallyQuiet = std::move(check);
+}
+
 void ApplicationLifecycleModel::applyRestart(bool quiet, int stops)
 {
-    m_restartQuiet = quiet;
+    m_restartQuiet = quiet && stops == 0;
     if (m_restartStops != stops) {
         m_restartStops = stops;
         emit restartStopsChanged();
@@ -126,27 +135,43 @@ void ApplicationLifecycleModel::applyRestart(bool quiet, int stops)
 
 void ApplicationLifecycleModel::setUpdatesAutomatically(bool automatic)
 {
+    if (m_updatesAutomatically == automatic)
+        return;
     m_updatesAutomatically = automatic;
+    restartIfQuiet();
 }
 
 void ApplicationLifecycleModel::restartIfQuiet()
 {
-    if (!m_updatesAutomatically || !m_updateInstalled || !m_restartQuiet || m_restartRequested || m_stopping)
+    if (!m_updatesAutomatically || !m_updateInstalled || !m_restartQuiet || m_state != State::Ready || m_restartRequested || m_stopping)
         return;
-    m_restartsQuietly = true;
-    restart();
+    if (m_locallyQuiet && m_locallyQuiet())
+        requestRestart(true);
 }
 
 void ApplicationLifecycleModel::offerRestart(const QString& launched, const QString& running)
 {
     if (QVersionNumber::fromString(launched) > QVersionNumber::fromString(running))
-        setUpdateInstalled();
+        setUpdateInstalled(!m_updateCheck || m_updateCheck());
     if (m_updateInstalled)
         emit restartOffered();
 }
 
 void ApplicationLifecycleModel::restart()
 {
+    requestRestart(false);
+}
+
+void ApplicationLifecycleModel::requestRestart(bool quiet)
+{
+    if (m_restartRequested || m_stopping || !m_updateInstalled)
+        return;
+    // A rollback can restore the running executable while a prompt is open.
+    if (m_updateCheck && !m_updateCheck()) {
+        setUpdateInstalled(false);
+        return;
+    }
+    m_restartsQuietly = quiet;
     m_restartRequested = true;
     QCoreApplication::quit();
 }
@@ -248,6 +273,7 @@ void ApplicationLifecycleModel::completeAttempt(
     m_state = State::Ready;
     m_errorText.clear();
     emit stateChanged();
+    restartIfQuiet();
 }
 
 void ApplicationLifecycleModel::handleRuntimeRunningChanged(
@@ -258,6 +284,7 @@ void ApplicationLifecycleModel::handleRuntimeRunningChanged(
     }
     ++m_attemptToken;
     m_attemptInFlight = false;
+    m_restartQuiet = false;
     fail(tr("Kodosi stopped unexpectedly. Try again."));
 }
 

@@ -325,11 +325,19 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   cuando tú o el agente lo volvéis a usar. La primera vez que abres un navegador compartido en un
   ordenador, Kodosi descarga Kodosi Browser automáticamente, por lo que tarda un momento.
 - Para reutilizar tus accesos de navegador existentes en sesiones privadas, haz clic en
-  **Copiar** junto a un navegador en **Ajustes › Navegador**. Haz clic en **Quitar** para borrar lo
+  **Copiar…** junto a un navegador en **Ajustes › Navegador**. Haz clic en **Quitar** para borrar lo
   que copiaste, o en **Quitar todo** para eliminar todos los accesos y datos de sitios de tus
   sesiones privadas. En macOS, si el sistema restringe el acceso a los datos de un navegador
   (como Safari), haz clic en **Permitir…** junto a ese navegador para conceder Acceso total al
   disco.
+- El sonido está desactivado al principio. Pulsa el icono del altavoz para escuchar la pestaña
+  activa en este dispositivo. Si ya se está reproduciendo un vídeo, quizá tengas que pausarlo y
+  reanudarlo. Los controles de reproducción afectan a todos. Al cambiar de pestaña, el sonido
+  vuelve a desactivarse.
+- El icono de llave muestra las opciones de inicio de sesión. Las llaves de acceso permanecen en
+  el navegador original. Introduce el dominio exacto para copiar solo ese sitio o elige **Todos
+  los sitios**. Los agentes de las sesiones privadas de este ordenador pueden usar los accesos
+  copiados.
 - **Bloquear anuncios y rastreadores** está activado de forma predeterminada en **Ajustes › Navegador**.
   Haz clic en el escudo de la barra de direcciones para ver qué se bloqueó en el sitio actual o
   desactivar el bloqueo en ese sitio, y gestiona las excepciones en **Sitios excluidos** dentro de

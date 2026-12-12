@@ -1,4 +1,5 @@
 #include "app/ApplicationLifecycleModel.hpp"
+#include "platform/Presence.hpp"
 
 #include <QTest>
 
@@ -10,9 +11,77 @@ class ApplicationLifecycleModelTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void quietRestartChecksTheDesktopWhenThePackageArrives();
+    void activeInputBeatsAnOldIdleReport();
+    void rollbackCancelsBothManualAndAutomaticRestarts();
     void anOutdatedHostRestartsOnlyWhenItRunsInTheBackground();
     void anOutdatedHostThatComesBackIsRestartedOnlyOnce();
 };
+
+void ApplicationLifecycleModelTest::quietRestartChecksTheDesktopWhenThePackageArrives()
+{
+    kodosi::RuntimeBridge runtime;
+    bool quiet = false;
+    kodosi::ApplicationLifecycleModel model(
+        runtime, [](auto complete) { complete(kodosi::RuntimeBridge::Result {}); }, [](bool) {});
+    model.setQuietRestartCheck([&] { return quiet; });
+    model.beginInitialStart();
+    QTRY_COMPARE(model.state(), kodosi::ApplicationLifecycleModel::State::Ready);
+    model.applyRestart(true, 0);
+    model.setUpdateInstalled(true);
+    QVERIFY(!model.restartRequested());
+    model.setUpdatesAutomatically(false);
+    quiet = true;
+    model.applyRestart(true, 0);
+    QVERIFY(!model.restartRequested());
+    model.applyRestart(false, 1);
+    model.setUpdatesAutomatically(true);
+    QVERIFY(!model.restartRequested());
+    model.applyRestart(true, 0);
+    QVERIFY(model.restartsQuietly());
+}
+
+void ApplicationLifecycleModelTest::rollbackCancelsBothManualAndAutomaticRestarts()
+{
+    for (const bool automatic : { false, true }) {
+        kodosi::RuntimeBridge runtime;
+        kodosi::ApplicationLifecycleModel model(
+            runtime, [](auto complete) { complete(kodosi::RuntimeBridge::Result {}); }, [](bool) {});
+        bool installed = true;
+        model.setQuietRestartCheck([] { return true; });
+        model.setUpdateCheck([&] { return installed; });
+        model.beginInitialStart();
+        QTRY_COMPARE(model.state(), kodosi::ApplicationLifecycleModel::State::Ready);
+        model.setUpdateInstalled(true);
+        installed = false;
+        if (automatic)
+            model.applyRestart(true, 0);
+        else
+            model.restart();
+        QVERIFY(!model.updateInstalled());
+        QVERIFY(!model.restartRequested());
+        model.restart();
+        QVERIFY(!model.restartRequested());
+        model.offerRestart(QStringLiteral("2"), QStringLiteral("1"));
+        QVERIFY(!model.updateInstalled());
+    }
+}
+
+void ApplicationLifecycleModelTest::activeInputBeatsAnOldIdleReport()
+{
+    using namespace std::chrono_literals;
+    kodosi::PresenceFacts facts { .active = true,
+        .system = kodosi::PresenceSource::Input { .quiet = true, .readAgainIn = std::nullopt },
+        .kodosiInputAge = 1s };
+    auto now = kodosi::decidePresence(facts, 60s);
+    QCOMPARE(now.state, kodosi::Presence::Kodosi);
+    QCOMPARE(now.next, 59s);
+    facts.kodosiInputAge = 60s;
+    QCOMPARE(kodosi::decidePresence(facts, 60s).state, kodosi::Presence::Idle);
+    facts.kodosiInputAge = 0ms;
+    facts.away = true;
+    QCOMPARE(kodosi::decidePresence(facts, 60s).state, kodosi::Presence::Away);
+}
 
 void ApplicationLifecycleModelTest::anOutdatedHostRestartsOnlyWhenItRunsInTheBackground()
 {

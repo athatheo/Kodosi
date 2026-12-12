@@ -99,6 +99,7 @@
     <string name="settings">Einstellungen</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notizen</string>
+    <string name="notes_export_failed">Die Datei konnte nicht gesichert werden. Versuche einen anderen Speicherort.</string>
     <string name="machines">Rechner</string>
     <string name="next_to_sessions">Neben Sessions</string>
     <string name="bar_no_place">Ohne</string>
@@ -332,6 +333,7 @@
     <string name="stop">Stopp</string>
     <string name="take_back">Zurücknehmen</string>
     <string name="queued_message">Wartet auf den Computer</string>
+    <string name="chat_answer_unconfirmed">Deine Antwort wurde nicht bestätigt. Prüfe sie vor dem erneuten Senden.</string>
     <string name="your_answer">Deine Antwort</string>
     <string name="thinking">Denkt nach</string>
     <string name="dosi_fresh_start">Neuanfang</string>
@@ -403,6 +405,8 @@
     <string name="screen_display">Display %1$d</string>
     <string name="screen_window">Fenster</string>
     <string name="screen_choose">Ein anderes Display oder Fenster zeigen</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Zum Bewegen streichen, zum Klicken tippen und zum Ziehen gedrückt halten. Mit zwei Fingern scrollen.</string>
     <string name="screen_whole">Ganzen Bildschirm zeigen</string>
     <string name="screen_sharing_off">Die Freigabe ist auf %1$s aus</string>
     <string name="computer_offline">%1$s ist offline</string>
@@ -418,6 +422,12 @@
     <string name="choose_file">Datei auswählen</string>
     <string name="browser_menu">Seitenmenü</string>
     <string name="shared">Geteilt</string>
+    <string name="browser_listen">Ton auf diesem Gerät einschalten</string>
+    <string name="browser_mute">Ton auf diesem Gerät ausschalten</string>
+    <string name="browser_sound_hint">Wenn du nichts hörst, pausiere das Video und spiele es weiter.</string>
+    <string name="browser_sign_in_options">Anmeldeoptionen</string>
+    <string name="browser_passkey_help">Passkeys sind hier nicht verfügbar. Wähle auf der Website eine andere Methode, etwa einen Code oder die Bestätigung in der App.</string>
+    <string name="browser_private_sign_ins">Für private Sessions kannst du auf dem Computer, auf dem diese Session läuft, unter „Einstellungen › Browser“ Anmeldungen kopieren.</string>
     <string name="browser_shared_explained">Diese Session ist geteilt, daher hat ihr Browser eigene Anmeldungen, getrennt von deinen. Alle in der Session nutzen sie.</string>
     <string name="session_actions">Session-Aktionen</string>
     <string name="interrupt">Unterbrechen</string>
@@ -550,6 +560,8 @@
     <string name="chat_allow">Erlauben</string>
     <string name="chat_deny">Ablehnen</string>
     <string name="chat_always">Immer %1$s</string>
+    <string name="chat_this_session">Diese Sitzung · %1$s</string>
+    <string name="chat_answer_terminal">Im Terminal antworten</string>
     <string name="chat_keep_planning">Weiter planen</string>
     <string name="chat_approve_ask">Freigeben und vor jeder Änderung fragen</string>
     <string name="chat_approve_edits">Freigeben und seine Änderungen erlauben</string>

@@ -27,6 +27,7 @@ import { Plus, TextCursorInput, Trash, Undo2 } from "lucide";
 import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
 import {
   type Change,
+  changesSlides,
   type Fields,
   Fitting,
   type Shape,
@@ -90,8 +91,9 @@ class PptxEditor implements Editor, Pictures {
   private readonly outbox = new Outbox<Change>();
   private readonly clientKey = crypto.randomUUID();
   private readonly texts = new Map<string, EditorState>();
-  private readonly images = new Map<string, HTMLImageElement>();
-  private readonly loadingImages = new Set<string>();
+  private readonly images = new Map<string, Promise<HTMLImageElement | undefined>>();
+  private readonly slideButtons = new Map<string, HTMLButtonElement>();
+  private readonly pendingText = new Map<string, { slide: string; shape: string }>();
   private readonly undoes: Change[] = [];
   private readonly textLook = document.createElement("style");
   private stage: Konva.Stage | undefined;
@@ -151,7 +153,7 @@ class PptxEditor implements Editor, Pictures {
   }
 
   private key(event: KeyboardEvent): void {
-    if (this.textView) return;
+    if (!this.canEdit || this.textView) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "z") {
       event.preventDefault();
       this.undoLast();
@@ -175,9 +177,11 @@ class PptxEditor implements Editor, Pictures {
     const unsent = unsentText(this.texts, (key) => shown.get(key));
     this.undoes.length = 0;
     this.deck = deck;
+    this.selected = null;
     this.canEdit = person.canEdit;
     this.showBar();
     this.texts.clear();
+    this.pendingText.clear();
     for (const slide of deck.slides) {
       for (const shape of slide.shapes) this.addText(slide.id, shape);
     }
@@ -189,7 +193,7 @@ class PptxEditor implements Editor, Pictures {
     this.drawList();
     this.drawSlide();
     this.resized?.disconnect();
-    this.resized = new ResizeObserver(() => this.redraw());
+    this.resized = new ResizeObserver(() => this.resizeStage());
     this.resized.observe(this.stageHolder);
   }
 
@@ -218,6 +222,7 @@ class PptxEditor implements Editor, Pictures {
 
   private drawList(): void {
     const slides = this.deck?.slides ?? [];
+    this.slideButtons.clear();
     this.list.replaceChildren(
       ...slides.map((slide, index) => {
         const item = document.createElement("button");
@@ -225,38 +230,51 @@ class PptxEditor implements Editor, Pictures {
         item.className = "slides-item";
         item.textContent = String(index + 1);
         item.ariaPressed = String(slide.id === this.current);
-        const here = this.people.filter((peer) => (peer.place as Place | null)?.slide === slide.id);
-        if (here.length > 0) {
-          const peers = item.appendChild(document.createElement("span"));
-          peers.className = "slides-peers";
-          for (const peer of here) {
-            const dot = peers.appendChild(document.createElement("span"));
-            dot.className = "slides-peer";
-            dot.title = peer.name;
-            dot.style.background = colorOf(peer.person);
-          }
-        }
+        this.slideButtons.set(slide.id, item);
         item.draggable = this.canEdit;
         item.addEventListener("click", () => this.open(slide.id));
+        if (!this.canEdit) return item;
         item.addEventListener("dragstart", (event) => {
-          event.dataTransfer?.setData("text/plain", slide.id);
+          event.dataTransfer?.setData("application/x-kodosi-slide", slide.id);
         });
         item.addEventListener("dragover", (event) => event.preventDefault());
         item.addEventListener("drop", (event) => {
-          const moved = event.dataTransfer?.getData("text/plain");
-          if (moved) this.moveSlide(moved, index);
+          event.preventDefault();
+          const moved = event.dataTransfer?.getData("application/x-kodosi-slide");
+          if (moved && moved !== slide.id && this.slideButtons.has(moved))
+            this.moveSlide(moved, index);
         });
         return item;
       }),
     );
+    this.drawPresence();
+  }
+
+  private drawPresence(): void {
+    for (const group of this.list.querySelectorAll(".slides-peers")) group.remove();
+    for (const peer of this.people) {
+      const id = (peer.place as Place | null)?.slide;
+      const button = id && this.slideButtons.get(id);
+      if (!button) continue;
+      const group =
+        button.querySelector(".slides-peers") ?? button.appendChild(document.createElement("span"));
+      group.className = "slides-peers";
+      const dot = group.appendChild(document.createElement("span"));
+      dot.className = "slides-peer";
+      dot.title = peer.name;
+      dot.style.background = colorOf(peer.person);
+    }
   }
 
   private open(slide: string): void {
     this.closeText();
+    const previous = this.slideButtons.get(this.current);
+    if (previous) previous.ariaPressed = "false";
     this.current = slide;
     this.selected = null;
     this.client.place({ slide });
-    this.drawList();
+    const button = this.slideButtons.get(slide);
+    if (button) button.ariaPressed = "true";
     this.drawSlide();
   }
 
@@ -265,7 +283,20 @@ class PptxEditor implements Editor, Pictures {
     if (!deck) return 1;
     const width = (this.stageHolder.clientWidth - 2 * STAGE_INSET) / pixels(deck.width);
     const height = (this.stageHolder.clientHeight - 2 * STAGE_INSET) / pixels(deck.height);
-    return Math.min(width, height) || 1;
+    const scale = Math.min(width, height);
+    return scale > 0 && Number.isFinite(scale) ? scale : 1;
+  }
+
+  private resizeStage(): void {
+    const { stage, deck, stageHolder } = this;
+    if (!stage || !deck || this.holding || !stageHolder.clientWidth || !stageHolder.clientHeight)
+      return;
+    const scale = this.scale();
+    if (stage.scaleX() !== scale) {
+      stage.scale({ x: scale, y: scale });
+      stage.size({ width: pixels(deck.width) * scale, height: pixels(deck.height) * scale });
+    }
+    if (this.textView) this.placeText();
   }
 
   private redraw(): void {
@@ -278,7 +309,13 @@ class PptxEditor implements Editor, Pictures {
     this.undoKey?.show({ enabled: this.undoes.length > 0 });
     const deck = this.deck;
     const slide = this.slide();
+    // Destroying a stage can end a drag synchronously. It no longer owns
+    // the selected shape once a new slide or snapshot replaces it.
+    this.holding = false;
     this.stage?.destroy();
+    this.stage = undefined;
+    this.layer = undefined;
+    this.transformer = undefined;
     if (!deck || !slide) return;
     const scale = this.scale();
     const stage = new Konva.Stage({
@@ -484,40 +521,38 @@ class PptxEditor implements Editor, Pictures {
     return text;
   }
 
-  private drawPicture(group: Konva.Group, asset: string, width: number, height: number): void {
-    const known = this.images.get(asset);
-    if (known) {
-      group.add(new Konva.Image({ image: known, width, height, listening: false }));
-      return;
-    }
-    if (this.loadingImages.has(asset)) return;
-    this.loadingImages.add(asset);
-    this.client.asset(asset).then(
-      (bytes) => {
-        if (!this.stageRoot.isConnected) {
-          this.loadingImages.delete(asset);
-          return;
-        }
-        const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  private async loadImage(asset: string): Promise<HTMLImageElement | undefined> {
+    try {
+      const bytes = await this.client.asset(asset);
+      const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+      try {
         const image = new Image();
-        image.onload = () => {
-          URL.revokeObjectURL(url);
-          this.loadingImages.delete(asset);
-          if (!this.stageRoot.isConnected) return;
-          this.images.set(asset, image);
-          this.redraw();
-        };
-        image.onerror = () => {
-          URL.revokeObjectURL(url);
-          this.loadingImages.delete(asset);
-        };
         image.src = url;
-      },
-      (error) => {
-        this.loadingImages.delete(asset);
-        if (this.stageRoot.isConnected) console.error(error);
-      },
-    );
+        await image.decode();
+        return image;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      this.images.delete(asset);
+      if (this.stageRoot.isConnected) console.error(error);
+      return undefined;
+    }
+  }
+
+  private drawPicture(group: Konva.Group, asset: string, width: number, height: number): void {
+    // Reserve the correct stacking position while decoding. Images arriving
+    // together update the existing layer in a single animation frame.
+    const picture = new Konva.Image({ image: undefined, width, height, listening: false });
+    group.add(picture);
+    let pending = this.images.get(asset);
+    if (!pending) {
+      pending = this.loadImage(asset);
+      this.images.set(asset, pending);
+    }
+    pending.then((image) => {
+      if (image && picture.getStage()) picture.image(image);
+    });
   }
 
   private bindShape(group: Konva.Group, shape: Shape): void {
@@ -539,7 +574,12 @@ class PptxEditor implements Editor, Pictures {
   }
 
   private moved(group: Konva.Group, shape: Shape): void {
+    if (!this.holding) return;
     this.holding = false;
+    if (!this.canEdit || !this.slide()?.shapes.includes(shape)) {
+      this.redraw();
+      return;
+    }
     const fields: Fields = {
       x: Math.round(group.x() * EMU_PER_PIXEL),
       y: Math.round(group.y() * EMU_PER_PIXEL),
@@ -562,7 +602,8 @@ class PptxEditor implements Editor, Pictures {
 
   private editText(shape: Shape): void {
     if (!shape.text || this.textView) return;
-    const key = textKey(this.current, shape.id);
+    const slide = this.current;
+    const key = textKey(slide, shape.id);
     const state = this.texts.get(key);
     if (!state) return;
     this.textShape = shape.id;
@@ -579,7 +620,10 @@ class PptxEditor implements Editor, Pictures {
         const next = view.state.apply(transaction);
         view.updateState(next);
         this.texts.set(key, next);
-        if (transaction.docChanged) this.client.pull();
+        if (transaction.docChanged) {
+          this.pendingText.set(key, { slide, shape: shape.id });
+          this.client.pull();
+        }
       },
       handleClick: (view, position, event) => {
         if (!opensLink(event, true)) return false;
@@ -674,6 +718,7 @@ class PptxEditor implements Editor, Pictures {
     };
     this.showChange(change);
     this.send(change);
+    this.drawList();
     this.open(change.slide);
   }
 
@@ -710,6 +755,7 @@ class PptxEditor implements Editor, Pictures {
       const change: Change = { kind: "removeSlide", slide: slide.id };
       this.showChange(change);
       this.send(change);
+      this.drawList();
       this.open(this.deck?.slides[0]?.id ?? "");
     }
   }
@@ -729,19 +775,16 @@ class PptxEditor implements Editor, Pictures {
 
   private textChanges(): Change[] {
     const changes: Change[] = [];
-    for (const slide of this.deck?.slides ?? []) {
-      for (const shape of slide.shapes) {
-        const state = this.texts.get(textKey(slide.id, shape.id));
-        const sendable = state && sendableSteps(state);
-        if (sendable) {
-          changes.push({
-            kind: "text",
-            slide: slide.id,
-            shape: shape.id,
-            steps: sendable.steps.map((step) => step.toJSON()),
-          });
-        }
-      }
+    for (const [key, target] of this.pendingText) {
+      const state = this.texts.get(key);
+      const sendable = state && sendableSteps(state);
+      if (sendable) {
+        changes.push({
+          kind: "text",
+          ...target,
+          steps: sendable.steps.map((step) => step.toJSON()),
+        });
+      } else this.pendingText.delete(key);
     }
     return changes;
   }
@@ -750,11 +793,11 @@ class PptxEditor implements Editor, Pictures {
     return batchOf([...this.outbox.next(), ...this.textChanges()]);
   }
 
-  private covered(shape: string): Set<string> {
+  private covered(slide: string, shape: string): Set<string> {
     const names = new Set<string>();
     const visit = (change: Change) => {
       if (change.kind === "group") change.changes.forEach(visit);
-      else if (change.kind === "shape" && change.shape === shape) {
+      else if (change.kind === "shape" && change.slide === slide && change.shape === shape) {
         for (const name of Object.keys(change.fields)) names.add(name);
       }
     };
@@ -776,6 +819,12 @@ class PptxEditor implements Editor, Pictures {
     const next = state.apply(transaction);
     this.texts.set(key, next);
     if (this.current === slide && this.textShape === shape) this.textView?.updateState(next);
+  }
+
+  private dropText(slide: string, shape: string): void {
+    const key = textKey(slide, shape);
+    this.pendingText.delete(key);
+    this.texts.delete(key);
   }
 
   private forget(touching: (change: Change) => boolean): void {
@@ -801,7 +850,8 @@ class PptxEditor implements Editor, Pictures {
       case "shape": {
         const shape = slide?.shapes.find((known) => known.id === change.shape);
         if (!shape) break;
-        const covered = author === this.clientKey ? new Set<string>() : this.covered(shape.id);
+        const covered =
+          author === this.clientKey ? new Set<string>() : this.covered(change.slide, shape.id);
         Object.assign(
           shape,
           Object.fromEntries(Object.entries(change.fields).filter(([name]) => !covered.has(name))),
@@ -825,7 +875,13 @@ class PptxEditor implements Editor, Pictures {
         break;
       case "removeSlide":
         deck.slides = deck.slides.filter((known) => known.id !== change.slide);
-        if (change.slide === this.current) this.current = deck.slides[0]?.id ?? "";
+        if (change.slide === this.current) {
+          this.closeText();
+          this.selected = null;
+          this.holding = false;
+          this.current = deck.slides[0]?.id ?? "";
+        }
+        for (const shape of slide?.shapes ?? []) this.dropText(change.slide, shape.id);
         if (author !== this.clientKey) this.forget((waiting) => touches(waiting, change.slide));
         break;
       case "addShape":
@@ -836,8 +892,12 @@ class PptxEditor implements Editor, Pictures {
         break;
       case "removeShape":
         if (slide) slide.shapes = slide.shapes.filter((known) => known.id !== change.shape);
-        this.texts.delete(textKey(change.slide, change.shape));
         if (this.current === change.slide && this.textShape === change.shape) this.closeText();
+        if (this.current === change.slide && this.selected === change.shape) {
+          this.selected = null;
+          this.holding = false;
+        }
+        this.dropText(change.slide, change.shape);
         if (author !== this.clientKey) {
           this.forget((waiting) => touches(waiting, change.slide, change.shape));
         }
@@ -860,20 +920,24 @@ class PptxEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     if (own) {
       this.outbox.answered();
       this.takeBack(changed.body as Change);
     }
-    this.showChange(changed.body as Change, own, own ? this.clientKey : changed.client);
+    const change = changed.body as Change;
+    const previous = this.current;
+    this.showChange(change, own, own ? this.clientKey : changed.client);
     if (own) return;
-    this.drawList();
-    this.redraw();
+    if (changesSlides(change)) this.drawList();
+    if (this.current !== previous) this.client.place({ slide: this.current });
+    if (this.current !== previous || touches(change, this.current)) this.redraw();
   }
 
   peers(peers: readonly Peer[]): void {
     this.people = peers;
     this.status.peers(peers);
-    this.drawList();
+    this.drawPresence();
     this.drawPeers();
   }
 
@@ -884,6 +948,8 @@ class PptxEditor implements Editor, Pictures {
   closed(reason: ClosedReason): void {
     this.canEdit = false;
     this.closeText();
+    this.holding = false;
+    this.drawList();
     this.redraw();
     this.showBar();
     this.status.closed(reason);
@@ -897,6 +963,11 @@ class PptxEditor implements Editor, Pictures {
     const slide = this.deck?.slides[index];
     if (!slide) throw new Error(`There is no slide ${index + 1}.`);
     this.open(slide.id);
+    await Promise.all(
+      [...slide.behind, ...slide.shapes].map(
+        (shape) => shape.asset && this.images.get(shape.asset),
+      ),
+    );
     await settled();
     return areaOf(this.stageRoot.querySelector(".konvajs-content") ?? this.stageRoot);
   }

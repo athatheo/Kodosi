@@ -43,6 +43,10 @@ sessioni private. Le sessioni condivise tengono anche i controlli del blocco pub
 dalle impostazioni del tuo computer, così i partecipanti non possono disattivare il blocco sul tuo
 computer né vedere i tuoi siti esclusi. I file del canvas sono normali file sul computer host.
 
+Chiunque partecipi alla sessione può ascoltare la scheda attiva. All’inizio l’audio è
+disattivato su ogni dispositivo. Attivare l’audio del browser non accende il microfono del
+computer host e non acquisisce l’audio di altre app.
+
 Le pagine HTML e le viste dei documenti dal vivo girano dentro un frame isolato senza accesso alla
 rete, senza accesso ai file e senza archiviazione persistente. Finché un browser condiviso è attivo,
 la sua porta di debug e la porta del driver di ogni finestra restano in ascolto su `127.0.0.1` o

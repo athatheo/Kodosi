@@ -193,6 +193,35 @@ export function arrange(parent: Element, children: readonly Node[]): void {
   while (at) drop();
 }
 
+/** Follow the order on screen without activating a button as focus moves. */
+export function moveFocus(
+  event: KeyboardEvent,
+  root: HTMLElement,
+  selector: string,
+  from = document.activeElement,
+): void {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = [...root.querySelectorAll<HTMLElement>(selector)];
+  const at = items.findIndex((item) => item === from);
+  if (at < 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  switch (event.key) {
+    case "Home":
+      items[0]?.focus();
+      break;
+    case "End":
+      items.at(-1)?.focus();
+      break;
+    case "ArrowUp":
+      items.at(at - 1)?.focus();
+      break;
+    default:
+      items[(at + 1) % items.length]?.focus();
+  }
+}
+
 export function label(element: HTMLElement, text: string): void {
   if (element.title !== text) element.title = text;
   if (element.getAttribute("aria-label") !== text) element.setAttribute("aria-label", text);

@@ -99,6 +99,7 @@
     <string name="settings">设置</string>
     <string name="dosi">Dosi</string>
     <string name="notes">笔记</string>
+    <string name="notes_export_failed">无法保存文件。请尝试其他位置。</string>
     <string name="machines">电脑</string>
     <string name="next_to_sessions">会话旁边</string>
     <string name="bar_no_place">无</string>
@@ -332,6 +333,7 @@
     <string name="stop">停止</string>
     <string name="take_back">撤回</string>
     <string name="queued_message">正在等待其电脑</string>
+    <string name="chat_answer_unconfirmed">你的回答尚未确认。请核实后再发送。</string>
     <string name="your_answer">你的回答</string>
     <string name="thinking">思考中</string>
     <string name="dosi_fresh_start">重新开始</string>
@@ -397,6 +399,8 @@
     <string name="screen_display">显示器 %1$d</string>
     <string name="screen_window">窗口</string>
     <string name="screen_choose">显示其他显示器或窗口</string>
+    <string name="screen_trackpad">触控板</string>
+    <string name="screen_trackpad_hint">滑动以移动指针，轻点以单击，长按以拖动。双指滑动以滚动。</string>
     <string name="screen_whole">显示整个屏幕</string>
     <string name="screen_sharing_off">%1$s 上的共享已关闭</string>
     <string name="computer_offline">%1$s 已离线</string>
@@ -412,6 +416,12 @@
     <string name="choose_file">选择文件</string>
     <string name="browser_menu">页面菜单</string>
     <string name="shared">已共享</string>
+    <string name="browser_listen">在此设备上开启声音</string>
+    <string name="browser_mute">在此设备上静音</string>
+    <string name="browser_sound_hint">如果没有声音，请暂停视频后再继续播放。</string>
+    <string name="browser_sign_in_options">登录选项</string>
+    <string name="browser_passkey_help">这里无法使用通行密钥。请在网站上选择其他方式，例如验证码或在其应用中确认。</string>
+    <string name="browser_private_sign_ins">对于私有会话，可在运行此会话的电脑上前往“设置 › 浏览器”复制登录状态。</string>
     <string name="browser_shared_explained">此会话已共享，因此它的浏览器有独立于你的登录信息。会话中的每个人都会使用这些登录信息。</string>
     <string name="session_actions">会话操作</string>
     <string name="interrupt">中断</string>
@@ -541,6 +551,8 @@
     <string name="chat_allow">允许</string>
     <string name="chat_deny">拒绝</string>
     <string name="chat_always">始终 %1$s</string>
+    <string name="chat_this_session">本次会话 · %1$s</string>
+    <string name="chat_answer_terminal">在终端中回答</string>
     <string name="chat_keep_planning">继续规划</string>
     <string name="chat_approve_ask">批准，并在每次更改前询问</string>
     <string name="chat_approve_edits">批准，并允许其更改</string>

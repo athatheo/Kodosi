@@ -29,7 +29,7 @@ use crate::{
 };
 
 const START_LIMIT: Duration = Duration::from_secs(30);
-const ATTACH_LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const ATTACH_LIMIT: Duration = Duration::from_secs(5);
 const COMMANDS: usize = 256;
 const QUIT_LIMIT: Duration = Duration::from_secs(5);
 const LINK_FILE: &str = "link.json";
@@ -45,9 +45,11 @@ pub(crate) struct Routes {
     downloads: HashMap<String, i64>,
     pages: HashMap<String, mpsc::UnboundedSender<devtools::Event>>,
     opening: HashMap<i64, oneshot::Sender<String>>,
-    asked: HashMap<i64, oneshot::Sender<String>>,
+    asked: HashMap<i64, watch::Sender<Option<String>>>,
     attaching: HashSet<String>,
     last_tabs: Vec<EngineTab>,
+    pending_tabs: HashSet<i64>,
+    pending_layers: HashMap<i64, (u32, u32)>,
     behind: HashSet<i64>,
 }
 
@@ -62,28 +64,73 @@ impl Routes {
         Some((window, self.windows.get(&window)?.clone()))
     }
 
-    fn place(&mut self, tabs: &[EngineTab]) -> Vec<(mpsc::Sender<Event>, Event)> {
-        let mut placed: HashMap<i64, Vec<EngineTab>> = HashMap::new();
+    fn place(&mut self) {
         self.tabs.clear();
         self.targets.clear();
-        for tab in tabs
-            .iter()
-            .filter(|tab| self.windows.contains_key(&tab.window))
-        {
+        let mut placed: HashMap<i64, Vec<EngineTab>> = HashMap::new();
+        for tab in &self.last_tabs {
+            if !self.windows.contains_key(&tab.window) {
+                continue;
+            }
             self.tabs.insert(tab.id, tab.window);
             if let Some(target) = &tab.target {
                 self.targets.insert(target.clone(), tab.window);
             }
-            placed.entry(tab.window).or_default().push(tab.clone());
+            if !self.pending_tabs.contains(&tab.window) {
+                placed.entry(tab.window).or_default().push(tab.clone());
+            }
         }
-        self.windows
-            .iter()
-            .map(|(window, sender)| {
-                let tabs = placed.remove(window).unwrap_or_default();
-                let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
-                (sender.clone(), Event::Tabs { tabs, active })
-            })
-            .collect()
+        for (&window, sender) in &self.windows {
+            if self.pending_tabs.contains(&window) {
+                continue;
+            }
+            let tabs = placed.remove(&window).unwrap_or_default();
+            let active = tabs
+                .iter()
+                .find(|tab| tab.selection.is_some())
+                .map(|tab| tab.id);
+            if let Err(mpsc::error::TrySendError::Full(_)) =
+                sender.try_send(Event::Tabs { tabs, active })
+            {
+                // Coalesce only this window's missed reports. Its receiver
+                // reads the latest state when it reaches this queue position.
+                self.pending_tabs.insert(window);
+                let sender = sender.clone();
+                tokio::spawn(async move { drop(sender.send(Event::RefreshTabs).await) });
+            }
+        }
+    }
+}
+
+// A viewer and an automation client can open tabs at the same time. Match
+// the reply to the request, never to the next tab that happens to appear.
+pub(crate) struct Opening {
+    engine: Arc<Engine>,
+    ask: i64,
+    target: watch::Receiver<Option<String>>,
+}
+
+impl Opening {
+    pub(crate) fn tab(&self, tabs: &[EngineTab]) -> Option<i64> {
+        let target = self.target.borrow();
+        let name = target.as_deref()?;
+        tabs.iter()
+            .find(|tab| tab.target.as_deref() == Some(name))
+            .map(|tab| tab.id)
+    }
+
+    pub(crate) async fn wait(mut self) -> Option<String> {
+        tokio::time::timeout(ATTACH_LIMIT, self.target.changed())
+            .await
+            .ok()?
+            .ok()?;
+        self.target.borrow().clone()
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        self.engine.routes().asked.remove(&self.ask);
     }
 }
 
@@ -95,6 +142,7 @@ pub(crate) struct OpenedPage {
 }
 
 pub(crate) struct Engine {
+    pub(crate) process: Option<u32>,
     devtools: Devtools,
     address: String,
     encodable: Vec<Codec>,
@@ -130,6 +178,7 @@ impl Engine {
         )?;
         let address = wait_for_address(port, &mut process).await?;
         let (kept, released) = oneshot::channel();
+        let process_id = process.id();
         keep(process, released);
         let (devtools, events) = Devtools::connect(&address).await?;
         let downloads = folder.join("downloads");
@@ -159,6 +208,7 @@ impl Engine {
             ));
         };
         let engine = Arc::new(Self {
+            process: process_id,
             devtools,
             address,
             encodable,
@@ -183,15 +233,27 @@ impl Engine {
 
     #[cfg(test)]
     pub(crate) fn idle() -> Arc<Self> {
-        Self::idle_with_commands().0
+        let (engine, mut commands) = Self::idle_with_commands();
+        tokio::spawn(async move { while commands.recv().await.is_some() {} });
+        engine
     }
 
     #[cfg(test)]
     pub(crate) fn idle_with_commands() -> (Arc<Self>, mpsc::Receiver<ToEngine>) {
+        let (engine, incoming, mut messages) = Self::idle_with_queues();
+        tokio::spawn(async move { while messages.recv().await.is_some() {} });
+        (engine, incoming)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn idle_with_queues() -> (Arc<Self>, mpsc::Receiver<ToEngine>, mpsc::Receiver<String>)
+    {
         let (commands, incoming) = mpsc::channel(COMMANDS);
+        let (devtools, messages) = Devtools::idle();
         (
             Arc::new(Self {
-                devtools: Devtools::idle(),
+                process: Some(42),
+                devtools,
                 address: String::new(),
                 encodable: vec![Codec::H264, Codec::Hevc],
                 commands,
@@ -205,6 +267,7 @@ impl Engine {
                 next_ask: AtomicI64::new(1),
             }),
             incoming,
+            messages,
         )
     }
 
@@ -214,6 +277,29 @@ impl Engine {
 
     pub(crate) fn encodable(&self) -> &[Codec] {
         &self.encodable
+    }
+
+    pub(crate) fn command_slot(&self) -> Option<mpsc::Permit<'_, ToEngine>> {
+        self.commands.try_reserve().ok()
+    }
+
+    pub(crate) fn try_command(&self, command: ToEngine) -> bool {
+        self.commands.try_send(command).is_ok()
+    }
+
+    pub(crate) fn latest_layer(&self, window: i64) -> Option<(u32, u32)> {
+        self.routes().pending_layers.remove(&window)
+    }
+
+    pub(crate) fn latest_tabs(&self, window: i64) -> Vec<EngineTab> {
+        let mut routes = self.routes();
+        routes.pending_tabs.remove(&window);
+        routes
+            .last_tabs
+            .iter()
+            .filter(|tab| tab.window == window)
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn command(&self, command: ToEngine) {
@@ -265,23 +351,31 @@ impl Engine {
         self.routes()
             .last_tabs
             .iter()
-            .find(|tab| tab.window == window && tab.active)
+            .find(|tab| tab.window == window && tab.selection.is_some())
             .and_then(|tab| tab.target.clone())
     }
 
-    pub(crate) async fn open_tab(&self, window: i64, address: &str) -> Option<String> {
+    pub(crate) fn open_tab(self: &Arc<Self>, window: i64, address: &str) -> Option<Opening> {
+        let permit = self.commands.try_reserve().ok()?;
         let ask = self.next_ask.fetch_add(1, Ordering::Relaxed);
-        let (named, target) = oneshot::channel();
+        let (named, target) = watch::channel(None);
         self.routes().asked.insert(ask, named);
-        let _asking = DropGuard::new(ask, |ask| {
-            self.routes().asked.remove(&ask);
-        });
-        self.command(ToEngine::NewTab {
+        permit.send(ToEngine::NewTab {
             window,
             address: address.to_owned(),
             ask: Some(ask),
         });
-        tokio::time::timeout(ATTACH_LIMIT, target).await.ok()?.ok()
+        Some(Opening {
+            engine: Arc::clone(self),
+            ask,
+            target,
+        })
+    }
+
+    pub(crate) fn tab_opened(&self, ask: i64, target: String) {
+        if let Some(named) = self.routes().asked.remove(&ask) {
+            drop(named.send(Some(target)));
+        }
     }
 
     fn routes(&self) -> std::sync::MutexGuard<'_, Routes> {
@@ -328,6 +422,13 @@ impl Engine {
             self.close_page(page, Some(&target)).await;
             return Err(Error::Engine("the page did not attach".to_owned()));
         };
+        // Only the standalone document renderer needs permanent focus. In a
+        // browser tab this would keep hidden pages visible and animating.
+        self.devtools.send(
+            "Emulation.setFocusEmulationEnabled",
+            &json!({ "enabled": true }),
+            Some(&session),
+        );
         DropGuard::dismiss(opening);
         let (sender, events) = mpsc::unbounded_channel();
         self.routes().pages.insert(session.clone(), sender);
@@ -361,6 +462,7 @@ impl Engine {
 
     async fn attach(&self, target: &str) -> Option<String> {
         if let Some(session) = self.session_of(target) {
+            self.routes().attaching.remove(target);
             return Some(session);
         }
         let answer = self
@@ -374,23 +476,17 @@ impl Engine {
         let session = answer
             .ok()
             .and_then(|answer| answer["sessionId"].as_str().map(str::to_owned));
-        let deliveries = {
-            let mut routes = self.routes();
-            routes.attaching.remove(target);
-            let tabs = routes.last_tabs.clone();
-            if session.is_some() {
-                routes.place(&tabs)
-            } else {
-                Vec::new()
-            }
-        };
-        self.placed.send_replace(());
-        let session = session?;
-        self.attached(&json!({ "sessionId": session, "targetInfo": { "targetId": target } }));
-        for (sender, event) in deliveries {
-            drop(sender.try_send(event));
+        if let Some(session) = &session {
+            self.attached(&json!({ "sessionId": session, "targetInfo": { "targetId": target } }));
         }
-        Some(session)
+        let mut routes = self.routes();
+        routes.attaching.remove(target);
+        if session.is_some() {
+            routes.place();
+        }
+        drop(routes);
+        self.placed.send_replace(());
+        session
     }
 
     pub(crate) async fn close_page(&self, page: i64, target: Option<&str>) {
@@ -413,6 +509,8 @@ impl Engine {
         let last = {
             let mut routes = self.routes();
             routes.windows.remove(&window);
+            routes.pending_layers.remove(&window);
+            routes.pending_tabs.remove(&window);
             routes.behind.remove(&window);
             routes.windows.is_empty() && routes.pages.is_empty()
         };
@@ -456,7 +554,7 @@ impl Engine {
         self.downloads.join(guid)
     }
 
-    fn attached(&self, params: &Value) {
+    pub(crate) fn attached(&self, params: &Value) {
         let (Some(session), Some(target)) = (
             params["sessionId"].as_str(),
             params["targetInfo"]["targetId"].as_str(),
@@ -465,28 +563,24 @@ impl Engine {
         };
         {
             let mut routes = self.routes();
-            if routes
+            if let Some(previous) = routes
                 .session_of_target
-                .get(target)
-                .is_some_and(|known| known == session)
+                .insert(target.to_owned(), session.to_owned())
             {
-                return;
+                if previous == session {
+                    return;
+                }
+                // Ignore events and the eventual detach from the old session.
+                routes.sessions.remove(&previous);
             }
             routes
                 .sessions
                 .insert(session.to_owned(), target.to_owned());
-            routes
-                .session_of_target
-                .insert(target.to_owned(), session.to_owned());
         }
         for (method, params) in [
             ("Page.enable", json!({})),
             (
                 "Page.setInterceptFileChooserDialog",
-                json!({ "enabled": true }),
-            ),
-            (
-                "Emulation.setFocusEmulationEnabled",
                 json!({ "enabled": true }),
             ),
             // Windowless CEF 158 opens an invisible WebAuthn modal that locks page input; suppress its UI.
@@ -553,6 +647,15 @@ impl Engine {
         let window = frame.window;
         let sender = {
             let mut routes = self.routes();
+            if routes.pending_tabs.contains(&window) {
+                return;
+            }
+            if frame.still {
+                if let Some(sender) = routes.windows.get(&window) {
+                    drop(sender.try_send(Event::Still(frame.picture)));
+                }
+                return;
+            }
             if frame.picture.kind == FrameKind::Key {
                 routes.behind.remove(&window);
             } else if routes.behind.contains(&window) {
@@ -576,11 +679,18 @@ impl Engine {
 
     fn report(&self, report: Report) -> Vec<(mpsc::Sender<Event>, Event)> {
         let said = match report {
-            Report::Frame(frame) if frame.still => {
-                return self.to_window(frame.window, Event::Still(frame.picture));
-            }
             Report::Frame(frame) => {
                 self.deliver_frame(frame);
+                return Vec::new();
+            }
+            Report::Sound(sound, at) => {
+                let routes = self.routes();
+                if !routes.pending_tabs.contains(&sound.window)
+                    && let Some(sender) = routes.windows.get(&sound.window)
+                    && sender.max_capacity() - sender.capacity() < stream::sound::MAX_QUEUED
+                {
+                    drop(sender.try_send(Event::Sound(sound.packet, at)));
+                }
                 return Vec::new();
             }
             Report::Said(said) => said,
@@ -596,7 +706,25 @@ impl Engine {
                 tracing::warn!(%problem, "the capture stopped");
                 self.to_window(window, Event::CaptureFailed)
             }
-            FromEngine::Layer { window, context } => self.to_window(window, Event::Layer(context)),
+            FromEngine::Layer {
+                window,
+                context,
+                revision,
+            } => {
+                // Only one wakeup per window can be waiting for queue space.
+                // Older descriptors may have been closed before it gets there.
+                let mut routes = self.routes();
+                if routes.windows.contains_key(&window)
+                    && routes
+                        .pending_layers
+                        .insert(window, (context, revision))
+                        .is_none()
+                {
+                    vec![(routes.windows[&window].clone(), Event::RefreshLayer)]
+                } else {
+                    Vec::new()
+                }
+            }
             FromEngine::NoLayer { window, problem } => {
                 tracing::warn!(%problem, "the browser's views take video");
                 self.to_window(window, Event::NoLayer)
@@ -626,13 +754,13 @@ impl Engine {
             FromEngine::Dialog { tab, dialog } => to_tab(tab, Event::Dialog { tab, dialog }),
             FromEngine::DialogClosed { tab } => to_tab(tab, Event::DialogClosed { tab }),
             FromEngine::Tabs { tabs, .. } => {
-                let deliveries = {
+                {
                     let mut routes = self.routes();
-                    routes.last_tabs.clone_from(&tabs);
-                    routes.place(&tabs)
-                };
+                    routes.last_tabs = tabs;
+                    routes.place();
+                }
                 self.placed.send_replace(());
-                deliveries
+                Vec::new()
             }
             FromEngine::PageOpened { page, target } => {
                 let named = self.routes().opening.remove(&page);
@@ -642,10 +770,7 @@ impl Engine {
                 Vec::new()
             }
             FromEngine::TabOpened { ask, target } => {
-                let named = self.routes().asked.remove(&ask);
-                if let Some(named) = named {
-                    drop(named.send(target));
-                }
+                self.tab_opened(ask, target);
                 Vec::new()
             }
         }
@@ -815,8 +940,9 @@ fn keep(mut process: Child, released: oneshot::Receiver<()>) {
     });
 }
 
-fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
-    let program = if cfg!(target_os = "macos")
+/// Resolve the installed program exactly as the launcher does, including macOS app bundles.
+pub fn engine_executable(engine: &Path) -> PathBuf {
+    if cfg!(target_os = "macos")
         && engine
             .extension()
             .is_some_and(|extension| extension == "app")
@@ -824,8 +950,11 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
         engine.join(BUNDLE_PROGRAM)
     } else {
         engine.to_path_buf()
-    };
-    Command::new(program)
+    }
+}
+
+fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
+    Command::new(engine_executable(engine))
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -838,6 +967,114 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn tab_replies_can_arrive_before_the_driver_waits_and_abandoned_requests_are_removed() {
+        let (engine, _commands) = Engine::idle_with_commands();
+        let abandoned = engine.open_tab(1, "about:blank").unwrap();
+        let kept = engine.open_tab(1, "about:blank").unwrap();
+        let obsolete = abandoned.ask;
+        drop(abandoned);
+        assert_eq!(engine.routes().asked.len(), 1);
+        engine.tab_opened(obsolete, "ignored".into());
+        engine.tab_opened(kept.ask, "ours".into());
+        assert_eq!(kept.wait().await.as_deref(), Some("ours"));
+        assert!(engine.routes().asked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_blocked_window_only_wakes_once_for_the_latest_mapping() {
+        let engine = Engine::idle();
+        let (sender, mut queue) = mpsc::channel(1);
+        sender.try_send(Event::Answered).unwrap();
+        engine.routes().windows.insert(1, sender);
+        let mut wakes = 0;
+        for revision in 1..=25 {
+            let updates = engine.report(Report::Said(FromEngine::Layer {
+                window: 1,
+                context: 7,
+                revision,
+            }));
+            wakes += updates.len();
+            for (sender, event) in updates {
+                deliver(sender, event);
+            }
+        }
+        assert_eq!(wakes, 1);
+        assert!(matches!(queue.recv().await, Some(Event::Answered)));
+        assert!(matches!(queue.recv().await, Some(Event::RefreshLayer)));
+        assert_eq!(engine.latest_layer(1), Some((7, 25)));
+        assert_eq!(engine.latest_layer(1), None);
+    }
+
+    #[tokio::test]
+    async fn a_full_window_gets_one_fresh_tab_list_without_stalling_a_second_window() {
+        let engine = Engine::idle();
+        let (slow, mut waiting) = mpsc::channel(1);
+        let (fast, mut reading) = mpsc::channel(1);
+        slow.try_send(Event::Answered).unwrap();
+        engine.routes().windows.extend([(1, slow), (2, fast)]);
+        for id in 1..=20 {
+            let tabs = vec![EngineTab {
+                window: 1,
+                id,
+                target: None,
+                title: String::new(),
+                address: String::new(),
+                selection: Some(1),
+                loading: false,
+                blocked: 0,
+            }];
+            engine.report(Report::Said(FromEngine::Tabs { tabs }));
+            assert!(matches!(reading.try_recv(), Ok(Event::Tabs { .. })));
+        }
+        assert!(matches!(waiting.recv().await, Some(Event::Answered)));
+        assert!(matches!(waiting.recv().await, Some(Event::RefreshTabs)));
+        let tabs = engine.latest_tabs(1);
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].id, 20);
+        assert!(engine.routes().pending_tabs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn permanent_focus_is_reserved_for_the_standalone_renderer() {
+        let (engine, mut commands, mut messages) = Engine::idle_with_queues();
+        for id in ["tab", "document"] {
+            engine.attached(&json!({ "sessionId": id, "targetInfo": { "targetId": id } }));
+        }
+        let (opened, ()) = tokio::join!(engine.open_page(640, 480), async {
+            let Some(ToEngine::OpenPage { page, .. }) = commands.recv().await else {
+                panic!("expected a new document page");
+            };
+            drop(engine.report(Report::Said(FromEngine::PageOpened {
+                page,
+                target: "document".into(),
+            })));
+        });
+        let document = opened.unwrap();
+        let mut focused = Vec::new();
+        while let Ok(message) = messages.try_recv() {
+            let request: Value = serde_json::from_str(&message).unwrap();
+            if request["method"] == "Emulation.setFocusEmulationEnabled"
+                && request["params"]["enabled"] == true
+            {
+                focused.push(request["sessionId"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(focused, [document.session]);
+    }
+
+    #[tokio::test]
+    async fn detaching_an_old_page_session_keeps_the_replacement_attached() {
+        let engine = Engine::idle();
+        for id in ["first", "second"] {
+            engine.attached(&json!({"sessionId":id,"targetInfo":{"targetId":"tab"}}));
+        }
+        engine.detached(&json!({"sessionId":"first"}));
+        assert_eq!(engine.session_of("tab").as_deref(), Some("second"));
+        engine.detached(&json!({"sessionId":"second"}));
+        assert!(engine.session_of("tab").is_none());
+    }
 
     #[test]
     fn only_the_engine_line_for_its_own_port_gives_the_debug_address() {

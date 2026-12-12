@@ -20,9 +20,9 @@
       "plain"
     ],
     "catalog": {
-      "@tiptap/core": "3.35.1",
-      "@tiptap/pm": "3.35.1",
-      "lucide": "1.87.0",
+      "@tiptap/core": "3.35.2",
+      "@tiptap/pm": "3.35.2",
+      "lucide": "1.89.0",
       "prosemirror-collab": "1.3.1",
       "prosemirror-model": "1.25.13",
       "prosemirror-schema-basic": "1.2.5",
@@ -41,10 +41,10 @@
     "format:check": "biome check ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "1.4.5",
     "typescript": "7.0.2",
-    "vite": "8.4.0"
+    "vite": "8.4.2"
   },
   "patchedDependencies": {
     "pdfjs-dist@6.5.438": "patches/pdfjs-dist@6.5.438.patch"

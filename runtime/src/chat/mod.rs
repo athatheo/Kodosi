@@ -17,6 +17,8 @@ mod copilot;
 #[cfg(feature = "host")]
 mod diff;
 #[cfg(feature = "host")]
+mod form;
+#[cfg(feature = "host")]
 mod http;
 #[cfg(feature = "host")]
 mod link;
@@ -95,6 +97,7 @@ const MOST_CHOICES: usize = 64;
 pub enum ChatFrame {
     Snapshot(Box<ChatSnapshot>),
     Update(ChatUpdate),
+    AnswerRejected(String),
     #[serde(rename_all = "camelCase")]
     Sent {
         id: String,
@@ -117,6 +120,7 @@ pub const SMALL_PICTURE_SIDE: u32 = 640;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
+    pub destination: String,
     pub revision: u64,
     pub state: ChatState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -144,15 +148,33 @@ pub struct ChatUpdate {
     pub changes: Vec<ChatChange>,
 }
 
+/// After appending, keep these many UTF-16 units from each end of the
+/// preview. The host picks the boundaries, including for non-BMP text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ChatClip {
+    pub head: u32,
+    pub tail: u32,
+    pub separator: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "change", rename_all = "camelCase")]
 pub enum ChatChange {
+    Prepend {
+        items: Vec<ChatItem>,
+    },
     Item {
         item: ChatItem,
     },
     Text {
         id: String,
         text: String,
+    },
+    ToolText {
+        id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clip: Option<ChatClip>,
     },
     Remove {
         id: String,
@@ -183,7 +205,9 @@ pub enum ChatChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         now: Option<ChatNow>,
     },
-    Reset,
+    Reset {
+        destination: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -466,6 +490,7 @@ pub struct ChatAsk {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AskBody {
+    Terminal,
     Permission {
         tool: Box<ChatTool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -497,9 +522,20 @@ pub enum PlanChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AskAlways {
-    Rule { tool: String, text: String },
-    Mode { mode: ChatMode },
-    Folder { name: String },
+    Rule { text: String, session: bool },
+    Mode { mode: ChatMode, session: bool },
+}
+
+#[cfg(feature = "host")]
+impl AskAlways {
+    fn rule(text: String, session: bool) -> Option<Self> {
+        // A tool preview may have been clipped at a UTF-8 boundary. A reusable
+        // permission needs the entire subject.
+        (!text.trim().is_empty()
+            && text.len() <= MOST_TARGET - 4
+            && !text.contains(char::is_control))
+        .then_some(Self::Rule { text, session })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -798,6 +834,7 @@ pub enum ChatMode {
 #[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatRequest {
     Send {
+        destination: String,
         id: String,
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
@@ -808,6 +845,7 @@ pub enum ChatRequest {
         files: Vec<ChatSentFile>,
     },
     HandOff {
+        destination: String,
         terminal: String,
     },
     Unqueue {
@@ -817,9 +855,15 @@ pub enum ChatRequest {
         ask: String,
         answer: ChatAnswer,
     },
-    Stop,
-    Settings,
+    Stop {
+        destination: String,
+        revision: u64,
+    },
+    Settings {
+        destination: String,
+    },
     Set {
+        destination: String,
         key: String,
         value: String,
     },
@@ -834,6 +878,7 @@ pub enum ChatRequest {
 
 impl ChatRequest {
     pub(crate) fn message_frame(
+        destination: String,
         id: String,
         text: String,
         prompt_for: Option<crate::agents::Agent>,
@@ -842,6 +887,7 @@ impl ChatRequest {
         use base64::Engine as _;
         let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let message = Self::Send {
+            destination,
             id,
             text,
             prompt_for,

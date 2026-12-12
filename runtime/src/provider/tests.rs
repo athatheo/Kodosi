@@ -543,3 +543,55 @@ fn a_conversation_that_a_job_of_the_background_runs_is_held_there_and_not_by_a_t
     assert!(!resume::claude_job(&root, &id(2)));
     assert!(!resume::claude_job(&root, &id(3)));
 }
+
+#[test]
+fn copilot_history_and_folder_page_over_readable_sessions_in_the_same_order() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = workspace(home.path());
+    let root = home.path().join(".copilot");
+    for index in [1, 2, 3, 4] {
+        let path = copilot_transcript(home.path(), &directory, index, true);
+        if index == 2 {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    let db = Connection::open(root.join("session-store.db")).unwrap();
+    db.execute(
+        "UPDATE sessions SET updated_at = NULL, created_at = '2026-10-01' WHERE id = ?1",
+        [id(4)],
+    )
+    .unwrap();
+    let list = |cursor: Option<&str>| {
+        catalog::discover(&root, Provider::Copilot, &directory, cursor, Some(2), None)
+    };
+    let first = list(None).unwrap();
+    assert_eq!(first.items[0].native_conversation_id, id(4));
+    assert_eq!(first.items[1].native_conversation_id, id(1));
+    assert_eq!(
+        first,
+        history::discover(&root, Provider::Copilot, None, Some(2), None).unwrap()
+    );
+    let bytes = serde_json::to_vec(&first.items[0]).unwrap().len();
+    let small = history::discover(&root, Provider::Copilot, None, Some(2), Some(bytes)).unwrap();
+    assert_eq!(small.items, first.items[..1]);
+    let rest = list(small.next_cursor.as_deref()).unwrap();
+    assert_eq!(rest.items[0].native_conversation_id, id(1));
+    assert_eq!(rest.items[1].native_conversation_id, id(3));
+    assert!(!rest.has_more);
+    assert!(history::discover(&root, Provider::Copilot, None, Some(1), Some(bytes - 1)).is_err());
+    let cursor = first.next_cursor.as_deref().unwrap();
+    let last = list(Some(cursor)).unwrap();
+    assert_eq!(last.items.len(), 1);
+    assert_eq!(last.items[0].native_conversation_id, id(3));
+    assert!(!last.has_more);
+    assert_eq!(
+        last,
+        history::discover(&root, Provider::Copilot, Some(cursor), Some(2), None).unwrap()
+    );
+    db.execute(
+        "UPDATE sessions SET cwd = 'elsewhere' WHERE id = ?1",
+        [id(1)],
+    )
+    .unwrap();
+    assert!(list(Some(cursor)).is_err());
+}

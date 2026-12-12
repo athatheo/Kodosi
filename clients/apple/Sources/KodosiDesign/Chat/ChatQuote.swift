@@ -1,35 +1,49 @@
 import KodosiBridge
 import SwiftUI
 
+extension SessionChat {
+    var messageDraft: ChatMessageDraft? {
+        canWrite && asks.isEmpty ? ChatMessageDraft(chat: self, id: destination) : nil
+    }
+}
+
+/// A menu or selection can outlive the conversation it came from.
+@MainActor
+struct ChatMessageDraft: Identifiable {
+    fileprivate let chat: SessionChat
+    let id: String
+
+    func write(_ words: String) {
+        guard chat.messageDraft?.id == id else { return }
+        chat.write(words)
+    }
+
+    func quote(_ words: String) {
+        guard !words.isEmpty, chat.messageDraft?.id == id else { return }
+        chat.quote = words
+        chat.drafted += 1
+    }
+}
+
 struct ChatQuote: View {
     let text: String
     let insert: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var selected = ""
-
-    init(text: String, insert: @escaping (String) -> Void) {
-        self.text = text
-        self.insert = insert
-    }
-
-    init(text: String, chat: SessionChat) {
-        self.init(text: text) {
-            chat.quote = $0
-            chat.drafted += 1
-        }
-    }
+    #if os(macOS)
+        @State private var selected = SelectedWords()
+    #endif
 
     var body: some View {
         #if os(macOS)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Quote selection", bundle: .module).appTextStyle(.headline)
-                QuoteSelection(text: text, selected: $selected)
+                QuoteSelection(text: text, selected: selected)
                 HStack {
                     Spacer()
                     Button { dismiss() } label: { Text("Cancel", bundle: .module) }
                         .keyboardShortcut(.cancelAction)
                     Button {
-                        quote(selected.isEmpty ? text : selected)
+                        quote(selected.isEmpty ? text : selected.words)
                         dismiss()
                     } label: {
                         Text(selected.isEmpty ? "Quote message" : "Quote selection", bundle: .module)
@@ -52,22 +66,22 @@ struct ChatQuote: View {
 #if os(macOS)
     private struct QuoteSelection: NSViewRepresentable {
         let text: String
-        @Binding var selected: String
+        let selected: SelectedWords
 
         final class Coordinator: NSObject, NSTextViewDelegate {
-            let selected: Binding<String>
-            init(_ selected: Binding<String>) {
+            let selected: SelectedWords
+            init(_ selected: SelectedWords) {
                 self.selected = selected
             }
 
             func textViewDidChangeSelection(_ notification: Notification) {
-                guard let view = notification.object as? NSTextView, let range = Range(view.selectedRange(), in: view.string) else { return }
-                selected.wrappedValue = String(view.string[range])
+                guard let view = notification.object as? NSTextView else { return }
+                selected.update(view.textStorage, range: view.selectedRange())
             }
         }
 
         func makeCoordinator() -> Coordinator {
-            Coordinator($selected)
+            Coordinator(selected)
         }
 
         func makeNSView(context: Context) -> NSScrollView {

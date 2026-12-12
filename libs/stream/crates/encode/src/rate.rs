@@ -10,6 +10,8 @@ const HALVING: f64 = 8.0;
 const BURST: Duration = Duration::from_millis(67);
 const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
+const MOVING_AREA: f64 = 1.0 / 8.0;
+const START_BUDGET: f64 = 0.7;
 const QUIET: Duration = Duration::from_millis(250);
 const UNSEEN: f64 = 2.0;
 const FIRST_MOTION: f64 = 0.5;
@@ -27,7 +29,8 @@ enum Content {
     Motion,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
+#[must_use = "complete or cancel this reservation with Rate::coded"]
 pub(crate) struct Choice {
     pub(crate) quantizer: u8,
     expected: f64,
@@ -39,6 +42,10 @@ pub(crate) struct Rate {
     speed: f64,
     pace: Pace,
     pictured_at: Option<Instant>,
+    early_at: Option<Instant>,
+    // Only bytes already handed to the transport can drain. Frames
+    // still in the hardware encoder reserve space until their callbacks.
+    reserved: f64,
     queued: f64,
     at: Instant,
     detail: f64,
@@ -65,6 +72,8 @@ impl Rate {
             speed: speed(bitrate),
             pace,
             pictured_at: None,
+            early_at: None,
+            reserved: 0.0,
             queued: 0.0,
             at: now,
             detail: UNSEEN,
@@ -94,12 +103,43 @@ impl Rate {
         pixels: f64,
         now: Instant,
     ) -> Result<Choice, Instant> {
-        if !whole {
-            due(self.pace, self.pictured_at, now)?;
+        if !whole && let Err(later) = due(self.pace, self.pictured_at, now) {
+            if self.pace == Pace::Acting || !self.motion_fits(changed, pixels, now) {
+                return Err(later);
+            }
+            due(Pace::Acting, self.pictured_at, now)?;
+            self.early_at = Some(now);
         }
         let choice = self.choose(changed, whole, pixels, now)?;
         self.pictured_at = Some(now);
         Ok(choice)
+    }
+
+    // A video can keep moving long after the last input. Allow an early
+    // picture when a substantial area changes and we can preserve detail
+    // with headroom for variation. Small updates keep the passive cadence.
+    fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
+        if changed < MOVING_AREA || !self.moving(now) {
+            return false;
+        }
+        self.drain(now);
+        let budget = self.carried(Pace::Acting.frame_time());
+        let cost = pixels * changed * self.motion * scale(SHARP);
+        // Enter with spare capacity. Once motion is flowing, let single
+        // frames use the full budget, but fall back as soon as it is exceeded.
+        if self.queued + self.reserved > budget || cost > budget {
+            self.early_at = None;
+            return false;
+        }
+        cost <= budget * START_BUDGET
+            || self
+                .early_at
+                .is_some_and(|at| now.saturating_duration_since(at) < QUIET)
+    }
+
+    fn moving(&self, now: Instant) -> bool {
+        self.changed_at
+            .is_some_and(|at| now.saturating_duration_since(at) < MOTION)
     }
 
     pub(crate) fn repair(
@@ -121,15 +161,13 @@ impl Rate {
         self.drain(now);
         let share = self.carried(self.pace.frame_time());
         let burst = self.carried(BURST);
-        let room = burst - self.queued;
+        let pending = self.queued + self.reserved;
+        let room = burst - pending;
         if room < share {
             return Err(self.after(share - room));
         }
         let fresh = if whole { 1.0 } else { changed.clamp(0.0, 1.0) };
-        let moving = !whole
-            && self
-                .changed_at
-                .is_some_and(|at| now.saturating_duration_since(at) < MOTION);
+        let moving = !whole && self.moving(now);
         if fresh > 0.0 {
             self.changed_at = Some(now);
         }
@@ -147,33 +185,42 @@ impl Rate {
             )
         };
         let target = room.min((burst - share).mul_add(fresh, share));
+        // A small moving area can keep the normal budget below the cost of
+        // even one step of refinement indefinitely. Borrow just that step
+        // from the unused sharpening budget if motion fits its own frame.
+        let spare = self.carried(PASS) - pending;
+        let step = if moving && target < spare {
+            self.coarsest().map(|level| level - 1)
+        } else {
+            None
+        };
         let quantizer = (SHARP..=COARSEST)
-            .find(|quantizer| {
-                let (new, refined) = costs(*quantizer);
+            .find(|&quantizer| {
+                let (new, refined) = costs(quantizer);
                 new + refined <= target
+                    || (step == Some(quantizer) && new <= share && new + refined <= spare)
             })
             .unwrap_or(COARSEST);
         let (new, refined) = costs(quantizer);
         self.code(quantizer, 1.0 - fresh, fresh);
-        self.queued += new + refined;
         let (content, complexity) = if new >= refined {
             (content, complexity)
         } else {
             (Content::Detail, self.detail)
         };
-        Ok(Choice {
+        Ok(self.reserve(Choice {
             quantizer,
             expected: new + refined,
             content,
             complexity,
-        })
+        }))
     }
 
     pub(crate) fn pass(&mut self, pixels: f64, now: Instant) -> Option<Result<Choice, Instant>> {
         let coarsest = self.coarsest()?;
         self.drain(now);
         let limit = self.carried(PASS);
-        let room = limit - self.queued;
+        let room = limit - self.queued - self.reserved;
         let cost = |quantizer: u8| pixels * self.detail * self.refining(quantizer);
         let quantizer = (SHARP..coarsest)
             .find(|quantizer| cost(*quantizer) <= room)
@@ -191,18 +238,26 @@ impl Rate {
             return Some(Err(quiet));
         }
         self.code(quantizer, 1.0, 0.0);
-        self.queued += expected;
-        Some(Ok(Choice {
+        Some(Ok(self.reserve(Choice {
             quantizer,
             expected,
             content: Content::Detail,
             complexity: self.detail,
-        }))
+        })))
     }
 
-    pub(crate) fn coded(&mut self, choice: Choice, bytes: usize) {
+    fn reserve(&mut self, mut choice: Choice) -> Choice {
+        // Whole bytes cancel exactly even for overlapping submissions.
+        choice.expected = choice.expected.round();
+        self.reserved += choice.expected;
+        choice
+    }
+
+    pub(crate) fn coded(&mut self, choice: Choice, bytes: usize, now: Instant) {
+        self.drain(now);
+        self.reserved -= choice.expected;
         let bytes = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX));
-        self.queued = (self.queued + bytes - choice.expected).max(0.0);
+        self.queued += bytes;
         if bytes == 0.0 || choice.expected < LEARNS_FROM {
             return;
         }
@@ -286,7 +341,8 @@ mod tests {
                 let mut rate = Rate::new(10_000_000, pace, start);
                 let before = rate.coded;
                 let first = rate.picture(1.0, true, PIXELS, start).unwrap();
-                rate.coded(first, real(&before, first.quantizer, 1.0, complexity));
+                let bytes = real(&before, first.quantizer, 1.0, complexity);
+                rate.coded(first, bytes, start);
                 if complexity == TEXT {
                     assert!(queued(&rate) <= BURST, "{pace:?}: {:?}", queued(&rate));
                 }
@@ -298,7 +354,7 @@ mod tests {
                     match rate.pass(PIXELS, now) {
                         Some(Ok(choice)) => {
                             let bytes = real(&before, choice.quantizer, 0.0, complexity);
-                            rate.coded(choice, bytes);
+                            rate.coded(choice, bytes, now);
                             passes += 1;
                             let step = Duration::from_secs_f64(
                                 f64::from(u32::try_from(bytes).unwrap()) / rate.speed,
@@ -329,6 +385,125 @@ mod tests {
     }
 
     #[test]
+    fn a_small_video_can_sharpen_the_surrounding_text_only_with_spare_capacity() {
+        let now = Instant::now();
+        let pixels = pixels(1920, 1080);
+        let video = 1.0 / 9.0;
+        for (queued, reserved, motion, detail, expected) in [
+            (0.0, 0.0, FIRST_MOTION, 2.5, 43),
+            (5_000.0, 0.0, FIRST_MOTION, 2.5, 44),
+            (0.0, 5_000.0, FIRST_MOTION, 2.5, 44),
+            (0.0, 0.0, 1.6, 1.0, 44),
+            (0.0, 0.0, 1.33, 0.92, 43),
+        ] {
+            let mut rate = Rate::new(4_000_000, Pace::Acting, now);
+            rate.code(44, 0.0, 1.0);
+            rate.changed_at = Some(now - FRAME);
+            rate.queued = queued;
+            rate.reserved = reserved;
+            rate.motion = motion;
+            rate.detail = detail;
+
+            let choice = rate.picture(video, false, pixels, now).unwrap();
+            assert_eq!(choice.quantizer, expected);
+            assert!(rate.reserved + rate.queued <= rate.carried(PASS));
+            rate.coded(choice, 0, now);
+            assert_eq!(rate.reserved, reserved);
+        }
+    }
+
+    #[test]
+    fn a_slow_hardware_frame_cannot_spend_its_transmission_time_while_encoding() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
+        let key = rate.picture(1.0, true, PIXELS, start).unwrap();
+        let finished = start + 3 * BURST;
+        rate.coded(key, 120_000, finished);
+        let wake = rate.picture(1.0, false, PIXELS, finished).unwrap_err();
+        let transmitted = Duration::from_millis(120);
+        assert!(wake >= finished + transmitted - BURST + FRAME - Duration::from_micros(1));
+        assert!(rate.picture(1.0, false, PIXELS, wake + FRAME).is_ok());
+    }
+
+    #[test]
+    fn two_pending_pictures_keep_their_own_space_through_a_rate_change_and_a_drop() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
+        let pixels = 320.0 * 240.0;
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        let next = rate.picture(1.0, false, pixels, start + FRAME).unwrap();
+        let late = start + 2 * BURST;
+        rate.set_bitrate(4_000_000, late);
+        assert_eq!(rate.reserved, first.expected + next.expected);
+        assert_eq!(rate.queued, 0.0);
+        rate.coded(first, 45_000, late);
+        assert_eq!(rate.reserved, next.expected);
+        rate.coded(next, 0, late + Duration::from_millis(10));
+        assert_eq!(rate.reserved, 0.0);
+        assert_eq!(rate.queued, 40_000.0);
+    }
+
+    #[test]
+    fn watching_motion_uses_spare_capacity_without_raising_the_idle_rate() {
+        let start = Instant::now();
+        let pixels = pixels(960, 600);
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        let mut at = start;
+        let mut sent = 0;
+        for _ in 0..60 {
+            at += FRAME;
+            if let Ok(choice) = rate.picture(0.9, false, pixels, at) {
+                rate.coded(choice, 10_000, at);
+                sent += 1;
+            }
+        }
+        assert!(sent >= 50, "sent {sent} frames");
+        assert!(rate.picture(0.001, false, pixels, at + FRAME).is_err());
+        rate.set_bitrate(3_000_000, at);
+        assert!(rate.picture(0.9, false, pixels, at + FRAME).is_err());
+        assert!(rate.picture(0.9, false, pixels, at + 2 * FRAME).is_ok());
+    }
+
+    #[test]
+    fn watching_motion_needs_headroom_to_restart_after_a_cut() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        let pixels = pixels(960, 600);
+        let full = rate.carried(FRAME) / (pixels * scale(SHARP));
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        rate.coded(first, 10_000, start);
+        rate.motion = 0.8 * full;
+        assert!(rate.picture(1.0, false, pixels, start + FRAME).is_err());
+        rate.motion = 0.6 * full;
+        let next = rate.picture(1.0, false, pixels, start + FRAME).unwrap();
+        rate.coded(next, 10_000, start + FRAME);
+        rate.motion = 0.8 * full;
+        let another = rate.picture(1.0, false, pixels, start + 2 * FRAME).unwrap();
+        rate.coded(another, 13_000, start + 2 * FRAME);
+        let at = start + 3 * FRAME;
+        rate.set_bitrate(3_000_000, at);
+        assert!(rate.picture(1.0, false, pixels, at).is_err());
+        rate.set_bitrate(8_000_000, at);
+        assert!(rate.picture(1.0, false, pixels, at).is_err());
+    }
+
+    #[test]
+    fn watching_motion_respects_pending_work_and_a_backlog() {
+        let start = Instant::now();
+        let pixels = pixels(960, 600);
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        rate.motion = SIMPLEST;
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        let early = start + FRAME;
+        assert!(rate.picture(0.9, false, pixels, early).is_err());
+        rate.coded(first, 25_000, early);
+        assert!(rate.picture(0.9, false, pixels, early).is_err());
+        let next = rate.picture(0.9, false, pixels, start + 2 * FRAME).unwrap();
+        rate.coded(next, 8_000, start + 2 * FRAME);
+        assert!(rate.picture(0.9, false, pixels, start + 3 * FRAME).is_ok());
+    }
+
+    #[test]
     fn motion_beyond_the_link_skips_pictures_rather_than_queue_them() {
         let start = Instant::now();
         let mut rate = Rate::new(2_000_000, Pace::Acting, start);
@@ -339,7 +514,7 @@ mod tests {
             let before = rate.coded;
             if let Ok(choice) = rate.picture(1.0, false, PIXELS, now) {
                 let bytes = real(&before, choice.quantizer, 1.0, 0.5);
-                rate.coded(choice, bytes);
+                rate.coded(choice, bytes, now);
                 (sent, largest, shown) = (sent + bytes, largest.max(bytes), shown + 1);
             }
         }

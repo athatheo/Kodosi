@@ -21,16 +21,16 @@ use crate::{
         frames::Frames,
         hand::Hand,
         notice::Tray,
-        session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, same_size},
+        session::{LOOK_EVERY, MESSAGES, same_size},
     },
 };
 
 pub(super) enum Event {
     Stopped,
     Changed,
-    Failed(String),
+    Failed(u64, String),
     Redraw,
-    Copied(String),
+    Copied { generation: u64, text: String },
     Desk(Result<Desk, String>),
     Unnoticed,
     Gone,
@@ -45,8 +45,8 @@ impl Told for Event {
         Self::Changed
     }
 
-    fn failed(problem: String) -> Self {
-        Self::Failed(problem)
+    fn failed(generation: u64, problem: String) -> Self {
+        Self::Failed(generation, problem)
     }
 
     fn redraw() -> Self {
@@ -67,15 +67,19 @@ pub(in crate::linux) async fn serve(token: String, server: Server, virtual_scree
         if virtual_screen {
             return None;
         }
-        tokio::time::timeout(FIRST_LOOK, Watch::start(events.clone()))
-            .await
-            .ok()
+        Some(Watch::start(events.clone()).await)
     };
     let (desk, watch) = tokio::join!(opening, watching);
     let desk = match desk {
         Ok(desk) => desk,
         Err(problem) => {
-            drop(say.send(link::json(&FromHelper::Failed { problem })).await);
+            drop(
+                say.send(link::json(&FromHelper::Failed {
+                    generation: None,
+                    problem,
+                }))
+                .await,
+            );
             drop(say);
             drop(writing.await);
             return;
@@ -184,6 +188,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 size,
                 region,
@@ -198,20 +203,24 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                let shown = self.capture(source, size, region, (width, height), settings);
+                let shown =
+                    self.capture(generation, source, size, region, (width, height), settings);
                 if let Err(problem) = shown.await {
-                    self.fail(problem).await;
+                    self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
             ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover => self.encoder(Encoder::recover),
+            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
             ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
             ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
             ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
+                if !self.watched || self.away.is_some() || !self.access.screen {
+                    return true;
+                }
                 self.copied = Some(text.clone());
                 if let Some(desk) = &self.desk {
                     desk.put(text).await;
@@ -232,6 +241,7 @@ impl Session {
 
     async fn capture(
         &mut self,
+        generation: u64,
         source: Source,
         size: (f64, f64),
         region: Option<Region>,
@@ -246,30 +256,25 @@ impl Session {
             return Ok(());
         }
         let desk = self.desk.as_ref().ok_or("the X server does not answer")?;
-        let frames =
-            Arc::clone(self.frames.get_or_insert_with(|| {
-                Frames::new(settings, self.say.clone(), self.events.clone())
-            }));
-        frames.encode_as(settings);
         let wanted = Wanted {
             monitor,
             region,
             width: pixels.0,
             height: pixels.1,
         };
-        if let Some(capture) = self
-            .capture
-            .as_ref()
-            .filter(|capture| capture.display == id)
+        if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
+            && frames.generation == generation
         {
+            frames.encode_as(settings);
             capture.update(wanted);
             return Ok(());
         }
         if let Some(earlier) = self.capture.take() {
+            desk.copies(None);
             earlier.stop().await;
-        } else {
-            desk.copies(true);
         }
+        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        self.frames = Some(Arc::clone(&frames));
         let started = Capture::start(
             self.server,
             id,
@@ -280,23 +285,29 @@ impl Session {
             Arc::clone(&self.hand),
         );
         self.capture = Some(started.await?);
+        desk.copies(Some(generation));
         Ok(())
     }
 
     async fn stop(&mut self) {
+        if let Some(desk) = &self.desk {
+            desk.copies(None);
+            desk.let_go();
+        }
+        self.copied = None;
+        self.frames = None;
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
         }
-        if let Some(desk) = &self.desk {
-            desk.copies(false);
-            desk.let_go();
-        }
-        self.frames = None;
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: u64, problem: String) {
         self.stop().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation: Some(generation),
+            problem,
+        })
+        .await;
         self.look().await;
     }
 
@@ -345,9 +356,13 @@ impl Session {
                 self.tell(FromHelper::Stopped).await;
             }
             Event::Changed => self.look().await,
-            Event::Failed(problem) => {
-                if self.capture.is_some() {
-                    self.fail(problem).await;
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(generation, problem).await;
                 }
             }
             Event::Redraw => {
@@ -355,10 +370,18 @@ impl Session {
                     capture.redraw();
                 }
             }
-            Event::Copied(text) => {
-                if self.capture.is_some() && self.copied.as_ref() != Some(&text) {
+            Event::Copied { generation, text } => {
+                if self.watched
+                    && self.away.is_none()
+                    && self.access.screen
+                    && self
+                        .frames
+                        .as_ref()
+                        .is_some_and(|frames| frames.generation == generation)
+                    && self.copied.as_ref() != Some(&text)
+                {
                     self.copied = Some(text.clone());
-                    self.tell(FromHelper::Copied { text }).await;
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
             Event::Desk(opened) => {
@@ -371,6 +394,7 @@ impl Session {
             Event::Unnoticed => self.tell(FromHelper::Unnoticed).await,
             Event::Gone => {
                 self.tell(FromHelper::Failed {
+                    generation: None,
                     problem: Unreached::Gone.to_string(),
                 })
                 .await;

@@ -8,10 +8,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 @Serializable
-internal data class ChatFrame(val snapshot: ChatSnapshot? = null, val update: ChatUpdate? = null)
+internal data class ChatFrame(
+    val snapshot: ChatSnapshot? = null,
+    val update: ChatUpdate? = null,
+    val answerRejected: String? = null
+)
 
 @Serializable
 data class ChatSnapshot(
+    val destination: String,
     val revision: Long,
     val state: ChatState,
     val now: ChatNow? = null,
@@ -32,12 +37,27 @@ data class ChatUpdate(val revision: Long, val changes: List<ChatChange>)
 @JsonClassDiscriminator("change")
 sealed interface ChatChange {
     @Serializable
+    @SerialName("prepend")
+    data class Prepend(val items: List<ChatItem>) : ChatChange
+
+    @Serializable
     @SerialName("item")
     data class Item(val item: ChatItem) : ChatChange
 
+    sealed interface Writing : ChatChange {
+        val id: String
+        val text: String
+        val clip: ChatClip? get() = null
+    }
+
     @Serializable
     @SerialName("text")
-    data class Text(val id: String, val text: String) : ChatChange
+    data class Text(override val id: String, override val text: String) : Writing
+
+    @Serializable
+    @SerialName("toolText")
+    data class ToolText(override val id: String, override val text: String, override val clip: ChatClip? = null) :
+        Writing
 
     @Serializable
     @SerialName("remove")
@@ -77,7 +97,7 @@ sealed interface ChatChange {
 
     @Serializable
     @SerialName("reset")
-    data object Reset : ChatChange
+    data class Reset(val destination: String) : ChatChange
 }
 
 @Serializable
@@ -94,6 +114,9 @@ enum class ChatState {
     @SerialName("asking")
     ASKING
 }
+
+@Serializable
+data class ChatClip(val head: Int, val tail: Int, val separator: String)
 
 @Serializable
 @JsonClassDiscriminator("kind")
@@ -220,6 +243,14 @@ data class ChatTool(
     val detail: ChatToolDetail? = null,
     val pictures: List<ChatPicture> = emptyList()
 )
+
+internal val ChatTool.liveText: String?
+    get() = when {
+        !state.isOpen -> null
+        detail is ChatToolDetail.Command -> detail.output
+        detail is ChatToolDetail.Plan && state != ChatToolState.ASKING -> detail.text
+        else -> null
+    }
 
 @Serializable
 enum class ChatToolKind {
@@ -493,7 +524,7 @@ data class ChatCredits(
 
 @Serializable
 data class UsageLimit(
-    val hours: Int? = null,
+    val minutes: Int? = null,
     val scope: String? = null,
     val used: Int,
     val level: UsageLevel,
@@ -535,6 +566,10 @@ data class ChatAsk(val id: String, val body: AskBody)
 @JsonClassDiscriminator("kind")
 sealed interface AskBody {
     @Serializable
+    @SerialName("terminal")
+    data object Terminal : AskBody
+
+    @Serializable
     @SerialName("permission")
     data class Permission(val tool: ChatTool, val always: AskAlways? = null, val helper: String = "") : AskBody
 
@@ -574,17 +609,15 @@ enum class PlanChoice {
 @Serializable
 @JsonClassDiscriminator("kind")
 sealed interface AskAlways {
+    val session: Boolean
+
     @Serializable
     @SerialName("rule")
-    data class Rule(val text: String) : AskAlways
+    data class Rule(val text: String, override val session: Boolean) : AskAlways
 
     @Serializable
     @SerialName("mode")
-    data class Mode(val mode: ChatMode) : AskAlways
-
-    @Serializable
-    @SerialName("folder")
-    data class Folder(val name: String) : AskAlways
+    data class Mode(val mode: ChatMode, override val session: Boolean) : AskAlways
 }
 
 @Serializable

@@ -14,6 +14,8 @@ import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import kotlin.math.nextDown
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +31,21 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
     fun translation(viewWidth: Float, viewHeight: Float): Offset =
         Offset((sourceWidth - look.width) / 2 - look.x, (sourceHeight - look.height) / 2 - look.y) *
             fit(viewWidth, viewHeight)
+
+    fun trackpadPoint(pointer: Offset?, delta: Offset, viewWidth: Float, viewHeight: Float): Offset? {
+        val scale = fit(viewWidth, viewHeight)
+        val left = maxOf(look.x, 0f)
+        val top = maxOf(look.y, 0f)
+        val right = minOf(look.x + look.width, sourceWidth)
+        val bottom = minOf(look.y + look.height, sourceHeight)
+        if (scale <= 0 || left >= right || top >= bottom) return null
+        val start = pointer?.takeIf { it.x in left..<right && it.y in top..<bottom }
+            ?: Offset((left + right) / 2, (top + bottom) / 2)
+        return Offset(
+            (start.x + delta.x / scale).coerceIn(left, maxOf(left, right - 0.5f)),
+            (start.y + delta.y / scale).coerceIn(top, maxOf(top, bottom - 0.5f))
+        )
+    }
 
     fun viewPoint(point: Offset, viewWidth: Float, viewHeight: Float): Offset {
         val fit = fit(viewWidth, viewHeight)
@@ -119,6 +136,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         field = MutableStateFlow(emptyList<Window>())
     val source: StateFlow<Source?>
         field = MutableStateFlow<Source?>(null)
+    internal val aiming = MutableStateFlow<Offset?>(null)
     val pointer: StateFlow<Pointer?>
         field = MutableStateFlow<Pointer?>(null)
     val shapes: StateFlow<Map<String, Shape>>
@@ -142,7 +160,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private var view = Size(0f, 0f)
 
     private var sentLook: FrameRegion? = null
-    private var lookSent = 0L
+    private val time = pipes.time
+    private var lookSent: TimeMark? = null
     private var looking: Job? = null
 
     private var texture: SurfaceTexture? = null
@@ -166,19 +185,26 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (next == zoom.value) return
         zoom.value = next
         view = Size(viewWidth, viewHeight)
-        execute { sendLook() }
+        execute { sendLook(interacting = true) }
     }
 
     fun showWhole() {
         if (zoom.value.scale <= 1f) return
         zoom.value = VideoZoom()
-        execute { sendLook() }
+        execute { sendLook(interacting = true) }
     }
 
     fun show(source: Source) = execute { post(fields("type" to "show", "source" to source.json)) }
 
     override fun opened() {
         sentLook = null
+        lookSent = null
+    }
+
+    override fun disconnected() {
+        looking?.cancel()
+        looking = null
+        aiming.value = null
     }
 
     override val takesInput: Boolean get() = access.value?.input != false
@@ -190,17 +216,19 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         sendLook()
     }
 
-    private fun sendLook() {
+    private fun sendLook(interacting: Boolean = false) {
         val source = source.value ?: return
-        if (!watching) return
+        if (!watching || (!control.value && !interacting)) return
+        val claim = !control.value
+        if (claim) control.value = true
         val framing = zoom.value
         val look = size.value?.takeIf { framing.scale > 1f }?.let {
             framing.placement(it.width, it.height, view.width, view.height)?.look
         }
-        if (look == sentLook) return
+        if (!claim && look == sentLook) return
         looking?.cancel()
-        val wait = lookSent + LOOK_MS - System.currentTimeMillis()
-        if (wait > 0) {
+        val wait = lookSent?.let { LOOK_MS.milliseconds - it.elapsedNow() }
+        if (!claim && wait != null && wait.isPositive()) {
             looking = work.launch {
                 delay(wait)
                 sendLook()
@@ -208,11 +236,20 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             return
         }
         sentLook = look
-        lookSent = System.currentTimeMillis()
-        post(fields("type" to "look", "source" to source.json, "region" to look?.json))
+        lookSent = time.markNow()
+        post(fields("type" to "look", "source" to source.json, "region" to look?.json, "claim" to claim))
+    }
+
+    private fun JsonObject.pointerAt(key: String) = (this[key] as? JsonObject)?.let { at ->
+        val shape = (at["shape"] as? JsonPrimitive)?.content ?: return@let null
+        Pointer(at.decimal("x")?.toFloat() ?: 0f, at.decimal("y")?.toFloat() ?: 0f, shape)
     }
 
     override fun take(message: JsonObject) {
+        if ("move" in message) {
+            pointer.value = message.pointerAt("move")
+            return
+        }
         (message["sources"] as? JsonObject)?.let { sources ->
             displays.value = sources.objects("displays").mapNotNull { display -> display.number("id")?.let(::Display) }
             windows.value = sources.objects("windows").mapNotNull { window ->
@@ -227,6 +264,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         val width = message.decimal("width")?.toFloat() ?: 0f
         val height = message.decimal("height")?.toFloat() ?: 0f
         if (shown != source.value) {
+            aiming.value = null
             source.value = shown
             zoom.value = VideoZoom()
             sentLook = null
@@ -236,10 +274,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             size.value = measured
             placing.value++
         }
-        pointer.value = (message["pointer"] as? JsonObject)?.let { at ->
-            val shape = (at["shape"] as? JsonPrimitive)?.content ?: return@let null
-            Pointer(at.decimal("x")?.toFloat() ?: 0f, at.decimal("y")?.toFloat() ?: 0f, shape)
-        }
+        pointer.value = message.pointerAt("pointer")
         (message["access"] as? JsonObject)?.let { access.value = Access(it.flag("screen"), it.flag("input")) }
         away.value = when (message.string("away")) {
             "locked" -> Away.LOCKED
@@ -248,7 +283,14 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             else -> null
         }
         if (away.value != null || access.value?.screen == false) stale()
+        val controlled = control.value
         control.value = message.flag("control")
+        if (controlled && !control.value) {
+            looking?.cancel()
+            aiming.value = null
+        } else if (!controlled && control.value) {
+            sendLook()
+        }
         val arrived = message.objects("shapes").mapNotNull(::shape)
         if (arrived.isNotEmpty()) {
             val next = LinkedHashMap(shapes.value)
@@ -269,8 +311,13 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     internal fun textureMade(made: SurfaceTexture, width: Int, height: Int, density: Float) {
+        if (texture === made) {
+            viewed = true
+            resize(width, height, density)
+            return
+        }
         if (!viewed) release()
-        output?.release()
+        output?.let { previous -> detachAsync(previous, previous::release) }
         texture = made
         viewed = true
         output = Surface(made).also { surface(it, width, height, density) }
@@ -280,7 +327,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     internal fun textureLeft(left: SurfaceTexture) {
         if (left !== texture) {
-            left.release()
+            execute { left.release() }
             return
         }
         viewed = false
@@ -299,10 +346,10 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private fun release() {
         val kept = texture ?: return
         texture = null
-        val oldOutput = output
+        val oldOutput = checkNotNull(output)
         output = null
-        detachAsync {
-            oldOutput?.release()
+        detachAsync(oldOutput) {
+            oldOutput.release()
             kept.release()
         }
     }

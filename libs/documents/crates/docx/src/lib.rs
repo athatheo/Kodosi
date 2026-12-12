@@ -58,6 +58,21 @@ impl Format for Docx {
         write::write(model, file, assets)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<Value> {
+        let Query::Read { block: Some(id) } = query else {
+            return None;
+        };
+        let mut start = 0;
+        for node in model.doc.content().children() {
+            if apply::block_id(node) == Some(id) {
+                let from = start + usize::from(!node.is_leaf());
+                return Some(json!({"from": from, "to": from + node.content().size()}));
+            }
+            start += node.node_size();
+        }
+        None
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
         Answer(ops::answer(model, &query))
     }
@@ -66,8 +81,10 @@ impl Format for Docx {
         ops::guide()
     }
 
-    fn map_place(place: &mut Value, change: &Change) {
-        place::map(place, change);
+    fn map_places<'a>(places: impl Iterator<Item = &'a mut Value>, change: &Change) {
+        if let Change::Steps { steps, .. } = change {
+            text::Selection::map(places, model::schema(), steps);
+        }
     }
 
     fn describe_place(model: &Model, place: &Value) -> Value {

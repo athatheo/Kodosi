@@ -36,7 +36,6 @@ const CURSOR_EMBEDDED: u32 = 2;
 const CURSOR_METADATA: u32 = 4;
 const PERSIST: u32 = 2;
 const IDLE: u32 = 8;
-pub(super) const CALL_LIMIT: Duration = Duration::from_secs(10);
 
 static HANDLES: AtomicU32 = AtomicU32::new(1);
 
@@ -61,11 +60,7 @@ pub(super) struct Portal {
 
 impl Portal {
     pub(super) async fn connect() -> Option<Self> {
-        let bus = zbus::connection::Builder::session()
-            .method_timeout(CALL_LIMIT)
-            .build()
-            .await
-            .ok()?;
+        let bus = super::connect(zbus::connection::Builder::session()).await?;
         let registered = bus
             .call_method(
                 Some(DESKTOP),

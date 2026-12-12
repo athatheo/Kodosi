@@ -304,6 +304,7 @@ struct SidebarView: View {
                 {
                     deps.updater.restart()
                 }
+                .disabled(!deps.updater.canAct)
                 .padding(.horizontal, 8)
             }
             HStack(spacing: signedIn ? 4 : 8) {

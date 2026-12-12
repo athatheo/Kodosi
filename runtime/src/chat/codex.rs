@@ -11,15 +11,15 @@ use super::{
     MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, mcp, mcp_text, native_command, open_items, person,
-        pictured, plan_command, question, reasoning, remember, show_state, sources, stop_open,
-        text, visible_content, words,
+        Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, open_items,
+        person, pictured, plan_command, question, reasoning, remember, show_state, sources,
+        stop_open, text, visible_content, words,
     },
     diff, pictures,
     state::{Chat, ends_of, joined, start_of},
 };
 
-const HISTORY: u64 = 20;
+const HISTORY: usize = 20;
 const IMPLEMENT: &str = "Implement the plan.";
 const MOST_THREADS: usize = 64;
 const MOST_CHILDREN: usize = 16;
@@ -28,9 +28,14 @@ const MOST_CHILDREN: usize = 16;
 pub(super) struct Codex {
     linked: bool,
     thread: Option<String>,
+    previous_thread: Option<String>,
     follows: Follows,
     passed: VecDeque<String>,
+    // A thread/read reply can arrive after a newer top-level thread started.
+    observed: u64,
+    selected: Option<u64>,
     turn: Option<Turn>,
+    last_ended: Option<String>,
     items: HashMap<String, String>,
     summary_part: Option<(String, u64)>,
     children: VecDeque<(String, Child)>,
@@ -79,14 +84,31 @@ enum Follows {
 #[derive(Default)]
 struct Turn {
     id: Option<String>,
+    root: Option<String>,
+    review: bool,
     stopped: bool,
     refuses_messages: bool,
+}
+
+impl Turn {
+    // For an inline review, Codex starts a worker under the review turn. Only
+    // the worker ID can interrupt it, but the review ID reports completion.
+    fn identify(&mut self, turn: &Value) {
+        self.id = words(turn, "id");
+        if let Some(root) = words(turn, "rootTurnId") {
+            self.root = Some(root).filter(|root| Some(root) != self.id.as_ref());
+        }
+    }
+
+    fn finishes_review(&self, id: &str) -> bool {
+        self.review && self.root.as_deref() == Some(id)
+    }
 }
 
 struct Asked {
     kind: AskKind,
     item: String,
-    offered: Vec<Value>,
+    offer: Option<Value>,
     questions: Vec<String>,
 }
 
@@ -103,19 +125,11 @@ struct Handed {
     queued: Option<String>,
     text: String,
     by: Option<ChatPerson>,
-    steering: bool,
+    steering: Option<String>,
 }
 
 impl Codex {
     pub(super) const NAME: &'static str = "codex";
-
-    pub(super) fn ask_name(request: &Value) -> Option<String> {
-        match request {
-            Value::Number(number) => Some(format!("r{number}")),
-            Value::String(name) if !name.is_empty() => Some(format!("r{name}")),
-            _ => None,
-        }
-    }
 
     fn show(&self, chat: &mut Chat) {
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
@@ -131,6 +145,7 @@ impl Codex {
         chat.reset();
         *self = Self {
             linked: true,
+            previous_thread: self.thread.take().or_else(|| self.previous_thread.take()),
             ..Self::default()
         };
         chat.change_facts(|facts| {
@@ -183,7 +198,9 @@ impl Codex {
             }
             ("read", Some(result)) => {
                 if let Some(thread) = result.get("thread") {
-                    self.consider(chat, thread);
+                    // Initial loaded threads share priority zero. Live observations
+                    // take precedence, even if their metadata arrives out of order.
+                    self.consider(chat, thread, name.parse().unwrap_or_default());
                 }
             }
             ("follow", result) if self.thread.as_deref() == Some(name) => match result {
@@ -209,16 +226,13 @@ impl Codex {
                 }
                 None => self.follows = Follows::No,
             },
-            ("history", Some(result))
-                if self.thread.as_deref() == Some(name) && chat.items().is_empty() =>
-            {
+            ("history", Some(result)) if self.thread.as_deref() == Some(name) => {
                 self.history(chat, result);
             }
             ("prompt" | "plan" | "compact", None) => self.refused(chat, name, event),
             ("compact", Some(_)) => self.compacts(chat, name, event),
-            ("steer", Some(_)) => self.steered(chat, name),
-            ("steer", None) => self.not_steered(name),
-            ("background", Some(result)) => {
+            ("steer", result) => self.steered(chat, name, result.is_some()),
+            ("background", Some(result)) if self.thread.as_deref() == Some(name) => {
                 let ended = std::mem::take(&mut self.stopped);
                 let Some(thread) = self.thread.clone() else {
                     return;
@@ -275,32 +289,33 @@ impl Codex {
         }
     }
 
-    fn steered(&mut self, chat: &mut Chat, n: &str) {
+    fn steered(&mut self, chat: &mut Chat, n: &str, accepted: bool) {
         let n = n.parse::<u64>().ok();
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        if self.turn.is_some() {
-            self.handed[index].steering = false;
+        let Some(expected) = self.handed[index].steering.take() else {
+            return;
+        };
+        // The target turn can finish before the server acknowledges the steer.
+        let target = self
+            .turn
+            .as_mut()
+            .filter(|turn| turn.id.as_ref() == Some(&expected));
+        if accepted && target.is_some() {
             if let Some(queued) = &self.handed[index].queued {
                 chat.give(queued, ChatGiven::Step);
             }
-        } else if let Some(Handed {
-            queued: Some(queued),
-            ..
-        }) = self.handed.remove(index)
-        {
-            chat.unqueue(&queued);
+            return;
         }
-    }
-
-    fn not_steered(&mut self, n: &str) {
-        let n = n.parse::<u64>().ok();
-        if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) {
-            self.handed.remove(index);
-        }
-        if let Some(turn) = &mut self.turn {
-            turn.refuses_messages = true;
+        if let Some(handed) = self.handed.remove(index) {
+            if accepted {
+                if let Some(queued) = handed.queued {
+                    chat.unqueue(&queued);
+                }
+            } else if let Some(turn) = target {
+                turn.refuses_messages = true;
+            }
         }
     }
 
@@ -326,7 +341,7 @@ impl Codex {
             queued: Some(queued.id.clone()),
             text: queued.said.clone(),
             by: queued.by.clone(),
-            steering: true,
+            steering: Some(turn.clone()),
         });
         Some(json!({
             "do": "call",
@@ -340,7 +355,7 @@ impl Codex {
         }))
     }
 
-    fn consider(&mut self, chat: &mut Chat, thread: &Value) {
+    fn consider(&mut self, chat: &mut Chat, thread: &Value, order: u64) {
         let id = text(thread, "id");
         if id.is_empty() {
             return;
@@ -374,10 +389,21 @@ impl Codex {
             return;
         }
         self.passed.retain(|passed| passed != id);
+        if self.selected.is_some_and(|selected| order <= selected) {
+            return;
+        }
+        self.selected = Some(order);
+        if self
+            .previous_thread
+            .take()
+            .is_some_and(|previous| previous != id)
+        {
+            chat.return_pending();
+        }
         if self.thread.as_deref() != Some(id) {
             if let Some(before) = self.thread.replace(id.to_owned()) {
+                self.forget(chat, &before);
                 self.call("left", "thread/unsubscribe", &json!({"threadId": before}));
-                self.forget(chat);
             }
             self.follows = Follows::No;
         }
@@ -400,18 +426,30 @@ impl Codex {
             return;
         }
         self.pass(thread);
+        self.observed += 1;
         self.call(
-            "read",
+            &format!("read:{}", self.observed),
             "thread/read",
             &json!({"threadId": thread, "includeTurns": false}),
         );
     }
 
-    fn forget(&mut self, chat: &mut Chat) {
-        chat.close_asks(|_| true);
+    fn forget(&mut self, chat: &mut Chat, before: &str) {
+        self.calls
+            .retain(|call| text(&call["p"], "threadId") != before);
+        chat.return_pending();
         chat.reset();
+        chat.change_facts(|facts| {
+            *facts = ChatFacts {
+                agent: facts.agent.take(),
+                limits: std::mem::take(&mut facts.limits),
+                ..ChatFacts::default()
+            };
+        });
+        self.default_mode = None;
         self.turn = None;
         self.items.clear();
+        self.last_ended = None;
         self.children.clear();
         self.summary_part = None;
         self.asked.clear();
@@ -468,12 +506,23 @@ impl Codex {
             .is_some_and(|thread| text(params, "threadId") == thread)
     }
 
+    fn accepts_turn(&self, id: &str) -> bool {
+        id.is_empty()
+            || (self.last_ended.as_deref() != Some(id)
+                && self
+                    .turn
+                    .as_ref()
+                    .and_then(|turn| turn.id.as_deref())
+                    .is_none_or(|current| current == id))
+    }
+
     fn note(&mut self, chat: &mut Chat, event: &Value, at: u64) -> Vec<String> {
         let params = event.get("p").unwrap_or(&Value::Null);
         match text(event, "m") {
             "thread/started" => {
                 if let Some(thread) = params.get("thread") {
-                    self.consider(chat, thread);
+                    self.observed += 1;
+                    self.consider(chat, thread, self.observed);
                 }
             }
             "account/rateLimits/updated" => limits(chat, params),
@@ -495,10 +544,14 @@ impl Codex {
                 _ => {}
             },
             "turn/started" => {
-                self.turn = Some(Turn {
-                    id: words(&params["turn"], "id"),
-                    ..Turn::default()
-                });
+                let mut active = Turn::default();
+                active.identify(&params["turn"]);
+                if let Some(root) = &active.root {
+                    active.review = self.turn.as_ref().is_some_and(|previous| {
+                        previous.review && previous.id.as_ref() == Some(root)
+                    });
+                }
+                self.turn = Some(active);
                 self.now = None;
                 self.summary_part = None;
                 self.held = false;
@@ -506,22 +559,37 @@ impl Codex {
                 return self.close_plan(chat);
             }
             "turn/completed" => {
-                for item in
-                    list(&params["turn"], "items").filter(|item| text(item, "type") == "reasoning")
+                let turn = &params["turn"];
+                let id = text(turn, "id");
+                if !self.accepts_turn(id)
+                    && !self
+                        .turn
+                        .as_ref()
+                        .is_some_and(|active| active.finishes_review(id))
                 {
-                    self.summary(chat, item, at, true);
+                    return Vec::new();
                 }
-                let closed = self.end_turn(chat, &params["turn"], at);
+                self.last_ended = words(turn, "id");
+                // The observer can join after item/started or miss the last item/completed.
+                // Codex may include only the final answer in this list.
+                for item in list(turn, "items") {
+                    match text(item, "type") {
+                        "reasoning" => self.summary(chat, item, at, true),
+                        "agentMessage" => self.message(chat, item, at, true),
+                        _ => {}
+                    }
+                }
+                let closed = self.end_turn(chat, turn, at);
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
-                    .partition(|handed| handed.steering);
+                    .partition(|handed| handed.steering.is_some());
                 self.handed = steering;
                 for handed in handed {
                     if let Some(queued) = handed.queued {
                         chat.unqueue(&queued);
                     }
                 }
-                self.offer_plan(chat, &params["turn"]);
+                self.offer_plan(chat, turn);
                 return closed;
             }
             "turn/plan/updated" => chat.set_tasks(list(params, "plan").map(|step| ChatTask {
@@ -532,8 +600,28 @@ impl Codex {
                     _ => TaskState::Pending,
                 },
             })),
-            "item/started" => self.item(chat, params, at, false),
-            "item/completed" => self.item(chat, params, at, true),
+            "item/started" | "item/completed"
+                if text(&params["item"], "type") == "exitedReviewMode" =>
+            {
+                // On reconnect we may only have seen the worker in history.
+                // The following agentMessage is the user-facing result, including on cancellation.
+                if let Some(active) = &mut self.turn
+                    && active.root.as_deref() == Some(text(params, "turnId"))
+                {
+                    active.review = true;
+                }
+            }
+            "item/started" if self.accepts_turn(text(params, "turnId")) => {
+                if let Some(turn) = words(params, "turnId") {
+                    let active = self.turn.get_or_insert_default();
+                    active.id = Some(turn);
+                    if text(&params["item"], "type") == "enteredReviewMode" {
+                        active.review = true;
+                    }
+                }
+                self.item(chat, &params["item"], at, false);
+            }
+            "item/completed" => self.item(chat, &params["item"], at, true),
             "item/reasoning/summaryTextDelta" => self.summary_delta(chat, params, at),
             "item/mcpToolCall/progress" => {
                 if let Some(id) = self.items.get(text(params, "itemId")) {
@@ -547,10 +635,10 @@ impl Codex {
                 }
             }
             "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {
-                self.piece(chat, text(event, "m"), params);
+                self.piece(chat, text(event, "m"), params, at);
             }
             "serverRequest/resolved" => {
-                let Some(ask) = Self::ask_name(&params["requestId"]) else {
+                let Some(ask) = ask_name(&params["requestId"]) else {
                     return Vec::new();
                 };
                 if let Some(asked) = self.asked.remove(&ask) {
@@ -568,8 +656,8 @@ impl Codex {
                             tool.state = answered;
                         }
                     });
-                    return chat.close_asks(|open| open.id == ask);
                 }
+                return chat.close_asks(|open| open.id == ask);
             }
             "thread/tokenUsage/updated" => {
                 let usage = &params["tokenUsage"];
@@ -591,29 +679,78 @@ impl Codex {
         Vec::new()
     }
 
-    fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value) {
-        let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
+    fn message(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
+        let id = text(item, "id");
+        if id.is_empty() || id.len() > MOST_TARGET {
             return;
+        }
+        let moderation = &item["moderation"];
+        let visible = match text(&moderation["display"], "mode") {
+            "show" => true,
+            "" => moderation["moderated"] != true,
+            _ => false,
         };
+        let known = self.items.get(id);
+        if !visible {
+            if let Some(shown) = known {
+                if matches!(chat.body(shown), Some(ChatBody::Text { .. })) {
+                    chat.remove(shown);
+                }
+            } else {
+                // Remember the withheld ID so later deltas cannot create a row.
+                remember(&mut self.items, chat, id, String::new());
+            }
+        } else if let Some(shown) = known {
+            if !done || !matches!(chat.body(shown), Some(ChatBody::Text { live: true, .. })) {
+                return;
+            }
+            if let Some(words) = item["text"].as_str() {
+                chat.put(shown, answer(words, false));
+            } else {
+                chat.finish_text(shown);
+            }
+        } else {
+            let words = text(item, "text");
+            if done && words.is_empty() {
+                return;
+            }
+            let shown = chat.push(at, answer(words, !done));
+            remember(&mut self.items, chat, id, shown);
+        }
+        if done && self.now == Some(ChatNow::Writing) {
+            self.now = None;
+        }
+    }
+
+    fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value, at: u64) {
+        let id = text(params, "itemId");
         let more = text(params, "delta");
-        match method {
-            "item/agentMessage/delta"
-                if matches!(chat.body(&item), Some(ChatBody::Text { live: true, .. })) =>
+        if id.is_empty() || id.len() > MOST_TARGET || more.is_empty() {
+            return;
+        }
+        let item = self.items.get(id);
+        match (method, item) {
+            ("item/agentMessage/delta", Some(shown))
+                if matches!(chat.body(shown), Some(ChatBody::Text { live: true, .. })) =>
             {
-                chat.write(&item, more);
+                chat.write(shown, more);
                 self.now = Some(ChatNow::Writing);
             }
-            "item/plan/delta" => chat.change_tool(&item, |tool| {
-                if let Some(ToolDetail::Plan { text }) = &mut tool.detail {
-                    let room = MOST_TEXT.saturating_sub(text.len());
-                    text.push_str(start_of(more, room));
-                }
-            }),
-            "item/commandExecution/outputDelta" => chat.change_tool(&item, |tool| {
-                if let Some(ToolDetail::Command { output, .. }) = &mut tool.detail {
-                    *output = ends_of(&format!("{output}{more}"), MOST_OUTPUT);
-                }
-            }),
+            ("item/agentMessage/delta", None)
+                if self.turn.as_ref().is_some_and(|turn| {
+                    turn.id
+                        .as_deref()
+                        .is_none_or(|active| active == text(params, "turnId"))
+                }) =>
+            {
+                let shown = chat.push(at, answer(more, true));
+                remember(&mut self.items, chat, id, shown);
+                self.now = Some(ChatNow::Writing);
+            }
+            ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
+            ("item/commandExecution/outputDelta", Some(item)) => {
+                chat.write_tool(item, ToolKind::Command, more)
+            }
             _ => {}
         }
     }
@@ -764,16 +901,16 @@ impl Codex {
         }
     }
 
-    fn item(&mut self, chat: &mut Chat, params: &Value, at: u64, done: bool) {
-        let item = &params["item"];
+    fn item(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
         let id = text(item, "id");
-        if id.is_empty() {
+        if id.is_empty() || id.len() > MOST_TARGET {
             return;
         }
-        if !done && let Some(turn) = words(params, "turnId") {
-            self.turn.get_or_insert_default().id = Some(turn);
-        }
         let kind = text(item, "type");
+        if kind == "agentMessage" {
+            self.message(chat, item, at, done);
+            return;
+        }
         if kind == "reasoning" {
             self.summary(chat, item, at, done);
             return;
@@ -793,14 +930,6 @@ impl Codex {
         let places = &Places::of(chat);
         let shown = match (kind, known) {
             ("userMessage", None) => self.said_by_person(chat, item, at),
-            ("agentMessage", None) => Some(chat.push(at, answer(text(item, "text"), !done))),
-            ("agentMessage", Some(shown)) if done => {
-                chat.put(&shown, answer(text(item, "text"), false));
-                if self.now == Some(ChatNow::Writing) {
-                    self.now = None;
-                }
-                None
-            }
             ("contextCompaction", _) => {
                 self.compaction(chat, at, done);
                 None
@@ -820,24 +949,30 @@ impl Codex {
                 );
                 None
             }
-            ("commandExecution" | "fileChange", None) => described(item, places).map(|mut tool| {
+            ("commandExecution" | "fileChange", known) if done || known.is_none() => {
+                let previous = known.as_deref().and_then(|id| chat.tool(id));
+                // Keep streamed command output. A completed edit can replace the proposal.
+                let mut tool = if kind == "fileChange" {
+                    let Some(file) = change(item, places).or_else(|| previous.cloned()) else {
+                        return;
+                    };
+                    file
+                } else {
+                    previous.cloned().unwrap_or_else(|| command(item, places))
+                };
                 end(&mut tool, item);
-                chat.push(
-                    at,
-                    ChatBody::Tool {
-                        tool: Box::new(tool),
-                    },
-                )
-            }),
-            ("commandExecution" | "fileChange", Some(shown)) if done => {
-                chat.change_tool(&shown, |tool| {
-                    let stopped = tool.state == ToolState::Stopped;
-                    end(tool, item);
-                    if stopped {
-                        tool.state = ToolState::Stopped;
-                    }
-                });
-                None
+                if previous.is_some_and(|old| old.state == ToolState::Stopped) {
+                    tool.state = ToolState::Stopped;
+                }
+                let body = ChatBody::Tool {
+                    tool: Box::new(tool),
+                };
+                if let Some(shown) = known {
+                    chat.put(&shown, body);
+                    None
+                } else {
+                    Some(chat.push(at, body))
+                }
             }
             (kind, None) => other(kind, item, places).map(|mut tool| {
                 let (looked_at, for_person) = pictures_of(kind, item);
@@ -909,7 +1044,7 @@ impl Codex {
             queued,
             text,
             by,
-            steering: false,
+            steering: None,
         });
         json!({
             "do": "call",
@@ -946,8 +1081,11 @@ impl Codex {
         else {
             return;
         };
-        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         let ask = format!("plan:{item}");
+        if !chat.can_ask(&ask) {
+            return;
+        }
+        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -961,7 +1099,7 @@ impl Codex {
             Asked {
                 kind: AskKind::Plan,
                 item,
-                offered: Vec::new(),
+                offer: None,
                 questions: Vec::new(),
             },
         );
@@ -1021,45 +1159,76 @@ impl Codex {
         })
     }
 
+    // Codex's terminal is another client of the same server. For requests
+    // it alone can present, expose only the route there, never the fields.
+    fn terminal_question(&mut self, chat: &mut Chat, id: String) {
+        self.asked.remove(&id);
+        chat.ask(ChatAsk {
+            id,
+            item: None,
+            body: AskBody::Terminal,
+        });
+    }
+
     fn request(&mut self, chat: &mut Chat, event: &Value) {
-        let params = event.get("p").unwrap_or(&Value::Null);
-        let kind = match text(event, "m") {
-            "item/commandExecution/requestApproval" => AskKind::Command,
-            "item/fileChange/requestApproval" => AskKind::Change,
-            "item/tool/requestUserInput" => return self.question(chat, event),
-            _ => return,
-        };
-        let (Some(ask), Some(item)) = (
-            event.get("id").and_then(Self::ask_name),
-            self.items.get(text(params, "itemId")).cloned(),
-        ) else {
+        let Some(ask) = event
+            .get("id")
+            .and_then(ask_name)
+            .filter(|id| chat.can_ask(id))
+        else {
             return;
         };
+        let params = event.get("p").unwrap_or(&Value::Null);
         if !self.is_ours(params) {
             return;
         }
-        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
-        let Some(tool) = chat.tool(&item).cloned() else {
-            return;
+        let kind = match text(event, "m") {
+            "item/commandExecution/requestApproval" => AskKind::Command,
+            "item/fileChange/requestApproval" => AskKind::Change,
+            "item/tool/requestUserInput" => return self.question(chat, ask, event, params),
+            "item/permissions/requestApproval" | "mcpServer/elicitation/request" => {
+                return self.terminal_question(chat, ask);
+            }
+            _ => return,
         };
-        let offered = list(params, "availableDecisions")
-            .cloned()
-            .collect::<Vec<_>>();
-        let always = match kind {
-            AskKind::Command => offered
-                .iter()
-                .find_map(|decision| {
-                    decision.pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment")
-                })
-                .map(rule),
-            AskKind::Change => Some(tool.target.clone()),
+        let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
+            return self.terminal_question(chat, ask);
+        };
+        let offered = params["availableDecisions"].as_array().map(Vec::as_slice);
+        if kind == AskKind::Command
+            && (!params["additionalPermissions"].is_null()
+                || !params["networkApprovalContext"].is_null()
+                || text(params, "command").len() > MOST_OUTPUT
+                || offered.is_some_and(|options| {
+                    !options.iter().any(|value| value == "accept")
+                        || !options.iter().any(|value| value == "cancel")
+                }))
+        {
+            return self.terminal_question(chat, ask);
+        }
+        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
+        let Some(mut tool) = chat.tool(&item).cloned() else {
+            return self.terminal_question(chat, ask);
+        };
+        if kind == AskKind::Command && !text(params, "command").is_empty() {
+            let command = text(params, "command");
+            tool.target = start_of(command, MOST_TARGET).to_owned();
+            tool.detail = Some(ToolDetail::Command {
+                command: start_of(command, MOST_OUTPUT).to_owned(),
+                output: String::new(),
+                background: false,
+            });
+        }
+        let (always, offer) = match kind {
+            AskKind::Command => command_offer(offered.unwrap_or_default(), &tool.target),
+            AskKind::Change => {
+                let target = params["grantRoot"].as_str().unwrap_or(&tool.target);
+                AskAlways::rule(target.to_owned(), true)
+                    .map(|rule| (rule, json!("acceptForSession")))
+            }
             AskKind::Question | AskKind::Plan => None,
         }
-        .filter(|text| !text.is_empty())
-        .map(|text| AskAlways::Rule {
-            tool: tool.name.clone(),
-            text,
-        });
+        .unzip();
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -1074,27 +1243,23 @@ impl Codex {
             Asked {
                 kind,
                 item,
-                offered,
+                offer,
                 questions: Vec::new(),
             },
         );
     }
 
-    fn question(&mut self, chat: &mut Chat, event: &Value) {
-        let params = event.get("p").unwrap_or(&Value::Null);
-        let Some(ask) = event.get("id").and_then(Self::ask_name) else {
-            return;
-        };
+    fn question(&mut self, chat: &mut Chat, ask: String, event: &Value, params: &Value) {
         let given = list(params, "questions")
-            .take(MOST_QUESTIONS)
+            .take(MOST_QUESTIONS + 1)
             .collect::<Vec<_>>();
-        if !self.is_ours(params)
-            || given.is_empty()
+        if given.is_empty()
+            || given.len() > MOST_QUESTIONS
             || given
                 .iter()
                 .any(|question| question.get("isSecret").and_then(Value::as_bool) == Some(true))
         {
-            return;
+            return self.terminal_question(chat, ask);
         }
         let questions = given
             .iter()
@@ -1127,7 +1292,7 @@ impl Codex {
             Asked {
                 kind: AskKind::Question,
                 item,
-                offered: Vec::new(),
+                offer: None,
                 questions: given
                     .iter()
                     .map(|question| text(question, "id").to_owned())
@@ -1174,7 +1339,7 @@ impl Codex {
                 .collect();
             if let (false, Some(thread)) = (self.stopped.is_empty(), self.thread.clone()) {
                 self.call(
-                    "background",
+                    &format!("background:{thread}"),
                     "thread/backgroundTerminals/list",
                     &json!({"threadId": thread}),
                 );
@@ -1207,34 +1372,62 @@ impl Codex {
     }
 
     fn history(&mut self, chat: &mut Chat, result: &Value) {
-        let mut turns = list(result, "data").collect::<Vec<_>>();
-        turns.reverse();
-        for turn in turns {
-            if text(turn, "status") == "inProgress" {
-                continue;
+        // History races the subscription. Only fill the prefix before the first
+        // live item. Its text, outstanding prompts and client IDs stay intact.
+        let mut prior = Self::default();
+        chat.prepend(|prefix| {
+            let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
+            while let Some(turn) = turns.pop() {
+                let active = text(turn, "status") == "inProgress";
+                let id = text(turn, "id");
+                if active && !id.is_empty() && self.accepts_turn(id) {
+                    self.turn.get_or_insert_default().identify(turn);
+                }
+                let at = turn["startedAt"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    .saturating_mul(1000);
+                for item in list(turn, "items") {
+                    if self.items.contains_key(text(item, "id")) {
+                        return;
+                    }
+                    let at = item["startedAtMs"].as_u64().unwrap_or(at);
+                    let done = !active || text(item, "status") != "inProgress";
+                    prior.item(prefix, item, at, done);
+                }
+                if active
+                    || self.last_ended.as_deref() == Some(id)
+                    || self
+                        .turn
+                        .as_ref()
+                        .is_some_and(|turn| turn.id.as_deref() == Some(id))
+                {
+                    return;
+                }
+                // History records the worker as interrupted even after a successful review.
+                // Keep its prompt and let the following review supply the single turn end.
+                if text(turn, "status") == "interrupted"
+                    && let Some(next) = turns.last()
+                    && text(turn, "rootTurnId") == text(next, "id")
+                    && !text(next, "id").is_empty()
+                    && list(next, "items").any(|item| text(item, "type") == "enteredReviewMode")
+                {
+                    continue;
+                }
+                let ended = turn["completedAt"]
+                    .as_u64()
+                    .map_or(at, |seconds| seconds.saturating_mul(1000));
+                stop_open(prefix);
+                prior.end_turn(prefix, turn, ended);
+                prior.last_ended = words(turn, "id");
             }
-            let at = turn
-                .get("startedAt")
-                .and_then(Value::as_u64)
-                .unwrap_or_default()
-                .saturating_mul(1000);
-            for item in list(turn, "items") {
-                let at = item
-                    .get("startedAtMs")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(at);
-                self.item(chat, &json!({"item": item}), at, true);
-            }
-            let ended = turn
-                .get("completedAt")
-                .and_then(Value::as_u64)
-                .map_or(at, |seconds| seconds.saturating_mul(1000));
-            stop_open(chat);
-            let live = self.turn.take();
-            self.end_turn(chat, turn, ended);
-            self.turn = live;
+        });
+        for (id, shown) in prior.items {
+            remember(&mut self.items, chat, &id, shown);
         }
-        self.now = None;
+        if self.last_ended.is_none() {
+            self.last_ended = prior.last_ended;
+        }
     }
 }
 
@@ -1311,6 +1504,7 @@ impl Agent for Codex {
 
     fn decision(
         &mut self,
+        _chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
@@ -1341,12 +1535,7 @@ impl Agent for Codex {
         }
         let decision = match (asked.kind, answer) {
             (_, ChatAnswer::Allow) => json!("accept"),
-            (AskKind::Command, ChatAnswer::Always) => asked
-                .offered
-                .iter()
-                .find(|decision| decision.get("acceptWithExecpolicyAmendment").is_some())?
-                .clone(),
-            (AskKind::Change, ChatAnswer::Always) => json!("acceptForSession"),
+            (AskKind::Command | AskKind::Change, ChatAnswer::Always) => asked.offer.clone()?,
             (_, ChatAnswer::Deny { text }) => {
                 self.said = text
                     .as_deref()
@@ -1459,7 +1648,7 @@ impl Agent for Codex {
                         queued,
                         text,
                         by,
-                        steering: false,
+                        steering: None,
                     });
                 }
                 return commands;
@@ -1502,17 +1691,18 @@ impl Agent for Codex {
                 queued,
                 text,
                 by,
-                steering: false,
+                steering: None,
             });
         }
         commands
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
-        let questions = self
-            .asked
-            .values()
-            .any(|asked| asked.kind == AskKind::Question);
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
+        let questions = chat.asks().iter().any(|open| {
+            self.asked
+                .get(&open.id)
+                .is_none_or(|asked| asked.kind == AskKind::Question)
+        });
         if !chat.asks().is_empty() && !questions {
             return Stop::Decisions(
                 chat.asks()
@@ -1602,7 +1792,7 @@ fn settings(chat: &mut Chat, settings: &Value) {
 
 fn limits(chat: &mut Chat, result: &Value) {
     let limits = crate::agents::codex_limits(result);
-    if !limits.is_empty() {
+    if result.get("rateLimits").is_some() || result.get("rateLimitsByLimitId").is_some() {
         chat.change_facts(|facts| facts.limits = limits);
     }
 }
@@ -1679,14 +1869,6 @@ fn mcp_call(item: &Value) -> ToolDetail {
     detail
 }
 
-fn described(item: &Value, places: &Places) -> Option<ChatTool> {
-    match text(item, "type") {
-        "commandExecution" => Some(command(item, places)),
-        "fileChange" => change(item, places),
-        _ => None,
-    }
-}
-
 fn command(item: &Value, places: &Places) -> ChatTool {
     let actions = list(item, "commandActions").collect::<Vec<_>>();
     let asked = actions
@@ -1740,18 +1922,19 @@ fn command(item: &Value, places: &Places) -> ChatTool {
 }
 
 fn change(item: &Value, places: &Places) -> Option<ChatTool> {
-    let changes = list(item, "changes").collect::<Vec<_>>();
+    let changes = item.get("changes")?.as_array()?;
+    let changes = &changes[..changes.len().min(diff::MOST_FILES)];
     let first = changes.first()?;
     let files = changes
         .iter()
         .map(|change| {
             let given = text(change, "diff");
             let diff_change = match text(&change["kind"], "type") {
-                "add" if !given.contains("@@") => diff::written(given),
-                "delete" if !given.contains("@@") => diff::between(given, ""),
+                "add" => diff::written(given),
+                "delete" => diff::between(given, ""),
                 _ => diff::hunks(given),
             };
-            diff_change.file(text(change, "path").to_owned())
+            diff_change.file(text(change, "path"))
         })
         .collect::<Vec<_>>();
     let detail = diff::detail_many(files)?;
@@ -1967,15 +2150,19 @@ fn answers_for(questions: &[String], answer: &ChatAnswer) -> Option<Value> {
     Some(json!({"answers": answers}))
 }
 
-fn rule(amendment: &Value) -> String {
-    let words = amendment
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>();
-    match words.as_slice() {
-        [_, "-lc" | "-c", command] => (*command).to_owned(),
-        words => words.join(" "),
+fn command_offer(options: &[Value], command: &str) -> Option<(AskAlways, Value)> {
+    // The session choice has a narrower lifetime than an exec policy change.
+    if let Some(option) = options.iter().find(|value| *value == "acceptForSession") {
+        return Some((AskAlways::rule(command.to_owned(), true)?, option.clone()));
     }
+    options.iter().find_map(|decision| {
+        let words = decision
+            .pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment")?
+            .as_array()?;
+        let words = words
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<Vec<_>>>()?;
+        Some((AskAlways::rule(words.join(" "), false)?, decision.clone()))
+    })
 }

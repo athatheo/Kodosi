@@ -8,28 +8,28 @@ import SwiftUI
 
 @MainActor
 protocol InputTarget: AnyObject {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point?
     func placement(in size: CGSize) -> VideoPlacement?
     #if os(iOS)
         func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize)
         func pan(by distance: CGSize, in view: CGSize)
     #endif
     func send(_ input: ViewerInput)
+    func cancelButton(_ release: ViewerInput)
 }
 
 extension BrowserFeed: InputTarget {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        browserPoint(point, in: size)
+    func cancelButton(_: ViewerInput) {
+        send(.cancelInput)
     }
 }
 
-extension ScreenFeed: InputTarget {
-    func streamPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        self.point(point, in: size)
-    }
-}
+extension ScreenFeed: InputTarget {}
 
 extension InputTarget {
+    func cancelButton(_ release: ViewerInput) {
+        send(release)
+    }
+
     func type(_ text: String) {
         for character in text {
             if let key = ViewerKeys.key(character: character) {

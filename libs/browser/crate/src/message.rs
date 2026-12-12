@@ -14,6 +14,8 @@ pub use stream::viewer::Viewer;
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub tabs: Vec<Tab>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<u32>,
     pub width: u32,
     pub height: u32,
     pub shape: String,
@@ -32,6 +34,11 @@ pub struct State {
     /// Any process that knows this ID can show the page, so only a local hosting view receives it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<u32>,
+    /// On Linux and Windows the layer is an anonymous mapping in this child process.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer_process: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer_revision: Option<u32>,
     pub adblock: Adblock,
 }
 
@@ -120,6 +127,7 @@ pub struct Dialog {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chooser {
+    pub id: String,
     pub several: bool,
 }
 

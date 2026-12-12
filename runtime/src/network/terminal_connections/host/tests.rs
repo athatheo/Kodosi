@@ -12,6 +12,7 @@ struct Terminal {
     input: mpsc::UnboundedReceiver<Vec<u8>>,
     files: mpsc::UnboundedReceiver<Bytes>,
     viewer: Channel<Pipe>,
+    writer: mpsc::WeakSender<Vec<u8>>,
     received: u64,
     heartbeat: u32,
     delay: Duration,
@@ -170,6 +171,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
             }
         }
     });
+    let writer = channel.writer().downgrade();
     let served = tokio::spawn(async move {
         let (result, channel) = {
             let mut stream = Stream::new(
@@ -195,6 +197,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
         input,
         files,
         viewer,
+        writer,
         received: 0,
         heartbeat: 0,
         delay: Duration::ZERO,
@@ -229,6 +232,286 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
             expected += 1;
         }
         terminal.acknowledge().await;
+    }
+}
+
+async fn stream_pair(
+    requests: &mpsc::Sender<HostRequest>,
+) -> (
+    Channel<Pipe>,
+    broadcast::Sender<PublishedFrame>,
+    Stream<'_, Pipe>,
+) {
+    let (viewer, channel) = pair(
+        &DeviceKeys::generate().unwrap(),
+        &DeviceKeys::generate().unwrap(),
+    )
+    .await;
+    let (frames, output) = broadcast::channel(4);
+    let stream = Stream::new(
+        channel,
+        output,
+        requests,
+        Controller {
+            connection: Uuid::now_v7(),
+            authorization: CancellationToken::new(),
+        },
+        Finder::relay(),
+        watch::channel(None).1,
+        true,
+    );
+    (viewer, frames, stream)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupt_does_not_wait_for_the_host_to_prepare_a_recovery_snapshot() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let HostRequest::Bootstrap { reply: _held, .. } = commands.try_recv().unwrap() else {
+        panic!("waiting for the snapshot")
+    };
+    viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: 0,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    assert!(matches!(commands.try_recv(),
+        Ok(HostRequest::Control { control: TerminalControl::Input { bytes }, .. }) if bytes == b"\x03"));
+}
+
+#[tokio::test]
+async fn a_browser_opened_during_a_route_change_offers_only_the_current_media_flow_once() {
+    let lanes = super::super::peers::tests::local_lanes().await;
+    for direct in [true, false] {
+        let (requests, mut commands) = mpsc::channel(4);
+        let (mut viewer, _output, mut stream) = stream_pair(&requests).await;
+        stream.live = true;
+        let (route, link) = watch::channel(lanes.host.media());
+        stream.link = link;
+        if direct {
+            // A new link became available before the open was handled.
+            stream.link.mark_changed();
+        }
+        let pipe = Uuid::now_v7();
+        stream
+            .received(Frame::PipeOpen {
+                pipe,
+                key: crate::canvas::BROWSER_PIPE.into(),
+                name: "Ada".into(),
+            })
+            .await
+            .unwrap();
+        let (_input, _frames) = answer_pipe(&mut commands).await;
+        if !direct {
+            // The direct link failed after opening, before its offer was sent.
+            assert!(matches!(
+                stream.pipes.queued.front(),
+                Some(Frame::MediaOffer { .. })
+            ));
+            route.send(None).unwrap();
+        }
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        let mut offers = 0;
+        while let std::task::Poll::Ready(frame) =
+            futures_util::poll!(std::pin::pin!(viewer.receive()))
+        {
+            match frame.unwrap().unwrap().0 {
+                Frame::MediaOffer { pipe: id, .. } => {
+                    assert_eq!(id, pipe);
+                    offers += 1;
+                }
+                Frame::Heartbeat { .. } => {}
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(offers, usize::from(direct));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_canvas_allows_a_due_terminal_snapshot_to_drain() {
+    for live in [false, true] {
+        let (requests, mut commands) = mpsc::channel(4);
+        let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+        stream.live = live;
+        let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+        frames.send(vec![1; wire::PIPE_PART * 6]).await.unwrap();
+        stream.pipes.read().await;
+        tokio::time::advance(EXACT_AFTER_QUIET).await;
+        stream.pacer.sent(128, tokio::time::Instant::now());
+        viewer.send(&Frame::Ack { received: 128 }).await.unwrap();
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        assert!(
+            matches!(commands.try_recv(), Ok(HostRequest::Bootstrap { history, .. }) if history == live)
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn terminal_output_gives_a_ready_canvas_a_turn_before_the_next_burst() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+    frames.send(b"cursor".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    for sequence in 0..SEND_BURST {
+        let bytes = Bytes::from(vec![1; wire::OUTPUT_FRAME / 2 + 1]);
+        stream.waiting_bytes += bytes.len();
+        stream.waiting.push_back(Waiting::Output {
+            sequence: sequence as u64,
+            bytes,
+        });
+    }
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let mut seen = 0;
+    for _ in 0..SEND_BURST {
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Output { first_sequence, .. } => {
+                assert_eq!(first_sequence, seen);
+                seen += 1;
+            }
+            Frame::PipeData { part, .. } => {
+                assert_eq!(part, b"cursor"[..]);
+                assert!(seen > 0);
+                return;
+            }
+            _ => panic!("unexpected frame"),
+        }
+    }
+    panic!("no room for the canvas");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_canvas_transfer_cannot_overtake_newly_published_terminal_output() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, output, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+    frames.send(vec![1; wire::PIPE_PART * 6]).await.unwrap();
+    stream.pipes.read().await;
+    assert!(
+        output
+            .send(PublishedFrame::Raw {
+                sequence: 0,
+                bytes: Bytes::from_static(b"echo"),
+            })
+            .is_ok()
+    );
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    loop {
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Heartbeat { .. } => {}
+            Frame::Output {
+                first_sequence: 0,
+                chunks,
+            } => {
+                assert_eq!(chunks, [Bytes::from_static(b"echo")]);
+                break;
+            }
+            _ => panic!("the echo must come first"),
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn typing_reaches_the_terminal_while_a_snapshot_or_output_is_stuck_in_the_channel() {
+    for checkpoint in [true, false] {
+        let host = DeviceKeys::generate().unwrap();
+        let peer = DeviceKeys::generate().unwrap();
+        let (mut viewer, channel) = pair(&host, &peer).await;
+        let writer = channel.writer();
+        let (_frames, output) = broadcast::channel(4);
+        let (requests, mut commands) = mpsc::channel(4);
+        let authorization = CancellationToken::new();
+        let mut stream = Stream::new(
+            channel,
+            output,
+            &requests,
+            Controller {
+                connection: Uuid::now_v7(),
+                authorization: authorization.clone(),
+            },
+            Finder::relay(),
+            watch::channel(None).1,
+            true,
+        );
+        stream.live = true;
+        let block = Bytes::from(super::super::channel::tests::noise(if checkpoint {
+            wire::KEYFRAME_PART
+        } else {
+            wire::RAW_CHUNK_LIMIT
+        }));
+        if checkpoint {
+            stream.parts.push_back(block.clone());
+        } else {
+            stream.waiting_bytes = block.len();
+            stream.waiting.push_back(Waiting::Output {
+                sequence: 0,
+                bytes: block.clone(),
+            });
+        }
+
+        // Leave room for the first TLS message of a large output frame. A
+        // checkpoint must block before its first byte. The return path is open.
+        let held = writer
+            .reserve_many(writer.capacity() - usize::from(!checkpoint))
+            .await
+            .unwrap();
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        assert_eq!(writer.capacity(), 0);
+        for (offset, key) in [(0, b'x'), (1, 3)] {
+            viewer
+                .send(&Frame::Input {
+                    offset,
+                    heartbeat: 0,
+                    bytes: Bytes::from(vec![key]),
+                })
+                .await
+                .unwrap();
+            assert!(futures_util::poll!(&mut serving).is_pending());
+            let HostRequest::Control {
+                control: TerminalControl::Input { bytes },
+                reply,
+                ..
+            } = commands
+                .try_recv()
+                .expect("typing must not wait for the viewer to read")
+            else {
+                panic!("expected input");
+            };
+            assert_eq!(bytes, [key]);
+            reply.send(Ok(json!({"accepted":true}))).unwrap();
+        }
+        drop(held);
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Keyframe {
+                part, more: false, ..
+            } if checkpoint => assert_eq!(part, block),
+            Frame::Output {
+                first_sequence: 0,
+                chunks,
+            } if !checkpoint => assert_eq!(chunks, [block]),
+            _ => panic!("lost the pending frame"),
+        }
+        for expected in 1..=2 {
+            assert!(matches!(viewer.receive().await.unwrap().unwrap().0,
+                Frame::InputAck { offset } if offset == expected));
+        }
+        authorization.cancel();
+        serving.await.unwrap();
     }
 }
 
@@ -387,6 +670,84 @@ fn file(name: &str, fill: u8) -> SentFile {
         name.to_owned(),
     )
     .unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn upload_progress_never_blocks_typing_and_the_final_receipt_follows_all_bytes() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let upload = file("log.txt", 5);
+    let offer = terminal
+        .offer(&upload, upload.sha256(), FileUse::Paste)
+        .await;
+    let writer = terminal.writer.upgrade().unwrap();
+    let held = writer.reserve_many(writer.capacity()).await.unwrap();
+    let mut offset = 0;
+    for part in upload.bytes.chunks(wire::FILE_PART) {
+        terminal
+            .viewer
+            .send(&Frame::FilePart {
+                id: offer.id,
+                offset,
+                bytes: Bytes::copy_from_slice(part),
+            })
+            .await
+            .unwrap();
+        offset += part.len() as u64;
+    }
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    let typed = tokio::time::timeout(Duration::from_secs(1), terminal.input.recv())
+        .await
+        .unwrap();
+    assert_eq!(typed.as_deref(), Some(&b"\x03"[..]));
+    assert_eq!(terminal.files.recv().await.unwrap(), upload.bytes);
+    drop(held);
+
+    let mut confirmed = 0;
+    loop {
+        let arrival = terminal.arrival().await;
+        assert_eq!(arrival.id, offer.id);
+        if arrival.step == FileStep::Done {
+            assert_eq!(confirmed, offset);
+            break;
+        }
+        assert_eq!(arrival.step, FileStep::Receiving);
+        assert!(arrival.received > confirmed);
+        confirmed = arrival.received;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_viewer_can_disconnect_while_the_host_has_no_outgoing_capacity() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let writer = terminal.writer.upgrade().unwrap();
+    let _held = writer.reserve_many(writer.capacity()).await.unwrap();
+    terminal.write(b"busy");
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"x"),
+        })
+        .await
+        .unwrap();
+    assert_eq!(terminal.input.recv().await.unwrap(), b"x");
+    terminal.viewer.close().await;
+    let result = tokio::time::timeout(Duration::from_secs(3), terminal.served)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(result, Err(Error::Closed)));
 }
 
 #[tokio::test]
@@ -1155,4 +1516,250 @@ async fn only_the_owner_can_stage_an_attachment_on_dosis_channel() {
             assert!(!path.exists());
         }
     }
+}
+
+async fn canvas_stream(requests: &mpsc::Sender<HostRequest>) -> Stream<'_, Pipe> {
+    let (_, channel) = pair(
+        &DeviceKeys::generate().unwrap(),
+        &DeviceKeys::generate().unwrap(),
+    )
+    .await;
+    Stream::new(
+        channel,
+        broadcast::channel(4).1,
+        requests,
+        Controller {
+            connection: Uuid::now_v7(),
+            authorization: CancellationToken::new(),
+        },
+        Finder::relay(),
+        watch::channel(None).1,
+        false,
+    )
+}
+
+async fn answer_pipe(
+    requests: &mut mpsc::Receiver<HostRequest>,
+) -> (mpsc::Receiver<Vec<u8>>, mpsc::Sender<Vec<u8>>) {
+    let HostRequest::Document { reply, .. } = requests.recv().await.unwrap() else {
+        panic!("open canvas")
+    };
+    let (sender, commands) = mpsc::channel(4);
+    let (frames, receiver) = mpsc::channel(4);
+    reply
+        .send(Ok(crate::canvas::PipeEnds { sender, receiver }))
+        .unwrap();
+    (commands, frames)
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_a_pipe_while_opening_drains_accepted_input_and_releases_idle_output() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    stream
+        .pipes
+        .accept(pipe, false, Bytes::from_static(b"last edit"))
+        .unwrap();
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    let (mut edits, frames) = answer_pipe(&mut commands).await;
+    assert_eq!(edits.recv().await.unwrap(), b"last edit");
+    assert!(edits.recv().await.is_none());
+    tokio::time::timeout(Duration::from_secs(1), frames.closed())
+        .await
+        .expect("idle producer kept alive after close");
+}
+
+#[tokio::test]
+async fn closing_a_pipe_discards_only_its_unsent_parts_and_offers() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    let output = watch_pipe(&mut stream, &mut commands, pipe).await;
+    output.send(b"late".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    stream.pipes.queued.extend([
+        Frame::MediaOffer { pipe, flow: 4 },
+        Frame::PipeClose { pipe: other },
+    ]);
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    assert!(matches!(stream.pipes.take(), Some(Frame::PipeClose { pipe }) if pipe == other));
+    assert!(stream.pipes.take().is_none());
+}
+
+async fn watch_pipe(
+    stream: &mut Stream<'_, Pipe>,
+    requests: &mut mpsc::Receiver<HostRequest>,
+    pipe: Uuid,
+) -> mpsc::Sender<Vec<u8>> {
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    let (_, frames) = answer_pipe(requests).await;
+    frames
+}
+
+#[tokio::test]
+async fn a_large_transfer_yields_to_another_canvas_between_parts() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let large = Uuid::now_v7();
+    let small = Uuid::now_v7();
+    let first = watch_pipe(&mut stream, &mut commands, large).await;
+    first.send(vec![4; wire::PIPE_PART * 8]).await.unwrap();
+    stream.pipes.read().await;
+    let second = watch_pipe(&mut stream, &mut commands, small).await;
+    second.send(b"cursor".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe, more:true, .. }) if pipe == large)
+    );
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe, more:false, .. }) if pipe == small)
+    );
+    stream
+        .received(Frame::PipeClose { pipe: large })
+        .await
+        .unwrap();
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn reopening_drops_the_old_producer_and_sends_the_last_reply_before_close() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    let old = watch_pipe(&mut stream, &mut commands, pipe).await;
+    old.send(b"stale".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    let current = watch_pipe(&mut stream, &mut commands, pipe).await;
+    tokio::time::timeout(Duration::from_secs(1), old.closed())
+        .await
+        .unwrap();
+    current.send(b"saved".to_vec()).await.unwrap();
+    drop(current);
+    stream.pipes.read().await;
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe: id, more:false, part }) if id == pipe && part == b"saved"[..])
+    );
+    stream.pipes.read().await;
+    assert!(matches!(stream.pipes.take(), Some(Frame::PipeClose { pipe:id }) if id == pipe));
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_empty_open_releases_the_pending_request() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    let HostRequest::Document { mut reply, .. } = commands.recv().await.unwrap() else {
+        panic!("open canvas")
+    };
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), reply.closed())
+        .await
+        .unwrap();
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn typing_and_other_canvases_progress_while_a_busy_canvas_is_waiting_for_acknowledgements() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let busy = Uuid::now_v7();
+    let doc = Uuid::now_v7();
+    terminal
+        .viewer
+        .send(&Frame::PipeOpen {
+            pipe: busy,
+            key: "busy".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        assert!(matches!(terminal.next().await, Frame::PipeData { pipe, .. } if pipe == busy));
+    }
+    terminal
+        .viewer
+        .send(&Frame::PipeOpen {
+            pipe: doc,
+            key: "echo".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    terminal
+        .viewer
+        .send(&Frame::PipeData {
+            pipe: doc,
+            more: false,
+            part: Bytes::from_static(b"edit"),
+        })
+        .await
+        .unwrap();
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), terminal.input.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        b"\x03"
+    );
+    terminal.acknowledge().await;
+    let mut pieces = 0;
+    loop {
+        match terminal.next().await {
+            Frame::PipeData {
+                pipe,
+                part,
+                more: false,
+            } if pipe == doc => {
+                assert_eq!(part, b"edit"[..]);
+                break;
+            }
+            Frame::PipeData { pipe, .. } if pipe == busy => {
+                pieces += 1;
+                assert!(pieces <= SEND_BURST, "busy canvas starved the edit");
+            }
+            Frame::InputAck { offset: 1 } => {}
+            other => panic!("unexpected {other:?}"),
+        }
+        terminal.acknowledge().await;
+    }
+    terminal
+        .viewer
+        .send(&Frame::PipeClose { pipe: busy })
+        .await
+        .unwrap();
 }

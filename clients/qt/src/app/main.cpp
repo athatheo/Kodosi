@@ -45,9 +45,7 @@
 #include <optional>
 #include <utility>
 #ifdef Q_OS_LINUX
-#include <QFile>
-#include <QFileSystemWatcher>
-#include <sys/stat.h>
+#include "platform/linux/PackageUpdate.hpp"
 #endif
 #ifdef Q_OS_WIN
 #include "platform/windows/PackageUpdate.hpp"
@@ -251,6 +249,7 @@ int main(int argc, char* argv[])
         [&] { lifecycle.setUpdatesAutomatically(desktopSettings.updatesAutomatically()); });
     kodosi::SystemPresenceSource presenceSource;
     kodosi::PresenceReporter presence(runtime, presenceSource);
+    lifecycle.setQuietRestartCheck([&presence] { return presence.quietForRestart(); });
     presence.setActive(QGuiApplication::applicationState() == Qt::ApplicationActive);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &presence,
         [&](Qt::ApplicationState state) { presence.setActive(state == Qt::ApplicationActive); });
@@ -303,6 +302,7 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&runtime, &kodosi::RuntimeBridge::runningChanged, &app, [&](bool running) {
         if (!running) {
+            presence.disconnected();
             workspace.reset();
             canvas.reset();
             documents.closeAll();
@@ -329,7 +329,6 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&files, &kodosi::DesktopFileIntegration::filesPicked, &workspace, &kodosi::Workspace::addFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::dosiFilesPicked, &workspace.dosi(), &kodosi::DosiModel::addFiles);
-    QObject::connect(&files, &kodosi::DesktopFileIntegration::pageFilesPicked, &canvas, &kodosi::CanvasModel::giveFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::noteFilesPicked, &notes, &kodosi::Notes::read);
     QObject::connect(&canvas, &kodosi::CanvasModel::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
     QObject::connect(&chats, &kodosi::SessionChats::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
@@ -402,20 +401,14 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&tray, &kodosi::DesktopTray::openRequested, &app, [&] { desktop.bringToFront(); });
 #ifdef Q_OS_LINUX
-    const auto program = QFile::encodeName(executable);
-    struct stat running {};
-    ::stat(program.constData(), &running);
-    QFileSystemWatcher update { QStringList { executable } };
-    QObject::connect(&update, &QFileSystemWatcher::fileChanged, &lifecycle, [&lifecycle, program, running] {
-        struct stat installed {};
-        if (::stat(program.constData(), &installed) != 0 || installed.st_ino != running.st_ino)
-            lifecycle.setUpdateInstalled();
-    });
-#endif
-#ifdef Q_OS_WIN
+    kodosi::PackageUpdate update(executable);
+    lifecycle.setUpdateCheck([executable] { return kodosi::PackageUpdate::ready(executable); });
+    QObject::connect(&update, &kodosi::PackageUpdate::availabilityChanged, &lifecycle,
+        &kodosi::ApplicationLifecycleModel::setUpdateInstalled);
+#elif defined(Q_OS_WIN)
     kodosi::PackageUpdate update;
     QObject::connect(&update, &kodosi::PackageUpdate::staged, &lifecycle,
-        &kodosi::ApplicationLifecycleModel::setUpdateInstalled);
+        [&lifecycle] { lifecycle.setUpdateInstalled(true); });
 #endif
     if (!quietly)
         open(launch);

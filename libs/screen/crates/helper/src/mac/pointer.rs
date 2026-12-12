@@ -1,7 +1,6 @@
 use std::{
-    collections::HashSet,
-    hash::{DefaultHasher, Hash, Hasher},
     ptr::{self, NonNull},
+    time::{Duration, Instant},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -11,51 +10,49 @@ use objc2::{AllocAnyThread, rc::Retained};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSCursor, NSImage};
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGDataProvider, CGEvent, CGImage};
-use objc2_foundation::{NSDictionary, NSTimer};
-use screen::link::{self, FromHelper, Pointer, Shape, Source};
+use objc2_foundation::{NSDictionary, NSRunLoop, NSRunLoopCommonModes, NSTimer};
+use screen::link::{Pointer, Shape, Source};
 use tokio::sync::mpsc;
 
 use super::{app, sources};
 
 const EVERY: f64 = 1.0 / 60.0;
+const IDLE_CHECK: Duration = Duration::from_millis(48);
 const SHARPEST: f64 = 6.0;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 pub(super) struct Pointing {
-    say: mpsc::Sender<Bytes>,
+    cursor: crate::common::Cursor,
     source: Option<Source>,
     timer: Option<Retained<NSTimer>>,
-    told: Known,
-    shapes: HashSet<u64>,
-    last: Option<(Retained<NSImage>, u64)>,
+    resting: Option<(CGPoint, Instant)>,
+    last: Option<(Retained<NSImage>, CGPoint, u64)>,
 }
 
 impl Pointing {
     pub(super) fn new(say: mpsc::Sender<Bytes>) -> Self {
         Self {
-            say,
+            cursor: crate::common::Cursor::new(say, 0),
             source: None,
             timer: None,
-            told: Known::Nothing,
-            shapes: HashSet::new(),
+            resting: None,
             last: None,
         }
     }
 
-    pub(super) fn follow(&mut self, source: Option<Source>) {
-        self.source = source;
-        self.told = Known::Nothing;
-        match (source, &self.timer) {
+    pub(super) fn follow(&mut self, capture: Option<(Source, u64)>) {
+        self.source = capture.map(|(source, _)| source);
+        self.cursor
+            .follow(capture.map_or(0, |(_, generation)| generation));
+        self.resting = None;
+        match (self.source, &self.timer) {
             (Some(_), None) => {
                 let look = RcBlock::new(|_: NonNull<NSTimer>| app::pointing(Self::look));
-                // SAFETY: `look` matches the timer block type, which takes the firing timer.
+                // SAFETY: the block accepts the firing timer. The timer and its run
+                // loop live on the main thread, including while a menu is tracking.
                 self.timer = Some(unsafe {
-                    NSTimer::scheduledTimerWithTimeInterval_repeats_block(EVERY, true, &look)
+                    let timer = NSTimer::timerWithTimeInterval_repeats_block(EVERY, true, &look);
+                    NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+                    timer
                 });
             }
             (None, Some(timer)) => {
@@ -67,33 +64,42 @@ impl Pointing {
     }
 
     fn look(&mut self) {
-        let Some(bounds) = self.source.and_then(sources::bounds) else {
-            return;
-        };
         let Some(event) = CGEvent::new(None) else {
             return;
         };
         let at = CGEvent::location(Some(&event));
-        let pointer = if sources::contains(bounds, at) {
-            let Some(shape) = self.shape() else {
-                return;
-            };
-            Some(Pointer {
-                x: at.x - bounds.origin.x,
-                y: at.y - bounds.origin.y,
-                shape,
-            })
-        } else {
-            None
-        };
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
+        let now = Instant::now();
+        if self.resting_at(at, now) || self.cursor.full() {
+            return;
         }
+        let pointer = self
+            .source
+            .and_then(sources::bounds)
+            .filter(|&bounds| sources::contains(bounds, at))
+            .and_then(|bounds| {
+                self.shape().map(|shape| Pointer {
+                    x: at.x - bounds.origin.x,
+                    y: at.y - bounds.origin.y,
+                    shape,
+                })
+            });
+        self.report(at, pointer, now);
+    }
+
+    fn resting_at(&self, at: CGPoint, now: Instant) -> bool {
+        self.resting
+            .is_some_and(|(last, until)| last == at && now < until)
+    }
+
+    fn report(&mut self, at: CGPoint, pointer: Option<Pointer>, now: Instant) {
+        // A stationary pointer can still change shape, or its window can move.
+        // Recheck on the very next tick after a change or a full channel.
+        if self.cursor.is_at(pointer) {
+            self.resting = Some((at, now + IDLE_CHECK));
+            return;
+        }
+        self.resting = None;
+        self.cursor.show(pointer);
     }
 
     fn shape(&mut self) -> Option<u64> {
@@ -104,22 +110,17 @@ impl Pointing {
         let cursor = NSCursor::currentSystemCursor()?;
         let image = cursor.image();
         let hotspot = cursor.hotSpot();
-        let id = match &self.last {
-            Some((last, id)) if Retained::as_ptr(last) == Retained::as_ptr(&image) => *id,
-            _ => identity(&image, hotspot)?,
-        };
-        if self.shapes.insert(id) {
-            let told = picture(&image, hotspot, id).is_some_and(|shape| {
-                self.say
-                    .try_send(link::json(&FromHelper::Shape { shape }))
-                    .is_ok()
-            });
-            if !told {
-                self.shapes.remove(&id);
-                return None;
-            }
+        if let Some((last, at, id)) = &self.last
+            && *at == hotspot
+            && Retained::as_ptr(last) == Retained::as_ptr(&image)
+        {
+            return Some(*id);
         }
-        self.last = Some((image, id));
+        let id = identity(&image, hotspot)?;
+        if !self.cursor.knows(id) {
+            self.cursor.send_shape(|| picture(&image, hotspot, id))?;
+        }
+        self.last = Some((image, hotspot, id));
         Some(id)
     }
 }
@@ -129,12 +130,16 @@ fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
     let picture =
         unsafe { image.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let pixels = CGDataProvider::data(CGImage::data_provider(Some(&picture)).as_deref())?;
-    let mut hasher = DefaultHasher::new();
+    let size = image.size();
     // SAFETY: nothing changes the data while it is read.
-    unsafe { pixels.as_bytes_unchecked() }.hash(&mut hasher);
-    hotspot.x.to_bits().hash(&mut hasher);
-    hotspot.y.to_bits().hash(&mut hasher);
-    Some(hasher.finish())
+    let bytes = unsafe { pixels.as_bytes_unchecked() };
+    Some(crate::common::shape_id((
+        bytes,
+        size.width.to_bits(),
+        size.height.to_bits(),
+        hotspot.x.to_bits(),
+        hotspot.y.to_bits(),
+    )))
 }
 
 fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
@@ -165,4 +170,52 @@ fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
         width: size.width,
         height: size.height,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use screen::link::{self, FromHelper};
+
+    #[test]
+    fn resting_skips_only_unchanged_positions_and_rechecks_a_stationary_pointer() {
+        let (say, mut messages) = mpsc::channel(1);
+        let mut pointing = Pointing::new(say);
+        let at = CGPoint::new(-60., 5.);
+        let cursor = Some(Pointer {
+            x: 40.,
+            y: 5.,
+            shape: 1,
+        });
+        let now = Instant::now();
+        pointing.report(at, cursor, now);
+        assert!(!pointing.resting_at(at, now));
+        pointing.report(at, cursor, now);
+        assert!(pointing.resting_at(at, now));
+        assert!(!pointing.resting_at(CGPoint::new(-59., 5.), now));
+        assert!(!pointing.resting_at(at, now + IDLE_CHECK));
+
+        // The window moved out from under the pointer while the link was full.
+        pointing.report(at, None, now + IDLE_CHECK);
+        assert!(!pointing.resting_at(at, now + IDLE_CHECK));
+        assert_eq!(
+            messages.try_recv().unwrap(),
+            link::json(&FromHelper::Pointer {
+                generation: 0,
+                pointer: cursor
+            })
+        );
+        pointing.report(at, None, now + IDLE_CHECK);
+        assert_eq!(
+            messages.try_recv().unwrap(),
+            link::json(&FromHelper::Pointer {
+                generation: 0,
+                pointer: None
+            })
+        );
+        pointing.report(at, None, now + IDLE_CHECK);
+        assert!(pointing.resting_at(at, now + IDLE_CHECK));
+        pointing.follow(None);
+        assert!(!pointing.resting_at(at, now + IDLE_CHECK));
+    }
 }

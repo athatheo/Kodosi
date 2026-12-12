@@ -16,6 +16,8 @@ KPopover {
     readonly property var power: machine.power || ({})
     readonly property bool own: machine.own === true
     readonly property bool settles: machine.online === true && !power.busy
+    readonly property bool canSleep: !own && settles && power.deviceId === machine.deviceId && !!power.deviceId
+        && !power.away && !power.canWake && Models.Devices.localDeviceEnrolled
     readonly property string keepAwake: own ? Models.Devices.keepAwake : power.keepAwake || ""
     readonly property string wake: power.wakes || ""
     readonly property var launcher: own ? Models.Launcher : Models.Launcher.of(machine.deviceId || "")
@@ -286,9 +288,9 @@ KPopover {
                             Accessible.id: objectName
                             objectName: "panel.machines.sleep"
                             text: qsTr("Sleep…")
-                            visible: !root.own && root.settles && !!root.power.deviceId && Models.Devices.localDeviceEnrolled
+                            visible: root.canSleep
 
-                            onClicked: sleep.ask(root.machine)
+                            onClicked: sleep.ask()
                         }
                     }
                     PlainLabel {
@@ -320,7 +322,7 @@ KPopover {
 
                             SegmentedPill {
                                 compact: true
-                                enabled: root.settles
+                                enabled: root.own || root.canSleep
                                 identifier: "panel.machines.keepAwake"
                                 options: [
                                     { value: "agents", label: qsTr("While agents work") },
@@ -354,9 +356,9 @@ KPopover {
                                 compact: true
                                 objectName: "panel.machines.testWake"
                                 text: qsTr("Check…")
-                                visible: root.power.canTest === true
+                                visible: root.canSleep && root.power.canTest === true
 
-                                onClicked: testWake.ask(root.machine)
+                                onClicked: testWake.ask()
                             }
                         }
                     }
@@ -547,10 +549,22 @@ KPopover {
         property string deviceId: ""
         property string label: ""
 
-        function ask(machine: var): void {
-            deviceId = machine.deviceId;
-            label = machine.label || "";
-            open();
+        property string warning: ""
+        property bool checking: false
+        readonly property bool valid: root.opened && root.canSleep && root.machine.deviceId === deviceId
+            && (root.power.sleepWarning || "") === warning && (!checking || root.power.canTest === true)
+
+        function ask(): void {
+            deviceId = root.machine.deviceId;
+            label = root.machine.label || "";
+            warning = root.power.sleepWarning || "";
+            if (valid)
+                open();
+        }
+
+        onValidChanged: {
+            if (!valid && visible)
+                reject();
         }
 
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -558,27 +572,26 @@ KPopover {
     MachineQuestion {
         id: sleep
 
-        readonly property var power: root.machines.find(entry => entry.deviceId === sleep.deviceId)?.power ?? ({})
-
         title: qsTr("Put %1 to sleep?").arg(label)
         onOpened: standardButton(Dialog.Ok).text = qsTr("Sleep")
 
-        onAccepted: Models.Devices.sleep(deviceId)
+        onAccepted: if (valid) Models.Devices.sleep(deviceId)
 
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: [qsTr("Its sessions pause until it wakes."), sleep.power.sleepWarning || ""].filter(part => part.length > 0).join("\n\n")
+            text: [qsTr("Its sessions pause until it wakes."), sleep.warning].filter(part => part.length > 0).join("\n\n")
             wrapMode: Text.WordWrap
         }
     }
     MachineQuestion {
         id: testWake
+        checking: true
 
         title: qsTr("Check that %1 wakes from sleep?").arg(label)
         onOpened: standardButton(Dialog.Ok).text = qsTr("Check")
 
-        onAccepted: Models.Devices.testWake(deviceId)
+        onAccepted: if (valid) Models.Devices.testWake(deviceId)
 
         PlainLabel {
             width: 340

@@ -206,6 +206,10 @@ qt_add_library(kodosi-terminal-kernel STATIC
 )
 
 qt_add_library(kodosi-canvas-web STATIC
+    canvas/BrowserSurface.cpp
+    canvas/BrowserSurface.hpp
+    canvas/BrowserSound.cpp
+    canvas/BrowserSound.hpp
     canvas/BrowserVideo.cpp
     canvas/BrowserVideo.hpp
     canvas/ScreenVideo.cpp
@@ -245,7 +249,7 @@ qt_add_shaders(kodosi-canvas-web "kodosi-video-shaders"
         canvas/shaders/video.vert
         canvas/shaders/video.frag
 )
-target_link_libraries(kodosi-canvas-web PRIVATE Qt6::GuiPrivate FFmpeg::avcodec FFmpeg::avutil)
+target_link_libraries(kodosi-canvas-web PRIVATE Qt6::GuiPrivate Qt6::Multimedia FFmpeg::avcodec FFmpeg::avutil)
 if(WIN32)
     target_sources(kodosi-canvas-web PRIVATE canvas/VideoGpuWindows.cpp)
     target_link_libraries(kodosi-canvas-web PRIVATE d3d11 dxgi dxguid)
@@ -343,6 +347,7 @@ qt_add_qml_module(kodosi-ui
         qml/Settings/DocumentSettings.qml
         qml/Settings/DosiSettings.qml
         qml/Chat/ChatAskCard.qml
+        qml/Chat/ChatActivity.qml
         qml/Chat/ChatDock.qml
         qml/Chat/ChatFacts.qml
         qml/Chat/ChatFiles.qml
@@ -370,6 +375,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/DayDivider.qml
         qml/Controls/LatestKey.qml
         qml/Controls/MentionList.qml
+        qml/Controls/SuggestionList.qml
         qml/Controls/MentionText.qml
         qml/Controls/PersonBubble.qml
         qml/Controls/Prose.qml

@@ -5,9 +5,8 @@ use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
     images::{Image, ImageRef},
 };
-use screen::link;
-use stream::{Encoded, Region};
-use stream_encode::{Crop, Dmabuf, Encoder, Imported, Output, Picture, Settings};
+use stream::Region;
+use stream_encode::{Crop, Dmabuf, Encoder, Imported, Picture, Settings};
 use tokio::sync::mpsc;
 
 use super::Told;
@@ -16,6 +15,7 @@ const WHOLE: f64 = 0.5;
 pub(super) const LARGEST_POINTER: u16 = 256;
 
 pub(super) struct Frames {
+    pub(super) generation: u64,
     encoding: Mutex<Encoding>,
 }
 
@@ -26,13 +26,24 @@ struct Encoding {
 
 impl Frames {
     pub(super) fn new<E: Told>(
+        generation: u64,
         settings: Settings,
         say: mpsc::Sender<Bytes>,
         events: mpsc::UnboundedSender<E>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            generation,
             encoding: Mutex::new(Encoding {
-                encoder: Encoder::new(settings, Arc::new(Sent { say, events })),
+                encoder: Encoder::new(
+                    settings,
+                    Arc::new(crate::common::Pictures {
+                        generation,
+                        say,
+                        events,
+                        failed: E::failed,
+                        redraw: E::redraw,
+                    }),
+                ),
                 settings,
             }),
         })
@@ -74,25 +85,6 @@ impl Frames {
         self.lock()
             .encoder
             .encode_imported(frame, crop, size, region, changed)
-    }
-}
-
-struct Sent<E> {
-    say: mpsc::Sender<Bytes>,
-    events: mpsc::UnboundedSender<E>,
-}
-
-impl<E: Told> Output for Sent<E> {
-    fn frame(&self, frame: Encoded) -> bool {
-        self.say.try_send(link::frame(&frame)).is_ok()
-    }
-
-    fn failed(&self, problem: String) {
-        drop(self.events.send(E::failed(problem)));
-    }
-
-    fn redraw(&self) {
-        drop(self.events.send(E::redraw()));
     }
 }
 

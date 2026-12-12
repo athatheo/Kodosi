@@ -105,40 +105,39 @@ fn expiry_of(expiry: i64) -> Option<f64> {
     Some(seconds)
 }
 
-fn read_store(store: &Path) -> Result<Vec<Cookie>, CopyError> {
+fn read_store(store: &Path, site: Option<&str>) -> Result<Vec<Cookie>, CopyError> {
     let connection = open_store(store)?;
     let mut statement = connection.prepare(
         "SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite, \
          originAttributes FROM moz_cookies",
     )?;
-    let rows = statement.query_map([], |row| {
-        let attributes: String = row.get(8)?;
-        Ok((
-            Cookie {
-                name: row.get(0)?,
-                value: row.get(1)?,
-                domain: row.get(2)?,
-                path: row.get(3)?,
-                expires: expiry_of(row.get(4)?),
-                secure: row.get(5)?,
-                http_only: row.get(6)?,
-                same_site: super::same_site_of(row.get(7)?),
-            },
-            attributes,
-        ))
-    })?;
+    let mut rows = statement.query([])?;
     let mut cookies = Vec::new();
-    for row in rows {
-        let (cookie, attributes) = row?;
-        if attributes.is_empty() {
-            cookies.push(cookie);
+    while let Some(row) = rows.next()? {
+        let domain: String = row.get(2)?;
+        if !super::selected(site, &domain) || !row.get::<_, String>(8)?.is_empty() {
+            continue;
         }
+        cookies.push(Cookie {
+            name: row.get(0)?,
+            value: row.get(1)?,
+            domain,
+            path: row.get(3)?,
+            expires: expiry_of(row.get(4)?),
+            secure: row.get(5)?,
+            http_only: row.get(6)?,
+            same_site: super::same_site_of(row.get(7)?),
+        });
     }
     Ok(cookies)
 }
 
-pub(super) fn read(folder: &Path, working: &Path) -> Result<Vec<Cookie>, CopyError> {
-    read_store(&store_copy(&folder.join(STORE), working)?)
+pub(super) fn read(
+    folder: &Path,
+    working: &Path,
+    site: Option<&str>,
+) -> Result<Vec<Cookie>, CopyError> {
+    read_store(&store_copy(&folder.join(STORE), working)?, site)
 }
 
 #[cfg(test)]
@@ -165,7 +164,9 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(STORE);
         store(&path);
-        let cookies = read_store(&path).unwrap();
+        let cookies = read_store(&path, None).unwrap();
+        assert_eq!(read_store(&path, Some("site.test")).unwrap(), cookies);
+        assert!(read_store(&path, Some("other.test")).unwrap().is_empty());
         assert_eq!(cookies.len(), 2);
         assert_eq!(cookies[0].expires, cookies[1].expires);
         assert_eq!(cookies[0].same_site, Some("Lax"));

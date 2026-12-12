@@ -34,6 +34,7 @@ export interface Hosted {
   deliver(frame: string): void;
   show(): void;
   hide(): void;
+  afterSaves(done: () => void): void;
   /** Messages from the notebook may have been lost, so the visible page asks for what it waits for again. */
   reopen(): void;
   restyle(theme: Theme): void;
@@ -88,12 +89,16 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     deliver: (frame) => sheet.take(JSON.parse(frame) as ToView),
     show: () => sheet.show(),
     hide: () => sheet.hide(),
+    afterSaves: (done) => sheet.afterSaves(done),
     reopen: () => sheet.reopen(),
     restyle: (theme) => {
       restyle(theme);
       sheet.pen?.update();
     },
-    rescale,
+    rescale: (scale) => {
+      rescale(scale);
+      sheet.onResize();
+    },
     setTargets: (targets) => sheet.setTargets(targets),
     pen: {
       down: (x, y) => sheet.pen?.down(x, y),

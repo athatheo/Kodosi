@@ -108,10 +108,10 @@ bool DesktopFileIntegration::requestFiles(const QString& purpose)
     });
 }
 
-bool DesktopFileIntegration::requestPageFiles(const QString& sessionId, const bool several)
+bool DesktopFileIntegration::requestPageFiles(const QString& sessionId, const QString& chooser, const bool several)
 {
     return pickFiles(tr("Choose files for this page"), several,
-        [this, sessionId](const QList<QUrl>& files) { emit pageFilesPicked(sessionId, files); });
+        [this, sessionId, chooser](const QList<QUrl>& files) { emit pageFilesPicked(sessionId, chooser, files); });
 }
 
 bool DesktopFileIntegration::requestDosiFiles()

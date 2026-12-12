@@ -48,6 +48,7 @@ public struct CanvasScreenView: View {
                     UncontrolledLine(computer: session.hostLabel)
                 }
                 ScreenStage(computer: session.hostLabel, feed: feed, typing: typing)
+                    .id(feed.shareID)
             }
         }
     }
@@ -114,6 +115,7 @@ private struct ThisScreen: View {
 }
 
 private struct ScreenStage: View {
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.onScreen) private var onScreen
@@ -126,7 +128,6 @@ private struct ScreenStage: View {
 
     private struct Watch: Equatable {
         let onScreen: Bool
-        let shared: Bool
         let tries: Int
     }
 
@@ -137,14 +138,17 @@ private struct ScreenStage: View {
             let placement = feed.placement(in: area.size)
             ZStack {
                 theme.colors.terminal
-                VideoView(feed: feed, placement: placement, resting: showing == .resting)
-                    .opacity(pictured ? 1 : 0)
+                if feed.shared {
+                    VideoView(feed: feed, placement: placement, resting: showing == .resting)
+                        .opacity(pictured ? 1 : 0)
+                }
                 if pictured, feed.access?.input != false {
                     ScreenInputArea(feed: feed, typing: typing, inside: $inside)
+                        .onDisappear { inside = false }
                 }
                 if pictured {
                     ScreenPointer(feed: feed, placement: placement, size: area.size)
-                        .opacity(inside ? 0 : 1)
+                        .opacity(inside && appearsActive ? 0 : 1)
                 }
                 VideoCover(showing: showing, computer: computer, failed: String(localized: "Can't show the screen", bundle: .module),
                            failure: feed.failure, identifier: "canvas.screen") { tries += 1 }
@@ -155,23 +159,17 @@ private struct ScreenStage: View {
         .clipped()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { feed.viewSize = $0 }
         .onChange(of: displayScale, initial: true) { _, scale in feed.viewScale = scale }
-        .onChange(of: feed.access?.input) { _, input in
-            if input == false {
-                inside = false
-            }
-        }
         .onChange(of: feed.offline) { _, offline in
             if !offline, feed.failure != nil {
                 tries += 1
             }
         }
-        .task(id: Watch(onScreen: onScreen, shared: feed.shared, tries: tries)) {
+        .task(id: Watch(onScreen: onScreen, tries: tries)) {
             if onScreen, feed.shared {
-                feed.copied = { words in
+                await feed.watch { words in
                     Pasteboard.copy(words)
                     copies += 1
                 }
-                await feed.watch()
             }
         }
     }
@@ -187,7 +185,7 @@ private struct ScreenPointer: View {
     var body: some View {
         if let placement, let pointer = feed.pointer, let shape = feed.shapes[pointer.shape], shape.size.width > 0 {
             let scale = max(placement.fit(in: size), Self.smallest)
-            let at = placement.viewPoint(CGPoint(x: pointer.x, y: pointer.y), in: size)
+            let at = placement.viewPoint(feed.aiming ?? CGPoint(x: pointer.x, y: pointer.y), in: size)
             Image(decorative: shape.image, scale: CGFloat(shape.image.width) / shape.size.width)
                 .resizable()
                 .frame(width: shape.size.width * scale, height: shape.size.height * scale)
@@ -230,6 +228,16 @@ private struct ScreenBar: View {
                 .transition(.opacity)
             }
             Spacer(minLength: 0)
+            #if os(iOS)
+                if feed.access?.input != false {
+                    @Bindable var screen = feed
+                    Toggle(isOn: $screen.trackpad) { Text("Trackpad", bundle: .module) }
+                        .toggleStyle(.button)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("canvas.screen.trackpad")
+                        .accessibilityHint(Text("Slide to move, tap to click, hold to drag. Scroll with two fingers.", bundle: .module))
+                }
+            #endif
         }
         .padding(.horizontal, 6).frame(height: control + 8)
         .animation(theme.motion.snappy, value: feed.zoom > 1)

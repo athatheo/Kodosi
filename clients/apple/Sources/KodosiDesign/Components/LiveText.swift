@@ -704,7 +704,7 @@ private final class LiveLine: CALayer {
         line.draw(at: origin, in: context)
     }
 
-    override func action(forKey _: String) -> (any CAAction)? {
+    override func action(forKey _: String) -> any CAAction? {
         nil
     }
 }

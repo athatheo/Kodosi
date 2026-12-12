@@ -99,6 +99,7 @@
     <string name="settings">設定</string>
     <string name="dosi">Dosi</string>
     <string name="notes">ノート</string>
+    <string name="notes_export_failed">ファイルを保存できませんでした。別の保存先をお試しください。</string>
     <string name="machines">マシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>
@@ -332,6 +333,7 @@
     <string name="stop">停止</string>
     <string name="take_back">取り消す</string>
     <string name="queued_message">コンピューターを待機中</string>
+    <string name="chat_answer_unconfirmed">回答を確認できませんでした。再送する前にご確認ください。</string>
     <string name="your_answer">自分の回答</string>
     <string name="thinking">思考中</string>
     <string name="dosi_fresh_start">新しいスタート</string>
@@ -397,6 +399,8 @@
     <string name="screen_display">ディスプレイ %1$d</string>
     <string name="screen_window">ウインドウ</string>
     <string name="screen_choose">別のディスプレイやウインドウを表示</string>
+    <string name="screen_trackpad">トラックパッド</string>
+    <string name="screen_trackpad_hint">指を滑らせて移動、タップでクリック、長押しでドラッグ。2本指でスクロールできます。</string>
     <string name="screen_whole">画面全体を表示</string>
     <string name="screen_sharing_off">%1$s で共有がオフになっています</string>
     <string name="computer_offline">%1$s はオフラインです</string>
@@ -412,6 +416,12 @@
     <string name="choose_file">ファイルを選択</string>
     <string name="browser_menu">ページメニュー</string>
     <string name="shared">共有中</string>
+    <string name="browser_listen">このデバイスで音声をオンにする</string>
+    <string name="browser_mute">このデバイスで消音する</string>
+    <string name="browser_sound_hint">音が出ない場合は、動画を一時停止してから再生を再開してください。</string>
+    <string name="browser_sign_in_options">ログイン方法</string>
+    <string name="browser_passkey_help">ここではパスキーを使えません。サイトで確認コードや専用アプリでの承認など、別の方法を選んでください。</string>
+    <string name="browser_private_sign_ins">プライベートなセッションでは、このセッションを実行中のコンピュータの「設定 › ブラウザ」でログイン情報をコピーできます。</string>
     <string name="browser_shared_explained">このセッションは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。セッションの全員がそれを使います。</string>
     <string name="session_actions">セッションの操作</string>
     <string name="interrupt">中断</string>
@@ -541,6 +551,8 @@
     <string name="chat_allow">許可</string>
     <string name="chat_deny">拒否</string>
     <string name="chat_always">常に %1$s</string>
+    <string name="chat_this_session">このセッション · %1$s</string>
+    <string name="chat_answer_terminal">ターミナルで回答</string>
     <string name="chat_keep_planning">計画を続ける</string>
     <string name="chat_approve_ask">承認して、変更ごとに確認</string>
     <string name="chat_approve_edits">承認して、変更を許可</string>

@@ -3,6 +3,7 @@ package com.kodosi.mobile.canvas
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -53,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,7 +99,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.PopupProperties
-import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -132,7 +133,9 @@ import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
 import java.text.NumberFormat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
 @Composable
@@ -152,6 +155,18 @@ fun BrowserScreen(
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     val feed = remember(session) { model.video.browser(session) }
     val window by feed.window.collectAsStateWithLifecycle()
+    val sound by feed.sound.collectAsStateWithLifecycle()
+    var soundHint by remember(feed) { mutableStateOf(false) }
+    LaunchedEffect(sound) {
+        soundHint = false
+        val listener = sound ?: return@LaunchedEffect
+        delay(1000)
+        if (listener.waiting) {
+            soundHint = true
+            withTimeoutOrNull(4000) { listener.awaitSound() }
+            soundHint = false
+        }
+    }
     val icons by feed.icons.collectAsStateWithLifecycle()
     val picture by feed.picture.collectAsStateWithLifecycle()
     val live by feed.live.collectAsStateWithLifecycle()
@@ -162,9 +177,10 @@ fun BrowserScreen(
     val address = remember { BrowserAddress(browser.tabs.firstOrNull { it.active }?.url.orEmpty()) }
     val addressFocus = remember { FocusRequester() }
     var addressFocused by remember { mutableStateOf(false) }
-    var view by remember { mutableStateOf<BrowserSurface?>(null) }
+    var view by remember(feed) { mutableStateOf<BrowserSurface?>(null) }
     val dialogText = rememberTextFieldState()
     var explaining by remember { mutableStateOf(false) }
+    var signInHelp by remember { mutableStateOf(false) }
     val feedTabs = window.objects("tabs")
     val tabs = remember(feedTabs, browser.tabs) {
         feedTabs.map {
@@ -177,6 +193,10 @@ fun BrowserScreen(
         }.ifEmpty { browser.tabs }
     }
     val awake = browser.state != "asleep" && window.isNotEmpty()
+    val canListen = awake && !offline && browser.problem == null && failure == null && "selection" in window
+    LaunchedEffect(feed, canListen) {
+        if (!canListen) feed.stopListening()
+    }
     val adblock = window["adblock"] as? JsonObject
     val adblockEnabled = adblock?.get("enabled")?.toString() != "false"
     val adblockPaused = adblockEnabled && adblock?.flag("paused") == true
@@ -184,22 +204,25 @@ fun BrowserScreen(
     val blockedCount = activeFeedTab?.number("blocked")?.toInt() ?: 0
     val dialog = window["dialog"] as? JsonObject
     val menu = window["menu"] as? JsonObject
-    val chooser = window["chooser"] as? JsonObject
-    var picking by remember { mutableStateOf(false) }
-    var several by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+    val selection by feed.files.state.collectAsStateWithLifecycle()
+    val chooser = selection.dialog
+
+    fun picked(files: List<Uri>) {
         scope.launch {
-            val paths = mutableListOf<String>()
-            model.runAction {
-                for (file in files.take(if (several) files.size else 1)) {
-                    SentFiles.withCopy(context, file) { model.canvas.attach(session, it.absolutePath, page = true) }
-                        ?.let(paths::add)
+            feed.files.finish(files, feed::input) { file ->
+                var key: String? = null
+                model.runAction {
+                    key = SentFiles.withCopy(context, file) {
+                        model.canvas.attach(session, it.absolutePath, page = true)
+                    }
                 }
+                key
             }
-            feed.input(fields("kind" to "files", "paths" to paths))
-            picking = false
         }
     }
+
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked(listOfNotNull(it)) }
+    val multiple = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::picked)
     val strip = rememberLazyListState()
     val active = tabs.indexOfFirst { it.active }
     val tab = tabs.getOrNull(active)
@@ -294,6 +317,15 @@ fun BrowserScreen(
                 },
                 enabled = awake
             )
+            ActionIcon(
+                AppSymbol.SPEAKER,
+                if (sound == null) R.string.browser_listen else R.string.browser_mute,
+                { feed.toggleSound(context) },
+                enabled = canListen || sound != null,
+                open = sound != null,
+                solid = sound != null
+            )
+            ActionIcon(AppSymbol.KEY, R.string.browser_sign_in_options, { signInHelp = true }, enabled = awake)
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -411,17 +443,22 @@ fun BrowserScreen(
                     Text(stringResource(R.string.shared), style = KodosiType.footnote, color = colors.inkMuted)
                 }
             }
-            KeyboardButton(view, enabled = awake)
+            KeyboardButton(view, enabled = shows == BrowserShows.LIVE && awake)
         }
         window.objects("downloads").firstOrNull { !it.flag("done") }?.let {
             ProgressCaption(it.string("name").orEmpty())
         }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(DarkColors.terminal)) {
-            AndroidView(
-                factory = { BrowserSurface(it, feed).also { created -> view = created } },
-                update = { it.show(page, pictureSize, zoom) },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(feed) {
+                AndroidView(
+                    factory = { BrowserSurface(it, feed).also { created -> view = created } },
+                    update = {
+                        it.interactive = shows == BrowserShows.LIVE && awake
+                        it.show(page, pictureSize, zoom)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             val lastPicture = still
             if (shows == BrowserShows.RESTING && !picture && lastPicture != null) {
                 Image(
@@ -492,6 +529,16 @@ fun BrowserScreen(
                         BrowserShows.LIVE, BrowserShows.RESTING -> Unit
                     }
                 }
+                if (soundHint && sound != null && shows == BrowserShows.LIVE) {
+                    Text(
+                        stringResource(R.string.browser_sound_hint),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp)
+                            .raised(colors, RoundedCornerShape(16.dp), fill = colors.lifted)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        style = KodosiType.footnote,
+                        color = colors.ink
+                    )
+                }
                 ReconnectingNotice(
                     shows == BrowserShows.RESTING,
                     Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
@@ -525,6 +572,23 @@ fun BrowserScreen(
                 KodosiTextButton(onClick = {
                     feed.input(fields("kind" to "dialog", "accept" to false))
                 }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+    if (signInHelp) {
+        KodosiDialog(
+            onDismissRequest = { signInHelp = false },
+            title = { Text(stringResource(R.string.browser_sign_in_options)) },
+            text = {
+                val scopeText = if (browser.ownSignIns) {
+                    R.string.browser_shared_explained
+                } else {
+                    R.string.browser_private_sign_ins
+                }
+                Text(stringResource(R.string.browser_passkey_help) + "\n\n" + stringResource(scopeText))
+            },
+            confirmButton = {
+                KodosiTextButton(onClick = { signInHelp = false }) { Text(stringResource(R.string.ok)) }
             }
         )
     }
@@ -592,20 +656,25 @@ fun BrowserScreen(
             }
         )
     }
-    if (chooser != null && !picking) {
+    if (chooser != null) {
         KodosiDialog(
-            onDismissRequest = { feed.input(fields("kind" to "files", "paths" to emptyList<String>())) },
+            onDismissRequest = { feed.files.cancel(chooser, feed::input) },
             title = { Text(stringResource(R.string.choose_file)) },
             confirmButton = {
                 KodosiTextButton(onClick = {
-                    several = chooser.flag("several")
-                    picking = true
-                    picker.launch(arrayOf("*/*"))
+                    if (feed.files.begin(chooser)) {
+                        val picker = if (chooser.flag("several")) multiple else single
+                        try {
+                            picker.launch(arrayOf("*/*"))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            picked(emptyList())
+                        }
+                    }
                 }) { Text(stringResource(R.string.choose_file)) }
             },
             dismissButton = {
                 KodosiTextButton(onClick = {
-                    feed.input(fields("kind" to "files", "paths" to emptyList<String>()))
+                    feed.files.cancel(chooser, feed::input)
                 }) { Text(stringResource(R.string.cancel)) }
             }
         )
@@ -663,19 +732,17 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
 
     fun keepStill() {
         val surface = video.holder.surface
-        if (!surface.isValid || !feed.picture.value || video.width < 2 || video.height < 2) return
-        val still = createBitmap(video.width / 2, video.height / 2)
+        if (!surface.isValid || !feed.shows(surface)) return
+        val still = feed.beginStill(video.width, video.height) ?: return
         val requested = runCatching {
             PixelCopy.request(
                 video,
                 still,
-                { copied ->
-                    if (copied == PixelCopy.SUCCESS) feed.keep(still) else still.recycle()
-                },
+                { copied -> feed.finishStill(still, copied == PixelCopy.SUCCESS) },
                 Handler(Looper.getMainLooper())
             )
         }
-        if (requested.isFailure) still.recycle()
+        if (requested.isFailure) feed.finishStill(still, false)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) =
@@ -683,7 +750,7 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         keepStill()
-        feed.detach()
+        feed.detach(holder.surface)
     }
 }
 

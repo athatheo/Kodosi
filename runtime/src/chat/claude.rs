@@ -50,6 +50,7 @@ pub(super) struct Claude {
     held: bool,
     changing: Option<HashMap<String, String>>,
     linked: bool,
+    awaiting_session: bool,
     conversation: String,
     model: Option<String>,
     ways: Ways,
@@ -139,7 +140,7 @@ struct Asked {
     kind: AskKind,
     call: Option<String>,
     input: Value,
-    suggestions: Vec<Value>,
+    offer: Option<Value>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -201,7 +202,7 @@ impl Claude {
         };
         show_state(
             chat,
-            self.linked,
+            self.linked && !self.awaiting_session,
             self.compacting || self.turn.is_some(),
             now,
         );
@@ -251,9 +252,12 @@ impl Claude {
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let conversation = text(event, "session");
-        let other = !self.conversation.is_empty()
-            && !conversation.is_empty()
-            && self.conversation != conversation;
+        let other = !self.conversation.is_empty() && self.conversation != conversation;
+        if other {
+            self.handed.clear();
+            chat.return_pending();
+        }
+        self.awaiting_session = false;
         let closed = if other || event.get("rewound").and_then(Value::as_bool) == Some(true) {
             self.renew(chat)
         } else {
@@ -821,11 +825,11 @@ impl Claude {
 
     fn ask(&mut self, chat: &mut Chat, event: &Value) {
         let (id, name) = (text(event, "ask"), text(event, "tool"));
-        if id.is_empty() {
+        if !chat.can_ask(id) {
             return;
         }
         let input = event.get("input").cloned().unwrap_or(Value::Null);
-        let suggestions = list(event, "suggestions").cloned().collect::<Vec<_>>();
+        let mut offer = None;
         let call = words(event, "call");
         let item = call
             .as_ref()
@@ -848,22 +852,27 @@ impl Claude {
                     text,
                 },
             ),
-            _ => (
-                AskKind::Permission,
-                AskBody::Permission {
-                    tool: Box::new(ChatTool {
-                        state: ToolState::Asking,
-                        ..asking
-                    }),
-                    always: suggestions
-                        .first()
-                        .and_then(|suggestion| always(suggestion, &places)),
-                    helper: self
-                        .helpers
-                        .get(text(event, "agent"))
-                        .map_or_default(|helper| helper.task.clone()),
-                },
-            ),
+            _ => {
+                let always = list(event, "suggestions").next().and_then(|suggestion| {
+                    let shown = always(suggestion)?;
+                    offer = Some(suggestion.clone());
+                    Some(shown)
+                });
+                (
+                    AskKind::Permission,
+                    AskBody::Permission {
+                        tool: Box::new(ChatTool {
+                            state: ToolState::Asking,
+                            ..asking
+                        }),
+                        always,
+                        helper: self
+                            .helpers
+                            .get(text(event, "agent"))
+                            .map_or_default(|helper| helper.task.clone()),
+                    },
+                )
+            }
         };
         if let Some(item) = &item {
             chat.change_tool(item, |tool| tool.state = ToolState::Asking);
@@ -875,7 +884,7 @@ impl Claude {
                 kind,
                 call,
                 input,
-                suggestions,
+                offer,
             },
         );
         chat.ask(ChatAsk {
@@ -883,6 +892,22 @@ impl Claude {
             item,
             body,
         });
+    }
+
+    fn finish_ask(&mut self, chat: &mut Chat, id: &str, state: ToolState) {
+        let Some(asked) = self.asked.remove(id) else {
+            return;
+        };
+        chat.close_asks(|open| open.id == id);
+        if let Some(call) = asked.call
+            && let Some(item) = self.calls.get(&call).and_then(|call| call.item.as_deref())
+        {
+            chat.change_tool(item, |tool| {
+                if tool.state == ToolState::Asking {
+                    tool.state = state;
+                }
+            });
+        }
     }
 
     fn decided(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
@@ -1031,7 +1056,10 @@ impl Claude {
 
     fn end(&mut self, chat: &mut Chat, reason: &str) -> Vec<String> {
         if matches!(reason, "clear" | "resume") {
-            return self.renew(chat);
+            // The hook remains connected until it reports the next session ID.
+            let closed = self.renew(chat);
+            self.awaiting_session = true;
+            return closed;
         }
         self.relinked(chat);
         self.lost(chat)
@@ -1182,6 +1210,14 @@ impl Agent for Claude {
             "turnEnd" if helper.is_empty() => closed = self.end_turn(chat, event, at),
             "turnEnd" => self.end_helper(chat, helper, text(event, "reason")),
             "ask" => self.ask(chat, event),
+            "releaseAsk" => {
+                // Claude may still decide in the terminal. Returning control is
+                // neither a refusal nor an indication that the tool has run.
+                if let Some(id) = words(event, "ask") {
+                    self.finish_ask(chat, &id, ToolState::Preparing);
+                    closed.push(id);
+                }
+            }
             "decided" => closed = self.decided(chat, event),
             "done" => self.done(chat, event),
             "halted" => self.halted(chat, event),
@@ -1303,6 +1339,7 @@ impl Agent for Claude {
 
     fn decision(
         &mut self,
+        _chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
@@ -1312,7 +1349,7 @@ impl Agent for Claude {
             (AskKind::Permission, ChatAnswer::Allow) => json!({"behavior": "allow"}),
             (AskKind::Permission, ChatAnswer::Always) => json!({
                 "behavior": "allow",
-                "updatedPermissions": [asked.suggestions.first()?],
+                "updatedPermissions": [asked.offer.as_ref()?],
             }),
             (_, ChatAnswer::Deny { text: Some(words) }) if !words.trim().is_empty() => {
                 self.said = Some((words.trim().to_owned(), by.cloned()));
@@ -1370,37 +1407,21 @@ impl Agent for Claude {
     }
 
     fn answered(&mut self, chat: &mut Chat, ask: &str, decision: &Value) -> bool {
-        let said = self.said.take();
-        let Some(asked) = self.asked.remove(ask) else {
-            return true;
+        let state = if text(decision, "behavior") == "allow" {
+            ToolState::Running
+        } else {
+            ToolState::Denied
         };
-        chat.close_asks(|open| open.id == ask);
-        if let Some((words, by)) = said {
+        self.finish_ask(chat, ask, state);
+        if let Some((words, by)) = self.said.take() {
             chat.push(crate::identity::now_ms(), person(&words, by));
-        }
-        let allowed = text(decision, "behavior") == "allow";
-        let item = asked
-            .call
-            .as_ref()
-            .and_then(|call| self.calls.get(call))
-            .and_then(|call| call.item.clone());
-        if let Some(item) = item {
-            chat.change_tool(&item, |tool| {
-                if tool.state == ToolState::Asking {
-                    tool.state = if allowed {
-                        ToolState::Running
-                    } else {
-                        ToolState::Denied
-                    };
-                }
-            });
         }
         self.show(chat);
         true
     }
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
-        if !self.linked || self.held {
+        if !self.linked || self.awaiting_session || self.held {
             return Vec::new();
         }
         let mut commands = Vec::new();
@@ -1481,7 +1502,7 @@ impl Agent for Claude {
         Some(json!({"do": "set", "key": key, "value": typed}))
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
         if !chat.asks().is_empty() {
             return Stop::Decisions(
                 chat.asks()
@@ -1764,34 +1785,41 @@ fn questions(input: &Value) -> Vec<ChatQuestion> {
         .collect()
 }
 
-fn always(suggestion: &Value, places: &Places) -> Option<AskAlways> {
-    match text(suggestion, "type") {
+fn always(suggestion: &Value) -> Option<AskAlways> {
+    let session = match text(suggestion, "destination") {
+        "session" => true,
+        "userSettings" | "projectSettings" | "localSettings" => false,
+        _ => return None,
+    };
+    // A single suggestion can grant multiple rules. Only return an update
+    // when its complete scope fits the offer a person sees.
+    let label = match text(suggestion, "type") {
         "addRules" if text(suggestion, "behavior") == "allow" => {
-            let rule = list(suggestion, "rules").next()?;
-            let (tool, content) = (text(rule, "toolName"), text(rule, "ruleContent"));
-            let shown = match kind(tool) {
-                ToolKind::Read | ToolKind::Edit | ToolKind::Write | ToolKind::Search => {
-                    places.rule(content)
-                }
-                _ => content.to_owned(),
+            let [rule] = suggestion.get("rules")?.as_array()?.as_slice() else {
+                return None;
             };
-            Some(AskAlways::Rule {
-                tool: start_of(tool, MOST_TARGET).to_owned(),
-                text: start_of(&shown, MOST_TARGET).to_owned(),
-            })
+            let tool = rule.get("toolName")?.as_str()?;
+            let content = rule.get("ruleContent")?.as_str()?;
+            if tool.is_empty() || content.is_empty() {
+                return None;
+            }
+            format!("{tool}({content})")
         }
-        "setMode" => Some(AskAlways::Mode {
-            mode: mode(text(suggestion, "mode"))?,
-        }),
-        "addDirectories" => Some(AskAlways::Folder {
-            name: start_of(
-                &places.file(list(suggestion, "directories").next()?.as_str()?),
-                MOST_TARGET,
-            )
-            .to_owned(),
-        }),
-        _ => None,
-    }
+        "setMode" => {
+            return Some(AskAlways::Mode {
+                mode: mode(text(suggestion, "mode"))?,
+                session,
+            });
+        }
+        "addDirectories" => {
+            let [folder] = suggestion.get("directories")?.as_array()?.as_slice() else {
+                return None;
+            };
+            folder.as_str()?.to_owned()
+        }
+        _ => return None,
+    };
+    AskAlways::rule(label, session)
 }
 
 fn finish(tool: &mut ChatTool, output: &str) {

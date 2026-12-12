@@ -1127,6 +1127,43 @@ impl LocalActor {
                 "Another terminal view controls the size. Focus this view to resize it."
             ))));
         }
+        // A viewer can take sizing authority without changing the grid. Replaying
+        // an identical resize can clear a shell prompt and wake every viewer.
+        let changed = self.size != size || self.cell != cell;
+        if changed {
+            self.resize_grid(size, cell, width, height).await?;
+        }
+        let taken_turn = self
+            .requested
+            .values()
+            .map(|requested| requested.taken_turn)
+            .max()
+            .map_or(1, |latest| latest + 1);
+        self.requested.insert(
+            controller,
+            RequestedSize {
+                size,
+                geometry,
+                taken_turn,
+            },
+        );
+        self.resize_owner = Some(ResizeOwner {
+            controller,
+            authorization,
+        });
+        if changed {
+            self.publish_size(size, cell);
+        }
+        Ok(())
+    }
+
+    async fn resize_grid(
+        &mut self,
+        size: TerminalSize,
+        cell: CellPixels,
+        width: Option<u16>,
+        height: Option<u16>,
+    ) -> std::result::Result<(), ResizeError> {
         self.pty
             .resize(size.rows(), size.cols(), width, height)
             .map_err(Error::from)
@@ -1157,25 +1194,6 @@ impl LocalActor {
             self.enqueue(Bytes::from(bytes), None)
                 .map_err(ResizeError::Diverged)?;
         }
-        let taken_turn = self
-            .requested
-            .values()
-            .map(|requested| requested.taken_turn)
-            .max()
-            .map_or(1, |latest| latest + 1);
-        self.requested.insert(
-            controller,
-            RequestedSize {
-                size,
-                geometry,
-                taken_turn,
-            },
-        );
-        self.resize_owner = Some(ResizeOwner {
-            controller,
-            authorization,
-        });
-        self.publish_size(size, cell);
         Ok(())
     }
 

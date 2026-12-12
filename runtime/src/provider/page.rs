@@ -37,6 +37,14 @@ impl Page {
         Ok(true)
     }
 
+    pub(super) fn more(self, provider: Provider) -> ConversationListPage {
+        let last = self
+            .items
+            .last()
+            .map(|item| item.native_conversation_id.clone());
+        self.end(provider, last.as_deref())
+    }
+
     pub(super) fn end(self, provider: Provider, last: Option<&str>) -> ConversationListPage {
         ConversationListPage {
             items: self.items,
@@ -57,20 +65,6 @@ pub(super) fn after(cursor: Option<&str>, provider: Provider) -> Result<Option<&
         .strip_prefix(provider.executable())
         .and_then(|rest| rest.strip_prefix(':'))
         .ok_or_else(|| "Cursor belongs to a different provider".to_owned())?;
-    match provider {
-        Provider::Claude => {
-            storage::conversation_id(id)?;
-        }
-        Provider::Copilot if !is_copilot_id(id) => {
-            return Err("Invalid conversation cursor".to_owned());
-        }
-        Provider::Copilot => {}
-    }
+    storage::validate_conversation_id(id)?;
     Ok(Some(id))
-}
-
-pub(super) fn is_copilot_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() < MOST_CURSOR_BYTES - Provider::Copilot.executable().len()
-        && !id.chars().any(char::is_control)
 }

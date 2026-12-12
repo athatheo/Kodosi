@@ -337,11 +337,17 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   Computer zum ersten Mal einen geteilten Browser öffnest, lädt Kodosi automatisch den Kodosi
   Browser herunter, deshalb dauert es einen Moment.
 - Um deine bestehenden Browser-Anmeldungen in privaten Sessions weiterzuverwenden, klicke unter
-  **Einstellungen › Browser** neben dem jeweiligen Browser auf **Kopieren**. Mit **Entfernen**
+  **Einstellungen › Browser** neben dem jeweiligen Browser auf **Kopieren…**. Mit **Entfernen**
   löschst du die kopierten Daten wieder, und **Alle entfernen** löscht sämtliche Anmeldungen und
   Websitedaten in privaten Sessions. Wenn macOS den Zugriff auf die Daten eines Browsers
   einschränkt (etwa bei Safari), klicke neben dem Browser auf **Erlauben…**, um
   Festplattenvollzugriff zu gewähren.
+- Der Ton ist anfangs aus. Über das Lautsprechersymbol hörst du den aktiven Tab auf diesem
+  Gerät. Läuft bereits ein Video, musst du es eventuell kurz anhalten und wieder starten. Die
+  Wiedergabe steuerst du für alle. Beim Tabwechsel geht der Ton wieder aus.
+- Über das Schlüsselsymbol findest du Anmeldeoptionen. Passkeys bleiben im ursprünglichen Browser.
+  Gib die genaue Domain ein, um nur diese Website zu kopieren, oder wähle **Alle Websites**.
+  Agenten in privaten Sessions auf diesem Computer können die kopierten Anmeldungen nutzen.
 - **Werbung und Tracker blockieren** ist unter **Einstellungen › Browser** standardmäßig aktiviert.
   Klicke auf das Schild-Symbol in der Adressleiste, um zu sehen, was auf der aktuellen Website
   blockiert wurde, oder das Blockieren für diese Website auszuschalten, und verwalte Ausnahmen unter

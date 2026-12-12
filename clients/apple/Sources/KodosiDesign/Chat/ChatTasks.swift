@@ -4,7 +4,7 @@ import SwiftUI
 struct ChatTasks: View {
     @Environment(\.theme) private var theme
     let tasks: [ChatTask]
-    @State private var open = false
+    @Binding var open: Bool
 
     var body: some View {
         let done = tasks.count { $0.state == .done }

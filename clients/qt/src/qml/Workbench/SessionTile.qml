@@ -482,7 +482,7 @@ Item {
 
                         CanvasDock {
                             anchors.verticalCenter: parent.verticalCenter
-                            sessionId: root.sessionId
+                            session: root.session
                             identifier: root.objectName + ".canvas"
                             compact: true
                             visible: !!root.session.canvas && ((root.session.canvas.items || []).length > 0

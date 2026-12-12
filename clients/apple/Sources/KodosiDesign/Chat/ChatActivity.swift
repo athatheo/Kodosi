@@ -131,6 +131,13 @@ struct ChatSources: View {
 struct ChatFindHit: Equatable {
     let row: String
     let target: String
+    var matchesLabel = false
+
+    @MainActor
+    func matches(_ query: String, in chat: SessionChat) -> Bool {
+        guard !matchesLabel, let writing = chat.writing(target) else { return true }
+        return writing.text.localizedCaseInsensitiveContains(query)
+    }
 }
 
 extension ChatRow {
@@ -143,11 +150,20 @@ extension ChatRow {
             items.compactMap { item in
                 switch item.body {
                 case let .tool(tool):
-                    tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
-                case let .reasoning(text, live), let .text(text, live):
-                    (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
+                    if includeLive, tool.liveText != nil {
+                        let header = if case let .command(command, _, _)? = tool.detail {
+                            command
+                        } else {
+                            ""
+                        }
+                        let label = contains(tool.name) || contains(tool.target) || contains(header)
+                        return ChatFindHit(row: id, target: item.id, matchesLabel: label)
+                    }
+                    return tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
+                case let .reasoning(text, live):
+                    return (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
                 default:
-                    nil
+                    return nil
                 }
             }
         }
@@ -155,9 +171,9 @@ extension ChatRow {
         case let .person(said, _):
             let relayWords = said.relay.map { [$0.person, $0.agentLabel, $0.session, $0.project] } ?? []
             return contains(said.text) || said.files.contains { contains($0.name) } || relayWords.contains(where: contains) ? one : []
-        case let .answer(text, live, _), let .reasoning(text, live):
+        case let .answer(text, live, _), let .plan(text, live, _), let .reasoning(text, live):
             return (includeLive && live) || contains(text) ? one : []
-        case let .plan(text, _, _), let .pictures(_, text): return contains(text) ? one : []
+        case let .pictures(_, text): return contains(text) ? one : []
         case let .work(items, _): return trailHits(items)
         case let .canvasFile(_, name): return contains(name) ? one : []
         case let .sources(values): return values.contains { contains($0.label) || contains($0.url) } ? one : []
@@ -186,31 +202,61 @@ private extension ChatTool {
     }
 }
 
+/// Remember the item even when older matches arrive or several tools share a row.
+struct ChatFindSelection: Equatable {
+    let query: String
+    let index: Int
+    let hit: ChatFindHit
+
+    init?(_ hits: [ChatFindHit], query: String, keeping previous: Self?, step: Int = 0) {
+        guard !hits.isEmpty else { return nil }
+        let position: Int
+        if let previous, previous.query == query {
+            let index = min(previous.index, hits.count - 1)
+            position = hits[index].target == previous.hit.target ? index : hits.firstIndex { $0.target == previous.hit.target } ?? index
+        } else {
+            position = 0
+        }
+        self.query = query
+        index = (position + step + hits.count) % hits.count
+        hit = hits[index]
+    }
+}
+
 struct ChatFindBar: View {
     @Environment(\.theme) private var theme
     @Binding var query: String
-    let index: Int
-    let count: Int
-    let move: (Int) -> Void
+    let hits: [ChatFindHit]
+    @Binding var selection: ChatFindSelection?
     let close: () -> Void
     @FocusState private var focused: Bool
 
+    private func move(_ step: Int) {
+        selection = ChatFindSelection(hits, query: query, keeping: selection, step: step)
+    }
+
     var body: some View {
+        let current = ChatFindSelection(hits, query: query, keeping: selection)
         HStack(spacing: 5) {
             Image(icon: .search).foregroundStyle(theme.colors.inkMuted)
             TextField(text: $query) { Text("Find in chat", bundle: .module) }
                 .textFieldStyle(.plain).focused($focused)
                 .onSubmit { move(1) }.accessibilityIdentifier("chat.find.query")
             if !query.isEmpty {
-                Text(verbatim: "\(count == 0 ? 0 : index + 1)/\(count)").appTextStyle(.monoCaption)
+                Text(verbatim: "\((current?.index ?? -1) + 1)/\(hits.count)").appTextStyle(.monoCaption)
             }
             IconButton(title: "Previous", bundle: .module, symbol: .arrowUp, identifier: "chat.find.previous", size: 24) { move(-1) }
-                .disabled(count < 2)
+                .disabled(hits.count < 2)
             IconButton(title: "Next", bundle: .module, symbol: .arrowDown, identifier: "chat.find.next", size: 24) { move(1) }
-                .disabled(count < 2)
+                .disabled(hits.count < 2)
             IconButton(title: "Close", bundle: .module, symbol: .close, identifier: "chat.find.close", size: 24, action: close)
         }
         .appTextStyle(.footnote).padding(6).well(Radius.md).padding(.horizontal, 10)
+        .onChange(of: current, initial: true) { _, next in
+            if let next, next != selection {
+                selection = next
+            }
+        }
         .onKeyPress(.escape) { close(); return .handled }
         .task { focused = true }
     }

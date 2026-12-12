@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 
 struct kodosi_video_frame_t;
 
@@ -55,6 +56,7 @@ public:
     [[nodiscard]] virtual bool take(const Frame& frame) noexcept = 0;
     virtual void hand(QByteArrayView message) noexcept = 0;
     virtual void stale(bool stale) noexcept = 0;
+    virtual void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept = 0;
 };
 
 class VideoWatcher {
@@ -125,7 +127,7 @@ class RuntimeBridge : public QObject, public TerminalCommandDispatcher, public V
     Q_OBJECT
 public:
     using Result = CommandDispatcher::Result;
-    static constexpr std::uint32_t protocolVersion = 145;
+    static constexpr std::uint32_t protocolVersion = 146;
 
     explicit RuntimeBridge(QObject* parent = nullptr);
     RuntimeBridge(TerminalEventSink& terminalSink, QObject* parent = nullptr);
@@ -198,7 +200,7 @@ private:
     void catchUp(std::uint64_t generation);
     void deliverEvent(const QByteArray& payload);
     static RuntimeBridge* resolve(void* userdata) noexcept;
-    static void event(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept;
+    static void runtimeEvent(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept;
     static void terminalData(const char*, const char*, std::uint64_t, std::uint64_t, const std::uint8_t*,
         std::uintptr_t, void*) noexcept;
     static void terminalControl(
@@ -210,6 +212,7 @@ private:
     static std::int32_t videoFrame(const char*, const kodosi_video_frame_t*, void*) noexcept;
     static void videoMessage(const char*, const std::uint8_t*, std::uintptr_t, void*) noexcept;
     static void videoStale(const char*, bool, void*) noexcept;
+    static void videoSound(const char*, std::uint32_t, const std::int16_t*, std::uintptr_t, void*) noexcept;
 };
 
 }

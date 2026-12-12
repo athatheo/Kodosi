@@ -416,10 +416,6 @@
         <translation>Websites in einer Seite, etwa ein YouTube-Video, erkennen dich</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>Nach dem Kopieren erkennen dich Websites in deinen privaten Sessions auf diesem Computer. Passkeys bleiben in ihrem eigenen Browser.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Chrome hält seine Anmeldungen unter Windows gesperrt, also melde dich im Canvas an.</translation>
     </message>
@@ -489,6 +485,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>Ausgenommene Websites</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>Agenten in deinen privaten Sessions auf diesem Computer können die kopierten Anmeldungen nutzen. Passkeys bleiben im Browser.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>Kopieren…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>Anmeldungen kopieren</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Domain</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>Alle Websites</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>Alle Websites kopieren</translation>
     </message>
 </context>
 <context>
@@ -603,6 +623,30 @@
             <numerusform>%n blockiert</numerusform>
             <numerusform>%n blockiert</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Turn on sound on this device</source>
+        <translation>Ton auf diesem Gerät einschalten</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Ton auf diesem Gerät ausschalten</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Wenn du nichts hörst, pausiere das Video und spiele es weiter.</translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>Anmeldeoptionen</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>Passkeys sind hier nicht verfügbar. Wähle auf der Website eine andere Methode, etwa einen Code oder die Bestätigung in der App.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>Für private Sessions kannst du auf dem Computer, auf dem diese Session läuft, unter „Einstellungen › Browser“ Anmeldungen kopieren.</translation>
     </message>
 </context>
 <context>
@@ -943,6 +987,14 @@
         <translation>Immer %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>Diese Sitzung · %1</translation>
+    </message>
+    <message>
+        <source>Answer in terminal</source>
+        <translation>Im Terminal antworten</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Senden</translation>
     </message>
@@ -953,6 +1005,10 @@
 </context>
 <context>
     <name>ChatDock</name>
+    <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>Deine Antwort wurde nicht bestätigt. Prüfe sie vor dem erneuten Senden.</translation>
+    </message>
     <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>Aufgaben: %1 von %2 fertig</translation>

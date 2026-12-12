@@ -9,8 +9,8 @@ use crate::{
 };
 
 const MOST_LINES: i64 = 1_048_576;
-const MOST_ROWS: u32 = 1_048_576;
-const MOST_COLUMNS: u32 = 16_384;
+pub(crate) const MOST_ROWS: u32 = 1_048_576;
+pub(crate) const MOST_COLUMNS: u32 = 16_384;
 
 fn no_sheet(id: &str) -> Refused {
     Refused::Invalid(format!("There is no sheet {id}."))

@@ -38,7 +38,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,6 +84,7 @@ import com.kodosi.mobile.chat.Reasoning
 import com.kodosi.mobile.chat.TalkNote
 import com.kodosi.mobile.chat.TalkNoteLine
 import com.kodosi.mobile.chat.matchMark
+import com.kodosi.mobile.chat.rememberChatFind
 import com.kodosi.mobile.chat.rememberDockAttachments
 import com.kodosi.mobile.chat.rememberTalkStart
 import com.kodosi.mobile.runtime.flag
@@ -246,9 +246,8 @@ fun DosiScreen(
             }
         }
     }
-    var match by rememberSaveable(needle) { mutableIntStateOf(0) }
-    val current = match.coerceAtMost(matches.lastIndex)
-    val matchHit = matches.getOrNull(current)
+    val search = if (finding) rememberChatFind(needle, matches) else null
+    val matchHit = search?.hit
     val matchRow = matchHit?.entryIndex
     LaunchedEffect(matchHit, needle) {
         if (matchRow != null) {
@@ -291,10 +290,8 @@ fun DosiScreen(
                 }
             }
         })
-        if (finding) {
-            ChatFind(query, matches.size, current + 1, move = { step ->
-                if (matches.isNotEmpty()) match = (current + step).mod(matches.size)
-            }, close = {
+        if (search != null) {
+            ChatFind(query, search, close = {
                 finding = false
                 focus.clearFocus()
                 keyboard?.hide()

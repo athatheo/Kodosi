@@ -22,10 +22,14 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 pub(super) enum Event {
     Stopped,
-    Failed(String),
+    Failed(u64, String),
     Changed,
     ClipboardChanged,
-    Copied(u32, String),
+    Copied {
+        generation: u64,
+        seen: u32,
+        text: String,
+    },
 }
 
 pub(super) fn serve(
@@ -132,6 +136,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 region,
                 width,
@@ -152,13 +157,13 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                if let Err(problem) = self.capture(wanted, settings).await {
-                    self.fail(problem).await;
+                if let Err(problem) = self.capture(generation, wanted, settings).await {
+                    self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
             ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover => self.encoder(Encoder::recover),
+            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
             ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
             ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
             ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
@@ -172,7 +177,11 @@ impl Session {
                     self.look().await;
                 }
             }
-            ToHelper::Clipboard { text } => self.clipboard.put(self.window, &text),
+            ToHelper::Clipboard { text } => {
+                if self.watched && self.away.is_none() {
+                    self.clipboard.put(self.window, &text);
+                }
+            }
             ToHelper::Ask => {}
             ToHelper::Look => {
                 self.tell(FromHelper::Access {
@@ -188,7 +197,12 @@ impl Session {
         true
     }
 
-    async fn capture(&mut self, wanted: Wanted, settings: Settings) -> Result<(), String> {
+    async fn capture(
+        &mut self,
+        generation: u64,
+        wanted: Wanted,
+        settings: Settings,
+    ) -> Result<(), String> {
         let Source::Display { id } = wanted.source else {
             return Err("Kodosi Screen shares displays on Windows, not windows".to_owned());
         };
@@ -198,19 +212,10 @@ impl Session {
             .find(|screen| screen.id == id)
             .cloned()
             .ok_or("the display is gone")?;
-        let frames = if let Some(frames) = &self.frames {
-            Arc::clone(frames)
-        } else {
-            let frames = Frames::new(settings, self.say.clone(), self.events.clone());
-            self.frames = Some(Arc::clone(&frames));
-            frames
-        };
-        frames.encode_as(settings);
-        if let Some(capture) = self
-            .capture
-            .as_ref()
-            .filter(|capture| capture.source == wanted.source)
+        if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
+            && frames.generation == generation
         {
+            frames.encode_as(settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -219,6 +224,8 @@ impl Session {
         } else {
             self.clipboard.settle();
         }
+        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        self.frames = Some(Arc::clone(&frames));
         self.capture = Some(
             Capture::start(
                 screen,
@@ -246,9 +253,13 @@ impl Session {
         self.frames = None;
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: u64, problem: String) {
         self.stop().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation: Some(generation),
+            problem,
+        })
+        .await;
         self.look().await;
     }
 
@@ -258,16 +269,24 @@ impl Session {
                 self.stop().await;
                 self.tell(FromHelper::Stopped).await;
             }
-            Event::Failed(problem) => {
-                if self.capture.is_some() {
-                    self.fail(problem).await;
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(generation, problem).await;
                 }
             }
             Event::Changed => self.look().await,
             Event::ClipboardChanged => self.copies(),
-            Event::Copied(seen, text) => {
-                if seen == self.clipboard.seen() {
-                    self.tell(FromHelper::Copied { text }).await;
+            Event::Copied {
+                generation,
+                seen,
+                text,
+            } => {
+                if self.copy_generation() == Some(generation) && seen == self.clipboard.seen() {
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
         }
@@ -279,15 +298,29 @@ impl Session {
         }
     }
 
+    fn copy_generation(&self) -> Option<u64> {
+        self.frames
+            .as_ref()
+            .filter(|_| self.watched && self.away.is_none() && self.capture.is_some())
+            .map(|frames| frames.generation)
+    }
+
     fn copies(&mut self) {
-        if self.capture.is_none() || !self.clipboard.changed() {
+        let Some(generation) = self.copy_generation() else {
+            return;
+        };
+        if !self.clipboard.changed() {
             return;
         }
         let seen = self.clipboard.seen();
         let events = self.events.clone();
         tokio::spawn(async move {
             if let Ok(Some(text)) = tokio::task::spawn_blocking(clipboard::copied).await {
-                drop(events.send(Event::Copied(seen, text)));
+                drop(events.send(Event::Copied {
+                    generation,
+                    seen,
+                    text,
+                }));
             }
         });
     }

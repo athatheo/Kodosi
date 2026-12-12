@@ -72,7 +72,7 @@ QJsonObject words(const QString& id, const QString& text, bool live = false)
 QByteArray snapshot(int revision, const QString& state, QJsonArray items, QJsonArray asks = {})
 {
     return QJsonDocument(QJsonObject { { QStringLiteral("snapshot"),
-                                QJsonObject { { QStringLiteral("revision"), revision }, { QStringLiteral("state"), state },
+                                QJsonObject { { QStringLiteral("destination"), test::id(7) }, { QStringLiteral("revision"), revision }, { QStringLiteral("state"), state },
                                     { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), items },
                                     { QStringLiteral("asks"), asks } } } })
         .toJson(QJsonDocument::Compact);
@@ -253,12 +253,188 @@ private slots:
         chat->unwatch();
         QVERIFY(open.commands.of(QStringLiteral("document.close")).isEmpty());
         const auto send = open.commands.of(QStringLiteral("chat.send")).last();
+        QCOMPARE(send.value(QStringLiteral("destination")).toString(), test::id(7));
         open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") },
             { QStringLiteral("requestId"), send.value(QStringLiteral("requestId")) } });
         QCOMPARE(open.commands.of(QStringLiteral("document.close")).size(), 1);
         chat->releaseIdleHistory();
         QVERIFY(!chat->loaded());
         QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
+    }
+
+    void switchingConversationsDropsTheOldReadingPositionButKeepsTheDraft()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        const auto start = QJsonDocument::fromJson(snapshot(1, QStringLiteral("working"),
+            { words(QStringLiteral("a"), QStringLiteral("One"), true) })).object();
+        open.frame(start);
+        chat->setDraft(QStringLiteral("Unsent"));
+        const QVariantMap position { { QStringLiteral("id"), QStringLiteral("a") }, { QStringLiteral("offset"), 20 } };
+        chat->setProperty("reading", position);
+        open.frame(start);
+        QCOMPARE(chat->property("reading").toMap(), position);
+        chat->ensureOpen(QStringLiteral("work.a"));
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"reset","destination":"other"}]}})").object());
+        QVERIFY(chat->property("reading").toMap().isEmpty());
+        QVERIFY(chat->opened().isEmpty());
+        QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
+    }
+
+    void typedAnswersAndButtonsUseTheSameQuestionBeforeConfirmation()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[
+                {"id":"first","body":{"kind":"plan","text":"Read","choices":["go"]}},
+                {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+            ]}})").object());
+        const auto version = open.chat->ask().value(QStringLiteral("version")).toUInt();
+        const QVariantMap decline { { QStringLiteral("kind"), QStringLiteral("deny") } };
+        open.chat->answer(version, decline);
+        QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("first"));
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
+        open.chat->answer(version, decline);
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 1);
+        open.chat->setDraft(QStringLiteral("Only read"));
+        QVERIFY(open.chat->submit());
+        QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("second"));
+        QVERIFY(!open.chat->asking());
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
+    }
+
+    void unfinishedAnswersStayWithTheirOriginalForm()
+    {
+        OpenChat open;
+        const auto show = [&open](const char* destination = "one", const char* title = "Where?") {
+            open.frame(QJsonDocument::fromJson(QByteArray(R"({"snapshot":{"destination":"DEST","revision":1,
+                "state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"form","body":{"kind":"question","questions":[
+                        {"question":"TITLE","options":[]},{"question":"Route","options":[{"label":"Rail"}]}
+                    ]}}
+                ]}})").replace("DEST", destination).replace("TITLE", title)).object());
+            return open.chat->ask().value(QStringLiteral("version")).toUInt();
+        };
+        const auto first = show();
+        open.chat->pick(first, 0, { QStringLiteral("Zürich 🚃") });
+        open.chat->pick(first, 1, { QStringLiteral("Rail") });
+        show();
+        QCOMPARE(open.chat->picks().value(QStringLiteral("0")).toStringList(), QStringList { QStringLiteral("Zürich 🚃") });
+        QCOMPARE(open.chat->picks().value(QStringLiteral("1")).toStringList(), QStringList { QStringLiteral("Rail") });
+        const auto next = show("one", "When?");
+        open.chat->pick(first, 0, { QStringLiteral("stale") });
+        QVERIFY(open.chat->picks().isEmpty());
+        open.chat->pick(next, 0, { QStringLiteral("Tomorrow") });
+        show("two", "When?");
+        QVERIFY(open.chat->picks().isEmpty());
+    }
+
+    void reconnectRestoresOnlyUnconfirmedRepliesInQuestionOrder()
+    {
+        OpenChat open;
+        const auto show = [&open](const char* destination = "one", const char* first = "Read") {
+            open.frame(QJsonDocument::fromJson(QByteArray(R"({"snapshot":{"destination":"DEST","revision":1,
+                "state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"first","body":{"kind":"plan","text":"PLAN","choices":["go"]}},
+                    {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+                ]}})").replace("DEST", destination).replace("PLAN", first)).object());
+        };
+        const auto reply = [&open](const QString& text) {
+            open.chat->setDraft(text);
+            QVERIFY(open.chat->submit());
+        };
+        show();
+        reply(QStringLiteral("Wait"));
+        reply(QStringLiteral("Do not write"));
+        show();
+        QCOMPARE(open.chat->draft(), QStringLiteral("Wait"));
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 2);
+        QVERIFY(open.chat->submit());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Do not write"));
+        QVERIFY(open.chat->submit());
+        open.chat->setDraft(QStringLiteral("My newer draft"));
+        show();
+        QCOMPARE(open.chat->draft(), QStringLiteral("My newer draft"));
+        reply(QStringLiteral("For the old plan"));
+        show("one", "Publish");
+        QVERIFY(open.chat->draft().isEmpty());
+        reply(QStringLiteral("For this conversation"));
+        show("two", "Publish");
+        QVERIFY(open.chat->draft().isEmpty());
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 6);
+
+        for (const bool edited : { false, true }) {
+            show();
+            reply(QStringLiteral("For review"));
+            show();
+            QVERIFY(open.chat->unconfirmed());
+            QCOMPARE(open.chat->draft(), QStringLiteral("For review"));
+            if (edited)
+                open.chat->setDraft(QStringLiteral("My changes"));
+            open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}})").object());
+            QVERIFY(!open.chat->unconfirmed());
+            QCOMPARE(open.chat->draft(), edited ? QStringLiteral("My changes") : QString {});
+        }
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 8);
+
+        show();
+        reply(QStringLiteral("Check"));
+        reply(QStringLiteral("Keep"));
+        const QJsonObject rejected { { QStringLiteral("answerRejected"), QStringLiteral("first") } };
+        open.frame(rejected);
+        QVERIFY(open.chat->unconfirmed());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Check"));
+        QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("first"));
+        QVERIFY(open.chat->answers().contains(QStringLiteral("second")));
+        open.chat->setDraft(QStringLiteral("Edit"));
+        open.frame(rejected);
+        QCOMPARE(open.chat->draft(), QStringLiteral("Edit"));
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 10);
+    }
+
+    void droppingIdleHistoryKeepsTheQuestionNeededToCheckAReply()
+    {
+        OpenChat open;
+        const auto plan = QStringLiteral("Publish");
+        open.plan(plan);
+        open.chat->setDraft(QStringLiteral("Wait"));
+        QVERIFY(open.chat->submit());
+        open.chat->unwatch();
+        open.chat->releaseIdleHistory();
+        QVERIFY(!open.chat->loaded());
+        open.chat->watch();
+        open.pipe = open.commands.of(QStringLiteral("document.open")).last().value(QStringLiteral("pipe")).toString();
+        open.documents.apply({ { QStringLiteral("type"), QStringLiteral("document.opened") }, { QStringLiteral("pipe"), open.pipe } });
+        open.sequence = 0;
+        open.plan(plan);
+        QCOMPARE(open.chat->draft(), QStringLiteral("Wait"));
+        QVERIFY(open.chat->unconfirmed());
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 1);
+    }
+
+    void aTerminalOnlyQuestionCannotConsumeTheDraft()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[{"id":"native","body":{"kind":"terminal"}}]}})").object());
+        QCOMPARE(open.chat->ask().value(QStringLiteral("kind")).toString(), QStringLiteral("terminal"));
+        open.chat->setDraft(QStringLiteral("Private"));
+        QVERIFY(!open.chat->submit());
+        QVERIFY(open.commands.of(QStringLiteral("document.send")).isEmpty());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}})").object());
+        QVERIFY(!open.chat->asking());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Private"));
+    }
+
+    void aSessionApprovalNamesItsScope()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[{"id":"a","body":{"kind":"permission",
+            "tool":{"kind":"command","name":"shell","state":"asking"},"always":{"kind":"rule","text":"python3","session":true}}}]}})").object());
+        const auto ask = open.chat->ask();
+        QCOMPARE(ask.value(QStringLiteral("always")).toString(), QStringLiteral("python3"));
+        QVERIFY(ask.value(QStringLiteral("sessionOnly")).toBool());
     }
 
     void anApprovalCannotAnswerAReplacementWithTheSameId()
@@ -276,6 +452,30 @@ private slots:
         QCOMPARE(open.sent().value(QStringLiteral("ask")).toString(), QStringLiteral("a"));
     }
 
+    void controlsUseTheVisibleConversationAndARefusedSettingKeepsItsValue()
+    {
+        OpenChat open;
+        const auto destination = QStringLiteral("01927cb7-97ae-727d-a720-751ee686bbc3");
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3",
+            "revision":7,"state":"working","facts":{},"items":[{"id":"a","at":1,"body":{"kind":"text","live":true,"text":"Hi"}}],
+            "peers":[{"terminal":"other","name":"Review","agent":"codex"}],
+            "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}})").object());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":8,"changes":[{"change":"text","id":"a","text":"!"}]}})").object());
+        open.chat->stop();
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        QCOMPARE(open.sent().value(QStringLiteral("revision")).toInt(), 8);
+        QVERIFY(!open.chat->handOff(QStringLiteral("removed")));
+        QVERIFY(open.chat->handOff(QStringLiteral("other")));
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        open.chat->askSettings();
+        QCOMPARE(open.sent().value(QStringLiteral("destination")).toString(), destination);
+        open.commands.reject = true;
+        open.chat->set(QStringLiteral("mode"), QStringLiteral("auto"));
+        QVERIFY(!open.chat->canWrite());
+        QCOMPARE(open.chat->settings().first().toMap().value(QStringLiteral("value")).toString(), QStringLiteral("ask"));
+        QVERIFY(!open.chat->handOff(QStringLiteral("other")));
+    }
+
     void aRefusedAnswerKeepsTheWordsAndQuestion()
     {
         OpenChat open;
@@ -288,11 +488,54 @@ private slots:
         QVERIFY(!open.chat->canWrite());
     }
 
+    void publicRepliesRemainVisibleBetweenCommands()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+            {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample","live":true}}
+        ]}})");
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"prepend","items":[
+                {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+                {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+                {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}
+            ]},
+            {"change":"text","id":"middle","text":" is ready."},
+            {"change":"item","item":
+            {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}}
+        ]}})");
+        const auto check = [&open] {
+            const auto lines = open.chat->lines();
+            QVERIFY(lines.size() >= 4);
+            QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("I can help with that."));
+            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+            QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("The first sample is ready."));
+            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("stepsCount")).toInt(), 2);
+            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
+            QVERIFY(!lines.at(0).toMap().value(QStringLiteral("ends")).toBool());
+            QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
+        };
+        check();
+        frame(R"({"update":{"revision":3,"changes":[
+            {"change":"item","item":{"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}}},
+            {"change":"item","item":{"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}},
+            {"change":"state","state":"idle"}
+        ]}})");
+        check();
+        const auto lines = open.chat->lines();
+        QCOMPARE(lines.size(), 5);
+        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
+        QVERIFY(lines.at(4).toMap().value(QStringLiteral("ends")).toBool());
+        QVERIFY(!lines.at(4).toMap().value(QStringLiteral("worked")).toString().isEmpty());
+    }
+
     void reasoningDeltasAndResultsKeepTheirPlaceAcrossAReplacement()
     {
         OpenChat open;
         const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
-        frame(R"({"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
             {"id":"r","at":1,"body":{"kind":"reasoning","text":"One","live":true}},
             {"id":"f","at":2,"body":{"kind":"canvasFile","key":"/shown/report.md","name":"report.md"}},
             {"id":"a","at":3,"body":{"kind":"text","text":"An","live":true}},
@@ -323,6 +566,70 @@ private slots:
         QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
     }
 
+    void commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+            {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+             "detail":{"kind":"command","command":"list","output":"🙂a middle","background":true}}}},
+            {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":"α"}}}}
+        ]}})");
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"toolText","id":"c","text":"🧑β","clip":{"head":3,"tail":3,"separator":"\n…\n"}},
+            {"change":"toolText","id":"p","text":"β"}
+        ]}})");
+        const auto rows = open.chat->lines();
+        const auto steps = line(rows, QStringLiteral("work")).value(QStringLiteral("railEntries")).toList();
+        QCOMPARE(steps.size(), 1);
+        const auto detail = steps.first().toMap().value(QStringLiteral("detail")).toMap();
+        QCOMPARE(detail.value(QStringLiteral("output")).toString(), QStringLiteral("🙂a\n…\n🧑β"));
+        QCOMPARE(detail.value(QStringLiteral("command")).toString(), QStringLiteral("list"));
+        QVERIFY(detail.value(QStringLiteral("background")).toBool());
+        QCOMPARE(line(rows, QStringLiteral("plan")).value(QStringLiteral("text")).toString(), QStringLiteral("αβ"));
+    }
+
+    void hiddenStreamsReopenLikeAFreshSnapshotAndKeepTheChosenStepOpen()
+    {
+        OpenChat open;
+        const auto show = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        const auto tools = [](const QString& first, const QString& second, const QString& plan) {
+            const auto command = [](const QString& id, const QString& output) {
+                const QJsonObject detail { { QStringLiteral("kind"), QStringLiteral("command") },
+                    { QStringLiteral("command"), id }, { QStringLiteral("output"), output } };
+                const QJsonObject tool { { QStringLiteral("name"), id }, { QStringLiteral("kind"), QStringLiteral("command") },
+                    { QStringLiteral("state"), QStringLiteral("running") }, { QStringLiteral("detail"), detail } };
+                return item(id, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("tool"), tool } });
+            };
+            const QJsonObject detail { { QStringLiteral("kind"), QStringLiteral("plan") }, { QStringLiteral("text"), plan } };
+            const QJsonObject tool { { QStringLiteral("name"), QStringLiteral("plan") }, { QStringLiteral("kind"), QStringLiteral("plan") },
+                { QStringLiteral("state"), QStringLiteral("running") }, { QStringLiteral("detail"), detail } };
+            return QJsonArray { command(QStringLiteral("a"), first), command(QStringLiteral("b"), second),
+                item(QStringLiteral("p"), { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("tool"), tool } }) };
+        };
+        const auto working = QStringLiteral("working");
+        show(snapshot(1, working, tools({}, QStringLiteral("two"), {})));
+        show(R"({"update":{"revision":2,"changes":[{"change":"toolText","id":"p","text":"Start"}]}})");
+        auto* prose = open.chat->prose(QStringLiteral("p"));
+        QVERIFY(prose);
+        open.chat->ensureOpen(QStringLiteral("b"));
+        open.chat->watch(false);
+        open.chat->unwatch();
+        const auto before = open.chat->lines();
+        show(R"({"update":{"revision":3,"changes":[{"change":"toolText","id":"b","text":"!"},
+            {"change":"toolText","id":"p","text":" here"},{"change":"toolText","id":"a","text":"one"}]}})");
+        show(R"({"update":{"revision":4,"changes":[{"change":"toolText","id":"b","text":"!"}]}})");
+        QCOMPARE(open.chat->lines(), before);
+        open.chat->watch();
+        open.chat->unwatch(false);
+        QCOMPARE(open.chat->prose(QStringLiteral("p")), prose);
+        QVERIFY(open.chat->opened().contains(QStringLiteral("b")));
+        const auto streamed = open.chat->lines();
+        QVERIFY(streamed != before);
+        show(snapshot(4, working, tools(QStringLiteral("one"), QStringLiteral("two!!"), QStringLiteral("Start here"))));
+        QCOMPARE(open.chat->lines(), streamed);
+    }
+
     void childStateUpdatesDoNotChangeTheOutcomeOfTheCallThatStartedIt()
     {
         OpenChat open;
@@ -347,7 +654,7 @@ private slots:
         replace(2, second, QStringLiteral("failed"));
         QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("failed"));
         QCOMPARE(work().value(QStringLiteral("firstFailed")).toString(), second);
-        QCOMPARE(work().value(QStringLiteral("steps")).toList().last().toMap().value(QStringLiteral("state")).toString(), QStringLiteral("done"));
+        QCOMPARE(work().value(QStringLiteral("railEntries")).toList().last().toMap().value(QStringLiteral("state")).toString(), QStringLiteral("done"));
         replace(3, first, QStringLiteral("asking"));
         QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("question"));
         replace(4, first, QStringLiteral("done"));
@@ -359,8 +666,7 @@ private slots:
     void aPictureComesFromTheRuntimeUprightAtTheSizeOfItsFrameUnlessNoViewWaitsForIt()
     {
         OpenChat open;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         kodosi::ChatImages images(open.chats);
         const auto name = QStringLiteral("picture-0a1b2c3d4e5f6a7b.jpg");
         int given = 0;
@@ -425,8 +731,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         const auto png = shotFile(folder, QStringLiteral("shot.png"), "PNG");
         const auto bmp = shotFile(folder, QStringLiteral("shot.bmp"), "BMP");
@@ -507,8 +812,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         chat->addFiles({ QUrl::fromLocalFile(QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg")) });
         QTRY_COMPARE(chat->pictures().size(), 1);
 
@@ -528,8 +832,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         QRandomGenerator random(7);
         for (const int cover : { 0xFF, 0x7F }) {
@@ -559,12 +862,30 @@ private slots:
         }
     }
 
+    void aLateReceiptKeepsTheNextDraftAndItsIndentation()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
+        const auto send = [&open](const QString& next, const QString& expected) {
+            open.chat->setDraft(QStringLiteral("Look"));
+            QVERIFY(open.chat->submit());
+            const auto message = open.commands.of(QStringLiteral("chat.send")).last();
+            open.chat->setDraft(next);
+            open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.result") },
+                { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") } });
+            QCOMPARE(open.chat->draft(), expected);
+        };
+        send(QStringLiteral("Look and"), QStringLiteral("and"));
+        send(QStringLiteral("Look  indented"), QStringLiteral("  indented"));
+        send(QStringLiteral("Look\n\tcode"), QStringLiteral("\n\tcode"));
+        send(QStringLiteral("A new draft"), QStringLiteral("A new draft"));
+    }
+
     void aMessageThatDidNotGoKeepsItsWordsPicturesAndIdAndSaysWhy()
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         chat->addFiles({ shotFile(folder, QStringLiteral("shot.png"), "PNG") });
         QTRY_COMPARE(chat->pictures().size(), 1);
@@ -580,6 +901,9 @@ private slots:
         QVERIFY(chat->submit());
         QVERIFY(chat->sending());
         QVERIFY(!chat->submit());
+        QCOMPARE(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("destination")).toString(), test::id(7));
+        open.frame(QJsonDocument::fromJson(update(2, { QJsonObject { { QStringLiteral("change"), QStringLiteral("reset") },
+            { QStringLiteral("destination"), test::id(8) } } })).object());
         const auto lost = failed();
 
         QVERIFY(!chat->sending());
@@ -587,6 +911,7 @@ private slots:
         QCOMPARE(chat->pictures().size(), 1);
         QCOMPARE(chat->refusal(), QStringLiteral("The message did not go out. Send it again."));
         QVERIFY(chat->submit());
+        QCOMPARE(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("destination")).toString(), test::id(8));
         QCOMPARE(failed(), lost);
         chat->setDraft(QStringLiteral("What is on it now?"));
         QVERIFY(chat->submit());

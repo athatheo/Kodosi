@@ -253,7 +253,6 @@ Item {
                                     id: cell
 
                                     readonly property string sessionId: layoutEntry.sessionId
-                                    readonly property string canvasId: root.visible && Models.DesktopState.canvasSessionId === sessionId ? sessionId : ""
 
                                     function forceTerminalFocus(): void {
                                         terminalTile.forceTerminalFocus()
@@ -267,7 +266,8 @@ Item {
                                         chatting: terminalTile.chatting
                                         always: root.focusMode || root.terminalCount === 1
                                         zoomedSession: terminalTile.zoomed
-                                        canvasSessionId: cell.canvasId
+                                        canvasSession: root.visible && Models.DesktopState.canvasSessionId === cell.sessionId
+                                            ? terminalTile.session : null
                                         wide: Models.DesktopState.canvasWide
                                         chosenWidth: Models.DesktopState.canvasWidth
                                         onHideRequested: Models.DesktopState.closeCanvas()

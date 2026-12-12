@@ -13,6 +13,7 @@ pub(crate) const TOOK_QUEUE: usize = 4;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shown {
     Message(Bytes),
+    Sound(Bytes),
     Frame(Bytes),
     Stale(bool),
 }

@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +74,8 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
     val control by feed.control.collectAsStateWithLifecycle()
     val zoom by feed.zoom.collectAsStateWithLifecycle()
     val placing by feed.placing.collectAsStateWithLifecycle()
-    var view by remember { mutableStateOf<ScreenSurface?>(null) }
+    var view by remember(feed) { mutableStateOf<ScreenSurface?>(null) }
+    var trackpad by remember(feed) { mutableStateOf(false) }
     var area by remember { mutableStateOf(IntSize.Zero) }
     DisposableEffect(feed, shared) {
         feed.share(shared)
@@ -105,7 +108,18 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
             ScreenSources(feed, Modifier.weight(1f, fill = false))
             if (zoom.scale > 1f) ActionIcon(AppSymbol.SHRINK, R.string.screen_whole, feed::showWhole)
             Box(Modifier.weight(1f))
-            KeyboardButton(view, enabled = picture && controls)
+            if (controls) {
+                val hint = stringResource(R.string.screen_trackpad_hint)
+                Text(
+                    stringResource(R.string.screen_trackpad),
+                    Modifier.clip(CircleShape).well(KodosiTheme.colors, CircleShape)
+                        .toggleable(trackpad, role = Role.Switch) { trackpad = it }
+                        .semantics { contentDescription = hint }.padding(horizontal = 10.dp, vertical = 12.dp),
+                    color = if (trackpad) KodosiTheme.colors.accent else KodosiTheme.colors.inkMuted,
+                    maxLines = 1
+                )
+            }
+            KeyboardButton(view, enabled = shows == ScreenShows.LIVE && controls)
         }
         if (!controls && (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)) {
             Text(
@@ -117,14 +131,18 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(DarkColors.terminal).onSizeChanged { area = it }) {
-            AndroidView(
-                factory = { ScreenSurface(it, feed).also { created -> view = created } },
-                update = {
-                    it.place(placement, region, pictureSize)
-                    it.rest(shows == ScreenShows.RESTING)
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(feed) {
+                AndroidView(
+                    factory = { ScreenSurface(it, feed).also { created -> view = created } },
+                    update = {
+                        it.interactive = shows == ScreenShows.LIVE
+                        it.place(placement, region, pictureSize)
+                        it.rest(shows == ScreenShows.RESTING)
+                        it.trackpad = trackpad && controls
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (placement != null && (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)) {
                 ScreenPointer(feed, placement, area)
             }
@@ -253,10 +271,15 @@ private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize)
     val pointer by feed.pointer.collectAsStateWithLifecycle()
     val shapes by feed.shapes.collectAsStateWithLifecycle()
     val density = LocalDensity.current
+    val aiming by feed.aiming.collectAsStateWithLifecycle()
     val at = pointer ?: return
     val shape = shapes[at.shape] ?: return
     val scale = maxOf(placement.fit(area.width.toFloat(), area.height.toFloat()), SMALLEST_POINTER * density.density)
-    val spot = placement.viewRect(FrameRegion(at.x, at.y, 0f, 0f), area.width.toFloat(), area.height.toFloat())
+    val spot = placement.viewRect(
+        FrameRegion(aiming?.x ?: at.x, aiming?.y ?: at.y, 0f, 0f),
+        area.width.toFloat(),
+        area.height.toFloat()
+    )
     Image(
         shape.image,
         null,

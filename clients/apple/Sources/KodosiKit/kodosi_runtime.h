@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define KODOSI_FFI_ABI_VERSION 16
+#define KODOSI_FFI_ABI_VERSION 17
 
 #define KODOSI_MAX_FRAME_BYTES 8388608
 
@@ -193,6 +193,8 @@ typedef void (*kodosi_video_message_cb_t)(const char*, const uint8_t*, uintptr_t
 
 typedef void (*kodosi_video_stale_cb_t)(const char*, bool, void*);
 
+typedef void (*kodosi_video_sound_cb_t)(const char*, uint32_t, const int16_t*, uintptr_t, void*);
+
 typedef struct kodosi_callbacks_t {
   kodosi_event_cb_t on_event;
   kodosi_terminal_data_cb_t on_terminal_data;
@@ -202,6 +204,7 @@ typedef struct kodosi_callbacks_t {
   kodosi_video_frame_cb_t on_video_frame;
   kodosi_video_message_cb_t on_video_message;
   kodosi_video_stale_cb_t on_video_stale;
+  kodosi_video_sound_cb_t on_video_sound;
 } kodosi_callbacks_t;
 
 typedef void (*kodosi_talk_sound_cb_t)(uint64_t, int32_t, uint64_t, const float*, uintptr_t, void*);

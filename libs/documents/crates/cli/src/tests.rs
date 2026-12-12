@@ -90,3 +90,30 @@ async fn an_agent_waits_for_its_own_answer_and_not_for_a_change_of_the_same_numb
         "{late:?}"
     );
 }
+
+#[tokio::test]
+async fn a_scoped_read_shows_the_agent_on_the_right_line_after_unicode_text() {
+    let rig = rig();
+    let file = rig.path("unicode.txt");
+    std::fs::write(&file, "🌍\nsecond 🎵\nthird").unwrap();
+    rig.run(Command::Read(ReadArguments {
+        file: file.clone(),
+        place: Some("2".into()),
+    }))
+    .await
+    .unwrap();
+    let other = Viewer {
+        id: "reader".into(),
+        name: "Reader".into(),
+        can_edit: false,
+    };
+    let ask = || Command::Selection(crate::FileArguments { file: file.clone() });
+    let selection = rig.agents.run(&other, ask()).await.unwrap();
+    let people: Value = serde_json::from_str(&selection).unwrap();
+    assert_eq!(people["people"][0]["place"]["lines"], "2");
+    assert_eq!(people["people"][0]["place"]["selected"], "second 🎵");
+    rig.read(&file).await;
+    let selection = rig.agents.run(&other, ask()).await.unwrap();
+    let people: Value = serde_json::from_str(&selection).unwrap();
+    assert!(people["people"][0]["place"].is_null());
+}

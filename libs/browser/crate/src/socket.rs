@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::{
 
 use crate::{
     Error,
-    link::{Address, EncodedFrame, FromEngine, ToEngine},
+    link::{Address, EncodedFrame, EncodedSound, FromEngine, ToEngine},
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(30);
@@ -23,6 +23,7 @@ const HANDSHAKE_LIMIT: Duration = Duration::from_secs(5);
 pub(crate) enum Report {
     Said(FromEngine),
     Frame(EncodedFrame),
+    Sound(EncodedSound, std::time::Instant),
 }
 
 pub(crate) struct Socket {
@@ -91,7 +92,16 @@ impl Socket {
                 }
                 message = source.next() => {
                     let report = match message {
-                        Some(Ok(Message::Binary(body))) => EncodedFrame::from_message(&body).map(Report::Frame),
+                        Some(Ok(Message::Binary(body))) => {
+                            if let Some(sound) = EncodedSound::from_message(&body) {
+                                // A slow window must not hold up commands, reports or video.
+                                if reports.capacity() > reports.max_capacity() / 2 {
+                                    drop(reports.try_send(Report::Sound(sound, std::time::Instant::now())));
+                                }
+                                continue;
+                            }
+                            EncodedFrame::from_message(&body).map(Report::Frame)
+                        }
                         Some(Ok(Message::Text(text))) => serde_json::from_str(&text).ok().map(Report::Said),
                         Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(()),
                         Some(Ok(_)) => None,

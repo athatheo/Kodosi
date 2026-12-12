@@ -135,7 +135,7 @@ jobs:
           source scripts/dev/rust-tools.env
           echo "pins=cargo-deny@${CARGO_DENY_VERSION},cargo-machete@${CARGO_MACHETE_VERSION}" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'schedule'
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: ${{ steps.tools.outputs.pins }}
           fallback: none
@@ -178,7 +178,7 @@ jobs:
         run: |
           source scripts/dev/rust-tools.env
           echo "tool=cargo-deny@${CARGO_DENY_VERSION}" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: ${{ steps.version.outputs.tool }}
           fallback: none

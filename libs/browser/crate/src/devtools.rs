@@ -8,8 +8,8 @@ use std::{
 };
 
 use futures_util::{SinkExt as _, StreamExt as _};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -26,6 +26,31 @@ pub(crate) struct Event {
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, Error>>>>>;
+
+// A resize may stop waiting for a mouse event, or the caller may cancel
+// a page command. Neither case should leave a sender in the reply table.
+pub(crate) struct Answer {
+    pending: Pending,
+    id: u64,
+    result: oneshot::Receiver<Result<Value, Error>>,
+}
+
+impl Answer {
+    pub(crate) async fn wait(mut self) -> Result<Value, Error> {
+        (&mut self.result).await.map_err(|_| Error::Stopped)?
+    }
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.id);
+    }
+}
+
+pub(crate) type Slot = mpsc::OwnedPermit<String>;
 
 #[derive(Clone)]
 pub(crate) struct Devtools {
@@ -107,12 +132,16 @@ impl Devtools {
     }
 
     #[cfg(test)]
-    pub(crate) fn idle() -> Self {
-        Self {
-            outgoing: mpsc::channel(OUTGOING).0,
-            pending: Pending::default(),
-            next: Arc::new(AtomicU64::new(1)),
-        }
+    pub(crate) fn idle() -> (Self, mpsc::Receiver<String>) {
+        let (outgoing, messages) = mpsc::channel(OUTGOING);
+        (
+            Self {
+                outgoing,
+                pending: Pending::default(),
+                next: Arc::new(AtomicU64::new(1)),
+            },
+            messages,
+        )
     }
 
     pub(crate) async fn call(
@@ -121,70 +150,101 @@ impl Devtools {
         params: Value,
         session: Option<&str>,
     ) -> Result<Value, Error> {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (reply, answered) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, reply);
-        self.outgoing
-            .send(command(method, &params, session, id))
+        let room = self
+            .outgoing
+            .clone()
+            .reserve_owned()
             .await
             .map_err(|_| Error::Stopped)?;
-        let answer = tokio::time::timeout(CALL_LIMIT, answered).await;
-        if answer.is_err() {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-        }
-        answer
+        let answer = self.request(room, method, &params, session);
+        tokio::time::timeout(CALL_LIMIT, answer.wait())
+            .await
             .map_err(|_| Error::Engine(format!("{method} did not answer")))?
-            .map_err(|_| Error::Stopped)?
     }
 
     pub(crate) fn send(&self, method: &str, params: &Value, session: Option<&str>) {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let message = command(method, params, session, id);
-        if self.outgoing.try_send(message).is_err() {
+        if !self.try_send(method, params, session) {
             tracing::debug!(method, "the debug connection is full");
         }
     }
 
-    pub(crate) fn ask(
-        &self,
-        method: &str,
-        params: &Value,
-        session: Option<&str>,
-    ) -> Option<oneshot::Receiver<Result<Value, Error>>> {
+    pub(crate) fn try_send(&self, method: &str, params: &Value, session: Option<&str>) -> bool {
+        let Ok(permit) = self.outgoing.try_reserve() else {
+            return false;
+        };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (reply, answered) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, reply);
-        if self
-            .outgoing
-            .try_send(command(method, params, session, id))
-            .is_err()
-        {
+        let Some(message) = command(method, params, session, id) else {
+            return false;
+        };
+        permit.send(message);
+        true
+    }
+
+    pub(crate) fn reserve(&self) -> Option<Slot> {
+        self.outgoing.clone().try_reserve_owned().ok()
+    }
+
+    pub(crate) fn send_reserved(
+        &self,
+        room: Slot,
+        method: &str,
+        params: &impl Serialize,
+        session: &str,
+    ) {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        if let Some(message) = command(method, params, Some(session), id) {
+            room.send(message);
+        }
+    }
+
+    pub(crate) fn request(
+        &self,
+        room: Slot,
+        method: &str,
+        params: &impl Serialize,
+        session: Option<&str>,
+    ) -> Answer {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (reply, result) = oneshot::channel();
+        if let Some(message) = command(method, params, session, id) {
             self.pending
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-            tracing::debug!(method, "the debug connection is full");
-            return None;
+                .insert(id, reply);
+            room.send(message);
+        } else {
+            drop(reply.send(Err(Error::Malformed)));
         }
-        Some(answered)
+        Answer {
+            pending: Arc::clone(&self.pending),
+            id,
+            result,
+        }
     }
 }
 
-fn command(method: &str, params: &Value, session: Option<&str>, id: u64) -> String {
-    let mut message = json!({ "id": id, "method": method, "params": params });
-    if let Some(session) = session {
-        message["sessionId"] = json!(session);
+fn command(
+    method: &str,
+    params: &impl Serialize,
+    session: Option<&str>,
+    id: u64,
+) -> Option<String> {
+    #[derive(Serialize)]
+    struct Command<'a, P> {
+        id: u64,
+        method: &'a str,
+        params: &'a P,
+        #[serde(rename = "sessionId", skip_serializing_if = "Option::is_none")]
+        session: Option<&'a str>,
     }
-    message.to_string()
+
+    serde_json::to_string(&Command {
+        id,
+        method,
+        params,
+        session,
+    })
+    .ok()
 }
 
 fn answer(
@@ -208,4 +268,34 @@ fn answer(
         drop(waiter.send(outcome));
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn cancelled_and_late_replies_do_not_accumulate_or_resolve_another_request() {
+        let (devtools, _messages) = Devtools::idle();
+        let old = devtools.request(devtools.reserve().unwrap(), "first", &json!({}), None);
+        let id = old.id;
+        let current = devtools.request(devtools.reserve().unwrap(), "second", &json!({}), None);
+        drop(old);
+        assert_eq!(devtools.pending.lock().unwrap().len(), 1);
+        assert!(answer(
+            &devtools.pending,
+            Some(id),
+            Some(json!("late")),
+            None
+        ));
+        assert!(answer(
+            &devtools.pending,
+            Some(current.id),
+            Some(json!("ok")),
+            None
+        ));
+        assert_eq!(current.wait().await.unwrap(), "ok");
+        assert!(devtools.pending.lock().unwrap().is_empty());
+    }
 }

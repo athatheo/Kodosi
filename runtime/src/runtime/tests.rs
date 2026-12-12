@@ -424,7 +424,7 @@ async fn generic_terminal_command_cannot_bypass_subscription_admission() {
     drop(runtime);
 }
 
-fn registry_fixture() -> (Runtime, tempfile::TempDir) {
+pub(super) fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
@@ -994,6 +994,7 @@ async fn send_message(
     use base64::Engine as _;
     let request = Uuid::now_v7().to_string();
     let send = Command::ChatSend {
+        destination: Uuid::now_v7().to_string(),
         request_id: request.clone(),
         pipe: chat.pipe.to_string(),
         message_id: id.to_owned(),
@@ -1053,7 +1054,9 @@ async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
         .unwrap()
         .incarnation_id
         .clone();
+    let destination = Uuid::now_v7().to_string();
     let send = |incarnation_id| Command::ChatSend {
+        destination: destination.clone(),
         request_id: Uuid::now_v7().to_string(),
         pipe: chat.pipe.pipe.to_string(),
         message_id: "note".into(),
@@ -1075,7 +1078,7 @@ async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
     assert_eq!(
         serde_json::from_slice::<Value>(&frame).unwrap(),
         json!({
-            "do":"send", "id":"note", "promptFor":"copilot", "text":"  one\n  two "
+            "do":"send", "destination":destination, "id":"note", "promptFor":"copilot", "text":"  one\n  two "
         })
     );
 }
@@ -1149,6 +1152,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
     let mut send = serde_json::to_value(as_client(
         &runtime,
         Command::ChatSend {
+            destination: Uuid::now_v7().to_string(),
             request_id: Uuid::now_v7().to_string(),
             pipe: chat.pipe.to_string(),
             message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
@@ -1365,6 +1369,7 @@ async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hear
 
     let again = Uuid::now_v7().to_string();
     let send = Command::ChatSend {
+        destination: Uuid::now_v7().to_string(),
         request_id: again.clone(),
         pipe: chat.pipe.to_string(),
         message_id: id.clone(),
@@ -1429,8 +1434,15 @@ async fn a_watched_video_acknowledges_each_frame_in_order_and_one_that_the_app_h
     let frames = pipe_opened(&mut requests).await;
     assert_eq!(heard(&mut video).await.event.kind(), "document.opened");
     let state = b"\0{\"tabs\":[]}".to_vec();
+    let sound = stream::sound::Packet {
+        stream: 13,
+        number: 2,
+        opus: bytes::Bytes::from_static(&[0xf4, 0xff, 0xfe]),
+    }
+    .for_listener(13);
     for message in [
         picture(1, Key),
+        sound.to_vec(),
         picture(2, Delta),
         picture(4, Delta),
         state.clone(),
@@ -1442,6 +1454,7 @@ async fn a_watched_video_acknowledges_each_frame_in_order_and_one_that_the_app_h
         watch.shown.recv().await,
         Some(Shown::Frame(picture(1, Key).into()))
     );
+    assert_eq!(watch.shown.recv().await, Some(Shown::Sound(sound)));
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(
         std::iter::from_fn(|| requests.try_recv().ok())
@@ -1778,7 +1791,7 @@ async fn catalog_replacement_cancels_inflight_automatic_recovery() {
     assert!(!runtime.reconnect.contains_key(&id));
 }
 
-fn sign_in(runtime: &mut Runtime, enrolled: bool) {
+pub(super) fn sign_in(runtime: &mut Runtime, enrolled: bool) {
     runtime.network.assume_identity(crate::network::Identity {
         user_id: "owner".to_owned(),
         device_id: "this-device".to_owned(),
@@ -2484,7 +2497,9 @@ async fn with_no_app_a_widening_is_refused_and_narrowing_or_another_device_asks_
         [(
             Some(command),
             json!("session.error"),
-            json!("Open the Kodosi app on this computer to allow this.")
+            json!(
+                "Open Kodosi on this computer to approve, or start the action in Kodosi on another of your devices."
+            )
         )]
     );
     assert!(runtime.approvals.is_empty() && runtime.jobs.is_empty());

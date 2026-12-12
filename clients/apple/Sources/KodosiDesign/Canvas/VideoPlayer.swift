@@ -27,7 +27,7 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     func enqueue(_ sample: VideoSample) -> Bool {
         let buffer = SampleBuffer(buffer: sample.buffer)
         guard let decoded = decoder.withLock({ $0.decode(buffer.buffer) }) else { return false }
-        pictures.withLock { $0.newest = Picture(buffer: decoded.buffer, region: sample.region) }
+        pictures.withLock { $0.newest = VideoStill(buffer: decoded, region: sample.region) }
         redraw()
         return true
     }
@@ -35,14 +35,13 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     func stop() {
         decoder.withLock { $0.stop() }
         pictures.withLock { $0.newest = nil }
-        VideoGPU.shared?.flush()
     }
 
     func seed(_ still: VideoStill?) {
         guard let still else { return }
         let seeded = pictures.withLock { pictures in
             guard pictures.newest == nil, pictures.shown == nil else { return false }
-            pictures.shown = Picture(buffer: still.picture, region: still.region)
+            pictures.shown = still
             return true
         }
         if seeded {
@@ -51,8 +50,9 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     }
 
     func still() -> VideoStill? {
-        guard let picture = pictures.withLock({ $0.newest ?? $0.shown }), let copy = Self.copy(picture.buffer) else { return nil }
-        return VideoStill(picture: copy, region: picture.region)
+        // Keep one read-only frame across a switch. The canvas releases it
+        // on the next live frame or under memory pressure.
+        pictures.withLock { $0.newest ?? $0.shown }
     }
 
     func rest(_ resting: Bool) {
@@ -95,44 +95,16 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
             gpu.draw(picture, placement, resting: resting, on: layer)
         }
     }
-
-    private static func copy(_ picture: CVPixelBuffer) -> CVPixelBuffer? {
-        let attributes: [CFString: Any] = [
-            kCVPixelBufferMetalCompatibilityKey: true,
-            kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
-        ]
-        var created: CVPixelBuffer?
-        guard CVPixelBufferCreate(nil, CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture),
-                                  CVPixelBufferGetPixelFormatType(picture), attributes as CFDictionary, &created) == kCVReturnSuccess,
-            let copy = created
-        else { return nil }
-        CVPixelBufferLockBaseAddress(picture, .readOnly)
-        CVPixelBufferLockBaseAddress(copy, [])
-        defer {
-            CVPixelBufferUnlockBaseAddress(copy, [])
-            CVPixelBufferUnlockBaseAddress(picture, .readOnly)
-        }
-        for plane in 0 ..< CVPixelBufferGetPlaneCount(picture) {
-            guard let from = CVPixelBufferGetBaseAddressOfPlane(picture, plane), let to = CVPixelBufferGetBaseAddressOfPlane(copy, plane)
-            else { return nil }
-            let fromRow = CVPixelBufferGetBytesPerRowOfPlane(picture, plane)
-            let toRow = CVPixelBufferGetBytesPerRowOfPlane(copy, plane)
-            for row in 0 ..< CVPixelBufferGetHeightOfPlane(picture, plane) {
-                memcpy(to + row * toRow, from + row * fromRow, min(fromRow, toRow))
-            }
-        }
-        return copy
-    }
 }
 
 private struct Pictures {
-    var newest: Picture?
-    var shown: Picture?
+    var newest: VideoStill?
+    var shown: VideoStill?
     var placement: VideoPlacement?
     var resting = false
     var drawing = false
 
-    mutating func take() -> Picture? {
+    mutating func take() -> VideoStill? {
         drawing = false
         if let newest {
             shown = newest
@@ -142,11 +114,6 @@ private struct Pictures {
     }
 }
 
-private struct Picture: @unchecked Sendable {
-    let buffer: CVPixelBuffer
-    let region: CGRect?
-}
-
 private struct SampleBuffer: @unchecked Sendable {
     let buffer: CMSampleBuffer
 }
@@ -154,27 +121,40 @@ private struct SampleBuffer: @unchecked Sendable {
 private struct VideoDecoder: ~Copyable {
     private var session: VTDecompressionSession?
     private var format: CMFormatDescription?
+    private let decoded = Decoded()
 
-    mutating func decode(_ sample: CMSampleBuffer) -> Picture? {
+    mutating func decode(_ sample: CMSampleBuffer) -> CVReadOnlyPixelBuffer? {
         guard let format = CMSampleBufferGetFormatDescription(sample) else { return nil }
         if !(self.format.map { CMFormatDescriptionEqual(format, otherFormatDescription: $0) } ?? false) {
             start(format)
         }
         guard let session else { return nil }
-        let decoded = Decoded()
+        // With both asynchronous decoding and temporal processing disabled,
+        // VideoToolbox finishes the callback before returning. The runtime
+        // needs the actual result to acknowledge or recover this frame.
         let status = VTDecompressionSessionDecodeFrame(
             session, sampleBuffer: sample, flags: [], infoFlagsOut: nil,
-        ) { status, _, image, _, _ in
+        ) { [decoded] status, _, image, _, _ in
             if status == noErr, let image {
-                decoded.picture.withLock { $0 = Picture(buffer: image, region: nil) }
+                // VideoToolbox can still read this output as a reference frame.
+                // We only take a read-only reference, never write to it.
+                nonisolated(unsafe) let output = image
+                let frame = CVReadOnlyPixelBuffer(unsafeBuffer: output)
+                decoded.picture.withLock { $0 = frame }
             }
         }
         guard status == noErr else {
             stop()
             return nil
         }
-        VTDecompressionSessionWaitForAsynchronousFrames(session)
-        return decoded.picture.withLock { $0 }
+        let result = decoded.picture.withLock { picture in
+            defer { picture = nil }
+            return picture
+        }
+        if result == nil {
+            stop()
+        }
+        return result
     }
 
     private mutating func start(_ format: CMFormatDescription) {
@@ -211,7 +191,7 @@ private struct VideoDecoder: ~Copyable {
 }
 
 private final class Decoded: Sendable {
-    let picture = Mutex<Picture?>(nil)
+    let picture = Mutex<CVReadOnlyPixelBuffer?>(nil)
 }
 
 private final class VideoGPU: @unchecked Sendable {
@@ -272,13 +252,16 @@ private final class VideoGPU: @unchecked Sendable {
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
-    func draw(_ picture: Picture, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
+    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
         let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
-            guard let luma = Self.texture(picture.buffer, in: cache.cache, plane: 0, format: .r8Unorm),
-                  let chroma = Self.texture(picture.buffer, in: cache.cache, plane: 1, format: .rg8Unorm)
-            else { return nil }
-            return (luma, chroma)
+            picture.buffer.withUnsafeBuffer { buffer in
+                guard let luma = Self.texture(buffer, in: cache.cache, plane: 0, format: .r8Unorm),
+                      let chroma = Self.texture(buffer, in: cache.cache, plane: 1, format: .rg8Unorm)
+                else { return nil }
+                return (luma, chroma)
+            }
         }
+        defer { textures.withLock { CVMetalTextureCacheFlush($0.cache, 0) } }
         guard let (luma, chroma) = planes,
               let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer()
         else { return }
@@ -304,18 +287,13 @@ private final class VideoGPU: @unchecked Sendable {
         // The GPU reads `luma` and `chroma` until the command buffer completes.
         commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
         commands.commit()
-        flush()
     }
 
-    func flush() {
-        textures.withLock { CVMetalTextureCacheFlush($0.cache, 0) }
-    }
-
-    private static func rect(of picture: Picture, _ placement: VideoPlacement?, in target: CGSize) -> CGRect {
+    private static func rect(of picture: VideoStill, _ placement: VideoPlacement?, in target: CGSize) -> CGRect {
         if let placement {
             return placement.viewRect(picture.region ?? CGRect(origin: .zero, size: placement.source), in: target)
         }
-        let size = CGSize(width: CVPixelBufferGetWidth(picture.buffer), height: CVPixelBufferGetHeight(picture.buffer))
+        let size = CGSize(picture.buffer.size)
         let fit = min(target.width / size.width, target.height / size.height)
         return CGRect(x: (target.width - size.width * fit) / 2, y: (target.height - size.height * fit) / 2,
                       width: size.width * fit, height: size.height * fit)

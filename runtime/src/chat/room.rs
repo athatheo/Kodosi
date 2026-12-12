@@ -41,6 +41,7 @@ const PREVIEW_TAIL_BYTES: usize = 350;
 const PREVIEW_TAIL_LINES: usize = 4;
 const MOST_DECISIONS: usize = 32;
 const MOST_TAKEN: usize = 64;
+const MOST_RETIRED_LINKS: usize = 16;
 
 pub(super) enum Job {
     Attach {
@@ -146,6 +147,7 @@ impl ChatHandle {
             ),
             agent: None,
             link: None,
+            retired: VecDeque::new(),
             generation: 0,
             process_session: None,
             opens: None,
@@ -157,6 +159,7 @@ impl ChatHandle {
             gone: None,
             poll: None,
             commands: Vec::new(),
+            stop: None,
             waits: HashMap::new(),
             decisions: HashMap::new(),
             viewers: HashMap::new(),
@@ -268,6 +271,7 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
+    retired: VecDeque<String>,
     generation: u64,
     process_session: Option<u32>,
     opens: Option<&'static str>,
@@ -279,6 +283,7 @@ struct Room {
     text_due: Option<Instant>,
     poll: Option<oneshot::Sender<Option<Vec<Value>>>>,
     commands: Vec<Value>,
+    stop: Option<u64>,
     waits: HashMap<String, oneshot::Sender<Asked>>,
     decisions: HashMap<String, Value>,
     viewers: HashMap<u64, Viewer>,
@@ -291,12 +296,27 @@ impl Room {
         loop {
             let check = self.check_at();
             let text_due = self.text_due;
+            let reset = self
+                .chat
+                .facts()
+                .limits
+                .iter()
+                .filter_map(|limit| limit.resets_at_ms)
+                .min()
+                .and_then(|ms| {
+                    let left = ms.saturating_sub(crate::identity::now_ms());
+                    Instant::now().checked_add(Duration::from_millis(left))
+                });
             tokio::select! {
                 job = self.jobs.recv() => match job {
                     Some(job) => self.handle(job).await,
                     None => return,
                 },
                 () = at(check) => self.lose(),
+                () = at(reset) => {
+                    let now = crate::identity::now_ms();
+                    self.chat.change_facts(|facts| facts.limits.retain(|limit| limit.active_at(now)));
+                }
                 () = at(text_due) => self.text_due = None,
                 changed = changed(self.peers.as_mut()) => {
                     if changed {
@@ -363,17 +383,15 @@ impl Room {
                 let greeting = events
                     .iter()
                     .find(|event| event.get("k").and_then(Value::as_str) == Some("hello"));
-                let in_terminal = self
-                    .process_session
-                    .zip(process_session)
-                    .is_none_or(|(own, sender)| own == sender);
+                let in_terminal = self.from_own_terminal(process_session);
                 if let Some(greeting) = greeting
-                    && self.link.as_deref() != Some(&link)
                     && in_terminal
+                    && self.link.as_deref() != Some(&link)
+                    && !self.retired.contains(&link)
                 {
                     self.follow(link.clone(), greeting);
                 }
-                let ours = self.hears(&link);
+                let ours = in_terminal && self.hears(&link);
                 let _ = reply.send(ours);
                 if !ours || batch <= self.heard {
                     return;
@@ -387,16 +405,22 @@ impl Room {
                     self.close(closed);
                 }
                 if !self.is_linked() {
-                    self.link = None;
-                    self.poll = None;
+                    self.retire_link();
+                } else if self.chat.has_reset() {
+                    self.generation += 1;
+                    self.retire_commands();
                 }
             }
             Job::Ask { link, ask, reply } => {
-                self.hears(&link);
-                if let Some(decision) = self.decisions.remove(&ask) {
-                    drop(reply.send(Asked::Decision(decision)));
+                if !self.hears(&link) {
+                    drop(reply.send(Asked::Closed));
                 } else if self.chat.asks().iter().any(|open| open.id == ask) {
+                    // A newly opened request supersedes an uncollected answer
+                    // with the same native ID.
+                    self.decisions.remove(&ask);
                     self.waits.insert(ask, reply);
+                } else if let Some(decision) = self.decisions.remove(&ask) {
+                    drop(reply.send(Asked::Decision(decision)));
                 } else {
                     drop(reply.send(Asked::Closed));
                 }
@@ -474,11 +498,24 @@ impl Room {
             .get("agent")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if self.agent.as_ref().is_none_or(|agent| agent.name() != name) {
+        let replacement = if self
+            .agent
+            .as_ref()
+            .is_some_and(|agent| agent.name() == name)
+        {
+            None
+        } else {
             let Some(agent) = agent::named(name) else {
                 return;
             };
+            Some(agent)
+        };
+        if self.link.is_some() {
             self.lose();
+            self.retire_link();
+        }
+        if let Some(agent) = replacement {
+            self.chat.return_pending();
             self.chat.reset();
             self.chat.set_commands([]);
             self.chat.set_settings([]);
@@ -489,7 +526,29 @@ impl Room {
         self.link = Some(link);
         self.generation += 1;
         self.heard = 0;
-        self.poll = None;
+    }
+
+    fn retire_link(&mut self) {
+        // Extensions repeat a whole batch, including hello, on a lost reply.
+        if let Some(link) = self.link.take() {
+            if self.retired.len() == MOST_RETIRED_LINKS {
+                self.retired.pop_front();
+            }
+            self.retired.push_back(link);
+        }
+        if let Some(poll) = self.poll.take() {
+            drop(poll.send(None));
+        }
+        self.retire_commands();
+    }
+
+    fn retire_commands(&mut self) {
+        self.stop = None;
+        self.commands.clear();
+        self.decisions.clear();
+        for (_, wait) in self.waits.drain() {
+            drop(wait.send(Asked::Closed));
+        }
     }
 
     fn is_linked(&self) -> bool {
@@ -542,6 +601,7 @@ impl Room {
             return;
         };
         if let ChatRequest::Send {
+            destination,
             id,
             text,
             prompt_for,
@@ -553,7 +613,11 @@ impl Room {
                 return;
             };
             let taken = match attached {
+                // A retry of an accepted message only needs its receipt.
                 _ if self.taken.contains(&id) => Ok(()),
+                _ if destination != self.chat.destination() => {
+                    Err(text!("This message was not sent to the new conversation."))
+                }
                 Ok(attached) => {
                     self.message(
                         viewer,
@@ -577,7 +641,17 @@ impl Room {
             })));
             return;
         }
-        self.act(viewer, request);
+        match &request {
+            ChatRequest::HandOff { destination, .. }
+            | ChatRequest::Stop { destination, .. }
+            | ChatRequest::Settings { destination }
+            | ChatRequest::Set { destination, .. }
+                if destination != self.chat.destination() =>
+            {
+                return;
+            }
+            _ => self.act(viewer, request),
+        }
     }
 
     async fn message(
@@ -589,7 +663,7 @@ impl Room {
     ) -> Result<(), Text> {
         let full = || {
             text!(
-                "The agent already has {most} messages waiting. Send this one once it has read one.",
+                "There are {most} messages waiting. Remove one or wait for the agent to read one.",
                 most = MOST_QUEUED,
             )
         };
@@ -618,21 +692,21 @@ impl Room {
             }
             return Ok(());
         }
-        let (pictured, mut files) = match self.files.clone() {
-            Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
-                let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
-                    .await
-                    .ok()
-                    .flatten()
-                    .ok_or_else(|| {
-                        text!("Kodosi could not keep the files of this message. Send it again.")
-                    })?;
-                for (name, size) in kept.sizes {
-                    self.chat.know_size(name, size);
-                }
-                (kept.pictures, kept.files)
+        let (pictured, mut files) = if attached.pictures.is_empty() && attached.files.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let missing =
+                || text!("Kodosi could not keep the files of this message. Send it again.");
+            let folder = self.files.clone().ok_or_else(missing)?;
+            let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(missing)?;
+            for (name, size) in kept.sizes {
+                self.chat.know_size(name, size);
             }
-            _ => (Vec::new(), Vec::new()),
+            (kept.pictures, kept.files)
         };
         let text = text.trim();
         if text.is_empty() && pictured.is_empty() && files.is_empty() {
@@ -665,7 +739,7 @@ impl Room {
             .map(|viewer| viewer.person.clone());
         match request {
             ChatRequest::Send { .. } | ChatRequest::Picture { .. } => {}
-            ChatRequest::HandOff { terminal } => {
+            ChatRequest::HandOff { terminal, .. } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;
                 };
@@ -684,27 +758,59 @@ impl Room {
                 }
             }
             ChatRequest::Answer { ask, answer } => {
-                if let Some(decision) = agent.decision(&ask, &answer, by.as_ref()) {
-                    self.decide(ask, decision);
-                }
-            }
-            ChatRequest::Stop => match agent.stop(&self.chat) {
-                Stop::Decisions(decisions) => {
-                    for (ask, decision) in decisions {
-                        self.decide(ask, decision);
+                if let Some(native) = self.chat.provider_ask(&ask, &answer).map(str::to_owned) {
+                    if let Some(decision) =
+                        agent.decision(&mut self.chat, &native, &answer, by.as_ref())
+                    {
+                        self.decide(native, decision);
+                    } else if let Some(source) = self.viewers.get(&viewer)
+                        && source
+                            .frames
+                            .try_send(encoded(&ChatFrame::AnswerRejected(ask)))
+                            .is_err()
+                    {
+                        // A reconnect also reconciles the sender's pending replies.
+                        self.viewers.remove(&viewer);
                     }
                 }
-                Stop::Command(command) => self.commands.push(command),
-                Stop::Nothing => {}
-            },
-            ChatRequest::Settings => {
+            }
+            ChatRequest::Stop { revision, .. } => {
+                if self.chat.can_stop(revision) {
+                    self.stop = Some(revision);
+                }
+            }
+            ChatRequest::Settings { .. } => {
                 let command = agent.settings(&mut self.chat);
                 self.commands.extend(command);
             }
-            ChatRequest::Set { key, value } => {
+            ChatRequest::Set { key, value, .. } => {
                 let command = agent.set(&mut self.chat, &key, &value);
                 self.commands.extend(command);
             }
+        }
+    }
+
+    fn stop_if_current(&mut self) {
+        let Some(revision) = self.stop else { return };
+        if !self.chat.can_stop(revision) {
+            self.stop = None;
+            return;
+        }
+        // Questions have their own waiting channel. For an ordinary interrupt,
+        // wait until the provider can collect it before marking the turn stopped.
+        if self.chat.asks().is_empty() && self.poll.as_ref().is_none_or(|poll| poll.is_closed()) {
+            return;
+        }
+        self.stop = None;
+        let Some(agent) = &mut self.agent else { return };
+        match agent.stop(&mut self.chat) {
+            Stop::Decisions(decisions) => {
+                for (ask, decision) in decisions {
+                    self.decide(ask, decision);
+                }
+            }
+            Stop::Command(command) => self.commands.push(command),
+            Stop::Nothing => {}
         }
     }
 
@@ -814,13 +920,6 @@ impl Room {
             return;
         };
         self.told = Instant::now();
-        if update
-            .changes
-            .iter()
-            .any(|change| matches!(change, super::ChatChange::Reset))
-        {
-            self.generation += 1;
-        }
         if self.viewers.is_empty() {
             return;
         }
@@ -830,7 +929,12 @@ impl Room {
     }
 
     fn tell(&mut self) {
-        if let Some(agent) = &mut self.agent {
+        self.stop_if_current();
+        // Asking an adapter for commands hands it the queued message. Keep
+        // the message removable until there is a provider ready to take it.
+        if self.poll.as_ref().is_some_and(|poll| !poll.is_closed())
+            && let Some(agent) = &mut self.agent
+        {
             self.commands.extend(agent.commands(&mut self.chat));
         }
         if !self.commands.is_empty()
@@ -849,7 +953,7 @@ impl Room {
                 } else {
                     agent.works_in()
                 },
-                helpers: self.chat.helpers(),
+                helpers: self.chat.activity().helpers,
                 runs: runs(agent.as_ref(), &self.chat),
                 plan: agent.plan(),
             });
@@ -920,6 +1024,7 @@ async fn picture_frame(
 fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let request = serde_json::from_slice::<ChatRequest>(frame).ok()?;
     let ChatRequest::Send {
+        destination,
         id,
         text,
         prompt_for,
@@ -951,6 +1056,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
             Attached::new(pictures, files).map_err(|error| error.text())
         });
     let request = ChatRequest::Send {
+        destination,
         id,
         text,
         prompt_for,

@@ -77,6 +77,41 @@ impl PtyReader {
         }
     }
 
+    // Darwin hands the master about 1 KiB at a time. As in Ghostty's Darwin
+    // reader, bridge short refill gaps only after a full piece. Keep small
+    // echoes immediate and never put a timer on the last full piece.
+    #[cfg(target_os = "macos")]
+    pub async fn read_rest(
+        &mut self,
+        buf: &mut [u8],
+        mut filled: usize,
+        _next_piece: Duration,
+        whole_rest: Duration,
+    ) -> usize {
+        if filled < 1024 || filled >= buf.len() {
+            return filled;
+        }
+        let Ok(fd) = self.get_async_fd() else {
+            return filled;
+        };
+        let start = std::time::Instant::now();
+        let mut retries = 0;
+        while filled < buf.len() && start.elapsed() < whole_rest {
+            match rustix::io::read(fd.get_ref(), &mut buf[filled..]) {
+                Ok(0) => break,
+                Ok(n) => {
+                    filled += n;
+                    retries = 0;
+                }
+                Err(rustix::io::Errno::AGAIN | rustix::io::Errno::INTR) if retries < 32 => {
+                    retries += 1;
+                }
+                Err(_) => break,
+            }
+        }
+        filled
+    }
+
     pub async fn transfer(
         &mut self,
         read: &mut [u8],

@@ -30,7 +30,7 @@ pub use live::{AgentLive, AgentSettings};
 pub(crate) use shell::path_with_installed_agents;
 #[cfg(feature = "host")]
 pub(crate) use usage::{
-    PlanReading, UsageGroup, antigravity_plan, antigravity_status, claude_limits,
+    GroupedPlan, PlanReading, antigravity_plan, antigravity_status, claude_limits,
     codex as codex_limits, copilot_limits,
 };
 
@@ -1426,12 +1426,19 @@ pub struct AccountUsage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageLimit {
-    pub hours: Option<u32>,
+    pub minutes: Option<u32>,
     pub scope: Option<String>,
     pub model: Option<String>,
     pub used: u8,
     pub level: UsageLevel,
     pub resets_at_ms: Option<u64>,
+}
+
+#[cfg(feature = "host")]
+impl UsageLimit {
+    pub(crate) fn active_at(&self, now_ms: u64) -> bool {
+        self.resets_at_ms.is_none_or(|reset| reset > now_ms)
+    }
 }
 
 #[derive(

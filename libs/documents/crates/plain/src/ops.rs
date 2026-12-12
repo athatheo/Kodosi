@@ -145,17 +145,17 @@ pub(crate) fn edits(text: &Text, ops: &[Op]) -> Result<Vec<Edit>, String> {
     Ok(edits)
 }
 
-pub(crate) fn answer(text: &Text, query: &Query) -> Value {
+pub(crate) fn answer(doc: &text::Node, query: &Query) -> Value {
     match query {
         Query::Read { from, to } => {
-            let count = text.count();
+            let count = doc.child_count();
             let first = from.unwrap_or(1).max(1);
             let last = to
                 .unwrap_or(count)
                 .min(count)
                 .min(first.saturating_add(MOST_READ - 1));
             let lines: Vec<Value> = (first..=last)
-                .map(|line| json!({ "line": line, "text": cut(text.line(line - 1)) }))
+                .map(|line| json!({ "line": line, "text": cut(&doc.content().children()[line - 1].text_content()) }))
                 .collect();
             json!({ "count": count, "lines": lines })
         }

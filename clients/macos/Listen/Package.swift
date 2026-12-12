@@ -17,14 +17,18 @@ let package = Package(
         .library(name: "KodosiListen", targets: ["KodosiListen"]),
     ],
     dependencies: [
+        .package(path: "../../apple"),
         // Without the text-normalization trait the library links no Rust code of its own, which
         // would collide with Kodosi's runtime in one app.
-        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.5", traits: ["Diarizer"]),
+        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.7", traits: ["Diarizer"]),
     ],
     targets: [
         .target(
             name: "KodosiListen",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
+            dependencies: [
+                .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "KodosiAudio", package: "apple"),
+            ],
             swiftSettings: swiftSettings,
         ),
         .testTarget(

@@ -40,9 +40,9 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 16
+    public static let expectedFFIABIVersion: Int32 = 17
 
-    public static let expectedProtocolVersion: UInt32 = 145
+    public static let expectedProtocolVersion: UInt32 = 146
 
     public enum StartOutcome: Equatable {
         case started
@@ -79,6 +79,7 @@ public final class RuntimeHandle: Sendable {
                 on_video_frame: Self.onVideoFrame,
                 on_video_message: Self.onVideoMessage,
                 on_video_stale: Self.onVideoStale,
+                on_video_sound: Self.onVideoSound,
             )
             let handle = withUnsafePointer(to: &callbacks) {
                 kodosi_start($0, UInt(MemoryLayout<kodosi_callbacks_t>.size), retained.toOpaque())
@@ -335,7 +336,7 @@ public final class RuntimeHandle: Sendable {
                 subscriptionId: subscriptionIdValue,
                 subscriptionGeneration: generation,
             ) else { return Int32(KODOSI_FFI_STALE_SUBSCRIPTION) }
-            return connection.onCheckpoint(Data(bytes: bytes, count: Int(len)), console)
+            return connection.onCheckpoint(Data(bytes: bytes, count: Int(len)), console, cols, rows)
         }
     }
 

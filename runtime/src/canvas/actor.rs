@@ -37,7 +37,7 @@ pub(crate) struct ShowResult {
 #[derive(Clone)]
 pub(crate) struct CanvasServices {
     pub(crate) documents: DocumentHost,
-    pub(crate) browsers: BrowserHost,
+    pub(crate) browsers: Arc<BrowserHost>,
     pub(crate) agent_browser: PathBuf,
     pub(crate) screen: ScreenHost,
 }
@@ -460,7 +460,7 @@ struct Actor {
     own_jobs: mpsc::WeakSender<Job>,
     sharing: watch::Receiver<bool>,
     documents: DocumentHost,
-    browsers: BrowserHost,
+    browsers: Arc<BrowserHost>,
     agent_browser: PathBuf,
     browser: Option<(Arc<Browser>, watch::Receiver<CanvasBrowser>)>,
     screen: ScreenHost,
@@ -606,7 +606,7 @@ impl Actor {
                 documents,
                 reply,
             } => {
-                let host = self.browsers.clone();
+                let host = Arc::clone(&self.browsers);
                 let out = out.unwrap_or_else(|| pictures(&self.data_root, self.id));
                 let profile = if *self.sharing.borrow() {
                     self.id.to_string()
@@ -884,14 +884,22 @@ impl Actor {
                 "The canvas shows pages (HTML, Markdown, text), pictures, documents, sheets, presentations and PDFs."
             ));
         }
+        let recipient = match (page, &self.browser) {
+            (true, Some((browser, _))) => Some(browser),
+            (true, None) => return Err(text!("The shared browser is closed.")),
+            (false, _) => None,
+        };
         let folder = self.folder.borrow().clone();
         let path = attach::place(&folder, &file)
             .await
             .map_err(|_| text!("{name} could not be saved.", name = &file.name))?;
-        let key = key_of(&path);
-        if page {
-            return Ok(key);
+        if let Some(browser) = recipient {
+            return browser
+                .page_file(path)
+                .await
+                .ok_or_else(|| text!("The canvas did not take the file."));
         }
+        let key = key_of(&path);
         let showing = files::examine_all(vec![path])
             .await
             .map(|files| self.files.show(files, &self.stamp));
@@ -980,7 +988,7 @@ impl Actor {
                 },
             },
             Places::of(&self.data_root, self.agent_browser.clone()),
-            self.browsers.clone(),
+            Arc::clone(&self.browsers),
             self.stamp.clone(),
         );
         let state = browser.state();

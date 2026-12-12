@@ -10,7 +10,7 @@ struct MachinesHome: View {
         let computers = model.power.computers(of: model.account)
         Group {
             if computers.count == 1, let only = computers.first {
-                ComputerDetailView(deviceId: only.deviceId)
+                ComputerDetailView(deviceId: only.deviceId).id(only.deviceId)
             } else {
                 list(computers)
             }

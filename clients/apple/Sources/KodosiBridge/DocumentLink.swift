@@ -5,6 +5,7 @@ import Synchronization
 struct VideoCalls {
     var frame: @Sendable (VideoFrame) -> Bool = { _ in true }
     var message: @Sendable (Data) -> Void = { _ in }
+    var sound: (@Sendable (UInt32, UnsafeBufferPointer<Int16>) -> Void)?
     var stale: @Sendable (Bool) -> Void = { _ in }
 }
 
@@ -148,12 +149,13 @@ public final class DocumentLink: Sendable {
     }
 
     @MainActor
-    public func sendMessage(_ id: String, _ text: String, pictures: [Data], files: [URL], promptFor: (agent: String, incarnation: String)? = nil) async throws {
+    public func sendMessage(_ id: String, _ text: String, destination: String, pictures: [Data], files: [URL], promptFor: (agent: String, incarnation: String)? = nil) async throws {
         guard let pipe = readyPipe, commands.account == account else { throw RuntimeError.unavailable }
         @MainActor func send(_ written: [URL]) async throws {
             guard readyPipe == pipe, commands.account == account else { throw RuntimeError.unavailable }
             var fields: [String: JSONValue] = [
                 "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
+                "destination": .string(destination),
                 "pictures": .array(written.map { .string($0.path) }), "files": .array(files.map { .string($0.path) }),
             ]
             fields["promptFor"] = promptFor.map { .object(["agent": .string($0.agent), "incarnationId": .string($0.incarnation)]) }

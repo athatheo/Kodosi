@@ -26,7 +26,6 @@ use crate::{
 };
 
 const EVENTS: usize = 1024;
-const VIEWER_QUEUE: usize = 1024;
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
 static SEATS: AtomicU64 = AtomicU64::new(1);
 
@@ -107,7 +106,7 @@ impl Screens {
 
     pub async fn watch(&self, viewer: Viewer) -> Result<Pipe, Error> {
         let events = self.live(Start::Desktop).await?;
-        let (outgoing, incoming) = mpsc::channel(VIEWER_QUEUE);
+        let (open, closed) = oneshot::channel();
         let mailbox = Arc::new(Mailbox::default());
         let seat = SEATS.fetch_add(1, Ordering::Relaxed);
         let id = viewer.id.clone();
@@ -115,7 +114,7 @@ impl Screens {
             .send(Event::Join {
                 viewer,
                 seat,
-                outgoing,
+                open,
                 mailbox: Arc::clone(&mailbox),
             })
             .await
@@ -123,7 +122,7 @@ impl Screens {
         Ok(Pipe {
             viewer: id,
             seat,
-            incoming,
+            closed,
             mailbox,
             events,
         })
@@ -444,7 +443,7 @@ async fn hello(
             access,
             away,
         }),
-        Some(Message::Said(FromHelper::Failed { problem })) => Err(Error::Helper(problem)),
+        Some(Message::Said(FromHelper::Failed { problem, .. })) => Err(Error::Helper(problem)),
         _ => Err(Error::Helper("it is another version".to_owned())),
     }
 }
@@ -462,7 +461,7 @@ fn token() -> io::Result<String> {
 pub struct Pipe {
     viewer: String,
     seat: u64,
-    incoming: mpsc::Receiver<Bytes>,
+    closed: oneshot::Receiver<()>,
     mailbox: Arc<Mailbox>,
     events: mpsc::Sender<Event>,
 }
@@ -473,6 +472,7 @@ impl Pipe {
         self.events
             .send(Event::Message {
                 viewer: self.viewer.clone(),
+                seat: self.seat,
                 message,
             })
             .await
@@ -484,10 +484,15 @@ impl Pipe {
             if let Some(state) = self.mailbox.take() {
                 return Some(viewer::json(&state));
             }
+            if let Some(message) = self.mailbox.pictures.take() {
+                return Some(message);
+            }
+            if self.closed.is_terminated() {
+                return None;
+            }
             tokio::select! {
-                biased;
                 () = self.mailbox.ready.notified() => {}
-                picture = self.incoming.recv() => return picture,
+                _ = &mut self.closed => return None,
             }
         }
     }

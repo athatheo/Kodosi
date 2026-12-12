@@ -76,7 +76,7 @@ enum Order {
     Play(Input, (f64, f64)),
     LetGo,
     Put(String, oneshot::Sender<()>),
-    Copies(bool),
+    Copies(Option<u64>),
     Monitors(oneshot::Sender<Vec<Monitor>>),
 }
 
@@ -140,7 +140,7 @@ impl Desk {
         self.order(Order::LetGo);
     }
 
-    pub(super) fn copies(&self, wanted: bool) {
+    pub(super) fn copies(&self, wanted: Option<u64>) {
         self.order(Order::Copies(wanted));
     }
 
@@ -319,6 +319,25 @@ impl Keyboard {
     }
 }
 
+fn clipboard_window(x: &RustConnection, root: Window) -> Result<Window, String> {
+    let window = x.generate_id().map_err(problem)?;
+    x.create_window(
+        0,
+        window,
+        root,
+        -1,
+        -1,
+        1,
+        1,
+        0,
+        WindowClass::INPUT_ONLY,
+        0,
+        &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+    )
+    .map_err(problem)?;
+    Ok(window)
+}
+
 struct Desked {
     x: RustConnection,
     takes_input: bool,
@@ -333,7 +352,8 @@ struct Desked {
     at: Option<(i16, i16)>,
     wheel: (f64, f64),
     put: Option<String>,
-    copies: bool,
+    copies: Option<u64>,
+    requestor: Option<Window>,
     incoming: Option<Vec<u8>>,
 }
 
@@ -352,21 +372,7 @@ impl Desked {
             .get(screen)
             .ok_or("the X server has no such screen")?
             .root;
-        let window = x.generate_id().map_err(problem)?;
-        x.create_window(
-            0,
-            window,
-            root,
-            -1,
-            -1,
-            1,
-            1,
-            0,
-            WindowClass::INPUT_ONLY,
-            0,
-            &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE),
-        )
-        .map_err(problem)?;
+        let window = clipboard_window(&x, root)?;
         let atoms = Atoms::intern(&x)?;
         if x.xfixes_query_version(5, 0)
             .ok()
@@ -407,7 +413,8 @@ impl Desked {
             at: None,
             wheel: (0.0, 0.0),
             put: None,
-            copies: false,
+            copies: None,
+            requestor: None,
             incoming: None,
         })
     }
@@ -455,6 +462,7 @@ impl Desked {
     }
 
     fn end(&mut self) {
+        self.cancel_read();
         self.let_go();
         self.keyboard.give_back(&self.x);
         drop(self.x.flush());
@@ -468,11 +476,9 @@ impl Desked {
                 self.take_clipboard(text);
                 let _ = reply.send(());
             }
-            Order::Copies(wanted) => {
-                self.copies = wanted;
-                if !wanted {
-                    self.incoming = None;
-                }
+            Order::Copies(generation) => {
+                self.cancel_read();
+                self.copies = generation;
             }
             Order::Monitors(reply) => drop(reply.send(self.monitors())),
         }
@@ -487,25 +493,30 @@ impl Desked {
             }
             Happened::RandrScreenChangeNotify(_) => drop(self.events.send(Event::Changed)),
             Happened::XfixesSelectionNotify(changed)
-                if changed.selection == self.atoms.clipboard
-                    && changed.owner != self.window
-                    && changed.owner != NONE
-                    && self.copies =>
+                if changed.selection == self.atoms.clipboard =>
             {
-                self.convert(self.atoms.targets, changed.timestamp);
+                self.cancel_read();
+                if self.copies.is_some() && changed.owner != self.window && changed.owner != NONE {
+                    // An older owner may still be writing the next INCR chunk. Each
+                    // transfer needs its own property, including across a stop/start.
+                    self.requestor = clipboard_window(&self.x, self.root).ok();
+                    self.convert(self.atoms.targets, changed.timestamp);
+                }
             }
             Happened::SelectionNotify(converted)
-                if converted.requestor == self.window && converted.target == self.atoms.targets =>
+                if Some(converted.requestor) == self.requestor
+                    && converted.selection == self.atoms.clipboard =>
             {
-                self.forms_arrive(converted);
-            }
-            Happened::SelectionNotify(converted)
-                if converted.requestor == self.window && converted.property != NONE =>
-            {
-                self.copied_arrives();
+                if converted.target == self.atoms.targets {
+                    self.forms_arrive(converted);
+                } else if converted.target == self.atoms.utf8
+                    && converted.property == self.atoms.landing
+                {
+                    self.copied_arrives();
+                }
             }
             Happened::PropertyNotify(changed)
-                if changed.window == self.window
+                if Some(changed.window) == self.requestor
                     && changed.atom == self.atoms.landing
                     && changed.state == xproto::Property::NEW_VALUE
                     && self.incoming.is_some() =>
@@ -880,9 +891,19 @@ impl Desked {
         );
     }
 
+    fn cancel_read(&mut self) {
+        self.incoming = None;
+        if let Some(window) = self.requestor.take() {
+            drop(self.x.destroy_window(window));
+        }
+    }
+
     fn convert(&self, target: Atom, time: xproto::Timestamp) {
+        let Some(window) = self.requestor else {
+            return;
+        };
         drop(self.x.convert_selection(
-            self.window,
+            window,
             self.atoms.clipboard,
             target,
             self.atoms.landing,
@@ -934,7 +955,7 @@ impl Desked {
         self.x
             .get_property(
                 true,
-                self.window,
+                self.requestor?,
                 self.atoms.landing,
                 AtomEnum::ANY,
                 0,
@@ -950,8 +971,10 @@ impl Desked {
         if bytes.is_empty() || bytes.len() > MOST_CLIPBOARD {
             return;
         }
-        if let Ok(text) = String::from_utf8(bytes) {
-            drop(self.events.send(Event::Copied(text)));
+        if let Some(generation) = self.copies
+            && let Ok(text) = String::from_utf8(bytes)
+        {
+            drop(self.events.send(Event::Copied { generation, text }));
         }
     }
 }

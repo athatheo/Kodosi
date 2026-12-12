@@ -42,6 +42,7 @@ mod media;
 mod pacer;
 mod participant;
 mod peers;
+mod pipe;
 mod route;
 mod scream;
 
@@ -130,6 +131,7 @@ pub(crate) enum RemoteRequest {
         key: String,
         name: String,
         frames: mpsc::Sender<Vec<u8>>,
+        lifetime: CancellationToken,
     },
     PipeData {
         pipe: Uuid,
@@ -158,8 +160,15 @@ pub(super) fn open_pipe(
     let (to_view, receiver) = mpsc::channel(crate::canvas::PIPE_QUEUE);
     let (sender, from_view) = mpsc::channel(crate::canvas::PIPE_QUEUE);
     let carrying = tokio::spawn(async move {
-        cancel
-            .run_until_cancelled_owned(carry_pipe(commands, (id, key, name), to_view, from_view))
+        let lifetime = cancel.child_token();
+        lifetime
+            .run_until_cancelled(carry_pipe(
+                commands,
+                (id, key, name),
+                to_view,
+                from_view,
+                lifetime.clone(),
+            ))
             .await;
     });
     (crate::canvas::PipeEnds { sender, receiver }, carrying)
@@ -170,24 +179,21 @@ async fn carry_pipe(
     (pipe, key, name): (Uuid, String, String),
     frames: mpsc::Sender<Vec<u8>>,
     mut from_view: mpsc::Receiver<Vec<u8>>,
+    lifetime: CancellationToken,
 ) {
     let opened = RemoteRequest::PipeOpen {
         pipe,
         key,
         name,
         frames,
+        lifetime,
     };
     if commands.send(opened).await.is_err() {
         return;
     }
     while let Some(frame) = from_view.recv().await {
-        let parts = frame.len().div_ceil(wire::PIPE_PART);
-        for (index, part) in frame.chunks(wire::PIPE_PART).enumerate() {
-            let data = RemoteRequest::PipeData {
-                pipe,
-                more: index + 1 < parts,
-                part: Bytes::copy_from_slice(part),
-            };
+        for (more, part) in pipe::parts(frame) {
+            let data = RemoteRequest::PipeData { pipe, more, part };
             if commands.send(data).await.is_err() {
                 return;
             }

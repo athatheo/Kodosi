@@ -1,14 +1,42 @@
-#if os(iOS)
-    import KodosiBridge
-    import SwiftUI
+import KodosiBridge
+import SwiftUI
+#if os(macOS)
+    import AppKit
+#else
     import UIKit
+#endif
 
+/// Track native UTF-16 offsets while dragging. Only materialize the selected words when quoting.
+@MainActor
+@Observable
+final class SelectedWords {
+    private(set) var isEmpty = true
+    @ObservationIgnored private weak var storage: NSTextStorage?
+    @ObservationIgnored private var range = NSRange()
+
+    func update(_ storage: NSTextStorage?, range: NSRange) {
+        self.storage = storage
+        self.range = range
+        let empty = storage == nil || range.length == 0 || range.location == NSNotFound
+        if empty != isEmpty {
+            isEmpty = empty
+        }
+    }
+
+    var words: String {
+        guard !isEmpty, let storage, range.location >= 0, range.location <= storage.length,
+              range.length > 0, range.length <= storage.length - range.location else { return "" }
+        return (storage.string as NSString).substring(with: range)
+    }
+}
+
+#if os(iOS)
     public struct SelectableTextSheet: View {
         @Environment(\.theme) private var theme
         @Environment(\.dismiss) private var dismiss
         let text: String
         let quote: ((String) -> Void)?
-        @State private var selection = ""
+        @State private var selection = SelectedWords()
 
         public init(text: String, quote: ((String) -> Void)? = nil) {
             self.text = text
@@ -19,7 +47,7 @@
             NavigationStack {
                 SelectableText(
                     text: text, color: UIColor(theme.colors.ink), code: UIColor(theme.colors.ink.opacity(0.08)),
-                    tint: UIColor(theme.colors.accent), selection: $selection,
+                    tint: UIColor(theme.colors.accent), selection: selection,
                 )
                 .padding(.horizontal, 16)
                 .background(theme.colors.surface)
@@ -34,7 +62,7 @@
                     .sharedBackgroundVisibility(.hidden)
                     if let quote {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { quote(selection); dismiss() } label: { Text("Quote selection", bundle: .module) }
+                            Button { quote(selection.words); dismiss() } label: { Text("Quote selection", bundle: .module) }
                                 .disabled(selection.isEmpty)
                         }
                     }
@@ -50,23 +78,33 @@
         let color: UIColor
         let code: UIColor
         let tint: UIColor
-        @Binding var selection: String
+        let selection: SelectedWords
+        @Environment(\.dynamicTypeSize) private var typeSize
+        @Environment(\.legibilityWeight) private var weight
+
+        struct Content: Equatable {
+            let text: String
+            let color: UIColor
+            let code: UIColor
+            let size: DynamicTypeSize
+            let weight: LegibilityWeight?
+        }
 
         final class Shown: NSObject, UITextViewDelegate {
-            var text: NSAttributedString?
-            var selection: Binding<String>
+            var content: Content?
+            let selection: SelectedWords
 
-            init(_ selection: Binding<String>) {
+            init(_ selection: SelectedWords) {
                 self.selection = selection
             }
 
             func textViewDidChangeSelection(_ textView: UITextView) {
-                selection.wrappedValue = textView.selectedTextRange.flatMap { textView.text(in: $0) } ?? ""
+                selection.update(textView.textStorage, range: textView.selectedRange)
             }
         }
 
         func makeCoordinator() -> Shown {
-            Shown($selection)
+            Shown(selection)
         }
 
         func makeUIView(context: Context) -> UITextView {
@@ -83,12 +121,16 @@
         }
 
         func updateUIView(_ view: UITextView, context: Context) {
-            let shown = SelectableProse(color: color, code: code).text(text)
-            if context.coordinator.text != shown {
-                context.coordinator.text = shown
-                view.attributedText = shown
-            }
             view.tintColor = tint
+            let content = Content(text: text, color: color, code: code, size: typeSize, weight: weight)
+            let previous = context.coordinator.content
+            guard previous != content else { return }
+            context.coordinator.content = content
+            let range = view.selectedRange
+            view.attributedText = SelectableProse(color: color, code: code).text(text)
+            if previous?.text == text, range.location != NSNotFound, NSMaxRange(range) <= view.textStorage.length {
+                view.selectedRange = range
+            }
         }
     }
 

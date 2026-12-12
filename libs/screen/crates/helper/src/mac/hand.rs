@@ -50,7 +50,7 @@ fn now() -> u64 {
 
 pub(super) struct Tap {
     port: CFRetained<CFMachPort>,
-    _source: CFRetained<CFRunLoopSource>,
+    source: CFRetained<CFRunLoopSource>,
 }
 
 impl Tap {
@@ -73,14 +73,18 @@ impl Tap {
         // SAFETY: `kCFRunLoopCommonModes` is an immutable Core Foundation constant.
         let modes = unsafe { kCFRunLoopCommonModes };
         CFRunLoop::main()?.add_source(Some(&source), modes);
-        Some(Self {
-            port,
-            _source: source,
-        })
+        Some(Self { port, source })
     }
 
-    pub(super) fn enable(&self, on: bool) {
-        CGEvent::tap_enable(&self.port, on);
+    pub(super) fn resume(&self) {
+        CGEvent::tap_enable(&self.port, true);
+    }
+}
+
+impl Drop for Tap {
+    fn drop(&mut self) {
+        self.source.invalidate();
+        self.port.invalidate();
     }
 }
 
@@ -92,12 +96,13 @@ unsafe extern "C-unwind" fn heard(
     event: NonNull<CGEvent>,
     _user: *mut c_void,
 ) -> *mut CGEvent {
-    if matches!(
-        kind,
-        CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
-    ) {
-        app::listen_again();
-        return event.as_ptr();
+    match kind {
+        CGEventType::TapDisabledByTimeout => {
+            app::resume_after_timeout();
+            return event.as_ptr();
+        }
+        CGEventType::TapDisabledByUserInput => return event.as_ptr(),
+        _ => {}
     }
     // SAFETY: the event is valid during the call.
     let event_ref = unsafe { event.as_ref() };

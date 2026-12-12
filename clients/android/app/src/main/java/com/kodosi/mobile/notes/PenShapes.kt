@@ -20,16 +20,13 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
 
-internal class PenSpec(
-    val number: Int,
-    val color: Int,
-    val width: Double,
-    val unit: Double,
-    val scale: Float,
-    val completed: (PenStroke) -> Unit
-)
+internal class PenSpec(val number: Int, val color: Int, val width: Double, val unit: Double, val scale: Float) {
+    // Only the renderer knows whether the hold gesture has visibly snapped.
+    @Volatile
+    var snapped: List<PenPoint>? = null
+}
 
-internal class PenStroke(val spec: PenSpec, val points: List<PenPoint>, val straight: Boolean, private val path: Path) {
+internal class PenStroke(val spec: PenSpec, private val path: Path) {
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) = drawPath(canvas, transform, paint, path, spec.color)
 }
 
@@ -50,13 +47,14 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
     private var spec: PenSpec? = null
     private val real = ArrayList<PenPoint>()
     private val queued = ArrayList<PenPoint>()
-    private val queuedTimes = ArrayList<Long>()
-    private var queuedAhead: List<PenPoint>? = null
-    private var ahead: List<PenPoint> = emptyList()
-    private var line: List<PenPoint>? = null
-    private var shown: List<PenPoint> = emptyList()
+    private var queuedTimes = LongArray(8)
+    private val predictions = ArrayList<PenPoint>()
+    private var hasInputs = false
+    private val shown = ArrayList<PenPoint>()
+    private val outline = PenOutline()
     private var resting: PenPoint? = null
     private var restingSince = 0L
+    private var waitingForHold = false
     private var done = false
     private var canceled = false
     private var completed: PenStroke? = null
@@ -64,17 +62,22 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
     private val region = MutableBox()
     private val input = StrokeInput()
     private val path = Path()
+    private val sink = PathOutline(path)
 
     override fun start(shapeSpec: PenSpec, systemElapsedTimeMillis: Long) {
         spec = shapeSpec
     }
 
     override fun enqueueInputs(realInputs: StrokeInputBatch, predictedInputs: StrokeInputBatch) {
+        hasInputs = true
+        val count = queued.size + realInputs.size
+        if (count > queuedTimes.size) queuedTimes = queuedTimes.copyOf(max(count, queuedTimes.size * 2))
         for (at in 0 until realInputs.size) {
             queued += read(realInputs, at)
-            queuedTimes += input.elapsedTimeMillis
+            queuedTimes[queued.lastIndex] = input.elapsedTimeMillis
         }
-        queuedAhead = List(predictedInputs.size) { read(predictedInputs, it) }
+        predictions.clear()
+        for (at in 0 until predictedInputs.size) predictions += read(predictedInputs, at)
     }
 
     private fun read(batch: StrokeInputBatch, at: Int): PenPoint {
@@ -83,7 +86,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         return PenPoint(input.x.toDouble(), input.y.toDouble(), pressure)
     }
 
-    override fun changesWithTime() = !done && !canceled && line == null
+    override fun changesWithTime() = waitingForHold && !done && !canceled
 
     override fun update(shapeDurationMillis: Long) {
         val spec = spec ?: return
@@ -96,25 +99,34 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
                 restingSince = queuedTimes[at]
             }
         }
-        val grew = queued.isNotEmpty()
+        if (queued.isNotEmpty()) waitingForHold = real.size > 1 && spec.snapped == null
         queued.clear()
-        queuedTimes.clear()
-        val predicted = queuedAhead?.also { ahead = it }
-        queuedAhead = null
-        var whole = shown.isEmpty()
-        if (line == null && !done && real.size > 1 && shapeDurationMillis - restingSince >= HOLD_MILLIS) {
-            line = straightened(real, spec.unit)?.also { whole = true }
+        if (changesWithTime() && shapeDurationMillis - restingSince >= HOLD_MILLIS) {
+            waitingForHold = false
+            spec.snapped = straightened(real, spec.unit)
+            if (spec.snapped == null && !hasInputs) return
+        } else if (!hasInputs && !done) {
+            return
         }
-        if (!grew && predicted == null && !whole) return
-        val next = line?.let { listOf(it[0], it[1].copy(x = real.last().x, y = real.last().y)) } ?: (real + ahead)
+        val line = spec.snapped
+        hasInputs = false
+
+        // Invalidate both the last preview and its replacement. Keep the
+        // unchanged prefix even when several batches arrived between draws.
+        val fromPoint = if (line != null) 0 else from
         val reach = spec.width * WIDEST + 2
-        val start = if (whole || line != null) 0 else max(0, from - 4)
+        val start = max(0, fromPoint - 4)
         include(shown, start, reach)
-        include(next, start, reach)
-        line = line?.let { next }
-        shown = next
+        while (shown.size > fromPoint) shown.removeAt(shown.lastIndex)
+        if (line != null) {
+            shown.addAll(line.endingAt(real.last()))
+        } else {
+            for (at in from until real.size) shown += real[at]
+            if (!done) for (point in predictions) shown += point
+        }
+        include(shown, start, reach)
         path.rewind()
-        outline(next, spec.width, PathOutline(path))
+        outline.draw(shown, spec.width, sink, fromPoint)
     }
 
     private fun include(points: List<PenPoint>, start: Int, reach: Double) {
@@ -155,10 +167,9 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     private fun complete() {
         val spec = spec ?: return
-        val points = line ?: real.toList()
-        val finished = Path()
-        outline(points, spec.width, PathOutline(finished))
-        completed = PenStroke(spec, points, line != null, finished).also { if (!canceled) spec.completed(it) }
+        // Ink calls update after finishInput, so the final path already
+        // excludes predictions. Its copy outlives this recycled renderer.
+        completed = PenStroke(spec, Path(path))
     }
 
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) {
@@ -170,13 +181,12 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         spec = null
         real.clear()
         queued.clear()
-        queuedTimes.clear()
-        queuedAhead = null
-        ahead = emptyList()
-        line = null
-        shown = emptyList()
+        predictions.clear()
+        hasInputs = false
+        shown.clear()
         resting = null
         restingSince = 0L
+        waitingForHold = false
         done = false
         canceled = false
         completed = null

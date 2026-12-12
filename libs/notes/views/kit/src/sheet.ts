@@ -69,11 +69,16 @@ const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
 const SIDEBAR_REFRESH = 120;
 const TURNS_FOR = 160;
-const NARROW_AT = 680;
 const TURN: KeyframeAnimationOptions = {
   duration: TURNS_FOR,
   easing: "cubic-bezier(.23, 1, .32, 1)",
 };
+
+function narrowLayout(): boolean {
+  // Leave the editor room for its header and controls at large text sizes.
+  const em = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return window.innerWidth < Math.max(680, 37 * em);
+}
 
 function held(reach: Reach | undefined): string {
   switch (reach) {
@@ -130,7 +135,7 @@ export class Sheet {
   private late = false;
   private sidebarCollapsed = false;
   private userCollapsedSidebar = false;
-  private wasNarrow = false;
+  private narrow = narrowLayout();
   private formatOpen = false;
   private drawMode = false;
   private stylusSeen = false;
@@ -149,8 +154,7 @@ export class Sheet {
 
   constructor(host: Host, post: (message: ToNotes) => void) {
     this.host = host;
-    this.wasNarrow = window.innerWidth < NARROW_AT;
-    this.sidebarCollapsed = this.wasNarrow;
+    this.sidebarCollapsed = this.narrow;
 
     this.book = new Book(post, {
       listed: () => this.listed(),
@@ -180,9 +184,9 @@ export class Sheet {
       getFile: (id) => this.book.file(id),
       saveFile: (id, meta) => this.saveAttachment(id, meta),
       showFile: this.host.showFile ? (path) => void this.showAttachment(path) : undefined,
-      attachFiles: (files) => void this.attachBrowserFiles(files),
+      attachFiles: (files) => void this.book.transfer(this.attachBrowserFiles(files)),
       pasteClipboardImage: this.host.readClipboardImage
-        ? () => void this.pasteHostClipboardImage()
+        ? () => void this.book.transfer(this.pasteHostClipboardImage())
         : undefined,
       linkClicked: (url) => {
         if (this.host.openUrl) this.host.openUrl(url);
@@ -214,9 +218,9 @@ export class Sheet {
       removed: (id) => void this.removePage(id),
       addCategory: (name) => this.addCategory(name),
       removeCategory: (name) => this.removeCategory(name),
-      importMarkdown: () => void this.triggerImportMarkdown(),
-      droppedMarkdown: (files) => void this.importMarkdownFiles(files),
-      contextMenu: (leaf, x, y) => this.openSidebarContextMenu(leaf, x, y),
+      importMarkdown: () => void this.book.transfer(this.triggerImportMarkdown()),
+      droppedMarkdown: (files) => void this.book.transfer(this.importMarkdownFiles(files)),
+      contextMenu: (leaf, x, y, source) => this.openSidebarContextMenu(leaf, x, y, source),
       searched: (query) => {
         this.remoteQuery = query;
         this.book.search(query);
@@ -237,13 +241,13 @@ export class Sheet {
         newNote: () => this.createNote("notes", this.sidebar.activeCategory),
         toggleFormatBar: () => this.setFormatOpen(!this.formatOpen),
         toggleDrawMode: () => this.setDrawMode(!this.drawMode),
-        attachFile: () => void this.triggerFilePick(),
+        attachFile: () => void this.book.transfer(this.triggerFilePick()),
         togglePin: () => {
           const page = this.activePage();
           if (page) this.togglePin(page.id);
         },
         togglePromptMode: () => this.togglePromptMode(),
-        importMarkdown: () => void this.triggerImportMarkdown(),
+        importMarkdown: () => void this.book.transfer(this.triggerImportMarkdown()),
         exportMarkdown: () => this.exportPayload(this.buildPayload("note")),
         deleteNote: () => {
           const page = this.activePage();
@@ -342,6 +346,10 @@ export class Sheet {
     this.book.take(message);
   }
 
+  afterSaves(done: () => void): void {
+    this.book.afterSaves(done);
+  }
+
   show(): void {
     clearTimeout(this.lowering);
     const today = dayOf(new Date());
@@ -350,6 +358,7 @@ export class Sheet {
       this.today = today;
     }
     this.book.open(this.today);
+    this.pen?.resume();
     this.shell.inert = false;
     document.documentElement.dataset.shown = "";
     this.wantsFocus = this.fine.matches;
@@ -400,7 +409,7 @@ export class Sheet {
     this.fileInput.addEventListener("change", () => {
       const files = this.fileInput.files ? [...this.fileInput.files] : [];
       this.fileInput.value = "";
-      if (files.length) void this.attachBrowserFiles(files);
+      if (files.length) void this.book.transfer(this.attachBrowserFiles(files));
     });
 
     this.mdInput.type = "file";
@@ -410,7 +419,7 @@ export class Sheet {
     this.mdInput.addEventListener("change", () => {
       const files = this.mdInput.files ? [...this.mdInput.files] : [];
       this.mdInput.value = "";
-      if (files.length) void this.importMarkdownFiles(files);
+      if (files.length) void this.book.transfer(this.importMarkdownFiles(files));
     });
 
     this.paper.append(
@@ -485,7 +494,7 @@ export class Sheet {
       const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
       if (!files.length) return;
       event.preventDefault();
-      void this.attachBrowserFiles(files);
+      void this.book.transfer(this.attachBrowserFiles(files));
     });
 
     document.addEventListener("keydown", (event) => this.onGlobalKey(event));
@@ -576,7 +585,7 @@ export class Sheet {
     } else if (this.formatOpen) {
       event.preventDefault();
       this.setFormatOpen(false);
-    } else if (this.isNarrow() && !this.sidebarCollapsed) {
+    } else if (this.narrow && !this.sidebarCollapsed) {
       event.preventDefault();
       this.setSidebarCollapsed(true);
     } else if (this.host.close) {
@@ -585,14 +594,11 @@ export class Sheet {
     }
   }
 
-  private isNarrow(): boolean {
-    return window.innerWidth < NARROW_AT;
-  }
-
-  private onResize(): void {
-    const narrow = this.isNarrow();
-    if (narrow !== this.wasNarrow) {
-      this.wasNarrow = narrow;
+  onResize(): void {
+    const narrow = narrowLayout();
+    if (narrow !== this.narrow) {
+      if (!narrow) this.mode = this.isDayLeaf() ? "calendar" : "notes";
+      this.narrow = narrow;
       this.sidebarCollapsed = narrow ? true : this.userCollapsedSidebar;
       this.shell.dataset.resizing = "true";
       requestAnimationFrame(() => {
@@ -600,10 +606,11 @@ export class Sheet {
       });
     }
     this.syncLayout();
+    this.pen?.update();
   }
 
   private syncLayout(): void {
-    const narrow = this.isNarrow();
+    const narrow = this.narrow;
     this.shell.dataset.narrow = String(narrow);
     this.shell.dataset.sidebar = this.sidebarCollapsed ? "closed" : "open";
     this.sidebar.root.inert = this.sidebarCollapsed;
@@ -614,7 +621,7 @@ export class Sheet {
 
   private setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarCollapsed = collapsed;
-    if (!this.isNarrow()) this.userCollapsedSidebar = collapsed;
+    if (!this.narrow) this.userCollapsedSidebar = collapsed;
     this.syncLayout();
     this.pen?.update();
   }
@@ -705,6 +712,10 @@ export class Sheet {
   private switchMode(next: RailMode): void {
     if (next === this.mode) return;
     this.mode = next;
+    if (this.narrow) {
+      this.drawSidebar();
+      return;
+    }
     if (next === "calendar") {
       if (!this.isDayLeaf()) {
         const target = this.lastDayLeaf || `day:${this.today}`;
@@ -751,7 +762,7 @@ export class Sheet {
         this.activeLeaf = `day:${this.today}`;
         this.mode = "calendar";
       }
-    } else if (this.isDayLeaf()) {
+    } else if (this.isDayLeaf() && !(this.narrow && !this.sidebarCollapsed)) {
       this.mode = "calendar";
     }
     if (this.isDayLeaf()) this.book.week(mondayOf(this.activeDay()));
@@ -888,7 +899,7 @@ export class Sheet {
 
   private selectLeaf(leaf: string, focus: boolean): void {
     if (leaf === this.activeLeaf) {
-      if (this.isNarrow() && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
+      if (this.narrow && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
       return;
     }
     const left = this.activeLeaf;
@@ -904,7 +915,7 @@ export class Sheet {
     }
     this.sweep(left);
     this.wantsFocus = focus;
-    if (this.isNarrow()) this.setSidebarCollapsed(true);
+    if (this.narrow) this.setSidebarCollapsed(true);
     this.draw();
   }
 
@@ -1061,9 +1072,13 @@ export class Sheet {
     const leaf = `page:${page.id}`;
     const loaded = await this.book.ensureLoaded(leaf);
     const current = this.book.pages.find((p) => p.id === id);
-    if (!current) return;
+    if (!current || this.shell.inert) return;
+    if (!loaded || !this.book.isLoaded(leaf)) {
+      this.tell(say("Could not load the note. Try again."));
+      return;
+    }
     const at = this.book.pages.indexOf(current);
-    const body = loaded ? this.book.body(leaf) : undefined;
+    const body = this.book.body(leaf);
     const remaining = this.book.pages.filter((other) => other.id !== id);
     if (!this.book.list(remaining)) return;
     if (this.activeLeaf === leaf) {
@@ -1071,27 +1086,22 @@ export class Sheet {
       this.activeLeaf = next ? `page:${next.id}` : `day:${this.today}`;
     }
     this.draw();
-    this.tell(
-      say("Note removed"),
-      body
-        ? {
-            label: say("Undo"),
-            run: () => {
-              const restoredId = crypto.randomUUID();
-              const restored: PageEntry = { ...current, id: restoredId };
-              if (!this.book.list(this.book.pages.toSpliced(at, 0, restored))) return;
-              this.book.edited(`page:${restoredId}`, body.text, body.ink, body.files);
-              this.selectLeaf(`page:${restoredId}`, false);
-            },
-          }
-        : undefined,
-    );
+    this.tell(say("Note removed"), {
+      label: say("Undo"),
+      run: () => {
+        const restoredId = crypto.randomUUID();
+        const restored: PageEntry = { ...current, id: restoredId };
+        if (!this.book.list(this.book.pages.toSpliced(at, 0, restored))) return;
+        this.book.edited(`page:${restoredId}`, body.text, body.ink, body.files);
+        this.selectLeaf(`page:${restoredId}`, false);
+      },
+    });
   }
 
   private runBlockAction(action: InsertAction, stripSlash: boolean): void {
     if (action === "file") {
       if (stripSlash) this.editor.clearSlash();
-      void this.triggerFilePick();
+      void this.book.transfer(this.triggerFilePick());
       return;
     }
     if (action === "ink") {
@@ -1186,16 +1196,23 @@ export class Sheet {
     if (!added.length) return;
     const nextPages = [...added.map((a) => a.entry), ...this.book.pages];
     if (!this.book.list(nextPages)) return;
-    const succeeded: { entry: PageEntry; body: string }[] = [];
+    // Publish all the bodies in the same turn as their titles. A background
+    // transition while waiting for the first receipt must not leave blank pages.
+    const selected = this.activeLeaf;
+    const results = await Promise.all(
+      added.map(({ entry, body }) => this.book.saveAndWait(`page:${entry.id}`, body, {}, {})),
+    );
+    const succeeded = added.filter((_, index) => results[index] === "saved");
     const rejectedIds = new Set<string>();
-    for (const item of added) {
-      const ok = await this.book.saveAndWait(`page:${item.entry.id}`, item.body, {}, {});
-      if (ok) {
-        succeeded.push(item);
+    for (const [index, item] of added.entries()) {
+      if (results[index] === "saved") continue;
+      failed += 1;
+      const name = item.entry.name || say("Note");
+      if (results[index] === "pending") {
+        this.tell(say("Still saving {name}…", { name }));
       } else {
-        failed += 1;
         rejectedIds.add(item.entry.id);
-        this.tell(say("Could not import {name}", { name: item.entry.name || say("Note") }));
+        this.tell(say("Could not import {name}", { name }));
       }
     }
     if (rejectedIds.size > 0) {
@@ -1203,7 +1220,14 @@ export class Sheet {
       this.drawSidebar();
     }
     const first = succeeded[0];
-    if (first) this.selectLeaf(`page:${first.entry.id}`, false);
+    if (
+      first &&
+      selected === this.activeLeaf &&
+      !this.shell.inert &&
+      this.book.pages.some((page) => page.id === first.entry.id)
+    ) {
+      this.selectLeaf(`page:${first.entry.id}`, false);
+    }
     if (succeeded.length > 0 && failed === 0) {
       this.tell(
         succeeded.length === 1
@@ -1283,13 +1307,13 @@ export class Sheet {
     }
     if (files.length) {
       event.preventDefault();
-      void this.attachBrowserFiles(files);
+      void this.book.transfer(this.attachBrowserFiles(files));
       return;
     }
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!text && this.host.readClipboardImage) {
       event.preventDefault();
-      void this.pasteHostClipboardImage();
+      void this.book.transfer(this.pasteHostClipboardImage());
     }
   }
 
@@ -1337,7 +1361,7 @@ export class Sheet {
         this.editor.inks,
         this.editor.files,
       );
-      if (!saved && prepared.synced) this.book.dropFile(prepared.id);
+      if (saved === "rejected" && prepared.synced) this.book.dropFile(prepared.id);
       return;
     }
     // User switched notes while the attachment was preparing: write safely into the original leaf.
@@ -1349,7 +1373,7 @@ export class Sheet {
       ...existing.files,
       [prepared.id]: prepared.meta,
     });
-    if (!saved && prepared.synced) this.book.dropFile(prepared.id);
+    if (saved === "rejected" && prepared.synced) this.book.dropFile(prepared.id);
   }
 
   private async showAttachment(path: string): Promise<void> {
@@ -1430,7 +1454,7 @@ export class Sheet {
       actions.push({
         icon: "paperclip",
         label: say("Attach file"),
-        run: () => void this.triggerFilePick(),
+        run: () => void this.book.transfer(this.triggerFilePick()),
       });
     }
     this.contextMenu.show({
@@ -1462,7 +1486,7 @@ export class Sheet {
     };
   }
 
-  private openSidebarContextMenu(leaf: string, x: number, y: number): void {
+  private openSidebarContextMenu(leaf: string, x: number, y: number, source?: HTMLElement): void {
     const isDay = leaf.startsWith("day:");
     const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
     void this.book.ensureLoaded(leaf);
@@ -1506,6 +1530,7 @@ export class Sheet {
       x,
       y,
       heading: say("Send note to agent"),
+      source,
       payload: placeholder,
       targets: this.targets,
       canSend: Boolean(this.host.send),

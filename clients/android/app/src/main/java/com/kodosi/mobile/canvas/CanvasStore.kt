@@ -14,13 +14,14 @@ import com.kodosi.mobile.sessions.RuntimeSession
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 
-class CanvasStore(private val commands: CommandSink, private val words: Words) {
+class CanvasStore(private val commands: CommandSink, private val words: Words, private val scope: CoroutineScope) {
     private data class Cached(val session: String, val key: String, val revision: Long)
 
     private val cache = LinkedHashMap<Cached, ByteArray>(16, 0.75f, true)
@@ -90,13 +91,14 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         .also { links.add(it) }
 
     fun chat(session: String): SessionChat =
-        chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
+        chats.getOrPut(session) { SessionChat(this, session, scope) { unreadableChatFrame(it) } }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")
 
     suspend fun sendMessage(
         pipe: String,
+        destination: String,
         id: String,
         text: String,
         pictures: List<File>,
@@ -105,6 +107,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     ) {
         val payload = buildList<Pair<String, Any?>> {
             add("pipe" to pipe)
+            add("destination" to destination)
             add("messageId" to id)
             add("text" to text)
             add("pictures" to pictures.map(File::getAbsolutePath))

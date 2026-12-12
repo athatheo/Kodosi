@@ -6,13 +6,20 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     typealias HostResize = @Sendable (ghostty_surface_t, InMemoryTerminalViewport) -> Bool
     typealias Restore = @Sendable (ghostty_surface_t, Data, Bool) -> Bool
 
-    private enum Operation {
-        case write(Data)
+    // Bytes may be appended only while this is the queued tail, under condition.
+    // Once the output queue takes it, the batch is immutable.
+    private final class Batch: @unchecked Sendable {
+        var data: Data
+        init(_ data: Data) { self.data = data }
+    }
+
+    private enum Operation: Sendable {
+        case write(Batch)
         case hostResize(InMemoryTerminalViewport)
 
         var byteCount: Int {
-            guard case let .write(data) = self else { return 0 }
-            return data.count
+            guard case let .write(batch) = self else { return 0 }
+            return batch.data.count
         }
     }
 
@@ -32,6 +39,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     private var activeOperations = 0
     private var pendingOperations: [Operation] = []
     private var pendingWriteBytes = 0
+    private var tail: Batch?
     private var queuedWriteBytes = 0
     private var queuedOperations = 0
     private var discardsWritesUntilReplacement = false
@@ -56,6 +64,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     func setSurface(_ surface: ghostty_surface_t?) {
         condition.lock()
         generation &+= 1
+        tail = nil
         self.surface = nil
         waitForActiveOperations()
         self.surface = surface
@@ -64,6 +73,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         for operation in pendingOperations {
             enqueue(operation, generation: generation)
         }
+        tail = nil
         condition.unlock()
     }
 
@@ -76,6 +86,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         }
 
         generation &+= 1
+        tail = nil
         pendingOperations.removeAll(keepingCapacity: false)
         pendingWriteBytes = 0
         surface = nil
@@ -95,6 +106,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
               DispatchQueue.getSpecific(key: outputQueueKey) == nil
         else { return false }
 
+        sealTail()
         return outputQueue.sync { [self] in
             let accepted = withCurrentSurface { surface in restore(surface, data, console) } ?? false
             if accepted {
@@ -109,7 +121,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
 
     @discardableResult
     func enqueueWrite(_ data: Data) -> Bool {
-        admit(.write(data))
+        admit(.write(Batch(data)))
     }
 
     @discardableResult
@@ -132,7 +144,12 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         return operation(surface)
     }
 
+    private func sealTail() {
+        condition.withLock { tail = nil }
+    }
+
     func waitForPendingOutput() {
+        sealTail()
         outputQueue.sync {}
     }
 
@@ -141,17 +158,19 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         defer { condition.unlock() }
         guard !discardsWritesUntilReplacement else { return false }
         let bytes = operation.byteCount
-        guard bytes <= Self.maximumPendingWriteBytes,
-              queuedWriteBytes + pendingWriteBytes <= Self.maximumPendingWriteBytes - bytes,
-              queuedOperations + pendingOperations.count < Self.maximumPendingOperations
-        else {
+        if case .write = operation, bytes == 0 { return true }
+        let fits = bytes <= Self.maximumPendingWriteBytes - queuedWriteBytes - pendingWriteBytes
+        if fits, case let .write(batch) = operation, let tail,
+           tail.data.count + bytes <= 64 * 1024 {
+            tail.data.append(batch.data)
+            queuedWriteBytes += bytes
+            return true
+        }
+        guard fits, queuedOperations + pendingOperations.count < Self.maximumPendingOperations else {
             pendingOperations.removeAll()
             pendingWriteBytes = 0
             discardsWritesUntilReplacement = true
             return false
-        }
-        if case let .write(data) = operation, data.isEmpty {
-            return true
         }
         guard surface != nil else {
             pendingOperations.append(operation)
@@ -163,10 +182,18 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     }
 
     private func enqueue(_ operation: Operation, generation: UInt64) {
-        let bytes = operation.byteCount
-        queuedWriteBytes += bytes
+        if queuedOperations > 0, case let .write(batch) = operation {
+            tail = batch
+        } else {
+            tail = nil
+        }
+        queuedWriteBytes += operation.byteCount
         queuedOperations += 1
         outputQueue.async { [self] in
+            condition.lock()
+            if case let .write(batch) = operation, tail === batch { tail = nil }
+            let bytes = operation.byteCount
+            condition.unlock()
             defer {
                 condition.lock()
                 queuedWriteBytes -= bytes
@@ -181,8 +208,8 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
 
     private func apply(_ operation: Operation, to surface: ghostty_surface_t) {
         switch operation {
-        case let .write(data):
-            write(surface, data)
+        case let .write(batch):
+            write(surface, batch.data)
         case let .hostResize(viewport):
             guard !hostResize(surface, viewport) else { break }
             condition.lock()

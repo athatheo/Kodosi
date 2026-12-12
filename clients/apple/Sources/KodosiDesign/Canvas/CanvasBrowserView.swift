@@ -20,9 +20,11 @@ public struct CanvasBrowserView: View {
     var ask: CanvasAsk?
     @Environment(\.displayScale) private var displayScale
     @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var soundHint = false
     @State private var address = ""
     @State private var choice = 0
-    @State private var picking = false
+    @State private var signInHelp = false
     @State private var tries = 0
     @State private var copies = 0
     @FocusState private var editing: Bool
@@ -57,14 +59,45 @@ public struct CanvasBrowserView: View {
         let pictured = showing == .live || showing == .resting
         VStack(spacing: 0) {
             if browser.state == .awake {
-                tabStrip.transition(.opacity)
+                HStack(spacing: 4) {
+                    tabStrip
+                    IconButton(title: feed.listening ? "Mute on this device" : "Turn on sound on this device", bundle: .module,
+                               symbol: feed.listening ? .speaker.fill : .speaker, identifier: "canvas.browser.sound",
+                               size: max(control, 26), active: feed.listening)
+                    {
+                        feed.toggleSound()
+                    }
+                    .disabled(feed.window.selection == nil || feed.offline || !onScreen)
+                    IconButton(title: "Sign-in options", bundle: .module, symbol: .key, identifier: "canvas.browser.signIns",
+                               size: max(control, 26), open: signInHelp) { signInHelp.toggle() }
+                        .popover(isPresented: $signInHelp) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Sign-in options", bundle: .module).fontWeight(.semibold)
+                                Text("Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.", bundle: .module)
+                                if browser.ownSignIns {
+                                    Text(SharedBrowserKey.explanation)
+                                } else {
+                                    Text("For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.",
+                                         bundle: .module)
+                                }
+                            }
+                            .appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: 260).padding(14)
+                            .presentationCompactAdaptation(.popover)
+                        }
+                        .padding(.trailing, 6)
+                }
+                .transition(.opacity)
             }
             bar.zIndex(1)
             ZStack {
                 theme.colors.terminal
                 BrowserPicture(feed: feed, shows: pictured && !blank, resting: showing == .resting)
                 if pictured, browser.state == .awake {
-                    BrowserInputArea(feed: feed, typing: typing, ask: ask)
+                    if showing == .live {
+                        BrowserInputArea(feed: feed, typing: typing, ask: ask)
+                    }
                     BrowserPointersLayer(feed: feed)
                     AgentHighlightLayer(browser: browser, feed: feed)
                     AgentPointerLayer(browser: browser, feed: feed)
@@ -85,6 +118,16 @@ public struct CanvasBrowserView: View {
                         Task { await feed.wake() }
                     }
                 }
+                if soundHint, feed.waitingForSound {
+                    Text("If there’s no sound, pause the video and play it again.", bundle: .module)
+                        .appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .raisedCapsule(fill: theme.colors.lifted, elevation: .floating)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(12).allowsHitTesting(false)
+                        .transition(.opacity)
+                }
                 CopiedNotice(copies: copies)
             }
             .animation(theme.motion.fade, value: showing)
@@ -98,11 +141,10 @@ public struct CanvasBrowserView: View {
             }
             .task(id: Watch(watching: browser.problem == nil && onScreen, tries: tries)) {
                 if browser.problem == nil, onScreen {
-                    feed.copied = { words in
+                    await feed.watch { words in
                         Pasteboard.copy(words)
                         copies += 1
                     }
-                    await feed.watch()
                 }
             }
             .task(id: Wake(asleep: browser.state == .asleep, onScreen: onScreen)) {
@@ -110,14 +152,36 @@ public struct CanvasBrowserView: View {
                     await feed.wakeIfAsleep()
                 }
             }
-            .onChange(of: feed.window.chooser) { _, chooser in picking = chooser != nil }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: feed.window.chooser?.several == true) { result in
-                Task { await feed.give((try? result.get()) ?? []) }
-            } onCancellation: {
-                feed.send(.files([]))
+            .background {
+                if onScreen, let chooser = feed.window.chooser {
+                    BrowserFilePicker(feed: feed, chooser: chooser)
+                        .id(chooser.id)
+                }
             }
         }
         .animation(theme.motion.fade, value: browser.state)
+        .animation(theme.motion.fade, value: soundHint)
+        .onChange(of: onScreen) { _, visible in
+            if !visible {
+                feed.mute()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                feed.mute()
+            }
+        }
+        .task(id: feed.waitingForSound) {
+            soundHint = false
+            guard feed.waitingForSound else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, feed.waitingForSound else { return }
+            soundHint = true
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled {
+                soundHint = false
+            }
+        }
         .onChange(of: browser.activeTab?.url, initial: true) { _, url in
             if !editing {
                 address = url == Self.blankPage ? "" : url ?? ""
@@ -462,5 +526,21 @@ private struct GettingBrowser: View {
 private extension Character {
     var isASCIIDigit: Bool {
         isASCII && isWholeNumber
+    }
+}
+
+private struct BrowserFilePicker: View {
+    let feed: BrowserFeed
+    let chooser: BrowserWindow.Chooser
+    @State private var picking = false
+
+    var body: some View {
+        Color.clear
+            .onAppear { picking = true }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: chooser.several) { result in
+                Task { await feed.give((try? result.get()) ?? [], to: chooser) }
+            } onCancellation: {
+                Task { await feed.give([], to: chooser) }
+            }
     }
 }

@@ -5,13 +5,13 @@ import Foundation
 public final class ListenSession {
     private let microphone: Microphone
     private let tap: CallTap?
-    private let feeds: [AsyncStream<[Float]>.Continuation]
+    private let feeds: [SoundBatcher]
     private let sides: [Task<Void, Never>]
     private let events: @Sendable (ListenEvent) -> Void
-    private var stopped = false
+    private var stopping: Task<Void, Never>?
 
     private init(
-        microphone: Microphone, tap: CallTap?, feeds: [AsyncStream<[Float]>.Continuation], sides: [Task<Void, Never>],
+        microphone: Microphone, tap: CallTap?, feeds: [SoundBatcher], sides: [Task<Void, Never>],
         events: @escaping @Sendable (ListenEvent) -> Void,
     ) {
         self.microphone = microphone
@@ -57,19 +57,20 @@ public final class ListenSession {
                 others = try othersResult.get()
                 you = try youResult.get()
             }
+            try Task.checkCancellation()
             let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
             let origin = mach_absolute_time()
-            let (othersSound, othersFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
-            let voices = SoundBatcher(origin: origin) { othersFeed.yield($0) }
-            var feeds = [othersFeed]
-            var listeners = [(SideListener(side: .others, recognizer: others, speakers: speakers, events: events), othersSound)]
+            let interrupted: @Sendable () -> Void = {
+                events(.ended(ListenFailure.noSound(kAudioHardwareUnspecifiedError)))
+            }
+            let voices = SoundBatcher(origin: origin, interrupted: interrupted)
+            var listeners = [(voices, SideListener(side: .others, recognizer: others, speakers: speakers, events: events))]
             let microphone: Microphone
             let tap: CallTap?
             if let you {
-                let (youSound, youFeed) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(buffered))
-                feeds.append(youFeed)
-                listeners.append((SideListener(side: .you, recognizer: you, speakers: nil, events: events), youSound))
-                microphone = Microphone(batcher: SoundBatcher(origin: origin) { youFeed.yield($0) })
+                let local = SoundBatcher(origin: origin, interrupted: interrupted)
+                listeners.append((local, SideListener(side: .you, recognizer: you, speakers: nil, events: events)))
+                microphone = Microphone(batcher: local)
                 if case let .app(bundleID) = source.kind {
                     tap = try CallTap(app: bundleID, batcher: voices)
                 } else {
@@ -85,8 +86,10 @@ public final class ListenSession {
                 tap?.stop()
                 throw error
             }
-            let sides = listeners.map { listener, sound in Task.detached { await listener.run(sound) } }
-            return ListenSession(microphone: microphone, tap: tap, feeds: feeds, sides: sides, events: events)
+            let sides = listeners.map { feed, listener in
+                Task.detached { [sound = feed.sound] in await listener.run(sound) }
+            }
+            return ListenSession(microphone: microphone, tap: tap, feeds: listeners.map(\.0), sides: sides, events: events)
         } catch {
             for recognizer in made {
                 _ = try? await recognizer.finish()
@@ -95,18 +98,34 @@ public final class ListenSession {
         }
     }
 
-    public func stop() async {
-        guard !stopped else { return }
-        stopped = true
+    private func stopCapture() {
         microphone.stop()
         tap?.stop()
         for feed in feeds {
             feed.finish()
         }
-        for side in sides {
-            await side.value
+    }
+
+    isolated deinit {
+        if stopping == nil {
+            stopCapture()
         }
-        events(.ended(nil))
+    }
+
+    public func stop() async {
+        if let stopping {
+            await stopping.value
+            return
+        }
+        stopCapture()
+        let draining = Task { [sides, events] in
+            for side in sides {
+                await side.value
+            }
+            events(.ended(nil))
+        }
+        stopping = draining
+        await draining.value
     }
 
     private static func recognizer(language: Locale.Language, models: ListenModels) async throws -> any Recognizer {
@@ -119,7 +138,6 @@ public final class ListenSession {
 
 private let silentFor = 15.0
 private let quietTell = 1.0
-private let buffered = 6000
 
 struct SideListener {
     let side: ListenSide
@@ -133,6 +151,7 @@ struct SideListener {
         var position = 0
         var loud = false
         var warned = false
+        var failure: any Error?
         do {
             for await samples in sound {
                 position += samples.count
@@ -145,8 +164,8 @@ struct SideListener {
                 async let diarized: Void = speakers?.hear(samples) ?? ()
                 async let heard = recognizer.hear(samples)
                 let recognized = try await heard
-                try await diarized
                 pending += recognized.words
+                try await diarized
                 let words = await release(&pending, all: false)
                 let until = min(recognized.until, pending.first?.start ?? recognized.until)
                 if !words.isEmpty || until - told >= quietTell {
@@ -154,37 +173,34 @@ struct SideListener {
                     told = until
                 }
             }
-            var speakerFailure: any Error?
-            do {
-                try await speakers?.finish()
-            } catch {
-                speakerFailure = error
-            }
-            pending += try await recognizer.finish().words
-            let words = await release(&pending, all: true)
-            events(.heard(side: side, words: words, until: Double(position) / sampleRate))
-            if let speakerFailure {
-                events(.ended(speakerFailure))
-            }
         } catch {
-            _ = try? await recognizer.finish()
-            events(.ended(error))
+            failure = error
+        }
+        do {
+            try await speakers?.finish()
+        } catch {
+            failure = failure ?? error
+        }
+        do {
+            pending += try await recognizer.finish().words
+        } catch {
+            failure = failure ?? error
+        }
+        let words = await release(&pending, all: true)
+        events(.heard(side: side, words: words, until: Double(position) / sampleRate))
+        if let failure {
+            events(.ended(failure))
         }
     }
 
     private func release(_ pending: inout [ListenWord], all: Bool) async -> [ListenWord] {
+        guard !pending.isEmpty else { return [] }
         guard let speakers else {
             defer { pending = [] }
             return pending
         }
-        let covered = await speakers.covered
-        var released: [ListenWord] = []
-        while let word = pending.first, all || word.end <= covered {
-            pending.removeFirst()
-            var named = word
-            named.speaker = await speakers.speaker(from: word.start, to: word.end)
-            released.append(named)
-        }
+        let released = await speakers.named(pending, all: all)
+        pending.removeFirst(released.count)
         return released
     }
 }

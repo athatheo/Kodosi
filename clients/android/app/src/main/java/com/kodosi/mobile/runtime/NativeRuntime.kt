@@ -28,6 +28,8 @@ interface RuntimeCallbacks {
 
     fun onVideoMessage(pipe: String, json: ByteArray)
 
+    fun onVideoSound(pipe: String, stream: Int, pcm: ShortArray)
+
     fun onVideoStale(pipe: String, stale: Boolean)
 
     fun onTalkSound(wave: Long, kind: Int, sentence: Long, samples: FloatArray)
@@ -124,8 +126,8 @@ internal object NativeRuntime {
 }
 
 object Ffi {
-    const val ABI_VERSION = 16
-    const val PROTOCOL_VERSION = 145
+    const val ABI_VERSION = 17
+    const val PROTOCOL_VERSION = 146
     const val OK = 0
     const val RUNTIME_STOPPED = 5
     const val BUSY = 6

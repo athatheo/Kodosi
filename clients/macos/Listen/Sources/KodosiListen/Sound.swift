@@ -1,84 +1,158 @@
 import Accelerate
 import AVFoundation
+import KodosiAudio
 
+/// Each tap owns its converter. Stop waits for any final callback and closes
+/// the stream only after sending the last, possibly short batch.
 final class SoundBatcher: @unchecked Sendable {
     private static let batch = 1600
     private static let gap = 3200
-    /// The converter takes at most 4096 frames at a time and keeps the rest of a longer buffer
-    /// for later, which delays the times and can read a device's buffer after it changed.
+    static let buffered = 6000
+    private static let silence = [Float](repeating: 0, count: batch)
+    /// A converter can retain part of a long device buffer for the next call.
     private static let piece: AVAudioFrameCount = 2048
 
-    private let deliver: @Sendable ([Float]) -> Void
+    let sound: AsyncStream<[Float]>
+    private let feed: AsyncStream<[Float]>.Continuation
+    private let interrupted: @Sendable () -> Void
     private let target: AVAudioFormat
     private let origin: UInt64
+    private let lock = NSLock()
+    private enum State { case open, finished, failed }
+    private var state = State.open
     private var converter: AVAudioConverter?
-    private var from: AVAudioFormat?
+    private var part: AVAudioPCMBuffer?
+    private var output: AVAudioPCMBuffer?
     private var pending: [Float] = []
     private var given = 0
 
-    init(origin: UInt64, deliver: @escaping @Sendable ([Float]) -> Void) {
+    init(origin: UInt64, interrupted: @escaping @Sendable () -> Void) {
         self.origin = origin
-        self.deliver = deliver
+        self.interrupted = interrupted
+        (sound, feed) = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(Self.buffered))
         target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
     }
 
     func take(_ buffer: AVAudioPCMBuffer, at hostTime: UInt64) {
         guard buffer.frameLength > 0 else { return }
-        if from != buffer.format {
-            from = buffer.format
-            converter = AVAudioConverter(from: buffer.format, to: target)
-            converter?.primeMethod = .none
-            converter?.downmix = true
+        withOpenFeed {
+            record(buffer, at: hostTime)
         }
-        guard let converter else { return }
+    }
+
+    private func withOpenFeed(_ action: () -> Void) {
+        let failed = lock.withLock {
+            guard state == .open else { return false }
+            action()
+            return state == .failed
+        }
+        if failed {
+            interrupted()
+        }
+    }
+
+    private func record(_ buffer: AVAudioPCMBuffer, at hostTime: UInt64) {
         let due = hostTime > origin ? Int(AVAudioTime.seconds(forHostTime: hostTime - origin) * sampleRate) : 0
         let missing = due - given - pending.count
         if missing >= Self.gap {
-            pending.append(contentsOf: repeatElement(0, count: missing))
+            guard missing < Self.batch * Self.buffered else {
+                flush()
+                if state == .open {
+                    interrupt()
+                }
+                return
+            }
+            let first = Self.batch - pending.count
+            pending.append(contentsOf: Self.silence.prefix(first))
+            flush()
+            var remaining = missing - first
+            while remaining >= Self.batch, state == .open {
+                send(Self.silence)
+                remaining -= Self.batch
+            }
+            guard state == .open else { return }
+            pending.append(contentsOf: Self.silence.prefix(remaining))
         }
-        for piece in Self.pieces(of: buffer) {
-            convert(piece, with: converter)
+        if buffer.format == target, let channel = buffer.floatChannelData?[0] {
+            append(channel, count: Int(buffer.frameLength))
+            return
         }
-        var delivered = 0
-        while pending.count - delivered >= Self.batch {
-            deliver(Array(pending[delivered ..< delivered + Self.batch]))
-            delivered += Self.batch
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: target)
+            converter?.primeMethod = .none
+            converter?.downmix = true
+            part = nil
         }
-        pending.removeFirst(delivered)
-        given += delivered
+        guard let converter else { return interrupt() }
+        if buffer.frameLength <= Self.piece {
+            convert(buffer, with: converter)
+            return
+        }
+        if part == nil {
+            part = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: Self.piece)
+        }
+        guard let part else { return interrupt() }
+        let bytes = Int(buffer.format.streamDescription.pointee.mBytesPerFrame)
+        let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+        let to = UnsafeMutableAudioBufferListPointer(part.mutableAudioBufferList)
+        for start in stride(from: 0, to: buffer.frameLength, by: Int(Self.piece)) {
+            let count = min(Self.piece, buffer.frameLength - start)
+            part.frameLength = count
+            for (source, destination) in zip(from, to) {
+                guard let source = source.mData, let destination = destination.mData else { return interrupt() }
+                destination.copyMemory(from: source.advanced(by: Int(start) * bytes), byteCount: Int(count) * bytes)
+            }
+            convert(part, with: converter)
+            if state != .open {
+                return
+            }
+        }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) {
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * sampleRate / buffer.format.sampleRate) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
-        var taken = false
-        var failure: NSError?
-        converter.convert(to: out, error: &failure) { _, status in
-            if taken {
-                status.pointee = .noDataNow
-                return nil
-            }
-            taken = true
-            status.pointee = .haveData
-            return buffer
-        }
-        guard failure == nil, let channel = out.floatChannelData?[0] else { return }
-        pending.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
+        guard let out = converter.convertOnce(buffer, reusing: output), let channel = out.floatChannelData?[0] else { return }
+        output = out
+        append(channel, count: Int(out.frameLength))
     }
 
-    private static func pieces(of buffer: AVAudioPCMBuffer) -> [AVAudioPCMBuffer] {
-        guard buffer.frameLength > piece else { return [buffer] }
-        let bytes = Int(buffer.format.streamDescription.pointee.mBytesPerFrame)
-        let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
-        return stride(from: 0, to: buffer.frameLength, by: Int(piece)).compactMap { start in
-            let count = min(piece, buffer.frameLength - start)
-            guard let part = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: count) else { return nil }
-            part.frameLength = count
-            for (source, target) in zip(from, UnsafeMutableAudioBufferListPointer(part.mutableAudioBufferList)) {
-                guard let source = source.mData, let target = target.mData else { continue }
-                target.copyMemory(from: source.advanced(by: Int(start) * bytes), byteCount: Int(count) * bytes)
+    private func append(_ samples: UnsafePointer<Float>, count: Int) {
+        var start = 0
+        while start < count, state == .open {
+            let size = min(count - start, Self.batch - pending.count)
+            pending.append(contentsOf: UnsafeBufferPointer(start: samples.advanced(by: start), count: size))
+            start += size
+            if pending.count == Self.batch {
+                flush()
             }
-            return part
+        }
+    }
+
+    private func flush() {
+        guard !pending.isEmpty else { return }
+        send(pending)
+        pending = []
+    }
+
+    private func send(_ samples: [Float]) {
+        switch feed.yield(samples) {
+        case .enqueued: given += samples.count
+        case .terminated: state = .finished
+        case .dropped: interrupt()
+        @unknown default: interrupt()
+        }
+    }
+
+    private func interrupt() {
+        state = .failed
+        feed.finish()
+    }
+
+    func finish() {
+        withOpenFeed {
+            flush()
+            guard state == .open else { return }
+            state = .finished
+            feed.finish()
         }
     }
 }

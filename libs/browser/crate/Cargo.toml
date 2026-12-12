@@ -59,8 +59,8 @@ host = [
 base64 = { version = "0.23.1", optional = true }
 bytes = "1.12.1"
 futures-util = { version = "0.3.34", optional = true }
-getrandom = { version = "0.4.3", features = ["std"], optional = true }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
+getrandom = { version = "0.4.4", features = ["std"], optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", optional = true }
 stream = { path = "../../stream/crates/stream" }
@@ -87,7 +87,7 @@ aes-gcm = { version = "0.11.1", optional = true }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"], optional = true }
 
 [dev-dependencies]
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
 

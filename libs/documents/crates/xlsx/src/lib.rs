@@ -45,6 +45,36 @@ impl Format for Xlsx {
         write::write(model, file, calculate::CALCULATION_TIME)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<serde_json::Value> {
+        let Query::Read {
+            sheet,
+            range: Some(range),
+        } = query
+        else {
+            return None;
+        };
+        let mut matches = model.sheets.iter().filter(|known| {
+            sheet
+                .as_ref()
+                .is_none_or(|id| &known.id == id || &known.name == id)
+        });
+        let sheet = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        let [row, column, end_row, end_column] = formula::parse_range(range)?;
+        if row > end_row
+            || column > end_column
+            || end_row >= apply::MOST_ROWS
+            || end_column >= apply::MOST_COLUMNS
+        {
+            return None;
+        }
+        Some(serde_json::json!({
+            "sheet": sheet.id, "row": row, "column": column, "endRow": end_row, "endColumn": end_column,
+        }))
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
         Answer(ops::answer(model, &query, calculate::CALCULATION_TIME))
     }
@@ -53,8 +83,19 @@ impl Format for Xlsx {
         ops::guide()
     }
 
-    fn map_place(place: &mut serde_json::Value, change: &Change) {
-        place::map(place, change);
+    fn map_places<'a>(places: impl Iterator<Item = &'a mut serde_json::Value>, change: &Change) {
+        for place in places {
+            place::map(place, change);
+        }
+    }
+
+    fn retarget(place: &serde_json::Value, change: &Change) -> Option<serde_json::Value> {
+        let sheet = place.get("sheet")?.as_str()?;
+        match change {
+            Change::RemoveSheet { sheet: id } if id == sheet => Some(serde_json::Value::Null),
+            Change::Group { changes } => Self::retarget_group(place, changes),
+            _ => None,
+        }
     }
 
     fn describe_place(model: &Model, place: &serde_json::Value) -> serde_json::Value {

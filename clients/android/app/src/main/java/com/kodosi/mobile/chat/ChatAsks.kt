@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -26,15 +27,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -51,8 +51,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentKind
@@ -63,6 +61,7 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
@@ -73,7 +72,7 @@ import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
 
 @Composable
-internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent: AgentKind) {
+internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent: AgentKind, showTerminal: () -> Unit) {
     val colors = KodosiTheme.colors
     val body = ask.body
     Box(
@@ -82,10 +81,12 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         when (body) {
+            AskBody.Terminal -> KodosiButton(stringResource(R.string.chat_answer_terminal), onClick = showTerminal)
+
             is AskBody.Permission -> {
                 val tool = body.tool
                 val whole = whole(tool)
-                AskLayout(
+                ChatAskLayout(
                     header = {
                         AskHeader(agent, ChatWords.symbol(tool.kind), cue = ask.id, helper = body.helper) {
                             Text(
@@ -98,12 +99,11 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
                         }
                     },
                     body = { PermissionBody(tool, whole) },
-                    keys = { PermissionKeys(chat, view, ask, body.always) },
-                    keepsBody = KeepsBody
+                    keys = { PermissionKeys(chat, view, ask, body.always) }
                 )
             }
 
-            is AskBody.Plan -> AskLayout(
+            is AskBody.Plan -> ChatAskLayout(
                 header = {
                     AskHeader(agent, ChatWords.symbol(ChatToolKind.PLAN), cue = ask.id) {
                         Text(stringResource(R.string.chat_mode_plan), style = KodosiType.subhead, color = colors.ink)
@@ -116,8 +116,7 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
                         }
                     }
                 },
-                keys = { PlanKeys(chat, view, ask, body.choices) },
-                keepsBody = KeepsBody
+                keys = { PlanKeys(chat, view, ask, body.choices) }
             )
 
             is AskBody.Question -> Questions(chat, view, ask, body.questions, agent)
@@ -125,7 +124,7 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
     }
 }
 
-private val KeepsBody = 48.dp
+private val BodyMin = 72.dp
 private val BodyMost = 320.dp
 
 private fun whole(tool: ChatTool): String? =
@@ -196,29 +195,26 @@ private fun PermissionKeys(chat: SessionChat, view: ChatView, ask: ChatAsk, alwa
             ButtonKind.SECONDARY,
             AnnotatedString(stringResource(R.string.chat_deny))
         )
+        if (always == null) return@FlowRow
         val (offer, monospaced) = when (always) {
             is AskAlways.Rule -> always.text to true
             is AskAlways.Mode -> ChatWords.mode(always.mode) to false
-            is AskAlways.Folder -> always.name to true
-            null -> null to false
         }
-        if (offer != null) {
-            val words = stringResource(R.string.chat_always, offer)
-            val label = remember(words, offer, monospaced, colors.inkMuted) {
-                buildAnnotatedString {
-                    append(words)
-                    val start = words.indexOf(offer)
-                    if (monospaced && start >= 0) {
-                        addStyle(
-                            SpanStyle(fontFamily = ChatType.mono.fontFamily, color = colors.inkMuted),
-                            start,
-                            start + offer.length
-                        )
-                    }
+        val words = stringResource(if (always.session) R.string.chat_this_session else R.string.chat_always, offer)
+        val label = remember(words, offer, monospaced, colors.inkMuted) {
+            buildAnnotatedString {
+                append(words)
+                val start = words.indexOf(offer)
+                if (monospaced && start >= 0) {
+                    addStyle(
+                        SpanStyle(fontFamily = ChatType.mono.fontFamily, color = colors.inkMuted),
+                        start,
+                        start + offer.length
+                    )
                 }
             }
-            AnswerKey(chat, view, ask, ChatAnswer.Always, ButtonKind.SECONDARY, label)
         }
+        AnswerKey(chat, view, ask, ChatAnswer.Always, ButtonKind.SECONDARY, label)
     }
 }
 
@@ -288,12 +284,13 @@ private fun AnswerKey(
     val given = view.answers[ask.id]
     KodosiButton(
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            chat.answer(ask, answer)
+            if (chat.answer(ask, answer)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
         },
         modifier = modifier,
         kind = kind,
-        enabled = view.linked && (given == null || given == answer),
+        enabled = view.canWrite && given == null,
         down = given == answer
     ) {
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -310,13 +307,18 @@ private fun Questions(
 ) {
     val colors = KodosiTheme.colors
     val haptics = LocalHapticFeedback.current
-    var picked by remember(ask.id) { mutableStateOf(mapOf<Int, List<String>>()) }
+    val draft = remember(chat, view.chat?.destination, ask) { chat.questions(ask) }
     val direct = questions.size == 1 && !questions[0].multiple
     val sent = (view.answers[ask.id] as? ChatAnswer.Answers)?.answers
     val headers = questions.map { it.header }.filter { it.isNotEmpty() }.joinToString(" · ")
-    val title = headers.ifEmpty { questions.firstOrNull()?.question.orEmpty() }
-    AskLayout(
-        header = {
+    val title = headers.ifEmpty { stringResource(R.string.sign_question) }
+    // Keep Send in reach while the keyboard is up. The header scrolls
+    // with the fields, leaving only one scroll area inside a form.
+    Column(Modifier.heightIn(max = BodyMost + 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             AskHeader(agent, symbol = null, cue = ask.id) {
                 Text(
                     title,
@@ -326,51 +328,53 @@ private fun Questions(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        },
-        body = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                questions.forEachIndexed { index, question ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (headers.isNotEmpty() || index > 0) {
-                            SelectionContainer {
-                                Text(question.question, style = KodosiType.callout, color = colors.ink)
-                            }
+            questions.forEachIndexed { index, question ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val field = draft.fields[index]
+                    if (field != null) {
+                        KodosiField(
+                            state = field,
+                            label = question.question,
+                            enabled = sent == null,
+                            lineLimits = TextFieldLineLimits.SingleLine
+                        )
+                    } else {
+                        SelectionContainer {
+                            Text(question.question, style = KodosiType.callout, color = colors.ink)
                         }
-                        val chosen = sent?.getOrNull(index) ?: picked[index].orEmpty()
-                        Options(question, chosen, view.linked && sent == null, direct) {
+                    }
+                    if (question.options.isNotEmpty()) {
+                        val chosen = sent?.getOrNull(index) ?: draft.picked[index].orEmpty()
+                        Options(question, chosen, view.canWrite && sent == null, direct) {
                             if (direct) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))
+                                if (chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                }
                             } else {
-                                val now = picked[index].orEmpty()
-                                val next = when {
+                                val now = draft.picked[index].orEmpty()
+                                draft.picked[index] = when {
                                     !question.multiple -> listOf(it.label)
                                     it.label in now -> now - it.label
                                     else -> now + it.label
                                 }
-                                picked = picked + (index to next)
                             }
                         }
                     }
                 }
             }
-        },
-        keys = {
-            if (!direct) {
-                KodosiButton(
-                    onClick = {
+        }
+        if (!direct) {
+            KodosiButton(
+                onClick = {
+                    if (chat.answer(ask, draft.answers())) {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        chat.answer(ask, ChatAnswer.Answers(questions.indices.map { picked[it].orEmpty() }))
-                    },
-                    enabled = view.linked && sent == null && questions.indices.all {
-                        picked[it].orEmpty().isNotEmpty()
-                    },
-                    down = sent != null
-                ) { Text(stringResource(R.string.send)) }
-            }
-        },
-        keepsBody = 0.dp
-    )
+                    }
+                },
+                enabled = view.canWrite && sent == null && draft.complete,
+                down = sent != null
+            ) { Text(stringResource(R.string.send)) }
+        }
+    }
 }
 
 @Composable
@@ -484,39 +488,36 @@ private fun CheckCircle(on: Boolean) {
 }
 
 @Composable
-private fun AskLayout(
-    header: @Composable () -> Unit,
-    body: @Composable () -> Unit,
-    keys: @Composable () -> Unit,
-    keepsBody: Dp
-) {
-    Layout(contents = listOf(header, body, keys)) { (headers, bodies, keyRows), constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
-        val gap = 10.dp.roundToPx()
-        val top = headers.map { it.measure(loose) }
-        val bottom = keyRows.map { it.measure(loose) }
-        val headerHeight = top.sumOf { it.height }
-        val keysHeight = bottom.sumOf { it.height }
-        val room = if (constraints.hasBoundedHeight) {
-            constraints.maxHeight - headerHeight - keysHeight - gap * 2
-        } else {
-            BodyMost.roundToPx()
-        }
-        val middle = if (room < keepsBody.roundToPx()) {
-            emptyList()
-        } else {
-            bodies.map { it.measure(loose.copy(maxHeight = room.coerceAtLeast(0))) }
-        }
-        val parts = listOf(top, middle, bottom).filter { part -> part.sumOf { it.height } > 0 }
-        val height = parts.sumOf { part -> part.sumOf { it.height } } + gap * (parts.size - 1).coerceAtLeast(0)
-        layout(constraints.maxWidth, height) {
-            var y = 0
-            parts.forEach { part ->
-                part.forEach {
-                    it.placeRelative(0, y)
-                    y += it.height
+internal fun ChatAskLayout(header: @Composable () -> Unit, body: @Composable () -> Unit, keys: @Composable () -> Unit) {
+    BoxWithConstraints {
+        val viewport = constraints
+        // Normally only the details scroll. With a keyboard or wrapped
+        // actions, let the whole card scroll so nothing disappears.
+        Layout(
+            contents = listOf(header, body, keys),
+            modifier = Modifier.verticalScroll(rememberScrollState())
+        ) { (headers, bodies, keyRows), loose ->
+            val gap = 10.dp.roundToPx()
+            val top = headers.map { it.measure(loose) }
+            val bottom = keyRows.map { it.measure(loose) }
+            val room = if (viewport.hasBoundedHeight) {
+                val fixed = top.sumOf { it.height } + bottom.sumOf { it.height } + gap * 2
+                (viewport.maxHeight - fixed).coerceAtLeast(BodyMin.roundToPx())
+            } else {
+                BodyMost.roundToPx()
+            }
+            val middle = bodies.map { it.measure(loose.copy(maxHeight = room)) }
+            val parts = listOf(top, middle, bottom).filter { part -> part.any { it.height > 0 } }
+            val height = parts.sumOf { part -> part.sumOf { it.height } } + gap * (parts.size - 1).coerceAtLeast(0)
+            layout(loose.maxWidth, height) {
+                var y = 0
+                parts.forEach { part ->
+                    part.forEach {
+                        it.placeRelative(0, y)
+                        y += it.height
+                    }
+                    y += gap
                 }
-                y += gap
             }
         }
     }

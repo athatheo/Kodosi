@@ -15,6 +15,7 @@ public final class BrowserFeed {
     #endif
 
     public private(set) var window = BrowserWindow()
+    public private(set) var pointers: [BrowserWindow.Pointer] = []
     public private(set) var icons: [String: CGImage] = [:]
     public private(set) var picture = VideoPicture.waiting
     public private(set) var failure: String?
@@ -24,7 +25,6 @@ public final class BrowserFeed {
     public private(set) var touches = 0
     private var framing = VideoZoom()
     public var dismissedHighlight: UInt64?
-    @ObservationIgnored public var copied: (String) -> Void = { _ in }
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
@@ -41,9 +41,11 @@ public final class BrowserFeed {
         }
     }
 
-    @ObservationIgnored private let store: CanvasStore
+    @ObservationIgnored private weak var store: CanvasStore?
     @ObservationIgnored private let session: String
-    private let channel = VideoChannel<BrowserWindow>()
+    private let channel = VideoChannel<BrowserMessage>()
+    private var listener: BrowserSound?
+    @ObservationIgnored private var nextListener: UInt32 = 0
     @ObservationIgnored private weak var surface: AnyObject?
     @ObservationIgnored private var surfaces = 0
     @ObservationIgnored private var sentSize: VideoSize?
@@ -72,13 +74,12 @@ public final class BrowserFeed {
         return picture == .kept || still != nil ? .resting : .opening
     }
 
-    public func watch() async {
-        let link = store.browser(of: session)
-        guard let heard = channel.start(link) else { return }
+    public func watch(copied: (String) -> Void = { _ in }) async {
+        guard let link = store?.browser(of: session), let heard = await channel.start(link) else { return }
         failure = nil
         defer {
             channel.stop()
-            joined = false
+            disconnect()
             opened = false
             if picture == .live {
                 picture = .kept
@@ -93,15 +94,74 @@ public final class BrowserFeed {
             return
         }
         for await item in heard {
+            guard !Task.isCancelled else { return }
             switch item {
             case .news(.open):
                 join()
             case .news(.closed):
                 return
             default:
-                take(item)
+                take(item, copied: copied)
             }
         }
+    }
+
+    public var listening: Bool {
+        listener != nil
+    }
+
+    public private(set) var waitingForSound = false
+
+    public func toggleSound() {
+        if listening {
+            mute()
+            return
+        }
+        guard joined, !offline, let selection = window.selection else { return }
+        nextListener &+= 1
+        let stream = nextListener
+        waitingForSound = true
+        let sound = BrowserSound(stream: stream, started: { [weak self] in
+            Task { @MainActor in
+                if self?.listener?.stream == stream {
+                    self?.waitingForSound = false
+                }
+            }
+        }) { [weak self] in
+            Task { @MainActor in
+                if self?.listener?.stream == stream {
+                    self?.mute()
+                }
+            }
+        }
+        listener = sound
+        channel.listen(sound)
+        channel.post(ToBrowserWindow.listen(selection, stream))
+    }
+
+    public func mute() {
+        guard let listener else { return }
+        listener.stop()
+        waitingForSound = false
+        self.listener = nil
+        channel.listen(nil)
+        if joined, let selection = window.selection {
+            channel.post(ToBrowserWindow.listen(selection, nil))
+        }
+    }
+
+    private func disconnect() {
+        joined = false
+        mute()
+        window.selection = nil
+        settling?.cancel()
+        if !pointers.isEmpty {
+            pointers.removeAll()
+        }
+        if window.chooser != nil {
+            window.chooser = nil
+        }
+        holding = false
     }
 
     public func open() {
@@ -147,6 +207,9 @@ public final class BrowserFeed {
 
     func see(_ state: CanvasStore.FeedState) {
         asleep = state.browser == .asleep
+        if asleep || state.offline || state.problem != nil {
+            mute()
+        }
         if !asleep {
             woken = false
         }
@@ -159,6 +222,7 @@ public final class BrowserFeed {
     }
 
     public func run(_ act: BrowserAct) async {
+        guard let store else { return }
         do {
             try await store.act(act, in: session)
             failure = nil
@@ -178,32 +242,33 @@ public final class BrowserFeed {
             return
         }
         touches += 1
-        if case let .viewer(.mouse(action, _, _, _, _, _, _, _)) = event {
-            if action == .mousePressed {
-                holding = true
-            } else if action == .mouseReleased {
-                holding = false
-            }
+        switch event {
+        case .viewer(.mouse(.mousePressed, _, _, _, _, _, _, _)):
+            holding = true
+        case .viewer(.mouse(.mouseReleased, _, _, _, _, _, _, _)), .cancelInput:
+            holding = false
+        default:
+            break
         }
         sendSize()
     }
 
-    public func give(_ files: [URL]) async {
-        var paths: [String] = []
+    public func give(_ files: [URL], to chooser: BrowserWindow.Chooser) async {
+        guard let store else { return }
+        var keys: [String] = []
         do {
-            for file in files {
-                if let path = try await store.upload(file, to: session, page: true) {
-                    paths.append(path)
+            for file in files.prefix(chooser.several ? files.count : 1) {
+                guard joined, window.chooser == chooser, !Task.isCancelled else { return }
+                if let key = try await store.upload(file, to: session, page: true) {
+                    keys.append(key)
                 }
             }
         } catch {
+            keys.removeAll()
             Logger.app.error("A file did not go to the shared browser: \(error.localizedDescription, privacy: .public)")
         }
-        send(.files(paths))
-    }
-
-    public func browserPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {
-        placement(in: size)?.sourcePoint(point, in: size, clamped: holding).map { ViewerInput.Point(x: $0.x, y: $0.y) }
+        guard joined, window.chooser == chooser, !Task.isCancelled else { return }
+        send(.files(keys, chooser: chooser.id))
     }
 
     public func viewPoint(x: Double, y: Double, in size: CGSize) -> CGPoint? {
@@ -236,7 +301,7 @@ public final class BrowserFeed {
     }
 
     private var currentSize: VideoSize {
-        VideoSize(viewSize, scale: viewScale, hot: store.hot)
+        VideoSize(viewSize, scale: viewScale, hot: store?.hot ?? false)
     }
 
     private func settleSize() {
@@ -250,20 +315,34 @@ public final class BrowserFeed {
 
     func sendSize() {
         let size = currentSize
-        guard !holding, size != sentSize else { return }
+        guard joined, !holding, size != sentSize else { return }
         sentSize = size
         channel.post(ToBrowserWindow.size(size))
     }
 
-    private func take(_ heard: VideoChannel<BrowserWindow>.Heard) {
+    private func take(_ heard: VideoChannel<BrowserMessage>.Heard, copied: (String) -> Void) {
         switch heard {
         case let .news(.lost(reason)):
-            joined = false
+            disconnect()
             if picture == .live {
                 picture = .kept
             }
             failure = reason
-        case let .message(state):
+        case let .message(.motion(changes)):
+            for pointer in changes {
+                if let index = pointers.firstIndex(where: { $0.viewer == pointer.viewer }) {
+                    pointers[index] = pointer
+                } else {
+                    pointers.append(pointer)
+                }
+            }
+        case let .message(.snapshot(state, visible, words, updatedIcons)):
+            if state.selection != window.selection {
+                mute()
+            }
+            if pointers != visible {
+                pointers = visible
+            }
             if framing.scale > 1 {
                 let old = window.tabs.first(where: \.active)
                 let next = state.tabs.first(where: \.active)
@@ -271,19 +350,19 @@ public final class BrowserFeed {
                     framing = VideoZoom()
                 }
             }
+            keep(updatedIcons, of: state.tabs)
             if window != state {
                 window = state
             }
-            if state.layer != nil {
+            if state.layer != nil, picture != .live || still != nil {
                 picture = .live
                 still = nil
             }
-            keep(state.icons, of: state.tabs)
-            if let words = state.copied {
+            if let words {
                 copied(words)
             }
-        case let .shown(number):
-            if number == surfaces {
+        case let .shown(number, _):
+            if number == surfaces, surface != nil {
                 picture = .live
                 still = nil
             }
@@ -291,20 +370,22 @@ public final class BrowserFeed {
             if window.layer == nil {
                 picture = picture.stale(stale)
             }
-        case .news(.open), .news(.closed), .region:
+        case .news(.open), .news(.closed):
             break
         }
     }
 
     private func keep(_ changed: [String: String], of tabs: [BrowserWindow.Tab]) {
-        var kept = icons
-        for (tab, png) in changed {
+        if changed.isEmpty, icons.isEmpty || window.tabs.elementsEqual(tabs, by: { $0.id == $1.id }) {
+            return
+        }
+        let open = Set(tabs.lazy.map(\.id))
+        var kept = icons.filter { open.contains($0.key) }
+        for (tab, png) in changed where open.contains(tab) {
             kept[tab] = Data(base64Encoded: png).flatMap { data in
                 CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
             }
         }
-        let open = Set(tabs.map(\.id))
-        kept = kept.filter { open.contains($0.key) }
         if kept.keys != icons.keys || !changed.isEmpty {
             icons = kept
         }
@@ -315,6 +396,7 @@ private enum ToBrowserWindow: Encodable {
     case watch(VideoSize, decoders: [DeviceDecoder], opened: Bool, layer: Bool)
     case size(VideoSize)
     case input(BrowserInput)
+    case listen(UInt32, UInt32?)
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: Field.self)
@@ -329,11 +411,15 @@ private enum ToBrowserWindow: Encodable {
         case let .size(size):
             try container.encode("size", forKey: .type)
             try container.encode(size, forKey: .size)
+        case let .listen(selection, stream):
+            try container.encode("listen", forKey: .type)
+            try container.encode(selection, forKey: .selection)
+            try container.encodeIfPresent(stream, forKey: .stream)
         case let .input(input):
             try container.encode("input", forKey: .type)
             try container.encode(input, forKey: .input)
         }
     }
 
-    private enum Field: String, CodingKey { case type, size, input, decoders, anchors, opened, layer }
+    private enum Field: String, CodingKey { case type, size, input, decoders, anchors, opened, layer, selection, stream }
 }

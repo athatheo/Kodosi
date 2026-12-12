@@ -1,5 +1,5 @@
 import AVFoundation
-import KodosiBridge
+import KodosiAudio
 
 @MainActor
 public final class TalkMicrophone {
@@ -53,8 +53,8 @@ private final class TalkTap: @unchecked Sendable {
     let words: AVAudioFormat
     let detector: AVAudioFormat?
     private var microphone: AVAudioFormat?
-    private var forWords: TalkConverter?
-    private var forDetector: TalkConverter?
+    private var forWords: AVAudioConverter?
+    private var forDetector: AVAudioConverter?
     private var peak = -Double.infinity
     private var nextLevel = ContinuousClock.now
 
@@ -76,15 +76,15 @@ private final class TalkTap: @unchecked Sendable {
         }
         if buffer.format != microphone {
             microphone = buffer.format
-            forWords = TalkConverter(from: buffer.format, to: words)
+            forWords = AVAudioConverter.microphone(from: buffer.format, to: words)
             if let detector, detector != words {
-                forDetector = TalkConverter(from: buffer.format, to: detector)
+                forDetector = AVAudioConverter.microphone(from: buffer.format, to: detector)
             }
         }
-        if let heard = forDetector?.convert(buffer) {
+        if let heard = forDetector?.convertOnce(buffer) {
             detect(heard)
         }
-        if let heard = forWords?.convert(buffer) {
+        if let heard = forWords?.convertOnce(buffer) {
             if detector == words {
                 detect(heard)
             }

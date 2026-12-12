@@ -5,24 +5,24 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use stream::media;
-use tokio::{sync::mpsc, task::AbortHandle, time::MissedTickBehavior};
+use tokio::{sync::mpsc, time::MissedTickBehavior};
+use tokio_util::task::AbortOnDropHandle;
 
 #[cfg(feature = "host")]
 pub(super) use send::Flow;
 
 use super::peers::Media;
 
-const RECEIVE_EVERY: Duration = Duration::from_millis(5);
 const GREET_EVERY: Duration = Duration::from_millis(200);
 
 pub(super) fn receive(
     media: &Media,
     flow: u16,
     frames: mpsc::Sender<Vec<u8>>,
-) -> Option<AbortHandle> {
+) -> Option<AbortOnDropHandle<()>> {
     let shards = media.view(flow)?;
     let task = tokio::spawn(unpack(media.clone(), flow, shards, frames));
-    Some(task.abort_handle())
+    Some(AbortOnDropHandle::new(task))
 }
 
 async fn unpack(
@@ -36,13 +36,22 @@ async fn unpack(
     media.report(greeting.clone());
     let mut greeted_at = Instant::now();
     let mut heard = false;
-    let mut tick = tokio::time::interval(RECEIVE_EVERY);
+    let mut tick = tokio::time::interval(media::REPORT_EVERY);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let ticking = !heard || !unpacker.idle();
         let handed = tokio::select! {
             shard = shards.recv() => {
                 let Some(shard) = shard else { return };
+                if shard.first() == Some(&media::SOUND) {
+                    // Never let a stopped audio consumer hold video reports.
+                    if let Some(packet) = media::take_sound(flow, &shard)
+                        && frames.max_capacity() - frames.capacity() < stream::sound::MAX_QUEUED
+                    {
+                        drop(frames.try_send(packet.into()));
+                    }
+                    continue;
+                }
                 if !ticking {
                     tick.reset();
                 }
@@ -63,7 +72,7 @@ async fn unpack(
             }
         };
         for frame in handed {
-            if frames.send(frame.to_vec()).await.is_err() {
+            if frames.send(frame.into()).await.is_err() {
                 return;
             }
         }

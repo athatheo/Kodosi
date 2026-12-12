@@ -129,7 +129,7 @@ impl Waiting {
 
     fn told_at_once(&mut self, network: &BackendClient, admitted: &Credentials) {
         if let Some(hosts) = self.hosts.take() {
-            network.emit_hosts(admitted, hosts);
+            network.emit_hosts(admitted, Some(hosts));
         }
         if let Some(elsewhere) = self.elsewhere.take() {
             network.emit_elsewhere(admitted, Some(elsewhere));
@@ -294,7 +294,7 @@ impl BackendClient {
             result = terminal_connections::run_link(self, &credentials, &sender) => result,
             result = refresh => result,
         };
-        self.emit_hosts(admitted, Vec::new());
+        self.emit_hosts(admitted, None);
         self.emit_elsewhere(admitted, None);
         if matches!(result, Err(Error::Backend { status: 403, .. })) {
             let mut waiting = Waiting::default();
@@ -470,12 +470,14 @@ impl BackendClient {
         Ok(())
     }
 
-    fn emit_hosts(&self, admitted: &Credentials, mut hosts: Vec<String>) {
-        hosts.retain(|device| *device != admitted.keys.device_id);
+    fn emit_hosts(&self, admitted: &Credentials, mut hosts: Option<Vec<String>>) {
+        if let Some(hosts) = &mut hosts {
+            hosts.retain(|device| *device != admitted.keys.device_id);
+        }
         self.emit_for(
             admitted.generation,
             Some(admitted.user_id.clone()),
-            json!({"type":"devices.hosts","deviceIds":hosts}),
+            json!({"type":"network.hosts","deviceIds":hosts}),
         );
     }
 

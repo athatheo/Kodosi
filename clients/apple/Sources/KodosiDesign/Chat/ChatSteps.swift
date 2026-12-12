@@ -158,10 +158,9 @@ enum TrailRailEntry: Identifiable, Equatable {
                 }
             } else {
                 flush()
-                if case .reasoning = item.body {
-                    continue
+                if case .tool = item.body {
+                    result.append(.item(item))
                 }
-                result.append(.item(item))
             }
         }
         flush()
@@ -222,7 +221,7 @@ struct ChatWork: View {
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1)
                     } else {
-                        Text(verbatim: Self.headerSummary(steps: tools.isEmpty ? railEntries.count : tools.count, decisions: decisions))
+                        Text(verbatim: Self.headerSummary(steps: tools.count, decisions: decisions))
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1)
                     }
@@ -310,7 +309,7 @@ struct ChatWork: View {
                                 } label: {
                                     HStack(spacing: 4) {
                                         Text(railOpen ? String(localized: "Hide steps", bundle: .module)
-                                            : String(localized: "All \(tools.isEmpty ? railEntries.count : tools.count) steps", bundle: .module))
+                                            : String(localized: "All \(tools.count) steps", bundle: .module))
                                             .appTextStyle(.caption)
                                         Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
                                             .rotationEffect(.degrees(railOpen ? 90 : 0))
@@ -683,6 +682,7 @@ struct StepSymbol: View {
 }
 
 struct ChatStepLine: View {
+    @Environment(\.chatDraft) private var chat
     @Environment(\.theme) private var theme
     @Environment(\.chatFindTarget) private var findTarget
     let item: ChatItem
@@ -707,7 +707,8 @@ struct ChatStepLine: View {
                     line(tool, opens: false).help(tool.target)
                 }
                 if open {
-                    ChatStepDetail(tool: tool).padding(.leading, 18).padding(.bottom, 6).transition(AnyTransition.unfold)
+                    ChatStepDetail(tool: tool, writing: chat?.writing(item.id))
+                        .padding(.leading, 18).padding(.bottom, 6).transition(AnyTransition.unfold)
                 }
             }
             .animation(theme.motion.snappy, value: open)
@@ -721,11 +722,6 @@ struct ChatStepLine: View {
                     open = true
                 }
             }
-        case let .text(text, _):
-            Text(verbatim: text)
-                .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                .textSelection(.enabled)
-                .padding(.vertical, 4).padding(.leading, 4)
         default:
             EmptyView()
         }
@@ -788,6 +784,7 @@ struct ChatStepState: View {
 struct ChatStepDetail: View {
     @Environment(\.theme) private var theme
     let tool: ChatTool
+    let writing: ChatWriting?
 
     static func shows(_ tool: ChatTool) -> Bool {
         guard tool.pictures.isEmpty else { return true }
@@ -813,9 +810,10 @@ struct ChatStepDetail: View {
     private var detail: some View {
         switch tool.detail {
         case let .command(command, output, background):
+            let preview = writing?.text ?? output
             VStack(alignment: .leading, spacing: 6) {
-                if command != tool.target || !output.isEmpty {
-                    CodeTile(text: command, output: output)
+                if command != tool.target || !preview.isEmpty {
+                    CodeTile(text: command, output: preview)
                 }
                 if background {
                     Label { Text("in the background", bundle: .module) } icon: { Image(icon: .sync) }
@@ -881,7 +879,8 @@ struct ChatStepDetail: View {
             }
             .textSelection(.enabled)
         case let .plan(text):
-            AgentProse(text: text, live: false).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            AgentProse(text: text, live: writing != nil, writing: writing)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .raised(Radius.lg, fill: theme.colors.raised)
         case let .agent(name, steps, doing, said, children):
             VStack(alignment: .leading, spacing: 4) {

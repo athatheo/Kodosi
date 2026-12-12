@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -116,7 +119,7 @@ internal fun ChatDock(
     draft: TextFieldState,
     talk: ChatTalk,
     models: KnownModels,
-    send: () -> Unit,
+    send: () -> Boolean,
     handOff: (ChatPeer) -> Boolean,
     showTerminal: () -> Unit,
     changesAgent: Boolean,
@@ -185,54 +188,61 @@ internal fun ChatDock(
         }
     }
     val composer = remember { FocusRequester() }
-    var typing by remember { mutableStateOf(false) }
-    val type = {
-        typing = true
-        talk.end()
-    }
-    LaunchedEffect(chat, draft) {
-        chat.written.collect { words ->
-            if (words.isNotEmpty()) {
-                draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), chat.take()))
-                type()
-            }
-        }
+    val type = { chat.focusDraft = true }
+    LaunchedEffect(chat.focusDraft, talk) {
+        if (chat.focusDraft) talk.end()
     }
     val startTalk = rememberTalkStart({ talk.permitted }, { talk.note = TalkNote.MICROPHONE }, talk::start)
-    val attachments = rememberDockAttachments(chat.attachments)
+    val attachments = rememberDockAttachments(chat.attachments, chat.scope)
+    val refused = stringResource(R.string.did_not_work)
     val sendDraft = {
         val control = view.control(draft.text.toString())
-        if (control != null && view.canWrite) {
+        if (control != null && view.canCompose) {
             draft.clearText()
             open(control)
         } else {
-            attachments.refusal = null
-            send()
+            attachments.refusal = if (send()) null else refused
         }
     }
     val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
-    val ready = !sending && (attachments.preparing == 0 || view.question != null)
-    val ask = view.asks.firstOrNull()
+    val ready = attachments.preparing == 0 || view.question != null
+    val ask = view.displayedQuestion
     val fading = fade<Float>()
     val exitFade = if (reducedMotion()) snap<Float>() else tween(120)
     val rising = snappy<IntOffset>()
     val sizing = snappy<IntSize>()
     val drop = with(LocalDensity.current) { 8.dp.roundToPx() }
     DockLayout(
+        asking = ask != null,
         above = {
-            Unfolding(tasks.isNotEmpty()) {
-                ChatTasks(tasks.ifEmpty { leaving.value }, Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            key(chat) {
+                val waiting = view.queued.filterNot { it.starting }
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = waiting.size)
+                val following = !list.canScrollForward && !list.isScrollInProgress
+                LaunchedEffect(waiting.lastOrNull()?.id) {
+                    if (following && waiting.isNotEmpty()) list.requestScrollToItem(waiting.size)
+                }
+                LazyColumn(Modifier.fillMaxWidth(), state = list) {
+                    item(key = "activity") {
+                        Unfolding(tasks.isNotEmpty()) {
+                            ChatTasks(
+                                tasks.ifEmpty { leaving.value },
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Unfolding(helpers.isNotEmpty()) {
+                            ChatHelpers(
+                                helpers.ifEmpty { leavingHelpers.value },
+                                agent,
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    items(waiting, key = { it.id }) { queued -> Queued(chat, queued, agent, showTerminal) }
+                }
             }
-            Unfolding(helpers.isNotEmpty()) {
-                ChatHelpers(
-                    helpers.ifEmpty { leavingHelpers.value },
-                    agent,
-                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-            view.queued.filterNot { it.starting }.forEach { queued -> Queued(chat, queued, agent, showTerminal) }
         },
         card = {
             AnimatedContent(
@@ -246,7 +256,9 @@ internal fun ChatDock(
                 label = "question"
             ) { shown ->
                 if (shown != null) {
-                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { ChatAskCard(chat, view, shown, agent) }
+                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        ChatAskCard(chat, view, shown, agent, showTerminal)
+                    }
                 } else if (goOn != null && !view.working) {
                     KodosiButton(
                         stringResource(R.string.continue_task),
@@ -259,14 +271,19 @@ internal fun ChatDock(
             }
         },
         below = {
-            Unfolding(view.failure ?: attachments.refusal ?: unsent) { failure ->
+            val unconfirmed = if (ask != null && ask.id in view.unconfirmed) {
+                stringResource(if (view.linked) R.string.chat_answer_unconfirmed else R.string.reconnecting)
+            } else {
+                null
+            }
+            Unfolding(view.failure ?: unconfirmed ?: attachments.refusal ?: unsent) { failure ->
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StatusSign(StatusForm.FAILED, 11.dp)
                     Spacer(Modifier.width(7.dp))
-                    Text(failure, style = KodosiType.footnote, color = colors.inkMuted, maxLines = 2)
+                    Text(failure, style = KodosiType.footnote, color = colors.inkMuted, maxLines = 3)
                 }
             }
             if (view.chat != null && view.state == ChatState.AWAY) {
@@ -307,7 +324,7 @@ internal fun ChatDock(
                         TalkBar(
                             talk,
                             asking = view.question != null,
-                            canWrite = view.canWrite,
+                            canWrite = view.canCompose,
                             typed = draft.text.isNotBlank() || attachedSend,
                             stop = talk::end,
                             sendTyped = sendDraft
@@ -315,11 +332,13 @@ internal fun ChatDock(
                     } else {
                         MessageComposer(
                             draft,
-                            busy = false,
+                            busy = sending,
                             send = sendDraft,
-                            enabled = view.canWrite,
+                            enabled = view.canCompose,
                             focusRequester = composer,
-                            placeholder = if (view.question != null) {
+                            placeholder = if (view.question?.body == AskBody.Terminal) {
+                                ""
+                            } else if (view.question != null) {
                                 stringResource(R.string.chat_say_instead)
                             } else {
                                 stringResource(R.string.chat_message_agent, agentLabel(agent))
@@ -330,7 +349,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            attachments = attachments.composer(view.canWrite, attachedSend, ready),
+                            attachments = attachments.composer(view.canCompose && !sending, attachedSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -342,11 +361,11 @@ internal fun ChatDock(
                             }
                         )
                         // The field takes the focus once it can, as when the chat links again.
-                        if (typing && view.canWrite) {
+                        if (chat.focusDraft && view.canCompose) {
                             LaunchedEffect(Unit) {
                                 composer.requestFocus()
                                 keyboard?.show()
-                                typing = false
+                                chat.focusDraft = false
                             }
                         }
                     }
@@ -358,14 +377,22 @@ internal fun ChatDock(
 }
 
 @Composable
-private fun DockLayout(above: @Composable () -> Unit, card: @Composable () -> Unit, below: @Composable () -> Unit) {
+private fun DockLayout(
+    asking: Boolean,
+    above: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+    below: @Composable () -> Unit
+) {
     Layout(contents = listOf(above, card, below)) { (tops, cards, bottoms), constraints ->
         val free = Constraints(maxWidth = constraints.maxWidth)
         val bottom = bottoms.map { it.measure(free) }
-        val top = tops.map { it.measure(free) }
-        val used = bottom.sumOf { it.height } + top.sumOf { it.height }
+        val available = (constraints.maxHeight - bottom.sumOf { it.height }).coerceAtLeast(0)
+        val activity = (available * if (asking) 0.22f else 0.4f).toInt()
+            .coerceIn(48.dp.roundToPx(), 220.dp.roundToPx()).coerceAtMost(available)
+        val top = tops.map { it.measure(free.copy(maxHeight = activity)) }
+        val remaining = available - top.sumOf { it.height }
         val room = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - used - ThreadKeeps.roundToPx()).coerceAtLeast(CardKeeps.roundToPx())
+            (remaining - ThreadKeeps.roundToPx()).coerceAtLeast(CardKeeps.roundToPx()).coerceAtMost(remaining)
         } else {
             Constraints.Infinity
         }
@@ -424,6 +451,15 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
                     }
                 }
             }
+        }
+        if (!queued.terminal && queued.refused != null) {
+            Text(
+                queued.refused,
+                style = KodosiType.caption,
+                color = colors.caution,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = 640.dp).padding(bottom = 4.dp).clearAndSetSemantics {}
+            )
         }
         if (queued.terminal) {
             NeedsTerminalView(

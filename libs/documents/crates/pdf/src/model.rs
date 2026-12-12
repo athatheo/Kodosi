@@ -98,6 +98,7 @@ pub struct Model {
     pub(crate) notes: BTreeMap<String, Note>,
     pub(crate) fields: BTreeMap<String, String>,
     pub(crate) file_notes: BTreeMap<String, Note>,
+    pub(crate) field_ids: Arc<BTreeMap<String, lopdf::ObjectId>>,
     pub(crate) file_fields: BTreeMap<String, String>,
 }
 

@@ -23,6 +23,16 @@ impl Format for Pdf {
         Snapshot(model.snapshot())
     }
 
+    fn sendable(change: &Change) -> Result<(), String> {
+        match change {
+            Change::Worked { .. } | Change::Base { .. } => {
+                Err("Only the host can replace the PDF.".to_owned())
+            }
+            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
+            _ => Ok(()),
+        }
+    }
+
     fn apply(
         model: &mut Model,
         change: Change,
@@ -36,8 +46,16 @@ impl Format for Pdf {
         ops::compare(from, to)
     }
 
-    fn write(model: &Model, file: &[u8], _assets: &Assets) -> Result<Vec<u8>, Unwritable> {
-        write::write(model, file)
+    fn write(model: &Model, _file: &[u8], _assets: &Assets) -> Result<Vec<u8>, Unwritable> {
+        Ok(write::current(model)?.into_owned())
+    }
+
+    fn query_place(model: &Model, query: &Query) -> Option<Value> {
+        let Query::Read { page: Some(page) } = query else {
+            return None;
+        };
+        let index = usize::try_from(page.checked_sub(1)?).ok()?;
+        Some(json!({"page": model.pages.get(index)?.id}))
     }
 
     fn query(model: &Model, query: Query) -> Answer {
@@ -56,6 +74,20 @@ impl Format for Pdf {
             } => true,
             Change::Group { changes } => changes.iter().any(Self::seals),
             _ => false,
+        }
+    }
+
+    fn retarget(place: &Value, change: &Change) -> Option<Value> {
+        let page = place.get("page")?.as_str()?;
+        match change {
+            Change::Worked { pages, .. } if !pages.iter().any(|known| known.id == page) => {
+                Some(Value::Null)
+            }
+            Change::Note { id, note: None } if place.get("note")?.as_str()? == id => {
+                Some(json!({ "page": page }))
+            }
+            Change::Group { changes } => Self::retarget_group(place, changes),
+            _ => None,
         }
     }
 

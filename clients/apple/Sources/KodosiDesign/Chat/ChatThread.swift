@@ -110,7 +110,7 @@ private struct ChatTranscript: View {
     @Binding var wantsNextTurn: Bool
     @Binding var finding: Bool
     @Binding var query: String
-    @State private var match = 0
+    @State private var match: ChatFindSelection?
     @State private var following = true
     @State private var endShown = true
     @State private var position = ScrollPosition(edge: .bottom)
@@ -118,16 +118,11 @@ private struct ChatTranscript: View {
     var body: some View {
         let newest = turns.last?.lines.first?.person
         let working = chat.state == .working ? turns.last?.lines.last(where: \.lead)?.id : nil
-        let hits = onScreen ? candidates.filter { chat.writing($0.target)?.text.localizedCaseInsensitiveContains(query) ?? true } : []
-        let index = min(match, max(0, hits.count - 1))
-        let hit = hits.indices.contains(index) ? hits[index] : nil
+        let hits = onScreen ? candidates.filter { $0.matches(query, in: chat) } : []
+        let hit = ChatFindSelection(hits, query: query, keeping: match)?.hit
         return VStack(spacing: 0) {
             if finding {
-                ChatFindBar(query: $query, index: index, count: hits.count, move: { step in
-                    if !hits.isEmpty {
-                        match = (index + step + hits.count) % hits.count
-                    }
-                }, close: { finding = false })
+                ChatFindBar(query: $query, hits: hits, selection: $match, close: { finding = false })
             }
             ScrollViewReader { reader in
                 SteadyScrollView {
@@ -204,7 +199,6 @@ private struct ChatTranscript: View {
                         reader.scrollTo("line.\(selected.row)", anchor: .center)
                     }
                 }
-                .onChange(of: query) { match = 0 }
                 .onChange(of: newest?.id) { _, id in
                     let own = newest?.by == nil || me == nil || newest?.by?.id == me
                     if id != nil, !finding, following || (wantsNextTurn && own) || endShown {
@@ -368,7 +362,8 @@ struct ChatRowView: View, Equatable {
                 VStack(alignment: .leading, spacing: 6) {
                     Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
                         .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
-                    AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    AgentProse(text: text, live: live, writing: chat?.writing(row.id))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .raised(Radius.lg, fill: theme.colors.raised)
                         .copiesMessage(live ? nil : text)
                 }

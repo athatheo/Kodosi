@@ -10,7 +10,13 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -37,9 +43,13 @@ internal fun Modifier.matchMark(selected: Boolean): Modifier {
     }
 }
 
-internal data class ChatFindHit(val entryIndex: Int, val targetId: String)
+internal data class ChatFindHit(val entryIndex: Int, val targetId: String, val matchesLabel: Boolean = false) {
+    fun matches(query: String, writings: (String) -> ChatWriting?): Boolean =
+        matchesLabel || writings(targetId)?.text?.contains(query, ignoreCase = true) != false
+}
 
-internal fun ChatRow.matchTargets(query: String, includeLive: Boolean = false): List<String> {
+internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = false): List<ChatFindHit> {
+    fun one() = listOf(ChatFindHit(index, id))
     fun String.has(live: Boolean = false) = (includeLive && live) || contains(query, ignoreCase = true)
     fun ChatTool.matches(): Boolean = name.has() || target.has() || when (val d = detail) {
         is ChatToolDetail.Command -> d.command.has() || d.output.has()
@@ -71,35 +81,46 @@ internal fun ChatRow.matchTargets(query: String, includeLive: Boolean = false): 
                     listOf(it.person, it.agentLabel, it.session, it.project).any { s -> s.has() }
                 } == true
             ) {
-                listOf(id)
+                one()
             } else {
                 emptyList()
             }
 
-        is ChatRow.Kind.Answer -> if (row.text.has(row.live)) listOf(id) else emptyList()
+        is ChatRow.Kind.Answer -> if (row.text.has(row.live)) one() else emptyList()
 
-        is ChatRow.Kind.Plan -> if (row.text.has()) listOf(id) else emptyList()
+        is ChatRow.Kind.Plan -> if (row.text.has(row.live)) one() else emptyList()
 
-        is ChatRow.Kind.Pictures -> if (row.text.has()) listOf(id) else emptyList()
+        is ChatRow.Kind.Pictures -> if (row.text.has()) one() else emptyList()
 
-        is ChatRow.Kind.Reasoning -> if (row.text.has(row.live)) listOf(id) else emptyList()
+        is ChatRow.Kind.Reasoning -> if (row.text.has(row.live)) one() else emptyList()
 
-        is ChatRow.Kind.CanvasFile -> if (row.name.has()) listOf(id) else emptyList()
+        is ChatRow.Kind.CanvasFile -> if (row.name.has()) one() else emptyList()
 
-        is ChatRow.Kind.Sources -> if (row.sources.any { it.label.has() || it.url.has() }) listOf(id) else emptyList()
+        is ChatRow.Kind.Sources -> if (row.sources.any { it.label.has() || it.url.has() }) one() else emptyList()
 
         is ChatRow.Kind.Work -> row.items.mapNotNull { item ->
             when (val body = item.body) {
-                is ChatBody.Tool -> if (body.tool.matches()) item.id else null
-                is ChatBody.Reasoning -> if (body.text.has(body.live)) item.id else null
-                is ChatBody.Text -> if (body.text.has(body.live)) item.id else null
+                is ChatBody.Tool -> {
+                    val tool = body.tool
+                    if (includeLive && tool.liveText != null) {
+                        val command = (tool.detail as? ChatToolDetail.Command)?.command
+                        ChatFindHit(index, item.id, tool.name.has() || tool.target.has() || command?.has() == true)
+                    } else if (tool.matches()) {
+                        ChatFindHit(index, item.id)
+                    } else {
+                        null
+                    }
+                }
+
+                is ChatBody.Reasoning -> if (body.text.has(body.live)) ChatFindHit(index, item.id) else null
+
                 else -> null
             }
         }
 
         is ChatRow.Kind.Note -> when (val note = row.note) {
-            is ChatNote.Recap -> if (note.text.has()) listOf(id) else emptyList()
-            is ChatNote.Failed -> if (note.text.has() || note.error.has()) listOf(id) else emptyList()
+            is ChatNote.Recap -> if (note.text.has()) one() else emptyList()
+            is ChatNote.Failed -> if (note.text.has() || note.error.has()) one() else emptyList()
             else -> emptyList()
         }
 
@@ -107,8 +128,39 @@ internal fun ChatRow.matchTargets(query: String, includeLive: Boolean = false): 
     }
 }
 
+internal fun List<ChatFindHit>.matchIndex(target: String?, previous: Int): Int {
+    if (isEmpty()) return -1
+    val index = previous.coerceIn(indices)
+    if (target == null || this[index].targetId == target) return index
+    return indexOfFirst { it.targetId == target }.takeIf { it >= 0 } ?: index
+}
+
+internal class ChatFindSelection(val hits: List<ChatFindHit>, val index: Int, val move: (Int) -> Unit) {
+    val hit get() = hits.getOrNull(index)
+}
+
 @Composable
-internal fun ChatFind(query: TextFieldState, count: Int, match: Int, move: (Int) -> Unit, close: () -> Unit) {
+internal fun rememberChatFind(needle: String, hits: List<ChatFindHit>): ChatFindSelection {
+    var target by rememberSaveable(needle) { mutableStateOf(hits.firstOrNull()?.targetId) }
+    var position by rememberSaveable(needle) { mutableIntStateOf(if (hits.isEmpty()) -1 else 0) }
+    val index = hits.matchIndex(target, position)
+    fun select(index: Int) {
+        position = index
+        target = hits.getOrNull(index)?.targetId
+    }
+    if (position != index || target != hits.getOrNull(index)?.targetId) {
+        SideEffect { select(index) }
+    }
+    return ChatFindSelection(hits, index) { step ->
+        if (hits.isNotEmpty()) select((index + step).mod(hits.size))
+    }
+}
+
+@Composable
+internal fun ChatFind(query: TextFieldState, selection: ChatFindSelection, close: () -> Unit) {
+    val count = selection.hits.size
+    val match = selection.index + 1
+    val move = selection.move
     val focus = remember { FocusRequester() }
     BackHandler(onBack = close)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

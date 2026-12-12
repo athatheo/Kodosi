@@ -42,7 +42,7 @@ private struct MessageCopy: ViewModifier {
     let preview: AnyShape
     #if os(macOS)
         @State private var hovered = false
-        @State private var quoting = false
+        @State private var quoting: ChatMessageDraft?
         private static let room: CGFloat = 28
     #else
         @State private var selecting = false
@@ -73,8 +73,8 @@ private struct MessageCopy: ViewModifier {
             .contextMenu {
                 if let text {
                     Button { Pasteboard.copy(text) } label: { Text("Copy", bundle: .module) }
-                    if let draft, draft.canWrite {
-                        Button { quoting = true } label: { Text("Quote selection", bundle: .module) }
+                    if let draft = draft?.messageDraft {
+                        Button { quoting = draft } label: { Text("Quote selection", bundle: .module) }
                         Button { draft.write(text) } label: { Text("Add to draft", bundle: .module) }
                     }
                     Divider()
@@ -85,10 +85,13 @@ private struct MessageCopy: ViewModifier {
                     }
                 }
             }
-            .sheet(isPresented: $quoting) {
-                if let draft, let text {
-                    ChatQuote(text: text, chat: draft)
-                }
+            .sheet(item: $quoting) { target in
+                ChatQuote(text: text ?? "", insert: target.quote)
+                    .onChange(of: draft?.messageDraft?.id, initial: true) { _, current in
+                        if current != target.id {
+                            quoting = nil
+                        }
+                    }
             }
         #else
             content
@@ -102,7 +105,7 @@ private struct MessageCopy: ViewModifier {
                         Button { selecting = true } label: {
                             Label { Text("Select text", bundle: .module) } icon: { Image(icon: .focus) }
                         }
-                        if let draft, draft.canWrite {
+                        if let draft = draft?.messageDraft {
                             Button { draft.write(text) } label: { Text("Add to draft", bundle: .module) }
                         }
                         if MessageReader.shared.reading == text {
@@ -117,11 +120,7 @@ private struct MessageCopy: ViewModifier {
                     }
                 }
                 .sheet(isPresented: $selecting) {
-                    if let draft, draft.canWrite {
-                        ChatQuote(text: text ?? "", chat: draft)
-                    } else {
-                        SelectableTextSheet(text: text ?? "")
-                    }
+                    SelectableTextSheet(text: text ?? "", quote: draft?.messageDraft?.quote)
                 }
                 .accessibilityActions { copyAction }
         #endif
@@ -139,7 +138,7 @@ struct CopyKey: View {
     let text: () -> String
     let identifier: String
     let size: CGFloat
-    @State private var copied = false
+    @State private var receipt: String?
 
     init(text: @escaping @autoclosure () -> String, identifier: String, size: CGFloat = 24) {
         self.text = text
@@ -148,17 +147,26 @@ struct CopyKey: View {
     }
 
     var body: some View {
+        let copied = receipt.map { $0 == text() } ?? false
         IconButton(
             title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? .check : .copy,
             identifier: identifier, size: size, active: copied,
         ) {
-            Pasteboard.copy(text())
-            copied = true
+            let words = text()
+            Pasteboard.copy(words)
+            receipt = words
         }
-        .task(id: copied) {
-            guard copied else { return }
+        .task(id: receipt) {
+            guard receipt != nil else { return }
             try? await Task.sleep(for: .seconds(2))
-            copied = false
+            if !Task.isCancelled {
+                receipt = nil
+            }
+        }
+        .onChange(of: copied) { _, confirmed in
+            if !confirmed {
+                receipt = nil
+            }
         }
     }
 }
@@ -198,14 +206,15 @@ struct MessageKeys: View {
             }
         }
         .padding(.leading, -Self.size * 0.28)
+        .onChange(of: quote == nil) { _, unavailable in
+            if unavailable {
+                quoting = false
+            }
+        }
     }
 
     private var quote: ((String) -> Void)? {
-        if let insertQuote {
-            return insertQuote
-        }
-        guard let draft, draft.canWrite else { return nil }
-        return { words in draft.quote = words; draft.drafted += 1 }
+        insertQuote ?? draft?.messageDraft?.quote
     }
 }
 

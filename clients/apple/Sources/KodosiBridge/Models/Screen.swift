@@ -92,6 +92,17 @@ public struct VideoPlacement: Equatable, Sendable {
                        y: (view.height - look.height * fit) / 2 + (point.y - look.minY) * fit)
     }
 
+    public func trackpadPoint(from pointer: CGPoint?, by delta: CGPoint, in view: CGSize) -> CGPoint? {
+        let scale = fit(in: view)
+        let visible = look.intersection(CGRect(origin: .zero, size: source))
+        guard scale > 0, !visible.isEmpty else { return nil }
+        let start = pointer.flatMap { visible.contains($0) ? $0 : nil } ?? CGPoint(x: visible.midX, y: visible.midY)
+        // Reserve the last half pixel so a trip through view coordinates cannot
+        // round up to the exclusive far edge.
+        return CGPoint(x: min(max(start.x + delta.x / scale, visible.minX), max(visible.minX, visible.maxX - 0.5)),
+                       y: min(max(start.y + delta.y / scale, visible.minY), max(visible.minY, visible.maxY - 0.5)))
+    }
+
     public func viewRect(_ rect: CGRect, in view: CGSize) -> CGRect {
         let fit = fit(in: view)
         return CGRect(origin: viewPoint(rect.origin, in: view), size: CGSize(width: rect.width * fit, height: rect.height * fit))
@@ -144,7 +155,23 @@ struct VideoZoom {
     }
 }
 
-struct ScreenMessage: Decodable, Sendable {
+enum ScreenMessage: Decodable, Sendable {
+    case motion(ScreenPointer?)
+    case state(ScreenState)
+
+    private enum CodingKeys: String, CodingKey { case move }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.move) {
+            self = try .motion(container.decodeIfPresent(ScreenPointer.self, forKey: .move))
+        } else {
+            self = try .state(ScreenState(from: decoder))
+        }
+    }
+}
+
+struct ScreenState: Decodable, Sendable {
     struct Shape: Decodable, Sendable {
         let id: UInt64
         let png: String

@@ -12,9 +12,9 @@ use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
     images::{Image, ImageRef},
 };
-use screen::link::{self, Source};
-use stream::{Encoded, Region};
-use stream_encode::{Encoder, Output, Picture, Settings};
+use screen::link::Source;
+use stream::Region;
+use stream_encode::{Encoder, Picture, Settings};
 use tokio::sync::{mpsc, oneshot};
 use windows::{
     Win32::{
@@ -322,9 +322,9 @@ impl Taking {
         Self {
             duplicated,
             shared,
+            pointing: Pointing::new(say, frames.generation),
             frames,
             events,
-            pointing: Pointing::new(say),
             desktop: None,
             staging: None,
             resizer: Resizer::new(),
@@ -628,7 +628,10 @@ impl Taking {
     }
 
     fn fail(&self, error: &windows::core::Error) {
-        drop(self.events.send(Event::Failed(error.message())));
+        drop(
+            self.events
+                .send(Event::Failed(self.frames.generation, error.message())),
+        );
     }
 }
 
@@ -809,6 +812,7 @@ fn unsigned(pixel: i32) -> u32 {
 }
 
 pub(super) struct Frames {
+    pub(super) generation: u64,
     encoding: Mutex<Encoding>,
 }
 
@@ -819,13 +823,23 @@ struct Encoding {
 
 impl Frames {
     pub(super) fn new(
+        generation: u64,
         settings: Settings,
         say: mpsc::Sender<Bytes>,
         events: mpsc::UnboundedSender<Event>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            generation,
             encoding: Mutex::new(Encoding {
-                encoder: Encoder::new(settings, Arc::new(Sent { say, events })),
+                encoder: Encoder::new(
+                    settings,
+                    Arc::new(crate::common::Pictures {
+                        generation,
+                        say,
+                        events,
+                        failed: Event::Failed,
+                    }),
+                ),
                 settings,
             }),
         })
@@ -846,20 +860,5 @@ impl Frames {
 
     fn encode(&self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
         self.lock().encoder.encode(picture, region, changed);
-    }
-}
-
-struct Sent {
-    say: mpsc::Sender<Bytes>,
-    events: mpsc::UnboundedSender<Event>,
-}
-
-impl Output for Sent {
-    fn frame(&self, frame: Encoded) -> bool {
-        self.say.try_send(link::frame(&frame)).is_ok()
-    }
-
-    fn failed(&self, problem: String) {
-        drop(self.events.send(Event::Failed(problem)));
     }
 }

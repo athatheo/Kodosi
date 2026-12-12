@@ -48,6 +48,7 @@ serde = "1.0.230"
 serde_json = "1.0.157"
 socket2 = "0.6.5"
 specta = "=2.0.0-rc.28"
+stream = { path = "../libs/stream/crates/stream" }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = "0.3.55"
@@ -70,31 +71,35 @@ version.workspace = true
 [features]
 default = ["host"]
 talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
 kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }
+libdeflater = { version = "1.27.0", optional = true }
 documents = { path = "../libs/documents/crates/documents", optional = true }
 documents-cli = { path = "../libs/documents/crates/cli", optional = true }
-if-addrs = "0.15"
+if-addrs = "0.16.0"
 shared-browser = { path = "../libs/browser/crate", default-features = false, optional = true }
 tar = { version = "0.4.46", default-features = false, optional = true }
+tempfile = { workspace = true, optional = true }
 aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 futures-util = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
-noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
-noq-proto = { version = "1.5.0", default-features = false }
+noq = { version = "1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+noq-proto = { version = "1.7.0", default-features = false }
 notes = { path = "../libs/notes/crates/notes" }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
-rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"], optional = true }
+# rustls 0.23.47+ requires QUIC's AES-128 Initial suite in the traffic provider.
+# noq 1.7 panics with our separate Initial suite. Keep application traffic AES-256 only.
+rustls = { version = "=0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = { workspace = true }
 semver = { version = "1.0.28", optional = true }
 serde = { workspace = true, features = ["derive"] }
@@ -103,12 +108,12 @@ serde_json = { workspace = true, features = ["raw_value"] }
 serde_yaml = { version = "0.9.34", optional = true }
 specta = { workspace = true, features = ["derive", "serde_json"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
-stream = { path = "../libs/stream/crates/stream" }
+stream = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
-tokio-util = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
 url = "2.5.9"
@@ -117,7 +122,7 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-ptts = { version = "=0.8.0", features = ["hf"], optional = true }
+ptts = { version = "=0.8.4", features = ["hf"], optional = true }
 rustfft = { version = "6.4.1", optional = true }
 tract-onnx = { version = "=0.23.11", optional = true }
 xn = { version = "=0.2.15", optional = true }
@@ -126,6 +131,7 @@ xn = { version = "=0.2.15", optional = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+document = { path = "../libs/documents/crates/document" }
 kodosi-os = { workspace = true, features = ["test-programs"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = { workspace = true }

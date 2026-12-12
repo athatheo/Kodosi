@@ -1,4 +1,5 @@
 import CoreMedia
+import Darwin
 import Foundation
 
 enum VideoCodec: UInt8, Sendable {
@@ -46,37 +47,42 @@ struct VideoSamples {
                 slices.append(UnsafeRawBufferPointer(rebasing: bytes[unit]))
             }
         }
-        let units = codec.parameterSets.compactMap { sets[$0] }
-        if units.count == codec.parameterSets.count {
-            format = Self.format(codec, units) ?? format
+        if !sets.isEmpty {
+            let units = codec.parameterSets.compactMap { sets[$0] }
+            guard units.count == codec.parameterSets.count else {
+                format = nil
+                return nil
+            }
+            format = Self.format(codec, units)
         }
         guard let format, !slices.isEmpty else { return nil }
         return Self.sample(slices, format)
     }
 
     static func units(of bytes: UnsafeRawBufferPointer) -> [Range<Int>] {
-        var starts: [Int] = []
-        var at = 0
-        while at + 2 < bytes.count {
-            let third = bytes[at + 2]
-            if third > 1 {
-                at += 3
-            } else if third == 1 {
-                if bytes[at] == 0, bytes[at + 1] == 0 {
-                    starts.append(at + 3)
+        guard bytes.count >= 3, let base = bytes.baseAddress else { return [] }
+        var ranges: [Range<Int>] = []
+        var start: Int?
+        var at = 2
+        // Annex B delimiters end in 01 after at least two zero bytes.
+        // Skip directly to candidates, including in large keyframes.
+        while at < bytes.count, let one = memchr(base + at, 1, bytes.count - at) {
+            let marker = base.distance(to: UnsafeRawPointer(one))
+            at = marker + 1
+            guard bytes[marker - 1] == 0, bytes[marker - 2] == 0 else { continue }
+            if let start {
+                var end = marker - 2
+                while end > start, bytes[end - 1] == 0 {
+                    end -= 1
                 }
-                at += 3
-            } else {
-                at += 1
+                ranges.append(start ..< end)
             }
+            start = at
         }
-        return starts.enumerated().map { index, start in
-            var end = index + 1 < starts.count ? starts[index + 1] - 3 : bytes.count
-            while end > start, index + 1 < starts.count, bytes[end - 1] == 0 {
-                end -= 1
-            }
-            return start ..< end
+        if let start {
+            ranges.append(start ..< bytes.count)
         }
+        return ranges
     }
 
     private static func format(_ codec: VideoCodec, _ units: [Data]) -> CMVideoFormatDescription? {
@@ -129,13 +135,6 @@ struct VideoSamples {
             sampleTimingArray: nil, sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample,
         )
         guard status == noErr, let sample else { return nil }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(attachments) > 0 {
-            let values = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(
-                values, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque(),
-            )
-        }
         return sample
     }
 }

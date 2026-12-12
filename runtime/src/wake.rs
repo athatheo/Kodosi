@@ -227,12 +227,18 @@ pub(crate) enum WakeAbility {
     Unknown,
 }
 
+impl WakeAbility {
+    pub(crate) const fn can_signal(self) -> bool {
+        matches!(self, Self::Tested | Self::Ready | Self::Failed)
+    }
+}
+
 pub(crate) fn ability(details: &WakeDetails, unreported: Option<&WakeTest>) -> WakeAbility {
     let tested = unreported.or(details.tested.as_ref()).filter(|test| {
         details
             .links
             .iter()
-            .any(|link| link.hardware == test.hardware)
+            .any(|link| link.hardware == test.hardware && link.wakes != WakeSetting::Off)
     });
     if let Some(test) = tested {
         return if test.woke {
@@ -264,8 +270,13 @@ pub(crate) fn tested_card(details: &WakeDetails) -> Option<&str> {
     details
         .links
         .iter()
-        .find(|link| link.medium == WakeMedium::Cable)
-        .or_else(|| details.links.first())
+        .filter(|link| link.wakes != WakeSetting::Off)
+        .min_by_key(|link| {
+            (
+                link.medium != WakeMedium::Cable,
+                link.wakes != WakeSetting::On,
+            )
+        })
         .map(|link| link.hardware.as_str())
 }
 
@@ -283,13 +294,26 @@ pub(crate) enum Tested {
     Roused(Roused),
 }
 
+// Losing our own connection tells us nothing about whether a computer slept.
+#[derive(Default)]
+pub(crate) struct Hosts {
+    pub(crate) heard: bool,
+    pub(crate) online: BTreeSet<String>,
+}
+
+impl Hosts {
+    pub(crate) fn asleep(&self, device: &str) -> bool {
+        self.heard && !self.online.contains(device)
+    }
+}
+
 pub(crate) struct Rouse {
     pub(crate) network: BackendClient,
     pub(crate) own_device: String,
     pub(crate) sleeper: String,
     pub(crate) details: WakeDetails,
     pub(crate) helpers: Vec<String>,
-    pub(crate) online: watch::Receiver<BTreeSet<String>>,
+    pub(crate) hosts: watch::Receiver<Hosts>,
 }
 
 impl Rouse {
@@ -300,7 +324,7 @@ impl Rouse {
             sleeper,
             details,
             mut helpers,
-            mut online,
+            mut hosts,
         } = self;
         let until = Instant::now() + wait;
         let mut roused = Roused::default();
@@ -326,7 +350,7 @@ impl Rouse {
             tokio::pin!(round);
             loop {
                 tokio::select! {
-                    awake = online.wait_for(|online| online.contains(&sleeper)) => {
+                    awake = hosts.wait_for(|list| list.online.contains(&sleeper)) => {
                         roused.woke = awake.is_ok();
                         return roused;
                     }
@@ -363,14 +387,12 @@ impl Rouse {
             Ok(_) => return Tested::Refused(crate::protocol::other_version()),
             Err(error) => return Tested::Refused(error.text()),
         }
-        let gone = self
-            .online
-            .wait_for(|online| !online.contains(&self.sleeper));
+        let gone = self.hosts.wait_for(|list| list.asleep(&self.sleeper));
         if !matches!(tokio::time::timeout(TEST_SLEEP_WAIT, gone).await, Ok(Ok(_))) {
             return Tested::StayedAwake;
         }
         tokio::time::sleep(TEST_SETTLE).await;
-        if self.online.borrow().contains(&self.sleeper) {
+        if self.hosts.borrow().online.contains(&self.sleeper) {
             return Tested::StayedAwake;
         }
         let network = self.network.clone();

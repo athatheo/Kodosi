@@ -101,6 +101,9 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
   book.flush(leaf);
   book.edited(leaf, "start one two", {}, {});
   book.close();
+  const settled = jest.fn();
+  book.afterSaves(settled);
+  expect(settled).not.toHaveBeenCalled();
   const [first, second] = sent;
   if (!first || !second) throw new Error("The view did not flush both edits on close.");
   expect(second.base).toEqual({ after: first.seq });
@@ -121,6 +124,7 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
     change: { text: { at: 9, remove: 0, insert: " two" } },
   });
   expect(book.body(leaf).text).toBe("start one two");
+  expect(settled).not.toHaveBeenCalled();
   book.take({
     type: "saved",
     epoch: "reopened",
@@ -131,6 +135,115 @@ test("a forced save whose predecessor lost its acknowledgement recovers against 
     body: { ...body, text: "new\nstart one two" },
   });
   expect(book.body(leaf).text).toBe("new\nstart one two");
+  expect(settled).toHaveBeenCalledTimes(1);
+});
+
+test("disposal waits for each leaf and ignores duplicate or unrelated receipts", () => {
+  const { book, leaf, sent } = opened({ text: "before", ink: {}, files: {} });
+  const other = "page:later";
+  book.take({ type: "leaf", leaf: other, rev: 1, body: { text: "old", ink: {}, files: {} } });
+  for (const target of [leaf, other]) book.edited(target, "kept", {}, {});
+  book.close();
+  const settled = jest.fn();
+  book.afterSaves(settled);
+  expect(sent).toHaveLength(2);
+  const receipt = (at: number, to = book.view) => {
+    const edit = sent[at]!;
+    book.take({ type: "saved", to, epoch: "original", leaf: edit.leaf, seq: edit.seq, rev: 6 });
+  };
+  receipt(1);
+  receipt(0, crypto.randomUUID());
+  receipt(1);
+  expect(settled).not.toHaveBeenCalled();
+  receipt(0);
+  receipt(0);
+  expect(settled).toHaveBeenCalledTimes(1);
+  const idle = jest.fn();
+  book.afterSaves(idle);
+  expect(idle).toHaveBeenCalledTimes(1);
+});
+
+test("dismissing a view while a file is being saved keeps both the upload and the page edit alive", async () => {
+  const { book, leaf, sent } = opened({ text: "start", ink: {}, files: {} });
+  const settled = jest.fn();
+  const work = book.transfer(
+    (async () => {
+      expect(await book.putFile("small", "one.txt", "text/plain", 1, "YQ==")).toBe(true);
+      const result = await book.saveAndWait(leaf, "with attachment", {}, {});
+      expect(result).toBe("saved");
+    })(),
+  );
+  book.close();
+  book.afterSaves(settled);
+  expect(settled).not.toHaveBeenCalled();
+  book.take({ type: "fileSaved", to: book.view, id: "small", ok: true });
+  await Promise.resolve();
+  expect(sent).toHaveLength(1);
+  expect(settled).not.toHaveBeenCalled();
+  book.take({ type: "saved", to: book.view, epoch: "original", leaf, seq: sent[0]!.seq, rev: 6 });
+  await work;
+  expect(settled).toHaveBeenCalledTimes(1);
+});
+
+test("a late transfer cannot close a reopened notebook or keep a hidden one subscribed forever", async () => {
+  jest.useFakeTimers();
+  try {
+    const closed = jest.fn();
+    const book = notebook((m) => {
+      if (m.type === "close") closed();
+    });
+    book.open("2026-12-12");
+    const first = Promise.withResolvers<void>();
+    const accepted = book.transfer(first.promise);
+    book.close();
+    expect(closed).not.toHaveBeenCalled();
+    book.open("2026-12-12");
+    first.resolve();
+    await accepted;
+    jest.advanceTimersByTime(2000);
+    expect(closed).not.toHaveBeenCalled();
+
+    const stalled = Promise.withResolvers<void>();
+    const waiting = book.transfer(stalled.promise);
+    book.close();
+    jest.advanceTimersByTime(1000);
+    expect(closed).toHaveBeenCalledTimes(1);
+    stalled.resolve();
+    await waiting;
+    expect(closed).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  }
+});
+
+test("an unconfirmed import can still be saved after its waiter times out", async () => {
+  jest.useFakeTimers();
+  try {
+    const { book, leaf, sent } = opened({ text: "", ink: {}, files: {} });
+    const result = book.saveAndWait(leaf, "imported", {}, {}, 100);
+    book.close();
+    jest.advanceTimersByTime(100);
+    expect(await result).toBe("pending");
+    book.take({ type: "saved", to: book.view, epoch: "original", leaf, rev: 6, seq: sent[0]!.seq });
+    expect(book.body(leaf).text).toBe("imported");
+    const failed = book.saveAndWait(leaf, "too big", {}, {});
+    book.take({
+      type: "full",
+      to: book.view,
+      epoch: "original",
+      leaf,
+      rev: 6,
+      seq: sent[1]!.seq,
+      seen: sent[0]!.seq,
+      body: { text: "imported", ink: {}, files: {} },
+    });
+    expect(await failed).toBe("rejected");
+    expect(book.body(leaf).text).toBe("imported");
+  } finally {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  }
 });
 
 test("typing at opposite ends of a large note does not turn two small edits into one oversized save", () => {

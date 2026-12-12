@@ -28,6 +28,7 @@ pub(super) const PRIVATE: &str = "x-kde-passwordManagerHint";
 const TRANSFER_LIMIT: Duration = Duration::from_secs(2);
 
 pub(super) struct Clipboard {
+    capture: watch::Sender<Option<u64>>,
     puts: watch::Sender<Option<String>>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -48,12 +49,22 @@ impl Clipboard {
             .await
             .ok()?;
         let (puts, put) = watch::channel(None);
+        let (capture, active) = watch::channel(None);
         let session = Session {
+            active,
             bus: desktop.bus().clone(),
             session: OwnedObjectPath::from(desktop.session().to_owned()),
         };
         let task = tokio::spawn(run(session, signals, put, events));
-        Some(Self { puts, task })
+        Some(Self {
+            capture,
+            puts,
+            task,
+        })
+    }
+
+    pub(super) fn follow(&self, generation: Option<u64>) {
+        self.capture.send_replace(generation);
     }
 
     pub(super) fn put(&self, text: String) {
@@ -68,6 +79,7 @@ impl Drop for Clipboard {
 }
 
 struct Session {
+    active: watch::Receiver<Option<u64>>,
     bus: zbus::Connection,
     session: OwnedObjectPath,
 }
@@ -121,6 +133,9 @@ impl Session {
         let header = signal.header();
         match header.member().map(MemberName::as_str) {
             Some("SelectionOwnerChanged") => {
+                let Some(generation) = *self.active.borrow() else {
+                    return true;
+                };
                 let Ok((path, owner)) = signal.body().deserialize::<(OwnedObjectPath, Owner)>()
                 else {
                     return true;
@@ -136,8 +151,9 @@ impl Session {
                     .into_iter()
                     .find(|text| kinds.iter().any(|kind| kind == text))
                     && let Some(text) = self.read(kind).await
+                    && *self.active.borrow() == Some(generation)
                 {
-                    return events.send(Event::Copied(text)).is_ok();
+                    return events.send(Event::Copied { generation, text }).is_ok();
                 }
             }
             Some("SelectionTransfer") => {

@@ -184,8 +184,10 @@ access, and nothing in them evaluates text as code. Agents edit through the same
 
 [libs/browser/](../libs/browser/) is a standalone library. The host runs one offscreen Kodosi Browser
 (Chromium through prebuilt CEF) per session, which it downloads from a signed feed and links over a
-versioned local protocol. A Mac that views its own session composites the browser's layer directly;
-other views share one video stream. The agent drives its window through `agent-browser`, limited to
+versioned local protocol. A local view composites the browser's layer directly on Mac or reads
+a pair of BGRA buffers from an anonymous engine mapping on Linux and Windows. Only the local
+view receives the engine's process and mapping identifiers. Other views and local views without
+a usable layer share one video stream. The agent drives its window through `agent-browser`, limited to
 that session's tabs. Private sessions share one profile and the computer's ad-blocker settings, while each shared session
 gets its own throwaway profile and isolated ad-blocker state.
 

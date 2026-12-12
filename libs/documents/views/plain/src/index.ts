@@ -217,6 +217,7 @@ class PlainEditor implements ViewEditor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     const view = this.view;
     if (!view) return;
     const body = changed.body as { steps?: unknown[] };

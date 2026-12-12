@@ -17,11 +17,12 @@ Item {
     readonly property string given: (chat.answers[ask.id] || {}).key || ""
 
     signal linkActivated(string link)
+    signal terminalRequested()
 
-    implicitHeight: content.implicitHeight + 22
+    implicitHeight: Math.min(content.implicitHeight + 22, Math.max(76, room))
     objectName: "chat.ask." + ask.id
     Accessible.role: Accessible.Grouping
-    Accessible.name: ask.kind === "permission" ? ask.title || "" : ask.kind === "plan" ? qsTr("Plan") : ask.topics || ""
+    Accessible.name: ask.kind === "terminal" ? qsTr("Answer in terminal") : ask.kind === "permission" ? ask.title || "" : ask.kind === "plan" ? qsTr("Plan") : ask.topics || ""
 
     Raised {
         anchors.fill: parent
@@ -30,13 +31,42 @@ Item {
         fill: root.look.raised
         elevation: 2
     }
-    Loader {
-        id: content
+    // Wrapped actions must not displace the details of an approval.
+    Flickable {
+        id: viewport
 
         x: 12
         y: 11
-        width: parent.width - 24
-        sourceComponent: root.ask.kind === "permission" ? permission : root.ask.kind === "question" ? question : plan
+        width: Math.max(0, parent.width - 24)
+        height: Math.max(0, parent.height - 22)
+        contentHeight: content.implicitHeight
+        contentWidth: width
+        interactive: contentHeight > height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        layer.enabled: interactive && GraphicsInfo.api === GraphicsInfo.Software
+        ScrollBar.vertical: KScrollBar {}
+
+        Loader {
+            id: content
+
+            width: viewport.width
+            sourceComponent: root.ask.kind === "terminal" ? terminal : root.ask.kind === "permission" ? permission
+                : root.ask.kind === "question" ? question : plan
+        }
+    }
+
+    Component {
+        id: terminal
+
+        KButton {
+            text: qsTr("Answer in terminal")
+            objectName: "chat.ask.terminal"
+            terminalLook: root.look
+            variant: KButton.Primary
+            compact: true
+            onClicked: root.terminalRequested()
+        }
     }
 
     component Header: RowLayout {
@@ -78,6 +108,7 @@ Item {
         enabled: root.given.length === 0 || chosen
         scale: chosen || pressed ? 0.97 : 1
         Accessible.checked: chosen
+        onVisualFocusChanged: if (visualFocus) viewport.positionViewAtChild(key, Flickable.Contain)
         onClicked: {
             if (root.given.length === 0)
                 root.chat.answer(root.ask.version, payload)
@@ -92,9 +123,8 @@ Item {
 
             readonly property real detailRoom: root.room - 22 - 24 - keys.implicitHeight - 20
                 - (helperRow.visible ? helperRow.implicitHeight + 10 : 0)
-            readonly property real commandRoom: detailRoom >= 150 ? 140 : detailRoom >= 66 ? 56 : 0
-            readonly property int lineRoom: detailRoom >= 16 * changeLine.height + 30 ? 14
-                : detailRoom >= 6 * changeLine.height + 30 ? 4 : 0
+            readonly property real commandRoom: detailRoom >= 150 ? 140 : 56
+            readonly property int lineRoom: detailRoom >= 16 * changeLine.height + 30 ? 14 : 4
 
             spacing: 10
 
@@ -120,7 +150,7 @@ Item {
                 PlainLabel {
                     id: title
 
-                    readonly property bool whole: (root.ask.whole || "").length > 0 && permissionCard.commandRoom > 0
+                    readonly property bool whole: (root.ask.whole || "").length > 0
 
                     Layout.fillWidth: true
                     text: whole ? root.ask.title || ""
@@ -166,14 +196,14 @@ Item {
             }
             CodeWell {
                 Layout.fillWidth: true
-                visible: (root.ask.whole || "").length > 0 && permissionCard.commandRoom > 0
+                visible: (root.ask.whole || "").length > 0
                 code: root.ask.whole || ""
                 most: permissionCard.commandRoom
                 look: root.look
             }
             ChangeLines {
                 Layout.fillWidth: true
-                visible: (root.ask.lines || []).length > 0 && permissionCard.lineRoom > 0
+                visible: (root.ask.lines || []).length > 0
                 lines: (root.ask.lines || []).slice(0, permissionCard.lineRoom)
                 more: (root.ask.lines || []).length > permissionCard.lineRoom
                 look: root.look
@@ -207,7 +237,8 @@ Item {
                 AnswerKey {
                     id: always
 
-                    readonly property var words: qsTr("Always %1").split("%1")
+                    readonly property string label: root.ask.sessionOnly ? qsTr("This session · %1") : qsTr("Always %1")
+                    readonly property var words: label.split("%1")
 
                     x: keys.together ? keys.width - width : 0
                     y: keys.together ? 0 : allow.height + 6
@@ -216,10 +247,10 @@ Item {
                     visible: (root.ask.always || "").length > 0
                     terminalLook: root.look
                     answer: "always"
-                    text: qsTr("Always %1").arg(root.ask.always || "")
+                    text: label.arg(root.ask.always || "")
                     objectName: "chat.ask.always"
                     ToolTip.visible: hovered
-                    ToolTip.text: root.ask.always || ""
+                    ToolTip.text: text
                     ToolTip.delay: Tip.delay
 
                     contentItem: Item {
@@ -294,18 +325,17 @@ Item {
         ColumnLayout {
             id: card
 
-            property var picked: ({})
+            readonly property var picked: root.chat.picks
             readonly property var sent: (root.chat.answers[root.ask.id] || {}).answers || null
             readonly property var questions: root.ask.questions || []
-            readonly property bool complete: questions.every((entry, index) => (picked[index] || []).length > 0)
+            readonly property bool complete: questions.every((entry, index) => (picked[index] || []).some(value => value.trim().length > 0))
 
             function choose(label: string, index: int): void {
                 if (root.ask.direct) {
                     root.chat.answer(root.ask.version, { kind: "answers", answers: [[label]] })
                     return
                 }
-                const next = Object.assign({}, picked)
-                let chosen = (next[index] || []).slice()
+                let chosen = (picked[index] || []).slice()
                 if (questions[index].multiple) {
                     const at = chosen.indexOf(label)
                     if (at >= 0)
@@ -315,8 +345,7 @@ Item {
                 } else {
                     chosen = [label]
                 }
-                next[index] = chosen
-                picked = next
+                root.chat.pick(root.ask.version, index, chosen)
             }
 
             spacing: 10
@@ -337,6 +366,8 @@ Item {
                 }
             }
             Flickable {
+                id: topics
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(list.implicitHeight, Math.max(120, root.room - 110))
                 contentHeight: list.implicitHeight
@@ -369,8 +400,44 @@ Item {
                                 color: root.look.ink
                                 selectionColor: root.look.accent
                             }
+                            Loader {
+                                width: parent.width
+                                active: !root.ask.direct && asked.modelData.options.length === 0
+                                visible: active
+
+                                sourceComponent: KTextField {
+                                    id: field
+
+                                    function reveal(): void {
+                                        if (activeFocus) {
+                                            topics.positionViewAtChild(field, Flickable.Contain)
+                                            viewport.positionViewAtChild(field, Flickable.Contain)
+                                        }
+                                    }
+
+                                    enabled: !card.sent
+                                    objectName: "chat.ask.field." + asked.index
+                                    text: asked.chosen[0] || ""
+                                    Accessible.name: asked.modelData.question
+                                    onTextEdited: root.chat.pick(root.ask.version, asked.index, [text])
+                                    onActiveFocusChanged: reveal()
+
+                                    Connections {
+                                        target: viewport
+                                        enabled: field.activeFocus
+
+                                        function onHeightChanged(): void {
+                                            Qt.callLater(field.reveal)
+                                        }
+                                        function onWidthChanged(): void {
+                                            Qt.callLater(field.reveal)
+                                        }
+                                    }
+                                }
+                            }
                             Item {
                                 width: parent.width
+                                visible: asked.modelData.options.length > 0
                                 implicitHeight: options.implicitHeight + 6
 
                                 Well {
@@ -406,6 +473,12 @@ Item {
                                             Accessible.name: modelData.label
                                             Accessible.description: modelData.description
                                             Accessible.checked: on
+                                            onVisualFocusChanged: {
+                                                if (visualFocus) {
+                                                    topics.positionViewAtChild(option, Flickable.Contain)
+                                                    viewport.positionViewAtChild(option, Flickable.Contain)
+                                                }
+                                            }
                                             onClicked: {
                                                 if (!card.sent)
                                                     card.choose(modelData.label, asked.index)
@@ -487,6 +560,7 @@ Item {
                 text: qsTr("Send")
                 enabled: !card.sent && card.complete
                 objectName: "chat.ask.send"
+                onVisualFocusChanged: if (visualFocus) viewport.positionViewAtChild(this, Flickable.Contain)
                 onClicked: root.chat.answer(root.ask.version, { kind: "answers", answers: card.questions.map((entry, index) => card.picked[index] || []) })
             }
         }
@@ -518,11 +592,11 @@ Item {
                 }
             }
             Item {
-                readonly property real most: Math.min(260, Math.max(0, root.room - 130))
+                readonly property real most: Math.min(260, Math.max(96, root.room - 130))
 
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(prose.implicitHeight + 24, most)
-                visible: most > 40 && (root.ask.blocks || []).length > 0
+                visible: (root.ask.blocks || []).length > 0
 
                 Rectangle {
                     anchors.fill: parent

@@ -1,7 +1,10 @@
+import CoreGraphics
 import Foundation
 @testable import KodosiBridge
 @testable import KodosiDesign
+import Observation
 import SwiftUI
+import Synchronization
 import Testing
 
 private func canvasEvent(_ type: String, fields: [String: JSONValue] = [:]) throws -> RuntimeEvent {
@@ -19,7 +22,7 @@ private func canvasItem(_ name: String, changed: UInt64) -> JSONValue {
     ])
 }
 
-private func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) throws -> RuntimeSession {
+func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) throws -> RuntimeSession {
     var fields: [String: JSONValue] = [
         "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
         "kind": .string(remote ? "remote" : "local"), "name": .string("checkout"), "program": .string("claude"),
@@ -93,6 +96,28 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 }
 
 @MainActor
+@Test func `copying sign-ins specifies one domain or an explicit choice of all sites`() async throws {
+    let commands = CommandSink()
+    var sent: [JSONValue] = []
+    commands.transport = { data in
+        MainActor.assumeIsolated {
+            guard let command = try? JSONDecoder().decode([String: JSONValue].self, from: data),
+                  let scope = command["scope"], let request = command["requestId"],
+                  let answer = try? canvasEvent("browser.result", fields: [
+                      "operation": .string("browser.copy"), "requestId": request, "sites": .uint(1),
+                  ]) else { return -1 }
+            sent.append(scope)
+            commands.receive(answer)
+            return 0
+        }
+    }
+    let store = CanvasStore(commands: commands)
+    _ = try await store.copySignIns(from: "Firefox", scope: .site("example.com"))
+    _ = try await store.copySignIns(from: "Firefox", scope: .all)
+    #expect(sent == [.object(["site": .string("example.com")]), .string("all")])
+}
+
+@MainActor
 @Test func `a document whose frames break takes its pipe again, and the parts on their way go nowhere`() async throws {
     let commands = CommandSink()
     var sent: [[String: JSONValue]] = []
@@ -141,7 +166,7 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     let canvas = CanvasStore(commands: CommandSink())
     let chat = canvas.chat("session")
     let snapshot = Data(#"""
-    {"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
         {"id":"a","at":1,"body":{"kind":"text","text":"First","live":true}}
     ]}}
     """#.utf8)
@@ -158,6 +183,175 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     chat.receive(update)
     #expect(chat.writing("a")?.text == "First part")
     #expect(chat.draft == "An unfinished reply" && chat.quote == "A passage")
+}
+
+@MainActor
+@Test func `chat reconnect preserves a writing but a new conversation cannot rewrite the old row`() throws {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    func show(_ destination: String, _ words: String) {
+        chat.receive(Data("""
+        {"snapshot":{"destination":"\(destination)","revision":1,"state":"working","facts":{},"items":[
+            {"id":"a","at":1,"body":{"kind":"text","text":"\(words)","live":true}}
+        ]}}
+        """.utf8))
+    }
+    chat.draft = "Keep my words"
+    show("one", "Here")
+    let old = try #require(chat.writing("a"))
+    show("one", "Here again")
+    #expect(chat.writing("a") === old)
+    show("two", "Elsewhere")
+    #expect(chat.destination == "two" && chat.writing("a")?.text == "Elsewhere")
+    #expect(old.text == "Here again" && chat.draft == "Keep my words")
+}
+
+@Test func `chat approval keeps the duration of a rule separate from its subject`() throws {
+    for session in [true, false] {
+        let body = """
+        {"kind":"permission","tool":{"kind":"command","name":"shell","state":"asking"},
+         "always":{"kind":"rule","text":"python3","session":\(session)}}
+        """
+        let decoded = try JSONDecoder().decode(AskBody.self, from: Data(body.utf8))
+        guard case let .permission(_, offer?, _) = decoded else {
+            Issue.record("Expected a rule")
+            return
+        }
+        #expect(offer.target == .rule("python3"))
+        #expect(offer.session == session)
+    }
+}
+
+@MainActor
+@Test func `chat command and plan grow independently without splitting emoji`() throws {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+         "detail":{"kind":"command","command":"list","output":"🙂a middle","background":true}}}},
+        {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":"α"}}}}
+    ]}}
+    """#.utf8))
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"toolText","id":"c","text":"🧑β","clip":{"head":3,"tail":3,"separator":"\n…\n"}},
+        {"change":"toolText","id":"p","text":"β"}
+    ]}}
+    """#.utf8))
+    try #require(chat.items.count == 2)
+    guard case let .tool(command) = chat.items[0].body, case let .tool(plan) = chat.items[1].body else {
+        Issue.record("Expected a command and a plan")
+        return
+    }
+    #expect(command.detail == .command(command: "list", output: "🙂a\n…\n🧑β", background: true))
+    #expect(plan.detail == .plan("αβ"))
+}
+
+@MainActor
+@Test func `chat search follows live plans and clipped previews without refreshing the transcript`() {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+         "detail":{"kind":"command","command":"list","output":""}}}},
+        {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":""}}}}
+    ]}}
+    """#.utf8))
+    let notified = Mutex(false)
+    withObservationTracking { _ = chat.items } onChange: { notified.withLock { $0 = true } }
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"toolText","id":"c","text":"before"},{"change":"toolText","id":"p","text":"first"}
+    ]}}
+    """#.utf8))
+    #expect(notified.withLock { $0 })
+    let rows = ChatRow.rows(chat.items, live: true)
+    let folded = ChatRow.rows(chat.items.reversed(), live: true)
+    func matches(_ query: String, in history: [ChatRow] = rows) -> [String] {
+        history.flatMap { $0.matches(query, includeLive: true) }.filter { $0.matches(query, in: chat) }.map(\.target)
+    }
+    #expect(matches("before") == ["c"])
+    #expect(matches("second").isEmpty)
+    notified.withLock { $0 = false }
+    withObservationTracking { _ = chat.items } onChange: { notified.withLock { $0 = true } }
+    chat.receive(Data(#"""
+    {"update":{"revision":3,"changes":[
+        {"change":"toolText","id":"c","text":"second","clip":{"head":0,"tail":6,"separator":""}},
+        {"change":"toolText","id":"p","text":" second"}
+    ]}}
+    """#.utf8))
+    #expect(!notified.withLock { $0 })
+    #expect(matches("before").isEmpty)
+    #expect(matches("list") == ["c"])
+    #expect(matches("SECOND") == ["c", "p"])
+    #expect(matches("SECOND", in: folded) == ["p", "c"])
+    chat.receive(Data(#"""
+    {"update":{"revision":4,"changes":[
+        {"change":"toolText","id":"p","text":" third"},{"change":"state","state":"working"}
+    ]}}
+    """#.utf8))
+    #expect(chat.writing("p")?.text == "first second third")
+    chat.receive(Data(#"""
+    {"update":{"revision":5,"changes":[
+        {"change":"item","item":{"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"done",
+         "detail":{"kind":"plan","text":"final"}}}}}
+    ]}}
+    """#.utf8))
+    #expect(notified.withLock { $0 })
+    #expect(chat.writing("p") == nil)
+    let settled = ChatRow.rows(chat.items, live: true)
+    #expect(settled.flatMap { $0.matches("final") }.map(\.target) == ["p"])
+    #expect(settled.flatMap { $0.matches("second") }.map(\.target) == ["c"])
+}
+
+@MainActor
+@Test func `earlier messages arrive without restarting the streaming reply`() throws {
+    let chat = CanvasStore(commands: CommandSink()).chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"b","at":2,"body":{"kind":"text","text":"Here","live":true}}
+    ]}}
+    """#.utf8))
+    let writing = try #require(chat.writing("b"))
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+        {"change":"text","id":"b","text":" again"}
+    ]}}
+    """#.utf8))
+    #expect(chat.items.map(\.id) == ["a", "b"])
+    #expect(chat.writing("b") === writing)
+    #expect(writing.text == "Here again")
+}
+
+@Test func `public replies remain visible between commands`() throws {
+    let items = try JSONDecoder().decode([ChatItem].self, from: Data(#"""
+    [
+        {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+        {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
+        {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
+        {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
+    ]
+    """#.utf8))
+    let live = ChatRow.rows(Array(items.prefix(5)), live: true)
+    let closed = ChatRow.rows(items, live: false)
+    let order = ["intro", "work.first", "middle", "work.third"]
+    #expect(live.map(\.id) == order)
+    #expect(closed.map(\.id) == order + ["final"])
+    #expect(Array(closed.prefix(4)) == live)
+    #expect(live.first?.kind == .answer(text: "I can help with that.", live: false, end: nil))
+    #expect(closed.last?.kind == .answer(text: "Both checks are complete.", live: false, end: .init(ms: 42000)))
+    #expect(closed.flatMap { $0.matches("sample") } == [ChatFindHit(row: "middle", target: "middle")])
+    var stop = items[6]
+    stop.body = .turn(.stopped, ms: 1200)
+    let interrupted = ChatRow.rows(Array(items.prefix(2)) + [stop], live: false)
+    #expect(interrupted.map(\.id) == ["intro", "work.first", "foot.intro"])
+    #expect(interrupted.last?.kind == .end(.init(how: .stopped), words: "I can help with that."))
 }
 
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
@@ -337,4 +531,30 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(CanvasQuestion.about(shown, words: nil) == "About /tmp/work/plan.md: ")
     #expect(CanvasQuestion.about(shown, words: " round\neach\u{1B}[2J line\r") == "About /tmp/work/plan.md: \"round each [2J line\" ")
     #expect(CanvasQuestion.about(shown, words: "  ") == "About /tmp/work/plan.md: ")
+}
+
+@Test func `screen motion does not reset screen state and can hide the pointer`() throws {
+    let moving = Data(#"{"move":{"x":13.5,"y":84,"shape":9007199254740993}}"#.utf8)
+    guard case let .motion(pointer?) = try JSONDecoder().decode(ScreenMessage.self, from: moving) else {
+        Issue.record("Expected pointer motion")
+        return
+    }
+    #expect(pointer.x == 13.5 && pointer.y == 84 && pointer.shape == 9_007_199_254_740_993)
+    let hidden = try JSONDecoder().decode(ScreenMessage.self, from: Data(#"{"move":null}"#.utf8))
+    guard case .motion(nil) = hidden else {
+        Issue.record("Expected a hidden pointer")
+        return
+    }
+}
+
+@Test func `trackpad keeps clicks inside the visible desktop even with letterboxing`() throws {
+    let view = CGSize(width: 400, height: 800)
+    let placement = VideoPlacement(source: CGSize(width: 1920, height: 1080), look: CGRect(x: 100, y: 50, width: 800, height: 500))
+    let start = try #require(placement.trackpadPoint(from: .zero, by: .zero, in: view))
+    #expect(start == CGPoint(x: 500, y: 300))
+    let point = try #require(placement.trackpadPoint(from: start, by: CGPoint(x: 20, y: -10), in: view))
+    #expect(point == CGPoint(x: 540, y: 280))
+    let edge = try #require(placement.trackpadPoint(from: point, by: CGPoint(x: 5000, y: -5000), in: view))
+    #expect(placement.look.contains(edge))
+    #expect(placement.sourcePoint(placement.viewPoint(edge, in: view), in: view) == edge)
 }

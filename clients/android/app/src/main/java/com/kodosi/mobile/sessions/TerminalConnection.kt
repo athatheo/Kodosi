@@ -73,6 +73,7 @@ class TerminalConnection(
     private var opening: Job? = null
     private var restored = false
     private var focus: String? = null
+    private var clipboardRequest: Any? = null
     private var focused = false
     private var focusRetried = false
 
@@ -151,8 +152,13 @@ class TerminalConnection(
         val current = link ?: return null
         val stamp = incarnation
         if (!shown || !focused || !acceptsFocus) return null
+        val request = Any()
+        clipboardRequest = request
         return { text ->
-            if (link === current && incarnation == stamp) {
+            if (clipboardRequest === request && link === current && incarnation == stamp &&
+                shown && focused && acceptsFocus && store.session(sessionId)?.canControl == true
+            ) {
+                clipboardRequest = null
                 val encoded = Base64.getEncoder().encodeToString(text.encodeToByteArray())
                 send("\u001b]52;c;$encoded\u0007".encodeToByteArray())
             } else {
@@ -267,6 +273,7 @@ class TerminalConnection(
     }
 
     private fun blur() {
+        clipboardRequest = null
         val current = link ?: return
         if (!focused && focus == null) return
         focused = false

@@ -102,7 +102,6 @@ public final class PowerStore {
     }
 
     public func keepAwake(_ choice: KeepAwake) {
-        keepsAwake = choice
         commands.perform("power.keepAwake", ["keepAwake": .string(choice.rawValue)])
     }
 
@@ -110,15 +109,23 @@ public final class PowerStore {
         commands.perform("power.keepAwake", ["keepAwake": .string(choice.rawValue), "computer": .string(computer)])
     }
 
-    public func sleep(_ computer: MyDeviceEntry) {
-        commands.perform("power.sleep", ["computer": .string(computer.deviceId)])
+    public func readyForSleep(_ id: String, account: AccountStore) -> ComputerPower? {
+        guard account.online, account.localDeviceEnrolled, account.selfDeviceId != id, account.onlineHosts.contains(id),
+              let power = computers[id], power.away == nil, power.busy == nil, !power.canWake else { return nil }
+        return power
+    }
+
+    public func sleep(_ confirmed: ComputerPower) {
+        guard computers[confirmed.deviceId] == confirmed, confirmed.away == nil, confirmed.busy == nil else { return }
+        commands.perform("power.sleep", ["computer": .string(confirmed.deviceId)])
     }
 
     public func wake(_ deviceId: String) {
         commands.perform("power.wake", ["deviceId": .string(deviceId)])
     }
 
-    public func testWake(_ computer: MyDeviceEntry) {
-        commands.perform("power.test", ["deviceId": .string(computer.deviceId)])
+    public func testWake(_ confirmed: ComputerPower) {
+        guard computers[confirmed.deviceId] == confirmed, confirmed.canTest else { return }
+        commands.perform("power.test", ["deviceId": .string(confirmed.deviceId)])
     }
 }

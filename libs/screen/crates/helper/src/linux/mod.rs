@@ -13,6 +13,16 @@ mod x11;
 
 use std::{ffi::OsString, path::PathBuf, time::Duration};
 
+const FIRST_LOOK: Duration = Duration::from_secs(3);
+const CALL_LIMIT: Duration = Duration::from_secs(10);
+
+async fn connect(bus: zbus::connection::Builder<'_>) -> Option<zbus::Connection> {
+    tokio::time::timeout(FIRST_LOOK, bus.method_timeout(CALL_LIMIT).build())
+        .await
+        .ok()?
+        .ok()
+}
+
 pub(crate) fn run() {
     let Some(arguments) = Arguments::read(std::env::args_os().skip(1)) else {
         return;
@@ -71,6 +81,6 @@ impl Arguments {
 pub(super) trait Told: Send + 'static {
     fn stopped() -> Self;
     fn changed() -> Self;
-    fn failed(problem: String) -> Self;
+    fn failed(generation: u64, problem: String) -> Self;
     fn redraw() -> Self;
 }

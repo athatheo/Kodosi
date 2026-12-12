@@ -12,15 +12,16 @@ doctest = false
 [dependencies]
 document = { workspace = true }
 getrandom = { workspace = true }
+notify = "9.0.0"
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
 tracing = "0.1.44"
 
 [dev-dependencies]
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [lints]

@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 145;
+pub const VERSION: u32 = 146;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -655,6 +655,7 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         name: String,
+        scope: BrowserCopyScope,
     },
     #[serde(rename = "browser.forget")]
     BrowserForget {
@@ -724,6 +725,7 @@ pub enum Command {
         pipe: String,
         #[serde(rename = "messageId")]
         message_id: String,
+        destination: String,
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
         prompt_for: Option<PromptRecipient>,
@@ -1224,6 +1226,13 @@ pub enum PushPlatform {
 pub enum PushEnvironment {
     Development,
     Production,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum BrowserCopyScope {
+    Site(String),
+    All,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -3355,6 +3364,7 @@ impl Command {
             }
             Self::ChatSend {
                 pipe,
+                destination,
                 message_id,
                 prompt_for,
                 pictures,
@@ -3362,6 +3372,7 @@ impl Command {
                 ..
             } => {
                 parse_id(pipe)?;
+                parse_id(destination)?;
                 if let Some(target) = prompt_for {
                     parse_id(&target.incarnation_id)?;
                     if !pictures.is_empty() || !files.is_empty() {
@@ -4097,6 +4108,26 @@ pub(crate) mod tests {
         value
     }
 
+    #[test]
+    fn browser_copy_requires_an_explicit_scope() {
+        let mut copy = json!({"type": "browser.copy", "requestId": ID, "name": "Firefox"});
+        assert!(serde_json::from_value::<Command>(copy.clone()).is_err());
+        for bad in [
+            Value::Null,
+            json!(""),
+            json!({"site":null}),
+            json!({"sites":"all"}),
+        ] {
+            copy["scope"] = bad;
+            assert!(serde_json::from_value::<Command>(copy.clone()).is_err());
+        }
+        for scope in [json!({"site":"example.com"}), json!("all")] {
+            copy["scope"] = scope;
+            let command: Command = serde_json::from_value(copy.clone()).unwrap();
+            assert_eq!(serde_json::to_value(command).unwrap(), copy);
+        }
+    }
+
     pub(crate) fn commands() -> Vec<Value> {
         let mut values = [
             "auth.login.start",
@@ -4193,7 +4224,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
-            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"destination":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

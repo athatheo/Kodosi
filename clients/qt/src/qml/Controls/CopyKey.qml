@@ -21,6 +21,12 @@ KIconButton {
     Accessible.name: qsTr("Copy")
     Accessible.description: copied ? qsTr("Copied") : ""
     ToolTip.text: copied ? qsTr("Copied") : qsTr("Copy")
+    onMessageChanged: {
+        if (copied) {
+            settle.stop()
+            copied = false
+        }
+    }
     onClicked: {
         Models.DesktopFiles.copyText(message)
         copied = true

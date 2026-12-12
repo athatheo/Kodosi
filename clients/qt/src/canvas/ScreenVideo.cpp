@@ -19,15 +19,8 @@ constexpr int lookEvery = 200;
 constexpr qreal closest = 4;
 constexpr qreal smallestPointer = 0.6;
 constexpr int largestPointer = 256;
-constexpr qsizetype mostShapes = 256;
 constexpr int mostCursorScale = 4;
 constexpr qsizetype mostClipboardBytes = 1024 * 1024;
-constexpr qint64 claimWait = 1000;
-
-QString shapeKey(const QVariant& id)
-{
-    return QString::number(id.toDouble(), 'g', 17);
-}
 
 QSizeF measured(qreal width, qreal height)
 {
@@ -56,7 +49,7 @@ ScreenVideo::ScreenVideo(QQuickItem* parent)
     : StreamVideo(QStringLiteral("screen"), parent)
 {
     m_looking.setSingleShot(true);
-    connect(&m_looking, &QTimer::timeout, this, &ScreenVideo::sendLook);
+    connect(&m_looking, &QTimer::timeout, this, [this] { sendLook(); });
 }
 
 ScreenVideo::~ScreenVideo()
@@ -66,6 +59,15 @@ ScreenVideo::~ScreenVideo()
 
 void ScreenVideo::take(const QJsonObject& message)
 {
+    if (message.contains(QStringLiteral("move"))) {
+        const auto at = message.value(QStringLiteral("move")).toObject().toVariantMap();
+        if (at != m_pointerAt) {
+            m_pointerAt = at;
+            emit computerPointerChanged();
+            followShape();
+        }
+        return;
+    }
     if (message.contains(QStringLiteral("sources"))) {
         const auto sources = message.value(QStringLiteral("sources")).toObject();
         m_displays = sources.value(QStringLiteral("displays")).toArray().toVariantList();
@@ -99,15 +101,13 @@ void ScreenVideo::take(const QJsonObject& message)
     m_away = awayReason(message.value(QStringLiteral("away")).toString());
     if (!m_away.isEmpty())
         stale();
-    if (const auto control = message.value(QStringLiteral("control")).toBool(true);
-        control || !m_claimed.isValid() || m_claimed.hasExpired(claimWait)) {
-        m_claimed.invalidate();
-        if (control != m_control) {
-            m_control = control;
-            emit placed();
-            emit computerPointerChanged();
-            update();
-        }
+    if (const auto control = message.value(QStringLiteral("control")).toBool(true); control != m_control) {
+        m_control = control;
+        if (!control)
+            m_looking.stop();
+        emit placed();
+        emit computerPointerChanged();
+        update();
     }
     if (const auto text = message.value(QStringLiteral("copied")).toString(); !text.isEmpty()) {
         QGuiApplication::clipboard()->setText(text);
@@ -120,11 +120,11 @@ void ScreenVideo::take(const QJsonObject& message)
 
 void ScreenVideo::takeShape(const QVariantMap& shape)
 {
-    const auto key = shapeKey(shape.value(QStringLiteral("id")));
+    bool valid = false;
+    const auto key = shape.value(QStringLiteral("id")).toULongLong(&valid);
     const auto size = measured(shape.value(QStringLiteral("width")).toDouble(), shape.value(QStringLiteral("height")).toDouble());
     const QPointF hotspot(shape.value(QStringLiteral("x")).toDouble(), shape.value(QStringLiteral("y")).toDouble());
-    if ((m_shapes.size() >= mostShapes && !m_shapes.contains(key)) || size.isEmpty() || !std::isfinite(hotspot.x())
-        || !std::isfinite(hotspot.y()))
+    if (!valid || size.isEmpty() || !std::isfinite(hotspot.x()) || !std::isfinite(hotspot.y()))
         return;
     const auto png = shape.value(QStringLiteral("png")).toString();
     auto bytes = QByteArray::fromBase64(png.toLatin1());
@@ -136,19 +136,20 @@ void ScreenVideo::takeShape(const QVariantMap& shape)
     const auto picture = reader.read();
     if (picture.isNull())
         return;
-    m_shapes.insert(key, { QStringLiteral("data:image/png;base64,") + png, picture, hotspot, size.boundedTo(QSizeF(largestPointer, largestPointer)) });
+    m_shapes.insert(key,
+        new Shape { QStringLiteral("data:image/png;base64,") + png, picture, hotspot, size.boundedTo(QSizeF(largestPointer, largestPointer)) });
 }
 
 void ScreenVideo::followShape()
 {
-    if (!takesInput()) {
-        if (!std::exchange(m_cursorShape, {}).isEmpty())
+    const auto key = m_pointerAt.value(QStringLiteral("shape")).toULongLong();
+    const auto found = takesInput() && !m_pointerAt.isEmpty() ? m_shapes.object(key) : nullptr;
+    if (!found) {
+        if (std::exchange(m_cursorShape, std::nullopt))
             unsetCursor();
         return;
     }
-    const auto key = shapeKey(m_pointerAt.value(QStringLiteral("shape")));
-    const auto found = m_shapes.constFind(key);
-    if (m_pointerAt.isEmpty() || key == m_cursorShape || found == m_shapes.cend())
+    if (key == m_cursorShape)
         return;
     m_cursorShape = key;
     const auto cursor = cursorPicture(found->size, found->hotspot, window() ? window()->effectiveDevicePixelRatio() : 1.0);
@@ -165,11 +166,12 @@ void ScreenVideo::forget()
     m_access.clear();
     m_away.clear();
     m_control = true;
-    m_claimed.invalidate();
+    m_looking.stop();
+    m_lookSent.invalidate();
     m_sourceSize = {};
     m_pointerAt.clear();
     m_shapes.clear();
-    m_cursorShape.clear();
+    m_cursorShape.reset();
     unsetCursor();
     m_zoom = 1;
     m_sentLook.reset();
@@ -238,7 +240,8 @@ QString ScreenVideo::away() const
 void ScreenVideo::seated()
 {
     m_sentLook.reset();
-    m_claimed.invalidate();
+    m_looking.stop();
+    m_lookSent.invalidate();
 }
 
 void ScreenVideo::settled()
@@ -254,12 +257,6 @@ void ScreenVideo::moved()
         return;
     emit placed();
     emit computerPointerChanged();
-}
-
-void ScreenVideo::acting()
-{
-    takeControl();
-    sendLook();
 }
 
 qreal ScreenVideo::fit() const
@@ -337,26 +334,15 @@ QRectF ScreenVideo::pictureRect() const
 QVariantMap ScreenVideo::computerPointer() const
 {
     const auto shown = look();
-    const auto shape = m_shapes.constFind(shapeKey(m_pointerAt.value(QStringLiteral("shape"))));
+    const auto shape = m_shapes.object(m_pointerAt.value(QStringLiteral("shape")).toULongLong());
     const QPointF pointed(m_pointerAt.value(QStringLiteral("x")).toDouble(), m_pointerAt.value(QStringLiteral("y")).toDouble());
-    if (!shown || m_pointerAt.isEmpty() || shape == m_shapes.cend() || !std::isfinite(pointed.x()) || !std::isfinite(pointed.y()))
+    if (!shown || m_pointerAt.isEmpty() || !shape || !std::isfinite(pointed.x()) || !std::isfinite(pointed.y()))
         return {};
     const auto scale = std::max(std::min(width() / shown->width(), height() / shown->height()), smallestPointer);
     const auto at = viewPoint(pointed, *shown);
     return { { QStringLiteral("x"), at.x() - shape->hotspot.x() * scale }, { QStringLiteral("y"), at.y() - shape->hotspot.y() * scale },
         { QStringLiteral("width"), shape->size.width() * scale }, { QStringLiteral("height"), shape->size.height() * scale },
         { QStringLiteral("image"), shape->address } };
-}
-
-void ScreenVideo::takeControl()
-{
-    m_claimed.start();
-    if (m_control)
-        return;
-    m_control = true;
-    emit placed();
-    emit computerPointerChanged();
-    update();
 }
 
 void ScreenVideo::zoom(qreal factor, qreal x, qreal y)
@@ -368,7 +354,6 @@ void ScreenVideo::zoom(qreal factor, qreal x, qreal y)
     const auto next = std::clamp(m_zoom * factor, 1.0, std::max(1.0, closest / whole));
     if (next == m_zoom)
         return;
-    takeControl();
     m_zoom = next;
     const auto zoomed = whole * next;
     m_center = QPointF(held->x() - (x - width() / 2) / zoomed, held->y() - (y - height() / 2) / zoomed);
@@ -386,7 +371,6 @@ bool ScreenVideo::pan(qreal dx, qreal dy)
         m_center = before->center();
         return false;
     }
-    takeControl();
     looked();
     return true;
 }
@@ -395,7 +379,6 @@ void ScreenVideo::showWhole()
 {
     if (m_zoom <= 1)
         return;
-    takeControl();
     m_zoom = 1;
     looked();
 }
@@ -416,29 +399,34 @@ void ScreenVideo::giveClipboard()
 
 void ScreenVideo::looked()
 {
+    const bool claim = !std::exchange(m_control, true);
     if (const auto shown = ownLook())
         m_center = shown->center();
     emit placed();
     emit computerPointerChanged();
     update();
-    sendLook();
+    sendLook(claim);
 }
 
-void ScreenVideo::sendLook()
+void ScreenVideo::sendLook(bool claim)
 {
     if (!watching() || m_source.isEmpty() || !m_control)
         return;
     const auto shown = m_zoom > 1 ? ownLook() : std::nullopt;
-    if (shown == m_sentLook)
+    if (!claim && shown == m_sentLook)
         return;
-    if (m_lookSent.isValid() && m_lookSent.elapsed() < lookEvery) {
-        m_looking.start(lookEvery - static_cast<int>(m_lookSent.elapsed()));
-        return;
+    if (!claim && m_lookSent.isValid()) {
+        const auto elapsed = m_lookSent.elapsed();
+        if (elapsed < lookEvery) {
+            m_looking.start(lookEvery - static_cast<int>(elapsed));
+            return;
+        }
     }
     m_looking.stop();
     m_sentLook = shown;
     m_lookSent.start();
     post({ { QStringLiteral("type"), QStringLiteral("look") }, { QStringLiteral("source"), QJsonObject::fromVariantMap(m_source) },
+        { QStringLiteral("claim"), claim },
         { QStringLiteral("region"),
             shown ? QJsonValue(QJsonObject { { QStringLiteral("x"), shown->x() }, { QStringLiteral("y"), shown->y() },
                         { QStringLiteral("width"), shown->width() }, { QStringLiteral("height"), shown->height() } })

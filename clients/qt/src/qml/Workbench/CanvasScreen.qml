@@ -161,7 +161,7 @@ Item {
                 sessionId: root.sessionId
                 shared: root.shared
                 offline: root.offline
-                active: KodosiTheme.shown
+                active: root.visible && KodosiTheme.shown
                 rest: root.live ? 0 : 1
                 opacity: root.pictured ? 1 : 0
                 visible: opacity > 0

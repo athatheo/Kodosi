@@ -40,7 +40,9 @@ class SessionChat final : public QObject {
     Q_PROPERTY(QString failure READ failure NOTIFY stateChanged FINAL)
     Q_PROPERTY(QVariantMap ask READ ask NOTIFY asksChanged FINAL)
     Q_PROPERTY(bool asking READ asking NOTIFY asksChanged FINAL)
+    Q_PROPERTY(bool unconfirmed READ unconfirmed NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantMap answers READ answers NOTIFY asksChanged FINAL)
+    Q_PROPERTY(QVariantMap picks READ picks NOTIFY picksChanged FINAL)
     Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged FINAL)
     Q_PROPERTY(QVariantList album READ album NOTIFY albumChanged FINAL)
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged FINAL)
@@ -76,7 +78,9 @@ public:
     [[nodiscard]] QString failure() const { return m_failure; }
     [[nodiscard]] QVariantMap ask() const { return m_ask; }
     [[nodiscard]] bool asking() const;
+    [[nodiscard]] bool unconfirmed() const;
     [[nodiscard]] QVariantMap answers() const;
+    [[nodiscard]] QVariantMap picks() const;
     [[nodiscard]] QVariantList queued() const { return m_queued; }
     [[nodiscard]] QVariantList album() const { return m_album; }
     [[nodiscard]] QVariantList tasks() const { return m_tasks; }
@@ -105,8 +109,9 @@ public:
     Q_INVOKABLE void removePicture(int index);
     Q_INVOKABLE void removeFile(int index);
     Q_INVOKABLE void answer(quint32 version, const QVariantMap& answer);
+    Q_INVOKABLE void pick(quint32 version, int index, const QStringList& values);
     Q_INVOKABLE void unqueue(const QString& id);
-    Q_INVOKABLE void handOff(const QString& sessionId);
+    Q_INVOKABLE bool handOff(const QString& sessionId);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void askSettings();
     Q_INVOKABLE void set(const QString& key, const QString& value);
@@ -127,6 +132,7 @@ signals:
     void threadChanged();
     void stateChanged();
     void asksChanged();
+    void picksChanged();
     void queuedChanged();
     void albumChanged();
     void tasksChanged();
@@ -140,11 +146,13 @@ signals:
     void sendingChanged();
     void openedChanged();
     void renewed();
+    void conversationChanged();
     void linkQuestionRequested(const QUrl& link, const QString& target);
     void linkRefused(const QString& target, const QString& reason);
 
 private:
     struct Snapshot {
+        QString destination;
         quint64 revision = 0;
         QString state;
         QJsonObject now;
@@ -158,7 +166,6 @@ private:
         QJsonArray peers;
 
         QJsonObject* lastItem(const QString& id);
-        QString appendText(const QString& id, const QString& more);
     };
     struct Prose {
         ProseReading reading;
@@ -170,8 +177,9 @@ private:
     };
     struct Written {
         qsizetype line = 0;
-        bool answer = false;
-        QString pending = {};
+        bool prose = false;
+        qsizetype entry = -1;
+        bool pending = false;
     };
     struct Picture {
         QString file;
@@ -186,6 +194,17 @@ private:
     struct Waiting {
         std::function<std::unique_ptr<QIODevice>()> open;
         QString file;
+    };
+    struct FormDraft {
+        QString destination;
+        QJsonObject question;
+        QVariantMap picks;
+    };
+    struct Reply {
+        QString destination;
+        QJsonObject question;
+        QJsonObject answer;
+        bool unconfirmed;
     };
     struct Sent {
         QString request;
@@ -203,7 +222,7 @@ private:
 
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
-    [[nodiscard]] bool grow(const QJsonArray& changes);
+    [[nodiscard]] bool grows(const QJsonArray& changes) const;
     void flushText();
     [[nodiscard]] bool addFilesOf(const QMimeData& mime);
     void prepare(Waiting waiting);
@@ -215,6 +234,8 @@ private:
     [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
     bool request(const QJsonObject& request);
     bool sendAnswer(const QString& ask, const QVariantMap& answer);
+    void reconcileReplies(bool snapshot);
+    void recoverReply();
     void closeIfIdle();
     void renew();
     void shape();
@@ -229,7 +250,7 @@ private:
     [[nodiscard]] QVariantMap shapedFacts() const;
     [[nodiscard]] QVariantMap step(const QJsonObject& item);
     [[nodiscard]] QString nowWords() const;
-    [[nodiscard]] QString question() const;
+    [[nodiscard]] QJsonObject question() const;
 
     QPointer<CanvasDocuments> m_documents;
     QString m_sessionId;
@@ -237,12 +258,16 @@ private:
     int m_watchers = 0;
     int m_visible = 0;
     bool m_needsShape = false;
+    QString m_readingDestination;
     QVariantMap m_reading;
     std::optional<Snapshot> m_chat;
     bool m_awaitsSnapshot = true;
     bool m_linked = false;
     QString m_failure;
-    QHash<QString, QJsonObject> m_answers;
+    QHash<QString, Reply> m_replies;
+    QHash<QString, FormDraft> m_forms;
+    QString m_reviewing;
+    QString m_recoveredDraft;
     QString m_draft;
     QString m_message;
     QList<Picture> m_pictures;

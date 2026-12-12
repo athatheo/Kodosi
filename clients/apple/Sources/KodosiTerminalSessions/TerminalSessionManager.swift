@@ -8,6 +8,7 @@ import os
 @MainActor
 public final class ManagedTerminalSession {
     public let renderer: TerminalRendererSession
+    public let reflow = TerminalReflow()
     public let token: TerminalConnectionToken
     public let resizeAuthority: TerminalResizeAuthorityCell
     public let resizeDelivery: ResizeDeliveryState
@@ -148,6 +149,7 @@ public final class TerminalSessionManager {
             let isAllowed = resizeAuthority[sessionId] == true
             managed.resizeAuthority.update(isAllowed)
             if !isAllowed || previousResizeAuthority[sessionId] != isAllowed {
+                managed.reflow.cancel()
                 managed.resizeDelivery.reset()
             }
             if isAllowed, previousResizeAuthority[sessionId] != true, let viewport = managed.renderer.currentViewport {
@@ -200,6 +202,7 @@ public final class TerminalSessionManager {
         let existing = sessions.removeValue(forKey: sessionId)
         existing?.renderer.releaseLeftView()
         existing?.pendingResize?.cancel()
+        existing?.reflow.cancel()
         existing?.controls.close()
         existing?.controlTask?.cancel()
         existing?.resizeDelivery.reset()
@@ -290,11 +293,14 @@ public final class TerminalSessionManager {
         sessionId: String,
         token: TerminalConnectionToken,
         surfaceGeneration: UInt64,
+        columns: UInt16,
+        rows: UInt16,
     ) {
         guard token.isActive,
               let managed = sessions[sessionId],
               managed.token === token
         else { return }
+        managed.reflow.received(columns: columns, rows: rows)
         managed.restoredSurfaceGeneration = surfaceGeneration
         renderStateBySession[sessionId] = .rendered
         managed.pendingResize?.cancel()
@@ -310,8 +316,9 @@ public final class TerminalSessionManager {
     }
 
     func noteHostSize(_ host: TerminalViewport, sessionId: String, token: TerminalConnectionToken) {
+        guard let managed = sessions[sessionId], managed.token === token else { return }
+        managed.reflow.received(columns: host.columns, rows: host.rows)
         guard resizeNotesBySession[sessionId] != nil,
-              let managed = sessions[sessionId], managed.token === token,
               let asked = managed.renderer.currentViewport,
               asked.columns == host.columns, asked.rows == host.rows
         else { return }
@@ -332,11 +339,16 @@ public final class TerminalSessionManager {
     private func deliverResize(
         _ viewport: TerminalViewport, to managed: ManagedTerminalSession, sessionId: String, surfaceGeneration: UInt64,
     ) {
-        TerminalResizeContext(
+        let resize = TerminalResizeContext(
             sessionId: sessionId, commandSink: commandSink, lastResize: managed.resizeDelivery,
             resizeAuthority: managed.resizeAuthority, token: managed.token,
             runtimeIncarnationId: managed.runtimeIncarnationId, surfaceGeneration: surfaceGeneration,
-        ).deliver(viewport)
+        )
+        if resize.deliver(viewport) {
+            #if os(macOS)
+                managed.reflow.requested(columns: viewport.columns, rows: viewport.rows)
+            #endif
+        }
     }
 
     private func connectToRuntimeIfNeeded(

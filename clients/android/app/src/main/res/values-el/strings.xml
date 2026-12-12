@@ -99,6 +99,7 @@
     <string name="settings">Ρυθμίσεις</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Σημειώσεις</string>
+    <string name="notes_export_failed">Δεν ήταν δυνατή η αποθήκευση του αρχείου. Δοκίμασε άλλη τοποθεσία.</string>
     <string name="machines">Υπολογιστές</string>
     <string name="next_to_sessions">Δίπλα στις Συνεδρίες</string>
     <string name="bar_no_place">Κανένα</string>
@@ -332,6 +333,7 @@
     <string name="stop">Διακοπή</string>
     <string name="take_back">Ανάκληση</string>
     <string name="queued_message">Σε αναμονή του υπολογιστή</string>
+    <string name="chat_answer_unconfirmed">Η απάντησή σας δεν επιβεβαιώθηκε. Ελέγξτε την πριν τη στείλετε ξανά.</string>
     <string name="your_answer">Η απάντησή σας</string>
     <string name="thinking">Σκέφτεται</string>
     <string name="dosi_fresh_start">Νέα αρχή</string>
@@ -403,6 +405,8 @@
     <string name="screen_display">Οθόνη %1$d</string>
     <string name="screen_window">Παράθυρο</string>
     <string name="screen_choose">Εμφάνιση άλλης οθόνης ή παραθύρου</string>
+    <string name="screen_trackpad">Επιφάνεια αφής</string>
+    <string name="screen_trackpad_hint">Σύρετε για μετακίνηση, αγγίξτε για κλικ και κρατήστε πατημένο για σύρσιμο. Κύλιση με δύο δάχτυλα.</string>
     <string name="screen_whole">Εμφάνιση ολόκληρης της οθόνης</string>
     <string name="screen_sharing_off">Η κοινή χρήση είναι απενεργοποιημένη στο %1$s</string>
     <string name="computer_offline">Το %1$s είναι εκτός σύνδεσης</string>
@@ -418,6 +422,12 @@
     <string name="choose_file">Επιλογή αρχείου</string>
     <string name="browser_menu">Μενού σελίδας</string>
     <string name="shared">Σε κοινή χρήση</string>
+    <string name="browser_listen">Ενεργοποίηση ήχου σε αυτήν τη συσκευή</string>
+    <string name="browser_mute">Σίγαση σε αυτήν τη συσκευή</string>
+    <string name="browser_sound_hint">Αν δεν ακούς ήχο, βάλε το βίντεο σε παύση και συνέχισε την αναπαραγωγή.</string>
+    <string name="browser_sign_in_options">Επιλογές σύνδεσης</string>
+    <string name="browser_passkey_help">Τα passkeys δεν είναι διαθέσιμα εδώ. Στον ιστότοπο επιλέξτε άλλη μέθοδο, όπως κωδικό ή έγκριση στην εφαρμογή του.</string>
+    <string name="browser_private_sign_ins">Για ιδιωτικές συνεδρίες μπορείτε να αντιγράψετε συνδέσεις από τις Ρυθμίσεις › Browser στον υπολογιστή όπου εκτελείται η συνεδρία.</string>
     <string name="browser_shared_explained">Αυτή η συνεδρία είναι κοινόχρηστη, οπότε ο browser της έχει δικές του συνδέσεις, χωριστά από τις δικές σας. Όλοι στη συνεδρία τις χρησιμοποιούν.</string>
     <string name="session_actions">Ενέργειες συνεδρίας</string>
     <string name="interrupt">Διακοπή</string>
@@ -550,6 +560,8 @@
     <string name="chat_allow">Να επιτρέπεται</string>
     <string name="chat_deny">Απόρριψη</string>
     <string name="chat_always">Πάντα %1$s</string>
+    <string name="chat_this_session">Αυτή η συνεδρία · %1$s</string>
+    <string name="chat_answer_terminal">Απάντηση στο τερματικό</string>
     <string name="chat_keep_planning">Συνέχιση σχεδιασμού</string>
     <string name="chat_approve_ask">Έγκριση, με ερώτηση πριν από κάθε αλλαγή</string>
     <string name="chat_approve_edits">Έγκριση, με άδεια για τις αλλαγές του</string>

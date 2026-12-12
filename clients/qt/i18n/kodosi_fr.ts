@@ -416,10 +416,6 @@
         <translation>Les sites intégrés à une page, comme une vidéo YouTube, vous reconnaissent</translation>
     </message>
     <message>
-        <source>After you copy, sites recognize you in your private sessions on this computer. Passkeys stay in their own browser.</source>
-        <translation>Après la copie, les sites vous reconnaissent dans vos sessions privées sur cet ordinateur. Les clés d’accès restent dans leur navigateur.</translation>
-    </message>
-    <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
         <translation>Chrome verrouille ses connexions sous Windows&#xa0;: connectez-vous donc dans le canvas.</translation>
     </message>
@@ -489,6 +485,30 @@
     <message>
         <source>Excluded sites</source>
         <translation>Sites exclus</translation>
+    </message>
+    <message>
+        <source>Agents in your private sessions on this computer can use copied sign-ins. Passkeys stay in your browser.</source>
+        <translation>Les agents de vos sessions privées sur cet ordinateur peuvent utiliser les connexions copiées. Les clés d’accès restent dans votre navigateur.</translation>
+    </message>
+    <message>
+        <source>Copy…</source>
+        <translation>Copier…</translation>
+    </message>
+    <message>
+        <source>Copy sign-ins</source>
+        <translation>Copier les connexions</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Domaine</translation>
+    </message>
+    <message>
+        <source>All sites</source>
+        <translation>Tous les sites</translation>
+    </message>
+    <message>
+        <source>Copy all sites</source>
+        <translation>Copier tous les sites</translation>
     </message>
 </context>
 <context>
@@ -603,6 +623,30 @@
             <numerusform>%n bloqué</numerusform>
             <numerusform>%n bloqués</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Turn on sound on this device</source>
+        <translation>Activer le son sur cet appareil</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Couper le son sur cet appareil</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Si vous n’entendez rien, mettez la vidéo en pause puis relancez-la.</translation>
+    </message>
+    <message>
+        <source>Sign-in options</source>
+        <translation>Options de connexion</translation>
+    </message>
+    <message>
+        <source>Passkeys aren’t available here. On the site, choose another option like a code or approval in its app.</source>
+        <translation>Les clés d’accès sont indisponibles ici. Sur le site, choisissez une autre méthode, comme un code ou une validation dans son app.</translation>
+    </message>
+    <message>
+        <source>For private sessions, you can copy sign-ins in Settings › Browser on the computer running this session.</source>
+        <translation>Pour vos sessions privées, copiez les connexions dans Réglages › Navigateur sur l’ordinateur qui exécute cette session.</translation>
     </message>
 </context>
 <context>
@@ -943,6 +987,14 @@
         <translation>Toujours %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>Cette session · %1</translation>
+    </message>
+    <message>
+        <source>Answer in terminal</source>
+        <translation>Répondre dans le terminal</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Envoyer</translation>
     </message>
@@ -953,6 +1005,10 @@
 </context>
 <context>
     <name>ChatDock</name>
+    <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>Votre réponse n’a pas été confirmée. Vérifiez-la avant de la renvoyer.</translation>
+    </message>
     <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>Tâches : %1 sur %2 terminées</translation>

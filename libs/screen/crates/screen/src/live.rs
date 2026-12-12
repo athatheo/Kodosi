@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, PoisonError},
     time::{Duration, Instant},
 };
@@ -7,7 +7,7 @@ use std::{
 use bytes::Bytes;
 use stream::{
     Ask, Codec, Decoder, Encoded, Flow, Format, FrameKind, Pacer, Region, Size, Viewing,
-    viewer::{self, Frame, Input, KeyAction, MouseAction, MouseButton, Viewer},
+    viewer::{self, Input, MouseAction, Pressed, Viewer},
 };
 use tokio::{
     io::AsyncWriteExt as _,
@@ -15,12 +15,12 @@ use tokio::{
 };
 
 use crate::{
-    host::{Reading, Showing, Started, desktop_ended},
+    host::{Reading, Showing, Started, Writing, desktop_ended},
     link::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Shape, Source,
         Sources, ToHelper, Window,
     },
-    wire::{State, ToScreen},
+    wire::{State, ToScreen, Update},
 };
 
 const TICK: Duration = Duration::from_millis(100);
@@ -42,11 +42,12 @@ pub(crate) enum Event {
     Join {
         viewer: Viewer,
         seat: u64,
-        outgoing: mpsc::Sender<Bytes>,
+        open: oneshot::Sender<()>,
         mailbox: Arc<Mailbox>,
     },
     Message {
         viewer: String,
+        seat: u64,
         message: ToScreen,
     },
     Leave {
@@ -70,34 +71,82 @@ pub enum Wanted {
 
 #[derive(Default)]
 pub(crate) struct Mailbox {
-    state: std::sync::Mutex<Option<State>>,
+    pub(crate) pictures: viewer::Pictures,
+    state: std::sync::Mutex<Waiting>,
     pub(crate) ready: Notify,
 }
 
+#[derive(Default)]
+struct Waiting {
+    update: Option<Update>,
+    delivered: link::CursorCache<()>,
+}
+
 impl Mailbox {
-    fn put(&self, state: State) {
+    fn picture(&self, message: Bytes) -> bool {
+        if !self.pictures.push(message) {
+            return false;
+        }
+        self.ready.notify_one();
+        true
+    }
+
+    fn put(&self, mut state: State, shape: Option<&Shape>) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = match waiting.take() {
-            Some(earlier) => state.after(earlier),
-            None => state,
+        if let Some(shape) = shape
+            && waiting.delivered.get(shape.id).is_none()
+        {
+            state.shapes.push(shape.clone());
+        }
+        let state = match waiting.update.take() {
+            Some(Update::State(earlier)) => state.after(earlier),
+            _ => state,
         };
-        *waiting = Some(state);
+        waiting.update = Some(Update::State(state));
         drop(waiting);
         self.ready.notify_one();
     }
 
-    pub(crate) fn take(&self) -> Option<State> {
+    fn motion(&self, pointer: Option<Pointer>) {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        // A move can hide the pointer but never introduces an unseen shape.
+        if let Some(Update::State(state)) = waiting.update.as_mut() {
+            state.pointer = pointer;
+            if pointer.is_none() {
+                state.shapes.clear();
+            }
+        } else {
+            waiting.update = Some(Update::Motion { pointer });
+        }
+        drop(waiting);
+        self.ready.notify_one();
+    }
+
+    pub(crate) fn take(&self) -> Option<Update> {
+        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let update = waiting.update.take()?;
+        // Coalesced images never reached this viewer. Only remember ones taken for delivery.
+        if let Update::State(state) = &update {
+            for shape in &state.shapes {
+                waiting.delivered.remember(shape.id, ());
+            }
+        }
+        Some(update)
+    }
+
+    fn restart(&self) {
+        self.pictures.retire();
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take()
+            .delivered = link::CursorCache::default();
     }
 }
 
 struct Seat {
     viewer: Viewer,
     number: u64,
-    outgoing: mpsc::Sender<Bytes>,
+    _open: oneshot::Sender<()>,
     mailbox: Arc<Mailbox>,
     size: Option<Size>,
     decoders: Vec<Decoder>,
@@ -106,81 +155,13 @@ struct Seat {
     watching: bool,
     look: Option<Region>,
     has_sources: bool,
-    shapes: HashSet<u64>,
-    pressed: Pressed,
-}
-
-#[derive(Default)]
-struct Pressed {
-    button: MouseButton,
-    clicks: u8,
-    at: (f64, f64),
-    keys: Vec<(String, String, u32)>,
-}
-
-impl Pressed {
-    fn note(&mut self, input: &Input) {
-        match input {
-            Input::Mouse {
-                action,
-                x,
-                y,
-                button,
-                clicks,
-                ..
-            } => {
-                self.at = (*x, *y);
-                match action {
-                    MouseAction::Press => (self.button, self.clicks) = (*button, *clicks),
-                    MouseAction::Release => self.button = MouseButton::None,
-                    MouseAction::Move | MouseAction::Wheel => {}
-                }
-            }
-            Input::Key {
-                action,
-                key,
-                code,
-                key_code,
-                ..
-            } => {
-                self.keys.retain(|(_, held, _)| held != code);
-                if *action == KeyAction::Down {
-                    self.keys.push((key.clone(), code.clone(), *key_code));
-                }
-            }
-            Input::Text { .. } => {}
-        }
-    }
-
-    fn released(self) -> impl Iterator<Item = Input> {
-        let (x, y) = self.at;
-        let button = (self.button != MouseButton::None).then_some(Input::Mouse {
-            action: MouseAction::Release,
-            x,
-            y,
-            button: self.button,
-            clicks: self.clicks,
-            delta_x: 0.0,
-            delta_y: 0.0,
-            modifiers: 0,
-        });
-        let keys = self
-            .keys
-            .into_iter()
-            .rev()
-            .map(|(key, code, key_code)| Input::Key {
-                action: KeyAction::Up,
-                key,
-                code,
-                text: None,
-                key_code,
-                modifiers: 0,
-            });
-        button.into_iter().chain(keys)
-    }
 }
 
 impl Seat {
+    fn send(&self, codec: stream::Codec, message: Bytes) -> bool {
+        codec.decoded_by(&self.decoders) && self.mailbox.picture(message)
+    }
+
     fn viewing(&self) -> Option<Viewing<'_>> {
         self.watching.then_some(Viewing {
             decoders: &self.decoders,
@@ -206,7 +187,8 @@ pub(crate) struct Calls {
 }
 
 pub(crate) struct Live {
-    helper: mpsc::Sender<Bytes>,
+    helper: mpsc::Sender<ToHelper>,
+    pending: Vec<ToHelper>,
     owner: Option<String>,
     owners: watch::Receiver<Option<String>>,
     child: Option<tokio::process::Child>,
@@ -225,9 +207,11 @@ pub(crate) struct Live {
     chosen: bool,
     pointer: Option<Pointer>,
     copied: Option<String>,
-    shapes: HashMap<u64, Shape>,
+    shapes: link::CursorCache<Shape>,
     control: Option<String>,
+    pressed: Pressed,
     capture: Option<Capture>,
+    generation: u64,
     capture_failed_at: Option<Instant>,
     failure: Option<String>,
     resizing: Option<(f64, f64)>,
@@ -238,6 +222,36 @@ pub(crate) struct Live {
     access_waiters: Vec<oneshot::Sender<Access>>,
 }
 
+async fn write_commands(mut writer: Writing, mut commands: mpsc::Receiver<ToHelper>) {
+    let hovering =
+        |command: &ToHelper| matches!(command, ToHelper::Input { input } if input.hover());
+    let mut pressed = false;
+    while let Some(mut command) = commands.recv().await {
+        // Only skip adjacent unsent hover positions. Preserve drag paths,
+        // modifier transitions, wheel deltas and the last position before a click.
+        while !pressed && hovering(&command) {
+            let Ok(next) = commands.try_recv() else { break };
+            if !hovering(&next) && writer.write_all(&link::json(&command)).await.is_err() {
+                return;
+            }
+            command = next;
+        }
+        if let ToHelper::Input {
+            input: Input::Mouse { action, .. },
+        } = &command
+        {
+            match action {
+                MouseAction::Press => pressed = true,
+                MouseAction::Release => pressed = false,
+                MouseAction::Move | MouseAction::Wheel => {}
+            }
+        }
+        if writer.write_all(&link::json(&command)).await.is_err() {
+            return;
+        }
+    }
+}
+
 impl Live {
     pub(crate) fn new(
         started: Started,
@@ -246,18 +260,12 @@ impl Live {
         owner: Option<String>,
         owners: watch::Receiver<Option<String>>,
     ) -> (Self, Reading) {
-        let (helper, mut writing) = mpsc::channel::<Bytes>(HELPER_MESSAGES);
-        let mut writer = started.writer;
-        tokio::spawn(async move {
-            while let Some(message) = writing.recv().await {
-                if writer.write_all(&message).await.is_err() {
-                    return;
-                }
-            }
-        });
+        let (helper, writing) = mpsc::channel(HELPER_MESSAGES);
+        tokio::spawn(write_commands(started.writer, writing));
         let now = tokio_now();
         let live = Self {
             helper,
+            pending: Vec::new(),
             owner,
             owners,
             child: started.child,
@@ -276,9 +284,11 @@ impl Live {
             chosen: false,
             pointer: None,
             copied: None,
-            shapes: HashMap::new(),
+            shapes: link::CursorCache::default(),
             control: None,
+            pressed: Pressed::default(),
             capture: None,
+            generation: 0,
             capture_failed_at: None,
             failure: None,
             resizing: None,
@@ -315,16 +325,15 @@ impl Live {
                     *owners.borrow_and_update() == self.owner
                 }
             };
-            if !going {
+            if !going || !self.flush().await {
                 break;
             }
         }
-        for seat in std::mem::take(&mut self.seats).into_values() {
-            self.let_go(seat.pressed);
-        }
-        let helper = self.helper;
-        drop(tokio::time::timeout(QUIT_LIMIT, helper.send(link::json(&ToHelper::Quit))).await);
-        drop(helper);
+        self.seats.clear();
+        self.release_inputs();
+        self.say(ToHelper::Quit);
+        self.flush().await;
+        drop(self.helper);
         if let Some(mut child) = self.child.take() {
             drop(tokio::time::timeout(QUIT_LIMIT, child.wait()).await);
         }
@@ -335,7 +344,7 @@ impl Live {
             Event::Join {
                 viewer,
                 seat,
-                outgoing,
+                open,
                 mailbox,
             } => {
                 let replaced = self.seats.insert(
@@ -343,7 +352,7 @@ impl Live {
                     Seat {
                         viewer,
                         number: seat,
-                        outgoing,
+                        _open: open,
                         mailbox,
                         size: None,
                         decoders: Vec::new(),
@@ -352,23 +361,33 @@ impl Live {
                         watching: false,
                         look: None,
                         has_sources: false,
-                        shapes: HashSet::new(),
-                        pressed: Pressed::default(),
                     },
                 );
                 if let Some(replaced) = replaced {
-                    self.let_go(replaced.pressed);
+                    self.flow.leave(&replaced.viewer.id);
+                    self.changed_watchers();
                 }
             }
-            Event::Message { viewer, message } => self.message(&viewer, message),
+            Event::Message {
+                viewer,
+                seat,
+                message,
+            } => {
+                if self
+                    .seats
+                    .get(&viewer)
+                    .is_some_and(|current| current.number == seat)
+                {
+                    self.message(&viewer, message);
+                }
+            }
             Event::Leave { viewer, seat } => {
                 if self
                     .seats
                     .get(&viewer)
                     .is_some_and(|left| left.number == seat)
-                    && let Some(left) = self.seats.remove(&viewer)
                 {
-                    self.let_go(left.pressed);
+                    self.seats.remove(&viewer);
                     self.flow.leave(&viewer);
                     self.changed_watchers();
                 }
@@ -379,9 +398,7 @@ impl Live {
                 self.show(self.pick());
             }
             Event::Access(reply) => {
-                if self.access_waiters.is_empty()
-                    && self.helper.try_send(link::json(&ToHelper::Look)).is_err()
-                {
+                if self.access_waiters.is_empty() && self.helper.try_send(ToHelper::Look).is_err() {
                     let _ = reply.send(self.access);
                 } else {
                     self.access_waiters.push(reply);
@@ -390,7 +407,7 @@ impl Live {
             Event::Ask(reply) => {
                 let _ = reply.send(!self.access.screen && !self.access.input);
                 self.asked = Some(tokio_now());
-                self.say(&ToHelper::Ask);
+                self.say(ToHelper::Ask);
             }
             Event::Renew(reply) => {
                 let renews = self.renews(tokio_now());
@@ -428,35 +445,49 @@ impl Live {
                 let Some(seat) = self.seats.get_mut(viewer) else {
                     return;
                 };
+                let start_video = seat.viewing()
+                    != Some(Viewing {
+                        decoders: &decoders,
+                        anchors,
+                    });
                 seat.size = Some(size);
-                seat.decoders = decoders;
-                seat.anchors = anchors;
                 seat.command_key = command_key;
-                seat.watching = true;
-                seat.has_sources = false;
-                seat.shapes.clear();
-                let local = seat.viewer.local;
-                self.flow.seat(viewer, anchors, local, now);
+                if start_video {
+                    seat.mailbox.restart();
+                    seat.decoders = decoders;
+                    seat.anchors = anchors;
+                    seat.watching = true;
+                    seat.has_sources = false;
+                    self.flow.seat(viewer, anchors, seat.viewer.local, now);
+                }
                 if opened {
                     self.raise_pace(now);
                 }
-                if opened || self.control.is_none() {
-                    self.control = Some(viewer.to_owned());
+                // Opening a second view should not interrupt a gesture. Its first
+                // deliberate action can still take over immediately.
+                if self.control.is_none() || (opened && self.pressed.idle()) {
+                    self.take_control(viewer);
                 }
-                self.changed_watchers();
-                self.flow.keyframe_asked(now);
-                self.say(&ToHelper::Keyframe);
+                if start_video {
+                    self.changed_watchers();
+                    self.start_video(now);
+                } else {
+                    self.update_capture();
+                    self.dirty = true;
+                }
             }
             ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
-            ToScreen::Rate { bitrate } => self.flow.rate(viewer, bitrate),
+            ToScreen::Rate { bitrate } => {
+                if let Some(bitrate) = self
+                    .flow
+                    .rate(viewer, bitrate, self.control.as_deref(), now)
+                {
+                    self.say(ToHelper::Bitrate { bitrate });
+                }
+            }
             ToScreen::Lost { frame } => {
                 self.flow.lost(viewer, frame, now);
-                let seats = &self.seats;
-                if self.capture.is_some()
-                    && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
-                {
-                    self.ask(ask);
-                }
+                self.ask_if_needed(now);
             }
             ToScreen::Keyframe => {
                 let seats = &self.seats;
@@ -471,8 +502,10 @@ impl Live {
                 }
             }
             ToScreen::Input { input } => {
-                self.raise_pace(now);
-                self.input(viewer, input);
+                if !self.access.input || !self.available() {
+                    return;
+                }
+                self.input(viewer, input, now);
             }
             ToScreen::Show { source } => {
                 if self.sources.size(source).is_some() {
@@ -482,40 +515,39 @@ impl Live {
                 }
             }
             ToScreen::Clipboard { text } => {
-                if text.len() <= MOST_CLIPBOARD {
-                    self.say(&ToHelper::Clipboard { text });
+                if self.available() && text.len() <= MOST_CLIPBOARD {
+                    self.say(ToHelper::Clipboard { text });
                 }
             }
-            ToScreen::Look { source, region } => {
+            ToScreen::Look {
+                source,
+                region,
+                claim,
+            } => {
                 if self.source != Some(source) {
                     return;
                 }
-                self.raise_pace(now);
                 let look = region.and_then(|region| self.within(region));
-                if let Some(seat) = self.seats.get_mut(viewer) {
-                    seat.look = look;
+                let Some(seat) = self.seats.get_mut(viewer).filter(|seat| seat.watching) else {
+                    return;
+                };
+                seat.look = look;
+                // Remember a spectator's latest size for their next turn. A
+                // delayed layout update must never interrupt the active drag.
+                if self.control.as_deref() != Some(viewer) {
+                    if !claim || !self.available() {
+                        return;
+                    }
+                    self.take_control(viewer);
                 }
-                self.take_control(viewer);
+                self.raise_pace(now);
                 self.update_capture();
             }
         }
     }
 
-    fn input(&mut self, viewer: &str, input: Input) {
-        let acts = !matches!(
-            input,
-            Input::Mouse {
-                action: MouseAction::Move | MouseAction::Release,
-                ..
-            } | Input::Key {
-                action: KeyAction::Up,
-                ..
-            }
-        );
-        if acts {
-            self.take_control(viewer);
-        }
-        let Some(seat) = self.seats.get_mut(viewer) else {
+    fn input(&mut self, viewer: &str, input: Input, now: Instant) {
+        let Some(seat) = self.seats.get(viewer).filter(|seat| seat.watching) else {
             return;
         };
         let input = if cfg!(target_os = "macos") || !seat.command_key {
@@ -523,8 +555,20 @@ impl Live {
         } else {
             command_as_control(input)
         };
-        seat.pressed.note(&input);
-        self.say(&ToHelper::Input { input });
+        if input.takes_control() {
+            if self.take_control(viewer) {
+                self.update_capture();
+            }
+        } else if self.control.as_deref() != Some(viewer) && !(self.pressed.idle() && input.hover())
+        {
+            // A second device may hover, but must not steer the controller's drag.
+            return;
+        }
+        if !self.pressed.accept(&input) {
+            return;
+        }
+        self.raise_pace(now);
+        self.say(ToHelper::Input { input });
     }
 
     fn show(&mut self, source: Option<Source>) {
@@ -541,27 +585,32 @@ impl Live {
 
     fn raise_pace(&mut self, now: Instant) {
         if let Some(pace) = self.pacer.acted(now) {
-            self.say(&ToHelper::Pace { pace });
+            self.say(ToHelper::Pace { pace });
         }
     }
 
-    fn let_go(&self, pressed: Pressed) {
-        for input in pressed.released() {
-            self.say(&ToHelper::Input { input });
+    fn take_control(&mut self, viewer: &str) -> bool {
+        if self.control.as_deref() == Some(viewer)
+            || !self.seats.get(viewer).is_some_and(|seat| seat.watching)
+        {
+            return false;
         }
-    }
-
-    fn take_control(&mut self, viewer: &str) {
-        if self.control.as_deref() != Some(viewer) && self.seats.contains_key(viewer) {
-            self.control = Some(viewer.to_owned());
-            self.update_capture();
-            self.dirty = true;
-        }
+        self.release_inputs();
+        self.control = Some(viewer.to_owned());
+        self.dirty = true;
+        true
     }
 
     fn hear(&mut self, message: Message<FromHelper>) -> bool {
         match message {
-            Message::Frame(picture) => self.frame(picture),
+            Message::Frame {
+                generation,
+                picture,
+            } => {
+                if self.capture.is_some() && generation == self.generation {
+                    self.frame(picture);
+                }
+            }
             Message::Said(said) => match said {
                 FromHelper::Hello { .. } => {}
                 FromHelper::Sources { sources } => {
@@ -577,6 +626,9 @@ impl Live {
                 }
                 FromHelper::Access { access } => {
                     let changed = access != self.access;
+                    if self.access.input && !access.input {
+                        self.release_inputs();
+                    }
                     self.access = access;
                     for reply in self.access_waiters.drain(..) {
                         let _ = reply.send(access);
@@ -593,14 +645,27 @@ impl Live {
                     self.update_capture();
                     self.dirty = true;
                 }
-                FromHelper::Pointer { pointer } => {
-                    self.pointer = pointer;
-                    self.publish();
+                FromHelper::Pointer { generation, .. } | FromHelper::Copied { generation, .. }
+                    if self.capture.is_none() || generation != self.generation => {}
+                FromHelper::Pointer { pointer, .. } => {
+                    if self.dirty
+                        || pointer.is_some_and(|next| {
+                            self.pointer.is_none_or(|at| at.shape != next.shape)
+                        })
+                    {
+                        self.pointer = pointer;
+                        self.publish();
+                    } else if self.pointer != pointer {
+                        self.pointer = pointer;
+                        for seat in self.seats.values().filter(|seat| seat.watching) {
+                            seat.mailbox.motion(pointer);
+                        }
+                    }
                 }
                 FromHelper::Shape { shape } => {
-                    self.shapes.insert(shape.id, shape);
+                    self.shapes.remember(shape.id, shape);
                 }
-                FromHelper::Copied { text } => {
+                FromHelper::Copied { text, .. } => {
                     if text.len() <= MOST_CLIPBOARD {
                         self.copied = Some(text);
                         self.publish();
@@ -610,11 +675,19 @@ impl Live {
                     (self.calls.stopped)();
                     return false;
                 }
-                FromHelper::Failed { problem } => {
+                FromHelper::Failed {
+                    generation,
+                    problem,
+                } => {
+                    if generation.is_some_and(|id| id != self.generation || self.capture.is_none())
+                    {
+                        return true;
+                    }
                     if self.failure.as_ref() != Some(&problem) {
                         (self.calls.problem)(&format!("the screen's capture failed: {problem}"));
                         self.failure = Some(problem);
                     }
+                    self.stop_video();
                     self.capture = None;
                     self.capture_failed_at = Some(tokio_now());
                 }
@@ -636,34 +709,28 @@ impl Live {
             self.update_capture();
         }
         if let Some(bitrate) = self.flow.steer(self.control.as_deref(), now) {
-            self.say(&ToHelper::Bitrate { bitrate });
+            self.say(ToHelper::Bitrate { bitrate });
         }
         if let Some(pace) = self.pacer.settle(now) {
-            self.say(&ToHelper::Pace { pace });
+            self.say(ToHelper::Pace { pace });
         }
         let hopeless = self.flow.hopeless(now);
         if !hopeless.is_empty() {
             for viewer in hopeless {
-                if let Some(gone) = self.seats.remove(&viewer) {
-                    self.let_go(gone.pressed);
-                }
+                self.seats.remove(&viewer);
             }
             self.changed_watchers();
         }
         let seats = &self.seats;
         for viewer in self.flow.unchanged(now, |viewer| queued(seats, viewer)) {
             if let Some(seat) = seats.get(&viewer) {
-                drop(seat.outgoing.try_send(viewer::unchanged()));
+                seat.mailbox.picture(viewer::unchanged());
             }
         }
-        if self.capture.is_some()
-            && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
-        {
-            self.ask(ask);
-        }
+        self.ask_if_needed(now);
         let marks = self.flow.held();
         if !marks.is_empty() {
-            self.say(&ToHelper::Held { marks });
+            self.say(ToHelper::Held { marks });
         }
         if self.dirty {
             self.publish();
@@ -676,15 +743,78 @@ impl Live {
         true
     }
 
-    fn ask(&self, ask: Ask) {
-        self.say(&match ask {
-            Ask::Keyframe => ToHelper::Keyframe,
-            Ask::Recover => ToHelper::Recover,
-        });
+    fn release_inputs(&mut self) {
+        let held = std::mem::take(&mut self.pressed);
+        self.pending
+            .extend(held.released().map(|input| ToHelper::Input { input }));
     }
 
-    fn say(&self, message: &ToHelper) {
-        drop(self.helper.try_send(link::json(message)));
+    fn stop_video(&mut self) {
+        // End held gestures before Stop or a new source. A later disconnect must
+        // not replay these releases against a different capture.
+        self.release_inputs();
+        self.pointer = None;
+        self.dirty = true;
+        self.flow.stopped();
+        for seat in self.seats.values() {
+            seat.mailbox.pictures.retire();
+        }
+    }
+
+    fn start_video(&mut self, now: Instant) {
+        let seats = &self.seats;
+        if self.capture.is_some()
+            && let Some(ask) = self.flow.start(now, |viewer, codec, message| {
+                seats
+                    .get(viewer)
+                    .is_some_and(|seat| seat.send(codec, message))
+            })
+        {
+            self.ask(ask);
+        }
+    }
+
+    fn ask_if_needed(&mut self, now: Instant) {
+        let seats = &self.seats;
+        if self.capture.is_some()
+            && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
+        {
+            self.ask(ask);
+        }
+    }
+
+    fn ask(&mut self, ask: Ask) {
+        let command = match ask {
+            Ask::Keyframe => ToHelper::Keyframe,
+            Ask::Recover => ToHelper::Recover {
+                marks: self.flow.held(),
+            },
+        };
+        self.say(command);
+    }
+
+    fn say(&mut self, message: ToHelper) {
+        self.pending.push(message);
+    }
+
+    // Drain one event before handling the next. A full pipe must not silently
+    // drop a key-up, a button release or a change of capture source.
+    async fn flush(&mut self) -> bool {
+        for message in self.pending.drain(..) {
+            match self.helper.try_send(message) {
+                Ok(()) => {}
+                Err(mpsc::error::TrySendError::Closed(_)) => return false,
+                Err(mpsc::error::TrySendError::Full(message)) => {
+                    if !matches!(
+                        tokio::time::timeout(QUIT_LIMIT, self.helper.send(message)).await,
+                        Ok(Ok(()))
+                    ) {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
 
     fn frame(&mut self, picture: Encoded) {
@@ -695,37 +825,18 @@ impl Live {
         }
         let now = tokio_now();
         self.next_frame = self.next_frame.wrapping_add(1);
-        let id = self.next_frame;
         let seats = &self.seats;
-        let delivery = self.flow.frame(
-            id,
-            picture.kind,
-            picture.mark,
-            picture.data.len(),
+        if let Some(ask) = self.flow.broadcast(
+            self.next_frame,
+            picture,
             now,
             |viewer| queued(seats, viewer),
-        );
-        if !delivery.to.is_empty() {
-            let codec = picture.codec;
-            let message = Frame {
-                id,
-                codec,
-                kind: picture.kind,
-                region: picture.region,
-                data: picture.data,
-            }
-            .encode();
-            for viewer in &delivery.to {
-                let sent = self.seats.get(viewer).is_some_and(|seat| {
-                    codec.decoded_by(&seat.decoders)
-                        && seat.outgoing.try_send(message.clone()).is_ok()
-                });
-                if !sent {
-                    self.flow.lost(viewer, id, now);
-                }
-            }
-        }
-        if let Some(ask) = delivery.ask {
+            |viewer, codec, message| {
+                seats
+                    .get(viewer)
+                    .is_some_and(|seat| seat.send(codec, message))
+            },
+        ) {
             self.ask(ask);
         }
     }
@@ -736,10 +847,12 @@ impl Live {
             .as_ref()
             .is_none_or(|control| !self.seats.get(control).is_some_and(|seat| seat.watching))
         {
+            self.release_inputs();
             self.control = self
                 .seats
                 .iter()
-                .find(|(_, seat)| seat.watching)
+                .filter(|(_, seat)| seat.watching)
+                .min_by_key(|(_, seat)| seat.number)
                 .map(|(viewer, _)| viewer.clone());
         }
         let mut names: Vec<String> = self
@@ -751,7 +864,7 @@ impl Live {
         names.sort();
         names.dedup();
         let notice = (!names.is_empty()).then(|| (self.calls.notice)(&names));
-        self.say(&ToHelper::Notice { notice });
+        self.say(ToHelper::Notice { notice });
         self.update_capture();
         self.dirty = true;
     }
@@ -777,6 +890,14 @@ impl Live {
     }
 
     fn next_source(&self) -> Option<Source> {
+        // A permission loss clears the list. Keep the selection private until the
+        // helper lists sources again instead of replacing a window with the desktop.
+        if !self.access.screen
+            && self.sources.displays.is_empty()
+            && self.sources.windows.is_empty()
+        {
+            return self.source;
+        }
         let shown = self
             .source
             .filter(|source| self.sources.size(*source).is_some());
@@ -816,11 +937,25 @@ impl Live {
         if wanted == self.capture {
             return;
         }
-        self.capture = wanted;
+        let previous = std::mem::replace(&mut self.capture, wanted);
         match wanted {
             Some(capture) => {
-                self.flow.keyframe_asked(tokio_now());
-                self.say(&ToHelper::Capture {
+                // A late callback from another display or before lock can
+                // outlive Stop. Resizing the same source keeps its encoder.
+                let restart = previous.is_none_or(|old| old.source != capture.source);
+                if restart {
+                    self.generation = self.generation.wrapping_add(1);
+                    if previous.is_some() {
+                        self.stop_video();
+                    }
+                }
+                if restart || previous.is_some_and(|old| old.format != capture.format) {
+                    self.flow.keyframe_asked(tokio_now());
+                } else {
+                    self.flow.invalidate_picture();
+                }
+                self.say(ToHelper::Capture {
+                    generation: self.generation,
                     source: capture.source,
                     size: capture.size,
                     region: capture.region,
@@ -831,12 +966,19 @@ impl Live {
                     pace: self.pacer.pace(),
                 });
             }
-            None => self.say(&ToHelper::Stop),
+            None => {
+                self.stop_video();
+                self.say(ToHelper::Stop);
+            }
         }
     }
 
+    fn available(&self) -> bool {
+        self.access.screen && self.away.is_none()
+    }
+
     fn wanted_capture(&self) -> Option<Capture> {
-        if self.away.is_some() || !self.access.screen {
+        if !self.available() {
             return None;
         }
         if self.capture_failed_at.is_some() {
@@ -887,40 +1029,41 @@ impl Live {
         if self.capture.is_none() {
             self.resizing = None;
         }
-        let (width, height) = self.resizing.unwrap_or_else(|| {
-            self.source
-                .and_then(|source| self.sources.size(source))
-                .map_or((0.0, 0.0), |(width, height, _)| (width, height))
+        let shown = self.source.and_then(|source| {
+            let (width, height, _) = self.sources.size(source)?;
+            Some((source, (width, height)))
         });
+        let (width, height) = self
+            .resizing
+            .or_else(|| shown.map(|(_, size)| size))
+            .unwrap_or_default();
         let control = self.control.as_deref();
         let mut copied = self
             .copied
             .take()
             .filter(|_| control.is_some_and(|control| self.seats.contains_key(control)));
+        let shape = self.pointer.and_then(|at| self.shapes.get(at.shape));
         for (viewer, seat) in self.seats.iter_mut().filter(|(_, seat)| seat.watching) {
-            let shapes: Vec<Shape> = self
-                .shapes
-                .values()
-                .filter(|shape| seat.shapes.insert(shape.id))
-                .cloned()
-                .collect();
-            seat.mailbox.put(State {
-                sources: (!std::mem::replace(&mut seat.has_sources, true))
-                    .then(|| self.sources.clone()),
-                source: self.source,
-                width,
-                height,
-                pointer: self.pointer,
-                shapes,
-                access: self.access,
-                away: self.away,
-                control: control == Some(viewer.as_str()),
-                copied: if control == Some(viewer.as_str()) {
-                    copied.take()
-                } else {
-                    None
+            seat.mailbox.put(
+                State {
+                    sources: (!std::mem::replace(&mut seat.has_sources, true))
+                        .then(|| self.sources.clone()),
+                    source: shown.map(|(source, _)| source),
+                    width,
+                    height,
+                    pointer: self.pointer,
+                    shapes: Vec::new(),
+                    access: self.access,
+                    away: self.away,
+                    control: control == Some(viewer.as_str()),
+                    copied: if control == Some(viewer.as_str()) {
+                        copied.take()
+                    } else {
+                        None
+                    },
                 },
-            });
+                shape,
+            );
         }
     }
 }
@@ -998,9 +1141,9 @@ fn reshaped(before: Option<Capture>, after: Option<Capture>) -> bool {
 }
 
 fn queued(seats: &HashMap<String, Seat>, viewer: &str) -> usize {
-    seats.get(viewer).map_or(0, |seat| {
-        seat.outgoing.max_capacity() - seat.outgoing.capacity()
-    })
+    seats
+        .get(viewer)
+        .map_or(0, |seat| seat.mailbox.pictures.queued())
 }
 
 fn capture_size(
@@ -1033,7 +1176,7 @@ fn even(pixels: f64) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
+    use stream::viewer::{Frame, Input, KeyAction, MouseAction, MouseButton};
     use tokio::io::DuplexStream;
 
     use super::*;
@@ -1048,7 +1191,7 @@ mod tests {
         helper: DuplexStream,
         events: mpsc::Sender<Event>,
         owner: watch::Sender<Option<String>>,
-        viewers: Vec<mpsc::Receiver<Bytes>>,
+        viewers: Vec<Arc<Mailbox>>,
     }
 
     impl Computer {
@@ -1128,19 +1271,7 @@ mod tests {
             decoders: Vec<Decoder>,
             opened: bool,
         ) -> Arc<Mailbox> {
-            let (outgoing, incoming) = mpsc::channel(64);
-            self.viewers.push(incoming);
-            self.watch_with(id, size, decoders, opened, outgoing).await
-        }
-
-        async fn watch_with(
-            &self,
-            id: &str,
-            size: Size,
-            decoders: Vec<Decoder>,
-            opened: bool,
-            outgoing: mpsc::Sender<Bytes>,
-        ) -> Arc<Mailbox> {
+            let (open, _closed) = oneshot::channel();
             let viewer = Viewer {
                 id: id.to_owned(),
                 person: "ana".to_owned(),
@@ -1148,11 +1279,12 @@ mod tests {
                 local: false,
             };
             let mailbox = Arc::new(Mailbox::default());
+            self.viewers.push(Arc::clone(&mailbox));
             self.events
                 .send(Event::Join {
                     viewer,
                     seat: 1,
-                    outgoing,
+                    open,
                     mailbox: Arc::clone(&mailbox),
                 })
                 .await
@@ -1175,6 +1307,16 @@ mod tests {
             self.helper.write_all(&link::json(&said)).await.unwrap();
         }
 
+        async fn picture(&mut self, index: usize) -> Frame {
+            let mailbox = &self.viewers[index];
+            loop {
+                if let Some(bytes) = mailbox.pictures.take() {
+                    return Frame::decode(&bytes).unwrap();
+                }
+                mailbox.ready.notified().await;
+            }
+        }
+
         async fn leave(&self, viewer: &str) {
             self.events
                 .send(Event::Leave {
@@ -1189,13 +1331,14 @@ mod tests {
             self.events
                 .send(Event::Message {
                     viewer: viewer.to_owned(),
+                    seat: 1,
                     message,
                 })
                 .await
                 .unwrap();
         }
 
-        async fn next<T>(&mut self, wanted: impl Fn(ToHelper) -> Option<T>) -> T {
+        async fn next<T>(&mut self, mut wanted: impl FnMut(ToHelper) -> Option<T>) -> T {
             loop {
                 let heard = link::read::<ToHelper>(&mut self.helper).await.unwrap();
                 if let Some(Message::Said(said)) = heard
@@ -1204,6 +1347,28 @@ mod tests {
                     return found;
                 }
             }
+        }
+
+        async fn generation(&mut self) -> u64 {
+            self.next(|said| match said {
+                ToHelper::Capture { generation, .. } => Some(generation),
+                _ => None,
+            })
+            .await
+        }
+
+        async fn key(&mut self, generation: u64, data: &'static [u8]) {
+            let frame = link::frame(
+                generation,
+                &Encoded {
+                    codec: Codec::Hevc,
+                    kind: FrameKind::Key,
+                    mark: None,
+                    region: None,
+                    data: Bytes::from_static(data),
+                },
+            );
+            self.helper.write_all(&frame).await.unwrap();
         }
 
         async fn capture(&mut self) -> (u32, u32, Codec) {
@@ -1260,6 +1425,161 @@ mod tests {
             .await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn controller_rate_cuts_reach_screen_capture_without_a_tick() {
+        let mut computer = Computer::start().await;
+        computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        computer.capture().await;
+        for bitrate in [6_000_000, 2_000_000] {
+            computer.say("phone", ToScreen::Rate { bitrate }).await;
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "done".to_owned(),
+                },
+            )
+            .await;
+        let mut rates = Vec::new();
+        computer
+            .next(|said| match said {
+                ToHelper::Bitrate { bitrate } => {
+                    rates.push(bitrate);
+                    None
+                }
+                ToHelper::Clipboard { .. } => Some(()),
+                _ => None,
+            })
+            .await;
+        assert_eq!(rates, [6_000_000, 2_000_000]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_repair_carries_the_latest_reference_without_waiting_for_a_tick() {
+        let mut computer = Computer::start().await;
+        let size = view(390, 844, 3.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.capture().await;
+        computer
+            .say(
+                "phone",
+                ToScreen::Watch {
+                    size,
+                    decoders: vec![HEVC],
+                    anchors: true,
+                    opened: false,
+                    command_key: false,
+                },
+            )
+            .await;
+        let generation = computer.generation().await;
+        for (kind, mark) in [(FrameKind::Key, Some(42)), (FrameKind::Delta, None)] {
+            let bytes = link::frame(
+                generation,
+                &Encoded {
+                    codec: Codec::Hevc,
+                    kind,
+                    mark,
+                    region: None,
+                    data: Bytes::from_static(b"video"),
+                },
+            );
+            computer.helper.write_all(&bytes).await.unwrap();
+            let frame = computer.picture(0).await.id;
+            let message = if mark.is_some() {
+                ToScreen::Ack { frame }
+            } else {
+                ToScreen::Lost { frame }
+            };
+            computer.say("phone", message).await;
+        }
+        let repair = computer
+            .next(|message| match message {
+                ToHelper::Recover { marks } => Some(marks),
+                ToHelper::Held { .. } => panic!("confirmations must travel with recovery"),
+                _ => None,
+            })
+            .await;
+        assert_eq!(repair, [42]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn simultaneous_viewers_share_the_first_picture_on_startup() {
+        let mut computer = Computer::start().await;
+        computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        computer.capture().await;
+        for name in ["tablet", "laptop"] {
+            computer
+                .watch(name, view(390, 844, 3.0), vec![HEVC], false)
+                .await;
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "ready".to_owned(),
+                },
+            )
+            .await;
+        let key_requested = computer
+            .next(|said| match said {
+                ToHelper::Keyframe => Some(true),
+                ToHelper::Clipboard { .. } => Some(false),
+                _ => None,
+            })
+            .await;
+        assert!(!key_requested);
+    }
+
+    #[tokio::test]
+    async fn choosing_a_watched_screen_again_keeps_the_next_delta() {
+        let mut computer = Computer::start().await;
+        let size = view(390, 844, 3.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        let generation = computer.generation().await;
+        let encoded = |kind| {
+            link::frame(
+                generation,
+                &Encoded {
+                    codec: Codec::Hevc,
+                    kind,
+                    mark: None,
+                    region: None,
+                    data: Bytes::from_static(b"picture"),
+                },
+            )
+        };
+        computer
+            .helper
+            .write_all(&encoded(FrameKind::Key))
+            .await
+            .unwrap();
+        assert_eq!(computer.picture(0).await.kind, FrameKind::Key);
+        computer
+            .say(
+                "phone",
+                ToScreen::Watch {
+                    size,
+                    decoders: vec![HEVC],
+                    anchors: false,
+                    opened: true,
+                    command_key: false,
+                },
+            )
+            .await;
+        // A request on the same event queue is a barrier for the second watch.
+        let _ = computer.renews().await;
+        for kind in [FrameKind::Delta, FrameKind::Key] {
+            computer.helper.write_all(&encoded(kind)).await.unwrap();
+        }
+        assert_eq!(computer.picture(0).await.kind, FrameKind::Delta);
+    }
+
     #[tokio::test]
     async fn the_capture_follows_the_view_that_acts_last_and_its_input_reaches_the_computer() {
         let mut computer = Computer::start().await;
@@ -1302,23 +1622,348 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn slow_and_late_viewers_get_only_the_active_cursor_and_can_return_to_an_old_one() {
+        async fn cursor(mailbox: &Mailbox, id: u64) -> State {
+            loop {
+                if let Some(Update::State(state)) = mailbox.take()
+                    && state.pointer.is_some_and(|at| at.shape == id)
+                {
+                    return state;
+                }
+                mailbox.ready.notified().await;
+            }
+        }
+
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        let fast = computer.watch("laptop", size, vec![HEVC], true).await;
+        let phone = computer.watch("phone", size, vec![HEVC], false).await;
+        let generation = computer.generation().await;
+        let image = |id| FromHelper::Shape {
+            shape: Shape {
+                id,
+                png: id.to_string(),
+                x: 0.,
+                y: 0.,
+                width: 12.,
+                height: 24.,
+            },
+        };
+        let point = |shape| FromHelper::Pointer {
+            generation,
+            pointer: Some(Pointer {
+                x: 10.,
+                y: 20.,
+                shape,
+            }),
+        };
+        for id in 1..=300 {
+            computer.tell(image(id)).await;
+            computer.tell(point(id)).await;
+        }
+        // Leave the phone's mailbox unread for the whole burst.
+        cursor(&fast, 300).await;
+        let state = cursor(&phone, 300).await;
+        assert_eq!(state.shapes.len(), 1);
+        assert_eq!(state.shapes[0].id, 300);
+
+        let late = computer.watch("tablet", size, vec![HEVC], false).await;
+        let state = cursor(&late, 300).await;
+        assert_eq!(state.shapes.len(), 1);
+        assert_eq!(state.shapes[0].id, 300);
+
+        // 299 reached the host but was never delivered to either viewer.
+        computer.tell(point(299)).await;
+        for viewer in [&phone, &late] {
+            let state = cursor(viewer, 299).await;
+            assert_eq!(state.shapes.len(), 1);
+            assert_eq!(state.shapes[0].id, 299);
+        }
+        computer.tell(image(1)).await;
+        computer.tell(point(1)).await;
+        assert_eq!(cursor(&phone, 1).await.shapes[0].id, 1);
+    }
+
+    #[test]
+    fn motion_is_latest_only_but_never_displaces_a_pending_screen_change() {
+        let mailbox = Mailbox::default();
+        let pointer = Some(Pointer {
+            x: 12.,
+            y: 24.,
+            shape: 7,
+        });
+        mailbox.motion(pointer);
+        mailbox.put(
+            State {
+                copied: Some("keep".into()),
+                control: true,
+                ..State::default()
+            },
+            None,
+        );
+        mailbox.motion(pointer);
+        let Some(Update::State(state)) = mailbox.take() else {
+            panic!("lost screen state")
+        };
+        assert!(state.control);
+        assert_eq!(state.copied.as_deref(), Some("keep"));
+        assert_eq!(state.pointer, pointer);
+        mailbox.motion(None);
+        mailbox.motion(pointer);
+        assert_eq!(mailbox.take(), Some(Update::Motion { pointer }));
+        mailbox.motion(None);
+        let hidden = mailbox.take().unwrap();
+        assert_eq!(serde_json::to_string(&hidden).unwrap(), r#"{"move":null}"#);
+        assert!(mailbox.take().is_none());
+    }
+
+    #[test]
+    fn a_slow_viewer_keeps_copied_text_only_while_controlling_the_same_screen() {
+        let state = State {
+            control: true,
+            source: Some(Source::Display { id: 1 }),
+            access: Access {
+                screen: true,
+                input: true,
+            },
+            ..State::default()
+        };
+        for (index, next) in [
+            state.clone(),
+            State {
+                control: false,
+                ..state.clone()
+            },
+            State {
+                away: Some(Away::Locked),
+                ..state.clone()
+            },
+            State {
+                access: Access::default(),
+                ..state.clone()
+            },
+            State {
+                source: Some(Source::Display { id: 2 }),
+                ..state.clone()
+            },
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mailbox = Mailbox::default();
+            mailbox.put(
+                State {
+                    copied: Some("copied".into()),
+                    ..state.clone()
+                },
+                None,
+            );
+            mailbox.put(next, None);
+            let Some(Update::State(view)) = mailbox.take() else {
+                panic!("missing state")
+            };
+            assert_eq!(view.copied.as_deref(), (index == 0).then_some("copied"));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn suspended_capture_ends_pressed_keys_and_ignores_late_clipboard_and_motion() {
+        let mut computer = Computer::start().await;
+        let mailbox = computer
+            .watch("phone", view(400, 800, 2.0), vec![HEVC], true)
+            .await;
+        let generation = computer.generation().await;
+        let key = |action| Input::Key {
+            action,
+            code: "ShiftLeft".into(),
+            key: "Shift".into(),
+            key_code: 16,
+            text: None,
+            modifiers: 0,
+        };
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        let next_action = |said| match said {
+            ToHelper::Input { input } => Some(Some(input)),
+            ToHelper::Stop => Some(None),
+            _ => None,
+        };
+        assert_eq!(computer.next(next_action).await, Some(key(KeyAction::Down)));
+        let pointer = Some(Pointer {
+            x: 10.,
+            y: 15.,
+            shape: 1,
+        });
+        computer
+            .tell(FromHelper::Pointer {
+                generation,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::Locked),
+            })
+            .await;
+        assert_eq!(computer.next(next_action).await, Some(key(KeyAction::Up)));
+        assert_eq!(computer.next(next_action).await, None);
+        computer
+            .tell(FromHelper::Copied {
+                generation,
+                text: "stale".into(),
+            })
+            .await;
+        computer
+            .tell(FromHelper::Pointer {
+                generation,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::AnotherAccount),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = mailbox.take()
+                && state.away == Some(Away::AnotherAccount)
+            {
+                assert!(state.pointer.is_none());
+                assert!(state.copied.is_none());
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "late".into(),
+                },
+            )
+            .await;
+        computer.leave("phone").await;
+        let clean = computer
+            .next(|said| match said {
+                ToHelper::Input { .. } | ToHelper::Clipboard { .. } => Some(false),
+                ToHelper::Notice { notice: None } => Some(true),
+                _ => None,
+            })
+            .await;
+        assert!(clean);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn late_cursor_and_clipboard_from_before_lock_cannot_reach_the_resumed_desktop() {
+        let mut computer = Computer::start().await;
+        let phone = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        let retired = computer.generation().await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::Locked),
+            })
+            .await;
+        computer.tell(FromHelper::Away { away: None }).await;
+        let resumed = computer.generation().await;
+        assert_ne!(retired, resumed);
+        let pointer = Some(Pointer {
+            x: 123.,
+            y: 12.,
+            shape: 1,
+        });
+        computer
+            .tell(FromHelper::Pointer {
+                generation: retired,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Copied {
+                generation: retired,
+                text: "retired".into(),
+            })
+            .await;
+        computer
+            .tell(FromHelper::Access {
+                access: Access {
+                    screen: true,
+                    input: false,
+                },
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = phone.take() {
+                assert!(state.copied.is_none());
+                assert!(state.pointer.is_none());
+                if state.access.screen && !state.access.input {
+                    break;
+                }
+            }
+            phone.ready.notified().await;
+        }
+        computer
+            .tell(FromHelper::Pointer {
+                generation: resumed,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Copied {
+                generation: resumed,
+                text: "current".into(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = phone.take()
+                && let Some(text) = state.copied
+            {
+                assert_eq!(text, "current");
+                assert_eq!(state.pointer, pointer);
+                break;
+            }
+            phone.ready.notified().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn text_copied_on_the_computer_goes_only_to_the_viewer_in_control() {
         let mut computer = Computer::start().await;
         let phone = computer
             .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
             .await;
+        let generation = computer.generation().await;
         let laptop = computer
             .watch("laptop", view(1440, 900, 2.0), Vec::new(), false)
             .await;
         assert!(!computer.renews().await);
         computer
             .tell(FromHelper::Copied {
+                generation,
                 text: "secret".to_owned(),
             })
             .await;
         let copied = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let Some(text) = phone.take().and_then(|state| state.copied) {
+                if let Some(Update::State(State {
+                    copied: Some(text), ..
+                })) = phone.take()
+                {
                     break text;
                 }
                 phone.ready.notified().await;
@@ -1327,17 +1972,19 @@ mod tests {
         .await
         .expect("the controlling viewer received the clipboard");
         assert_eq!(copied, "secret");
-        let watching = laptop.take().expect("the other viewer was watching");
+        let Some(Update::State(watching)) = laptop.take() else {
+            panic!("the other viewer was watching")
+        };
         assert!(!watching.control && watching.copied.is_none());
     }
 
-    #[tokio::test]
-    async fn a_locked_screen_is_not_captured_until_it_unlocks() {
+    #[tokio::test(start_paused = true)]
+    async fn a_late_error_from_the_retired_capture_does_not_stop_the_replacement() {
         let mut computer = Computer::start().await;
         computer
             .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
             .await;
-        computer.capture().await;
+        let old = computer.generation().await;
         computer
             .tell(FromHelper::Away {
                 away: Some(Away::Locked),
@@ -1347,39 +1994,481 @@ mod tests {
             .next(|said| matches!(said, ToHelper::Stop).then_some(()))
             .await;
         computer.tell(FromHelper::Away { away: None }).await;
-        assert_eq!(computer.capture().await, (1170, 760, Codec::Hevc));
+        let current = computer.generation().await;
+        let failure = |generation| FromHelper::Failed {
+            generation: Some(generation),
+            problem: "capture ended".into(),
+        };
+        computer.tell(failure(old)).await;
+        computer.key(current, b"current").await;
+        let frame = tokio::time::timeout(Duration::from_millis(500), computer.picture(0))
+            .await
+            .unwrap();
+        assert_eq!(frame.data.as_ref(), b"current");
+        computer.tell(failure(current)).await;
+        assert_ne!(computer.generation().await, current);
     }
 
-    #[test]
-    fn disconnect_releases_each_still_held_key_once_after_repeats_and_partial_chords() {
-        let keys = [
-            ("Shift", "ShiftLeft", 16),
-            ("Shift", "ShiftRight", 16),
-            ("a", "KeyA", 65),
-        ];
-        for lifted in 0..1 << keys.len() {
-            let mut pressed = Pressed::default();
-            let mut expected = Vec::new();
-            for (index, (key, code, key_code)) in keys.iter().enumerate() {
-                let event = |action| Input::Key {
-                    action,
-                    key: key.to_string(),
-                    code: code.to_string(),
-                    key_code: *key_code,
-                    text: None,
-                    modifiers: 0,
-                };
-                pressed.note(&event(KeyAction::Down));
-                pressed.note(&event(KeyAction::Down));
-                if lifted & (1 << index) != 0 {
-                    pressed.note(&event(KeyAction::Up));
-                } else {
-                    expected.push(event(KeyAction::Up));
-                }
-            }
-            expected.reverse();
-            assert_eq!(pressed.released().collect::<Vec<_>>(), expected);
+    #[tokio::test(start_paused = true)]
+    async fn locking_retires_unread_pictures_and_drops_pre_lock_frames_even_after_unlock() {
+        let mut computer = Computer::start().await;
+        let view = view(390, 844, 3.0);
+        computer.watch("phone", view, vec![HEVC], true).await;
+        let old = computer.generation().await;
+        computer.key(old, b"unread").await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::Locked),
+            })
+            .await;
+        computer
+            .next(|said| matches!(said, ToHelper::Stop).then_some(()))
+            .await;
+        computer.key(old, b"late").await;
+        computer.watch("tablet", view, vec![HEVC], false).await;
+        computer.tell(FromHelper::Away { away: None }).await;
+        let new = computer.generation().await;
+        assert_ne!(old, new);
+        computer.key(old, b"before lock").await;
+        computer.key(new, b"new").await;
+        for index in 0..computer.viewers.len() {
+            assert_eq!(computer.picture(index).await.data.as_ref(), b"new");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn refreshing_access_keeps_the_chosen_window_when_its_list_returns() {
+        let mut computer = Computer::start().await;
+        let mailbox = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        computer.generation().await;
+        let sources = Sources {
+            displays: vec![Display {
+                id: 1,
+                width: 1512.0,
+                height: 982.0,
+                scale: 2.0,
+            }],
+            windows: vec![crate::link::Window {
+                id: 32,
+                app: "Editor".into(),
+                title: "Note".into(),
+                width: 700.0,
+                height: 500.0,
+                scale: 2.0,
+            }],
+        };
+        computer
+            .tell(FromHelper::Sources {
+                sources: sources.clone(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(State {
+                sources: Some(seen),
+                ..
+            })) = mailbox.take()
+                && !seen.windows.is_empty()
+            {
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        let window = Source::Window { id: 32 };
+        computer
+            .say("phone", ToScreen::Show { source: window })
+            .await;
+        let selected = computer.generation().await;
+        computer
+            .tell(FromHelper::Access {
+                access: Access::default(),
+            })
+            .await;
+        computer
+            .tell(FromHelper::Sources {
+                sources: Sources::default(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = mailbox.take()
+                && state.sources == Some(Sources::default())
+            {
+                assert!(state.source.is_none());
+                assert!(!state.access.screen);
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        computer
+            .tell(FromHelper::Access {
+                access: Access {
+                    screen: true,
+                    input: true,
+                },
+            })
+            .await;
+        computer.tell(FromHelper::Sources { sources }).await;
+        let (current, resumed) = computer
+            .next(|message| match message {
+                ToHelper::Capture {
+                    source, generation, ..
+                } => Some((generation, source)),
+                _ => None,
+            })
+            .await;
+        assert_ne!(current, selected);
+        assert_eq!(resumed, window);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_resize_preserves_capture_but_returning_to_the_same_display_does_not() {
+        let mut computer = Computer::start().await;
+        let mailbox = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        let first = computer.generation().await;
+        computer
+            .say(
+                "phone",
+                ToScreen::Size {
+                    size: view(840, 390, 2.0),
+                },
+            )
+            .await;
+        assert_eq!(computer.generation().await, first);
+
+        let displays = [1, 2]
+            .into_iter()
+            .map(|id| Display {
+                id,
+                width: 1512.0,
+                height: 982.0,
+                scale: 2.0,
+            })
+            .collect();
+        computer
+            .tell(FromHelper::Sources {
+                sources: Sources {
+                    displays,
+                    windows: Vec::new(),
+                },
+            })
+            .await;
+        loop {
+            if let Some(Update::State(State {
+                sources: Some(sources),
+                ..
+            })) = mailbox.take()
+                && sources.displays.len() == 2
+            {
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        let display = |id| ToScreen::Show {
+            source: Source::Display { id },
+        };
+        computer.say("phone", display(2)).await;
+        let second = computer.generation().await;
+        assert_ne!(second, first);
+        computer.say("phone", display(1)).await;
+        let returned = computer.generation().await;
+        assert_ne!(returned, first);
+        assert_ne!(returned, second);
+        computer.key(first, b"old first").await;
+        computer.key(second, b"old second").await;
+        computer.key(returned, b"current").await;
+        assert_eq!(computer.picture(0).await.data.as_ref(), b"current");
+    }
+
+    #[tokio::test]
+    async fn a_replaced_screen_pipe_cannot_send_late_clipboard_or_input_messages() {
+        let mut computer = Computer::start().await;
+        computer
+            .watch("phone", view(800, 600, 1.0), Vec::new(), true)
+            .await;
+        for message in [
+            ToScreen::Clipboard {
+                text: "stale".to_owned(),
+            },
+            ToScreen::Input {
+                input: Input::Text {
+                    text: "stale".to_owned(),
+                },
+            },
+        ] {
+            computer
+                .events
+                .send(Event::Message {
+                    viewer: "phone".into(),
+                    seat: 0,
+                    message,
+                })
+                .await
+                .unwrap();
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "current".to_owned(),
+                },
+            )
+            .await;
+        let text = computer
+            .next(|said| match said {
+                ToHelper::Clipboard { text }
+                | ToHelper::Input {
+                    input: Input::Text { text },
+                } => Some(text),
+                _ => None,
+            })
+            .await;
+        assert_eq!(text, "current");
+    }
+
+    #[tokio::test]
+    async fn queued_hover_keeps_the_last_position_before_each_click_and_every_drag() {
+        let mouse = |action, button, x| ToHelper::Input {
+            input: Input::Mouse {
+                action,
+                button,
+                x,
+                y: 10.0,
+                clicks: 1,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                modifiers: 0,
+            },
+        };
+        let (send, queue) = mpsc::channel(8);
+        let (mut helper, writer) = tokio::io::duplex(4096);
+        let commands = [
+            mouse(MouseAction::Move, MouseButton::None, 1.0),
+            mouse(MouseAction::Move, MouseButton::None, 2.0),
+            mouse(MouseAction::Press, MouseButton::Left, 2.0),
+            mouse(MouseAction::Move, MouseButton::None, 3.0),
+            mouse(MouseAction::Move, MouseButton::None, 4.0),
+            mouse(MouseAction::Release, MouseButton::Left, 4.0),
+        ];
+        for command in &commands {
+            send.try_send(command.clone()).unwrap();
+        }
+        drop(send);
+        write_commands(Box::new(writer), queue).await;
+        for expected in &commands[1..] {
+            let Some(Message::Said(actual)) = link::read::<ToHelper>(&mut helper).await.unwrap()
+            else {
+                panic!("missing input")
+            };
+            assert_eq!(expected, &actual);
+        }
+        assert!(link::read::<ToHelper>(&mut helper).await.unwrap().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn opening_another_view_keeps_the_chord_until_its_controller_leaves() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        let key = |action| Input::Key {
+            action,
+            key: "Shift".into(),
+            code: "ShiftLeft".into(),
+            text: None,
+            key_code: 16,
+            modifiers: 0,
+        };
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        computer.watch("tablet", size, vec![HEVC], true).await;
+        let marker = "same controller".to_owned();
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: marker.clone(),
+                },
+            )
+            .await;
+        computer.leave("phone").await;
+        computer
+            .say(
+                "tablet",
+                ToScreen::Input {
+                    input: key(KeyAction::Up),
+                },
+            )
+            .await;
+        let done = Input::Text {
+            text: "done".into(),
+        };
+        computer
+            .say(
+                "tablet",
+                ToScreen::Input {
+                    input: done.clone(),
+                },
+            )
+            .await;
+        let take = |said| match said {
+            ToHelper::Input { .. } | ToHelper::Clipboard { .. } => Some(said),
+            _ => None,
+        };
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Input {
+                input: key(KeyAction::Down)
+            }
+        );
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Clipboard { text: marker }
+        );
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Input {
+                input: key(KeyAction::Up)
+            }
+        );
+        assert_eq!(computer.next(take).await, ToHelper::Input { input: done });
+    }
+
+    fn mouse(action: MouseAction, button: MouseButton, x: f64) -> Input {
+        Input::Mouse {
+            action,
+            button,
+            x,
+            y: 20.,
+            clicks: 1,
+            delta_x: 0.,
+            delta_y: 0.,
+            modifiers: 0,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_viewport_update_cannot_end_another_viewers_drag() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        computer.watch("tablet", size, vec![HEVC], false).await;
+        let look = |claim: bool| {
+            serde_json::from_value::<ToScreen>(serde_json::json!({
+            "type": "look", "source": { "kind": "display", "id": 1 }, "region": null, "claim": claim
+        })).unwrap()
+        };
+        let left = MouseButton::Left;
+        let press = mouse(MouseAction::Press, left, 10.);
+        let moved = mouse(MouseAction::Move, left, 20.);
+        let end = Input::Text {
+            text: "done".into(),
+        };
+        for (viewer, message) in [
+            (
+                "phone",
+                ToScreen::Input {
+                    input: press.clone(),
+                },
+            ),
+            ("tablet", look(false)),
+            (
+                "phone",
+                ToScreen::Input {
+                    input: moved.clone(),
+                },
+            ),
+            ("tablet", look(true)),
+            (
+                "phone",
+                ToScreen::Input {
+                    input: mouse(MouseAction::Release, left, 30.),
+                },
+            ),
+            ("tablet", ToScreen::Input { input: end.clone() }),
+        ] {
+            computer.say(viewer, message).await;
+        }
+        for expected in [press, moved, mouse(MouseAction::Release, left, 20.), end] {
+            let actual = computer
+                .next(|said| match said {
+                    ToHelper::Input { input } => Some(input),
+                    _ => None,
+                })
+                .await;
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn control_handoff_ends_the_old_drag_before_input_and_discards_late_releases() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        computer.watch("tablet", size, vec![HEVC], false).await;
+        let key = |action| Input::Key {
+            action,
+            key: "Shift".into(),
+            code: "ShiftLeft".into(),
+            text: None,
+            key_code: 16,
+            modifiers: 0,
+        };
+        let left = MouseButton::Left;
+        let end = Input::Text {
+            text: "done".into(),
+        };
+        for (id, input) in [
+            ("phone", key(KeyAction::Down)),
+            ("phone", mouse(MouseAction::Press, left, 11.)),
+            ("tablet", mouse(MouseAction::Move, MouseButton::None, 99.)),
+            ("tablet", key(KeyAction::Down)),
+            ("tablet", mouse(MouseAction::Press, left, 22.)),
+            ("phone", mouse(MouseAction::Move, left, 50.)),
+            ("phone", mouse(MouseAction::Release, left, 50.)),
+            ("phone", key(KeyAction::Up)),
+            ("tablet", mouse(MouseAction::Release, left, 23.)),
+            ("tablet", key(KeyAction::Up)),
+            ("tablet", end.clone()),
+        ] {
+            computer.say(id, ToScreen::Input { input }).await;
+        }
+        let mut played = Vec::new();
+        loop {
+            let input = computer
+                .next(|said| match said {
+                    ToHelper::Input { input } => Some(input),
+                    _ => None,
+                })
+                .await;
+            if input == end {
+                break;
+            }
+            played.push(input);
+        }
+        assert_eq!(
+            played,
+            [
+                key(KeyAction::Down),
+                mouse(MouseAction::Press, left, 11.),
+                mouse(MouseAction::Release, left, 11.),
+                key(KeyAction::Up),
+                key(KeyAction::Down),
+                mouse(MouseAction::Press, left, 22.),
+                mouse(MouseAction::Release, left, 23.),
+                key(KeyAction::Up),
+            ]
+        );
     }
 
     #[tokio::test]

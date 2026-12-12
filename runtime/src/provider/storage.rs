@@ -35,12 +35,22 @@ pub(super) fn canonical_directory(value: &str) -> Result<PathBuf, String> {
 }
 
 pub(super) fn conversation_id(value: &str) -> Result<String, String> {
+    validate_conversation_id(value)?;
+    Ok(value.to_owned())
+}
+
+pub(super) fn validate_conversation_id(value: &str) -> Result<(), String> {
     let id = uuid::Uuid::parse_str(value)
         .map_err(|_| "Conversation ID must be a canonical UUID".to_owned())?;
-    if id.is_nil() || id.hyphenated().to_string() != value {
+    if id.is_nil()
+        || id
+            .hyphenated()
+            .encode_lower(&mut uuid::Uuid::encode_buffer())
+            != value
+    {
         return Err("Conversation ID must be a canonical nonzero UUID".to_owned());
     }
-    Ok(value.to_owned())
+    Ok(())
 }
 
 pub(super) fn encoded_claude_directory(directory: &Path) -> Result<String, String> {

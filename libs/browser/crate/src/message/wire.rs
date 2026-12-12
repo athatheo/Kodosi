@@ -1,11 +1,8 @@
 use bytes::Bytes;
-use serde::Deserialize;
-use stream::{
-    Decoder, Size,
-    viewer::{self, Frame},
-};
+use serde::{Deserialize, Serialize};
+use stream::{Decoder, Size, viewer};
 
-use super::State;
+use super::{Pointer, State};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -23,6 +20,12 @@ pub(crate) enum ToWindow {
         opened: bool,
         #[serde(default)]
         layer: bool,
+        #[serde(default)]
+        chooser: Option<String>,
+    },
+    Listen {
+        selection: u32,
+        stream: Option<u32>,
     },
     Ack {
         frame: u32,
@@ -56,6 +59,7 @@ pub(crate) enum Input {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum Act {
+    CancelInput,
     Open {
         address: String,
     },
@@ -80,6 +84,8 @@ pub(crate) enum Act {
         text: Option<String>,
     },
     Files {
+        #[serde(default)]
+        chooser: Option<String>,
         paths: Vec<String>,
     },
     Adblock {
@@ -89,10 +95,11 @@ pub(crate) enum Act {
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
 pub(crate) enum ToViewer {
-    Frame(Frame),
     State(Box<State>),
+    Motion { motion: Vec<Pointer> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,9 +113,6 @@ impl ToWindow {
 
 impl ToViewer {
     pub(crate) fn encode(&self) -> Bytes {
-        match self {
-            Self::Frame(frame) => frame.encode(),
-            Self::State(state) => viewer::json(state),
-        }
+        viewer::json(self)
     }
 }

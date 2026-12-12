@@ -1,8 +1,115 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
 use stream::viewer::{Input, KeyAction, MouseAction};
-use stream_encode::{Encoder, Settings};
+use stream_encode::{Encoder, Output, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+// JSON clients that read numbers as doubles must agree on the exact identifier.
+pub(crate) fn shape_id(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish() & ((1 << 53) - 1)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Known {
+    Nothing,
+    Where(Option<link::Pointer>),
+}
+
+pub(crate) struct Cursor {
+    say: mpsc::Sender<Bytes>,
+    generation: u64,
+    told: Known,
+    shapes: link::CursorCache<()>,
+}
+
+impl Cursor {
+    pub(crate) fn new(say: mpsc::Sender<Bytes>, generation: u64) -> Self {
+        Self {
+            say,
+            generation,
+            told: Known::Nothing,
+            shapes: link::CursorCache::default(),
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn follow(&mut self, generation: u64) {
+        self.generation = generation;
+        self.told = Known::Nothing;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn full(&self) -> bool {
+        self.say.capacity() == 0
+    }
+
+    pub(crate) fn knows(&self, id: u64) -> bool {
+        self.shapes.get(id).is_some()
+    }
+
+    // Reserve before encoding an image or taking a pending bitmap. If the link is
+    // full, the helper still has the picture to retry before it sends its position.
+    pub(crate) fn send_shape(
+        &mut self,
+        picture: impl FnOnce() -> Option<link::Shape>,
+    ) -> Option<()> {
+        let room = self.say.try_reserve().ok()?;
+        let shape = picture()?;
+        let id = shape.id;
+        room.send(link::json(&link::FromHelper::Shape { shape }));
+        self.shapes.remember(id, ());
+        Some(())
+    }
+
+    pub(crate) fn is_at(&self, pointer: Option<link::Pointer>) -> bool {
+        self.told == Known::Where(pointer)
+    }
+
+    pub(crate) fn show(&mut self, pointer: Option<link::Pointer>) {
+        if !self.is_at(pointer)
+            && let Ok(room) = self.say.try_reserve()
+        {
+            room.send(link::json(&link::FromHelper::Pointer {
+                generation: self.generation,
+                pointer,
+            }));
+            self.told = Known::Where(pointer);
+        }
+    }
+}
+
+pub(crate) struct Pictures<E> {
+    pub generation: u64,
+    pub say: mpsc::Sender<Bytes>,
+    pub events: mpsc::UnboundedSender<E>,
+    pub failed: fn(u64, String) -> E,
+    #[cfg(target_os = "linux")]
+    pub redraw: fn() -> E,
+}
+
+impl<E: Send + 'static> Output for Pictures<E> {
+    fn frame(&self, frame: stream::Encoded) -> bool {
+        // Do not allocate and copy a full frame when the pipe is full.
+        let Ok(room) = self.say.try_reserve() else {
+            return false;
+        };
+        room.send(link::frame(self.generation, &frame));
+        true
+    }
+
+    fn failed(&self, problem: String) {
+        drop(self.events.send((self.failed)(self.generation, problem)));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn redraw(&self) {
+        drop(self.events.send((self.redraw)()));
+    }
+}
 
 pub(crate) fn apply_settings(encoder: &mut Encoder, previous: &mut Settings, next: Settings) {
     if next.format != previous.format {
@@ -85,5 +192,56 @@ pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
         {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_reused_cursor_announces_the_same_position_once_per_capture() {
+        let (say, mut read) = mpsc::channel(1);
+        let mut cursor = Cursor::new(say, 1);
+        let pointer = Some(link::Pointer {
+            x: 9.,
+            y: 17.,
+            shape: 32,
+        });
+        for generation in 1..=2 {
+            cursor.follow(generation);
+            cursor.show(pointer);
+            assert_eq!(
+                read.try_recv().unwrap(),
+                link::json(&link::FromHelper::Pointer {
+                    generation,
+                    pointer
+                })
+            );
+            cursor.show(pointer);
+            assert!(read.try_recv().is_err());
+        }
+    }
+
+    #[test]
+    fn a_full_link_neither_consumes_the_cursor_nor_marks_it_sent() {
+        let (say, mut read) = mpsc::channel(1);
+        let mut cursor = Cursor::new(say.clone(), 7);
+        let mut image = Some(link::Shape {
+            id: 42,
+            png: "cursor".into(),
+            x: 1.,
+            y: 2.,
+            width: 16.,
+            height: 16.,
+        });
+        say.try_send(Bytes::new()).unwrap();
+        assert!(cursor.send_shape(|| image.take()).is_none());
+        assert!(!cursor.knows(42));
+        assert!(read.try_recv().unwrap().is_empty());
+        assert!(cursor.send_shape(|| image.take()).is_some());
+        assert!(cursor.knows(42));
+        assert!(!read.try_recv().unwrap().is_empty());
     }
 }

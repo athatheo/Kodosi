@@ -1,7 +1,5 @@
 use std::{
-    collections::HashSet,
     ffi::c_void,
-    hash::{DefaultHasher, Hash as _, Hasher as _},
     os::fd::OwnedFd,
     ptr::NonNull,
     sync::{
@@ -20,7 +18,7 @@ use rustix::{
     fs::MemfdFlags,
     mm::{MapFlags, ProtFlags},
 };
-use screen::link::{self, FromHelper, Pointer, Shape};
+use screen::link::{Pointer, Shape};
 use stream::Region;
 use stream_encode::{Crop, Picture};
 use tokio::sync::{mpsc, oneshot};
@@ -109,7 +107,11 @@ impl Capture {
                 {
                     Ok(taking) => {
                         drop(ready.send(Ok(())));
-                        taking.run(&frames, &events, Pointing::new(say, hand));
+                        taking.run(
+                            &frames,
+                            &events,
+                            Pointing::new(say, frames.generation, hand),
+                        );
                     }
                     Err(problem) => drop(ready.send(Err(problem))),
                 }
@@ -522,7 +524,9 @@ impl Taking {
                     Ok(Some(Happened::Error(error))) => break Some(format!("{error:?}")),
                     Ok(Some(_)) => {}
                     Ok(None) => break None,
-                    Err(error) => return drop(events.send(Event::Failed(problem(error)))),
+                    Err(error) => {
+                        return drop(events.send(Event::Failed(frames.generation, problem(error))));
+                    }
                 }
             };
             if let Some(error) = refused {
@@ -559,7 +563,7 @@ impl Taking {
         drop(self.screen.x.screensaver_suspend(0));
         drop(self.screen.x.flush());
         if let Some(problem) = failed {
-            drop(events.send(Event::Failed(problem)));
+            drop(events.send(Event::Failed(frames.generation, problem)));
         }
     }
 
@@ -660,28 +664,18 @@ fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
     })
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 struct Pointing {
-    say: mpsc::Sender<Bytes>,
+    cursor: crate::common::Cursor,
     hand: Arc<Hand>,
-    told: Known,
-    shapes: HashSet<u64>,
     shape: Option<u64>,
     untold: Option<Shape>,
 }
 
 impl Pointing {
-    fn new(say: mpsc::Sender<Bytes>, hand: Arc<Hand>) -> Self {
+    fn new(say: mpsc::Sender<Bytes>, generation: u64, hand: Arc<Hand>) -> Self {
         Self {
-            say,
+            cursor: crate::common::Cursor::new(say, generation),
             hand,
-            told: Known::Nothing,
-            shapes: HashSet::new(),
             shape: None,
             untold: None,
         }
@@ -698,6 +692,7 @@ impl Pointing {
         let (width, height) = (image.width, image.height);
         if width == 0 || height == 0 || width > LARGEST_POINTER || height > LARGEST_POINTER {
             self.shape = None;
+            self.untold = None;
             return;
         }
         let rgba: Vec<u8> = image
@@ -713,14 +708,17 @@ impl Pointing {
                 ]
             })
             .collect();
-        let mut hasher = DefaultHasher::new();
-        (&rgba, width, height, image.xhot, image.yhot).hash(&mut hasher);
-        let id = hasher.finish();
+        let id = crate::common::shape_id((&rgba, width, height, image.xhot, image.yhot));
         self.shape = Some(id);
-        self.untold = if self.shapes.contains(&id) {
+        self.untold = if self.cursor.knows(id) {
             None
         } else {
-            png(&rgba, u32::from(width), u32::from(height)).map(|png| Shape {
+            let Some(png) = png(&rgba, u32::from(width), u32::from(height)) else {
+                self.shape = None;
+                self.untold = None;
+                return;
+            };
+            Some(Shape {
                 id,
                 png: STANDARD.encode(png),
                 x: f64::from(image.xhot),
@@ -732,19 +730,8 @@ impl Pointing {
     }
 
     fn look(&mut self, x: &RustConnection, root: Window, monitor: Monitor) {
-        if let Some(shape) = self.untold.take() {
-            let id = shape.id;
-            if self
-                .say
-                .try_send(link::json(&FromHelper::Shape {
-                    shape: shape.clone(),
-                }))
-                .is_ok()
-            {
-                self.shapes.insert(id);
-            } else {
-                self.untold = Some(shape);
-            }
+        if self.untold.is_some() && self.cursor.send_shape(|| self.untold.take()).is_none() {
+            return;
         }
         let Some(at) = x
             .query_pointer(root)
@@ -761,20 +748,12 @@ impl Pointing {
         let (across, down) = (f64::from(at.root_x) - left, f64::from(at.root_y) - top);
         let pointer = self
             .shape
-            .filter(|_| self.untold.is_none())
             .filter(|_| (0.0..width).contains(&across) && (0.0..height).contains(&down))
             .map(|shape| Pointer {
                 x: across,
                 y: down,
                 shape,
             });
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 }

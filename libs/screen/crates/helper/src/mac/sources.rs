@@ -1,5 +1,3 @@
-use std::sync::{Mutex, PoisonError};
-
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFString, CGPoint, CGRect};
@@ -11,7 +9,6 @@ use objc2_core_graphics::{
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCDisplay, SCShareableContent, SCWindow};
 use screen::link::{Display, Source, Sources, Window};
-use tokio::sync::oneshot;
 
 use super::{item, rect, value};
 
@@ -24,40 +21,23 @@ pub(super) struct Content(Retained<SCShareableContent>);
 unsafe impl Send for Content {}
 
 impl Content {
-    pub(super) async fn now() -> Result<Self, String> {
-        let (done, finished) = oneshot::channel();
-        let done = Mutex::new(Some(done));
-        let block = RcBlock::new(
-            move |content: *mut SCShareableContent, error: *mut NSError| {
-                // SAFETY: `content` and `error` are each null or valid during the call.
-                let answer =
-                    match unsafe { (Retained::retain(content), error.as_ref()) } {
-                        (Some(content), _) => Ok(Self(content)),
-                        (None, error) => Err(error
-                            .map_or_else(|| "macOS listed no screens".to_owned(), super::describe)),
-                    };
-                let done = done.lock().unwrap_or_else(PoisonError::into_inner).take();
-                if let Some(done) = done {
-                    drop(done.send(answer));
-                }
-            },
-        );
-        // SAFETY: `block` matches the completion handler's content and error parameters.
+    pub(super) fn request(done: impl Fn(Option<Self>) + Send + Sync + 'static) {
+        let block = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
+            // SAFETY: the immutable snapshot is null or valid for this callback.
+            done(unsafe { Retained::retain(content) }.map(Self));
+        });
+        // SAFETY: the completion block takes the framework's nullable content and error.
         unsafe {
             SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
                 true, true, &block,
             );
         }
-        finished
-            .await
-            .unwrap_or_else(|_| Err("macOS did not answer".to_owned()))
     }
 
     pub(super) fn sources(&self) -> Sources {
         let main = CGMainDisplayID();
         // SAFETY: this getter only reads the valid content snapshot.
         let mut displays: Vec<(Display, CGRect)> = unsafe { self.0.displays() }
-            .to_vec()
             .iter()
             .map(|display| {
                 // SAFETY: these getters only read the valid content snapshot.
@@ -74,9 +54,8 @@ impl Content {
         displays.sort_by_key(|(display, _)| display.id != main);
         // SAFETY: this getter only reads the valid content snapshot.
         let windows = unsafe { self.0.windows() }
-            .to_vec()
             .iter()
-            .filter_map(|window| listed(window, &displays))
+            .filter_map(|window| listed(&window, &displays))
             .collect();
         Sources {
             displays: displays.into_iter().map(|(display, _)| display).collect(),
@@ -87,16 +66,14 @@ impl Content {
     pub(super) fn display(&self, id: u32) -> Option<Retained<SCDisplay>> {
         // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.displays() }
-            .to_vec()
-            .into_iter()
+            .iter()
             .find(|display| unsafe { display.displayID() } == id)
     }
 
     pub(super) fn window(&self, id: u32) -> Option<Retained<SCWindow>> {
         // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.windows() }
-            .to_vec()
-            .into_iter()
+            .iter()
             .find(|window| unsafe { window.windowID() } == id)
     }
 }
@@ -180,7 +157,7 @@ pub(super) struct Placed {
 
 pub(super) fn placed_window(id: u32) -> Option<Placed> {
     let windows = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, id)?;
-    placed(&windows).into_iter().find(|window| window.id == id)
+    placed(&windows).find(|window| window.id == id)
 }
 
 pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
@@ -189,31 +166,28 @@ pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
         0,
     )?;
     placed(&windows)
-        .into_iter()
         .find(|window| window.layer == 0 && contains(window.bounds, at))
         .map(|window| window.id)
 }
 
-fn placed(windows: &CFArray) -> Vec<Placed> {
-    (0..windows.count())
-        .filter_map(|index| {
-            let window = item::<CFDictionary>(windows, index)?;
-            // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
-            let (id, owner, layer, bounds) = unsafe {
-                (
-                    kCGWindowNumber,
-                    kCGWindowOwnerPID,
-                    kCGWindowLayer,
-                    kCGWindowBounds,
-                )
-            };
-            let number = |key: &CFString| value::<CFNumber>(window, key)?.as_i64();
-            Some(Placed {
-                id: u32::try_from(number(id)?).ok()?,
-                owner: i32::try_from(number(owner)?).ok()?,
-                bounds: value::<CFDictionary>(window, bounds).and_then(rect)?,
-                layer: number(layer)?,
-            })
+fn placed(windows: &CFArray) -> impl Iterator<Item = Placed> {
+    (0..windows.count()).filter_map(move |index| {
+        let window = item::<CFDictionary>(windows, index)?;
+        // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
+        let (id, owner, layer, bounds) = unsafe {
+            (
+                kCGWindowNumber,
+                kCGWindowOwnerPID,
+                kCGWindowLayer,
+                kCGWindowBounds,
+            )
+        };
+        let number = |key: &CFString| value::<CFNumber>(window, key)?.as_i64();
+        Some(Placed {
+            id: u32::try_from(number(id)?).ok()?,
+            owner: i32::try_from(number(owner)?).ok()?,
+            bounds: value::<CFDictionary>(window, bounds).and_then(rect)?,
+            layer: number(layer)?,
         })
-        .collect()
+    })
 }

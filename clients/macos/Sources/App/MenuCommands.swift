@@ -5,8 +5,8 @@ struct KodosiCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { dependencies.updater.check() }
-                .disabled(!dependencies.updater.started)
+            Button(dependencies.updater.actionTitle) { dependencies.updater.restart() }
+                .disabled(!dependencies.updater.canAct)
         }
         CommandGroup(replacing: .newItem) {
             item("New Session", .newTerminal)

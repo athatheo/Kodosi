@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use document::Unwritable;
 use lopdf::{
     Dictionary, Document, IncrementalDocument, Object, ObjectId, StringFormat, text_string,
@@ -7,8 +9,6 @@ use crate::{
     model::{Model, Note, Page},
     read::page_id,
 };
-
-const MOST_FIELD_DEPTH: usize = 32;
 
 fn failed(error: impl std::fmt::Display) -> Unwritable {
     Unwritable(error.to_string())
@@ -23,13 +23,9 @@ fn color_parts(color: &str) -> Option<Vec<Object>> {
     let value = u32::from_str_radix(color, 16).ok()?;
     let part = |shift: u32| {
         let byte = u8::try_from((value >> shift) & 0xff).unwrap_or(0);
-        Object::Real(f32::from(byte) / 255.0)
+        Object::Real(f64::from(byte) / 255.0)
     };
     Some(vec![part(16), part(8), part(0)])
-}
-
-fn real(value: f64) -> Object {
-    Object::Real(value as f32)
 }
 
 fn note_dictionary(note: &Note, page: ObjectId) -> Dictionary {
@@ -37,10 +33,7 @@ fn note_dictionary(note: &Note, page: ObjectId) -> Dictionary {
     let mut annotation = Dictionary::new();
     annotation.set("Type", Object::Name(b"Annot".to_vec()));
     annotation.set("Subtype", Object::Name(note.kind.clone().into_bytes()));
-    annotation.set(
-        "Rect",
-        Object::Array(vec![real(left), real(bottom), real(right), real(top)]),
-    );
+    annotation.set("Rect", Object::Array(note.rect.map(Object::Real).into()));
     annotation.set("Contents", text_string(&note.text));
     annotation.set("T", text_string(&note.author));
     annotation.set("P", Object::Reference(page));
@@ -52,16 +45,11 @@ fn note_dictionary(note: &Note, page: ObjectId) -> Dictionary {
         "Highlight" | "Underline" | "StrikeOut" => {
             annotation.set(
                 "QuadPoints",
-                Object::Array(vec![
-                    real(left),
-                    real(top),
-                    real(right),
-                    real(top),
-                    real(left),
-                    real(bottom),
-                    real(right),
-                    real(bottom),
-                ]),
+                Object::Array(
+                    [left, top, right, top, left, bottom, right, bottom]
+                        .map(Object::Real)
+                        .into(),
+                ),
             );
         }
         "FreeText" => {
@@ -141,35 +129,6 @@ fn save_notes(model: &Model, update: &mut IncrementalDocument) -> Result<(), Str
     Ok(())
 }
 
-fn find_field(
-    document: &Document,
-    object: &Object,
-    prefix: &str,
-    wanted: &str,
-    depth: usize,
-) -> Option<ObjectId> {
-    if depth > MOST_FIELD_DEPTH {
-        return None;
-    }
-    let reference = object.as_reference().ok();
-    let (_, resolved) = document.dereference(object).ok()?;
-    let field = resolved.as_dict().ok()?;
-    let own = field.get(b"T").ok().and_then(crate::read::text_of);
-    let name = match (&own, prefix.is_empty()) {
-        (Some(own), true) => own.clone(),
-        (Some(own), false) => format!("{prefix}.{own}"),
-        (None, _) => prefix.to_owned(),
-    };
-    if name == wanted {
-        return reference;
-    }
-    let (_, kids) = document.dereference(field.get(b"Kids").ok()?).ok()?;
-    kids.as_array()
-        .ok()?
-        .iter()
-        .find_map(|kid| find_field(document, kid, &name, wanted, depth + 1))
-}
-
 fn save_fields(model: &Model, update: &mut IncrementalDocument) -> Result<(), String> {
     let error = |error: lopdf::Error| error.to_string();
     let changed: Vec<(&String, Option<&String>)> = model
@@ -188,27 +147,16 @@ fn save_fields(model: &Model, update: &mut IncrementalDocument) -> Result<(), St
     if changed.is_empty() {
         return Ok(());
     }
-    let previous = update.get_prev_documents().clone();
-    let form_object = previous
+    let previous = update.get_prev_documents();
+    let form = previous
         .catalog()
-        .map_err(error)?
-        .get(b"AcroForm")
-        .map_err(error)?
-        .clone();
-    let (form_id, form) = previous.dereference(&form_object).map_err(error)?;
-    let fields = form
-        .as_dict()
-        .map_err(error)?
-        .get(b"Fields")
-        .map_err(error)?
-        .clone();
-    let (_, list) = previous.dereference(&fields).map_err(error)?;
+        .and_then(|catalog| catalog.get(b"AcroForm"))
+        .map_err(error)?;
+    let form_id = form.as_reference().ok();
     for (name, value) in changed {
-        let found = list
-            .as_array()
-            .map_err(error)?
-            .iter()
-            .find_map(|field| find_field(&previous, field, "", name, 0))
+        let &found = model
+            .field_ids
+            .get(name)
             .ok_or_else(|| format!("no field {name}"))?;
         update
             .opt_clone_object_to_new_document(found)
@@ -237,14 +185,9 @@ fn save_fields(model: &Model, update: &mut IncrementalDocument) -> Result<(), St
     Ok(())
 }
 
-pub(crate) fn write(model: &Model, file: &[u8]) -> Result<Vec<u8>, Unwritable> {
-    let changed = model.notes != model.file_notes || model.fields != model.file_fields;
-    if !changed {
-        return if model.file.as_slice() == file {
-            Ok(file.to_vec())
-        } else {
-            Ok(model.file.to_vec())
-        };
+pub(crate) fn current(model: &Model) -> Result<Cow<'_, [u8]>, Unwritable> {
+    if model.notes == model.file_notes && model.fields == model.file_fields {
+        return Ok(Cow::Borrowed(model.file.as_slice()));
     }
     let document = Document::load_mem(&model.file).map_err(failed)?;
     let mut update = IncrementalDocument::create_from(model.file.to_vec(), document);
@@ -252,7 +195,7 @@ pub(crate) fn write(model: &Model, file: &[u8]) -> Result<Vec<u8>, Unwritable> {
     save_fields(model, &mut update).map_err(failed)?;
     let mut bytes = Vec::with_capacity(model.file.len() + 4096);
     update.save_to(&mut bytes).map_err(failed)?;
-    Ok(bytes)
+    Ok(Cow::Owned(bytes))
 }
 
 fn set_page_list(
@@ -285,8 +228,8 @@ pub(crate) fn pages_update(
         .into_values()
         .map(Object::Reference)
         .collect();
-    let mut update = IncrementalDocument::create_from(file.to_vec(), document.clone());
     let root = document.catalog()?.get(b"Pages")?.as_reference()?;
+    let mut update = IncrementalDocument::create_from(file.to_vec(), document);
     update.opt_clone_object_to_new_document(root)?;
     for page in &order {
         update.opt_clone_object_to_new_document(page.as_reference()?)?;

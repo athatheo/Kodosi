@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,14 +69,12 @@ fun SessionChatView(
         val watching = scope.launch { chat.watch() }
         onPauseOrDispose { watching.cancel() }
     }
-    val draft = remember(session.id) { TextFieldState(chat.draft) }
+    val draft = chat.draft
     var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
-    LaunchedEffect(draft) {
-        chat.resume(draft.text.toString(), unsentMessage?.let { SessionChat.Attempt.of(it) })
-        launch { chat.attempt.collect { unsentMessage = it?.saved() } }
-        snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
+    LaunchedEffect(chat) {
+        chat.restore(unsentMessage?.let { SessionChat.Attempt.of(it) })
+        chat.attempt.collect { unsentMessage = it?.saved() }
     }
-    var sent by remember(session.id) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -86,14 +82,23 @@ fun SessionChatView(
         focus.clearFocus()
         keyboard?.hide()
     }
-    var viewing by remember(session.id) { mutableStateOf<String?>(null) }
-    val pictureSource = remember(chat) {
+    val target = view.target
+    val destination = target?.destination
+    var previous by rememberSaveable { mutableStateOf(destination) }
+    val switched = destination != null && previous != null && previous != destination
+    LaunchedEffect(destination) {
+        if (switched && finding) closeFind()
+        if (destination != null) previous = destination
+    }
+    var sent by remember(chat, destination) { mutableIntStateOf(0) }
+    var viewing by remember(chat, destination) { mutableStateOf<String?>(null) }
+    val pictureSource = remember(chat, destination) {
         ChatPictureSource(chat) { picture ->
             hideKeyboard()
             viewing = picture.name
         }
     }
-    val ask = view.asks.firstOrNull()?.id
+    val ask = view.displayedQuestion?.id
     var seen by remember { mutableStateOf(ask) }
     LaunchedEffect(ask) {
         if (ask != null && ask != seen) {
@@ -124,62 +129,56 @@ fun SessionChatView(
     val compact = !currentWindowAdaptiveInfoV2()
         .windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
-        chat.submit(text, scope) { taken ->
-            if (taken) {
-                draft.leave(typed)
-                sent++
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (compact) hideKeyboard()
-            } else {
-                lost()
+    LifecycleResumeEffect(chat, destination, compact) {
+        val feedback = scope.launch {
+            chat.submitted.collect { sentTo ->
+                if (sentTo == destination && chat.view.value.chat?.destination == sentTo) {
+                    sent++
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    if (compact && draft.text.isEmpty()) hideKeyboard()
+                }
             }
         }
+        onPauseOrDispose { feedback.cancel() }
     }
-    val talkSubmit: (String) -> Boolean = { message ->
-        val typed = draft.text.toString()
-        submit(joinedWords(typed.trim(), message), typed) {
-            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), message))
-        }
-    }
-    val talk = rememberChatTalk(chat, session, view, talkSubmit) { words ->
-        draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), words))
-        chat.draft = draft.text.toString()
-    }
+    val talk = rememberChatTalk(chat, session, view)
     CompositionLocalProvider(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
         LocalProseShown provides shownFiles,
-        LocalDraftActions provides remember(chat, draft) { DraftActions(draft, chat::write) }
-            .takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
+        LocalDraftActions provides remember(chat, destination, talk) {
+            destination?.let { chat.messageActions(it) { talk.on } }
+        }.takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
         LocalChatPictures provides pictureSource,
         LocalChatWritings provides remember(chat) { { id: String -> chat.writing(id) } }
     ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                 val writer = AgentKind.of(view.facts.agent).takeIf { it.isAgent } ?: session.agent
-                ChatThread(
-                    view,
-                    writer,
-                    account.userId,
-                    sent,
-                    terminals,
-                    hideKeyboard,
-                    openFile = { key ->
-                        val current = model.sessions.state.value.sessions.firstOrNull {
-                            it.id == session.id && it.incarnationId == session.incarnationId
-                        }
-                        if (current?.canvas?.availableFile(key) != null) {
-                            openCanvas(key)
-                        }
-                    },
-                    finding = finding,
-                    closeFind = {
-                        hideKeyboard()
-                        closeFind()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
+                key(destination) {
+                    ChatThread(
+                        view,
+                        writer,
+                        account.userId,
+                        sent,
+                        terminals,
+                        hideKeyboard,
+                        openFile = { key ->
+                            val current = model.sessions.state.value.sessions.firstOrNull {
+                                it.id == session.id && it.incarnationId == session.incarnationId
+                            }
+                            if (current?.canvas?.availableFile(key) != null) {
+                                openCanvas(key)
+                            }
+                        },
+                        finding = finding && !switched,
+                        closeFind = {
+                            hideKeyboard()
+                            closeFind()
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
                 ChatDock(
                     chat,
                     view,
@@ -187,10 +186,7 @@ fun SessionChatView(
                     draft,
                     talk,
                     known,
-                    send = {
-                        val typed = draft.text.toString()
-                        submit(typed, typed) {}
-                    },
+                    send = { chat.submit(target) },
                     handOff = { peer ->
                         chat.handOff(peer).also { handed ->
                             if (handed) {
@@ -219,6 +215,15 @@ fun SessionChatView(
     }
 }
 
+internal fun SessionChat.messageActions(destination: String, talking: () -> Boolean) = DraftActions(draft) { words ->
+    val current = view.value
+    if (current.canWrite && current.asks.isEmpty() && current.chat?.destination == destination &&
+        !talking()
+    ) {
+        write(words)
+    }
+}
+
 internal class DraftActions(private val draft: TextFieldState, private val write: (String) -> Unit) {
     val empty: Boolean get() = draft.text.isEmpty()
 
@@ -235,8 +240,3 @@ internal class DraftActions(private val draft: TextFieldState, private val write
 internal val LocalDraftActions = compositionLocalOf<DraftActions?> { null }
 
 internal val LocalChatWritings = staticCompositionLocalOf<(String) -> ChatWriting?> { { null } }
-
-private fun TextFieldState.leave(sent: String) {
-    val now = text.toString()
-    if (now.startsWith(sent)) setTextAndPlaceCursorAtEnd(now.removePrefix(sent).trimStart())
-}

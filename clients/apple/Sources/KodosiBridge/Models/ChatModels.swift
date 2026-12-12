@@ -3,9 +3,10 @@ import Foundation
 public enum ChatFrame: Decodable, Sendable {
     case snapshot(ChatSnapshot)
     case update(ChatUpdate)
+    case answerRejected(String)
 
     private enum Key: String, CodingKey {
-        case snapshot, update
+        case snapshot, update, answerRejected
     }
 
     public init(from decoder: any Decoder) throws {
@@ -14,6 +15,8 @@ public enum ChatFrame: Decodable, Sendable {
             self = .snapshot(snapshot)
         } else if let update = try fields.decodeIfPresent(ChatUpdate.self, forKey: .update) {
             self = .update(update)
+        } else if let id = try fields.decodeIfPresent(String.self, forKey: .answerRejected) {
+            self = .answerRejected(id)
         } else {
             throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unknown chat frame"))
         }
@@ -21,6 +24,7 @@ public enum ChatFrame: Decodable, Sendable {
 }
 
 public struct ChatSnapshot: Decodable, Equatable, Sendable {
+    public var destination: String
     public var revision: UInt64
     public var state: ChatState
     public var now: ChatNow?
@@ -34,11 +38,12 @@ public struct ChatSnapshot: Decodable, Equatable, Sendable {
     public var peers: [ChatPeer]
 
     private enum Key: String, CodingKey {
-        case revision, state, now, facts, items, asks, queued, tasks, commands, settings, peers
+        case destination, revision, state, now, facts, items, asks, queued, tasks, commands, settings, peers
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
+        destination = try fields.decode(String.self, forKey: .destination)
         revision = try fields.decode(UInt64.self, forKey: .revision)
         state = try fields.decode(ChatState.self, forKey: .state)
         now = try fields.decodeIfPresent(ChatNow.self, forKey: .now)
@@ -58,9 +63,17 @@ public struct ChatUpdate: Decodable, Equatable, Sendable {
     public let changes: [ChatChange]
 }
 
+public struct ChatClip: Decodable, Equatable, Sendable {
+    public let head: Int
+    public let tail: Int
+    public let separator: String
+}
+
 public enum ChatChange: Decodable, Equatable, Sendable {
+    case prepend([ChatItem])
     case item(ChatItem)
     case text(id: String, text: String)
+    case toolText(id: String, text: String, clip: ChatClip?)
     case remove(id: String)
     case asks([ChatAsk])
     case queued([ChatQueued])
@@ -70,17 +83,24 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case peers([ChatPeer])
     case facts(ChatFacts)
     case state(ChatState, now: ChatNow?)
-    case reset
+    case reset(destination: String)
 
     private enum Key: String, CodingKey {
-        case change, item, id, text, asks, queued, tasks, commands, settings, peers, facts, state, now
+        case change, destination, items, item, id, text, clip, asks, queued, tasks, commands, settings, peers, facts, state, now
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         switch try fields.decode(String.self, forKey: .change) {
+        case "prepend": self = try .prepend(fields.decode([ChatItem].self, forKey: .items))
         case "item": self = try .item(fields.decode(ChatItem.self, forKey: .item))
         case "text": self = try .text(id: fields.decode(String.self, forKey: .id), text: fields.decode(String.self, forKey: .text))
+        case "toolText":
+            self = try .toolText(
+                id: fields.decode(String.self, forKey: .id),
+                text: fields.decode(String.self, forKey: .text),
+                clip: fields.decodeIfPresent(ChatClip.self, forKey: .clip),
+            )
         case "remove": self = try .remove(id: fields.decode(String.self, forKey: .id))
         case "asks": self = try .asks(fields.decode([ChatAsk].self, forKey: .asks))
         case "queued": self = try .queued(fields.decode([ChatQueued].self, forKey: .queued))
@@ -90,7 +110,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
         case "peers": self = try .peers(fields.decode([ChatPeer].self, forKey: .peers))
         case "facts": self = try .facts(fields.decode(ChatFacts.self, forKey: .facts))
         case "state": self = try .state(fields.decode(ChatState.self, forKey: .state), now: fields.decodeIfPresent(ChatNow.self, forKey: .now))
-        case "reset": self = .reset
+        case "reset": self = try .reset(destination: fields.decode(String.self, forKey: .destination))
         case let change:
             throw DecodingError.dataCorruptedError(forKey: .change, in: fields, debugDescription: "Unknown chat change \(change)")
         }
@@ -210,8 +230,17 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     public let kind: ChatToolKind
     public let state: ChatToolState
     public let target: String
-    public let detail: ChatToolDetail?
+    public internal(set) var detail: ChatToolDetail?
     public let pictures: [ChatPicture]
+
+    public var liveText: String? {
+        guard state.isOpen else { return nil }
+        switch detail {
+        case let .command(_, output, _): return output
+        case let .plan(text) where state != .asking: return text
+        default: return nil
+        }
+    }
 
     private enum Key: String, CodingKey {
         case name, kind, state, target, detail, pictures

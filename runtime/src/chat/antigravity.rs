@@ -1,31 +1,33 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
 
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatMode,
-    ChatNote, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatTask, ChatTool,
-    MOST_OPTIONS, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail,
-    ToolKind, ToolState, TurnEnd,
+    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OPTIONS, MOST_OUTPUT,
+    MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, open_items, pictured, reasoning, remember, show_state,
-        stop_open, text, visible_content, words,
+        Agent, Places, Stop, answer, ask_name, list, open_items, pictured, reasoning, remember,
+        show_state, stop_open, text, visible_content, words,
     },
     diff,
+    form::Form,
     mention::{picture, with_pictures},
     pictures,
     state::{Chat, ends_of, start_of},
 };
 use crate::{
-    agents::UsageGroup,
+    agents::GroupedPlan,
     terminal::{Picture, TerminalFace},
 };
 
 const SIGNED_OUT: i64 = -32000;
 const ASK_QUESTION: &str = "ask_question";
 const INVOKE_SUBAGENT: &str = "invoke_subagent";
-const OTHER: &str = "_other";
 pub(super) const SIGN_IN: &str = "kodosi/signIn";
 pub(super) const FORM: &str = "elicitation/create";
 const MOST_SHOWN: usize = 1024;
@@ -45,12 +47,10 @@ pub(super) struct Antigravity {
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     sent: u64,
-    said: Option<(String, Option<ChatPerson>)>,
     options: Vec<Value>,
     modes: Vec<String>,
     models: Vec<String>,
-    plan: Vec<UsageGroup>,
-    plan_read_at: u64,
+    plan: Option<Arc<GroupedPlan>>,
     now: Option<ChatNow>,
     shown: HashSet<String>,
 }
@@ -69,7 +69,7 @@ struct Turn {
 }
 
 struct Handed {
-    queued: Option<String>,
+    queued: String,
     text: String,
     by: Option<ChatPerson>,
     pictures: Vec<ChatPicture>,
@@ -82,35 +82,17 @@ struct Asked {
 
 enum Asks {
     Permission { options: Vec<Value> },
-    Form { fields: Vec<Field> },
-}
-
-struct Field {
-    key: String,
-    choices: Vec<(String, Value)>,
-    other: Option<String>,
-    multiple: bool,
+    Form(Form),
 }
 
 impl Antigravity {
     pub(super) const NAME: &'static str = "antigravity";
 
     fn show(&self, chat: &mut Chat) {
-        let background = open_items(chat)
-            .iter()
-            .filter(|item| {
-                chat.tool(item).is_some_and(|tool| {
-                    matches!(
-                        tool.detail,
-                        Some(ToolDetail::Command {
-                            background: true,
-                            ..
-                        })
-                    )
-                })
-            })
-            .count();
-        chat.change_facts(|facts| facts.background = u32::try_from(background).unwrap_or(u32::MAX));
+        let background = chat.activity().background;
+        if chat.facts().background != background {
+            chat.change_facts(|facts| facts.background = background);
+        }
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
     }
 
@@ -127,6 +109,10 @@ impl Antigravity {
     }
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
+        let resume = words(&event["start"], "resume");
+        if resume.is_none() || resume != self.conversation {
+            chat.return_pending();
+        }
         let closed = chat.close_asks(|_| true);
         chat.reset();
         chat.set_commands([]);
@@ -158,7 +144,7 @@ impl Antigravity {
         if let Some(error) = restore_failure(event) {
             let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
             self.fail_restore(chat, at, &error, None);
-        } else if let Some(conversation) = words(&self.start, "resume") {
+        } else if let Some(conversation) = resume {
             let params = self.session_params(json!({"sessionId": conversation}));
             self.conversation = Some(conversation);
             self.call("session:load", "session/load", params);
@@ -169,7 +155,7 @@ impl Antigravity {
         closed
     }
 
-    fn reply(&mut self, chat: &mut Chat, event: &Value) {
+    fn reply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let (tag, name) = text(event, "tag")
             .split_once(':')
             .unwrap_or_else(|| (text(event, "tag"), ""));
@@ -177,8 +163,22 @@ impl Antigravity {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         match (tag, result) {
             ("session", Some(result)) => {
-                if let Some(conversation) = words(result, "sessionId") {
-                    self.conversation = Some(conversation);
+                if name == "load" {
+                    // A load may omit the ID. It cannot redirect queued work.
+                    if result
+                        .get("sessionId")
+                        .is_some_and(|id| id.as_str() != self.conversation.as_deref())
+                    {
+                        self.fail_restore(
+                            chat,
+                            at,
+                            &text!("Antigravity CLI could not reopen this conversation."),
+                            None,
+                        );
+                        return Vec::new();
+                    }
+                } else {
+                    self.conversation = words(result, "sessionId");
                 }
                 let first = text(&self.start, "prompt").trim();
                 let first_id = if name == "new" && !first.is_empty() {
@@ -196,7 +196,12 @@ impl Antigravity {
                 }
             }
             ("session", None) => self.not_started(chat, event, at),
-            ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
+            ("prompt", result) if self.is_latest(name) => {
+                if result.is_some_and(|r| text(r, "stopReason") != "cancelled") {
+                    self.begin(chat, at);
+                }
+                return self.end_turn(chat, result, event, at);
+            }
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
                 if name == "model" {
@@ -212,6 +217,7 @@ impl Antigravity {
             }
             _ => {}
         }
+        Vec::new()
     }
 
     fn not_started(&mut self, chat: &mut Chat, event: &Value, at: u64) {
@@ -224,6 +230,7 @@ impl Antigravity {
                 },
             );
             self.conversation = None;
+            self.clear_plan(chat);
             self.calls.push_back(json!({"m": SIGN_IN}));
             return;
         }
@@ -278,10 +285,11 @@ impl Antigravity {
             }
         }
         if let (Some(model), Some(option)) = (words(&self.start, "model"), self.model_option())
-            && text(&option, "currentValue") != model
-            && (offers(&option, &model) || self.models.contains(&model))
+            && text(option, "currentValue") != model
+            && (offers(option, &model) || self.models.contains(&model))
         {
-            self.set("option:model", &conversation, &option, &model);
+            let command = Self::set_option("option:model", &conversation, option, &model);
+            self.calls.push_back(command);
             return true;
         }
         self.choose_effort();
@@ -293,33 +301,32 @@ impl Antigravity {
             self.conversation.clone(),
             words(&self.start, "effort"),
             self.effort_option(),
-        ) && text(&option, "currentValue") != effort
-            && offers(&option, &effort)
+        ) && text(option, "currentValue") != effort
+            && offers(option, &effort)
         {
-            self.set("option:effort", &conversation, &option, &effort);
+            let command = Self::set_option("option:effort", &conversation, option, &effort);
+            self.calls.push_back(command);
         }
     }
 
-    fn set(&mut self, tag: &str, conversation: &str, option: &Value, value: &str) {
-        self.call(
-            tag,
-            "session/set_config_option",
-            json!({"sessionId": conversation, "configId": text(option, "id"), "value": value}),
-        );
+    fn set_option(tag: &str, conversation: &str, option: &Value, value: &str) -> Value {
+        json!({
+            "tag": tag,
+            "m": "session/set_config_option",
+            "p": {"sessionId": conversation, "configId": text(option, "id"), "value": value},
+        })
     }
 
-    fn model_option(&self) -> Option<Value> {
+    fn model_option(&self) -> Option<&Value> {
         self.options
             .iter()
             .find(|option| text(option, "id") == "model" || text(option, "category") == "model")
-            .cloned()
     }
 
-    fn effort_option(&self) -> Option<Value> {
+    fn effort_option(&self) -> Option<&Value> {
         self.options
             .iter()
             .find(|option| text(option, "category") == "thought_level")
-            .cloned()
     }
 
     fn took(&mut self, chat: &mut Chat, result: &Value) {
@@ -344,33 +351,32 @@ impl Antigravity {
     fn show_options(&self, chat: &mut Chat) {
         let model = self.model_option();
         let effort = self.effort_option();
-        let limits = self.plan_limits();
+        let limits = self
+            .plan
+            .as_ref()
+            .zip(model)
+            .and_then(|(plan, option)| {
+                let current = text(option, "currentValue");
+                let choice = choices(option).find(|choice| text(choice, "value") == current)?;
+                let name = choice.get("name")?.as_str()?;
+                Some(plan.for_model(name, crate::identity::now_ms()))
+            })
+            .unwrap_or_default();
         chat.change_facts(|facts| {
-            facts.model = model
-                .as_ref()
-                .and_then(|option| words(option, "currentValue"))
-                .or_else(|| facts.model.take());
-            facts.effort = effort
-                .as_ref()
-                .and_then(|option| words(option, "currentValue"))
-                .or_else(|| facts.effort.take());
+            if let Some(model) = model.and_then(|option| words(option, "currentValue")) {
+                facts.model = Some(model);
+            }
+            if let Some(effort) = effort.and_then(|option| words(option, "currentValue")) {
+                facts.effort = Some(effort);
+            }
             facts.limits = limits;
         });
     }
 
-    fn plan_limits(&self) -> Vec<crate::agents::UsageLimit> {
-        let Some(name) = self.model_option().and_then(|option| {
-            let current = text(&option, "currentValue").to_owned();
-            choices(&option)
-                .find(|choice| text(choice, "value") == current)
-                .and_then(|choice| words(choice, "name"))
-        }) else {
-            return Vec::new();
-        };
-        self.plan
-            .iter()
-            .find(|group| group.models.contains(&name))
-            .map_or_default(|group| group.limits.clone())
+    fn clear_plan(&mut self, chat: &mut Chat) {
+        if self.plan.take().is_some() {
+            chat.change_facts(|facts| facts.limits.clear());
+        }
     }
 
     fn show_mode(&self, chat: &mut Chat, mode: &str) {
@@ -392,17 +398,19 @@ impl Antigravity {
         self.told = None;
         self.finish_writing(chat);
         let body = pictured(&handed.text, handed.by, handed.pictures);
-        match handed.queued {
-            Some(queued) => chat.read_queued(queued, at, body),
-            None => {
-                chat.push(at, body);
-            }
-        }
+        chat.read_queued(handed.queued, at, body);
     }
 
-    fn cancel(&mut self) -> Option<Value> {
-        let conversation = self.conversation.clone()?;
-        self.turn.as_mut()?.stopped = true;
+    fn cancel(&mut self, chat: &mut Chat) -> Option<Value> {
+        let conversation = self.conversation.as_ref()?;
+        let turn = self.turn.as_mut()?;
+        if turn.stopped {
+            return None;
+        }
+        turn.stopped = true;
+        self.now = None;
+        Self::finish_tools(chat, TurnEnd::Stopped);
+        self.show(chat);
         Some(json!({
             "tag": "stop",
             "m": "session/cancel",
@@ -440,7 +448,16 @@ impl Antigravity {
             return Vec::new();
         }
         let update = params.get("update").unwrap_or(&Value::Null);
-        match text(update, "sessionUpdate") {
+        let kind = text(update, "sessionUpdate");
+        // Session metadata and replies to earlier calls can arrive while a
+        // follow-up is in flight. They don't confirm the agent read it.
+        if matches!(
+            kind,
+            "user_message_chunk" | "agent_message_chunk" | "agent_thought_chunk" | "tool_call"
+        ) {
+            self.begin(chat, at);
+        }
+        match kind {
             "user_message_chunk" => self.told(chat, update, at),
             "agent_message_chunk" => self.write(chat, update, at, false),
             "agent_thought_chunk" => self.write(chat, update, at, true),
@@ -574,8 +591,6 @@ impl Antigravity {
 
     fn tool(&mut self, chat: &mut Chat, update: &Value, at: u64) -> Option<()> {
         let id = words(update, "toolCallId")?;
-        self.told = None;
-        self.finish_writing(chat);
         let item = self.item_of(chat, &id, update, at);
         let (looked_at, for_person) = pictures_of(update);
         self.show_pictures(chat, at, for_person);
@@ -587,14 +602,22 @@ impl Antigravity {
             if let Some(looked_at) = looked_at {
                 tool.pictures = looked_at;
             }
-            if stopped && tool.state == ToolState::Failed {
+            if stopped
+                && (tool.state.is_open() || tool.state == ToolState::Failed)
+                && !tool.in_background()
+            {
                 tool.state = ToolState::Stopped;
             } else if asking && tool.state.is_open() {
                 tool.state = ToolState::Asking;
             }
         });
-        if self.turn.is_some() && chat.tool(&item).is_some_and(|tool| tool.state.is_open()) {
-            self.now = Some(ChatNow::Tool { item });
+        let tool = chat.tool(&item)?;
+        if self.turn.is_some() && !stopped && !tool.in_background() {
+            if tool.state.is_open() && self.writing.is_none() {
+                self.now = Some(ChatNow::Tool { item });
+            } else if matches!(&self.now, Some(ChatNow::Tool { item: active }) if active == &item) {
+                self.now = Some(ChatNow::Thinking);
+            }
         }
         Some(())
     }
@@ -603,6 +626,10 @@ impl Antigravity {
         if let Some(item) = self.items.get(id) {
             return item.clone();
         }
+        // A new tool separates messages. Updates to an earlier command can
+        // arrive between two fragments of the same reply.
+        self.told = None;
+        self.finish_writing(chat);
         let item = chat.push(
             at,
             ChatBody::Tool {
@@ -614,13 +641,29 @@ impl Antigravity {
     }
 
     fn request(&mut self, chat: &mut Chat, event: &Value) {
-        let Some(ask) = event.get("id").and_then(ask_name) else {
+        let Some(ask) = event
+            .get("id")
+            .and_then(ask_name)
+            .filter(|id| chat.can_ask(id))
+        else {
             return;
         };
         let params = event.get("p").unwrap_or(&Value::Null);
+        let form = text(event, "m") == FORM;
+        // ACP scopes permissions to a session. MCP elicitation can omit
+        // the session ID, but still belongs to the active turn only.
+        if self.turn.as_ref().is_none_or(|turn| turn.stopped)
+            || match params.get("sessionId") {
+                Some(id) => id.as_str() != self.conversation.as_deref(),
+                None => !form,
+            }
+        {
+            return;
+        }
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+        self.begin(chat, at);
         self.finish_writing(chat);
-        if text(event, "m") == FORM {
+        if form {
             self.form(chat, ask, params, at);
         } else {
             self.permission(chat, ask, params, at);
@@ -644,15 +687,8 @@ impl Antigravity {
         };
         let always = options
             .iter()
-            .any(|option| text(option, "kind") == "allow_always")
-            .then(|| AskAlways::Rule {
-                tool: tool.name.clone(),
-                text: if tool.target.is_empty() {
-                    tool.name.clone()
-                } else {
-                    tool.target.clone()
-                },
-            });
+            .find(|option| text(option, "kind") == "allow_always")
+            .and_then(|_| AskAlways::rule(tool.target.clone(), false));
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -672,13 +708,10 @@ impl Antigravity {
     }
 
     fn form(&mut self, chat: &mut Chat, ask: String, params: &Value, at: u64) {
-        let (questions, fields): (Vec<_>, Vec<_>) =
-            form_questions(params.get("requestedSchema").unwrap_or(&Value::Null)).unzip();
-        let first = questions
-            .first()
-            .map(|question| question.question.clone())
-            .or_else(|| words(params, "message"))
-            .unwrap_or_default();
+        let Some((questions, form)) = Form::antigravity(params) else {
+            return;
+        };
+        let first = questions[0].question.clone();
         let item = self
             .items
             .get(text(params, "toolCallId"))
@@ -716,21 +749,23 @@ impl Antigravity {
             ask,
             Asked {
                 item,
-                asks: Asks::Form { fields },
+                asks: Asks::Form(form),
             },
         );
     }
 
-    fn end_turn(&mut self, chat: &mut Chat, result: Option<&Value>, event: &Value, at: u64) {
+    fn end_turn(
+        &mut self,
+        chat: &mut Chat,
+        result: Option<&Value>,
+        event: &Value,
+        at: u64,
+    ) -> Vec<String> {
         let Some(turn) = self.turn.take() else {
-            return;
+            return Vec::new();
         };
-        if let Some(Handed {
-            queued: Some(queued),
-            ..
-        }) = turn.handed
-        {
-            chat.take_back(&queued);
+        if let Some(handed) = turn.handed {
+            chat.take_back(&handed.queued);
         }
         self.now = None;
         self.finish_writing(chat);
@@ -745,18 +780,7 @@ impl Antigravity {
                 TurnEnd::Failed
             }
         };
-        for item in open_items(chat) {
-            chat.change_tool(&item, |tool| {
-                if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
-                    (tool.state, &mut tool.detail)
-                    && end != TurnEnd::Stopped
-                {
-                    *background = true;
-                } else {
-                    tool.state = ToolState::Stopped;
-                }
-            });
-        }
+        Self::finish_tools(chat, end);
         chat.push(
             at,
             ChatBody::Turn {
@@ -765,7 +789,25 @@ impl Antigravity {
             },
         );
         self.asked.clear();
-        chat.close_asks(|_| true);
+        chat.close_asks(|_| true)
+    }
+
+    fn finish_tools(chat: &mut Chat, end: TurnEnd) {
+        for item in open_items(chat) {
+            if chat.tool(&item).is_none_or(ChatTool::in_background) {
+                continue;
+            }
+            chat.change_tool(&item, |tool| {
+                if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
+                    (tool.state, &mut tool.detail)
+                    && end == TurnEnd::Done
+                {
+                    *background = true;
+                } else {
+                    tool.state = ToolState::Stopped;
+                }
+            });
+        }
     }
 
     fn is_latest(&self, prompt: &str) -> bool {
@@ -775,7 +817,7 @@ impl Antigravity {
     }
 
     fn setting(&self, line: &str) -> Option<Value> {
-        let conversation = self.conversation.clone()?;
+        let conversation = self.conversation.as_deref()?;
         let (command, value) = changes(line)?;
         if command == "/mode" {
             return (!self.offers.unrestricted).then(|| {
@@ -790,11 +832,7 @@ impl Antigravity {
             "/model" => self.model_option(),
             _ => self.effort_option(),
         }?;
-        Some(json!({
-            "tag": "option",
-            "m": "session/set_config_option",
-            "p": {"sessionId": conversation, "configId": text(&option, "id"), "value": value},
-        }))
+        Some(Self::set_option("option", conversation, option, value))
     }
 
     fn typed(&mut self, chat: &mut Chat, event: &Value) {
@@ -811,7 +849,7 @@ impl Antigravity {
 
     fn cancelled(&self, ask: &str) -> Value {
         match self.asked.get(ask).map(|asked| &asked.asks) {
-            Some(Asks::Form { .. }) => unanswered(FORM),
+            Some(Asks::Form(_)) => unanswered(FORM),
             _ => unanswered("session/request_permission"),
         }
     }
@@ -828,13 +866,6 @@ impl Agent for Antigravity {
         if !self.linked && !matches!(kind, "hello" | "end") {
             return Vec::new();
         }
-        if matches!(kind, "note" | "request")
-            || (kind == "reply"
-                && (event.get("r").is_some_and(|result| !result.is_null())
-                    || !text(event, "tag").starts_with("prompt:")))
-        {
-            self.begin(chat, at);
-        }
         let closed = match kind {
             "hello" => self.hello(chat, event),
             "note" => self.note(chat, event, at),
@@ -842,25 +873,23 @@ impl Agent for Antigravity {
                 self.request(chat, event);
                 Vec::new()
             }
-            "reply" => {
-                self.reply(chat, event);
-                Vec::new()
-            }
+            "reply" => self.reply(chat, event),
             "typed" => {
                 self.typed(chat, event);
                 Vec::new()
             }
-            "usage" => {
+            "usage" if self.conversation.is_some() => {
                 self.plan = crate::agents::antigravity_plan(
                     event.get("usage").unwrap_or(&Value::Null),
+                    at,
                     crate::identity::now_ms(),
-                );
-                self.plan_read_at = at;
+                )
+                .map(Arc::new);
                 self.show_options(chat);
                 Vec::new()
             }
             "interrupt" => {
-                if let Some(command) = self.cancel() {
+                if let Some(command) = self.cancel(chat) {
                     self.calls.push_back(command);
                 }
                 self.asked.clear();
@@ -875,9 +904,12 @@ impl Agent for Antigravity {
 
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
-        self.turn = None;
+        self.clear_plan(chat);
+        if let Some(handed) = self.turn.take().and_then(|turn| turn.handed) {
+            // A connection loss doesn't tell us whether the steer was applied.
+            chat.return_unconfirmed(&handed.queued);
+        }
         self.now = None;
-        self.said = None;
         self.writing = None;
         self.told = None;
         self.calls.clear();
@@ -903,18 +935,8 @@ impl Agent for Antigravity {
         TerminalFace::Chat
     }
 
-    fn plan(&self) -> Option<crate::agents::PlanReading> {
-        let limits = self
-            .plan
-            .iter()
-            .flat_map(|group| group.limits.iter().cloned())
-            .collect::<Vec<_>>();
-        (!limits.is_empty()).then(|| crate::agents::PlanReading {
-            agent: crate::agents::Agent::Antigravity,
-            account: None,
-            read_at_ms: self.plan_read_at,
-            limits,
-        })
+    fn plan(&self) -> Option<Arc<GroupedPlan>> {
+        self.plan.clone()
     }
 
     fn retry(&mut self) {}
@@ -923,30 +945,18 @@ impl Agent for Antigravity {
         self.turn
             .as_ref()
             .and_then(|turn| turn.handed.as_ref())
-            .is_some_and(|handed| handed.queued.as_deref() == Some(queued))
+            .is_some_and(|handed| handed.queued == queued)
     }
 
     fn decision(
         &mut self,
+        chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
     ) -> Option<Value> {
         let options = match &self.asked.get(ask)?.asks {
-            Asks::Form { fields } => {
-                let content = match answer {
-                    ChatAnswer::Answers { answers } => form_content(fields, answers),
-                    ChatAnswer::Deny { .. } => serde_json::Map::new(),
-                    ChatAnswer::Allow | ChatAnswer::Always | ChatAnswer::Plan { .. } => {
-                        return None;
-                    }
-                };
-                return Some(if content.is_empty() {
-                    json!({"action": "decline"})
-                } else {
-                    json!({"action": "accept", "content": content})
-                });
-            }
+            Asks::Form(form) => return form.decision(chat, answer, by),
             Asks::Permission { options } => options,
         };
         let chosen = |kind: &str| {
@@ -960,13 +970,16 @@ impl Agent for Antigravity {
             ChatAnswer::Allow => chosen("allow_once")?,
             ChatAnswer::Always => chosen("allow_always")?,
             ChatAnswer::Deny { text } => {
-                let reason = text
+                if let Some(words) = text
                     .as_deref()
                     .map(str::trim)
                     .filter(|words| !words.is_empty())
-                    .map(|words| (words.to_owned(), by.cloned()));
-                let option = chosen("reject_once")?;
-                self.said = reason;
+                {
+                    chat.queue_prompt(words, by.cloned())?;
+                }
+                let Some(option) = chosen("reject_once") else {
+                    return Some(self.cancelled(ask));
+                };
                 option
             }
             ChatAnswer::Answers { .. } | ChatAnswer::Plan { .. } => return None,
@@ -980,8 +993,8 @@ impl Agent for Antigravity {
         };
         chat.close_asks(|open| open.id == ask);
         match &asked.asks {
-            Asks::Form { fields } => {
-                let given = form_labels(fields, decision.get("content").unwrap_or(&Value::Null));
+            Asks::Form(form) => {
+                let given = form.labels(&decision["content"]);
                 let accepted = text(decision, "action") == "accept";
                 chat.change_tool(&asked.item, |tool| {
                     tool.state = if accepted {
@@ -1025,23 +1038,12 @@ impl Agent for Antigravity {
         let (true, Some(conversation)) = (ready, self.conversation.clone()) else {
             return commands;
         };
-        let next = self
-            .said
-            .take()
-            .map(|(said, by)| (None, said, Vec::new(), by))
-            .or_else(|| {
-                let queued = chat.queued().first()?;
-                Some((
-                    Some(queued.id.clone()),
-                    queued.said.clone(),
-                    queued.pictured.clone(),
-                    queued.by.clone(),
-                ))
-            });
-        let Some((queued, said, paths, by)) = next else {
+        let Some(next) = chat.queued().first() else {
             return commands;
         };
-        let (text, prompt, pictures) = self.prompt(said, &paths);
+        let queued = next.id.clone();
+        let by = next.by.clone();
+        let (text, prompt, pictures) = self.prompt(next.said.clone(), &next.pictured);
         self.sent += 1;
         commands.push(json!({
             "tag": format!("prompt:{}", self.sent),
@@ -1050,9 +1052,7 @@ impl Agent for Antigravity {
         }));
         match &mut self.turn {
             Some(turn) => {
-                if let Some(id) = &queued {
-                    chat.give(id, super::ChatGiven::Step);
-                }
+                chat.give(&queued, super::ChatGiven::Step);
                 turn.prompt = self.sent;
                 turn.handed = Some(Handed {
                     queued,
@@ -1066,12 +1066,7 @@ impl Agent for Antigravity {
                 self.told = None;
                 self.finish_writing(chat);
                 let body = pictured(&text, by, pictures);
-                match queued {
-                    Some(id) => chat.read_queued(id, at, body),
-                    None => {
-                        chat.push(at, body);
-                    }
-                }
+                chat.read_queued(queued, at, body);
                 self.now = Some(ChatNow::Thinking);
                 self.turn = Some(Turn {
                     at,
@@ -1085,8 +1080,8 @@ impl Agent for Antigravity {
         commands
     }
 
-    fn stop(&mut self, chat: &Chat) -> Stop {
-        let Some(command) = self.cancel() else {
+    fn stop(&mut self, chat: &mut Chat) -> Stop {
+        let Some(command) = self.cancel(chat) else {
             return Stop::Nothing;
         };
         if chat.asks().is_empty() {
@@ -1179,9 +1174,12 @@ fn changes(line: &str) -> Option<(&str, &str)> {
 fn choices(option: &Value) -> impl Iterator<Item = &Value> {
     list(option, "options").flat_map(|entry| {
         if entry.get("value").is_some() {
-            vec![entry]
+            std::slice::from_ref(entry)
         } else {
-            list(entry, "options").collect()
+            entry
+                .get("options")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
         }
     })
 }
@@ -1196,146 +1194,6 @@ pub(super) fn unanswered(method: &str) -> Value {
     } else {
         json!({"outcome": {"outcome": "cancelled"}})
     }
-}
-
-fn form_questions(schema: &Value) -> impl Iterator<Item = (ChatQuestion, Field)> {
-    let properties = schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let mut keys = properties
-        .keys()
-        .filter(|key| !key.ends_with(OTHER))
-        .cloned()
-        .collect::<Vec<_>>();
-    keys.sort_by_key(|key| {
-        let digits = key.trim_start_matches(|letter: char| !letter.is_ascii_digit());
-        (digits.parse::<u64>().unwrap_or(u64::MAX), key.clone())
-    });
-    keys.into_iter()
-        .take(MOST_QUESTIONS)
-        .filter_map(move |key| {
-            let property = properties.get(&key)?;
-            let multiple = text(property, "type") == "array";
-            let shape = if multiple {
-                property.get("items").unwrap_or(&Value::Null)
-            } else {
-                property
-            };
-            let choices = form_choices(shape);
-            let other = format!("{key}{OTHER}");
-            let question = ChatQuestion {
-                question: start_of(
-                    &words(property, "title").or_else(|| words(property, "description"))?,
-                    MOST_TARGET * 2,
-                )
-                .to_owned(),
-                header: String::new(),
-                options: choices
-                    .iter()
-                    .map(|(label, _)| ChatOption {
-                        label: label.clone(),
-                        description: String::new(),
-                    })
-                    .collect(),
-                multiple,
-            };
-            Some((
-                question,
-                Field {
-                    other: properties.contains_key(&other).then_some(other),
-                    key,
-                    choices,
-                    multiple,
-                },
-            ))
-        })
-}
-
-fn form_choices(shape: &Value) -> Vec<(String, Value)> {
-    let named = list(shape, "oneOf")
-        .chain(list(shape, "anyOf"))
-        .filter_map(|choice| {
-            let value = choice.get("const")?.clone();
-            let label = words(choice, "title").or_else(|| value.as_str().map(str::to_owned))?;
-            Some((start_of(&label, MOST_TARGET).to_owned(), value))
-        });
-    let plain = list(shape, "enum").filter_map(|value| {
-        Some((
-            start_of(value.as_str()?, MOST_TARGET).to_owned(),
-            value.clone(),
-        ))
-    });
-    named.chain(plain).take(MOST_OPTIONS).collect()
-}
-
-fn form_content(fields: &[Field], answers: &[Vec<String>]) -> serde_json::Map<String, Value> {
-    let mut content = serde_json::Map::new();
-    for (field, given) in fields.iter().zip(answers) {
-        let value_of = |label: &String| {
-            field
-                .choices
-                .iter()
-                .find(|(choice, _)| choice == label)
-                .map(|(_, value)| value.clone())
-        };
-        let values = given.iter().filter_map(value_of).collect::<Vec<_>>();
-        let own = given
-            .iter()
-            .filter(|label| value_of(label).is_none())
-            .map(|words| words.trim())
-            .filter(|words| !words.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ");
-        if field.multiple && !values.is_empty() {
-            content.insert(field.key.clone(), Value::Array(values));
-        } else if let Some(value) = values.into_iter().next() {
-            content.insert(field.key.clone(), value);
-        }
-        if own.is_empty() {
-            continue;
-        }
-        if let Some(other) = &field.other {
-            content.insert(other.clone(), Value::String(own));
-        } else if field.choices.is_empty() {
-            content.insert(field.key.clone(), Value::String(own));
-        }
-    }
-    content
-}
-
-fn form_labels(fields: &[Field], content: &Value) -> Vec<String> {
-    fields
-        .iter()
-        .map(|field| {
-            let given = content.get(&field.key);
-            let values = match given {
-                Some(Value::Array(values)) => values.iter().collect(),
-                Some(value) => vec![value],
-                None => Vec::new(),
-            };
-            let mut labels = values
-                .into_iter()
-                .filter_map(|value| {
-                    field
-                        .choices
-                        .iter()
-                        .find(|(_, choice)| choice == value)
-                        .map(|(label, _)| label.clone())
-                })
-                .collect::<Vec<_>>();
-            if field.choices.is_empty() {
-                labels.extend(
-                    given
-                        .and_then(Value::as_str)
-                        .map(|words| start_of(words, MOST_TARGET).to_owned()),
-                );
-            }
-            labels.extend(field.other.as_ref().and_then(|other| words(content, other)));
-            labels.join(", ")
-        })
-        .collect()
 }
 
 fn command_output(printed: &str) -> String {
@@ -1502,13 +1360,5 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
                 });
             }
         }
-    }
-}
-
-pub(super) fn ask_name(request: &Value) -> Option<String> {
-    match request {
-        Value::Number(number) => Some(format!("r{number}")),
-        Value::String(name) if !name.is_empty() => Some(format!("r{name}")),
-        _ => None,
     }
 }

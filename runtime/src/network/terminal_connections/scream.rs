@@ -219,7 +219,7 @@ impl Window {
         LOSS_RATE_GAIN.min(self.mss / self.ref_wnd / 2.0)
     }
 
-    fn acked_bitrate(&mut self, now: Instant) -> f64 {
+    fn trim_acks(&mut self, now: Instant) -> Duration {
         let span = Duration::from_secs_f64((2.0 * self.s_rtt).max(0.04));
         while self
             .acked
@@ -228,8 +228,21 @@ impl Window {
         {
             self.acked.pop_front();
         }
+        span
+    }
+
+    fn queue_backoff(&self, backoff: f64, span: Duration) -> f64 {
+        // Queue reactions are at most once per round trip. Only total
+        // the delivery samples when one of those reactions needs them.
         let bytes: f64 = self.acked.iter().map(|(_, bytes)| bytes).sum();
-        8.0 * bytes / span.as_secs_f64()
+        let bitrate = 8.0 * bytes / span.as_secs_f64();
+        if self.target_bitrate >= bitrate * ACKED_BITRATE_MARGIN {
+            backoff
+        } else if self.bytes_in_flight < self.bytes_in_flight_prev {
+            0.0
+        } else {
+            backoff * BACKOFF_SCALE_LOW_TARGET_RATE
+        }
     }
 
     fn update_qdelay_avg(&mut self, now: Instant) {
@@ -356,23 +369,14 @@ impl Window {
                 self.ref_wnd_i_update_time = Some(now);
             }
         }
-        let acked_bitrate = self.acked_bitrate(now);
-        let soften = |backoff: f64, window: &Self| {
-            if window.target_bitrate < acked_bitrate * ACKED_BITRATE_MARGIN {
-                if window.bytes_in_flight < window.bytes_in_flight_prev {
-                    0.0
-                } else {
-                    backoff * BACKOFF_SCALE_LOW_TARGET_RATE
-                }
-            } else {
-                backoff
-            }
-        };
+        let span = self.trim_acks(now);
         match reaction {
             Some(Reaction::Overflow) => self.ref_wnd *= BETA_LOSS,
             Some(Reaction::PathLoss(share)) => self.ref_wnd *= 1.0 - share,
             Some(Reaction::Ecn) => self.ref_wnd *= BETA_ECN,
-            Some(Reaction::Queue(alpha)) => self.ref_wnd *= 1.0 - soften(alpha / 2.0, self),
+            Some(Reaction::Queue(alpha)) => {
+                self.ref_wnd *= 1.0 - self.queue_backoff(alpha / 2.0, span)
+            }
             None => {}
         }
         self.ref_wnd = self.ref_wnd.max(MIN_REF_WND);
@@ -454,7 +458,13 @@ impl Window {
         if self.qdelay < self.qdelay_target / 4.0 + own_time {
             self.bytes_newly_acked += bytes;
         }
-        self.acked.push_back((now, bytes));
+        if let Some((at, delivered)) = self.acked.back_mut()
+            && *at == now
+        {
+            *delivered += bytes;
+        } else {
+            self.acked.push_back((now, bytes));
+        }
         self.loss_rate *= 1.0 - self.loss_rate_gain();
     }
 
@@ -575,5 +585,52 @@ impl Controller for Window {
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packets_acknowledged_together_expire_together() {
+        let start = Instant::now();
+        let rtt = Duration::from_millis(50);
+        let mut window = Window::new(start, 1200);
+        let at = start + rtt;
+        window.acked_packet(at, start, 1200, rtt);
+        window.acked_packet(at, start, 800, rtt);
+        window.on_end_acks(at, 0, false, Some(2));
+        assert_eq!(window.acked.len(), 1);
+        assert_eq!(window.acked.front(), Some(&(at, 2000.0)));
+
+        let next = at + rtt;
+        window.acked_packet(next, at, 1000, rtt);
+        window.on_end_acks(next, 0, false, Some(3));
+        let edge = at + rtt * 2;
+        window.on_end_acks(edge, 0, false, None);
+        assert_eq!(window.acked.len(), 2);
+        window.on_end_acks(edge + Duration::from_micros(1), 0, false, None);
+        assert_eq!(window.acked.front(), Some(&(next, 1000.0)));
+        window.on_end_acks(next + rtt * 3, 0, false, None);
+        assert!(window.acked.is_empty());
+    }
+
+    #[test]
+    fn a_queue_cut_accounts_for_delivery_and_a_draining_window() {
+        let start = Instant::now();
+        let rtt = Duration::from_millis(10);
+        let mut window = Window::new(start, 1200);
+        window.acked_packet(start + rtt, start, 1000, rtt);
+        let span = window.trim_acks(start + rtt);
+        assert_eq!(span, Duration::from_millis(40));
+        window.target_bitrate = 160_000.0;
+        let backoff = 0.5;
+        assert!((window.queue_backoff(backoff, span) - backoff).abs() < f64::EPSILON);
+        window.target_bitrate -= 1.0;
+        let softened = backoff * BACKOFF_SCALE_LOW_TARGET_RATE;
+        assert!((window.queue_backoff(backoff, span) - softened).abs() < f64::EPSILON);
+        window.bytes_in_flight_prev = 1200.0;
+        assert!(window.queue_backoff(backoff, span).abs() < f64::EPSILON);
     }
 }

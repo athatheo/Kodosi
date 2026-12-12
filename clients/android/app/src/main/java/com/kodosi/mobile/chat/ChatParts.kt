@@ -82,11 +82,12 @@ private const val COPIED_SHOWS = 2000L
 @Composable
 internal fun CopyKey(text: String, face: Dp) {
     val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
+    var receipt by remember { mutableStateOf<String?>(null) }
+    val copied = receipt == text
+    if (receipt != null) {
+        LaunchedEffect(receipt) {
             delay(COPIED_SHOWS)
-            copied = false
+            receipt = null
         }
     }
     ActionIcon(
@@ -94,7 +95,7 @@ internal fun CopyKey(text: String, face: Dp) {
         if (copied) R.string.copied else R.string.copy,
         {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
-            copied = true
+            receipt = text
         },
         face = face
     )

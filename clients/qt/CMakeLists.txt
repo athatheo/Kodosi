@@ -32,7 +32,7 @@ find_package(
     Qt6 ${KODOSI_QT_VERSION}
     EXACT
     REQUIRED
-    COMPONENTS Core Gui GuiPrivate LinguistTools Qml Quick QuickControls2 QuickPrivate ShaderTools Test WebChannelQuick
+    COMPONENTS Core Gui GuiPrivate LinguistTools Multimedia Qml Quick QuickControls2 QuickPrivate ShaderTools Test WebChannelQuick
         WebEngineCore WebEngineQuick Widgets ${KODOSI_PLATFORM_QT_COMPONENTS}
 )
 include(cmake/FFmpeg.cmake)

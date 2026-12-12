@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::Write as _,
     time::{Duration, Instant},
@@ -1146,9 +1147,11 @@ pub(crate) fn write(model: &Model, file: &[u8], time: Duration) -> Result<Vec<u8
     let (current, recalculation) = match calculated(model, time) {
         Some(calculation) => {
             let mut current = calculation.model;
-            if let Ok(saved) = read::read(file) {
+            if let Cow::Owned(ref mut evaluated) = current
+                && let Ok(saved) = read::read(file)
+            {
                 let left = time.saturating_sub(started.elapsed());
-                keep_saved_results(&mut current, &saved, left);
+                keep_saved_results(evaluated, &saved, left);
             }
             let recalculation = if calculation.every_formula {
                 Recalculation::NotAsked
@@ -1157,7 +1160,7 @@ pub(crate) fn write(model: &Model, file: &[u8], time: Duration) -> Result<Vec<u8
             };
             (current, recalculation)
         }
-        None => (without_results(model), Recalculation::Asked),
+        None => (Cow::Owned(without_results(model)), Recalculation::Asked),
     };
     Ok(write_parts(&current, file, recalculation)
         .map_err(failed)?

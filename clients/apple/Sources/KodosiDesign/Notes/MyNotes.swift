@@ -9,6 +9,7 @@ public final class MyNotes {
     public private(set) var notebook: UInt64?
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
+    @ObservationIgnored private var finishing: [NotesPage] = []
     // A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
     @ObservationIgnored private var lowered: ContinuousClock.Instant?
@@ -16,7 +17,13 @@ public final class MyNotes {
 
     public init(commands: CommandSink) {
         link = NotesLink(commands: commands)
-        link.onFrame = { [weak self] frame in self?.page?.deliver(frame) }
+        link.onFrame = { [weak self] frame in
+            guard let self else { return }
+            page?.deliver(frame)
+            for previous in finishing {
+                previous.deliver(frame)
+            }
+        }
         link.onNotebook = { [weak self] notebook in self?.turn(to: notebook) }
         pressure.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.yieldMemory() }
@@ -35,16 +42,13 @@ public final class MyNotes {
     public func raise() {
         guard !raised else { return }
         raised = true
-        if held {
-            page?.show()
-        }
     }
 
     public func lower() {
         guard raised else { return }
         raised = false
         lowered = .now
-        page?.hide()
+        page?.watch(false)
     }
 
     public func release() {
@@ -62,6 +66,10 @@ public final class MyNotes {
     private func turn(to named: UInt64?) {
         guard named != notebook else { return }
         held = false
+        for previous in finishing {
+            previous.close()
+        }
+        finishing.removeAll()
         page?.close()
         page = nil
         notebook = named
@@ -77,8 +85,19 @@ public final class MyNotes {
     /// The page owns a WebKit process. One that just went down still sends what it holds.
     private func yieldMemory() {
         guard !raised, !held, let lowered, lowered.duration(to: .now) > .seconds(2) else { return }
-        page?.close()
+        finishPreviousPage()
+    }
+
+    /// A sheet can hand the notebook to another view before disappearing.
+    /// The old page still needs replies for its last edits, including rebases.
+    private func finishPreviousPage() {
+        guard let previous = page else { return }
         page = nil
+        finishing.append(previous)
+        previous.finish { [weak self, weak previous] in
+            previous?.close()
+            self?.finishing.removeAll { $0 === previous }
+        }
     }
 
     func enter(
@@ -98,7 +117,7 @@ public final class MyNotes {
             page.updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
             entered = page
         } else {
-            page?.close()
+            finishPreviousPage()
             entered = NotesPage(
                 look: look,
                 scale: scale,
@@ -112,9 +131,6 @@ public final class MyNotes {
             page = entered
         }
         held = true
-        if raised {
-            entered.show()
-        }
         return entered
     }
 

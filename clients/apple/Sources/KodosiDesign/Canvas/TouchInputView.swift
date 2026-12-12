@@ -6,13 +6,29 @@
         private static let dragDistance: CGFloat = 10
         private static let slowestMomentum: CGFloat = 20
 
-        var target: any InputTarget
+        var target: any InputTarget {
+            willSet {
+                if target !== newValue {
+                    interrupt()
+                }
+            }
+        }
+
+        private var heldInput = InputPresses()
         private let pinch = UIPinchGestureRecognizer()
         private let move = UIPanGestureRecognizer()
         private var keyboard = false
         private var taps = BrowserTaps()
         private var holdStart: CGPoint?
         private var dragging = false
+        private var reconcile: Timer?
+        var trackpad = false {
+            didSet {
+                guard oldValue != trackpad else { return }
+                interrupt()
+            }
+        }
+
         private var pointerButton: ViewerInput.MouseButton?
         private var momentum: CADisplayLink?
         private var momentumVelocity = CGPoint.zero
@@ -59,12 +75,45 @@
             followKeyboard()
         }
 
+        override func willMove(toWindow newWindow: UIWindow?) {
+            if window !== newWindow {
+                interrupt()
+                let center = NotificationCenter.default
+                center.removeObserver(self, name: UIScene.willDeactivateNotification, object: nil)
+                center.removeObserver(self, name: UIWindow.didResignKeyNotification, object: nil)
+                if let newWindow {
+                    if let scene = newWindow.windowScene {
+                        center.addObserver(self, selector: #selector(deactivated), name: UIScene.willDeactivateNotification, object: scene)
+                    }
+                    center.addObserver(self, selector: #selector(deactivated), name: UIWindow.didResignKeyNotification, object: newWindow)
+                }
+            }
+            super.willMove(toWindow: newWindow)
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window == nil {
-                stopMomentum()
-            }
             followKeyboard()
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            heldInput.releaseKeys(on: target)
+            return true
+        }
+
+        @objc private func deactivated(_: Notification) {
+            interrupt()
+        }
+
+        func interrupt() {
+            heldInput.release(on: target)
+            dragging = false
+            holdStart = nil
+            pointerButton = nil
+            taps.forget()
+            clearAim()
+            stopMomentum()
         }
 
         private func followKeyboard() {
@@ -129,7 +178,7 @@
                 guard let pressed = press.key, let key = ViewerKeys.key(hidUsage: pressed.keyCode.rawValue) else { continue }
                 let held = ViewerInput.Modifiers(pressed.modifierFlags)
                 let typed = held.isDisjoint(with: [.control, .meta]) ? pressed.characters : pressed.charactersIgnoringModifiers
-                target.press(key, typed: typed.isEmpty ? nil : typed, down: down, modifiers: held)
+                heldInput.key(key, typed: typed.isEmpty ? nil : typed, down: down, modifiers: held, on: target)
                 handled = true
             }
             return handled
@@ -156,34 +205,70 @@
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            if !pointer(touches, .mouseReleased, event) {
+            if pointerButton != nil, touches.contains(where: { $0.type == .indirectPointer }) {
+                heldInput.releaseButton(on: target, cancelled: true)
+                pointerButton = nil
+            } else {
                 super.touchesCancelled(touches, with: event)
             }
         }
 
         private func pointer(_ touches: Set<UITouch>, _ type: ViewerInput.MouseEvent, _ event: UIEvent?) -> Bool {
             guard let touch = touches.first(where: { $0.type == .indirectPointer }) else { return false }
+            let button: ViewerInput.MouseButton
             if type == .mousePressed {
-                pointerButton = event?.buttonMask.contains(.secondary) == true ? .right : .left
+                guard pointerButton == nil else { return true }
+                button = event?.buttonMask.contains(.secondary) == true ? .right : .left
+            } else if let pointerButton {
+                button = pointerButton
+            } else {
+                return true
             }
-            guard let button = pointerButton else { return true }
-            if type == .mouseReleased {
+            let accepted = mouse(type, at: touch.location(in: self), button: button, clicks: type == .mouseMoved ? 0 : touch.tapCount,
+                                 modifiers: ViewerInput.Modifiers(event?.modifierFlags ?? []))
+            if type == .mousePressed, accepted {
+                pointerButton = button
+            } else if type == .mouseReleased {
                 pointerButton = nil
             }
-            mouse(type, at: touch.location(in: self), button: button, clicks: type == .mouseMoved ? 0 : touch.tapCount,
-                  modifiers: ViewerInput.Modifiers(event?.modifierFlags ?? []))
             return true
+        }
+
+        private func clearAim() {
+            reconcile?.invalidate()
+            reconcile = nil
+            (target as? ScreenFeed)?.aiming = nil
+        }
+
+        private func aim(_ delta: CGPoint = .zero) -> CGPoint? {
+            guard trackpad, let screen = target as? ScreenFeed,
+                  let placement = screen.placement(in: bounds.size) else { return nil }
+            let pointer = screen.aiming ?? screen.pointer.map { CGPoint(x: $0.x, y: $0.y) }
+            guard let point = placement.trackpadPoint(from: pointer, by: delta, in: bounds.size) else { return nil }
+            if delta != .zero {
+                screen.aiming = point
+                if let reconcile {
+                    reconcile.fireDate = Date(timeIntervalSinceNow: 0.18)
+                } else {
+                    let timer = Timer(timeInterval: 0.18, repeats: false) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.clearAim() }
+                    }
+                    RunLoop.main.add(timer, forMode: .common)
+                    reconcile = timer
+                }
+            }
+            return placement.viewPoint(point, in: bounds.size)
         }
 
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
             guard !touchStoppedMomentum else { return }
-            let location = gesture.location(in: self)
+            let location = aim() ?? gesture.location(in: self)
             click(at: location, button: .left, clicks: taps.click(at: location, time: CACurrentMediaTime()))
         }
 
         @objc private func pairTapped(_ gesture: UITapGestureRecognizer) {
             taps.forget()
-            click(at: gesture.location(in: self), button: .right)
+            click(at: aim() ?? gesture.location(in: self), button: .right)
         }
 
         @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
@@ -195,7 +280,13 @@
         @objc private func moved(_ gesture: UIPanGestureRecognizer) {
             guard gesture.state == .began || gesture.state == .changed else { return }
             let moved = gesture.translation(in: self)
-            target.pan(by: CGSize(width: -moved.x, height: -moved.y), in: bounds.size)
+            if let location = aim(), let screen = target as? ScreenFeed, screen.zoom == 1 {
+                if pinch.state == .possible {
+                    scroll(by: moved, at: location)
+                }
+            } else {
+                target.pan(by: CGSize(width: -moved.x, height: -moved.y), in: bounds.size)
+            }
             gesture.setTranslation(.zero, in: self)
         }
 
@@ -214,18 +305,22 @@
                 guard let start = holdStart else { return }
                 if !dragging {
                     guard hypot(location.x - start.x, location.y - start.y) > Self.dragDistance else { return }
-                    guard mouse(.mousePressed, at: start, button: .left, clicks: 1) else {
+                    guard mouse(.mousePressed, at: aim() ?? start, button: .left, clicks: 1) else {
                         holdStart = nil
                         return
                     }
                     dragging = true
                 }
-                mouse(.mouseMoved, at: location, button: .left)
+                let delta = CGPoint(x: location.x - start.x, y: location.y - start.y)
+                mouse(.mouseMoved, at: aim(delta) ?? location, button: .left)
+                holdStart = location
             case .ended, .cancelled:
-                if dragging {
-                    mouse(.mouseReleased, at: location, button: .left, clicks: 1)
+                if dragging, gesture.state == .cancelled {
+                    heldInput.releaseButton(on: target, cancelled: true)
+                } else if dragging {
+                    mouse(.mouseReleased, at: aim() ?? location, button: .left, clicks: 1)
                 } else if gesture.state == .ended, let start = holdStart {
-                    click(at: start, button: .right)
+                    click(at: aim() ?? start, button: .right)
                 }
                 holdStart = nil
                 dragging = false
@@ -237,8 +332,15 @@
         @objc private func scrolled(_ gesture: UIPanGestureRecognizer) {
             guard [.began, .changed, .ended].contains(gesture.state) else { return }
             let location = gesture.location(in: self)
-            scroll(by: gesture.translation(in: self), at: location)
+            let delta = gesture.translation(in: self)
             gesture.setTranslation(.zero, in: self)
+            if trackpad {
+                if delta != .zero, let point = aim(delta) {
+                    mouse(.mouseMoved, at: point, button: .none)
+                }
+                return
+            }
+            scroll(by: delta, at: location)
             if gesture.state == .ended {
                 startMomentum(velocity: gesture.velocity(in: self), at: location)
             }
@@ -257,8 +359,9 @@
         }
 
         private func scroll(by moved: CGPoint, at location: CGPoint) {
-            guard moved != .zero, let fit = target.placement(in: bounds.size)?.fit(in: bounds.size), fit > 0,
-                  let point = target.streamPoint(location, in: bounds.size) else { return }
+            guard moved != .zero, let placement = target.placement(in: bounds.size),
+                  let point = placement.sourcePoint(location, in: bounds.size, clamped: heldInput.button != .none) else { return }
+            let fit = placement.fit(in: bounds.size)
             target.send(.mouse(.mouseWheel, x: point.x, y: point.y, deltaX: Double(-moved.x / fit), deltaY: Double(-moved.y / fit)))
         }
 
@@ -302,9 +405,7 @@
         private func mouse(_ type: ViewerInput.MouseEvent, at location: CGPoint, button: ViewerInput.MouseButton,
                            clicks: Int = 0, modifiers: ViewerInput.Modifiers = []) -> Bool
         {
-            guard let point = target.streamPoint(location, in: bounds.size) else { return false }
-            target.send(.mouse(type, x: point.x, y: point.y, button: button, clicks: clicks, modifiers: modifiers))
-            return true
+            heldInput.mouse(type, at: location, in: bounds.size, on: target, button: button, clicks: clicks, modifiers: modifiers)
         }
     }
 #endif

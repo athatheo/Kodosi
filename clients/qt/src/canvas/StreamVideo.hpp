@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QJsonObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -10,6 +11,8 @@
 #include <optional>
 
 namespace kodosi {
+class BrowserSound;
+class BrowserSurface;
 class VideoFrame;
 class VideoStream;
 class CanvasDocuments;
@@ -54,6 +57,8 @@ public:
 signals:
     void showingChanged();
     void restChanged();
+    void watchEnded();
+    void soundReady(quint32 stream);
 
 protected:
     StreamVideo(const QString& key, QQuickItem* parent);
@@ -70,9 +75,9 @@ protected:
     virtual void seated() { }
     virtual void settled() { }
     virtual void moved() { }
-    virtual void acting() { }
 
     void post(const QJsonObject& message);
+    void listen(std::shared_ptr<BrowserSound> sound);
     void join();
     void leave();
     void pause();
@@ -93,7 +98,11 @@ private:
     void takeUp();
     void chosen(const QString& sessionId, const QString& section);
     void opened(const QString& pipe);
-    void watch();
+    void watch(bool allowLayer = true);
+    void stopWatching();
+    void stopLayer();
+    void layerState(const QJsonObject& state);
+    void paintLayer();
     void received(quint64 generation, const QByteArray& message);
     void showPicture();
     void lost(const QString& pipe, const QString& reason);
@@ -115,6 +124,11 @@ private:
     bool m_offline = false;
     bool m_watching = false;
     bool m_tookUp = false;
+    std::unique_ptr<BrowserSurface> m_layer;
+    std::optional<quint32> m_layerRevision;
+    QTimer m_layerPoll;
+    QTimer m_layerDeadline;
+    QImage m_pixels;
     std::shared_ptr<const VideoFrame> m_frame;
     std::optional<QRectF> m_region;
     bool m_live = false;

@@ -1,16 +1,16 @@
-use std::os::raw::c_int;
+use std::{os::raw::c_int, rc::Rc};
 
 use cef::*;
 use shared_browser::{Dialog, DialogKind};
 use stream_encode::Picture;
 
-#[cfg(target_os = "macos")]
-use crate::cf::{IOSurfaceGetHeight, IOSurfaceGetWidth};
 use crate::{
     cursor,
     engine::{self, Origin, Painting, Shared},
     filters, renderer,
 };
+#[cfg(target_os = "macos")]
+use objc2_io_surface::IOSurfaceRef;
 
 const SCREEN_WIDTH: u32 = 1920;
 const SCREEN_HEIGHT: u32 = 1080;
@@ -20,9 +20,10 @@ const ICON_PIXELS: u32 = 32;
 #[cfg(target_os = "macos")]
 type CursorHandle = *mut u8;
 
-pub(crate) fn new(origin: Origin, shared: Shared) -> Client {
+pub(crate) fn new(origin: Origin, shared: Rc<Shared>) -> Client {
     let blocker = matches!(origin, Origin::Tab { .. }).then(filters::blocker);
     ClientBuilder::new(
+        matches!(origin, Origin::Tab { .. }).then(|| shared.sound.handler()),
         RenderHandlerBuilder::new(shared),
         LifeSpanHandlerBuilder::new(origin),
         DisplayHandlerBuilder::new(),
@@ -67,6 +68,7 @@ fn first_address(urls: &mut CefStringList) -> Option<String> {
 
 wrap_client! {
     struct ClientBuilder {
+        sound: Option<AudioHandler>,
         render: RenderHandler,
         life_span: LifeSpanHandler,
         display: DisplayHandler,
@@ -77,6 +79,10 @@ wrap_client! {
     }
 
     impl Client {
+        fn audio_handler(&self) -> Option<AudioHandler> {
+            self.sound.clone()
+        }
+
         fn render_handler(&self) -> Option<RenderHandler> {
             Some(self.render.clone())
         }
@@ -130,7 +136,7 @@ wrap_client! {
 
 wrap_render_handler! {
     struct RenderHandlerBuilder {
-        shared: Shared,
+        shared: Rc<Shared>,
     }
 
     impl RenderHandler {
@@ -172,29 +178,35 @@ wrap_render_handler! {
             let (Some(tab), Ok(width), Ok(height)) = (id_of(browser), usize::try_from(width), usize::try_from(height)) else {
                 return;
             };
-            if type_ != PaintElementType::VIEW || buffer.is_null() {
+            if type_ != PaintElementType::VIEW || buffer.is_null()
+                || !self.shared.takes(tab, width, height, Painting::Memory)
+            {
                 return;
             }
-            // SAFETY: CEF's `width * height` BGRA buffer stays valid until this callback returns.
-            let pixels = unsafe { std::slice::from_raw_parts(buffer, width * height * 4) };
+            let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
+                return;
+            };
+            if length == 0 || length > isize::MAX as usize {
+                return;
+            }
+            // SAFETY: CEF supplies the complete BGRA image for the duration of this callback.
+            let pixels = unsafe { std::slice::from_raw_parts(buffer, length) };
+            let mut layer = self.shared.layer.borrow_mut();
+            let layer = layer.as_mut().filter(|layer| layer.tab == Some(tab));
+            let size = self.shared.size.get();
             #[cfg(target_os = "macos")]
-            if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
-                layer.draw_pixels(pixels, width, height, self.shared.size.get());
+            let local = layer.and_then(|layer| layer.draw_pixels(pixels, width, height, size));
+            #[cfg(not(target_os = "macos"))]
+            if let Some(layer) = layer {
+                layer.draw_pixels(pixels, width, height, size);
             }
             let mut capture = self.shared.capture.borrow_mut();
-            if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
-                && capture.takes(width, height, Painting::Memory)
-            {
+            if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
                 let changed = changed(dirty_rects, &self.shared);
-                capture.encoder.encode(
-                    Picture::Pixels {
-                        bgra: pixels,
-                        width,
-                        height,
-                    },
-                    None,
-                    changed,
-                );
+                let picture = Picture::Pixels { bgra: pixels, width, height };
+                #[cfg(target_os = "macos")]
+                let picture = local.unwrap_or(picture);
+                capture.encoder.encode(picture, None, changed);
             }
         }
 
@@ -214,20 +226,25 @@ wrap_render_handler! {
             #[cfg(target_os = "macos")]
             {
                 let surface = info.shared_texture_io_surface;
-                if surface.is_null() {
+                // SAFETY: the IOSurface belongs to CEF for the duration of this callback.
+                let Some(surface) = (unsafe { surface.cast::<IOSurfaceRef>().as_ref() }) else {
+                    return;
+                };
+                let (width, height) = (surface.width(), surface.height());
+                if !self.shared.takes(tab, width, height, Painting::Surface) {
                     return;
                 }
-                if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
-                    layer.draw_surface(surface, self.shared.size.get());
-                }
-                // SAFETY: CEF provides a valid IOSurface for the duration of this paint callback.
-                let (width, height) = unsafe { (IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface)) };
+                let mut layer = self.shared.layer.borrow_mut();
+                let local = layer.as_mut()
+                    .filter(|layer| layer.tab == Some(tab))
+                    .and_then(|layer| layer.draw_surface(surface, self.shared.size.get()));
                 let mut capture = self.shared.capture.borrow_mut();
-                if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
-                    && capture.takes(width, height, Painting::Surface)
-                {
+                if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
                     let changed = changed(dirty_rects, &self.shared);
-                    capture.encoder.encode(Picture::Surface(surface), None, changed);
+                    // Only our local copy may outlive the callback. With no copy the encoder
+                    // must finish reading the original surface before returning.
+                    let picture = local.unwrap_or(Picture::Surface(surface));
+                    capture.encoder.encode(picture, None, changed);
                 }
             }
             #[cfg(not(target_os = "macos"))]
@@ -385,14 +402,31 @@ wrap_load_handler! {
             frame: Option<&mut Frame>,
             _transition_type: TransitionType,
         ) {
-            let (Some(tab), Some(frame)) = (id_of(browser), frame) else {
+            let (Some(browser), Some(frame)) = (browser, frame) else {
                 return;
             };
-            if frame.is_main() == 1 {
-                engine::with(|engine| engine.navigation_started(tab));
+            // Navigation can replace the focused widget, particularly in a
+            // popup. A late navigation in a background tab must stay blurred.
+            let tab = i64::from(browser.identifier());
+            if frame.is_main() == 1
+                && let Some(Some(active)) = engine::with(|engine| engine.navigation_started(tab))
+                && let Some(host) = browser.host()
+            {
+                host.set_focus(c_int::from(active));
             }
         }
     }
+}
+
+fn separate_link(disposition: WindowOpenDisposition, user_gesture: bool, address: &str) -> bool {
+    user_gesture
+        && matches!(
+            disposition,
+            WindowOpenDisposition::NEW_BACKGROUND_TAB
+                | WindowOpenDisposition::NEW_FOREGROUND_TAB
+                | WindowOpenDisposition::NEW_WINDOW
+        )
+        && (address.starts_with("https://") || address.starts_with("http://"))
 }
 
 wrap_request_handler! {
@@ -401,6 +435,28 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
+        // Alloy would navigate the source tab for a modified link click.
+        // Use the same opener and focus rules as a popup in this window.
+        fn on_open_urlfrom_tab(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            disposition: WindowOpenDisposition,
+            user_gesture: c_int,
+        ) -> c_int {
+            let (Some(opener), Some(url)) = (id_of(browser), target_url) else {
+                return 0;
+            };
+            if !separate_link(disposition, user_gesture != 0, &url.to_string()) {
+                return 0;
+            }
+            let Some((origin, shared)) = engine::with(|engine| engine.place_popup(opener, disposition)).flatten() else {
+                return 0;
+            };
+            engine::create_tab(origin, shared, url)
+        }
+
         // CEF handles cookies itself for any request with a handler, bypassing Chromium's settings.
         fn resource_request_handler(
             &self,
@@ -564,6 +620,38 @@ wrap_dev_tools_message_observer! {
             if let Some(target) = target {
                 engine::with(|engine| engine.target_known(browser, target));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WindowOpenDisposition as Open, separate_link};
+
+    #[test]
+    fn only_explicit_web_links_open_another_tab() {
+        let link = "https://example.com/path";
+        for disposition in [
+            Open::NEW_BACKGROUND_TAB,
+            Open::NEW_FOREGROUND_TAB,
+            Open::NEW_WINDOW,
+        ] {
+            assert!(separate_link(disposition, true, link));
+            assert!(!separate_link(disposition, false, link));
+        }
+        assert!(separate_link(
+            Open::NEW_BACKGROUND_TAB,
+            true,
+            "http://localhost/"
+        ));
+        assert!(!separate_link(Open::CURRENT_TAB, true, link));
+        for address in [
+            "file:///page",
+            "about:blank",
+            "mailto:info@example.com",
+            "blob:https://example.com/id",
+        ] {
+            assert!(!separate_link(Open::NEW_BACKGROUND_TAB, true, address));
         }
     }
 }

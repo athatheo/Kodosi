@@ -294,11 +294,17 @@ copper dot whenever something is new:
 - After 10 minutes of inactivity, the browser sleeps and reopens its last page when you or the
   agent use it again. The very first time you open a shared browser on a computer, Kodosi
   downloads Kodosi Browser automatically, so it takes a moment.
-- To reuse your existing browser logins in private sessions, click **Copy** next to a browser in
+- To reuse your existing browser logins in private sessions, click **Copy…** next to a browser in
   **Settings › Browser**. Click **Remove** to clear what you copied, or **Remove All** to wipe all
   logins and site data across private sessions. On macOS, if the OS restricts access to a
   browser's data (such as Safari), click **Allow…** next to that browser to grant Full Disk
   Access.
+- Sound starts off. Use the speaker icon to hear the active tab on this device. If a video is
+  already playing, you may need to pause and resume it. Playback controls affect everyone.
+  Switching tabs turns sound off again.
+- Use the key icon for sign-in options. Passkeys stay in the original browser. Enter the exact
+  domain to copy just that site, or select **All sites**. Agents in private sessions on this
+  computer can use copied sign-ins.
 - **Block ads and trackers** is on by default in **Settings › Browser**. Click the shield in the
   address bar to see what was blocked on the current site or turn blocking off for that site, and
   manage exceptions under **Excluded sites** in **Settings › Browser**.

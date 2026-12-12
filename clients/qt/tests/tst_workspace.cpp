@@ -136,6 +136,31 @@ private slots:
         f.workspace.apply(test::snapshot(restarts), 1);
         QCOMPARE(f.desktop.stagedSessionIds(), QStringList { test::id(6) });
     }
+    void aRemoteCanvasReturnsToItsAccountWhenTheHostRestarts()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ onMini(1), onMini(2) }), 1);
+        QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
+        QVERIFY(f.workspace.sessionActions().activate(test::id(2)));
+        f.desktop.togglePin(test::id(1));
+        f.desktop.openCanvas(test::id(1));
+        f.workspace.apply(test::snapshot({ onMini(2) }), 1);
+
+        f.workspace.apply(accountEvent(test::id(51), 2), 2);
+        f.workspace.apply(test::snapshot({ onMini(3, 1) }), 2);
+        QVERIFY(f.desktop.stagedSessionIds().isEmpty());
+        QVERIFY(f.desktop.pinnedSessionIds().isEmpty());
+        QVERIFY(f.desktop.canvasSessionId().isEmpty());
+
+        f.workspace.apply(accountEvent(test::id(50), 3), 3);
+        f.workspace.apply(test::snapshot({ onMini(2), onMini(4, 1, test::id(50), QStringLiteral("air")) }), 3);
+        QVERIFY(f.desktop.canvasSessionId().isEmpty());
+        f.workspace.apply(test::snapshot({ onMini(2), onMini(3, 1) }), 3);
+        QCOMPARE(f.desktop.stagedSessionIds(), (QStringList { test::id(3), test::id(2) }));
+        QCOMPARE(f.desktop.pinnedSessionIds(), QStringList { test::id(3) });
+        QCOMPARE(f.desktop.canvasSessionId(), test::id(3));
+    }
     void aTerminalThatMakesRoomInTheSingleViewIsDisconnected()
     {
         Fixture f;

@@ -4,7 +4,7 @@ license = "Apache-2.0"
 name = "kodosi-browser"
 publish = false
 rust-version = "1.100.1"
-version = "0.3.4"
+version = "0.3.5"
 
 [[bin]]
 name = "kodosi-browser"
@@ -23,7 +23,7 @@ futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 shared-browser = { path = "../crate", default-features = false }
-stream = { path = "../../stream/crates/stream" }
+stream = { path = "../../stream/crates/stream", features = ["sound"] }
 stream-encode = { path = "../../stream/crates/encode" }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = "0.30.0"
@@ -32,10 +32,15 @@ tokio-tungstenite = "0.30.0"
 cef = { version = "=158.1.0", default-features = false, features = ["sandbox"] }
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSEvent", "NSResponder"] }
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes", "objc2"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes", "CFDictionary", "CFNumber", "CFString", "objc2"] }
+objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLPixelFormat", "MTLTexture", "objc2-io-surface"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory"] }
 
 [lints.rust]
 dead_code = "warn"

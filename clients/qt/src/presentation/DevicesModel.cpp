@@ -54,8 +54,6 @@ void DevicesModel::setKeepAwake(const QString& keepAwake, const QString& deviceI
             { { QStringLiteral("keepAwake"), keepAwake }, { QStringLiteral("computer"), deviceId } });
         return;
     }
-    m_keepAwake = keepAwake;
-    emit changed();
     m_workspace.sendUntracked(
         QStringLiteral("power.keepAwake"), { { QStringLiteral("keepAwake"), keepAwake } });
 }

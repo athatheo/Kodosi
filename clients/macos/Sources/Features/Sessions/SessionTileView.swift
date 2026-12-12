@@ -267,7 +267,10 @@ struct SessionTileView: View, Equatable {
             .id(managed.token.subscriptionId)
             .accessibilityHidden(state != .rendered)
             switch state {
-            case .rendered: EmptyView()
+            case .rendered:
+                if managed.reflow.waiting, stageVisible, tileVisible, !showsChat {
+                    TerminalPlaceholder()
+                }
             case .connecting: ConnectingCard()
             case let .closed(message):
                 failure(message: message ?? String(localized: "The session closed."), manager: manager)
@@ -333,6 +336,23 @@ struct SessionTileView: View, Equatable {
     }
 }
 
+private struct TerminalPlaceholder: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        theme.colors.terminal
+            .overlay {
+                Capsule()
+                    .fill(theme.colors.inkMuted.opacity(0.28))
+                    .frame(width: 44, height: 3)
+                    .shimmer()
+            }
+            .clipped()
+            .accessibilityHidden(true)
+            .transaction { $0.animation = nil }
+    }
+}
+
 private struct ConnectingCard: View {
     @Environment(\.theme) private var theme
     @State private var late = false
@@ -343,6 +363,8 @@ private struct ConnectingCard: View {
                 SessionStateCard(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true) { EmptyView() }
                     .accessibilityLabel(Text("Connecting to the session"))
                     .background(theme.colors.terminal)
+            } else {
+                TerminalPlaceholder()
             }
         }
         .task {

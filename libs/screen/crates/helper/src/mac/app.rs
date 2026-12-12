@@ -8,12 +8,15 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSImage, NSMenu, NSMenuItem, NSStatusBar,
+    NSApplication, NSApplicationActivationPolicy,
+    NSApplicationDidChangeScreenParametersNotification, NSImage, NSMenu, NSMenuItem, NSStatusBar,
     NSStatusItem, NSVariableStatusItemLength, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
     NSWorkspaceScreensDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
     NSWorkspaceSessionDidResignActiveNotification,
 };
-use objc2_foundation::{NSDistributedNotificationCenter, NSString, ns_string};
+use objc2_foundation::{
+    NSDistributedNotificationCenter, NSNotificationCenter, NSString, ns_string,
+};
 use screen::{Notice, link::Source};
 use tokio::sync::mpsc;
 
@@ -69,18 +72,27 @@ pub(super) fn notice(notice: Option<Notice>) {
     DispatchQueue::main().exec_async(move || with(|shell| shell.notice(notice.as_ref())));
 }
 
-pub(super) fn follow(source: Option<Source>) {
+pub(super) fn follow(capture: Option<(Source, u64)>, input: bool) {
     DispatchQueue::main().exec_async(move || {
-        with(|shell| shell.pointer.borrow_mut().follow(source));
+        with(|shell| {
+            shell.pointer.borrow_mut().follow(capture);
+            // Without Accessibility, macOS asks for Input Monitoring when a tap hears keys.
+            let mut hand = shell.hand.borrow_mut();
+            if capture.is_none() || !input {
+                *hand = None;
+            } else if hand.is_none() {
+                *hand = Tap::new();
+            }
+        });
     });
 }
 
-pub(super) fn listen(on: bool) {
-    DispatchQueue::main().exec_async(move || with(|shell| shell.listen(on)));
-}
-
-pub(super) fn listen_again() {
-    with(|shell| shell.listen(true));
+pub(super) fn resume_after_timeout() {
+    with(|shell| {
+        if let Some(tap) = shell.hand.borrow().as_ref() {
+            tap.resume();
+        }
+    });
 }
 
 pub(super) fn pointing(look: impl FnOnce(&mut Pointing)) {
@@ -141,16 +153,6 @@ impl Shell {
         item.setMenu(Some(&menu));
     }
 
-    fn listen(&self, on: bool) {
-        let mut hand = self.hand.borrow_mut();
-        if on && hand.is_none() {
-            *hand = Tap::new();
-        }
-        if let Some(tap) = hand.as_ref() {
-            tap.enable(on);
-        }
-    }
-
     fn quit(&self) {
         NSApplication::sharedApplication(self.main).terminate(None);
     }
@@ -209,6 +211,15 @@ impl Changes {
         let this = Self::alloc(main).set_ivars(events);
         // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        // SAFETY: changed: takes the notification and this observer lives with the app.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &this,
+                sel!(changed:),
+                Some(NSApplicationDidChangeScreenParametersNotification),
+                None,
+            );
+        }
         let distributed = NSDistributedNotificationCenter::defaultCenter();
         for name in [
             ns_string!("com.apple.screenIsLocked"),

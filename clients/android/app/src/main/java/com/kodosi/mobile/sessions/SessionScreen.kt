@@ -179,7 +179,7 @@ fun SessionScreen(
     var renaming by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
-    var clipboardAnswer by remember { mutableStateOf<((String) -> Boolean)?>(null) }
+    var clipboardAnswer by remember(connection, chatShown, composing) { mutableStateOf<((String) -> Boolean)?>(null) }
     val context = LocalContext.current
     val links = com.kodosi.mobile.ui.LocalLinkOpener.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -190,6 +190,7 @@ fun SessionScreen(
         model.notifications.showing(sessionId)
         connection.show(true)
         onPauseOrDispose {
+            clipboardAnswer = null
             model.notifications.showing(null)
             connection.show(false)
         }
@@ -424,19 +425,18 @@ fun SessionScreen(
         }
     }
     clipboardAnswer?.let { answer ->
+        fun reply(text: String) {
+            clipboardAnswer = null
+            if (!answer(text) && text.isNotEmpty()) model.notify(model.words.didNotWork)
+        }
         ConfirmDialog(
             session?.name.orEmpty(),
             stringResource(R.string.clipboard_request),
             stringResource(R.string.approve),
-            {
-                answer("")
-                clipboardAnswer = null
-            },
+            { reply("") },
             {
                 val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                answer(text)
-                clipboardAnswer = null
+                reply(clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
             }
         )
     }

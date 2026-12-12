@@ -39,9 +39,7 @@ Item {
                 }
             }
             for (const entry of line.railEntries || []) {
-                if (entry.kind === "commentary" && has(entry.text)) {
-                    hits.push(entry.id)
-                } else if (entry.kind === "fileBatch") {
+                if (entry.kind === "fileBatch") {
                     for (const f of entry.files || []) {
                         if (has(f.path) || (f.lines || []).some(d => has(d.text))) {
                             hits.push(entry.id + ":" + (f.id || f.path || ""))
@@ -86,8 +84,8 @@ Item {
                 root.chat.ensureOpen(target)
             } else if (target) {
                 root.chat.ensureOpen(line.id + ".rail")
-                const colon = target.indexOf(":")
-                root.chat.ensureOpen(colon > 0 ? target.slice(0, colon) : target)
+                const batch = line.railEntries?.find(entry => entry.kind === "fileBatch" && target.startsWith(entry.id + ":"))
+                root.chat.ensureOpen(batch?.id ?? target)
             }
         } else if (line.kind === "reasoning" || line.kind === "sources") {
             root.chat.ensureOpen(line.id)
@@ -133,13 +131,17 @@ Item {
             remember()
         }
     }
+    function restoreReading(): void {
+        if (!following && chat && chat.reading.id)
+            restore()
+    }
     function restore(): void {
         if (!shown || !chat || !chat.loaded || !list.count || list.moving || findBar.visible)
             return
         list.forceLayout()
         const position = chat.reading
         following = !position.id || !list.restorePosition(chat.thread.values, position.id, position.offset, index =>
-            root.shown && !root.following && root.chat.thread.values[index]?.id === position.id)
+            root.shown && !root.following && !findBar.visible && root.chat.thread.values[index]?.id === position.id)
         if (following) {
             chat.reading = {}
             measure()
@@ -149,12 +151,17 @@ Item {
     objectName: "chat.thread"
     Accessible.role: Accessible.List
     Accessible.name: agent
-    onChatChanged: Qt.callLater(root.restore)
+    onChatChanged: {
+        actions.discard()
+        Qt.callLater(root.restore)
+    }
     onShownChanged: {
         if (shown)
             Qt.callLater(root.restore)
-        else
+        else {
+            actions.discard()
             remember()
+        }
     }
 
     Shortcut {
@@ -171,7 +178,10 @@ Item {
         look: root.look
         thread: root.chat.thread
         hitsOf: root.rowHits
-        onClosed: root.finishedFinding()
+        onClosed: {
+            root.remember()
+            root.finishedFinding()
+        }
         onCurrentHitChanged: {
             if (currentHit) {
                 root.hold()
@@ -182,13 +192,25 @@ Item {
     }
     ChatMessageMenu {
         id: actions
-        draftable: root.chat.canWrite && !root.chat.asking
+        draftable: root.shown && root.chat.canWrite && !root.chat.ask.id
         draft: root.chat.draft
         onWriteDraft: words => root.draftRequested(words)
         onFindRequested: root.find()
     }
 
     Connections {
+        function onConversationChanged() {
+            actions.discard()
+            latest.stop()
+            root.following = true
+            root.settled = false
+            if (findBar.visible)
+                findBar.close()
+            Qt.callLater(() => {
+                root.measure()
+                root.settled = true
+            })
+        }
         function onRenewed() {
             Qt.callLater(root.restore)
         }
@@ -266,6 +288,7 @@ Item {
             onTapped: root.tapped()
         }
 
+        onWidthChanged: Qt.callLater(root.restoreReading)
         onContentHeightChanged: Qt.callLater(root.measure)
         onHeightChanged: Qt.callLater(root.measure)
         onCountChanged: Qt.callLater(root.measure)

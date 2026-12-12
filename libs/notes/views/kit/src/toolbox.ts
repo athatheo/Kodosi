@@ -237,7 +237,6 @@ export class Toolbox {
       make("span", "sep"),
       this.undoKey,
       this.redoKey,
-      this.collapseBtn,
     );
 
     this.undoKey.addEventListener("click", () => hooks.undo());
@@ -246,7 +245,7 @@ export class Toolbox {
     this.expandBtn.addEventListener("click", () => this.setCollapsed(false));
     this.expandBtn.hidden = true;
 
-    this.root.append(this.body, this.expandBtn);
+    this.root.append(this.body, this.collapseBtn, this.expandBtn);
     this.draw();
   }
 
@@ -299,8 +298,11 @@ export class Toolbox {
 
   private setCollapsed(collapsed: boolean): void {
     this.root.classList.toggle("is-collapsed", collapsed);
+    const focused = this.root.contains(document.activeElement);
     this.body.hidden = collapsed;
+    this.collapseBtn.hidden = collapsed;
     this.expandBtn.hidden = !collapsed;
+    if (focused) (collapsed ? this.expandBtn : this.collapseBtn).focus({ preventScroll: true });
   }
 
   private pick(mode: Mode): void {

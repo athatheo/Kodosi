@@ -1,5 +1,6 @@
 package com.kodosi.mobile.notes
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -61,12 +62,14 @@ import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ViewHost
+import com.kodosi.mobile.ui.ViewReply
+import com.kodosi.mobile.ui.launchExternal
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
 import java.time.LocalDate
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -119,6 +122,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val dosiState by model.dosi.state.collectAsStateWithLifecycle()
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
+    val links by rememberUpdatedState(LocalLinkOpener.current)
 
     val targetsJson = remember(
         sessionsState.sessions,
@@ -132,28 +136,22 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
         buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiAvailable)
     }
 
+    val picker = remember(page) { NotesPicker<FileRequest>() }
+    val saver = remember(page) { NotesPicker<ByteArray>() }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val request = picker.take() ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val encoded = withContext(Dispatchers.IO) { readPickedFiles(context, uris) }
-            page.deliverPickedFiles(encoded)
-        }
-    }
-
-    val importDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        scope.launch {
-            val encoded = withContext(Dispatchers.IO) { readImportedDocs(context, uris) }
-            page.deliverImportedDocs(encoded)
+            val encoded = withContext(Dispatchers.IO) {
+                if (request.markdown) readImportedDocs(context, uris) else readPickedFiles(context, uris)
+            }
+            request.reply.send(encoded)
         }
     }
 
     val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val pending = page.consumePendingSave()
+        val pending = saver.take()
         if (uri != null && pending != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(pending.second) }
-                }
-            }
+            model.notes.export(uri, pending) { model.notify(it) }
         }
     }
 
@@ -164,35 +162,34 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
-        page.onSend = { reqId, targetId, text, immediate ->
+        page.onSend = { reply, targetId, text, immediate ->
             scope.launch {
                 val ok = sendToTarget(model, targetId, text, immediate) { lowering() }
-                page.resolveSend(reqId, ok)
+                reply.send(ok.toString())
             }
         }
         page.onShare = { text ->
             val shareIntent = Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text)
-            runCatching {
-                context.startActivity(
-                    Intent.createChooser(shareIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
+            val chooser = Intent.createChooser(shareIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!context.launchExternal(chooser)) model.notify(model.words.didNotWork)
         }
         page.onOpenUrl = { url ->
-            val uri = url.toUri()
-            if (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+            when (url.toUri().scheme?.lowercase()) {
+                "http", "https" -> links.open(url)
+                else -> model.notify(context.getString(R.string.invalid_link))
             }
         }
-        page.onPickFile = { pickFiles.launch(arrayOf("*/*")) }
-        page.onImportMarkdown = { importDocs.launch(arrayOf("text/markdown", "text/plain", "*/*")) }
+        page.onPickFile = { markdown, reply ->
+            val types = if (markdown) arrayOf("text/markdown", "text/plain", "*/*") else arrayOf("*/*")
+            if (!picker.launch(FileRequest(markdown, reply)) { pickFiles.launch(types) }) {
+                reply.send("[]")
+                model.notify(model.words.didNotWork)
+            }
+        }
         page.onSaveFile = { name, bytes ->
-            page.stageSave(name, bytes)
-            saveDoc.launch(name)
+            if (!saver.launch(bytes) { saveDoc.launch(name) }) model.notify(model.words.didNotWork)
         }
         onDispose { page.leave() }
     }
@@ -348,7 +345,7 @@ private fun queryNameAndSize(context: Context, uri: Uri): Pair<String, Long> {
 
 private fun readPickedFiles(context: Context, uris: List<Uri>): String {
     var budget = 10 * 1024 * 1024
-    val list = uris.mapNotNull { uri ->
+    val list = uris.take(20).mapNotNull { uri ->
         runCatching {
             val (name, reportedSize) = queryNameAndSize(context, uri)
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -371,11 +368,11 @@ private fun readPickedFiles(context: Context, uris: List<Uri>): String {
     return JsonArray(list).toString()
 }
 
-private fun readClipboardImageJson(context: Context, uri: Uri): String {
+private fun readClipboardImageJson(context: Context, uri: Uri): String? {
     val maxBytes = 25 * 1024 * 1024
     val item = runCatching {
         val (name, reportedSize) = queryNameAndSize(context, uri)
-        val mime = context.contentResolver.getType(uri) ?: "image/png"
+        val mime = context.contentResolver.getType(uri) ?: return@runCatching null
         if (!mime.startsWith("image/") || reportedSize > maxBytes) return@runCatching null
         val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, maxBytes) }
             ?: return@runCatching null
@@ -387,12 +384,12 @@ private fun readClipboardImageJson(context: Context, uri: Uri): String {
         )
         JsonObject(map)
     }.getOrNull()
-    return item?.toString() ?: "null"
+    return item?.toString()
 }
 
 private fun readImportedDocs(context: Context, uris: List<Uri>): String {
     var budget = 2 * 1024 * 1024
-    val list = uris.mapNotNull { uri ->
+    val list = uris.take(20).mapNotNull { uri ->
         runCatching {
             val (name, reportedSize) = queryNameAndSize(context, uri)
             val maxRead = minOf(budget, 256 * 1024)
@@ -404,6 +401,31 @@ private fun readImportedDocs(context: Context, uris: List<Uri>): String {
         }.getOrNull()
     }
     return JsonArray(list).toString()
+}
+
+private class FileRequest(val markdown: Boolean, val reply: ViewReply)
+
+// The system returns just a URI (or list), without an ID for the caller.
+// Never give another operation the result of a picker that is still open.
+internal class NotesPicker<T : Any> {
+    private var pending: T? = null
+
+    fun launch(value: T, open: () -> Unit): Boolean {
+        if (pending != null) return false
+        pending = value
+        try {
+            open()
+            return true
+        } catch (_: ActivityNotFoundException) {
+            // Some readers do not include a document picker.
+        } catch (_: SecurityException) {
+            // Managed devices may disable document providers.
+        }
+        pending = null
+        return false
+    }
+
+    fun take(): T? = pending.also { pending = null }
 }
 
 internal class NotesPages(
@@ -434,6 +456,19 @@ internal class NotesPages(
         send(opened, fields("type" to "add", "day" to LocalDate.now().toString(), "text" to words).toString())
     }
 
+    // The system picker can outlive this composition. Finish an accepted
+    // export in the app scope even when the notebook is put away.
+    fun export(uri: Uri, bytes: ByteArray, failed: (String) -> Unit) {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }.isSuccess
+            }
+            if (!saved) failed(context.getString(R.string.notes_export_failed))
+        }
+    }
+
     fun renewAfterLoss() = pages.toList().forEach(NotesPage::renew)
 
     fun reset() = turn(null)
@@ -455,30 +490,36 @@ internal class NotesPage(
     private val gone: (NotesPage) -> Unit
 ) : ViewHost(context, scope, name = "notes", bundle = "notes", zoom = 100) {
     var lower: () -> Unit = {}
-    var onSend: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> }
+    var onSend: (ViewReply, String, String, Boolean) -> Unit = { reply, _, _, _ -> reply.send("false") }
     var onShare: (String) -> Unit = {}
     var onOpenUrl: (String) -> Unit = {}
-    var onPickFile: () -> Unit = {}
-    var onImportMarkdown: () -> Unit = {}
+    var onPickFile: (Boolean, ViewReply) -> Unit = { _, reply -> reply.send("[]") }
     var onSaveFile: (String, ByteArray) -> Unit = { _, _ -> }
 
     private var shown = false
     private var leaving: Job? = null
     private var targetsJson: String = "[]"
-    private var pendingSave: Pair<String, ByteArray>? = null
+    private var stroke = 0
 
-    fun stageSave(name: String, bytes: ByteArray) {
-        pendingSave = name to bytes
-    }
-
-    fun consumePendingSave(): Pair<String, ByteArray>? = pendingSave.also { pendingSave = null }
+    // A late drawn message may reach a new layer after rotation.
+    fun nextStroke(): Int = ++stroke
 
     val stylus = InputDevice.getDeviceIds().any {
         InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_STYLUS) ==
             true
     }
     var paper = false
+        set(value) {
+            if (field == value) return
+            field = value
+            layer?.updatePrediction()
+        }
     var booxFastPen = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) layer?.stopFastPen()
+        }
 
     var ink: InkState? = null
         private set
@@ -489,16 +530,12 @@ internal class NotesPage(
         "targets: $targetsJson",
         """close: () => tell("close")""",
         """copy: text => tell("copy", text)""",
-        "send: (targetId, payload) => new Promise(resolve => { " +
-            "const reqId = crypto.randomUUID(); " +
-            "window._notesSendResolvers = window._notesSendResolvers || new Map(); " +
-            "window._notesSendResolvers.set(reqId, resolve); " +
-            """tell("send", JSON.stringify({ reqId, targetId, payload })); })""",
+        """send: (targetId, payload) => ask("send", {targetId, payload})""",
         """share: payload => tell("share", JSON.stringify(payload))""",
         """openUrl: url => tell("openUrl", url)""",
-        """pickFile: () => new Promise(resolve => { window._notesPickResolve = resolve; tell("pickFile"); })""",
-        """readClipboardImage: () => new Promise(resolve => { window._notesPasteImageResolve = resolve; tell("readClipboardImage"); })""",
-        """importMarkdown: () => new Promise(resolve => { window._notesImportResolve = resolve; tell("importMarkdown"); })""",
+        """pickFile: () => ask("pickFile")""",
+        """readClipboardImage: () => ask("readClipboardImage")""",
+        """importMarkdown: () => ask("importMarkdown")""",
         """saveFile: file => tell("saveFile", JSON.stringify(file))""",
         """ink: state => tell("ink", state)""".takeIf { stylus },
         """drawn: stroke => tell("drawn", stroke)""".takeIf { stylus }
@@ -512,28 +549,12 @@ internal class NotesPage(
 
             "copy" -> message.string("data")?.let(::copy)
 
-            "send" -> message.string("data")?.let { raw ->
-                val obj = runCatching { RuntimeJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return
-                val reqId = obj.string("reqId") ?: return
-                val targetId = obj.string("targetId") ?: return
-                val payload = obj["payload"] as? JsonObject ?: return
-                val text = payload.string("text") ?: return
-                val immediate = payload.flag("immediate")
-                onSend(reqId, targetId, text, immediate)
-            }
-
             "share" -> message.string("data")?.let { raw ->
                 val obj = runCatching { RuntimeJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return
                 obj.string("text")?.let(onShare)
             }
 
             "openUrl" -> message.string("data")?.let(onOpenUrl)
-
-            "pickFile" -> onPickFile()
-
-            "readClipboardImage" -> deliverClipboardImage()
-
-            "importMarkdown" -> onImportMarkdown()
 
             "saveFile" -> message.string("data")?.let { raw ->
                 val obj = runCatching { RuntimeJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return
@@ -545,7 +566,7 @@ internal class NotesPage(
             "left" -> if (leaving != null) close()
 
             "ink" -> {
-                ink = message.string("data")?.let(InkState::of)
+                ink = if (shown) message.string("data")?.let(InkState::of) else null
                 layer?.inked()
             }
 
@@ -553,9 +574,12 @@ internal class NotesPage(
         }
     }
 
-    override fun unloaded() {
+    private fun clearInk() {
         ink = null
+        layer?.inked()
     }
+
+    override fun unloaded() = clearInk()
 
     fun setTargets(json: String) {
         if (json == targetsJson) return
@@ -563,75 +587,50 @@ internal class NotesPage(
         call("setTargets(JSON.parse(${JsonPrimitive(json)}))")
     }
 
-    fun resolveSend(reqId: String, ok: Boolean) {
-        if (!ready || closed) return
-        val id = JsonPrimitive(reqId)
-        val script =
-            "if (window._notesSendResolvers?.has($id)) { " +
-                "const r = window._notesSendResolvers.get($id); " +
-                "window._notesSendResolvers.delete($id); r($ok); }"
-        web.evaluateJavascript(script, null)
-    }
-
-    fun deliverPickedFiles(json: String) {
-        if (!ready || closed) return
-        val payload = JsonPrimitive(json)
-        val script =
-            "if (window._notesPickResolve) { " +
-                "const r = window._notesPickResolve; window._notesPickResolve = undefined; " +
-                "r(JSON.parse($payload)); }"
-        web.evaluateJavascript(script, null)
-    }
-
-    private fun deliverClipboardImage() {
-        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-        val uri = clip?.let { data ->
-            (0 until data.itemCount).firstNotNullOfOrNull { idx ->
-                val itemUri = data.getItemAt(idx)?.uri ?: return@firstNotNullOfOrNull null
-                val mime = context.contentResolver.getType(itemUri)
-                itemUri.takeIf { mime?.startsWith("image/") == true }
+    override fun request(message: JsonObject, reply: ViewReply) {
+        if (leaving != null) return reply.send("null")
+        when (message.string("type")) {
+            "send" -> {
+                val obj = message["data"] as? JsonObject ?: return reply.send("false")
+                val targetId = obj.string("targetId") ?: return reply.send("false")
+                val payload = obj["payload"] as? JsonObject ?: return reply.send("false")
+                val text = payload.string("text") ?: return reply.send("false")
+                onSend(reply, targetId, text, payload.flag("immediate"))
             }
-        }
-        if (uri == null) {
-            resolveClipboardImage("null")
-            return
-        }
-        scope.launch(Dispatchers.IO) {
-            val payload = readClipboardImageJson(context, uri)
-            withContext(Dispatchers.Main) { resolveClipboardImage(payload) }
+
+            "pickFile" -> onPickFile(false, reply)
+
+            "importMarkdown" -> onPickFile(true, reply)
+
+            "readClipboardImage" -> {
+                val clip = try {
+                    context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                } catch (_: SecurityException) {
+                    null
+                } ?: return reply.send("null")
+                scope.launch {
+                    val image = withContext(Dispatchers.IO) {
+                        (0 until clip.itemCount).firstNotNullOfOrNull { index ->
+                            val uri = clip.getItemAt(index).uri ?: return@firstNotNullOfOrNull null
+                            readClipboardImageJson(context, uri)
+                        }
+                    }
+                    reply.send(image ?: "null")
+                }
+            }
+
+            else -> reply.send("null")
         }
     }
 
-    private fun resolveClipboardImage(json: String) {
-        if (!ready || closed) return
-        val payload = JsonPrimitive(json)
-        val script =
-            "if (window._notesPasteImageResolve) { " +
-                "const r = window._notesPasteImageResolve; window._notesPasteImageResolve = undefined; " +
-                "r(JSON.parse($payload)); }"
-        web.evaluateJavascript(script, null)
-    }
-
-    fun deliverImportedDocs(json: String) {
-        if (!ready || closed) return
-        val payload = JsonPrimitive(json)
-        val script =
-            "if (window._notesImportResolve) { " +
-                "const r = window._notesImportResolve; window._notesImportResolve = undefined; " +
-                "r(JSON.parse($payload)); }"
-        web.evaluateJavascript(script, null)
-    }
-
-    fun penDown(x: Float, y: Float) = call("pen.down(${text(x)}, ${text(y)})")
+    fun penDown(x: Float, y: Float) = call("pen.down($x, $y)")
 
     fun penUp(number: Int, points: List<PenPoint>, straight: Boolean, scale: Float) {
-        val flat = points.joinToString(",") { "${text(it.x / scale)},${text(it.y / scale)},${text(it.p, 3)}" }
+        val flat = strokeSamples(points, scale)
         call("pen.up($number, [$flat], $straight)")
     }
 
     fun penCancel() = call("pen.cancel()")
-
-    private fun text(value: Number, places: Int = 1) = "%.${places}f".format(Locale.ROOT, value.toDouble())
 
     override fun booted() {
         call("setTargets(JSON.parse(${JsonPrimitive(targetsJson)}))")
@@ -653,6 +652,7 @@ internal class NotesPage(
     fun hide() {
         if (!shown) return
         shown = false
+        clearInk()
         call("hide()")
     }
 
@@ -663,11 +663,10 @@ internal class NotesPage(
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
-        onSend = { _, _, _, _ -> }
+        onSend = { reply, _, _, _ -> reply.send("false") }
         onShare = {}
         onOpenUrl = {}
-        onPickFile = {}
-        onImportMarkdown = {}
+        onPickFile = { _, reply -> reply.send("[]") }
         onSaveFile = { _, _ -> }
         hide()
         unbind()
@@ -675,11 +674,11 @@ internal class NotesPage(
             close()
             return
         }
-        web.evaluateJavascript("notesNative.postMessage('{\"type\":\"left\"}')", null)
         leaving = scope.launch {
             delay(LEAVE_MILLIS)
             close()
         }
+        call("afterSaves(() => notesNative.postMessage('{\"type\":\"left\"}'))")
     }
 
     fun abandon() {

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     Answer, Assets, CONTRACT, Catchup, Changed, ClosedReason, Document, Effect, Format, Frame,
@@ -98,6 +98,10 @@ impl Format for Sheet {
         serde_json::to_vec(model).map_err(|error| Unwritable(error.to_string()))
     }
 
+    fn query_place(_model: &Model, query: &String) -> Option<Value> {
+        (!query.is_empty()).then(|| json!({"cell": query}))
+    }
+
     fn query(model: &Model, query: String) -> Answer {
         Answer(json!(model.cells.get(&query)))
     }
@@ -107,6 +111,10 @@ impl Format for Sheet {
             format: "sheet".to_owned(),
             ops: Vec::new(),
         }
+    }
+
+    fn retarget(place: &Value, change: &Change) -> Option<Value> {
+        (matches!(change, Change::Seal) && place.get("cell").is_some()).then_some(Value::Null)
     }
 
     fn seals(change: &Change) -> bool {
@@ -188,6 +196,114 @@ fn messages_for(pipe: PipeId, effects: &[Effect]) -> Vec<ToClient> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn only_a_targeted_agent_read_moves_its_own_place_and_repeated_reads_are_quiet() {
+    let mut document = opened();
+    connect(&mut document, 1, "agent-3");
+    connect(&mut document, 2, "person");
+    let query = |key: &str| {
+        frame(&ToDocument::Query {
+            id: 7,
+            body: json!(key),
+        })
+    };
+    let effects = message_to(&mut document, 1, query("A1"));
+    assert!(
+        matches!(&messages_for(2, &effects)[..], [ToClient::Peer(peer)]
+        if peer.id == "agent-3" && peer.place == json!({"cell": "A1"}))
+    );
+    assert!(matches!(
+        &messages_for(1, &effects)[..],
+        [ToClient::Answer { id: 7, .. }]
+    ));
+    let again = message_to(&mut document, 1, query("A1"));
+    assert!(messages_for(2, &again).is_empty());
+    let human = message_to(&mut document, 2, query("B2"));
+    assert!(messages_for(1, &human).is_empty());
+    let broad = message_to(&mut document, 1, query(""));
+    assert!(matches!(&messages_for(2, &broad)[..], [ToClient::Peer(peer)] if peer.place.is_null()));
+}
+
+#[test]
+fn a_seal_survives_save_delays_replay_and_stale_edits_after_rebase() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let effects = message_to(&mut document, 1, change_frame(1, 0, &Change::Seal));
+    let records: Vec<_> = effects
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Append(record) => Some(record),
+            _ => None,
+        })
+        .collect();
+    let file = file_of(&Model::default());
+    let restored = Document::<Sheet>::restore(
+        file.clone(),
+        Restored {
+            first_rev: 0,
+            epoch: 1,
+            seqs: HashMap::new(),
+            saved: vec![],
+        },
+        &records,
+    )
+    .unwrap();
+    assert!(restored.needs_seal());
+    document.step(Input::Connected {
+        pipe: 3,
+        viewer: viewer("late"),
+    });
+    let joined = message_to(&mut document, 3, join_frame("late", 1, 0));
+    assert!(matches!(
+        messages_for(3, &joined).as_slice(),
+        [ToClient::Joined {
+            catchup: Catchup::Snapshot { .. },
+            ..
+        }]
+    ));
+    document.step(Input::SaveWaits);
+    let stale = change_frame(1, 0, &set("a1", "stale"));
+    for rebased in [false, true] {
+        if rebased {
+            document.step(Input::Saved { rev: 1 });
+            document.step(Input::Rebased {
+                file: file.clone(),
+                epoch: 2,
+            });
+        }
+        assert_eq!(document.needs_seal(), !rebased);
+        let effects = message_to(&mut document, 2, stale.clone());
+        assert!(matches!(
+            messages_for(2, &effects).as_slice(),
+            [ToClient::Refused {
+                reason: RefusedReason::Invalid,
+                ..
+            }]
+        ));
+    }
+    message_to(&mut document, 2, change_frame(1, 1, &set("a1", "fresh")));
+    assert_eq!(document.rev(), 2);
+}
+
+#[test]
+fn a_client_reloads_on_the_same_pipe_without_becoming_its_own_peer() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let effects = message_to(&mut document, 1, join_frame_of("ana", 0, 0, false));
+    assert!(messages_for(2, &effects).is_empty());
+    assert!(
+        matches!(messages_for(1,&effects).as_slice(), [ToClient::Joined{peers,..}] if peers.len()==1 && peers[0].id=="ben")
+    );
+    message_to(&mut document, 1, change_frame(1, 0, &set("a1", "next")));
+    assert_eq!(document.rev(), 1);
+    assert!(matches!(
+        message_to(&mut document, 1, join_frame("ben", 0, 0)).as_slice(),
+        [Effect::Drop { pipe: 1 }]
+    ));
 }
 
 #[test]
@@ -553,7 +669,7 @@ impl World {
                     let effects = self.document.step(Input::Saved { rev });
                     self.run_effects(effects);
                 }
-                Effect::Unsaved | Effect::FileTaken | Effect::Seal => {}
+                Effect::Unsaved | Effect::FileTaken => {}
             }
         }
     }
@@ -779,4 +895,23 @@ fn a_restart_before_or_after_delivery_never_loses_or_duplicates_a_pending_edit()
             }
         }
     }
+}
+
+#[test]
+fn removing_a_target_updates_peers_and_a_delayed_cursor_cannot_restore_it() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let place = frame(&ToDocument::Place {
+        rev: 0,
+        body: json!({"cell":"B3"}),
+    });
+    message_to(&mut document, 1, place.clone());
+    let effects = message_to(&mut document, 2, change_frame(1, 0, &Change::Seal));
+    assert!(matches!(messages_for(2, &effects).as_slice(),
+        [ToClient::Changed(_), ToClient::Peer(peer)] if peer.id == "ana" && peer.place.is_null()));
+    assert!(message_to(&mut document, 1, place).is_empty());
+    let joined = connect(&mut document, 3, "cam");
+    assert!(matches!(messages_for(3, &joined).as_slice(),
+        [ToClient::Joined { peers, .. }] if peers.iter().all(|p| p.place.is_null())));
 }

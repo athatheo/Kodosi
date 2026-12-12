@@ -1,16 +1,18 @@
-#[cfg(target_os = "macos")]
-mod cf;
 mod client;
 mod cursor;
 mod engine;
 mod filters;
 #[cfg(target_os = "macos")]
 mod layer;
+#[cfg(not(target_os = "macos"))]
+#[path = "pixels.rs"]
+mod layer;
 mod link;
 #[cfg(target_os = "macos")]
 mod mac;
 mod options;
 mod renderer;
+mod sound;
 
 use std::os::raw::c_int;
 

@@ -38,6 +38,7 @@ pub(super) trait Agent: Send {
 
     fn decision(
         &mut self,
+        chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
@@ -47,7 +48,7 @@ pub(super) trait Agent: Send {
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value>;
 
-    fn stop(&mut self, chat: &Chat) -> Stop;
+    fn stop(&mut self, chat: &mut Chat) -> Stop;
 
     fn change(&mut self, _line: &str) -> Option<Value> {
         None
@@ -73,7 +74,7 @@ pub(super) trait Agent: Send {
         None
     }
 
-    fn plan(&self) -> Option<crate::agents::PlanReading> {
+    fn plan(&self) -> Option<std::sync::Arc<crate::agents::GroupedPlan>> {
         None
     }
 }
@@ -90,6 +91,15 @@ pub(super) fn named(name: &str) -> Option<Box<dyn Agent>> {
         Codex::NAME => Some(Box::new(Codex::default())),
         Copilot::NAME => Some(Box::new(Copilot::default())),
         Antigravity::NAME => Some(Box::new(Antigravity::default())),
+        _ => None,
+    }
+}
+
+// JSON-RPC correlates responses by both the value and the type of the ID.
+pub(super) fn ask_name(request: &Value) -> Option<String> {
+    match request {
+        Value::Number(number) => Some(format!("r{number}")),
+        Value::String(name) if !name.is_empty() => Some(format!("s{name}")),
         _ => None,
     }
 }
@@ -391,29 +401,6 @@ impl Places {
                 .collect::<Vec<_>>()
                 .join(separator),
             None => file.shown(separator),
-        }
-    }
-
-    pub(super) fn rule(&self, rule: &str) -> String {
-        let (folders, pattern) = match rule.find(['*', '?', '[', '{']) {
-            None => (rule, ""),
-            Some(glob) => {
-                let Some(end) = rule[..glob].rfind(SEPARATORS) else {
-                    return rule.to_owned();
-                };
-                (&rule[..end], &rule[end + 1..])
-            }
-        };
-        if !is_home(folders) && rooted(folders).is_none() {
-            return rule.to_owned();
-        }
-        let shown = self.file(folders);
-        if pattern.is_empty() {
-            shown
-        } else if shown.ends_with(SEPARATORS) {
-            format!("{shown}{pattern}")
-        } else {
-            format!("{shown}/{pattern}")
         }
     }
 

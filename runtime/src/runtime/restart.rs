@@ -26,6 +26,7 @@ impl Restart {
     }
 
     pub(super) fn retell(&mut self) {
+        self.quiet_since = None;
         self.told = None;
     }
 }
@@ -128,16 +129,41 @@ impl Runtime {
         }
     }
 
-    pub(super) fn tell_restart(&mut self) {
-        let now = Instant::now();
-        let (stopping, used) = cost(
+    // The timer may grant a quiet restart. Activity revokes it immediately,
+    // including work that starts and finishes between two timer ticks.
+    pub(super) fn postpone_restart(&mut self) {
+        self.restart.quiet_since = None;
+        if let Some((true, stops)) = self.restart.told {
+            self.publish_restart(false, stops);
+        }
+    }
+
+    pub(super) fn sessions_changed_for_restart(&mut self) {
+        if self.restart.quiet_since.is_some() {
+            let (stops, used) = self.restart_cost();
+            if stops > 0 || used {
+                self.restart.quiet_since = None;
+                self.publish_restart(false, stops);
+            }
+        }
+    }
+
+    fn restart_cost(&self) -> (u32, bool) {
+        cost(
             self.local
                 .values()
                 .filter(|local| local.comes_back())
                 .map(|local| &local.entry),
             self.scope.user.as_deref(),
-        );
+        )
+    }
+
+    pub(super) fn tell_restart(&mut self) {
+        let now = Instant::now();
+        let (stopping, used) = self.restart_cost();
         let used = used
+            || !self.creating.is_empty()
+            || !self.restart.continuing.is_empty()
             || self.services.screen.keeps_a_desktop()
             || self.dosi.works()
             || self.power.installing();
@@ -148,7 +174,10 @@ impl Runtime {
             self.restart.quiet_since = None;
             false
         };
-        let quiet = quiet && self.restore.ready_for_update();
+        self.publish_restart(quiet && self.restore.ready_for_update(), stopping);
+    }
+
+    fn publish_restart(&mut self, quiet: bool, stopping: u32) {
         if self.restart.told == Some((quiet, stopping)) {
             return;
         }

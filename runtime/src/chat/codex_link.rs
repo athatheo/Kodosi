@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
+    agent::ask_name,
     codex::Codex,
     room::{Asked, Job},
 };
@@ -599,7 +600,7 @@ async fn wait_for_decision(
     id: Value,
     decisions: mpsc::Sender<(Value, Value)>,
 ) {
-    let Some(ask) = Codex::ask_name(&id) else {
+    let Some(ask) = ask_name(&id) else {
         return;
     };
     let (reply, asked) = oneshot::channel();

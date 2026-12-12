@@ -42,7 +42,7 @@ struct ChatDock<ModelKey: View>: View {
     @State private var mentioning = ProjectMentionCompletion()
 
     private var stops: Bool {
-        chat.working && !chat.unsent
+        chat.working && (!chat.unsent || chat.question?.body == .terminal)
     }
 
     private var suggestions: [ChatCommand] {
@@ -80,28 +80,27 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private var placeholder: String {
-        chat.question != nil ? String(localized: "Or say what to do instead", bundle: .module)
+        if chat.question?.body == .terminal {
+            return ""
+        }
+        return chat.question != nil ? String(localized: "Or say what to do instead", bundle: .module)
             : String(localized: "Message \(agent.label)", bundle: .module)
     }
 
     var body: some View {
-        let ask = chat.asks.first
+        let ask = chat.displayedQuestion
         let away = chat.loaded && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
         let helpers = chat.workingHelpers.helpers
         let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
-            if !tasks.isEmpty {
-                ChatTasks(tasks: tasks).transition(AnyTransition.rise)
-            }
-            if !helpers.isEmpty {
-                ChatHelpers(helpers: helpers, agent: agent).transition(AnyTransition.rise)
-            }
-            ForEach(waiting) { queued in
-                ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
+            if !tasks.isEmpty || !helpers.isEmpty || !waiting.isEmpty {
+                ChatDockActivity(chat: chat, agent: agent, tasks: tasks, helpers: helpers, waiting: waiting, showTerminal: showTerminal)
+                    .frame(maxHeight: ask == nil ? 220 : 88)
+                    .id(ObjectIdentifier(chat))
             }
             if let ask {
-                ChatAskCard(chat: chat, ask: ask, agent: agent).id(ask.id).transition(AnyTransition.rise)
+                ChatAskCard(chat: chat, ask: ask, agent: agent, showTerminal: showTerminal).id(ask.id).transition(AnyTransition.rise)
                     .disabled(!chat.canWrite)
                     .layoutPriority(1)
             } else if let goOn, !chat.working {
@@ -234,8 +233,8 @@ struct ChatDock<ModelKey: View>: View {
         }
         .composerField(focused: isFieldFocused)
         #if os(macOS)
-            .dropDestination(for: String.self, isEnabled: chat.canWrite && !focused) { words, _ in
-                guard chat.canWrite, words.count == 1, let text = words.first, !text.isEmpty else { return }
+            .dropDestination(for: String.self, isEnabled: chat.canCompose && !focused) { words, _ in
+                guard chat.canCompose, words.count == 1, let text = words.first, !text.isEmpty else { return }
                 chat.write(text)
             }
         #endif
@@ -246,7 +245,7 @@ struct ChatDock<ModelKey: View>: View {
             ComposerTextField(
                 text: $chat.draft,
                 placeholder: placeholder,
-                enabled: chat.canWrite,
+                enabled: chat.canCompose,
                 maxLines: 8,
                 identifier: "chat.input",
                 isFocused: focused,
@@ -259,7 +258,7 @@ struct ChatDock<ModelKey: View>: View {
                     }
                 },
                 onCaretChange: { caretUTF16 = $0 },
-                onSubmit: {
+                onSubmit: { [send] in
                     if !complete() {
                         send()
                     }
@@ -269,7 +268,7 @@ struct ChatDock<ModelKey: View>: View {
                 onEscape: { mentioning.dismiss(query: mentionQuery) },
             )
             .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
-            .pastesFiles(chat.attachments, focused: focused && chat.canWrite)
+            .pastesFiles(chat.attachments, focused: focused && chat.canCompose)
         #else
             TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -279,8 +278,8 @@ struct ChatDock<ModelKey: View>: View {
                 .foregroundStyle(theme.colors.ink)
                 .focused(focused)
                 .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
-                .disabled(!chat.canWrite)
-                .onKeyPress(.return, phases: .down) { press in
+                .disabled(!chat.canCompose)
+                .onKeyPress(.return, phases: .down) { [send] press in
                     if press.modifiers.isDisjoint(with: [.shift, .option]) {
                         if !complete() {
                             send()
@@ -302,14 +301,14 @@ struct ChatDock<ModelKey: View>: View {
 
     private var keys: some View {
         HStack(spacing: 4) {
-            ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
+            ChatAttachKey(chat.attachments, enabled: chat.canCompose, identifier: "chat.attach")
                 .id(ObjectIdentifier(chat.attachments))
             ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
             if stops {
                 if talk.available {
-                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                    TalkKey(enabled: chat.canCompose && !meetingUsesMicrophone, action: startTalking)
                         .transition(AnyTransition.pop)
                 }
                 StopKey { chat.stop() }
@@ -319,7 +318,7 @@ struct ChatDock<ModelKey: View>: View {
                     .transition(AnyTransition.pop)
             } else {
                 if talk.available {
-                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                    TalkKey(enabled: chat.canCompose && !meetingUsesMicrophone, action: startTalking)
                         .transition(AnyTransition.pop)
                 }
                 if chat.unsent || !talk.available {
@@ -375,8 +374,15 @@ struct ChatDock<ModelKey: View>: View {
         selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: offset + 1))
     }
 
-    private func send() {
-        guard chat.sendable else { return }
+    private var send: () -> Void {
+        let target = chat.replyTarget
+        return {
+            guard let target, target == chat.replyTarget, chat.sendable else { return }
+            submit()
+        }
+    }
+
+    private func submit() {
         if chat.quote == nil, let control = chat.control(of: chat.draft) {
             selection = nil
             chat.draft = ""
@@ -414,13 +420,13 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func handOff(_ target: ProjectMention) {
-        guard let peer = chat.peers.first(where: { $0.terminal == target.id }), let caret = mentionCaret else { return }
+        guard let peer = chat.peers.first(where: { $0.terminal == target.id }),
+              let caret = mentionCaret, chat.handOff(peer) else { return }
         let lower = chat.draft.index(caret, offsetBy: -42, limitedBy: chat.draft.startIndex) ?? chat.draft.startIndex
         if let at = chat.draft[lower ..< caret].lastIndex(of: "@") {
             chat.draft.removeSubrange(at ..< caret)
         }
         mentioning.sent()
-        chat.handOff(peer)
         sends += 1
         sent()
     }
@@ -529,12 +535,50 @@ extension [ChatItem] {
     }
 }
 
+private struct ChatDockActivity: View {
+    let chat: SessionChat
+    let agent: AgentKind
+    let tasks: [ChatTask]
+    let helpers: [ChatHelper]
+    let waiting: [ChatQueued]
+    let showTerminal: () -> Void
+
+    // Keep disclosure state when the available room changes or the keyboard appears.
+    @State private var reading: String?
+    @State private var tasksOpen = false
+    @State private var helpersOpen = true
+    @State private var saying: Set<String> = []
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            rows.fixedSize(horizontal: false, vertical: true)
+            SteadyScrollView { rows.scrollTargetLayout() }
+                .scrollPosition(id: $reading)
+                .defaultScrollAnchor(waiting.isEmpty ? .top : .bottom)
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !tasks.isEmpty {
+                ChatTasks(tasks: tasks, open: $tasksOpen).transition(AnyTransition.rise)
+            }
+            if !helpers.isEmpty {
+                ChatHelpers(helpers: helpers, agent: agent, open: $helpersOpen, saying: $saying).transition(AnyTransition.rise)
+            }
+            ForEach(waiting) { queued in
+                ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
+            }
+        }
+    }
+}
+
 private struct ChatHelpers: View {
     @Environment(\.theme) private var theme
     let helpers: [ChatHelper]
     let agent: AgentKind
-    @State private var open = true
-    @State private var saying: Set<String> = []
+    @Binding var open: Bool
+    @Binding var saying: Set<String>
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

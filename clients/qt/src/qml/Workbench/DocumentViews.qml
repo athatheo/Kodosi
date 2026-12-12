@@ -37,10 +37,10 @@ QtObject {
         shown.parent = place;
         shown.anchors.fill = place;
     }
-    function hide(sessionId: string, key: string): void {
+    function hide(sessionId: string, key: string, place: Item): void {
         const name = nameOf(sessionId, key);
         const shown = pages[name];
-        if (!shown)
+        if (!shown || shown.parent !== place)
             return;
         shown.anchors.fill = undefined;
         shown.parent = parking;

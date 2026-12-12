@@ -29,6 +29,11 @@ public:
     void hand(QByteArrayView message) noexcept override { heard.append(QString::fromUtf8(message.toByteArray())); }
     void stale(bool stale) noexcept override { heard.append(stale ? QStringLiteral("stale") : QStringLiteral("newest")); }
 
+    void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept override
+    {
+        heard.append(QStringLiteral("sound %1 %2 %3").arg(stream).arg(samples.front()).arg(samples.back()));
+    }
+
     QStringList heard;
     bool takes = true;
 };
@@ -158,6 +163,9 @@ private slots:
             decoder->takes = false;
             answers.append(callbacks.on_video_frame(id.constData(), &delta, userdata));
             answers.append(callbacks.on_video_frame(other.constData(), &delta, userdata));
+            const std::int16_t stereo[] { -12, 91 };
+            callbacks.on_video_sound(id.constData(), 7, stereo, 2, userdata);
+            callbacks.on_video_sound(other.constData(), 9, stereo, 2, userdata);
             callbacks.on_video_stale(id.constData(), true, userdata);
             callbacks.on_video_stale(id.constData(), false, userdata);
         });
@@ -165,12 +173,14 @@ private slots:
         QCOMPARE(answers, (QList<std::int32_t> { KODOSI_VIDEO_TAKEN, KODOSI_VIDEO_FAILED, KODOSI_VIDEO_TAKEN }));
         QCOMPARE(decoder->heard,
             (QStringList { QStringLiteral("hevc key picture of 1,2 3x4"), QString::fromLatin1(state),
-                QStringLiteral("hevc delta picture"), QStringLiteral("stale"), QStringLiteral("newest") }));
+                QStringLiteral("hevc delta picture"), QStringLiteral("sound 7 -12 91"), QStringLiteral("stale"), QStringLiteral("newest") }));
 
         bridge.unwatch(pipe);
         QCOMPARE(runtime_fixture::videoCalls.last(), QStringLiteral("unwatch ") + pipe);
         QCOMPARE(callbacks.on_video_frame(id.constData(), &key, userdata), KODOSI_VIDEO_TAKEN);
-        QCOMPARE(decoder->heard.size(), 5);
+        const std::int16_t stereo[] { -1, 1 };
+        callbacks.on_video_sound(id.constData(), 7, stereo, 2, userdata);
+        QCOMPARE(decoder->heard.size(), 6);
     }
     void anOutdatedHostRefusesTheStartWithItsFacts()
     {

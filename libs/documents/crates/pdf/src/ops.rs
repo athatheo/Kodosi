@@ -1,14 +1,15 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use document::{
-    Assets, Guide, Ordered, Refused, guide_field as field, guide_op as op, hash_from_hex, hex,
+    Assets, Format, Guide, Ordered, Refused, guide_field as field, guide_op as op, hash_from_hex,
+    hex,
 };
 use lopdf::{Document, Object};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    model::{Change, Model, Note, PageWork, Query},
+    model::{Change, Model, Note, PageWork, Pdf, Query},
     read::pages_of,
     redact, write,
 };
@@ -133,6 +134,13 @@ fn page_object(model: &Model, id: &str) -> Result<lopdf::ObjectId, Refused> {
 fn do_work(model: &Model, work: &PageWork) -> Result<Vec<u8>, Refused> {
     match work {
         PageWork::Order { pages } => {
+            if pages.len() != model.pages.len()
+                || pages.iter().collect::<HashSet<_>>().len() != pages.len()
+            {
+                return Err(Refused::Invalid(
+                    "A new order must include each page once.".to_owned(),
+                ));
+            }
             let wanted: Vec<lopdf::ObjectId> = pages
                 .iter()
                 .map(|page| page_object(model, page))
@@ -155,7 +163,7 @@ fn do_work(model: &Model, work: &PageWork) -> Result<Vec<u8>, Refused> {
                 .iter()
                 .find(|known| known.id == *page)
                 .map_or(0, |known| known.rotation);
-            let rotation = (current + degrees).rem_euclid(360);
+            let rotation = (current.rem_euclid(360) + degrees.rem_euclid(360)).rem_euclid(360);
             write::pages_update(&model.file, |document, _| {
                 document
                     .get_dictionary_mut(id)?
@@ -169,14 +177,17 @@ fn do_work(model: &Model, work: &PageWork) -> Result<Vec<u8>, Refused> {
                 return Err(Refused::Invalid("A PDF keeps its last page.".to_owned()));
             }
             let id = page_object(model, page)?;
-            write::pages_update(&model.file, |_, order| {
+            let current = write::current(model).map_err(|error| Refused::Invalid(error.0))?;
+            write::pages_update(&current, |_, order| {
                 order.retain(|known| known.as_reference().ok() != Some(id));
                 Ok(())
             })
             .map_err(pdf_failed)
         }
         PageWork::Redact { page, rects } => {
-            redact::redact(&model.file, page_object(model, page)?, rects).map_err(Refused::Invalid)
+            let id = page_object(model, page)?;
+            let current = write::current(model).map_err(|error| Refused::Invalid(error.0))?;
+            redact::redact(&current, id, rects).map_err(Refused::Invalid)
         }
     }
 }
@@ -184,29 +195,43 @@ fn do_work(model: &Model, work: &PageWork) -> Result<Vec<u8>, Refused> {
 fn take_file(model: &mut Model, bytes: Vec<u8>, assets: &mut Assets) -> Result<(), Refused> {
     let document = Document::load_mem(&bytes).map_err(pdf_failed)?;
     model.pages = pages_of(&document).map_err(|error| Refused::Invalid(error.0))?;
+    model.field_ids = Arc::new(crate::read::form_fields(&document).ids);
     model.asset = hex(&assets.put(&bytes));
     model.file = Arc::new(bytes);
     Ok(())
 }
 
-fn work_on(model: &mut Model, work: PageWork, assets: &mut Assets) -> Result<Change, Refused> {
+fn work_on(
+    model: &mut Model,
+    work: PageWork,
+    assets: &mut Assets,
+    replay: bool,
+) -> Result<Change, Refused> {
     let bytes = do_work(model, &work)?;
-    take_file(model, bytes, assets)?;
+    let mut overlays = Vec::new();
     if matches!(work, PageWork::Redact { .. } | PageWork::Remove { .. }) {
-        let pages: Vec<String> = model.pages.iter().map(|page| page.id.clone()).collect();
-        model.notes.retain(|_, note| pages.contains(&note.page));
-        let document = Document::load_mem(&model.file).map_err(pdf_failed)?;
-        let mut scratch = Assets::default();
-        let fresh = crate::read::read(&model.file, &mut scratch)
-            .map_err(|error| Refused::Invalid(error.0))?;
-        model.file_notes = fresh.file_notes;
-        model.file_fields = crate::read::form_fields(&document);
+        // A later incremental save must never restore a redacted annotation.
+        // Use the rewritten file for both the editor and its saved baseline.
+        let fresh = crate::read::read(bytes, assets).map_err(|error| Refused::Invalid(error.0))?;
+        // Replayed groups already include the note and field changes.
+        if !replay {
+            overlay_changes(model, &fresh, &mut overlays);
+        }
+        *model = fresh;
+    } else {
+        take_file(model, bytes, assets)?;
     }
-    Ok(Change::Worked {
+    let worked = Change::Worked {
         work,
         asset: model.asset.clone(),
         pages: model.pages.clone(),
-    })
+    };
+    if overlays.is_empty() {
+        return Ok(worked);
+    }
+    // All existing viewers understand a group of page and annotation changes.
+    overlays.insert(0, worked);
+    Ok(Change::Group { changes: overlays })
 }
 
 fn apply_one(model: &mut Model, change: Change, assets: &mut Assets) -> Result<Change, Refused> {
@@ -214,6 +239,7 @@ fn apply_one(model: &mut Model, change: Change, assets: &mut Assets) -> Result<C
         Change::Note { id, note } => {
             match &note {
                 Some(note) => {
+                    page_object(model, &note.page)?;
                     model.notes.insert(id.clone(), note.clone());
                 }
                 None => {
@@ -223,6 +249,9 @@ fn apply_one(model: &mut Model, change: Change, assets: &mut Assets) -> Result<C
             Change::Note { id, note }
         }
         Change::Field { name, value } => {
+            if value.is_some() && !model.field_ids.contains_key(&name) {
+                return Err(Refused::Invalid(format!("There is no field {name}.")));
+            }
             match &value {
                 Some(value) => {
                     model.fields.insert(name.clone(), value.clone());
@@ -233,7 +262,8 @@ fn apply_one(model: &mut Model, change: Change, assets: &mut Assets) -> Result<C
             }
             Change::Field { name, value }
         }
-        Change::Work { work } | Change::Worked { work, .. } => work_on(model, work, assets)?,
+        Change::Work { work } => work_on(model, work, assets, false)?,
+        Change::Worked { work, .. } => work_on(model, work, assets, true)?,
         Change::Base { asset } => {
             let hash = hash_from_hex(&asset)
                 .ok_or_else(|| Refused::Invalid("The asset has no valid hash.".to_owned()))?;
@@ -255,10 +285,9 @@ fn apply_one(model: &mut Model, change: Change, assets: &mut Assets) -> Result<C
 }
 
 fn page_at(model: &Model, number: u32) -> Result<String, Refused> {
-    let index = usize::try_from(number.saturating_sub(1)).unwrap_or(usize::MAX);
-    model
-        .pages
-        .get(index)
+    number
+        .checked_sub(1)
+        .and_then(|index| model.pages.get(index as usize))
         .map(|page| page.id.clone())
         .ok_or_else(|| Refused::Invalid(format!("There is no page {number}.")))
 }
@@ -307,9 +336,7 @@ fn to_changes(model: &Model, ops: Vec<Op>) -> Result<Vec<Change>, Refused> {
                 }
             }
             Op::SetField { name, value } => {
-                let known =
-                    model.fields.contains_key(&name) || model.file_fields.contains_key(&name);
-                if !known && value.is_none() {
+                if !model.field_ids.contains_key(&name) {
                     return Err(Refused::Invalid(format!("There is no field {name}.")));
                 }
                 Change::Field { name, value }
@@ -319,10 +346,8 @@ fn to_changes(model: &Model, ops: Vec<Op>) -> Result<Vec<Change>, Refused> {
                     model.pages.iter().map(|page| page.id.clone()).collect();
                 let moved = page_at(model, page)?;
                 pages.retain(|known| *known != moved);
-                let index = usize::try_from(to.saturating_sub(1))
-                    .unwrap_or(0)
-                    .min(pages.len());
-                pages.insert(index, moved);
+                page_at(model, to)?;
+                pages.insert((to - 1) as usize, moved);
                 Change::Work {
                     work: PageWork::Order { pages },
                 }
@@ -403,6 +428,12 @@ pub(crate) fn apply(
     };
     let mut copy = model.clone();
     let done = apply_one(&mut copy, change, assets)?;
+    // Only the final file can be served or restored after a redaction.
+    if Pdf::seals(&done)
+        && let Some(hash) = hash_from_hex(&copy.asset)
+    {
+        assets.retain_only(&hash);
+    }
     *model = copy;
     Ok(done)
 }
@@ -414,6 +445,11 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
             asset: to.asset.clone(),
         });
     }
+    overlay_changes(from, to, &mut changes);
+    changes
+}
+
+fn overlay_changes(from: &Model, to: &Model, changes: &mut Vec<Change>) {
     for (id, note) in &to.notes {
         if from.notes.get(id) != Some(note) {
             changes.push(Change::Note {
@@ -438,7 +474,14 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
             });
         }
     }
-    changes
+    for name in from.fields.keys() {
+        if !to.fields.contains_key(name) {
+            changes.push(Change::Field {
+                name: name.clone(),
+                value: None,
+            });
+        }
+    }
 }
 
 pub(crate) fn answer(model: &Model, query: &Query) -> Value {

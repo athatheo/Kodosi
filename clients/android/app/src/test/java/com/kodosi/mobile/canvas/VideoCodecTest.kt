@@ -2,6 +2,7 @@ package com.kodosi.mobile.canvas
 
 import androidx.compose.ui.unit.IntSize
 import java.nio.ByteBuffer
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -10,6 +11,34 @@ class VideoCodecTest {
     fun anHevcKeyframeGivesTheSizeOfItsPicturesAfterTheCrop() {
         assertEquals(IntSize(64, 64), VideoCodec.HEVC.pictureSize(ByteBuffer.wrap(HEVC_KEYFRAME)))
         assertEquals(null, VideoCodec.H264.pictureSize(ByteBuffer.wrap(HEVC_KEYFRAME)))
+    }
+
+    @Test
+    fun aKeyframeNeedsItsOwnParameterSetsAndPicture() {
+        val frame = Base64.getDecoder().decode(
+            "AAAAASdCwAyJigiGG8I83AgICB4QCEIwAAAAASjOPIAAAAABJbgAQACX///giigAfHAAEAuOAATn1/ffffffffPBm44Y++aDJf11" +
+                "11111110wZ11BlXXXXXXXXXTBnXUGVdddddddddMGddQZV111111110wZ11BlXXXXXXXXXTBnXg="
+        )
+        val order = listOf(VideoCodec.H264 to frame, VideoCodec.HEVC to HEVC_KEYFRAME)
+        for ((codec, bytes) in order) {
+            val units = (0..bytes.size - 4).filter {
+                bytes[it] == 0.toByte() && bytes[it + 1] == 0.toByte() &&
+                    bytes[it + 2] == 0.toByte() && bytes[it + 3] == 1.toByte()
+            }
+            val size = if (codec == VideoCodec.H264) IntSize(160, 96) else IntSize(64, 64)
+            assertEquals(size, codec.pictureSize(ByteBuffer.wrap(bytes)))
+            for ((index, start) in units.withIndex()) {
+                val end = units.getOrNull(index + 1) ?: bytes.size
+                val partial = bytes.copyOfRange(0, start) + bytes.copyOfRange(end, bytes.size)
+                assertEquals("$codec missing unit $index", null, codec.pictureSize(ByteBuffer.wrap(partial)))
+            }
+            val direct = ByteBuffer.allocateDirect(bytes.size + 7)
+            direct.position(7)
+            direct.put(bytes)
+            direct.position(7)
+            assertEquals(size, codec.pictureSize(direct))
+            assertEquals(7, direct.position())
+        }
     }
 
     private companion object {

@@ -15,11 +15,12 @@ Item {
     required property Look look
     required property string agent
     property real room: 600
-    readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
-        - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
+    readonly property real aboveComposer: room - 16 - composerArea.implicitHeight - dock.spacing
+    readonly property real askRoom: aboveComposer - (activity.visible ? activity.implicitHeight + dock.spacing : 0)
     readonly property bool typed: /\S/.test(chat.draft)
-    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
-        && !chat.asking)
+    readonly property bool inTerminal: chat.ask.kind === "terminal"
+    readonly property bool sendable: !inTerminal && (typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
+        && !chat.asking))
     readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
@@ -57,6 +58,7 @@ Item {
         height: 20
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
+        onActiveFocusChanged: if (activeFocus) tray.reveal(parent)
         Accessible.name: qsTr("Remove")
         ToolTip.visible: hovered
         ToolTip.text: Accessible.name
@@ -106,12 +108,11 @@ Item {
         Mentions.insertAt(field, target)
     }
     function handOff(target: var): void {
-        if (!root.fragment)
+        if (!root.fragment || !root.chat.handOff(target.id))
             return
         const at = field.cursorPosition - root.fragment.length
         root.chat.draft = field.text.slice(0, at) + field.text.slice(field.cursorPosition)
         field.cursorPosition = at
-        root.chat.handOff(target.id)
         root.sent()
     }
     function open(control: string): void {
@@ -131,7 +132,6 @@ Item {
             return true
         }
         root.picked = (Math.min(root.picked, count - 1) + step + count) % count
-        commandView.positionViewAtIndex(root.picked, ListView.Contain)
         return true
     }
     function complete(): bool {
@@ -159,7 +159,7 @@ Item {
         }
     }
 
-    implicitHeight: dock.implicitHeight + 12
+    implicitHeight: Math.min(room, dock.implicitHeight + 12)
     objectName: "chat.dock"
     onMentionQueryChanged: root.highlighted = 0
     onChatChanged: field.show(root.chat.draft)
@@ -170,756 +170,261 @@ Item {
         x: (root.width - root.column) / 2
         y: 4
         width: root.column
+        // Share a short tile between the scrollable sections. Leave the controls and notices at their natural size.
+        height: Math.min(implicitHeight, Math.max(0, root.height - 12))
         spacing: 8
 
-        Item {
-            id: tasks
-
-            readonly property var list: root.chat.tasks
-            readonly property int done: list.filter(task => task.state === "done").length
-            readonly property var current: list.find(task => task.state === "working") || list.find(task => task.state === "pending") || null
-            property bool open: false
+        Flickable {
+            id: panels
 
             Layout.fillWidth: true
-            implicitHeight: taskColumn.implicitHeight + 4
-            visible: list.length > 0
+            Layout.fillHeight: true
+            Layout.minimumHeight: Math.min(implicitHeight, 56)
+            visible: implicitHeight > 0
+            implicitHeight: stack.implicitHeight
+            contentHeight: stack.height
+            contentWidth: width
+            interactive: contentHeight > height
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: KScrollBar {}
 
-            Bezel {
-                anchors.fill: parent
-                radius: 13
-                quiet: true
-                look: root.look
-                fill: root.look.raised
+            // Once even the smallest rows no longer fit, keep the composer and its suggestions together.
+            function showBottom(): void {
+                contentY = Math.max(0, contentHeight - height)
             }
-            Column {
-                id: taskColumn
 
-                x: 10
-                y: 2
-                width: parent.width - 20
+            onHeightChanged: Qt.callLater(showBottom)
+            onContentHeightChanged: Qt.callLater(showBottom)
 
-                AbstractButton {
-                    id: tasksKey
+            ColumnLayout {
+                id: stack
 
-                    width: parent.width
-                    implicitHeight: KodosiTheme.scaled(22)
-                    hoverEnabled: true
-                    activeFocusOnTab: true
-                    objectName: "chat.tasks"
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Tasks: %1 of %2 done").arg(tasks.done).arg(tasks.list.length)
-                    Accessible.description: tasks.open ? qsTr("Hide the tasks") : qsTr("Show the tasks")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.description
-                    ToolTip.delay: Tip.delay
-                    onClicked: tasks.open = !tasks.open
+                width: panels.width
+                height: Math.max(panels.height, Layout.minimumHeight)
+                spacing: dock.spacing
 
-                    background: Rectangle {
-                        radius: KodosiTheme.radiusXs
-                        color: "transparent"
-                        border.width: tasksKey.visualFocus ? 1.5 : 0
-                        border.color: root.look.accentStrong
+                ChatActivity {
+                    id: activity
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: Math.min(implicitHeight, 28)
+                    chat: root.chat
+                    session: root.session
+                    look: root.look
+                    agent: root.agent
+                    room: Math.max(48, Math.min(KodosiTheme.scaled(220), root.aboveComposer * (root.chat.ask.id ? 0.22 : 0.4)))
+                    onTerminalRequested: root.terminalRequested()
+                    onLinkActivated: link => root.linkActivated(link)
+                    onPictureOpened: name => root.pictureOpened(name)
+                }
+                Repeater {
+                    model: root.chat.ask.id ? [root.chat.ask] : []
+                    ChatAskCard {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 76
+                        enabled: root.chat.canWrite
+                        ask: modelData
+                        chat: root.chat
+                        session: root.session
+                        look: root.look
+                        room: root.askRoom
+                        onTerminalRequested: root.terminalRequested()
+                        onLinkActivated: link => root.linkActivated(link)
                     }
-                    contentItem: RowLayout {
+                }
+                Repeater {
+                    readonly property string warning: !root.chat.unconfirmed ? ""
+                        : root.chat.canWrite ? qsTr("Your answer was not confirmed. Check before sending again.")
+                        : qsTranslate("ReconnectingNotice", "Reconnecting")
+                    model: [root.chat.failure || warning, root.chat.refusal].filter(words => words.length > 0)
+
+                    RowLayout {
+                        id: failure
+
+                        required property string modelData
+
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 6
                         spacing: 7
 
-                        KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(11)
-                            Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "tasks"
-                            color: root.look.inkMuted
+                        Rectangle {
+                            implicitWidth: 6
+                            implicitHeight: 6
+                            radius: 3
+                            color: root.look.caution
                         }
                         PlainLabel {
-                            text: tasks.done + "/" + tasks.list.length
-                            color: root.look.inkMuted
-                            font.family: "monospace"
-                            font.pixelSize: KodosiTheme.fontCaption
-                        }
-                        RollingText {
                             Layout.fillWidth: true
-                            visible: !tasks.open && tasks.current !== null
-                            text: tasks.current ? tasks.current.text : ""
-                            color: root.look.ink
-                            font.pixelSize: KodosiTheme.fontFootnote
-                            elide: Text.ElideRight
-                        }
-                        Item {
-                            Layout.fillWidth: true
-                            visible: tasks.open || tasks.current === null
-                        }
-                        KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(11)
-                            Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "disclosure"
-                            rotation: tasks.open ? 90 : 0
-                            color: root.look.inkFaint
-
-                            Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-                        }
-                    }
-                }
-                Column {
-                    width: parent.width
-                    visible: tasks.open
-                    leftPadding: 2
-                    bottomPadding: 4
-                    spacing: 3
-
-                    Repeater {
-                        model: tasks.open ? tasks.list : []
-
-                        Row {
-                            id: task
-
-                            required property var modelData
-
-                            width: parent.width
-                            spacing: 7
-                            Accessible.role: Accessible.StaticText
-                            Accessible.name: modelData.state === "done" ? qsTr("Done") + ", " + modelData.text : modelData.text
-
-                            Item {
-                                width: 12
-                                height: 15
-
-                                KIcon {
-                                    anchors.centerIn: parent
-                                    width: 12
-                                    height: 12
-                                    visible: task.modelData.state === "done"
-                                    name: "check"
-                                    color: root.look.ready
-                                }
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    visible: task.modelData.state !== "done"
-                                    width: 7
-                                    height: 7
-                                    radius: 3.5
-                                    color: task.modelData.state === "working" ? root.look.ink : "transparent"
-                                    border.width: task.modelData.state === "working" ? 0 : 1.2
-                                    border.color: root.look.inkFaint
-                                }
-                            }
-                            PlainLabel {
-                                width: parent.width - 19
-                                text: task.modelData.text
-                                color: task.modelData.state === "working" ? root.look.ink : root.look.inkMuted
-                                font.pixelSize: KodosiTheme.fontFootnote
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Item {
-            id: helpers
-
-            readonly property var list: root.chat.helpers
-            property bool open: true
-            property var saying: []
-
-            Layout.fillWidth: true
-            implicitHeight: helperColumn.implicitHeight + 4
-            visible: list.length > 0
-
-            Bezel {
-                anchors.fill: parent
-                radius: 13
-                quiet: true
-                look: root.look
-                fill: root.look.raised
-            }
-            Column {
-                id: helperColumn
-
-                x: 10
-                y: 2
-                width: parent.width - 20
-
-                AbstractButton {
-                    id: helpersKey
-
-                    width: parent.width
-                    implicitHeight: KodosiTheme.scaled(22)
-                    hoverEnabled: true
-                    activeFocusOnTab: true
-                    objectName: "chat.helpers"
-                    Accessible.role: Accessible.Button
-                    Accessible.name: helpersWords.text
-                    Accessible.description: helpers.open ? qsTr("Hide the helpers") : qsTr("Show the helpers")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.description
-                    ToolTip.delay: Tip.delay
-                    onClicked: helpers.open = !helpers.open
-
-                    background: Rectangle {
-                        radius: KodosiTheme.radiusXs
-                        color: "transparent"
-                        border.width: helpersKey.visualFocus ? 1.5 : 0
-                        border.color: root.look.accentStrong
-                    }
-                    contentItem: RowLayout {
-                        spacing: 7
-
-                        KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(11)
-                            Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "agents"
-                            color: root.look.inkMuted
-                        }
-                        PlainLabel {
-                            id: helpersWords
-
-                            Layout.fillWidth: true
-                            text: qsTr("%n helpers work", "", helpers.list.length)
+                            text: failure.modelData
                             color: root.look.inkMuted
                             font.pixelSize: KodosiTheme.fontFootnote
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
                             elide: Text.ElideRight
                         }
-                        KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(11)
-                            Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "disclosure"
-                            rotation: helpers.open ? 90 : 0
-                            color: root.look.inkFaint
-
-                            Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-                        }
                     }
-                }
-                Column {
-                    width: parent.width
-                    visible: helpers.open
-                    leftPadding: 2
-                    bottomPadding: 6
-                    spacing: 8
-
-                    Repeater {
-                        model: Models.KeyedList { values: helpers.open ? helpers.list : [] }
-
-                        AbstractButton {
-                            id: helper
-
-                            required property var modelData
-                            readonly property string kind: modelData.kind || ""
-                            readonly property string task: modelData.task || ""
-                            readonly property int steps: modelData.steps ?? 0
-                            readonly property var doing: modelData.doing || null
-                            readonly property string said: modelData.said || ""
-                            readonly property string saidWords: modelData.saidWords || ""
-                            readonly property bool says: helpers.saying.includes(modelData.id)
-                            readonly property string stepWords: qsTr("%n steps", "", steps)
-
-                            width: parent.width - 2
-                            implicitHeight: helperRow.implicitHeight
-                            hoverEnabled: true
-                            activeFocusOnTab: true
-                            objectName: "chat.helper." + modelData.id
-                            Accessible.role: Accessible.Button
-                            Accessible.name: [kind.length > 0 && task.length > 0 ? kind + " · " + task : kind + task, doing ? doing.target : "",
-                                doing || steps > 0 ? stepWords : "", says ? saidWords : ""].filter(part => part.length > 0).join(", ")
-                            Accessible.description: says ? qsTr("Hide what the helper said") : qsTr("Show what the helper said")
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.description
-                            ToolTip.delay: Tip.delay
-                            onClicked: helpers.saying = says ? helpers.saying.filter(key => key !== modelData.id) : helpers.saying.concat([modelData.id])
-
-                            background: Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: -3
-                                radius: KodosiTheme.radiusXs
-                                color: "transparent"
-                                border.width: helper.visualFocus ? 1.5 : 0
-                                border.color: root.look.accentStrong
-                            }
-                            contentItem: Row {
-                                id: helperRow
-
-                                spacing: 8
-
-                                AgentMark {
-                                    size: 18
-                                    program: root.session.program || ""
-                                    account: root.session.programAccount ?? -1
-                                    working: true
-                                }
-                                Column {
-                                    width: helper.width - 26
-                                    spacing: 2
-
-                                    Row {
-                                        width: parent.width
-
-                                        PlainLabel {
-                                            id: kindWords
-
-                                            width: Math.min(implicitWidth, parent.width)
-                                            visible: helper.kind.length > 0
-                                            text: helper.kind
-                                            color: root.look.ink
-                                            font.pixelSize: KodosiTheme.fontFootnote
-                                            font.weight: Font.DemiBold
-                                            elide: Text.ElideRight
-                                        }
-                                        PlainLabel {
-                                            width: Math.max(0, parent.width - (kindWords.visible ? kindWords.width : 0))
-                                            visible: helper.task.length > 0
-                                            text: helper.kind.length > 0 ? " " + helper.task : helper.task
-                                            color: helper.kind.length > 0 ? root.look.inkMuted : root.look.ink
-                                            font.pixelSize: KodosiTheme.fontFootnote
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                    Row {
-                                        width: parent.width
-                                        visible: helper.doing !== null || helper.steps > 0
-                                        spacing: 6
-
-                                        KIcon {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            visible: helper.doing !== null
-                                            width: KodosiTheme.scaled(15)
-                                            height: KodosiTheme.scaled(11)
-                                            name: helper.doing ? helper.doing.icon || "tools" : "tools"
-                                            color: root.look.inkFaint
-                                        }
-                                        PlainLabel {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            visible: helper.doing !== null
-                                            width: Math.max(0, Math.min(implicitWidth, parent.width - 27 - stepsWords.implicitWidth))
-                                            text: helper.doing ? helper.doing.target : ""
-                                            color: root.look.inkMuted
-                                            font.family: "monospace"
-                                            font.pixelSize: KodosiTheme.fontCaption
-                                            elide: Text.ElideMiddle
-                                        }
-                                        PlainLabel {
-                                            id: stepsWords
-
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: helper.stepWords
-                                            color: root.look.inkFaint
-                                            font.pixelSize: KodosiTheme.fontCaption
-                                            font.features: { "tnum": 1 }
-                                        }
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        visible: helper.says && helper.said.length > 0
-                                        topPadding: 2
-                                        text: helper.says ? Prose.styled(helper.said, root.look) : ""
-                                        textFormat: Text.RichText
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 6
-                                        elide: Text.ElideRight
-                                        color: root.look.inkMuted
-                                        linkColor: root.look.accentStrong
-                                        font.family: KodosiTheme.fontFamily
-                                        font.pixelSize: KodosiTheme.fontFootnote
-                                        onLinkActivated: link => root.linkActivated(link)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Repeater {
-            model: Models.KeyedList { values: root.chat.queued }
-
-            Item {
-                id: waiting
-
-                required property var modelData
-                readonly property string refusal: modelData.refused || ""
-                readonly property bool terminal: modelData.terminal === true
-                readonly property string given: modelData.given || ""
-                readonly property string words: modelData.text || ""
-                readonly property var pictures: modelData.pictures || []
-                readonly property var files: modelData.files || []
-                readonly property bool attached: pictures.length > 0 || files.length > 0
-                readonly property real widest: width - (given.length > 0 ? 40 : 68)
-                readonly property real gap: words.length > 0 && attached ? 6 : 0
-                readonly property real wordsWidth: handed.active ? handed.implicitWidth
-                    : (words.length > 0 ? queuedText.implicitWidth : 0) + gap + (attached ? tiles.width : 0)
-
-                Layout.fillWidth: true
-                implicitHeight: queuedColumn.implicitHeight
-
-                KIconButton {
-                    visible: waiting.given.length === 0
-                    x: queuedColumn.x + bubble.x - width - 6
-                    y: (bubble.height - height) / 2
-                    glyph: "close"
-                    size: 22
-                    terminalLook: root.look
-                    objectName: "chat.queued.remove." + waiting.modelData.id
-                    Accessible.id: objectName
-                    Accessible.name: qsTr("Remove")
-                    onClicked: root.chat.unqueue(waiting.modelData.id)
-                }
-                Column {
-                    id: queuedColumn
-
-                    anchors.right: parent.right
-                    width: Math.min(waiting.widest, Math.max(waiting.wordsWidth + 40,
-                        showTerminal.visible ? showTerminal.implicitWidth : 0))
-                    spacing: 4
-
-                    Item {
-                        id: bubble
-
-                        readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
-                        readonly property real wordsTop: 8 + (tiles.visible ? Math.max(0, (tiles.height - lineHeight) / 2) : 0)
-
-                        anchors.right: parent.right
-                        width: Math.min(waiting.wordsWidth + 40, parent.width)
-                        height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.y - 8 + queuedWords.height : 0,
-                            tiles.visible ? tiles.height : 0)) + 16
-                        ToolTip.visible: bubbleHover.hovered
-                        ToolTip.text: waitingSign.Accessible.name
-                        ToolTip.delay: Tip.delay
-
-                        Raised {
-                            anchors.fill: parent
-                            radius: 14
-                            look: root.look
-                            fill: root.look.lifted
-                        }
-
-                        HoverHandler { id: bubbleHover }
-
-                        KIcon {
-                            id: waitingSign
-
-                            x: 12
-                            y: bubble.wordsTop + 3
-                            width: 10
-                            height: 10
-                            name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
-                                : waiting.given.length > 0 ? "check" : "clock"
-                            color: !waiting.terminal && waiting.refusal.length > 0 ? root.look.caution : root.look.inkFaint
-                            Accessible.role: Accessible.StaticText
-                            Accessible.name: waiting.terminal ? qsTr("Command needs terminal view")
-                                : waiting.refusal.length > 0 ? waiting.refusal
-                                : waiting.given === "step" ? qsTr("%1 reads this before its next step.").arg(root.agent)
-                                : waiting.given === "turn" ? qsTr("%1 reads this after its turn.").arg(root.agent)
-                                : qsTr("Waiting for %1").arg(root.agent)
-                        }
-                        Item {
-                            id: queuedWords
-
-                            x: 28
-                            y: bubble.wordsTop
-                            visible: !handed.active && waiting.words.length > 0
-                            width: Math.max(0, bubble.width - 40 - waiting.gap - (tiles.visible ? tiles.width : 0))
-                            height: queuedText.lineCount > 2 ? Math.ceil(bubble.lineHeight * 2) : queuedText.contentHeight
-                            clip: true
-
-                            KReadOnlyText {
-                                id: queuedText
-
-                                width: parent.width
-                                text: waiting.words
-                                color: root.look.ink
-                                font.pixelSize: KodosiTheme.fontFootnote
-                                selectionColor: root.look.accent
-                                selectedTextColor: root.look.accentInk
-                                objectName: "chat.queued.words." + waiting.modelData.id
-                            }
-                        }
-                        Loader {
-                            id: handed
-
-                            x: 28
-                            y: 8
-                            active: !!waiting.modelData.handoff
-                            sourceComponent: ChatHandOff {
-                                handoff: waiting.modelData.handoff
-                                look: root.look
-                                widest: waiting.widest - 40
-                                pixelSize: KodosiTheme.fontFootnote
-                                markSize: 15
-                            }
-                        }
-                        Flow {
-                            id: tiles
-
-                            readonly property real room: (waiting.widest - 40) / (waiting.words.length > 0 ? 2 : 1)
-
-                            x: queuedWords.visible ? queuedWords.x + queuedWords.width + waiting.gap : 28
-                            y: 8 + Math.max(0, (bubble.lineHeight - height) / 2)
-                            visible: !handed.active && waiting.attached
-                            width: Math.min(room, queuedPictures.width + queuedFiles.width
-                                + (queuedPictures.visible && queuedFiles.visible ? spacing : 0))
-                            spacing: 4
-
-                            ChatPictures {
-                                id: queuedPictures
-
-                                chat: root.chat
-                                pictures: waiting.pictures
-                                kind: "queue"
-                                room: tiles.room
-                                look: root.look
-                                onOpened: name => root.pictureOpened(name)
-                            }
-                            ChatFiles {
-                                id: queuedFiles
-
-                                files: waiting.files
-                                size: 24
-                                widest: tiles.room
-                                look: root.look
-                            }
-                        }
-                    }
-                    AbstractButton {
-                        id: showTerminal
-
-                        anchors.right: parent.right
-                        visible: waiting.terminal
-                        implicitWidth: showRow.implicitWidth + 16
-                        implicitHeight: KodosiTheme.scaled(20)
-                        hoverEnabled: true
-                        activeFocusOnTab: true
-                        objectName: "chat.queued.terminal"
-                        Accessible.role: Accessible.Button
-                        Accessible.name: showWords.text
-                        onClicked: root.terminalRequested()
-
-                        background: Rectangle {
-                            radius: height / 2
-                            color: root.look.accentSoft
-                            border.width: showTerminal.visualFocus ? 1.5 : 0
-                            border.color: root.look.accentStrong
-                        }
-                        contentItem: Item {
-                            Row {
-                                id: showRow
-
-                                anchors.centerIn: parent
-                                spacing: 4
-
-                                KIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: KodosiTheme.scaled(10)
-                                    height: KodosiTheme.scaled(10)
-                                    name: "terminal"
-                                    color: showWords.color
-                                }
-                                PlainLabel {
-                                    id: showWords
-
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: qsTr("Command needs terminal view")
-                                    color: showTerminal.hovered ? root.look.accent : root.look.accentStrong
-                                    font.pixelSize: KodosiTheme.fontCaption
-                                    font.weight: Font.Medium
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Repeater {
-            model: root.chat.ask.id ? [root.chat.ask] : []
-            ChatAskCard {
-                required property var modelData
-                Layout.fillWidth: true
-                enabled: root.chat.canWrite
-                ask: modelData
-                chat: root.chat
-                session: root.session
-                look: root.look
-                room: root.askRoom
-                onLinkActivated: link => root.linkActivated(link)
-            }
-        }
-        Repeater {
-            model: [root.chat.failure, root.chat.refusal].filter(words => words.length > 0)
-
-            RowLayout {
-                id: failure
-
-                required property string modelData
-
-                Layout.fillWidth: true
-                Layout.leftMargin: 6
-                spacing: 7
-
-                Rectangle {
-                    implicitWidth: 6
-                    implicitHeight: 6
-                    radius: 3
-                    color: root.look.caution
                 }
                 PlainLabel {
                     Layout.fillWidth: true
-                    text: failure.modelData
-                    color: root.look.inkMuted
+                    Layout.topMargin: 10
+                    Layout.bottomMargin: 10
+                    visible: root.away
+                    text: qsTr("No agent runs in this session")
+                    color: root.look.inkFaint
                     font.pixelSize: KodosiTheme.fontFootnote
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    objectName: "chat.away"
                 }
-            }
-        }
-        PlainLabel {
-            Layout.fillWidth: true
-            Layout.topMargin: 10
-            Layout.bottomMargin: 10
-            visible: root.away
-            text: qsTr("No agent runs in this session")
-            color: root.look.inkFaint
-            font.pixelSize: KodosiTheme.fontFootnote
-            horizontalAlignment: Text.AlignHCenter
-            objectName: "chat.away"
-        }
-        Item {
-            id: commandList
+                Item {
+                    id: commandList
 
-            readonly property real rowHeight: KodosiTheme.scaled(44)
+                    readonly property real rowHeight: KodosiTheme.scaled(44)
 
-            Layout.fillWidth: true
-            implicitHeight: Math.min(commandView.contentHeight, rowHeight * 6.5) + 8
-            visible: root.suggestions.length > 0 && !root.away && root.chat.canWrite
-            objectName: "chat.commands"
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Commands")
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: Math.min(implicitHeight, rowHeight + 8)
+                    implicitHeight: Math.min(commandView.contentHeight, rowHeight * 6.5) + 8
+                    visible: root.suggestions.length > 0 && !root.away && root.chat.canWrite
+                    objectName: "chat.commands"
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("Commands")
 
-            Raised {
-                anchors.fill: parent
-                radius: KodosiTheme.radiusLg
-                look: root.look
-                fill: root.look.raised
-            }
-            ListView {
-                id: commandView
-
-                anchors.fill: parent
-                anchors.margins: 4
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                model: root.suggestions
-                ScrollBar.vertical: KScrollBar {}
-
-                delegate: AbstractButton {
-                    id: commandRow
-
-                    required property var modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: commandList.rowHeight
-                    hoverEnabled: true
-                    focusPolicy: Qt.NoFocus
-                    objectName: "chat.command." + modelData.name
-                    Accessible.role: Accessible.Button
-                    Accessible.name: "/" + modelData.name
-                    Accessible.description: [modelData.hint, modelData.origin, modelData.description,
-                        modelData.terminal ? qsTr("Command needs terminal view") : ""].filter(Boolean).join(" · ")
-                    onHoveredChanged: {
-                        if (hovered)
-                            root.picked = index
-                    }
-                    onClicked: root.choose(modelData)
-
-                    background: SelectionPill {
-                        visible: commandRow.index === Math.min(root.picked, root.suggestions.length - 1)
+                    Raised {
+                        anchors.fill: parent
+                        radius: KodosiTheme.radiusLg
                         look: root.look
+                        fill: root.look.raised
                     }
-                    contentItem: Item {
-                        PlainLabel {
-                            x: 10
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 2
-                            width: parent.width - 20
-                            text: [commandRow.modelData.origin, commandRow.modelData.description].filter(Boolean).join("  ")
-                            color: root.look.inkMuted
-                            font.pixelSize: KodosiTheme.fontCaption
-                            elide: Text.ElideRight
-                        }
-                        Row {
-                            x: 10
-                            width: parent.width - 20
-                            anchors.top: parent.top
-                            anchors.topMargin: 2
-                            spacing: 10
+                    SuggestionList {
+                        id: commandView
 
-                            PlainLabel {
-                                id: commandName
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        model: root.suggestions
+                        highlighted: root.picked
 
-                                width: Math.min(implicitWidth, parent.width * (commandRow.modelData.terminal ? 0.6 : 1))
-                                text: "/" + commandRow.modelData.name + (commandRow.modelData.hint ? " " + commandRow.modelData.hint : "")
-                                color: root.look.ink
-                                font.family: "monospace"
-                                font.pixelSize: KodosiTheme.fontFootnote
-                                elide: Text.ElideRight
+                        delegate: AbstractButton {
+                            id: commandRow
+
+                            required property var modelData
+                            required property int index
+
+                            width: ListView.view.width
+                            implicitHeight: commandList.rowHeight
+                            hoverEnabled: true
+                            focusPolicy: Qt.NoFocus
+                            objectName: "chat.command." + modelData.name
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "/" + modelData.name
+                            Accessible.description: [modelData.hint, modelData.origin, modelData.description,
+                                modelData.terminal ? qsTr("Command needs terminal view") : ""].filter(Boolean).join(" · ")
+                            onHoveredChanged: {
+                                if (hovered)
+                                    root.picked = index
                             }
-                            Rectangle {
-                                anchors.verticalCenter: commandName.verticalCenter
-                                visible: commandRow.modelData.terminal === true
-                                width: Math.min(viewRow.implicitWidth + 16, Math.max(0, parent.width - commandName.width - 10))
-                                height: KodosiTheme.scaled(20)
-                                radius: height / 2
-                                color: root.look.accentSoft
-                                clip: true
+                            onClicked: root.choose(modelData)
 
+                            background: SelectionPill {
+                                visible: commandRow.ListView.isCurrentItem
+                                look: root.look
+                            }
+                            contentItem: Item {
+                                PlainLabel {
+                                    x: 10
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 2
+                                    width: parent.width - 20
+                                    text: [commandRow.modelData.origin, commandRow.modelData.description].filter(Boolean).join("  ")
+                                    color: root.look.inkMuted
+                                    font.pixelSize: KodosiTheme.fontCaption
+                                    elide: Text.ElideRight
+                                }
                                 Row {
-                                    id: viewRow
+                                    x: 10
+                                    width: parent.width - 20
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 2
+                                    spacing: 10
 
-                                    anchors.centerIn: parent
-                                    spacing: 4
-
-                                    KIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: KodosiTheme.scaled(10)
-                                        height: KodosiTheme.scaled(10)
-                                        name: "terminal"
-                                        color: root.look.accentStrong
-                                    }
                                     PlainLabel {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: qsTr("Command needs terminal view")
-                                        color: root.look.accentStrong
-                                        font.pixelSize: KodosiTheme.fontCaption
-                                        font.weight: Font.Medium
+                                        id: commandName
+
+                                        width: Math.min(implicitWidth, parent.width * (commandRow.modelData.terminal ? 0.6 : 1))
+                                        text: "/" + commandRow.modelData.name + (commandRow.modelData.hint ? " " + commandRow.modelData.hint : "")
+                                        color: root.look.ink
+                                        font.family: "monospace"
+                                        font.pixelSize: KodosiTheme.fontFootnote
+                                        elide: Text.ElideRight
+                                    }
+                                    Rectangle {
+                                        anchors.verticalCenter: commandName.verticalCenter
+                                        visible: commandRow.modelData.terminal === true
+                                        width: Math.min(viewRow.implicitWidth + 16, Math.max(0, parent.width - commandName.width - 10))
+                                        height: KodosiTheme.scaled(20)
+                                        radius: height / 2
+                                        color: root.look.accentSoft
+                                        clip: true
+
+                                        Row {
+                                            id: viewRow
+
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            KIcon {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: KodosiTheme.scaled(10)
+                                                height: KodosiTheme.scaled(10)
+                                                name: "terminal"
+                                                color: root.look.accentStrong
+                                            }
+                                            PlainLabel {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: qsTr("Command needs terminal view")
+                                                color: root.look.accentStrong
+                                                font.pixelSize: KodosiTheme.fontCaption
+                                                font.weight: Font.Medium
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
-        MentionList {
-            Layout.fillWidth: true
-            visible: root.mentions.length > 0 && !root.away && root.chat.canWrite
-            suggestions: root.mentions
-            highlighted: root.highlighted
-            look: root.look
-            identifier: "chat.mention"
-            onPicked: target => root.mention(target)
-            onMenuRequested: (target, row, position) => {
-                peerMenu.target = target
-                peerMenu.popupFor(row, position)
+                MentionList {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 42
+                    visible: root.mentions.length > 0 && !root.away && root.chat.canWrite
+                    suggestions: root.mentions
+                    highlighted: root.highlighted
+                    look: root.look
+                    identifier: "chat.mention"
+                    onPicked: target => root.mention(target)
+                    onMenuRequested: (target, row, position) => {
+                        peerMenu.target = target
+                        peerMenu.popupFor(row, position)
+                    }
+                }
             }
         }
         Item {
             id: composerArea
 
-            readonly property real filesHeight: drafted.visible ? drafted.height + 4 : 0
-
+            readonly property real filesHeight: tray.visible ? tray.height + 4 : 0
             readonly property real keysHeight: 30
+            readonly property real minimumText: Math.min(field.implicitHeight, 40)
 
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: minimumText + keysHeight + 10 + (tray.visible ? 36 : 0)
             visible: !root.away
-            implicitHeight: Math.min(176, field.implicitHeight) + filesHeight + keysHeight + 10
+            implicitHeight: Math.min(176, field.implicitHeight) + keysHeight + 10 + (tray.visible ? tray.implicitHeight + 4 : 0)
 
             Behavior on implicitHeight { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
@@ -931,164 +436,186 @@ Item {
             TapHandler {
                 onTapped: field.forceActiveFocus()
             }
-            Flow {
-                id: drafted
+            Flickable {
+                id: tray
 
                 x: 11
                 y: 7
                 width: parent.width - 22
                 visible: root.chat.pictures.length > 0 || root.chat.files.length > 0 || root.chat.preparing > 0
-                spacing: 8
+                implicitHeight: Math.min(contentHeight, 112)
+                height: Math.max(0, Math.min(implicitHeight, parent.height - composerArea.keysHeight - composerArea.minimumText - 14))
+                contentWidth: width
+                contentHeight: drafted.implicitHeight
+                interactive: contentHeight > height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: KScrollBar {}
 
-                Repeater {
-                    model: root.chat.pictures
-
-                    Item {
-                        id: draftPicture
-
-                        required property var modelData
-                        required property int index
-
-                        width: 52
-                        height: 52
-                        objectName: "chat.draft.picture." + index
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: qsTr("Picture")
-
-                        Rectangle {
-                            id: frame
-
-                            y: 4
-                            width: 48
-                            height: 48
-                            radius: KodosiTheme.radiusMd
-                            color: root.look.raised
-
-                            KIcon {
-                                anchors.centerIn: parent
-                                visible: thumbnail.status !== Image.Ready
-                                width: 20
-                                height: 20
-                                name: "picture"
-                                color: root.look.inkMuted
-                            }
-                            Image {
-                                id: thumbnail
-
-                                anchors.fill: parent
-                                source: draftPicture.modelData.thumbnail
-                                fillMode: Image.PreserveAspectCrop
-                                smooth: true
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: -5
-                                radius: frame.radius + 5
-                                color: "transparent"
-                                border.width: 5
-                                border.color: root.look.lifted
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: frame.radius
-                                color: "transparent"
-                                border.width: 1
-                                border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
-                            }
-                        }
-                        DraftRemoveKey {
-                            x: frame.width - width + 4
-                            objectName: "chat.draft.picture.remove." + draftPicture.index
-                            onClicked: root.chat.removePicture(draftPicture.index)
-                        }
-                    }
+                function reveal(entry: Item): void {
+                    const bottom = entry.y + Math.min(entry.height, height)
+                    if (entry.y < contentY)
+                        contentY = entry.y
+                    else if (bottom > contentY + height)
+                        contentY = bottom - height
                 }
-                Repeater {
-                    model: root.chat.preparing
 
-                    Item {
-                        required property int index
+                Flow {
+                    id: drafted
 
-                        width: 52
-                        height: 52
-                        objectName: "chat.draft.picture.preparing." + index
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: qsTr("Picture")
+                    width: tray.width
+                    spacing: 8
 
-                        Rectangle {
-                            y: 4
-                            width: 48
-                            height: 48
-                            radius: KodosiTheme.radiusMd
-                            color: root.look.raised
-                            border.width: 1
-                            border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+                    Repeater {
+                        model: root.chat.pictures
 
-                            Spinner {
-                                anchors.centerIn: parent
-                                size: 14
-                            }
-                        }
-                    }
-                }
-                Repeater {
-                    model: root.chat.files
+                        Item {
+                            id: draftPicture
 
-                    Item {
-                        id: draftFile
+                            required property var modelData
+                            required property int index
 
-                        required property var modelData
-                        required property int index
+                            width: 52
+                            height: 52
+                            objectName: "chat.draft.picture." + index
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: qsTr("Picture")
 
-                        width: fileFrame.width + 4
-                        height: 52
-                        objectName: "chat.draft.file." + index
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: draftFile.modelData.name
+                            Rectangle {
+                                id: frame
 
-                        Rectangle {
-                            id: fileFrame
-
-                            y: 4
-                            width: fileRow.implicitWidth + 28
-                            height: 48
-                            radius: KodosiTheme.radiusMd
-                            color: root.look.raised
-                            border.width: 1
-                            border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
-
-                            Row {
-                                id: fileRow
-
-                                x: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 8
+                                y: 4
+                                width: 48
+                                height: 48
+                                radius: KodosiTheme.radiusMd
+                                color: root.look.raised
 
                                 KIcon {
-                                    id: fileMark
-
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: KodosiTheme.scaled(18)
-                                    height: width
-                                    name: "doc"
+                                    anchors.centerIn: parent
+                                    visible: thumbnail.status !== Image.Ready
+                                    width: 20
+                                    height: 20
+                                    name: "picture"
                                     color: root.look.inkMuted
                                 }
-                                PlainLabel {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(0, Math.min(implicitWidth, KodosiTheme.scaled(180),
-                                        drafted.width - 4 - 28 - fileMark.width - fileRow.spacing))
-                                    text: draftFile.modelData.name
-                                    color: root.look.ink
-                                    font.pixelSize: KodosiTheme.fontFootnote
-                                    elide: Text.ElideMiddle
-                                    Accessible.ignored: true
+                                Image {
+                                    id: thumbnail
+
+                                    anchors.fill: parent
+                                    source: draftPicture.modelData.thumbnail
+                                    fillMode: Image.PreserveAspectCrop
+                                    smooth: true
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -5
+                                    radius: frame.radius + 5
+                                    color: "transparent"
+                                    border.width: 5
+                                    border.color: root.look.lifted
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: frame.radius
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+                                }
+                            }
+                            DraftRemoveKey {
+                                x: frame.width - width + 4
+                                objectName: "chat.draft.picture.remove." + draftPicture.index
+                                onClicked: root.chat.removePicture(draftPicture.index)
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: root.chat.preparing
+
+                        Item {
+                            required property int index
+
+                            width: 52
+                            height: 52
+                            objectName: "chat.draft.picture.preparing." + index
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: qsTr("Picture")
+
+                            Rectangle {
+                                y: 4
+                                width: 48
+                                height: 48
+                                radius: KodosiTheme.radiusMd
+                                color: root.look.raised
+                                border.width: 1
+                                border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+
+                                Spinner {
+                                    anchors.centerIn: parent
+                                    size: 14
                                 }
                             }
                         }
-                        DraftRemoveKey {
-                            x: fileFrame.width - width + 4
-                            objectName: "chat.draft.file.remove." + draftFile.index
-                            onClicked: root.chat.removeFile(draftFile.index)
+                    }
+                    Repeater {
+                        model: root.chat.files
+
+                        Item {
+                            id: draftFile
+
+                            required property var modelData
+                            required property int index
+
+                            width: fileFrame.width + 4
+                            height: 52
+                            objectName: "chat.draft.file." + index
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: draftFile.modelData.name
+
+                            Rectangle {
+                                id: fileFrame
+
+                                y: 4
+                                width: fileRow.implicitWidth + 28
+                                height: 48
+                                radius: KodosiTheme.radiusMd
+                                color: root.look.raised
+                                border.width: 1
+                                border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+
+                                Row {
+                                    id: fileRow
+
+                                    x: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    KIcon {
+                                        id: fileMark
+
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: KodosiTheme.scaled(18)
+                                        height: width
+                                        name: "doc"
+                                        color: root.look.inkMuted
+                                    }
+                                    PlainLabel {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(0, Math.min(implicitWidth, KodosiTheme.scaled(180),
+                                            drafted.width - 4 - 28 - fileMark.width - fileRow.spacing))
+                                        text: draftFile.modelData.name
+                                        color: root.look.ink
+                                        font.pixelSize: KodosiTheme.fontFootnote
+                                        elide: Text.ElideMiddle
+                                        Accessible.ignored: true
+                                    }
+                                }
+                            }
+                            DraftRemoveKey {
+                                x: fileFrame.width - width + 4
+                                objectName: "chat.draft.file.remove." + draftFile.index
+                                onClicked: root.chat.removeFile(draftFile.index)
+                            }
                         }
                     }
                 }
@@ -1109,7 +636,7 @@ Item {
                         cursorPosition = length
                     }
 
-                    placeholderText: root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
+                    placeholderText: root.inTerminal ? "" : root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
                     placeholderTextColor: root.look.inkFaint
                     color: root.look.ink
                     selectionColor: root.look.accent
@@ -1122,7 +649,7 @@ Item {
                     leftPadding: 10
                     rightPadding: 0
                     background: null
-                    enabled: root.chat.canWrite
+                    enabled: root.chat.canWrite && !root.inTerminal
                     objectName: "chat.input"
                     Accessible.id: objectName
                     Accessible.name: placeholderText

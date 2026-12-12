@@ -1,14 +1,13 @@
 use std::{fs, path::Path, time::SystemTime};
 
 use super::{
-    ConversationListPage, ConversationRef, Provider,
+    ConversationListPage, Provider, history,
     page::{self, Page},
     storage,
 };
 
 const MAX_SCAN_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_PAGE_BYTES: usize = 512 * 1024;
-const MAX_TITLE_BYTES: usize = 1_024;
 
 pub(super) fn discover(
     state_root: &Path,
@@ -20,21 +19,12 @@ pub(super) fn discover(
 ) -> Result<ConversationListPage, String> {
     let limit = storage::bounded("limit", limit.unwrap_or(50), 100)?;
     let max_bytes = storage::bounded("maxBytes", max_bytes.unwrap_or(128 * 1024), MAX_PAGE_BYTES)?;
-    if provider == Provider::Claude {
-        return claude_page(state_root, directory, cursor, limit, max_bytes);
+    match provider {
+        Provider::Claude => claude_page(state_root, directory, cursor, limit, max_bytes),
+        Provider::Copilot => {
+            history::copilot(state_root, Some(directory), cursor, limit, max_bytes)
+        }
     }
-    let mut items = copilot(state_root, directory)?;
-    items.sort_by(|left, right| {
-        right
-            .updated_at
-            .cmp(&left.updated_at)
-            .then_with(|| right.created_at.cmp(&left.created_at))
-            .then_with(|| {
-                left.native_conversation_id
-                    .cmp(&right.native_conversation_id)
-            })
-    });
-    paginate(&items, provider, cursor, limit, max_bytes)
 }
 
 fn claude_page(
@@ -69,7 +59,7 @@ fn claude_page(
         let Some(id) = name.strip_suffix(".jsonl") else {
             continue;
         };
-        if storage::conversation_id(id).is_err() {
+        if storage::validate_conversation_id(id).is_err() {
             continue;
         }
         let Ok(metadata) = entry.metadata() else {
@@ -102,8 +92,6 @@ fn claude_page(
     };
     let mut page = Page::new(max_bytes);
     let mut scan_bytes = 0_u64;
-    let mut last_id: Option<String> = None;
-    let mut has_more = false;
     for (_, _, id, name) in files.iter().skip(start) {
         let Ok(mut file) = storage::open_file(&project, name) else {
             continue;
@@ -118,91 +106,9 @@ fn claude_page(
         else {
             continue;
         };
-        if page.len() >= limit {
-            has_more = true;
-            break;
-        }
-        if !page.add(item)? {
-            has_more = true;
-            break;
-        }
-        last_id = Some(id.clone());
-    }
-    Ok(page.end(
-        Provider::Claude,
-        has_more.then_some(last_id).flatten().as_deref(),
-    ))
-}
-
-fn copilot(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, String> {
-    let Some(connection) = storage::copilot_index(state_root)? else {
-        return Ok(Vec::new());
-    };
-    let mut statement = connection.prepare(
-        "SELECT substr(id, 1, 64), substr(summary, 1, 1024), substr(created_at, 1, 128), substr(updated_at, 1, 128)
-         FROM sessions WHERE cwd = ? ORDER BY COALESCE(updated_at, created_at) DESC, id ASC LIMIT 4097",
-    ).map_err(|error| format!("Could not query Copilot conversations: {error}"))?;
-    let rows = statement
-        .query_map([directory.to_string_lossy().as_ref()], |row| {
-            Ok(ConversationRef {
-                provider: Provider::Copilot,
-                native_conversation_id: row.get(0)?,
-                working_directory: directory.to_string_lossy().into_owned(),
-                title: row.get(1)?,
-                created_at: row.get(2)?,
-                updated_at: row.get(3)?,
-            })
-        })
-        .map_err(|error| format!("Could not read Copilot conversations: {error}"))?;
-    let mut items = Vec::new();
-    let root = storage::transcript_root(state_root, Provider::Copilot);
-    for (index, row) in rows.enumerate() {
-        if index >= storage::MAX_DIRECTORY_ENTRIES {
-            return Err("Copilot conversation index exceeds its entry limit".to_owned());
-        }
-        let mut item = row.map_err(|error| error.to_string())?;
-        if storage::conversation_id(&item.native_conversation_id).is_err() {
-            continue;
-        }
-        let Ok(session) = storage::open_directory(&root, &item.native_conversation_id) else {
-            continue;
-        };
-        if storage::open_file(&session, "events.jsonl").is_err() {
-            continue;
-        }
-        if let Some(title) = &mut item.title {
-            title.truncate(title.floor_char_boundary(MAX_TITLE_BYTES));
-        }
-        items.push(item);
-    }
-    Ok(items)
-}
-
-fn paginate(
-    items: &[ConversationRef],
-    provider: Provider,
-    cursor: Option<&str>,
-    limit: usize,
-    max_bytes: usize,
-) -> Result<ConversationListPage, String> {
-    let start = match page::after(cursor, provider)? {
-        None => 0,
-        Some(id) => items
-            .iter()
-            .position(|item| item.native_conversation_id == id)
-            .map(|index| index + 1)
-            .ok_or_else(|| "Conversation cursor no longer exists; refresh the list".to_owned())?,
-    };
-    let mut page = Page::new(max_bytes);
-    for item in items.iter().skip(start).take(limit) {
-        if !page.add(item.clone())? {
-            break;
+        if page.len() >= limit || !page.add(item)? {
+            return Ok(page.more(Provider::Claude));
         }
     }
-    let shown = start + page.len();
-    let last = (shown < items.len())
-        .then(|| shown.checked_sub(1))
-        .flatten()
-        .map(|last| items[last].native_conversation_id.as_str());
-    Ok(page.end(provider, last))
+    Ok(page.end(Provider::Claude, None))
 }

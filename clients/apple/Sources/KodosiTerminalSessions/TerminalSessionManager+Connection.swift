@@ -58,8 +58,11 @@ extension TerminalSessionManager {
                     self?.resizeNotesBySession.removeValue(forKey: sessionId)
                 },
                 onResizeRejected: { [weak self, token] identity, reason in
-                    guard resizeDelivery?.reject(identity) == true, let reason, self?.sessions[sessionId]?.token === token else { return }
-                    self?.resizeNotesBySession[sessionId] = reason
+                    guard resizeDelivery?.reject(identity) == true, let managed = self?.sessions[sessionId], managed.token === token else { return }
+                    managed.reflow.cancel()
+                    if let reason {
+                        self?.resizeNotesBySession[sessionId] = reason
+                    }
                 },
                 onBell: { [weak self, token] in
                     guard token.isActive, self?.sessions[sessionId]?.token === token else { return }
@@ -131,7 +134,7 @@ private extension TerminalSessionManager {
     func checkpointHandler(
         _ link: RuntimeLink, renderer: TerminalRendererSession,
     ) -> TerminalSubscriptionRegistry.CheckpointHandler {
-        { [weak self, weak renderer] snapshot, console in
+        { [weak self, weak renderer] snapshot, console, columns, rows in
             guard link.token.isActive, let renderer,
                   renderer.restoreCheckpointSynchronously(snapshot, console: console)
             else {
@@ -140,7 +143,7 @@ private extension TerminalSessionManager {
             Task { @MainActor [weak self, weak renderer] in
                 guard link.token.isActive, let renderer, self?.sessions[link.sessionId]?.token === link.token else { return }
                 self?.noteCheckpointRestored(
-                    sessionId: link.sessionId, token: link.token, surfaceGeneration: renderer.nativeSurfaceGeneration,
+                    sessionId: link.sessionId, token: link.token, surfaceGeneration: renderer.nativeSurfaceGeneration, columns: columns, rows: rows,
                 )
             }
             return Int32(KODOSI_FFI_OK)

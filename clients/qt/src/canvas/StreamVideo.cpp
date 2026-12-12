@@ -1,4 +1,6 @@
 #include "canvas/StreamVideo.hpp"
+#include "canvas/BrowserSound.hpp"
+#include "canvas/BrowserSurface.hpp"
 #include "canvas/VideoDecoder.hpp"
 #include "canvas/VideoNode.hpp"
 #include "presentation/CanvasDocuments.hpp"
@@ -13,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQuickWindow>
+#include <QSGImageNode>
 #include <QThreadPool>
 #include <QTimer>
 
@@ -50,15 +53,6 @@ void copyIntoMemory(std::shared_ptr<const VideoFrame> frame, QObject& owner, Don
                 done(frame, copy);
         });
     });
-}
-
-bool acts(const QJsonObject& event)
-{
-    const auto kind = event.value(QStringLiteral("kind")).toString();
-    const auto action = event.value(QStringLiteral("action")).toString();
-    if (kind == QStringLiteral("mouse"))
-        return action != QStringLiteral("move") && action != QStringLiteral("release");
-    return kind != QStringLiteral("key") || action != QStringLiteral("up");
 }
 }
 
@@ -124,6 +118,14 @@ public:
             emit pictureReady();
     }
 
+    void listen(std::shared_ptr<BrowserSound> sound) { m_listener.store(std::move(sound)); }
+
+    void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept override
+    {
+        if (const auto listener = m_listener.load(); listener && listener->stream == stream && listener->push(samples))
+            emit soundReady(stream);
+    }
+
     Shown takeShown()
     {
         std::lock_guard lock(m_showing);
@@ -152,6 +154,7 @@ public:
 signals:
     void received(quint64 generation, const QByteArray& message);
     void pictureReady();
+    void soundReady(quint32 stream);
     void fellBehind();
 
 private:
@@ -183,6 +186,7 @@ private:
             emit pictureReady();
     }
 
+    std::atomic<std::shared_ptr<BrowserSound>> m_listener;
     std::unique_ptr<VideoDecoder> m_decoder;
     std::mutex m_showing;
     Shown m_shown;
@@ -289,7 +293,19 @@ StreamVideo::StreamVideo(const QString& key, QQuickItem* parent)
     setFlag(ItemHasContents);
     connect(m_stream.get(), &VideoStream::received, this, &StreamVideo::received, Qt::QueuedConnection);
     connect(m_stream.get(), &VideoStream::pictureReady, this, &StreamVideo::showPicture, Qt::QueuedConnection);
+    connect(m_stream.get(), &VideoStream::soundReady, this, &StreamVideo::soundReady, Qt::QueuedConnection);
     connect(m_stream.get(), &VideoStream::fellBehind, this, &StreamVideo::fellBehind, Qt::QueuedConnection);
+    if (m_key == QStringLiteral("browser")) {
+        m_layerPoll.setTimerType(Qt::PreciseTimer);
+        m_layerPoll.setInterval(16);
+        connect(&m_layerPoll, &QTimer::timeout, this, &StreamVideo::paintLayer);
+        m_layerDeadline.setSingleShot(true);
+        m_layerDeadline.setInterval(1500);
+        connect(&m_layerDeadline, &QTimer::timeout, this, [this] {
+            if (m_watching)
+                watch(false);
+        });
+    }
     videoGpu();
     m_settle.setSingleShot(true);
     m_settle.setInterval(settleWait);
@@ -360,7 +376,8 @@ void StreamVideo::forgetTerminal()
     m_region.reset();
     m_live = false;
     m_tookUp = false;
-    if (m_frame) {
+    if (m_frame || !m_pixels.isNull()) {
+        m_pixels = {};
         m_frame.reset();
         update();
     }
@@ -436,7 +453,7 @@ void StreamVideo::leave()
         m_documents->close(m_pipe);
     m_stream->forget();
     m_pipe.clear();
-    m_watching = false;
+    stopWatching();
     m_live = false;
     restate();
 }
@@ -470,12 +487,17 @@ void StreamVideo::opened(const QString& pipe)
     watch();
 }
 
-void StreamVideo::watch()
+void StreamVideo::watch(bool allowLayer)
 {
+    const bool layer = allowLayer && m_key == QStringLiteral("browser") && m_canvas && m_canvas->hostsSession(m_sessionId);
+    if (!layer)
+        stopLayer();
+    else if (!m_layer && !m_layerDeadline.isActive())
+        m_layerDeadline.start();
     m_sentSize = sizeMessage();
     m_watching = true;
     static bool waited = false;
-    const auto gpu = videoGpu(std::exchange(waited, true) ? std::chrono::milliseconds {} : gpuWait);
+    const auto gpu = videoGpu(layer || std::exchange(waited, true) ? std::chrono::milliseconds {} : gpuWait);
     const auto decoder = [&gpu](const QString& codec, VideoCodec decoded) {
         return QJsonObject { { QStringLiteral("codec"), codec },
             { QStringLiteral("hardware"), gpu && gpu->decodes(decoded) } };
@@ -486,19 +508,95 @@ void StreamVideo::watch()
             QJsonArray { decoder(QStringLiteral("h264"), VideoCodec::H264),
                 decoder(QStringLiteral("hevc"), VideoCodec::Hevc) } },
         { QStringLiteral("anchors"), true },
+        { QStringLiteral("layer"), layer },
         { QStringLiteral("opened"), m_canvas && m_canvas->takeChoice(m_sessionId, m_key) } });
 }
 
 void StreamVideo::received(quint64 generation, const QByteArray& message)
 {
-    if (m_stream->tookState(generation, message.size()))
-        take(QJsonDocument::fromJson(message).object());
+    if (!m_stream->tookState(generation, message.size()))
+        return;
+    auto state = QJsonDocument::fromJson(message).object();
+    if (m_key == QStringLiteral("browser")) {
+        if (m_layer || m_layerDeadline.isActive())
+            layerState(state);
+        state.remove(QStringLiteral("layer"));
+        state.remove(QStringLiteral("layerProcess"));
+        state.remove(QStringLiteral("layerRevision"));
+    }
+    take(state);
+}
+
+void StreamVideo::listen(std::shared_ptr<BrowserSound> sound)
+{
+    m_stream->listen(std::move(sound));
+}
+
+void StreamVideo::stopWatching()
+{
+    stopLayer();
+    if (std::exchange(m_watching, false))
+        emit watchEnded();
+}
+
+void StreamVideo::stopLayer()
+{
+    m_layerDeadline.stop();
+    m_layerPoll.stop();
+    m_layer.reset();
+    m_layerRevision.reset();
+}
+
+void StreamVideo::layerState(const QJsonObject& state)
+{
+    if (!m_watching || !m_canvas || !m_canvas->hostsSession(m_sessionId)) {
+        stopLayer();
+        return;
+    }
+    const auto revision = state.value(QStringLiteral("layerRevision")).toInteger(-1);
+    if (revision <= 0 || m_layerRevision == revision)
+        return;
+    const auto process = state.value(QStringLiteral("layerProcess")).toInteger();
+    const auto context = state.value(QStringLiteral("layer")).toInteger(-1);
+    if (process <= 0 || process > UINT32_MAX || context < 0 || context > UINT32_MAX || revision > UINT32_MAX)
+        return;
+    auto next = BrowserSurface::open(
+        static_cast<quint32>(process), static_cast<quint32>(context), static_cast<quint32>(revision));
+    if (!next) {
+        // A descriptor can disappear during a resize. Stay on the last image
+        // until a newer state arrives or the deadline switches this view to video.
+        if (!m_layerDeadline.isActive())
+            m_layerDeadline.start();
+        return;
+    }
+    m_layerRevision = static_cast<quint32>(revision);
+    m_layer = std::move(next);
+    m_layerDeadline.stop();
+    m_layerPoll.start();
+    paintLayer();
+}
+
+void StreamVideo::paintLayer()
+{
+    if (!m_layer || !isVisible())
+        return;
+    auto image = m_layer->next();
+    if (image.isNull())
+        return;
+    m_frame.reset();
+    m_region.reset();
+    m_pixels = std::move(image);
+    m_live = true;
+    update();
+    restate();
 }
 
 void StreamVideo::showPicture()
 {
     auto [picture, stale] = m_stream->takeShown();
     if (picture.frame) {
+        stopLayer();
+        m_pixels = {};
         const bool moved = picture.region != m_region;
         m_frame = std::move(picture.frame);
         m_region = picture.region;
@@ -516,7 +614,7 @@ void StreamVideo::lost(const QString& pipe, const QString& reason)
 {
     if (pipe != m_pipe)
         return;
-    m_watching = false;
+    stopWatching();
     m_live = false;
     setProblem(reason);
     restate();
@@ -528,7 +626,7 @@ void StreamVideo::closed(const QString& pipe, const QString& reason)
         return;
     m_stream->forget();
     m_pipe.clear();
-    m_watching = false;
+    stopWatching();
     m_live = false;
     setProblem(reason);
     restate();
@@ -544,7 +642,7 @@ void StreamVideo::retry()
 void StreamVideo::fellBehind()
 {
     if (m_documents && !m_pipe.isEmpty()) {
-        m_watching = false;
+        stopWatching();
         m_documents->renew(m_pipe);
     }
     m_stream->caughtUp();
@@ -556,7 +654,7 @@ QString StreamVideo::showing() const
         return reason;
     if (!m_problem.isEmpty())
         return QStringLiteral("failed");
-    if (m_frame)
+    if (m_frame || !m_pixels.isNull())
         return m_live ? QStringLiteral("live") : QStringLiteral("resting");
     return QStringLiteral("waiting");
 }
@@ -601,7 +699,7 @@ void StreamVideo::post(const QJsonObject& message)
     QByteArray bytes(1, messageTag);
     bytes += QJsonDocument(message).toJson(QJsonDocument::Compact);
     if (!sendPipeFrame(m_documents->commands(), m_pipe, QString::fromLatin1(bytes.toBase64()))) {
-        m_watching = false;
+        stopWatching();
         m_documents->renew(m_pipe);
     }
 }
@@ -617,10 +715,11 @@ void StreamVideo::input(const QJsonObject& event)
 {
     if (!takesInput())
         return;
-    if (acts(event))
-        acting();
     post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } });
-    if (event.value(QStringLiteral("kind")).toString() == QStringLiteral("mouse")) {
+    const auto kind = event.value(QStringLiteral("kind")).toString();
+    if (kind == QStringLiteral("cancelInput")) {
+        m_holding = false;
+    } else if (kind == QStringLiteral("mouse")) {
         const auto action = event.value(QStringLiteral("action")).toString();
         if (action == QStringLiteral("move") && event.value(QStringLiteral("button")).toString() == QStringLiteral("none"))
             return;
@@ -725,7 +824,7 @@ void StreamVideo::paste()
 
 QSize StreamVideo::pictureSize() const
 {
-    return m_frame ? m_frame->size() : QSize();
+    return m_frame ? m_frame->size() : m_pixels.size();
 }
 
 QRectF StreamVideo::pictureRect() const
@@ -736,7 +835,28 @@ QRectF StreamVideo::pictureRect() const
 
 QSGNode* StreamVideo::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {
-    auto* video = static_cast<VideoNode*>(node);
+    if (!m_pixels.isNull() && window()) {
+        auto* image = dynamic_cast<QSGImageNode*>(node);
+        if (!image) {
+            delete node;
+            image = window()->createImageNode();
+            if (!image)
+                return nullptr;
+            image->setOwnsTexture(true);
+            image->setFiltering(QSGTexture::Linear);
+        }
+        auto* texture = window()->createTextureFromImage(m_pixels);
+        if (!texture) {
+            delete image;
+            return nullptr;
+        }
+        image->setTexture(texture);
+        image->setRect(pictureRect());
+        return image;
+    }
+    auto* video = dynamic_cast<VideoNode*>(node);
+    if (!video)
+        delete node;
     if (!m_frame) {
         delete video;
         return nullptr;

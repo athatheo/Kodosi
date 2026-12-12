@@ -27,6 +27,8 @@ mod window;
 #[cfg(feature = "host")]
 pub use driver::Driver;
 #[cfg(feature = "host")]
+pub use engine::engine_executable;
+#[cfg(feature = "host")]
 pub use host::{
     Browsers, Error, Place, Privacy, SavePrivacy, Settings, profile_cache, remove_profile_dir,
 };

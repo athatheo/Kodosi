@@ -21,6 +21,8 @@ import { sameInks } from "./ink";
 const QUIET = 250;
 const SAVE_WITHIN = 2000;
 const PATIENCE = 4000;
+// Release the notebook subscription even if an OS file operation never returns.
+const CLOSE_WITHIN = 1000;
 const SILENCES_BEFORE_UNSAVED = 2;
 const MOST_IN_FLIGHT = 8;
 const MOST_FILE_CACHE_BYTES = 4 * 1024 * 1024;
@@ -115,22 +117,21 @@ function same(one: Body | undefined, other: Body): boolean {
   );
 }
 
-function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
+export function samePage(page: PageEntry, other: PageEntry | undefined): boolean {
   return (
-    one.length === other.length &&
-    one.every((page, at) => {
-      const theirs = other[at];
-      return (
-        page.id === theirs?.id &&
-        page.name === theirs.name &&
-        page.kind === theirs.kind &&
-        page.pinned === theirs.pinned &&
-        page.category === theirs.category &&
-        page.createdAt === theirs.createdAt &&
-        page.updatedAt === theirs.updatedAt
-      );
-    })
+    page === other ||
+    (page.id === other?.id &&
+      page.name === other.name &&
+      page.kind === other.kind &&
+      page.pinned === other.pinned &&
+      page.category === other.category &&
+      page.createdAt === other.createdAt &&
+      page.updatedAt === other.updatedAt)
   );
+}
+
+function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
+  return one.length === other.length && one.every((page, at) => samePage(page, other[at]));
 }
 
 function sameStrings(one: readonly string[], other: readonly string[]): boolean {
@@ -240,6 +241,9 @@ export class Book {
   private version = 0;
   private readonly leaves = new Map<string, { epoch: string; rev: number; body: Body }>();
   private readonly drafts = new Map<string, Draft>();
+  private transfers = 0;
+  private closing: ReturnType<typeof setTimeout> | undefined;
+  private onSettled: (() => void) | undefined;
   private readonly failed = new Set<string>();
   private readonly weeks = new Map<string, boolean>();
   private readonly fileCache = new Map<string, LoadedFile>();
@@ -256,7 +260,11 @@ export class Book {
   >();
   private readonly pendingSaveWaiters = new Map<
     string,
-    { version: number; resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }[]
+    {
+      version: number;
+      resolve: (ok: boolean) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }[]
   >();
   private readonly requestedLeaves = new Set<string>();
   private readonly syncedUpdatedAt = new Map<string, number>();
@@ -278,6 +286,8 @@ export class Book {
   // What the view loaded before stays in use until the notebook answers: an edit names the revision that it
   // changed, so the notebook merges it with what changed since.
   open(today: string): void {
+    clearTimeout(this.closing);
+    this.closing = undefined;
     this.openToday = today;
     this.thisWeek = mondayOf(today);
     if (!this.weeks.get(this.thisWeek)) this.weeks.set(this.thisWeek, false);
@@ -324,11 +334,9 @@ export class Book {
     }
     this.sendList();
     for (const leaf of this.drafts.keys()) this.flush(leaf, true, true);
-    for (const [id, pending] of this.pendingFileSaves) {
-      clearTimeout(pending.timer);
-      pending.resolve(false);
-      this.pendingFileSaves.delete(id);
-    }
+    // Cancel reads. Writes already handed to the notebook can still succeed.
+    this.requestedLeaves.clear();
+    this.requestedFiles.clear();
     for (const [leaf, waiters] of this.pendingLeafLoads) {
       for (const w of waiters) {
         clearTimeout(w.timer);
@@ -336,14 +344,46 @@ export class Book {
       }
       this.pendingLeafLoads.delete(leaf);
     }
-    for (const [leaf, waiters] of this.pendingSaveWaiters) {
-      for (const w of waiters) {
-        clearTimeout(w.timer);
-        w.resolve(false);
-      }
-      this.pendingSaveWaiters.delete(leaf);
+    if (this.transfers) {
+      this.closing ??= setTimeout(() => this.unsubscribe(), CLOSE_WITHIN);
+    } else {
+      this.unsubscribe();
     }
+  }
+
+  private unsubscribe(): void {
+    clearTimeout(this.closing);
+    this.closing = undefined;
     this.post({ type: "close", view: this.view });
+  }
+
+  // Preparing a file, storing its bytes and adding its link form one operation.
+  async transfer(work: Promise<void>): Promise<void> {
+    this.transfers++;
+    try {
+      await work;
+    } finally {
+      this.transfers--;
+      if (!this.transfers && this.closing !== undefined) this.unsubscribe();
+      this.checkSaves();
+    }
+  }
+
+  // A closed view may still have to answer a rebase. The native owner
+  // keeps delivering replies until this fires or its teardown deadline.
+  afterSaves(done: () => void): void {
+    this.onSettled = done;
+    this.checkSaves();
+  }
+
+  private checkSaves(): void {
+    const done = this.onSettled;
+    if (!done || this.transfers) return;
+    for (const draft of this.drafts.values()) {
+      if (draft.pending || draft.flights.length) return;
+    }
+    this.onSettled = undefined;
+    done();
   }
 
   body(leaf: string): Body {
@@ -385,7 +425,10 @@ export class Book {
           if (list) {
             const next = list.filter((w) => w !== entry);
             if (next.length) this.pendingLeafLoads.set(leaf, next);
-            else this.pendingLeafLoads.delete(leaf);
+            else {
+              this.pendingLeafLoads.delete(leaf);
+              this.requestedLeaves.delete(leaf);
+            }
           }
           resolve(false);
         }, timeoutMs),
@@ -491,16 +534,16 @@ export class Book {
     ink: Readonly<Record<string, Ink>>,
     files: Readonly<Record<string, FileMeta>>,
     timeoutMs = 8000,
-  ): Promise<boolean> {
+  ): Promise<"saved" | "rejected" | "pending"> {
     if (!this.edited(leaf, text, ink, files)) {
-      return Promise.resolve(false);
+      return Promise.resolve("rejected");
     }
     const version = this.drafts.get(leaf)?.version;
-    if (version === undefined) return Promise.resolve(true);
+    if (version === undefined) return Promise.resolve("saved");
     return new Promise((resolve) => {
       const entry = {
         version,
-        resolve,
+        resolve: (ok: boolean) => resolve(ok ? "saved" : "rejected"),
         timer: setTimeout(() => {
           const list = this.pendingSaveWaiters.get(leaf);
           if (list) {
@@ -508,7 +551,8 @@ export class Book {
             if (next.length) this.pendingSaveWaiters.set(leaf, next);
             else this.pendingSaveWaiters.delete(leaf);
           }
-          resolve(false);
+          // A missing receipt does not authorize deleting the page or its files.
+          resolve("pending");
         }, timeoutMs),
       };
       const list = this.pendingSaveWaiters.get(leaf) ?? [];
@@ -999,6 +1043,7 @@ export class Book {
         this.hooks.held();
         break;
     }
+    this.checkSaves();
   }
 
   private keep(leaves: readonly LeafState[], silent = false): void {

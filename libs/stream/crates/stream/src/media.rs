@@ -9,6 +9,8 @@ use crate::viewer;
 
 pub const SHARD: u8 = 0x01;
 pub const REPORT: u8 = 0x02;
+pub const SOUND: u8 = 0x03;
+pub const REPORT_EVERY: Duration = Duration::from_millis(5);
 const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
 const REPORT_HEADER: usize = 1 + 2 + 1;
 const ENTRY_HEADER: usize = 2 + 1 + 2;
@@ -17,6 +19,7 @@ const LOST: u8 = 1;
 const MISSING: u8 = 2;
 const REPORT_MARGIN: Duration = Duration::from_millis(250);
 const LOSSY_FOR: Duration = Duration::from_millis(400);
+const RECENT_LOSS: Duration = Duration::from_secs(10);
 const LEAST_PARITY: f64 = 0.1;
 const MOST_PARITY: f64 = 0.5;
 const LEAST_WAIT: Duration = Duration::from_millis(33);
@@ -39,6 +42,25 @@ pub fn route(datagram: &[u8]) -> Option<(u8, u16)> {
     let kind = *datagram.first()?;
     let flow = u16::from_be_bytes(datagram.get(1..3)?.try_into().ok()?);
     Some((kind, flow))
+}
+
+// One Opus packet fits in a single datagram. It has its own clock and
+// must not advance the video sequence or trigger shard retransmission.
+pub fn sound(flow: u16, message: &[u8]) -> Bytes {
+    let mut packet = BytesMut::with_capacity(3 + message.len());
+    packet.put_u8(SOUND);
+    packet.put_u16(flow);
+    packet.put_slice(message);
+    packet.freeze()
+}
+
+pub fn take_sound(flow: u16, datagram: &Bytes) -> Option<Bytes> {
+    if route(datagram) != Some((SOUND, flow)) {
+        return None;
+    }
+    let message = datagram.slice(3..);
+    crate::sound::Packet::decode(&message)?;
+    Some(message)
 }
 
 pub fn frame_id(message: &[u8]) -> Option<u32> {
@@ -80,7 +102,7 @@ struct Packed {
     deadline: Instant,
     answer: Duration,
     shards: Vec<Bytes>,
-    sent: usize,
+    first_sent_at: Instant,
     sent_at: Vec<Instant>,
     last_sent_at: Option<Instant>,
     recoveries: usize,
@@ -102,15 +124,16 @@ impl Packed {
             + self.answer
     }
 
-    fn worth_sending(&self, now: Instant, rtt: Duration) -> bool {
-        self.sent_at
-            .first()
-            .is_some_and(|first| now + rtt / 2 < *first + LONGEST_FRAME)
+    fn retry_until(&self, rtt: Duration) -> Instant {
+        // Resending shard zero updates its individual timer, but the viewer
+        // still gives up four seconds after the original transmission.
+        let arrival = self.first_sent_at + LONGEST_FRAME.saturating_sub(rtt / 2);
+        self.forget_at().min(arrival)
     }
 
     fn unsent(&self) -> &[Bytes] {
         if self.rest == Rest::Waits {
-            &self.shards[self.sent..]
+            &self.shards[self.sent_at.len()..]
         } else {
             &[]
         }
@@ -119,10 +142,9 @@ impl Packed {
 
 struct Again {
     frame: u16,
-    index: usize,
+    indices: VecDeque<usize>,
     asked_at: Instant,
     until: Instant,
-    shard: Bytes,
 }
 
 impl Packer {
@@ -147,7 +169,11 @@ impl Packer {
         let starts_over = starts_over(message);
         if starts_over {
             for earlier in &mut self.frames {
+                // Keep the id for late reports and loss accounting, but a
+                // superseded frame can never be sent or retransmitted again.
                 earlier.rest = Rest::Passed;
+                earlier.shards = Vec::new();
+                earlier.sent_at = Vec::new();
             }
             self.again.clear();
         }
@@ -155,24 +181,31 @@ impl Packer {
         self.next = self.next.wrapping_add(1);
         let room = datagram_bytes.saturating_sub(SHARD_HEADER) & !1;
         let originals = message.len().div_ceil(room.max(2)).clamp(1, MOST_SHARDS);
+        let ahead = self.waiting_bytes().saturating_add(link.ahead);
+        let shard_bytes = part_bytes(message.len(), originals);
+        let packet_bytes = shard_bytes + SHARD_HEADER + PACKET_BYTES;
         let parity = self
             .protection
-            .parity(originals, now)
+            .parity(originals, packet_bytes, link, ahead, now)
             .min(MOST_SHARDS - originals);
-        let shard_bytes = part_bytes(message.len(), originals);
-        let pieces: Vec<Vec<u8>> = (0..originals)
-            .map(|index| {
-                let start = (index * shard_bytes).min(message.len());
-                let end = ((index + 1) * shard_bytes).min(message.len());
-                let mut piece = message[start..end].to_vec();
-                if parity > 0 {
-                    piece.resize(shard_bytes, 0);
-                }
-                piece
-            })
-            .collect();
+        // Only parity needs fixed-width input. Borrow the originals until the final
+        // datagrams are built and pad only the short tail for Reed-Solomon.
+        let piece = |index: usize| {
+            let start = (index * shard_bytes).min(message.len());
+            &message[start..(start + shard_bytes).min(message.len())]
+        };
         let recoveries = if parity > 0 {
-            reed_solomon_simd::encode(originals, parity, &pieces).unwrap_or_default()
+            let pieces = (0..originals).map(|index| {
+                let bytes = piece(index);
+                if bytes.len() == shard_bytes {
+                    std::borrow::Cow::Borrowed(bytes)
+                } else {
+                    let mut padded = vec![0; shard_bytes];
+                    padded[..bytes.len()].copy_from_slice(bytes);
+                    std::borrow::Cow::Owned(padded)
+                }
+            });
+            reed_solomon_simd::encode(originals, parity, pieces).unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -185,20 +218,27 @@ impl Packer {
             recoveries: count(recoveries.len()),
             length: u32::try_from(message.len()).unwrap_or(u32::MAX),
         };
-        let shards: Vec<Bytes> = pieces
-            .iter()
-            .chain(&recoveries)
+        let shards: Vec<Bytes> = (0..originals)
+            .map(piece)
+            .chain(recoveries.iter().map(Vec::as_slice))
             .enumerate()
             .map(|(index, piece)| {
                 Header {
                     index: count(index),
                     ..header
                 }
-                .shard(piece)
+                .shard(
+                    piece,
+                    if recoveries.is_empty() {
+                        piece.len()
+                    } else {
+                        shard_bytes
+                    },
+                )
             })
             .collect();
         let own: usize = shards.iter().map(|shard| shard.len() + PACKET_BYTES).sum();
-        let crossing = crossing(self.waiting_bytes() + link.ahead + own, link.pacing);
+        let crossing = crossing(ahead.saturating_add(own), link.pacing);
         let deadline = now + (crossing + frame_wait(link.rtt)).min(LONGEST_FRAME);
         self.frames.push_back(Packed {
             frame,
@@ -208,7 +248,7 @@ impl Packer {
             deadline,
             answer: frame_wait(link.rtt) + link.rtt + REPORT_MARGIN,
             shards,
-            sent: 0,
+            first_sent_at: now,
             sent_at: Vec::new(),
             last_sent_at: None,
             recoveries: recoveries.len(),
@@ -220,7 +260,11 @@ impl Packer {
     pub fn next(&mut self, now: Instant) -> Option<Bytes> {
         self.expire(now);
         if let Some(again) = self.again.front() {
-            return Some(again.shard.clone());
+            let packed = self
+                .frames
+                .iter()
+                .find(|packed| packed.frame == again.frame)?;
+            return packed.shards.get(*again.indices.front()?).cloned();
         }
         self.frames
             .iter()
@@ -228,14 +272,18 @@ impl Packer {
     }
 
     pub fn sent(&mut self, now: Instant) {
-        if let Some(again) = self.again.pop_front() {
+        if let Some(again) = self.again.front_mut() {
             if let Some(packed) = self
                 .frames
                 .iter_mut()
                 .find(|packed| packed.frame == again.frame)
+                && let Some(index) = again.indices.pop_front()
             {
-                packed.sent_at[again.index] = now;
+                packed.sent_at[index] = now;
                 packed.last_sent_at = Some(now);
+            }
+            if again.indices.is_empty() {
+                self.again.pop_front();
             }
             return;
         }
@@ -244,7 +292,9 @@ impl Packer {
             .iter_mut()
             .find(|packed| !packed.unsent().is_empty())
         {
-            packed.sent += 1;
+            if packed.sent_at.is_empty() {
+                packed.first_sent_at = now;
+            }
             packed.sent_at.push(now);
             packed.last_sent_at = Some(now);
         }
@@ -336,34 +386,48 @@ impl Packer {
                 .get(*index)
                 .is_some_and(|at| now >= *at + rtt)
         };
-        let missing: Vec<usize> = if indices.is_empty() {
-            (0..packed.sent).filter(gone).collect()
+        let mut missing: VecDeque<usize> = if indices.is_empty() {
+            (0..packed.sent_at.len()).filter(gone).collect()
         } else {
             indices.iter().copied().filter(gone).collect()
         };
         if missing.is_empty() {
             return;
         }
-        let fraction = missing.len() as f64 / packed.shards.len() as f64;
-        self.protection.lost(fraction, now);
-        if packed.told || !packed.worth_sending(now, rtt) {
-            return;
-        }
-        for index in missing {
-            let waits = self
-                .again
-                .iter()
-                .any(|again| again.frame == packed.frame && again.index == index);
-            if !waits {
-                self.again.push_back(Again {
-                    frame: packed.frame,
-                    index,
-                    asked_at: now,
-                    until: now + rtt,
-                    shard: packed.shards[index].clone(),
-                });
+        // A whole frame can be thousands of shards. Deduplicate overlapping
+        // requests once per report, preserving the viewer's request order.
+        let mut pending = self
+            .again
+            .iter()
+            .filter(|batch| batch.frame == packed.frame);
+        if let [index] = indices {
+            if pending.any(|batch| batch.indices.contains(index)) {
+                return;
+            }
+        } else if !indices.is_empty() || !self.again.is_empty() {
+            let mut queued = vec![false; packed.sent_at.len()];
+            for batch in pending {
+                for &index in &batch.indices {
+                    queued[index] = true;
+                }
+            }
+            missing.retain(|&index| !std::mem::replace(&mut queued[index], true));
+            if missing.is_empty() {
+                return;
             }
         }
+        let fraction = missing.len() as f64 / packed.shards.len() as f64;
+        self.protection.lost(fraction, now);
+        let until = packed.retry_until(rtt).min(now + rtt);
+        if packed.told || until <= now {
+            return;
+        }
+        self.again.push_back(Again {
+            frame: packed.frame,
+            indices: missing,
+            asked_at: now,
+            until,
+        });
     }
 
     fn settle(&mut self, position: usize) {
@@ -377,10 +441,11 @@ impl Packer {
             if packed.unsent().is_empty() || packed.deadline > now {
                 continue;
             }
+            let dropped = packed.unsent().len();
             packed.rest = Rest::Dropped;
-            let dropped = packed.shards.len() - packed.sent;
             if dropped > packed.recoveries && !std::mem::replace(&mut packed.told, true) {
                 self.lost.extend(packed.id);
+                self.again.retain(|again| again.frame != packed.frame);
             }
         }
         self.again.retain(|again| again.until > now);
@@ -396,7 +461,17 @@ impl Packer {
 
     fn waiting_bytes(&self) -> usize {
         let unsent = self.frames.iter().flat_map(Packed::unsent);
-        let again = self.again.iter().map(|again| &again.shard);
+        let again = self
+            .again
+            .iter()
+            .filter_map(|batch| {
+                let frame = self
+                    .frames
+                    .iter()
+                    .find(|packed| packed.frame == batch.frame)?;
+                Some(batch.indices.iter().map(|&index| &frame.shards[index]))
+            })
+            .flatten();
         unsent
             .chain(again)
             .map(|shard| shard.len() + PACKET_BYTES)
@@ -421,13 +496,39 @@ struct Protection {
 }
 
 impl Protection {
-    fn parity(&self, originals: usize, now: Instant) -> usize {
-        if self.lossy_until.is_none_or(|until| now >= until) {
+    fn parity(
+        &self,
+        originals: usize,
+        packet_bytes: usize,
+        link: Link,
+        ahead: usize,
+        now: Instant,
+    ) -> usize {
+        if self.lossy_until.is_some_and(|until| now < until) {
+            let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
+            let parity = (originals as f64 * ratio).ceil() as usize;
+            return parity.clamp(1, MOST_SHARDS);
+        }
+
+        // A repair packet is at most 10% overhead only from ten originals up.
+        if originals < 10 || link.rtt < LEAST_WAIT || link.pacing == 0 {
             return 0;
         }
-        let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
-        let parity = (originals as f64 * ratio).ceil() as usize;
-        parity.clamp(1, MOST_SHARDS)
+        if originals >= 20 {
+            return if crossing(ahead, link.pacing) < LEAST_WAIT / 2 {
+                originals / 10
+            } else {
+                0
+            };
+        }
+
+        // Between bursts of loss, cover one missing packet if the entire
+        // update can leave within half an interactive frame interval.
+        let recent = self
+            .lossy_until
+            .is_some_and(|until| now < until + RECENT_LOSS);
+        let total = ahead.saturating_add(packet_bytes * (originals + 1));
+        usize::from(recent && crossing(total, link.pacing) <= crate::Pace::Acting.frame_time() / 2)
     }
 
     fn lost(&mut self, fraction: f64, now: Instant) {
@@ -451,8 +552,8 @@ struct Header {
 }
 
 impl Header {
-    fn shard(&self, piece: &[u8]) -> Bytes {
-        let mut shard = BytesMut::with_capacity(SHARD_HEADER + piece.len());
+    fn shard(&self, piece: &[u8], length: usize) -> Bytes {
+        let mut shard = BytesMut::with_capacity(SHARD_HEADER + length);
         shard.put_u8(SHARD);
         shard.put_u16(self.flow);
         shard.put_u16(self.frame);
@@ -461,6 +562,7 @@ impl Header {
         shard.put_u16(self.recoveries);
         shard.put_u32(self.length);
         shard.put_slice(piece);
+        shard.resize(SHARD_HEADER + length, 0);
         shard.freeze()
     }
 
@@ -485,12 +587,21 @@ impl Header {
         let originals = usize::from(header.originals);
         let shards = originals + usize::from(header.recoveries);
         let length = usize::try_from(header.length).ok()?;
-        let valid = originals > 0
-            && shards <= MOST_SHARDS
+        if length > MOST_FRAME_BYTES || originals == 0 {
+            return None;
+        }
+        let size = part_bytes(length, originals);
+        let expected = if header.recoveries == 0 {
+            length
+                .saturating_sub(usize::from(header.index).saturating_mul(size))
+                .min(size)
+        } else {
+            size
+        };
+        let valid = shards <= MOST_SHARDS
             && usize::from(header.index) < shards
-            && length <= MOST_FRAME_BYTES
             && originals <= length.div_ceil(2).max(1)
-            && piece.len() <= part_bytes(length, originals);
+            && piece.len() == expected;
         valid.then_some((header, piece))
     }
 
@@ -505,7 +616,7 @@ pub struct Unpacker {
     next: Option<u64>,
     newest: Option<u64>,
     asked_absent: BTreeMap<u64, Instant>,
-    told: Vec<(u64, u8, Vec<u16>)>,
+    finished: VecDeque<(u64, u8)>,
     held: usize,
     spacing: Duration,
     rtt: Duration,
@@ -565,7 +676,7 @@ impl Assembly {
             && self.length == header.length()
     }
 
-    fn take(&mut self, index: usize, piece: &[u8], now: Instant, rtt: Duration) {
+    fn take(&mut self, index: usize, piece: Bytes, now: Instant, rtt: Duration) {
         if self.whole.is_some() {
             return;
         }
@@ -575,8 +686,8 @@ impl Assembly {
         if slot.is_some() {
             return;
         }
-        *slot = Some(Bytes::copy_from_slice(piece));
         self.bytes += piece.len();
+        *slot = Some(piece);
         let resent = self.asked_at.is_some_and(|at| now >= at + rtt);
         if self.arrived > 0 && index > self.highest && !resent {
             self.widest = self.widest.max(now.saturating_duration_since(self.last_at));
@@ -584,6 +695,9 @@ impl Assembly {
         self.highest = self.highest.max(index);
         self.arrived += 1;
         self.last_at = now;
+        if self.arrived < self.originals {
+            return;
+        }
         self.whole = self.assemble();
         if self.whole.is_some() {
             self.shards = Vec::new();
@@ -596,7 +710,7 @@ impl Assembly {
         if originals.iter().all(Option::is_some) {
             return Some(self.joined(originals.iter().flatten().map(AsRef::as_ref)));
         }
-        if self.recoveries == 0 || self.arrived < self.originals {
+        if self.recoveries == 0 {
             return None;
         }
         let present = |range: std::ops::Range<usize>| {
@@ -631,18 +745,84 @@ impl Assembly {
         whole.freeze()
     }
 
-    fn missing(&self) -> Vec<u16> {
-        self.shards[..self.originals]
-            .iter()
-            .enumerate()
-            .filter(|(_, shard)| shard.is_none())
-            .map(|(index, _)| u16::try_from(index).unwrap_or(u16::MAX))
-            .take(MOST_LISTED)
-            .collect()
+    fn packet_time(&self) -> Duration {
+        // Limit how much a single stalled packet can extend the deadline.
+        let gaps = u32::try_from(self.arrived.saturating_sub(1)).unwrap_or(u32::MAX);
+        self.last_at
+            .saturating_duration_since(self.first_at)
+            .checked_div(gaps)
+            .unwrap_or_default()
+            .min(LEAST_WAIT - WAIT_MARGIN)
     }
 
-    fn quiet(&self, spacing: Duration) -> Duration {
-        (self.widest.max(spacing) * QUIET_GAPS).max(QUIET)
+    fn quiet(&self, spacing: Duration, rtt: Duration) -> Duration {
+        let quiet = (self.widest.max(spacing) * QUIET_GAPS).max(QUIET);
+        // Leave room for the reply even if an earlier picture was delayed.
+        let budget = frame_wait(rtt).saturating_sub(rtt + WAIT_MARGIN);
+        quiet.min(budget.max(self.packet_time()).max(QUIET))
+    }
+
+    fn timeout(&self, rtt: Duration) -> Duration {
+        // On narrow links, allow one packet interval before asking and one
+        // to carry the reply. Repeated requests never restart this timer.
+        frame_wait(rtt).max(rtt + self.packet_time() * 2 + WAIT_MARGIN)
+    }
+}
+
+// Queue only final outcomes. A gap can close between ticks, so describe
+// missing shards directly from the assembly when a report has room for them.
+struct Report {
+    flow: u16,
+    room: usize,
+    bytes: BytesMut,
+}
+
+impl Report {
+    fn new(flow: u16, room: usize) -> Self {
+        Self {
+            flow,
+            room,
+            bytes: BytesMut::new(),
+        }
+    }
+
+    fn add(&mut self, frame: u64, state: u8, partial: Option<&Assembly>) -> bool {
+        let start = self.bytes.len().max(REPORT_HEADER);
+        let header = start + ENTRY_HEADER;
+        if header > self.room || self.bytes.get(REPORT_HEADER - 1) == Some(&u8::MAX) {
+            return false;
+        }
+        let fit = ((self.room - header) / 2).min(MOST_LISTED);
+        if partial.is_some() && fit == 0 {
+            return false;
+        }
+        if self.bytes.is_empty() {
+            self.bytes.reserve(self.room);
+            self.bytes.put_u8(REPORT);
+            self.bytes.put_u16(self.flow);
+            self.bytes.put_u8(0);
+        }
+        self.bytes[REPORT_HEADER - 1] += 1;
+        self.bytes.put_u16(frame as u16);
+        self.bytes.put_u8(state);
+        self.bytes.put_u16(0);
+        if let Some(assembly) = partial {
+            let missing = assembly.shards[..assembly.originals]
+                .iter()
+                .enumerate()
+                .filter(|(_, shard)| shard.is_none())
+                .take(fit);
+            for (index, _) in missing {
+                self.bytes.put_u16(index as u16);
+            }
+            let listed = (self.bytes.len() - header) / 2;
+            self.bytes[header - 2..header].copy_from_slice(&(listed as u16).to_be_bytes());
+        }
+        true
+    }
+
+    fn finish(self) -> Option<Bytes> {
+        (!self.bytes.is_empty()).then(|| self.bytes.freeze())
     }
 }
 
@@ -654,14 +834,14 @@ impl Unpacker {
             next: None,
             newest: None,
             asked_absent: BTreeMap::new(),
-            told: Vec::new(),
+            finished: VecDeque::new(),
             held: 0,
             spacing: Duration::ZERO,
             rtt: Duration::ZERO,
         }
     }
 
-    pub fn shard(&mut self, datagram: &[u8], now: Instant) -> Vec<Bytes> {
+    pub fn shard(&mut self, datagram: &Bytes, now: Instant) -> Vec<Bytes> {
         let Some((header, piece)) = Header::read(datagram) else {
             return Vec::new();
         };
@@ -678,7 +858,7 @@ impl Unpacker {
             for (earlier, assembly) in std::mem::take(&mut self.frames) {
                 match assembly.whole {
                     Some(whole) => handed.push(whole),
-                    None => self.told.push((earlier, LOST, Vec::new())),
+                    None => self.finished.push_back((earlier, LOST)),
                 }
             }
             self.held = 0;
@@ -699,20 +879,25 @@ impl Unpacker {
             return handed;
         }
         let (held, whole) = (assembly.held(), assembly.whole.is_some());
-        assembly.take(usize::from(header.index), piece, now, self.rtt);
+        assembly.take(
+            usize::from(header.index),
+            datagram.slice(SHARD_HEADER..),
+            now,
+            self.rtt,
+        );
         self.held = self.held - held + assembly.held();
         if !whole && assembly.whole.is_some() {
-            self.told.push((frame, COMPLETE, Vec::new()));
+            self.finished.push_back((frame, COMPLETE));
             if assembly.arrived > 1 {
                 self.spacing = assembly.widest.max(self.spacing * 7 / 8);
             }
+            handed.extend(self.hand_on(now, None));
         }
-        handed.extend(self.hand_on(now, None));
         handed
     }
 
     pub fn idle(&self) -> bool {
-        self.frames.is_empty() && self.told.is_empty()
+        self.frames.is_empty() && self.finished.is_empty()
     }
 
     pub fn tick(
@@ -723,22 +908,25 @@ impl Unpacker {
     ) -> (Vec<Bytes>, Option<Bytes>) {
         self.rtt = rtt;
         let handed = self.hand_on(now, Some(rtt));
+        let mut report = Report::new(self.flow, room);
+        while let Some(&(frame, state)) = self.finished.front()
+            && report.add(frame, state, None)
+        {
+            self.finished.pop_front();
+        }
         let newest = self.frames.keys().next_back().copied();
         for (&frame, assembly) in &mut self.frames {
             if assembly.whole.is_some() {
                 continue;
             }
-            let quiet = assembly.quiet(self.spacing);
+            let quiet = assembly.quiet(self.spacing, rtt);
             let later = newest.is_some_and(|newest| newest > frame);
             let still = now.saturating_duration_since(assembly.last_at) >= quiet;
             let asked = assembly
                 .asked_at
                 .is_some_and(|at| now.saturating_duration_since(at) < (rtt / 2).max(quiet));
-            if (later || still) && !asked {
+            if (later || still) && !asked && report.add(frame, MISSING, Some(assembly)) {
                 assembly.asked_at = Some(now);
-                self.told
-                    .retain(|(told, state, _)| *told != frame || *state != MISSING);
-                self.told.push((frame, MISSING, assembly.missing()));
             }
         }
         if let Some(next) = self.next {
@@ -749,13 +937,13 @@ impl Unpacker {
                     .asked_absent
                     .get(&absent)
                     .is_some_and(|at| now.saturating_duration_since(*at) < ask_again);
-                if !self.frames.contains_key(&absent) && !asked {
+                if !self.frames.contains_key(&absent) && !asked && report.add(absent, MISSING, None)
+                {
                     self.asked_absent.insert(absent, now);
-                    self.told.push((absent, MISSING, Vec::new()));
                 }
             }
         }
-        (handed, self.report(room))
+        (handed, report.finish())
     }
 
     fn hand_on(&mut self, now: Instant, rtt: Option<Duration>) -> Vec<Bytes> {
@@ -786,7 +974,7 @@ impl Unpacker {
                 let since = |at: Instant| now.saturating_duration_since(at);
                 match self.frames.get(&next) {
                     Some(assembly) => {
-                        since(assembly.last_at) > frame_wait(rtt)
+                        since(assembly.last_at) > assembly.timeout(rtt)
                             || since(assembly.first_at) > LONGEST_FRAME
                     }
                     None => self
@@ -807,13 +995,13 @@ impl Unpacker {
                         .remove(skipped)
                         .is_some_and(|assembly| assembly.whole.is_some());
                     if !whole {
-                        self.told.push((skipped, LOST, Vec::new()));
+                        self.finished.push_back((skipped, LOST));
                     }
                 }
                 self.next = Some(starts);
             } else if late {
                 self.remove(next);
-                self.told.push((next, LOST, Vec::new()));
+                self.finished.push_back((next, LOST));
                 self.next = Some(next + 1);
             } else {
                 break;
@@ -826,39 +1014,6 @@ impl Unpacker {
         let assembly = self.frames.remove(&frame)?;
         self.held -= assembly.held();
         Some(assembly)
-    }
-
-    fn report(&mut self, room: usize) -> Option<Bytes> {
-        if self.told.is_empty() {
-            return None;
-        }
-        let mut report = BytesMut::with_capacity(room);
-        report.put_u8(REPORT);
-        report.put_u16(self.flow);
-        report.put_u8(0);
-        let mut count: u8 = 0;
-        let mut taken = 0;
-        for (frame, state, indices) in &self.told {
-            if count == u8::MAX || report.len() + ENTRY_HEADER > room {
-                break;
-            }
-            let fit = (room - report.len() - ENTRY_HEADER) / 2;
-            if *state == MISSING && !indices.is_empty() && fit == 0 {
-                break;
-            }
-            let indices = &indices[..indices.len().min(fit)];
-            report.put_u16(*frame as u16);
-            report.put_u8(*state);
-            report.put_u16(u16::try_from(indices.len()).unwrap_or(u16::MAX));
-            for index in indices {
-                report.put_u16(*index);
-            }
-            count += 1;
-            taken += 1;
-        }
-        self.told.drain(..taken);
-        report[REPORT_HEADER - 1] = count;
-        Some(report.freeze())
     }
 
     fn unwrap(&mut self, frame: u16) -> u64 {
@@ -1029,6 +1184,90 @@ mod tests {
     }
 
     #[test]
+    fn a_large_update_on_a_long_path_recovers_first_loss_before_a_round_trip() {
+        let now = Instant::now();
+        let long = Link {
+            rtt: Duration::from_millis(120),
+            ..FAST
+        };
+        let sent = message(2, 42_000, false);
+        let mut packer = Packer::new(1);
+        packer.pack(&sent, DATAGRAM, long, now);
+        let shards = drain(&mut packer, now);
+        let mut viewer = Unpacker::new(1);
+        let received: Vec<_> = shards
+            .iter()
+            .skip(2)
+            .flat_map(|shard| viewer.shard(shard, now))
+            .collect();
+        assert_eq!(received, [sent.as_slice()]);
+        let protection = Protection::default();
+        assert_eq!(protection.parity(37, 1200, long, 0, now), 3);
+        assert_eq!(protection.parity(37, 1200, FAST, 0, now), 0);
+        assert_eq!(protection.parity(37, 1200, long, 300_000, now), 0);
+        assert_eq!(protection.parity(3, 1200, long, 0, now), 0);
+    }
+
+    #[test]
+    fn medium_updates_only_keep_protection_after_loss_when_the_link_has_room() {
+        let now = Instant::now();
+        let mut protection = Protection::default();
+        let long = Link {
+            rtt: Duration::from_millis(120),
+            pacing: 16_000_000,
+            ahead: 0,
+        };
+        let thin = Link {
+            pacing: 8_000_000,
+            ..long
+        };
+        assert_eq!(protection.parity(10, 1200, long, 0, now), 0);
+        protection.lost(0.02, now);
+        let quiet = now + LOSSY_FOR;
+        assert_eq!(protection.parity(10, 1200, long, 0, quiet), 1);
+        assert_eq!(protection.parity(9, 1200, long, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, thin, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, long, 4000, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, FAST, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, long, 0, quiet + RECENT_LOSS), 0);
+    }
+
+    #[test]
+    fn finished_reports_split_at_the_wire_count_limit_and_wrap_the_frame_number() {
+        let mut viewer = Unpacker::new(1);
+        let now = Instant::now();
+        for frame in 65_281..=65_536 {
+            viewer.finished.push_back((frame, COMPLETE));
+        }
+        let first = viewer.tick(now, RTT, 2048).1.unwrap();
+        assert_eq!(
+            states(&first, COMPLETE),
+            (65_281..=u16::MAX).collect::<Vec<_>>()
+        );
+        let last = viewer.tick(now, RTT, 2048).1.unwrap();
+        assert_eq!(states(&last, COMPLETE), [0]);
+        assert!(viewer.idle());
+    }
+
+    #[test]
+    fn a_short_interior_piece_cannot_complete_a_truncated_picture() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let sent = message(3, 4200, false);
+        let shards = pack(&mut packer, &sent, now);
+        let mut viewer = Unpacker::new(1);
+        assert!(
+            viewer
+                .shard(&shards[0].slice(..SHARD_HEADER + 1), now)
+                .is_empty()
+        );
+        for shard in &shards[1..] {
+            assert!(viewer.shard(shard, now).is_empty());
+        }
+        assert_eq!(viewer.shard(&shards[0], now), [sent.as_slice()]);
+    }
+
+    #[test]
     fn after_a_loss_parity_restores_a_lost_shard_without_a_resend() {
         let now = Instant::now();
         let mut packer = Packer::new(1);
@@ -1056,6 +1295,226 @@ mod tests {
                 .collect();
             assert_eq!(handed, [sent.as_slice()], "lost shard {lost}");
         }
+    }
+
+    #[test]
+    fn a_full_report_does_not_request_shards_received_before_the_next_tick() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let one = pack(&mut packer, &message(1, 100, true), now);
+        let two = pack(&mut packer, &message(2, 2000, false), now);
+        viewer.shard(&one[0], now);
+        viewer.shard(&two[0], now);
+        let room = REPORT_HEADER + ENTRY_HEADER;
+        let (_, report) = viewer.tick(now + QUIET, RTT, room);
+        assert_eq!(states(&report.unwrap(), COMPLETE), [0]);
+
+        viewer.shard(&two[1], after(now, 4));
+        let (_, report) = viewer.tick(after(now, 5), RTT, room + 2);
+        let report = report.unwrap();
+        assert_eq!(states(&report, COMPLETE), [1]);
+        assert!(states(&report, MISSING).is_empty());
+        assert!(viewer.idle());
+    }
+
+    #[test]
+    fn a_slow_link_does_not_request_a_packet_before_its_usual_arrival() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let picture = message(1, 3000, true);
+        let shards = pack(&mut packer, &picture, now);
+        viewer.shard(&shards[0], now);
+        viewer.shard(&shards[1], after(now, 19));
+        assert!(viewer.tick(after(now, 35), rtt, ROOM).1.is_none());
+        assert_eq!(viewer.shard(&shards[2], after(now, 38)), [picture]);
+    }
+
+    #[test]
+    fn a_repair_has_time_to_cross_a_low_bandwidth_link() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let transit = Duration::from_millis(19);
+        let picture = message(1, 4000, true);
+        let shards = pack(&mut packer, &picture, now);
+        viewer.shard(&shards[0], now);
+        viewer.shard(&shards[1], now + transit);
+        let last = now + transit * 2;
+        viewer.shard(&shards[2], last);
+        let ask = last + REPORT_EVERY * 4;
+        let (_, report) = viewer.tick(ask, rtt, ROOM);
+        let report = report.unwrap();
+        assert_eq!(states(&report, MISSING), [0]);
+        packer.report(&report, ask + rtt / 2, rtt);
+        let repair = drain(&mut packer, ask + rtt / 2);
+        assert_eq!(repair, [shards[3].clone()]);
+        let arrives = ask + rtt + transit;
+        for tick in 1..=5 {
+            let (_, report) = viewer.tick(ask + REPORT_EVERY * tick, rtt, ROOM);
+            assert!(report.is_none_or(|report| states(&report, LOST).is_empty()));
+        }
+        assert_eq!(viewer.shard(&repair[0], arrives), [picture]);
+    }
+
+    #[test]
+    fn a_slow_previous_picture_leaves_time_to_repair_the_final_picture() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let first = pack(&mut packer, &message(1, 2000, true), now);
+        viewer.shard(&first[0], now);
+        viewer.shard(&first[1], after(now, 15));
+        let (_, report) = viewer.tick(after(now, 20), rtt, ROOM);
+        packer.report(&report.unwrap(), after(now, 24), rtt);
+
+        let last = message(2, 2000, false);
+        let sent = after(now, 1000);
+        let shards = pack(&mut packer, &last, sent);
+        let received = sent + rtt / 2;
+        viewer.shard(&shards[0], received);
+        // At a 5 ms feedback cadence, reserving only the measured packet
+        // spacing would leave 3 ms for an 8 ms round trip.
+        for step in 1..=7 {
+            let tick = received + REPORT_EVERY * step;
+            let Some(report) = viewer.tick(tick, rtt, ROOM).1 else {
+                continue;
+            };
+            assert_eq!(states(&report, MISSING), [1]);
+            assert!(tick + rtt < received + frame_wait(rtt));
+            packer.report(&report, tick + rtt / 2, rtt);
+            let resent = drain(&mut packer, tick + rtt / 2);
+            assert_eq!(resent, [shards[1].clone()]);
+            assert_eq!(viewer.shard(&resent[0], tick + rtt), [last]);
+            return;
+        }
+        panic!("no repair request before the picture expired");
+    }
+
+    #[test]
+    fn a_missing_shard_is_asked_for_when_it_first_fits() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let two = pack(&mut packer, &message(1, 2000, true), now);
+        viewer.shard(&two[0], now);
+        let room = REPORT_HEADER + ENTRY_HEADER;
+        assert!(viewer.tick(now + QUIET, RTT, room).1.is_none());
+        let (_, report) = viewer.tick(after(now, 4), RTT, room + 2);
+        let entries = entries(&report.unwrap());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].indices, [1]);
+        assert!(viewer.tick(after(now, 5), RTT, ROOM).1.is_none());
+    }
+
+    #[test]
+    fn a_new_keyframe_releases_the_bytes_of_superseded_frames_but_preserves_loss_accounting() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let sent = message(1, 120_000, false);
+        packer.pack(&sent, DATAGRAM, FAST, now);
+        packer.sent(now);
+        packer.pack(&message(2, 32, true), DATAGRAM, FAST, now);
+        assert_eq!(packer.frames[0].shards.capacity(), 0);
+        assert_eq!(packer.frames[0].sent_at.capacity(), 0);
+        packer.resend(0, &[0], now + RTT, RTT);
+        assert!(packer.again.is_empty());
+        assert_eq!(packer.end(), [1, 2]);
+    }
+
+    #[test]
+    fn repeated_requests_queue_each_shard_once_in_requested_order() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let shards = pack(&mut packer, &message(1, 12_000, true), now);
+        let at = now + RTT;
+        packer.resend(0, &[3, 3, 1, usize::MAX], at, RTT);
+        packer.resend(0, &[], at, RTT);
+        packer.resend(0, &[0, 1], at, RTT);
+        let mut expected = vec![shards[3].clone(), shards[1].clone()];
+        expected.extend(
+            shards
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| ![1, 3].contains(i))
+                .map(|(_, shard)| shard.clone()),
+        );
+        assert_eq!(
+            packer.waiting_bytes(),
+            shards
+                .iter()
+                .map(|shard| shard.len() + PACKET_BYTES)
+                .sum::<usize>()
+        );
+        assert_eq!(drain(&mut packer, at), expected);
+        assert_eq!(packer.waiting_bytes(), 0);
+        packer.resend(0, &[], at, RTT);
+        assert!(packer.next(at).is_none());
+        packer.resend(0, &[], at + RTT, RTT);
+        assert_eq!(drain(&mut packer, at + RTT), shards);
+    }
+
+    #[test]
+    fn settling_one_frame_keeps_the_next_frames_retries() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let first = pack(&mut packer, &message(1, 5000, true), now);
+        let second = pack(&mut packer, &message(2, 4000, false), now);
+        let at = now + RTT;
+        packer.resend(0, &[], at, RTT);
+        packer.resend(1, &[1], at, RTT);
+        assert_eq!(packer.next(at), Some(first[0].clone()));
+        packer.sent(at);
+        packer.settle(0);
+        assert_eq!(drain(&mut packer, at), [second[1].clone()]);
+        assert_eq!(packer.end(), [2]);
+    }
+
+    #[test]
+    fn retrying_the_first_shard_does_not_extend_the_viewer_deadline() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        pack(&mut packer, &message(1, 4000, true), now);
+        for attempt in 1..40 {
+            let at = after(now, attempt * 100);
+            packer.resend(0, &[0], at, RTT);
+            assert_eq!(drain(&mut packer, at).len(), 1);
+        }
+        let last = now + LONGEST_FRAME - RTT;
+        packer.resend(0, &[0], last, RTT);
+        assert!(packer.next(last).is_some());
+        assert!(packer.next(last + RTT / 2).is_none());
+        packer.resend(0, &[0], now + LONGEST_FRAME, RTT);
+        assert!(packer.next(now + LONGEST_FRAME).is_none());
+    }
+
+    #[test]
+    fn a_late_request_cannot_send_a_forgotten_frame() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        pack(&mut packer, &message(1, 4000, true), now);
+        let expiry = packer.frames[0].forget_at();
+        packer.resend(0, &[], expiry - RTT / 2, RTT);
+        assert!(packer.next(expiry).is_none());
+        assert_eq!(packer.lost(), [1]);
+        assert!(packer.again.is_empty());
+    }
+
+    #[test]
+    fn retries_stop_when_the_remaining_originals_expire() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        packer.pack(&message(1, 4000, true), DATAGRAM, FAST, now);
+        packer.sent(now);
+        let deadline = packer.frames[0].deadline;
+        packer.resend(0, &[], deadline - RTT / 2, RTT);
+        assert!(packer.next(deadline).is_none());
+        assert_eq!(packer.lost(), [1]);
+        assert!(packer.end().is_empty());
     }
 
     #[test]
@@ -1128,7 +1587,7 @@ mod tests {
         assert_eq!(states(&report.unwrap(), LOST), [0]);
     }
 
-    fn crafted(frame: u16, originals: u16, recoveries: u16, length: u32, body: usize) -> Vec<u8> {
+    fn crafted(frame: u16, originals: u16, recoveries: u16, length: u32, body: usize) -> Bytes {
         let mut datagram = vec![SHARD];
         datagram.extend(1u16.to_be_bytes());
         datagram.extend(frame.to_be_bytes());
@@ -1137,7 +1596,7 @@ mod tests {
         datagram.extend(recoveries.to_be_bytes());
         datagram.extend(length.to_be_bytes());
         datagram.extend(std::iter::repeat_n(0u8, body));
-        datagram
+        datagram.into()
     }
 
     #[test]
@@ -1155,9 +1614,13 @@ mod tests {
         }
         assert_eq!(unpacker.held, 0);
         for frame in 10..500 {
-            unpacker.shard(&crafted(frame, 16_000, 16_000, 8_000_000, 2), now);
+            unpacker.shard(&crafted(frame, 16_000, 16_000, 8_000_000, 500), now);
         }
-        assert!(unpacker.held <= MOST_HELD, "{}", unpacker.held);
+        assert!(
+            unpacker.held > 0 && unpacker.held <= MOST_HELD,
+            "{}",
+            unpacker.held
+        );
         assert!(unpacker.frames.len() < 40);
     }
 }

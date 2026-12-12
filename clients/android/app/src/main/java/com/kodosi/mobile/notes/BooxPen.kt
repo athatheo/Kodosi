@@ -89,8 +89,9 @@ internal object BooxPen {
     private var color = 0
     private var handedBackAt = 0L
 
-    var drawing = false
-        private set
+    private var drawing = false
+
+    fun drawsFor(view: View): Boolean = drawing && host.get() === view
 
     val available: Boolean get() = calls != null && !broken
 
@@ -103,7 +104,17 @@ internal object BooxPen {
 
     fun draw(view: View, regions: List<Rect>, holes: List<Rect>, width: Float, color: Int): Boolean {
         val calls = calls?.takeUnless { broken } ?: return false
+        // Fast pen is panel-wide. A second window must not take over
+        // while the first is drawing, or reuse the first window's regions.
+        val previous = host.get()
+        if (previous !== view) {
+            if (drawing && previous != null) return false
+            if (previous != null || drawing) release()
+        }
         if (!drawing && SystemClock.uptimeMillis() - handedBackAt < SETTLE_MILLIS) return false
+        if ((holes.isNotEmpty() && calls.regionExclude == null) || (regions.size > 1 && calls.regionMode == null)) {
+            return false
+        }
         guard(view) {
             val limit = flat(regions)
             val exclude = flat(holes)
@@ -138,7 +149,7 @@ internal object BooxPen {
 
     fun pause(view: View, content: View) {
         val calls = calls ?: return
-        if (!drawing) return
+        if (host.get() !== view || !drawing) return
         drawing = false
         handedBackAt = SystemClock.uptimeMillis()
         guard(view) {
@@ -148,14 +159,23 @@ internal object BooxPen {
             val mode = updates.repaint ?: return@guard
             updates.set.invoke(content, mode)
             content.invalidate()
-            content.postDelayed({ runCatching { updates.reset.invoke(content) } }, REPAINT_MILLIS)
+            content.postDelayed({
+                runCatching { updates.reset.invoke(content) }
+                    .onFailure { Log.w(TAG, "BOOX could not restore the display mode.", it) }
+            }, REPAINT_MILLIS)
         }
     }
 
     fun stop(view: View, content: View) {
         if (host.get() !== view) return
         pause(view, content)
+        release()
+    }
+
+    private fun release() {
         runCatching { calls?.penState?.invoke(null, STOP) }
+            .onFailure { Log.w(TAG, "BOOX could not stop handwriting.", it) }
+        drawing = false
         host.clear()
         regions = IntArray(0)
         holes = IntArray(0)
@@ -176,11 +196,11 @@ internal object BooxPen {
         runCatching(call).onFailure {
             Log.w(TAG, "BOOX handwriting mode stopped after a call that failed.", it)
             broken = true
-            host.clear()
             runCatching { calls?.enablePost?.invoke(null, 1) }
+                .onFailure { Log.w(TAG, "BOOX could not restore screen updates.", it) }
             runCatching { calls?.penState?.invoke(null, PAUSE) }
-            runCatching { calls?.penState?.invoke(null, STOP) }
-            drawing = false
+                .onFailure { Log.w(TAG, "BOOX could not pause handwriting.", it) }
+            release()
             view.invalidate()
         }
     }

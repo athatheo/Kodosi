@@ -3,8 +3,7 @@ import Foundation
 import Observation
 import os
 
-/// The text of an answer or a thought while the agent writes it. A view that reads it follows each
-/// new word, and no other view of the chat is told.
+/// A live answer, thought, plan or command preview. Only views reading the text follow each edit.
 @MainActor
 @Observable
 public final class ChatWriting {
@@ -32,6 +31,7 @@ public final class ChatWriting {
 @MainActor
 @Observable
 public final class SessionChat {
+    public private(set) var destination = ""
     public private(set) var loaded = false
     public private(set) var state = ChatState.away
     public private(set) var now: ChatNow?
@@ -46,11 +46,14 @@ public final class SessionChat {
     public private(set) var peers: [ChatPeer] = []
     public private(set) var linked = false
     public private(set) var failure: String?
-    public private(set) var unconfirmedAnswer: ChatAsk?
+    private var unconfirmed: [String: ChatAnswer] = [:]
+    private var choices: [String: [Int: [String]]] = [:]
+    @ObservationIgnored private var recoveredDraft: String?
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
         didSet {
             if draft != oldValue {
+                recoveredDraft = nil
                 draftMessage = nil
             }
         }
@@ -68,7 +71,7 @@ public final class SessionChat {
     public let attachments = DraftAttachments()
     public private(set) var sending = false
 
-    @ObservationIgnored private let store: CanvasStore
+    @ObservationIgnored private weak var store: CanvasStore?
     @ObservationIgnored let session: String
     @ObservationIgnored private var link: DocumentLink?
     @ObservationIgnored private var openTask: Task<Void, Never>?
@@ -111,12 +114,27 @@ public final class SessionChat {
         asks.first { answers[$0.id] == nil }
     }
 
+    /// Keep the last choice visible until the host confirms it. A waiting
+    /// question takes precedence so typed replies always match the card.
+    public var displayedQuestion: ChatAsk? {
+        question ?? asks.last
+    }
+
+    public var unconfirmedAnswer: ChatAsk? {
+        guard let question, unconfirmed[question.id] != nil else { return nil }
+        return question
+    }
+
     public var working: Bool {
         state == .working || state == .asking
     }
 
     public var canWrite: Bool {
         linked && state != .away
+    }
+
+    public var canCompose: Bool {
+        canWrite && question?.body != .terminal
     }
 
     public var canReopen: Bool {
@@ -159,13 +177,15 @@ public final class SessionChat {
         guard watchers == 0, loaded else { return }
         awaitsSnapshot = true
         loaded = false
-        apply(.reset)
+        // Keep only questions with pending replies until the host can confirm them.
+        asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil && choices[$0.id] == nil }
+        clearHistory()
         itemsChanged()
     }
 
     private func startOpen() {
         failure = nil
-        let link = store.chatLink(of: session)
+        guard let link = store?.chatLink(of: session) else { return }
         self.link = link
         link.onFrame = { [weak self] frame in
             MainActor.assumeIsolated { self?.receive(frame) }
@@ -213,11 +233,9 @@ public final class SessionChat {
     @discardableResult
     public func submit() -> Bool {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canWrite else { return false }
+        guard canCompose else { return false }
         if let question {
-            guard !text.isEmpty, answer(question, .deny(text)) else { return false }
-            draft = ""
-            return true
+            return !text.isEmpty && answer(question, .deny(text))
         }
         guard !text.isEmpty || quote != nil || !attachments.isEmpty, attachments.preparing == 0, !sending, let link else { return false }
         let sentQuote = quote
@@ -226,6 +244,7 @@ public final class SessionChat {
         } else {
             text
         }
+        let destination = destination
         let typed = draft
         let sentPictures = attachments.pictures
         let sentFiles = attachments.files
@@ -241,12 +260,16 @@ public final class SessionChat {
                 detach()
             }
             do {
-                try await link.sendMessage(message, words, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
+                try await link.sendMessage(message, words, destination: destination, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
                 if quote == sentQuote {
                     quote = nil
                 }
-                if draft.hasPrefix(typed) {
-                    draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
+                if !typed.isEmpty, draft.hasPrefix(typed) {
+                    var remaining = draft.dropFirst(typed.count)
+                    if remaining.first == " ", remaining.dropFirst().first?.isWhitespace != true {
+                        remaining = remaining.dropFirst()
+                    }
+                    draft = String(remaining)
                 }
                 attachments.sent(sentPictures, sentFiles)
                 draftMessage = nil
@@ -294,7 +317,7 @@ public final class SessionChat {
         if let promptFor, facts.agent != promptFor.agent {
             throw RuntimeError.unavailable
         }
-        try await link.sendMessage(UUIDv7.generate(), text, pictures: pictures, files: files, promptFor: promptFor)
+        try await link.sendMessage(UUIDv7.generate(), text, destination: destination, pictures: pictures, files: files, promptFor: promptFor)
     }
 
     /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
@@ -341,15 +364,28 @@ public final class SessionChat {
         }
     }
 
+    public func picks(for ask: ChatAsk) -> [Int: [String]] {
+        choices[ask.id] ?? [:]
+    }
+
+    public func pick(_ values: [String], at index: Int, for ask: ChatAsk) {
+        guard question == ask, case let .question(fields) = ask.body, fields.indices.contains(index) else { return }
+        choices[ask.id, default: [:]][index] = values
+    }
+
     @discardableResult
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
-        guard canWrite, answers[ask.id] == nil, asks.contains(ask) else { return false }
+        guard canCompose, question == ask else { return false }
         guard request(.answer(ask: ask.id, answer)) else {
-            unconfirmedAnswer = ask
+            unconfirmed[ask.id] = answer
             return false
         }
-        unconfirmedAnswer = nil
+        if case .deny(.some) = answer {
+            draft = ""
+        }
+        unconfirmed[ask.id] = nil
         answers[ask.id] = answer
+        recoverReply()
         return true
     }
 
@@ -357,30 +393,32 @@ public final class SessionChat {
         request(.unqueue(queued.id))
     }
 
-    public func handOff(_ peer: ChatPeer) {
-        guard canWrite else { return }
-        request(.handOff(terminal: peer.terminal))
+    @discardableResult
+    public func handOff(_ peer: ChatPeer) -> Bool {
+        canWrite && peers.contains(peer) && request(.handOff(terminal: peer.terminal))
     }
 
     public func stop() {
+        guard working else { return }
         request(.stop)
     }
 
     public func askSettings() {
+        guard canWrite else { return }
         request(.settings)
     }
 
     public func set(_ setting: ChatSetting, to value: String) {
-        guard request(.set(key: setting.key, value: value)) else { return }
-        if let index = settings.firstIndex(where: { $0.key == setting.key }) {
-            settings[index].value = value
-            settings[index].refusal = nil
-        }
+        guard canWrite, !setting.locked, let index = settings.firstIndex(of: setting),
+              request(.set(key: setting.key, value: value)) else { return }
+        settings[index].value = value
+        settings[index].refusal = nil
     }
 
     @discardableResult
     private func request(_ request: ChatRequest) -> Bool {
-        guard linked, let link, let frame = try? JSONEncoder().encode(request.json) else { return false }
+        guard linked, let link,
+              let frame = try? JSONEncoder().encode(request.json(destination: destination, revision: revision)) else { return false }
         guard link.send(frame) else {
             linked = false
             awaitsSnapshot = true
@@ -402,17 +440,16 @@ public final class SessionChat {
         }
         switch decoded {
         case let .snapshot(snapshot):
-            if let ask = snapshot.asks.first, asks.contains(ask), let answer = answers[ask.id] {
-                unconfirmedAnswer = ask
-                if draft.isEmpty, case let .deny(text?) = answer {
-                    draft = text
-                }
-            }
             awaitsSnapshot = false
             show(snapshot)
-            answers = [:]
             linked = true
             failure = nil
+        case let .answerRejected(id):
+            guard !awaitsSnapshot, let answer = answers.removeValue(forKey: id) else { return }
+            unconfirmed[id] = answer
+            if question?.id == id {
+                recoverReply()
+            }
         case let .update(update):
             guard !awaitsSnapshot, loaded, update.revision > revision else { return }
             guard update.revision == revision + 1 else {
@@ -426,16 +463,50 @@ public final class SessionChat {
             if update.changes.contains(where: \.changesItems) {
                 itemsChanged()
             }
-            if !answers.isEmpty {
-                answers = answers.filter { answered in asks.contains { $0.id == answered.key } }
-            }
-        }
-        if let unconfirmedAnswer, !asks.contains(unconfirmedAnswer) {
-            self.unconfirmedAnswer = nil
         }
     }
 
+    private func updateQuestions(_ next: [ChatAsk], destination: String, snapshot: Bool) {
+        let previous = unconfirmedAnswer
+        if snapshot, !answers.isEmpty {
+            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
+            unconfirmed.merge(answers) { _, latest in latest }
+            answers.removeAll()
+        }
+        func remains(_ id: String) -> Bool {
+            self.destination == destination && next.contains { $0.id == id && asks.contains($0) }
+        }
+        if !answers.isEmpty {
+            answers = answers.filter { remains($0.key) }
+        }
+        if !unconfirmed.isEmpty {
+            unconfirmed = unconfirmed.filter { remains($0.key) }
+        }
+        if !choices.isEmpty {
+            choices = choices.filter { remains($0.key) }
+        }
+        put(\.asks, next)
+        if previous != unconfirmedAnswer {
+            recoverReply()
+        }
+    }
+
+    private func recoverReply() {
+        if let recoveredDraft, draft == recoveredDraft {
+            draft = ""
+        }
+        recoveredDraft = nil
+        guard draft.isEmpty, let ask = unconfirmedAnswer, case let .deny(text?) = unconfirmed[ask.id] else { return }
+        draft = text
+        recoveredDraft = text
+    }
+
     private func show(_ snapshot: ChatSnapshot) {
+        updateQuestions(snapshot.asks, destination: snapshot.destination, snapshot: true)
+        if destination != snapshot.destination {
+            writings = [:]
+            destination = snapshot.destination
+        }
         revision = snapshot.revision
         put(\.loaded, true)
         put(\.state, snapshot.state)
@@ -444,9 +515,11 @@ public final class SessionChat {
         if kept != snapshot.items {
             withMutation(keyPath: \.items) { kept = snapshot.items }
         }
-        writings = writings.filter { writing in kept.contains { $0.id == writing.key && $0.isWritten } }
-        kept.forEach(follow)
-        put(\.asks, snapshot.asks)
+        var live: [String: ChatWriting] = [:]
+        for item in kept {
+            live[item.id] = writing(for: item)
+        }
+        writings = live
         put(\.queued, snapshot.queued)
         put(\.tasks, snapshot.tasks)
         put(\.commands, snapshot.commands)
@@ -460,17 +533,11 @@ public final class SessionChat {
         put(\.workingHelpers, kept.filter(\.isWorkingHelper))
     }
 
-    private func follow(_ item: ChatItem) {
-        switch item.body {
-        case let .text(text, true), let .reasoning(text, true):
-            if let writing = writings[item.id] {
-                writing.set(text)
-            } else {
-                writings[item.id] = ChatWriting(text)
-            }
-        default:
-            writings[item.id] = nil
-        }
+    private func writing(for item: ChatItem) -> ChatWriting? {
+        guard let text = item.liveText else { return nil }
+        guard let writing = writings[item.id] else { return ChatWriting(text) }
+        writing.set(text)
+        return writing
     }
 
     private func put<Value: Equatable>(_ part: ReferenceWritableKeyPath<SessionChat, Value>, _ value: Value) {
@@ -481,6 +548,11 @@ public final class SessionChat {
 
     private func apply(_ change: ChatChange) {
         switch change {
+        case let .prepend(earlier):
+            withMutation(keyPath: \.items) { kept.insert(contentsOf: earlier, at: 0) }
+            for item in earlier {
+                writings[item.id] = writing(for: item)
+            }
         case let .item(item):
             withMutation(keyPath: \.items) {
                 if let index = kept.lastIndex(where: { $0.id == item.id }) {
@@ -489,17 +561,39 @@ public final class SessionChat {
                     kept.append(item)
                 }
             }
-            follow(item)
-        case let .text(id, more):
-            guard !more.isEmpty, let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            writings[item.id] = writing(for: item)
+        case let .text(id, more), let .toolText(id, more, _):
+            guard let index = kept.lastIndex(where: { $0.id == id }) else { return }
             let writing = writings[id]
             let firstWords = writing?.text.isEmpty == true
             let body: ChatBody
-            switch kept[index].body {
-            case let .text(text, live): body = .text(writing?.append(more) ?? text + more, live: live)
-            case let .reasoning(text, live): body = .reasoning(writing?.append(more) ?? text + more, live: live)
+            switch (change, kept[index].body) {
+            case let (.text, .text(text, live)):
+                body = .text(writing?.append(more) ?? text + more, live: live)
+            case let (.text, .reasoning(text, live)):
+                body = .reasoning(writing?.append(more) ?? text + more, live: live)
+            case (.toolText(_, _, let clip), var .tool(tool)):
+                switch tool.detail {
+                case let .plan(text):
+                    tool.detail = .plan(writing?.append(more) ?? text + more)
+                case let .command(command, output, background):
+                    let words: String
+                    if let clip {
+                        let units = (output + more).utf16
+                        guard clip.head >= 0, clip.tail >= 0, clip.head <= units.count - clip.tail else { return }
+                        words = String(decoding: units.prefix(clip.head), as: UTF16.self) + clip.separator
+                            + String(decoding: units.suffix(clip.tail), as: UTF16.self)
+                        writing?.set(words)
+                    } else {
+                        words = writing?.append(more) ?? output + more
+                    }
+                    tool.detail = .command(command: command, output: words, background: background)
+                default: return
+                }
+                body = .tool(tool)
             default: return
             }
+            // First words can reveal a row or its disclosure. Later edits only change that row's text.
             if firstWords || writing == nil {
                 withMutation(keyPath: \.items) { kept[index].body = body }
             } else {
@@ -509,7 +603,7 @@ public final class SessionChat {
             withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
             writings[id] = nil
         case let .asks(asks):
-            put(\.asks, asks)
+            updateQuestions(asks, destination: destination, snapshot: false)
         case let .queued(queued):
             put(\.queued, queued)
         case let .tasks(tasks):
@@ -525,14 +619,19 @@ public final class SessionChat {
         case let .state(state, now):
             put(\.state, state)
             put(\.now, now)
-        case .reset:
-            if !kept.isEmpty {
-                withMutation(keyPath: \.items) { kept = [] }
-            }
-            writings = [:]
-            put(\.asks, [])
-            put(\.tasks, [])
+        case let .reset(destination):
+            updateQuestions([], destination: destination, snapshot: false)
+            self.destination = destination
+            clearHistory()
         }
+    }
+
+    private func clearHistory() {
+        if !kept.isEmpty {
+            withMutation(keyPath: \.items) { kept = [] }
+        }
+        writings = [:]
+        put(\.tasks, [])
     }
 
     private func renew() {
@@ -544,17 +643,18 @@ public final class SessionChat {
 private extension ChatChange {
     var changesItems: Bool {
         switch self {
-        case .item, .remove, .reset: true
-        case .text, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
+        case .prepend, .item, .remove, .reset: true
+        case .text, .toolText, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
         }
     }
 }
 
 private extension ChatItem {
-    var isWritten: Bool {
+    var liveText: String? {
         switch body {
-        case .text(_, true), .reasoning(_, true): true
-        default: false
+        case let .text(text, true), let .reasoning(text, true): text
+        case let .tool(tool): tool.liveText
+        default: nil
         }
     }
 

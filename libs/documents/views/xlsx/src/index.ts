@@ -1042,6 +1042,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     if (own) {
       this.outbox.answered();
       if (this.placeWaits) this.sendPlace();
@@ -1163,6 +1164,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   closed(reason: ClosedReason): void {
+    this.canEdit = false;
     this.univer?.univerAPI.getActiveWorkbook()?.setEditable(false);
     if (this.control) this.bar.show(this.control, false);
     this.status.closed(reason);

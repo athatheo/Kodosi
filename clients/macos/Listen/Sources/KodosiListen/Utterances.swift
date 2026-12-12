@@ -63,7 +63,20 @@ struct Utterances {
     }
 
     mutating func finish() -> Utterance? {
-        let last = levels.count > quiet ? Utterance(start: openStart, samples: open) : nil
+        var spoken = levels.count > quiet
+        if !rest.isEmpty {
+            if !spoken, speechLevel.take(rest).speech {
+                spoken = true
+                if open.isEmpty {
+                    openStart = position - before.count
+                    open = before
+                }
+            }
+            open.append(contentsOf: rest)
+            position += rest.count
+            rest = []
+        }
+        let last = spoken ? Utterance(start: openStart, samples: open) : nil
         open = []
         levels = []
         quiet = 0

@@ -50,7 +50,17 @@ export class Handover {
     document.body.append(this.probe);
     parts.scroll.addEventListener("scroll", () => this.update(), { passive: true });
     for (const popover of parts.popovers) popover.addEventListener("toggle", () => this.update());
-    new ResizeObserver(() => this.update()).observe(document.documentElement);
+    const resize = new ResizeObserver(() => this.update());
+    resize.observe(document.documentElement);
+    resize.observe(parts.scroll);
+    resize.observe(parts.editor.root);
+  }
+
+  resume(): void {
+    // Native ink regions are discarded on backgrounding. The hidden
+    // page may have been suspended before its animation frame ran.
+    this.sent = "";
+    this.update();
   }
 
   update(): void {

@@ -190,7 +190,7 @@ impl Runtime {
                 lost_at: None,
                 reason: None,
                 told: false,
-                video: shows_video(key).then(Video::new),
+                video: shows_video(key).then(|| Video::new(key == crate::canvas::BROWSER_PIPE)),
             }
             .run(),
         );
@@ -269,6 +269,7 @@ impl Runtime {
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,
+            destination,
             message_id,
             text,
             prompt_for,
@@ -299,6 +300,7 @@ impl Runtime {
         self.job_capacity()?;
         if let Some(target) = prompt_for {
             let frame = crate::chat::ChatRequest::message_frame(
+                destination.clone(),
                 message_id.clone(),
                 text.clone(),
                 Some(target.agent),
@@ -307,7 +309,8 @@ impl Runtime {
             self.deliver_message(command.clone(), pipe, frame);
             return Ok(());
         }
-        let (id, text, pictures, files, command) = (
+        let (destination, id, text, pictures, files, command) = (
+            destination.clone(),
             message_id.clone(),
             text.clone(),
             pictures.clone(),
@@ -317,7 +320,7 @@ impl Runtime {
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
                 crate::terminal::Attached::read(&pictures, &files).map(|attached| {
-                    crate::chat::ChatRequest::message_frame(id, text, None, &attached)
+                    crate::chat::ChatRequest::message_frame(destination, id, text, None, &attached)
                 })
             })
             .await
@@ -656,6 +659,7 @@ struct Outlet {
 }
 
 struct Video {
+    browser: bool,
     viewing: Viewing,
     outlet: Option<Outlet>,
     stream: Option<mpsc::Sender<Vec<u8>>>,
@@ -671,8 +675,9 @@ struct Handed {
 }
 
 impl Video {
-    const fn new() -> Self {
+    const fn new(browser: bool) -> Self {
         Self {
+            browser,
             viewing: Viewing::new(),
             outlet: None,
             stream: None,
@@ -682,8 +687,8 @@ impl Video {
         }
     }
 
-    fn takes(&self) -> bool {
-        self.held.is_none() && self.at_app.is_none() && self.waiting.len() < MOST_WAITING_ACKS
+    fn ready(&self) -> bool {
+        self.outlet.is_some() && self.at_app.is_none() && self.waiting.len() < MOST_WAITING_ACKS
     }
 
     fn opened(&mut self, stream: Option<mpsc::Sender<Vec<u8>>>) {
@@ -694,7 +699,18 @@ impl Video {
     }
 
     async fn carry(&mut self, message: Bytes, attempt: Option<Uuid>) {
-        if self.outlet.is_none() {
+        // Sound needs no video acknowledgement. Read ahead only to the
+        // next ordered item, which must still wait for the app's decision.
+        if message.first() == Some(&viewer::SOUND) {
+            if self.browser
+                && let Some(outlet) = &self.outlet
+                && outlet.shown.max_capacity() - outlet.shown.capacity() < stream::sound::MAX_QUEUED
+            {
+                drop(outlet.shown.try_send(Shown::Sound(message)));
+            }
+            return;
+        }
+        if !self.ready() {
             self.held = Some(message);
             return;
         }
@@ -863,7 +879,14 @@ impl Delivery {
     async fn run(mut self) {
         loop {
             let patience = self.lost_at.filter(|_| !self.told).map(|at| at + PATIENCE);
-            let takes = self.video.as_ref().is_none_or(Video::takes);
+            let attempt = self.attempt();
+            if let Some(video) = &mut self.video
+                && video.ready()
+                && let Some(held) = video.held.take()
+            {
+                video.carry(held, attempt).await;
+            }
+            let takes = self.video.as_ref().is_none_or(|video| video.held.is_none());
             let room = self.video.as_ref().and_then(Video::wants_room);
             let stale = self.video.as_ref().and_then(Video::stale_due);
             let going = tokio::select! {
@@ -876,7 +899,6 @@ impl Delivery {
                     None => self.lost().await,
                 },
                 took = next_took(&mut self.video) => {
-                    let attempt = self.attempt();
                     if let Some(video) = &mut self.video {
                         video.took(took, attempt);
                     }
@@ -928,12 +950,8 @@ impl Delivery {
                     .await
             }
             News::Watch(outlet) => {
-                let attempt = self.attempt();
                 if let Some(video) = &mut self.video {
                     video.watched(outlet);
-                    if let Some(held) = video.held.take() {
-                        video.carry(held, attempt).await;
-                    }
                 }
                 true
             }

@@ -200,7 +200,7 @@ class AppModel(
         if (!dosi.state.value.mayContinueTalk(account.state.value, computer)) dosiTalk.end()
     }
 
-    val canvas = CanvasStore(commands, words)
+    val canvas = CanvasStore(commands, words, scope)
     val video = VideoPipes(
         commands,
         wifi = StreamingWifi(application),

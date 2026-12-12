@@ -43,14 +43,19 @@ const RESUMABLE_HOSTS: usize = 256;
 const RESUMABLE_VIEWS: usize = 1024;
 
 pub(super) trait Transport: Send {
-    fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> impl Future<Output = Result<()>> + Send;
+    // Only borrow the pending record. The transport stays available to receive
+    // while send waits for capacity. Cancellation must leave unsent bytes intact.
+    fn send<'a>(
+        &self,
+        bytes: &'a mut Option<Vec<u8>>,
+    ) -> impl Future<Output = Result<()>> + Send + use<'a, Self>;
     fn receive(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send;
 }
 
 pub(super) struct Channel<T> {
     transport: T,
     tls: Connection,
-    plain: Vec<u8>,
+    plain: bytes::BytesMut,
     pending_wire: Option<Vec<u8>>,
     closed: bool,
     frames: u64,
@@ -173,7 +178,7 @@ impl<T: Transport> Channel<T> {
         let mut channel = Self {
             transport,
             tls,
-            plain: Vec::new(),
+            plain: bytes::BytesMut::new(),
             pending_wire: None,
             closed: false,
             frames: 0,
@@ -207,6 +212,12 @@ impl<T: Transport> Channel<T> {
 
     pub(super) async fn send(&mut self, frame: &Frame) -> Result<usize> {
         self.flush().await?;
+        let size = self.queue(frame)?;
+        self.flush().await?;
+        Ok(size)
+    }
+
+    pub(super) fn queue(&mut self, frame: &Frame) -> Result<usize> {
         let encoded = frame.encode()?;
         self.frames += 1;
         if self.frames >= KEY_FRAMES || self.keyed.elapsed() >= KEY_AGE {
@@ -218,7 +229,6 @@ impl<T: Transport> Channel<T> {
             .writer()
             .write_all(&encoded)
             .map_err(|_| Error::Closed)?;
-        self.flush().await?;
         Ok(encoded.len())
     }
 
@@ -272,7 +282,9 @@ impl<T: Transport> Channel<T> {
                 if !self.tls.wants_write() {
                     return Ok(());
                 }
-                let mut wire = Vec::with_capacity(MESSAGE_BYTES);
+                // The route retains this allocation until acknowledged. Size it
+                // for the actual TLS record, including tiny keystrokes and ACKs.
+                let mut wire = Vec::new();
                 while self.tls.wants_write() && wire.len() < MESSAGE_BYTES {
                     self.tls
                         .write_tls(&mut Message(&mut wire))
@@ -283,6 +295,31 @@ impl<T: Transport> Channel<T> {
             self.transport.send(&mut self.pending_wire).await?;
         }
     }
+
+    // A blocked output frame must not prevent an interrupt from reaching the
+    // PTY. Prefer finishing the write and retain any partial read for next time.
+    #[cfg(feature = "host")]
+    pub(super) async fn flush_or_receive(&mut self) -> Result<Option<Frame>> {
+        use futures_util::FutureExt as _;
+
+        loop {
+            // flush retains the unsent TLS record in pending_wire on Pending.
+            if let Some(sent) = self.flush().now_or_never() {
+                return sent.map(|()| None);
+            }
+            if let Some((frame, _)) = Frame::take(&mut self.plain)? {
+                return Ok(Some(frame));
+            }
+            if self.closed {
+                return Err(Error::Closed);
+            }
+            tokio::select! {
+                biased;
+                sent = self.transport.send(&mut self.pending_wire) => sent?,
+                incoming = self.transport.receive() => self.absorb(&incoming?.ok_or(Error::Closed)?)?,
+            }
+        }
+    }
 }
 
 struct Message<'a>(&'a mut Vec<u8>);
@@ -290,6 +327,9 @@ struct Message<'a>(&'a mut Vec<u8>);
 impl std::io::Write for Message<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let taken = bytes.len().min(MESSAGE_BYTES.saturating_sub(self.0.len()));
+        if self.0.is_empty() && taken >= 16 * 1024 {
+            self.0.reserve(MESSAGE_BYTES);
+        }
         self.0.extend_from_slice(&bytes[..taken]);
         Ok(taken)
     }
@@ -507,21 +547,47 @@ pub(super) mod tests {
         pub(in crate::network::terminal_connections) change: Option<fn(&mut Vec<u8>)>,
     }
 
+    #[cfg(feature = "host")]
+    impl Channel<Pipe> {
+        pub(in crate::network::terminal_connections) fn writer(&self) -> mpsc::Sender<Vec<u8>> {
+            self.transport.outgoing.clone()
+        }
+    }
+
     impl Transport for Pipe {
-        async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
-            let permit = self.outgoing.reserve().await.map_err(|_| Error::Closed)?;
-            if let Some(mut payload) = bytes.take() {
-                if let Some(change) = self.change {
-                    change(&mut payload);
+        fn send<'a>(
+            &self,
+            bytes: &'a mut Option<Vec<u8>>,
+        ) -> impl Future<Output = Result<()>> + Send + use<'a> {
+            let outgoing = self.outgoing.clone();
+            let change = self.change;
+            async move {
+                let permit = outgoing.reserve().await.map_err(|_| Error::Closed)?;
+                if let Some(mut payload) = bytes.take() {
+                    if let Some(change) = change {
+                        change(&mut payload);
+                    }
+                    permit.send(payload);
                 }
-                permit.send(payload);
+                Ok(())
             }
-            Ok(())
         }
 
         async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
             Ok(self.incoming.recv().await)
         }
+    }
+
+    #[test]
+    fn a_short_record_keeps_only_a_small_allocation_and_a_large_one_is_bounded() {
+        let mut wire = Vec::new();
+        Message(&mut wire).write_all(&[0; 86]).unwrap();
+        assert!(wire.capacity() < 256);
+        let mut wire = Vec::new();
+        let written = Message(&mut wire)
+            .write(&vec![0; MESSAGE_BYTES + 1])
+            .unwrap();
+        assert_eq!((written, wire.len()), (MESSAGE_BYTES, MESSAGE_BYTES));
     }
 
     pub(in crate::network::terminal_connections) fn pipes() -> (Pipe, Pipe) {
@@ -543,6 +609,38 @@ pub(super) mod tests {
 
     pub(in crate::network::terminal_connections) fn channel_keys(keys: &DeviceKeys) -> ChannelKeys {
         ChannelKeys::new(keys.signing_pkcs8(), keys.signing_public()).unwrap()
+    }
+
+    #[cfg(feature = "host")]
+    #[test]
+    fn quic_initial_protection_does_not_expand_the_traffic_suites() {
+        let keys = channel_keys(&DeviceKeys::generate().unwrap());
+        for config in [
+            keys.client.crypto_provider(),
+            keys.server.crypto_provider(),
+            keys.direct_client.crypto_provider(),
+            keys.direct_server.crypto_provider(),
+        ] {
+            assert_eq!(
+                config.cipher_suites,
+                [provider::cipher_suite::TLS13_AES_256_GCM_SHA384]
+            );
+        }
+        // Exercise both constructors before handing the configurations to noq,
+        // which assumes neither can fail when it opens a connection.
+        rustls::quic::ClientConnection::new(
+            keys.direct_client(),
+            rustls::quic::Version::V1,
+            ServerName::try_from("host.kodosi.invalid").unwrap(),
+            Vec::new(),
+        )
+        .unwrap();
+        rustls::quic::ServerConnection::new(
+            keys.direct_server(),
+            rustls::quic::Version::V1,
+            Vec::new(),
+        )
+        .unwrap();
     }
 
     pub(in crate::network::terminal_connections) async fn pair(

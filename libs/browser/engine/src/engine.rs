@@ -19,22 +19,23 @@ use shared_browser::{
 use stream::Size;
 use stream_encode::{Encoder, Settings};
 
-#[cfg(target_os = "macos")]
 use crate::layer::Layer;
-use crate::{
-    client, filters,
-    link::{Link, Pictures},
-    renderer,
-};
+use crate::{client, filters, link::Link, renderer};
 
-const REPORT_DELAY_MS: i64 = 50;
+const REPORT_INTERVAL: Duration = Duration::from_millis(50);
 const QUIT_LIMIT_MS: i64 = 3000;
 const SETTLE_LIMIT_MS: i64 = 1000;
+const STARTUP_MS: i64 = 750;
+const REPAINT_MS: i64 = 33;
 const PAGE_SCALE: f32 = 1.0;
 const RELOAD_WAIT: Duration = Duration::from_mins(1);
 pub(crate) const OPAQUE_WHITE: u32 = 0xFFFF_FFFF;
 const SEEN_FRAME_RATE: c_int = 60;
 const UNSEEN_FRAME_RATE: c_int = 4;
+// An audible background tab can stay visible to the compositor until
+// Chromium releases its loopback stream. A long interval also delays
+// the first animation after switching back. Keep that interval at 50 ms.
+const BACKGROUND_FRAME_RATE: c_int = 20;
 
 static BLOCKED_REPORT: AtomicBool = AtomicBool::new(false);
 
@@ -63,7 +64,9 @@ wrap_app! {
             let (None, Some(command_line)) = (process_type, command_line) else {
                 return;
             };
-            command_line.append_switch(Some(&"mute-audio".into()));
+            // CEF must still receive WebContents audio. Chromium's null output
+            // keeps it off the host's speakers, including unobserved tabs.
+            command_line.append_switch(Some(&"disable-audio-output".into()));
             command_line.append_switch(Some(&"hide-crash-restore-bubble".into()));
             if cfg!(target_os = "linux") {
                 command_line.append_switch_with_value(
@@ -129,10 +132,10 @@ wrap_task! {
 
     impl Task {
         fn execute(&self) {
-            with(|engine| {
-                if engine.report_waiting {
-                    engine.report();
-                }
+            with(|engine| match engine.reports.wake(Instant::now()) {
+                Some(Duration::ZERO) => engine.report(),
+                Some(_) => engine.report_soon(),
+                None => {}
             });
         }
     }
@@ -149,9 +152,9 @@ wrap_task! {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn redraw(window: i64, delay_ms: i64) {
+pub(crate) fn redraw(window: i64, delay_ms: i64) -> bool {
     let mut task = RedrawTaskBuilder::new(window);
-    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
+    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms) != 0
 }
 
 #[cfg(target_os = "macos")]
@@ -164,8 +167,7 @@ wrap_task! {
         fn execute(&self) {
             let browser = with(|engine| {
                 let shared = engine.shared_of(self.window)?;
-                let capturing = shared.capture.borrow().as_ref().map(|capture| capture.tab);
-                let tab = capturing.or_else(|| shared.layer.borrow().as_ref()?.tab)?;
+                let tab = shared.layer.borrow_mut().as_mut()?.take_redraw()?;
                 engine.browser_of(tab)
             })
             .flatten();
@@ -207,49 +209,30 @@ pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
     })
 }
 
-#[derive(Clone)]
 pub(crate) struct Shared {
-    pub size: Rc<Cell<Size>>,
-    pub capture: Rc<RefCell<Option<Capture>>>,
-    #[cfg(target_os = "macos")]
-    pub layer: Rc<RefCell<Option<Layer>>>,
-}
-
-impl Shared {
-    fn new(size: Size) -> Self {
-        Self {
-            size: Rc::new(Cell::new(size)),
-            capture: Rc::default(),
-            #[cfg(target_os = "macos")]
-            layer: Rc::default(),
-        }
-    }
-
-    fn seen(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        if self
-            .layer
-            .borrow()
-            .as_ref()
-            .is_some_and(|layer| layer.tab.is_some())
-        {
-            return true;
-        }
-        self.capture.borrow().is_some()
-    }
+    pub size: Cell<Size>,
+    pub sound: crate::sound::Output,
+    settling: Cell<Option<Settling>>,
+    pub capture: RefCell<Option<Capture>>,
+    pub layer: RefCell<Option<Layer>>,
 }
 
 pub(crate) struct Capture {
     pub tab: i64,
     pub encoder: Encoder,
-    pub settling: Option<Settling>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Settling {
-    size: Size,
-    stood_in: bool,
-    drawn: bool,
+struct Settling {
+    started: Instant,
+    phase: Phase,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Waiting,
+    Preview(i64),
+    Drawn,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -259,66 +242,149 @@ pub(crate) enum Painting {
     Surface,
 }
 
-impl Capture {
-    pub(crate) fn takes(&mut self, width: usize, height: usize, painting: Painting) -> bool {
-        let Some(settling) = self.settling.as_mut() else {
+impl Shared {
+    fn new(size: Size) -> Rc<Self> {
+        Rc::new(Self {
+            size: Cell::new(size),
+            sound: Default::default(),
+            settling: Cell::default(),
+            capture: RefCell::default(),
+            layer: RefCell::default(),
+        })
+    }
+
+    fn seen(&self) -> bool {
+        self.layer
+            .borrow()
+            .as_ref()
+            .is_some_and(|layer| layer.tab.is_some())
+            || self.capture.borrow().is_some()
+    }
+
+    fn displays(&self, tab: i64) -> bool {
+        self.capture
+            .borrow()
+            .as_ref()
+            .is_some_and(|capture| capture.tab == tab)
+            || self
+                .layer
+                .borrow()
+                .as_ref()
+                .is_some_and(|layer| layer.tab == Some(tab))
+    }
+
+    // Resize can arrive before either display path starts. Keep the pending
+    // viewport with the window, including while the encoder is being replaced.
+    fn resize(&self, size: Size, started: Instant) -> bool {
+        if self.size.replace(size) == size {
+            return false;
+        }
+        self.settling.set(Some(Settling {
+            started,
+            phase: Phase::Waiting,
+        }));
+        true
+    }
+
+    pub(crate) fn takes(&self, tab: i64, width: usize, height: usize, painting: Painting) -> bool {
+        let Some(mut settling) = self.settling.get() else {
             return true;
         };
-        if !drawn_at(settling.size, width, height) {
+        if !drawn_at(self.size.get(), width, height) {
             return false;
         }
-        if !settling.drawn && painting == Painting::Memory && !settling.stood_in {
-            settling.stood_in = true;
+        if settling.phase == Phase::Drawn {
+            return true;
+        }
+        if !self.displays(tab) {
             return false;
         }
-        settling.drawn = true;
+        settling.phase = settling.next(tab, painting);
+        self.settling.set(Some(settling));
+        if settling.phase == Phase::Preview(tab) {
+            // A static page may not paint again after the scaled preview.
+            let mut task = RepaintTaskBuilder::new(tab, settling.started);
+            post_delayed_task(ThreadId::UI, Some(&mut task), REPAINT_MS);
+            return false;
+        }
         true
     }
 
     fn waits_for_page(&self) -> bool {
-        self.settling.is_some_and(|settling| !settling.drawn)
+        self.settling
+            .get()
+            .is_some_and(|settling| settling.phase != Phase::Drawn)
+    }
+
+    fn finish_resize(&self, started: Instant) -> bool {
+        let Some(current) = self.settling.get().filter(|state| state.started == started) else {
+            return false;
+        };
+        self.settling.set(None);
+        current.phase != Phase::Drawn
     }
 }
 
-fn drawn_at(size: Size, width: usize, height: usize) -> bool {
-    let fits = |points: u32, pixels: usize| {
-        u32::try_from(pixels).is_ok_and(|pixels| {
-            ((f64::from(points) * f64::from(size.scale)).ceil() - f64::from(pixels)).abs() < 0.5
-        })
-    };
-    fits(size.width, width) && fits(size.height, height)
+impl Settling {
+    fn next(self, tab: i64, painting: Painting) -> Phase {
+        if painting == Painting::Memory
+            && self.phase != Phase::Preview(tab)
+            && self.phase != Phase::Drawn
+        {
+            Phase::Preview(tab)
+        } else {
+            Phase::Drawn
+        }
+    }
 }
 
-fn settle(window: i64, tab: i64, size: Size) {
-    let mut task = SettleTaskBuilder::new(window, tab, size.width, size.height, size.scale);
-    post_delayed_task(ThreadId::UI, Some(&mut task), SETTLE_LIMIT_MS);
+pub(crate) fn drawn_at(size: Size, width: usize, height: usize) -> bool {
+    // CEF uses gfx::ScaleToCeiledSize with single-precision multiplication.
+    // Widening 1.1f before multiplying by 1000 would expect 1101, not 1100.
+    let pixels = |points: u32| (points as f32 * size.scale).ceil() as usize;
+    (width, height) == (pixels(size.width), pixels(size.height))
+}
+
+wrap_task! {
+    struct RepaintTaskBuilder {
+        tab: i64,
+        started: Instant,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            let browser = with(|engine| {
+                let tab = engine.tabs.get(&self.tab)?;
+                let window = engine.windows.get(&tab.window)?;
+                let settling = window.shared.settling.get()?;
+                (settling.started == self.started
+                    && settling.phase == Phase::Preview(self.tab)
+                    && window.focus.active == Some(self.tab)
+                    && window.shared.displays(self.tab))
+                    .then(|| tab.browser.clone())
+            })
+            .flatten();
+            if let Some(host) = browser.and_then(|browser| browser.host()) {
+                host.invalidate(PaintElementType::VIEW);
+            }
+        }
+    }
 }
 
 wrap_task! {
     struct SettleTaskBuilder {
         window: i64,
-        tab: i64,
-        width: u32,
-        height: u32,
-        scale: f32,
+        started: Instant,
     }
 
     impl Task {
         fn execute(&self) {
-            let size = Size {
-                width: self.width,
-                height: self.height,
-                scale: self.scale,
-            };
             let browser = with(|engine| {
-                let shared = engine.shared_of(self.window)?;
-                let mut capture = shared.capture.borrow_mut();
-                let capture = capture
-                    .as_mut()
-                    .filter(|capture| capture.tab == self.tab && capture.settling.is_some_and(|settling| settling.size == size))?;
-                let waited = capture.waits_for_page();
-                capture.settling = None;
-                engine.browser_of(self.tab).filter(|_| waited)
+                let window = engine.windows.get(&self.window)?;
+                if !window.shared.finish_resize(self.started) || !window.shared.seen() {
+                    return None;
+                }
+                engine.browser_of(window.focus.active?)
             })
             .flatten();
             if let Some(host) = browser.and_then(|browser| browser.host()) {
@@ -334,16 +400,105 @@ pub(crate) enum Origin {
         window: i64,
         opener: Option<i64>,
         ask: Option<i64>,
+        focus: Option<u64>,
     },
     Page {
         page: i64,
     },
 }
 
-struct Window {
-    shared: Shared,
+// Tab creation is asynchronous. Honor the latest request for focus even
+// when popups and user-created tabs finish in a different order.
+#[derive(Default)]
+struct Focus {
     active: Option<i64>,
-    wanted: bool,
+    revision: u64,
+}
+
+impl Focus {
+    fn request(&mut self) -> u64 {
+        self.revision = self.revision.wrapping_add(1);
+        self.revision
+    }
+
+    fn select(&mut self, tab: i64) -> TabChange {
+        self.request();
+        if self.active == Some(tab) {
+            return TabChange::default();
+        }
+        self.switch_to(tab)
+    }
+
+    fn created(&mut self, tab: i64, requested: Option<u64>) -> TabChange {
+        if self.active.is_none() || requested == Some(self.revision) {
+            self.switch_to(tab)
+        } else {
+            TabChange {
+                hide: Some(tab),
+                show: None,
+            }
+        }
+    }
+
+    fn switch_to(&mut self, tab: i64) -> TabChange {
+        TabChange {
+            hide: self.active.replace(tab),
+            show: Some(tab),
+        }
+    }
+}
+
+// Run CEF calls after releasing the engine borrow. Blur the outgoing tab
+// before focusing its replacement, leaving unrelated tabs and windows alone.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct TabChange {
+    hide: Option<i64>,
+    show: Option<i64>,
+}
+
+impl TabChange {
+    fn apply(self) {
+        if let Some(tab) = self.hide
+            && let Some(host) = tab_host(tab)
+        {
+            host.set_focus(0);
+            host.was_hidden(1);
+            host.set_windowless_frame_rate(BACKGROUND_FRAME_RATE);
+        }
+        if let Some(tab) = self.show {
+            show_tab(tab);
+        }
+    }
+}
+
+fn show_tab(tab: i64) {
+    if let Some(host) = tab_host(tab) {
+        host.set_windowless_frame_rate(SEEN_FRAME_RATE);
+        host.was_hidden(0);
+        host.set_focus(1);
+        // Creation precedes the first watch. Starting at the background rate
+        // can leave the viewer waiting a full interval for its own layout.
+        if let Some(window) = with(|engine| {
+            let window = engine.tabs.get(&tab)?.window;
+            (!engine.shared_of(window)?.seen()).then_some(window)
+        })
+        .flatten()
+        {
+            let mut task = StartupTaskBuilder::new(tab);
+            if post_delayed_task(ThreadId::UI, Some(&mut task), STARTUP_MS) == 0 {
+                draw_rate(window);
+            }
+        }
+    }
+}
+
+fn tab_host(tab: i64) -> Option<BrowserHost> {
+    with(|engine| engine.browser_of(tab)).flatten()?.host()
+}
+
+struct Window {
+    shared: Rc<Shared>,
+    focus: Focus,
     closing: bool,
 }
 
@@ -366,8 +521,44 @@ struct Tab {
 struct Page {
     browser: Option<Browser>,
     observer: Option<Registration>,
-    shared: Shared,
+    shared: Rc<Shared>,
     closing: bool,
+}
+
+// Coalesce changes from the current UI turn and rate-limit continuous
+// updates. An idle window should not pay the interval on its first change.
+#[derive(Default)]
+struct Reports {
+    pending: bool,
+    posted: bool,
+    next: Option<Instant>,
+}
+
+impl Reports {
+    fn wait(&self, now: Instant) -> Duration {
+        self.next
+            .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
+    }
+
+    fn request(&mut self, now: Instant) -> Option<Duration> {
+        self.pending = true;
+        if self.posted {
+            return None;
+        }
+        self.posted = true;
+        Some(self.wait(now))
+    }
+
+    fn wake(&mut self, now: Instant) -> Option<Duration> {
+        self.posted = false;
+        self.pending.then(|| self.wait(now))
+    }
+
+    fn sent(&mut self, now: Instant) {
+        // A selection or icon can flush ahead of an outstanding task.
+        self.pending = false;
+        self.next = Some(now + REPORT_INTERVAL);
+    }
 }
 
 pub(crate) struct Engine {
@@ -380,7 +571,7 @@ pub(crate) struct Engine {
     frame_handles: HashMap<(i64, String), i64>,
     next_frame: i64,
     next_message: c_int,
-    report_waiting: bool,
+    reports: Reports,
     quitting: bool,
     page_context: Option<RequestContext>,
 }
@@ -397,7 +588,7 @@ impl Engine {
             frame_handles: HashMap::new(),
             next_frame: 1,
             next_message: 1,
-            report_waiting: false,
+            reports: Reports::default(),
             quitting: false,
             page_context: None,
         }
@@ -407,7 +598,7 @@ impl Engine {
         &self.link
     }
 
-    fn shared_of(&self, window: i64) -> Option<Shared> {
+    fn shared_of(&self, window: i64) -> Option<Rc<Shared>> {
         self.windows
             .get(&window)
             .map(|window| window.shared.clone())
@@ -426,16 +617,37 @@ impl Engine {
     }
 
     fn report_soon(&mut self) {
-        if self.report_waiting {
+        let Some(wait) = self.reports.request(Instant::now()) else {
             return;
-        }
-        self.report_waiting = true;
+        };
         let mut task = ReportTaskBuilder::new();
-        post_delayed_task(ThreadId::UI, Some(&mut task), REPORT_DELAY_MS);
+        let posted = if wait.is_zero() {
+            post_task(ThreadId::UI, Some(&mut task))
+        } else {
+            let delay = i64::try_from(wait.as_nanos().div_ceil(1_000_000)).unwrap_or(i64::MAX);
+            post_delayed_task(ThreadId::UI, Some(&mut task), delay)
+        };
+        if posted == 0 {
+            self.reports.posted = false;
+        }
     }
 
     fn report(&mut self) {
-        self.report_waiting = false;
+        self.reports.sent(Instant::now());
+        // The host needs the request identity before the matching tab list.
+        // Keep it on the tab until the bounded report queue accepts it.
+        for tab in self.tabs.values_mut() {
+            if let (Some(ask), Some(target)) = (tab.ask, &tab.target) {
+                if !self.link.send(&FromEngine::TabOpened {
+                    ask,
+                    target: target.clone(),
+                }) {
+                    self.report_soon();
+                    return;
+                }
+                tab.ask = None;
+            }
+        }
         let tabs = self
             .tabs
             .iter()
@@ -445,15 +657,18 @@ impl Engine {
                 target: tab.target.clone(),
                 title: tab.title.clone(),
                 address: tab.address.clone(),
-                active: self
+                selection: self
                     .windows
                     .get(&tab.window)
-                    .is_some_and(|window| window.active == Some(*id)),
+                    .filter(|window| window.focus.active == Some(*id) && !window.closing)
+                    .map(|window| window.shared.sound.selection()),
                 loading: tab.loading,
                 blocked: filters::blocked(*id),
             })
             .collect();
-        self.link.send(&FromEngine::Tabs { tabs });
+        if !self.link.tabs(tabs) {
+            self.report_soon();
+        }
     }
 
     fn message_id(&mut self) -> c_int {
@@ -466,26 +681,27 @@ impl Engine {
         &mut self,
         opener: i64,
         disposition: WindowOpenDisposition,
-    ) -> Option<(Origin, Shared)> {
+    ) -> Option<(Origin, Rc<Shared>)> {
         let window = self.tabs.get(&opener)?.window;
         let known = self
             .windows
             .get_mut(&window)
             .filter(|known| !known.closing)?;
-        if disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB {
-            known.wanted = true;
-        }
+        let focus = (disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB)
+            .then(|| known.focus.request());
         Some((
             Origin::Tab {
                 window,
                 opener: Some(opener),
                 ask: None,
+                focus,
             },
             known.shared.clone(),
         ))
     }
 
-    pub(crate) fn created(&mut self, browser: &Browser, origin: Origin) -> Option<c_int> {
+    fn created(&mut self, browser: &Browser, origin: Origin) -> Option<(c_int, TabChange)> {
+        let mut change = TabChange::default();
         let id = i64::from(browser.identifier());
         let quitting = self.quitting;
         let kept = match origin {
@@ -493,12 +709,13 @@ impl Engine {
                 window,
                 opener,
                 ask,
+                focus,
             } => {
                 let kept = match self.windows.get_mut(&window) {
                     Some(known) if !known.closing && !quitting => {
-                        if known.wanted || known.active.is_none() {
-                            known.active = Some(id);
-                            known.wanted = false;
+                        change = known.focus.created(id, focus);
+                        if change.show.is_some() {
+                            known.shared.sound.retire();
                         }
                         true
                     }
@@ -536,7 +753,7 @@ impl Engine {
                 }
             }
         };
-        kept.then(|| self.message_id())
+        kept.then(|| (self.message_id(), change))
     }
 
     pub(crate) fn observing(&mut self, browser: i64, registration: Option<Registration>) {
@@ -553,12 +770,13 @@ impl Engine {
 
     pub(crate) fn target_known(&mut self, browser: i64, target: String) {
         if let Some(tab) = self.tabs.get_mut(&browser) {
-            tab.target = Some(target.clone());
+            tab.target = Some(target);
             tab.observer = None;
-            if let Some(ask) = tab.ask.take() {
-                self.link.send(&FromEngine::TabOpened { ask, target });
+            if tab.ask.is_some() {
+                self.report();
+            } else {
+                self.report_soon();
             }
-            self.report_soon();
         } else if let Some(page) = self.page_of_browser.get(&browser).copied() {
             if let Some(known) = self.pages.get_mut(&page) {
                 known.observer = None;
@@ -574,7 +792,7 @@ impl Engine {
                 self.pages.remove(&page);
             }
             return Closed {
-                window: None,
+                show: None,
                 end: self.ended(),
             };
         };
@@ -596,11 +814,16 @@ impl Engine {
                 .map(|(id, _)| *id)
         });
         let mut gone = false;
-        let mut shown = None;
+        let mut changed = false;
+        let mut show = None;
         if let Some(window) = self.windows.get_mut(&tab.window) {
-            if window.active == Some(browser) {
-                window.active = next;
-                shown = Some(tab.window);
+            if window.focus.active == Some(browser) {
+                window.focus.active = next;
+                window.shared.sound.retire();
+                changed = true;
+                if !window.closing {
+                    show = next;
+                }
             }
             let capturing = window
                 .shared
@@ -609,6 +832,7 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|capture| capture.tab == browser);
             if capturing {
+                self.link.stop(tab.window, false);
                 window.shared.capture.borrow_mut().take();
             }
             gone = window.closing && next.is_none();
@@ -616,9 +840,13 @@ impl Engine {
         if gone {
             self.windows.remove(&tab.window);
         }
-        self.report_soon();
+        if changed {
+            self.report();
+        } else {
+            self.report_soon();
+        }
         Closed {
-            window: shown.filter(|_| !gone),
+            show,
             end: self.ended(),
         }
     }
@@ -632,8 +860,11 @@ impl Engine {
             return Vec::new();
         };
         known.closing = true;
+        known.shared.sound.retire();
+        self.link.stop(window, false);
+        self.link.stop(window, true);
+        self.link.forget_layer(window);
         known.shared.capture.borrow_mut().take();
-        #[cfg(target_os = "macos")]
         known.shared.layer.borrow_mut().take();
         let browsers = self.browsers_of(window);
         if browsers.is_empty() {
@@ -690,7 +921,7 @@ impl Engine {
             .get(&browser)
             .is_some_and(|tab| tab.icon == address)
         {
-            if self.report_waiting {
+            if self.reports.pending {
                 self.report();
             }
             let png = STANDARD.encode(png);
@@ -751,10 +982,12 @@ impl Engine {
         }
     }
 
-    pub(crate) fn navigation_started(&mut self, browser: i64) {
-        if self.tabs.contains_key(&browser) {
-            self.report_soon();
-        }
+    pub(crate) fn navigation_started(&mut self, browser: i64) -> Option<bool> {
+        let tab = self.tabs.get(&browser)?;
+        let window = self.windows.get(&tab.window)?;
+        let active = !window.closing && window.focus.active == Some(browser);
+        self.report_soon();
+        Some(active)
     }
 
     pub(crate) fn shape(&mut self, browser: i64, shape: &str) {
@@ -815,19 +1048,10 @@ impl Engine {
         self.frames.insert(handle, (browser, frame));
         handle
     }
-
-    fn shown(&self, window: i64) -> Vec<(Browser, bool)> {
-        let active = self.windows.get(&window).and_then(|window| window.active);
-        self.tabs
-            .iter()
-            .filter(|(_, tab)| tab.window == window)
-            .map(|(id, tab)| (tab.browser.clone(), Some(*id) == active))
-            .collect()
-    }
 }
 
 struct Closed {
-    window: Option<i64>,
+    show: Option<i64>,
     end: bool,
 }
 
@@ -839,6 +1063,23 @@ fn run(command: ToEngine) {
             size,
         } => open_window(window, &address, size),
         ToEngine::Resize { window, size } => resize(window, size),
+        ToEngine::Listen {
+            window,
+            selection,
+            stream,
+        } => {
+            with(|engine| {
+                if let Some(known) = engine.windows.get(&window)
+                    && !known.closing
+                    && let Some(tab) = known.focus.active
+                {
+                    known
+                        .shared
+                        .sound
+                        .listen(window, tab, selection, stream, &engine.link.sound);
+                }
+            });
+        }
         ToEngine::Capture { .. }
         | ToEngine::Format { .. }
         | ToEngine::Stop { .. }
@@ -899,8 +1140,7 @@ fn open_window(window: i64, address: &str, size: Size) {
             window,
             Window {
                 shared: shared.clone(),
-                active: None,
-                wanted: true,
+                focus: Focus::default(),
                 closing: false,
             },
         );
@@ -908,22 +1148,19 @@ fn open_window(window: i64, address: &str, size: Size) {
     })
     .flatten();
     if let Some(shared) = shared {
-        open_tab(window, address, None, shared);
+        open_tab(window, address, None, None, shared);
     }
 }
 
 fn resize(window: i64, size: Size) {
     let browsers = with(|engine| {
         let shared = engine.shared_of(window)?;
-        if shared.size.replace(size) != size
-            && let Some(capture) = shared.capture.borrow_mut().as_mut()
-        {
-            capture.settling = Some(Settling {
-                size,
-                stood_in: false,
-                drawn: false,
-            });
-            settle(window, capture.tab, size);
+        let started = Instant::now();
+        if shared.resize(size, started) {
+            let mut task = SettleTaskBuilder::new(window, started);
+            if post_delayed_task(ThreadId::UI, Some(&mut task), SETTLE_LIMIT_MS) == 0 {
+                shared.finish_resize(started);
+            }
         }
         #[cfg(target_os = "macos")]
         if let Some(layer) = shared.layer.borrow().as_ref() {
@@ -951,22 +1188,14 @@ fn capture(command: &ToEngine) {
             pace,
         } => {
             let shared = engine.shared_of(window)?;
-            let pictures = Pictures {
-                window,
-                still: false,
-                link: engine.link().clone(),
-            };
+            let pictures = engine.link().pictures(window, tab, false)?;
             let settings = Settings {
                 format,
                 bitrate,
                 pace,
             };
-            let encoder = Encoder::new(settings, Arc::new(pictures));
-            *shared.capture.borrow_mut() = Some(Capture {
-                tab,
-                encoder,
-                settling: None,
-            });
+            let encoder = Encoder::new(settings, pictures);
+            *shared.capture.borrow_mut() = Some(Capture { tab, encoder });
             engine.browser_of(tab)
         }
         ToEngine::Format { window, format } => {
@@ -976,9 +1205,10 @@ fn capture(command: &ToEngine) {
             capture.encoder.set_format(format);
             engine
                 .browser_of(capture.tab)
-                .filter(|_| !capture.waits_for_page())
+                .filter(|_| !shared.waits_for_page())
         }
         ToEngine::Stop { window } => {
+            engine.link().stop(window, false);
             engine.shared_of(window)?.capture.borrow_mut().take();
             None
         }
@@ -989,16 +1219,16 @@ fn capture(command: &ToEngine) {
             capture.encoder.want_key();
             engine
                 .browser_of(capture.tab)
-                .filter(|_| !capture.waits_for_page())
+                .filter(|_| !shared.waits_for_page())
         }
-        ToEngine::Recover { window } => {
+        ToEngine::Recover { window, ref marks } => {
             let shared = engine.shared_of(window)?;
             let mut capture = shared.capture.borrow_mut();
             let capture = capture.as_mut()?;
-            capture.encoder.recover();
+            capture.encoder.recover(marks);
             engine
                 .browser_of(capture.tab)
-                .filter(|_| !capture.waits_for_page())
+                .filter(|_| !shared.waits_for_page())
         }
         ToEngine::Held { window, ref marks } => {
             let shared = engine.shared_of(window)?;
@@ -1032,10 +1262,33 @@ fn capture(command: &ToEngine) {
     }
 }
 
+wrap_task! {
+    struct StartupTaskBuilder {
+        tab: i64,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            let browser = with(|engine| {
+                let tab = engine.tabs.get(&self.tab)?;
+                let window = engine.windows.get(&tab.window)?;
+                (window.focus.active == Some(self.tab) && !window.shared.seen()).then(|| tab.browser.clone())
+            })
+            .flatten();
+            if let Some(host) = browser.and_then(|browser| browser.host()) {
+                host.set_windowless_frame_rate(UNSEEN_FRAME_RATE);
+            }
+        }
+    }
+}
+
 fn draw_rate(window: i64) {
-    let Some((browsers, seen)) = with(|engine| {
-        let shared = engine.shared_of(window)?;
-        Some((engine.browsers_of(window), shared.seen()))
+    let Some((browser, seen)) = with(|engine| {
+        let window = engine.windows.get(&window)?;
+        Some((
+            engine.browser_of(window.focus.active?)?,
+            window.shared.seen(),
+        ))
     })
     .flatten() else {
         return;
@@ -1045,16 +1298,14 @@ fn draw_rate(window: i64) {
     } else {
         UNSEEN_FRAME_RATE
     };
-    for browser in browsers {
-        if let Some(host) = browser.host() {
-            host.set_windowless_frame_rate(rate);
-        }
+    if let Some(host) = browser.host() {
+        host.set_windowless_frame_rate(rate);
     }
 }
 
-#[cfg(target_os = "macos")]
 fn layer(window: i64, tab: Option<i64>) {
     let repaint_tab = with(|engine| {
+        engine.link().stop(window, true);
         let shared = engine.shared_of(window)?;
         let mut layer = shared.layer.borrow_mut();
         if layer.is_none() && tab.is_some() {
@@ -1066,7 +1317,18 @@ fn layer(window: i64, tab: Option<i64>) {
                 }
             }
         }
-        layer.as_mut()?.tab = tab;
+        #[cfg(not(target_os = "macos"))]
+        if tab.is_none() {
+            engine.link().forget_layer(window);
+            layer.take();
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        layer.as_mut()?.select(tab);
+        #[cfg(not(target_os = "macos"))]
+        {
+            layer.as_mut()?.tab = tab;
+        }
         engine.browser_of(tab?)
     })
     .flatten();
@@ -1088,28 +1350,21 @@ fn still(window: i64) {
 #[cfg(not(target_os = "macos"))]
 fn still(_window: i64) {}
 
-#[cfg(not(target_os = "macos"))]
-fn layer(window: i64, tab: Option<i64>) {
-    if tab.is_some() {
-        with(|engine| {
-            engine.link().send(&FromEngine::NoLayer {
-                window,
-                problem: "only a Mac hosts the layer".to_owned(),
-            });
-        });
-    }
-}
-
 fn activate(tab: i64) {
-    let shown = with(|engine| {
+    let change = with(|engine| {
         let window = engine.tabs.get(&tab)?.window;
-        engine.windows.get_mut(&window)?.active = Some(tab);
-        engine.report_soon();
-        Some(engine.shown(window))
-    })
-    .flatten()
-    .unwrap_or_default();
-    show(shown);
+        let known = engine.windows.get_mut(&window)?;
+        let change = known.focus.select(tab);
+        if change.show.is_some() {
+            known.shared.sound.retire();
+            // Selection controls both input routing and the next capture.
+            engine.report();
+        }
+        Some(change)
+    });
+    if let Some(change) = change.flatten() {
+        change.apply();
+    }
 }
 
 fn new_tab(window: i64, address: &str, ask: Option<i64>) {
@@ -1118,12 +1373,11 @@ fn new_tab(window: i64, address: &str, ask: Option<i64>) {
             .windows
             .get_mut(&window)
             .filter(|known| !known.closing)?;
-        known.wanted = true;
-        Some(known.shared.clone())
+        Some((known.shared.clone(), known.focus.request()))
     })
     .flatten();
-    if let Some(shared) = shared {
-        open_tab(window, address, ask, shared);
+    if let Some((shared, focus)) = shared {
+        open_tab(window, address, ask, Some(focus), shared);
     }
 }
 
@@ -1175,23 +1429,26 @@ fn quit() {
     }
 }
 
-fn open_tab(window: i64, address: &str, ask: Option<i64>, shared: Shared) {
-    let mut client = client::new(
-        Origin::Tab {
-            window,
-            opener: None,
-            ask,
-        },
-        shared,
-    );
+fn open_tab(window: i64, address: &str, ask: Option<i64>, focus: Option<u64>, shared: Rc<Shared>) {
+    let origin = Origin::Tab {
+        window,
+        opener: None,
+        ask,
+        focus,
+    };
+    create_tab(origin, shared, &CefString::from(address));
+}
+
+pub(crate) fn create_tab(origin: Origin, shared: Rc<Shared>, address: &CefString) -> c_int {
+    let mut client = client::new(origin, shared);
     browser_host_create_browser(
         Some(&window_info()),
         Some(&mut client),
-        Some(&CefString::from(address)),
+        Some(address),
         Some(&browser_settings()),
         None,
         None,
-    );
+    )
 }
 
 fn page_size(width: u32, height: u32) -> Size {
@@ -1272,14 +1529,6 @@ pub(crate) fn browser_settings() -> BrowserSettings {
     }
 }
 
-fn show(tabs: Vec<(Browser, bool)>) {
-    for (browser, shown) in tabs {
-        if let Some(host) = browser.host() {
-            host.was_hidden(c_int::from(!shown));
-        }
-    }
-}
-
 fn close(browser: Option<Browser>) {
     if let Some(host) = browser.and_then(|browser| browser.host()) {
         host.close_browser(1);
@@ -1290,14 +1539,13 @@ pub(crate) fn after_created(browser: &mut Browser, origin: Origin) {
     let Some(message) = with(|engine| engine.created(browser, origin)) else {
         return;
     };
-    let Some(message) = message else {
+    let Some((message, change)) = message else {
         close(Some(browser.clone()));
         return;
     };
     let id = i64::from(browser.identifier());
-    if let Origin::Tab { window, .. } = origin {
-        show(with(|engine| engine.shown(window)).unwrap_or_default());
-        draw_rate(window);
+    if matches!(origin, Origin::Tab { .. }) {
+        change.apply();
     }
     let Some(host) = browser.host() else {
         return;
@@ -1320,10 +1568,154 @@ pub(crate) fn before_close(browser: &Browser) {
     let Some(closed) = with(|engine| engine.closed(id)) else {
         return;
     };
-    if let Some(window) = closed.window {
-        show(with(|engine| engine.shown(window)).unwrap_or_default());
+    if let Some(tab) = closed.show {
+        show_tab(tab);
     }
     if closed.end {
         quit_message_loop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Focus, Instant, REPORT_INTERVAL, Reports, Size, drawn_at};
+
+    #[test]
+    fn a_late_timeout_cannot_retire_a_new_resize_even_at_the_same_size() {
+        let size = Size {
+            width: 800,
+            height: 600,
+            scale: 1.0,
+        };
+        let large = Size {
+            width: 1280,
+            height: 720,
+            scale: 1.0,
+        };
+        let shared = super::Shared::new(large);
+        let now = Instant::now();
+        assert!(shared.resize(size, now));
+        assert!(shared.waits_for_page());
+        assert!(!shared.takes(1, 1280, 720, super::Painting::Memory));
+        assert!(!shared.takes(1, 800, 600, super::Painting::Memory));
+        assert!(shared.resize(large, now + Duration::from_millis(1)));
+        let last = now + Duration::from_millis(2);
+        assert!(shared.resize(size, last));
+        assert!(!shared.resize(size, last + Duration::from_millis(1)));
+        assert!(!shared.finish_resize(now));
+        assert!(shared.waits_for_page());
+        assert!(shared.finish_resize(last));
+        assert!(!shared.waits_for_page());
+        assert!(!shared.finish_resize(last));
+    }
+
+    #[test]
+    fn a_software_preview_only_counts_for_its_own_tab() {
+        use super::{Painting, Phase, Settling};
+        let mut resize = Settling {
+            started: Instant::now(),
+            phase: Phase::Waiting,
+        };
+        #[cfg(target_os = "macos")]
+        assert!(resize.next(1, Painting::Surface) == Phase::Drawn);
+        resize.phase = resize.next(1, Painting::Memory);
+        assert!(resize.phase == Phase::Preview(1));
+        assert!(resize.next(2, Painting::Memory) == Phase::Preview(2));
+        assert!(resize.next(1, Painting::Memory) == Phase::Drawn);
+    }
+
+    #[test]
+    fn fractional_scales_round_like_chromiums_viewport() {
+        for (width, height, scale, pixels, lines) in [
+            (1000, 680, 1.1, 1100, 748),
+            (800, 600, 1.2, 961, 720),
+            (1020, 660, 4.0 / 3.0, 1360, 880),
+            (881, 557, 1.5, 1322, 836),
+            (1022, 674, 1.25, 1278, 843),
+        ] {
+            let size = Size {
+                width,
+                height,
+                scale,
+            };
+            assert!(drawn_at(size, pixels, lines), "{size:?}");
+            assert!(!drawn_at(size, pixels + 1, lines));
+            assert!(!drawn_at(size, pixels, lines - 1));
+        }
+    }
+
+    #[test]
+    fn late_tabs_and_background_popups_cannot_take_focus_from_a_newer_choice() {
+        let mut focus = Focus::default();
+        use super::TabChange;
+        let hide = |id| TabChange {
+            hide: Some(id),
+            show: None,
+        };
+        assert_eq!(
+            focus.created(1, None),
+            TabChange {
+                hide: None,
+                show: Some(1)
+            }
+        );
+        let early = focus.request();
+        let latest = focus.request();
+        assert_eq!(focus.created(2, None), hide(2));
+        assert_eq!(focus.created(3, Some(early)), hide(3));
+        assert_eq!(focus.active, Some(1));
+        assert_eq!(
+            focus.created(4, Some(latest)),
+            TabChange {
+                hide: Some(1),
+                show: Some(4)
+            }
+        );
+        assert_eq!(focus.active, Some(4));
+        let late = focus.request();
+        assert_eq!(
+            focus.select(1),
+            TabChange {
+                hide: Some(4),
+                show: Some(1)
+            }
+        );
+        assert_eq!(focus.created(5, Some(late)), hide(5));
+        assert_eq!(focus.active, Some(1));
+        let pending = focus.request();
+        assert_eq!(focus.select(1), TabChange::default());
+        assert_eq!(focus.created(6, Some(pending)), hide(6));
+        assert_eq!(focus.active, Some(1));
+    }
+
+    #[test]
+    fn isolated_changes_are_immediate_and_bursts_share_one_pending_report() {
+        let now = Instant::now();
+        let mut reports = Reports::default();
+        assert_eq!(reports.request(now), Some(Duration::ZERO));
+        assert_eq!(reports.request(now), None);
+        assert_eq!(reports.wake(now), Some(Duration::ZERO));
+        reports.sent(now);
+        let elapsed = Duration::from_millis(5);
+        assert_eq!(
+            reports.request(now + elapsed),
+            Some(REPORT_INTERVAL - elapsed)
+        );
+        // Switching tabs flushes early. The existing task must not replay
+        // the snapshot and a further change must respect the new deadline.
+        reports.sent(now + elapsed);
+        assert!(!reports.pending);
+        assert_eq!(reports.request(now + 2 * elapsed), None);
+        let scheduled = now + REPORT_INTERVAL;
+        assert_eq!(reports.wake(scheduled), Some(elapsed));
+        assert_eq!(reports.request(scheduled), Some(elapsed));
+        assert_eq!(reports.wake(scheduled + elapsed), Some(Duration::ZERO));
+        reports.sent(scheduled + elapsed);
+        assert_eq!(
+            reports.request(now + 3 * REPORT_INTERVAL),
+            Some(Duration::ZERO)
+        );
+        reports.sent(now + 3 * REPORT_INTERVAL);
+        assert_eq!(reports.wake(now + 3 * REPORT_INTERVAL), None);
     }
 }

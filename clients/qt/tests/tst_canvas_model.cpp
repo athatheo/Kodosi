@@ -1,9 +1,14 @@
 #include "SessionFixture.hpp"
+#include "canvas/BrowserSound.hpp"
+#include "canvas/BrowserSurface.hpp"
+#include "canvas/BrowserVideo.hpp"
 #include "canvas/ScreenVideo.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/CanvasModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
+#include <QBuffer>
+#include <QCursor>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -13,6 +18,13 @@
 #include <algorithm>
 #include <memory>
 #include <utility>
+
+#ifdef Q_OS_LINUX
+#include <QScopeGuard>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace {
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
@@ -114,6 +126,7 @@ public:
     bool take(const Frame&) noexcept override { return true; }
     void hand(QByteArrayView) noexcept override { }
     void stale(bool) noexcept override { }
+    void sound(std::uint32_t, std::span<const std::int16_t>) noexcept override { }
 };
 
 QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype total, const QByteArray& data)
@@ -128,6 +141,88 @@ QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype t
 class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_LINUX
+    void aReusedBrowserDescriptorRequiresTheNewMappingRevision()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        // KBG2, one pixel in each slot. The second generation uses the first slot.
+        const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
+        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+
+        const auto process = static_cast<quint32>(getpid());
+        const auto descriptor = static_cast<quint32>(fd);
+        QVERIFY(!kodosi::BrowserSurface::open(process, descriptor, 18));
+        auto current = kodosi::BrowserSurface::open(process, descriptor, 19);
+        QVERIFY(current);
+        const auto image = current->next();
+        QCOMPARE(image.size(), QSize(1, 1));
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff457890));
+        QVERIFY(current->next().isNull());
+    }
+#endif
+
+    void browserFileResultsKeepTheirRequestAndSelectionOrder()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        QSignalSpy sent(&model, &kodosi::CanvasModel::filesGiven);
+        const auto session = test::id(1);
+        const auto a = QUrl::fromLocalFile(QStringLiteral("/tmp/a.txt"));
+        const auto b = QUrl::fromLocalFile(QStringLiteral("/tmp/b.txt"));
+        const auto first = QStringLiteral("first");
+        const auto next = QStringLiteral("next");
+        const auto finish = [&](qsizetype i, const QString& key) {
+            const auto id = commands.values.at(i).value(QStringLiteral("requestId"));
+            model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.result") }, { QStringLiteral("requestId"), id },
+                { QStringLiteral("answer"), QJsonObject { { QStringLiteral("key"), key } } } });
+        };
+
+        model.giveFiles(session, first, { a, b });
+        model.giveFiles(session, next, { b });
+        QCOMPARE(commands.values.size(), 3);
+        finish(1, QStringLiteral("two"));
+        QCOMPARE(sent.size(), 0);
+        finish(2, QStringLiteral("other"));
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.at(0).at(1).toString(), next);
+        QCOMPARE(sent.at(0).at(2).toStringList(), QStringList { QStringLiteral("other") });
+        finish(0, QStringLiteral("one"));
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent.at(1).at(1).toString(), first);
+        QCOMPARE(sent.at(1).at(2).toStringList(), (QStringList { QStringLiteral("one"), QStringLiteral("two") }));
+
+        model.giveFiles(session, next, { a, b });
+        finish(3, QStringLiteral("ok"));
+        finish(4, {});
+        QCOMPARE(sent.size(), 3);
+        QVERIFY(sent.at(2).at(2).toStringList().isEmpty());
+        model.giveFiles(session, first, {});
+        QCOMPARE(sent.size(), 4);
+        QVERIFY(sent.at(3).at(2).toStringList().isEmpty());
+    }
+
+    void copyingSignInsRequiresASiteOrAnExplicitChoiceOfAllSites()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto operation = QStringLiteral("browser.copy");
+        const auto source = QStringLiteral("Firefox");
+        model.copySignIns(source, QStringLiteral("  "), false);
+        QCOMPARE(commands.count(operation), 0);
+        model.copySignIns(source, QStringLiteral("example.com"), false);
+        const auto copy = commands.last(operation);
+        QCOMPARE(copy.value(QStringLiteral("scope")).toObject().value(QStringLiteral("site")).toString(), QStringLiteral("example.com"));
+        model.applyBrowser({ { QStringLiteral("type"), QStringLiteral("browser.result") }, { QStringLiteral("operation"), operation },
+            { QStringLiteral("requestId"), copy.value(QStringLiteral("requestId")) }, { QStringLiteral("sites"), 1 } });
+        model.copySignIns(source, {}, true);
+        QCOMPARE(commands.last(operation).value(QStringLiteral("scope")).toString(), QStringLiteral("all"));
+    }
+
     void anItemIsReadInPartsAndAgainWhenItChanges()
     {
         Commands commands;
@@ -339,7 +434,7 @@ private slots:
         video.setSessionId(test::id(1));
         video.setActive(true);
         const auto pipe = commands.answerOpen(documents);
-        const auto state = screen({});
+        const auto state = screen({ { QStringLiteral("control"), false } });
         commands.say(pipe, state);
         QTRY_VERIFY(!video.source().isEmpty());
         const auto pointed = [&] {
@@ -353,6 +448,7 @@ private slots:
 
         QCOMPARE(pointed(), before);
         const auto look = commands.told(QStringLiteral("look"));
+        QVERIFY(look.value(QStringLiteral("claim")).toBool());
         const auto region = look.value(QStringLiteral("region")).toObject();
         QCOMPARE(look.value(QStringLiteral("source")).toObject(), state.value(QStringLiteral("source")).toObject());
         QCOMPARE(QRectF(region.value(QStringLiteral("x")).toDouble(), region.value(QStringLiteral("y")).toDouble(),
@@ -399,6 +495,123 @@ private slots:
         QVERIFY(first.value(QStringLiteral("more")).toBool());
         QCOMPARE(first.value(QStringLiteral("data")).toString().size() % 4, 0);
         QVERIFY(!commands.values.at(2).value(QStringLiteral("more")).toBool());
+    }
+
+    void browserSoundSurvivesPartialReadsAndStaysSilentAfterMute()
+    {
+        using namespace std::chrono_literals;
+        kodosi::BrowserSound sound(6);
+        const auto now = kodosi::BrowserSound::Clock::now();
+        std::array<std::int16_t, 960> packet;
+        packet.fill(8);
+        QVERIFY(sound.push(packet, now));
+        std::array<std::int16_t, 512> out;
+        sound.pull(out, now);
+        QCOMPARE(out.front(), 0);
+        packet.fill(-11);
+        QVERIFY(!sound.push(packet, now));
+        sound.pull(out, now);
+        QCOMPARE(out.back(), 8);
+        sound.pull(out, now);
+        QCOMPARE(out[447], 8);
+        QCOMPARE(out[448], -11);
+        sound.pull(out, now);
+        QCOMPARE(out.front(), -11);
+        sound.pull(out, now);
+        QCOMPARE(out[383], -11);
+        QCOMPARE(out[384], 0);
+        QVERIFY(!sound.idle());
+        QVERIFY(sound.idle());
+        QVERIFY(sound.push(packet, now));
+        sound.pull(out, now + 100ms);
+        QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
+        QVERIFY(!sound.push(packet, now + 110ms));
+        sound.mute();
+        sound.pull(out, now + 110ms);
+        QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
+        QVERIFY(!sound.push(packet, now + 110ms));
+    }
+
+    void movingBrowserPointersLeaveTheWindowAndChooserAlone()
+    {
+        class View final : public kodosi::BrowserVideo {
+        public:
+            using BrowserVideo::forget;
+            using BrowserVideo::take;
+        };
+        View video;
+        const auto pointer = [](const QString& viewer, int x) {
+            return QJsonObject { { QStringLiteral("viewer"), viewer }, { QStringLiteral("x"), x } };
+        };
+        const auto left = QStringLiteral("left");
+        const auto right = QStringLiteral("right");
+        const QJsonObject window { { QStringLiteral("width"), 800 },
+            { QStringLiteral("chooser"), QJsonObject { { QStringLiteral("id"), QStringLiteral("first") } } } };
+        video.take(window);
+        QSignalSpy windows(&video, &View::windowChanged);
+        QSignalSpy moves(&video, &View::pointersChanged);
+        const QJsonObject motion { { QStringLiteral("motion"), QJsonArray { pointer(left, 5), pointer(right, 80) } } };
+        video.take(motion);
+        video.take(motion);
+        video.take({ { QStringLiteral("motion"), QJsonArray { pointer(left, 12) } } });
+        QCOMPARE(windows.count(), 0);
+        QCOMPARE(moves.count(), 2);
+        QCOMPARE(video.window(), window.toVariantMap());
+        QCOMPARE(video.pointers(), (QJsonArray { pointer(left, 12), pointer(right, 80) }).toVariantList());
+        video.take(window);
+        QVERIFY(video.pointers().isEmpty());
+        video.take(motion);
+        video.forget();
+        QVERIFY(video.pointers().isEmpty());
+    }
+
+    void aNewControllerImmediatelyEndsLocalZoomControl()
+    {
+        class View final : public kodosi::ScreenVideo {
+        public:
+            using ScreenVideo::take;
+        };
+        View video;
+        video.setSize(QSizeF(1600, 1000));
+        const auto spectator = screen({ { QStringLiteral("control"), false } });
+        video.take(spectator);
+        QVERIFY(video.follows());
+        video.zoom(2, 600, 120);
+        QVERIFY(!video.follows());
+        video.take(spectator);
+        QVERIFY(video.follows());
+        video.take(screen({ { QStringLiteral("control"), true } }));
+        QVERIFY(!video.follows());
+    }
+
+    void aLongScreenShareCanStillShowNewAndReturningCursors()
+    {
+        class View final : public kodosi::ScreenVideo {
+        public:
+            using ScreenVideo::take;
+        };
+        View video;
+        video.setSize(QSizeF(1600, 1000));
+        QImage image(16, 16, QImage::Format_ARGB32);
+        image.fill(Qt::black);
+        QBuffer png;
+        QVERIFY(png.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&png, "PNG"));
+        const auto bytes = QString::fromLatin1(png.data().toBase64());
+        const auto point = [&](int id) {
+            const QJsonObject shape { { QStringLiteral("id"), id }, { QStringLiteral("png"), bytes },
+                { QStringLiteral("width"), 16 }, { QStringLiteral("height"), 16 } };
+            video.take(screen({ { QStringLiteral("shapes"), QJsonArray { shape } },
+                { QStringLiteral("pointer"), QJsonObject { { QStringLiteral("shape"), id } } } }));
+        };
+        for (int id = 1; id <= 300; ++id)
+            point(id);
+        QVERIFY(!video.computerPointer().isEmpty());
+        point(1);
+        QVERIFY(!video.computerPointer().isEmpty());
+        video.take({ { QStringLiteral("move"), QJsonValue::Null } });
+        QVERIFY(video.computerPointer().isEmpty());
+        QCOMPARE(video.cursor().shape(), Qt::ArrowCursor);
     }
 
     void aComputersPointerBecomesACursorAtAWholeScaleWhateverTheComputerSays()

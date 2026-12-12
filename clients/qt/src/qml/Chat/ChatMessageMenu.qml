@@ -18,21 +18,28 @@ KMenu {
         message = words
         popup(item, x, y)
     }
+    function discard(): void {
+        message = ""
+        close()
+    }
     KMenuItem {
         text: qsTr("Copy")
         iconName: "copy"
-        onTriggered: Models.DesktopFiles.copyText(root.message)
+        onTriggered: if (root.message.length) Models.DesktopFiles.copyText(root.message)
     }
     KMenuItem {
         text: qsTr("Quote in reply")
         enabled: root.draftable
-        onTriggered: root.writeDraft((root.draft.length ? root.draft + "\n\n" : "")
-            + root.message.split("\n").map(line => "> " + line).join("\n") + "\n\n")
+        onTriggered: {
+            if (enabled && root.message.length)
+                root.writeDraft((root.draft.length ? root.draft + "\n\n" : "")
+                    + root.message.split("\n").map(line => "> " + line).join("\n") + "\n\n")
+        }
     }
     KMenuItem {
         text: qsTr("Use as new draft")
         enabled: root.draftable && !root.draft.length
-        onTriggered: root.writeDraft(root.message)
+        onTriggered: if (enabled && root.message.length) root.writeDraft(root.message)
     }
     KMenuItem {
         text: qsTr("Find in chat")

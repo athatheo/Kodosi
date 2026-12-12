@@ -42,19 +42,27 @@ impl Selection {
         )
     }
 
-    pub fn map(place: &mut Value, schema: &Schema, steps: &[Value]) {
-        let Some(Self { mut from, mut to }) = Self::read(place) else {
+    pub fn map<'a>(places: impl Iterator<Item = &'a mut Value>, schema: &Schema, steps: &[Value]) {
+        // Decode each step once, even when several people are reading the file.
+        let mut selections: Vec<_> = places
+            .filter_map(|place| Self::read(place).map(|selection| (place, selection)))
+            .collect();
+        if selections.is_empty() {
             return;
-        };
+        }
         for json in steps {
             let Ok(step) = Step::from_json(schema, json) else {
                 return;
             };
             let map = step.map();
-            from = map.map(from, 1);
-            to = map.map(to, 1);
+            for (_, selection) in &mut selections {
+                selection.from = map.map(selection.from, 1);
+                selection.to = map.map(selection.to, 1);
+            }
         }
-        place["from"] = json!(from);
-        place["to"] = json!(to.max(from));
+        for (place, Self { from, to }) in selections {
+            place["from"] = json!(from);
+            place["to"] = json!(to.max(from));
+        }
     }
 }
