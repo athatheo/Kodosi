@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -51,8 +52,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentKind
@@ -85,7 +84,7 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
             is AskBody.Permission -> {
                 val tool = body.tool
                 val whole = whole(tool)
-                AskLayout(
+                ChatAskLayout(
                     header = {
                         AskHeader(agent, ChatWords.symbol(tool.kind), cue = ask.id, helper = body.helper) {
                             Text(
@@ -98,12 +97,11 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
                         }
                     },
                     body = { PermissionBody(tool, whole) },
-                    keys = { PermissionKeys(chat, view, ask, body.always) },
-                    keepsBody = KeepsBody
+                    keys = { PermissionKeys(chat, view, ask, body.always) }
                 )
             }
 
-            is AskBody.Plan -> AskLayout(
+            is AskBody.Plan -> ChatAskLayout(
                 header = {
                     AskHeader(agent, ChatWords.symbol(ChatToolKind.PLAN), cue = ask.id) {
                         Text(stringResource(R.string.chat_mode_plan), style = KodosiType.subhead, color = colors.ink)
@@ -116,8 +114,7 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
                         }
                     }
                 },
-                keys = { PlanKeys(chat, view, ask, body.choices) },
-                keepsBody = KeepsBody
+                keys = { PlanKeys(chat, view, ask, body.choices) }
             )
 
             is AskBody.Question -> Questions(chat, view, ask, body.questions, agent)
@@ -125,7 +122,7 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
     }
 }
 
-private val KeepsBody = 48.dp
+private val BodyMin = 72.dp
 private val BodyMost = 320.dp
 
 private fun whole(tool: ChatTool): String? =
@@ -316,7 +313,7 @@ private fun Questions(
     val sent = (view.answers[ask.id] as? ChatAnswer.Answers)?.answers
     val headers = questions.map { it.header }.filter { it.isNotEmpty() }.joinToString(" · ")
     val title = headers.ifEmpty { questions.firstOrNull()?.question.orEmpty() }
-    AskLayout(
+    ChatAskLayout(
         header = {
             AskHeader(agent, symbol = null, cue = ask.id) {
                 Text(
@@ -371,8 +368,7 @@ private fun Questions(
                     down = sent != null
                 ) { Text(stringResource(R.string.send)) }
             }
-        },
-        keepsBody = 0.dp
+        }
     )
 }
 
@@ -487,39 +483,36 @@ private fun CheckCircle(on: Boolean) {
 }
 
 @Composable
-private fun AskLayout(
-    header: @Composable () -> Unit,
-    body: @Composable () -> Unit,
-    keys: @Composable () -> Unit,
-    keepsBody: Dp
-) {
-    Layout(contents = listOf(header, body, keys)) { (headers, bodies, keyRows), constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
-        val gap = 10.dp.roundToPx()
-        val top = headers.map { it.measure(loose) }
-        val bottom = keyRows.map { it.measure(loose) }
-        val headerHeight = top.sumOf { it.height }
-        val keysHeight = bottom.sumOf { it.height }
-        val room = if (constraints.hasBoundedHeight) {
-            constraints.maxHeight - headerHeight - keysHeight - gap * 2
-        } else {
-            BodyMost.roundToPx()
-        }
-        val middle = if (room < keepsBody.roundToPx()) {
-            emptyList()
-        } else {
-            bodies.map { it.measure(loose.copy(maxHeight = room.coerceAtLeast(0))) }
-        }
-        val parts = listOf(top, middle, bottom).filter { part -> part.sumOf { it.height } > 0 }
-        val height = parts.sumOf { part -> part.sumOf { it.height } } + gap * (parts.size - 1).coerceAtLeast(0)
-        layout(constraints.maxWidth, height) {
-            var y = 0
-            parts.forEach { part ->
-                part.forEach {
-                    it.placeRelative(0, y)
-                    y += it.height
+internal fun ChatAskLayout(header: @Composable () -> Unit, body: @Composable () -> Unit, keys: @Composable () -> Unit) {
+    BoxWithConstraints {
+        val viewport = constraints
+        // Normally only the details scroll. With a keyboard or wrapped
+        // actions, let the whole card scroll so nothing disappears.
+        Layout(
+            contents = listOf(header, body, keys),
+            modifier = Modifier.verticalScroll(rememberScrollState())
+        ) { (headers, bodies, keyRows), loose ->
+            val gap = 10.dp.roundToPx()
+            val top = headers.map { it.measure(loose) }
+            val bottom = keyRows.map { it.measure(loose) }
+            val room = if (viewport.hasBoundedHeight) {
+                val fixed = top.sumOf { it.height } + bottom.sumOf { it.height } + gap * 2
+                (viewport.maxHeight - fixed).coerceAtLeast(BodyMin.roundToPx())
+            } else {
+                BodyMost.roundToPx()
+            }
+            val middle = bodies.map { it.measure(loose.copy(maxHeight = room)) }
+            val parts = listOf(top, middle, bottom).filter { part -> part.any { it.height > 0 } }
+            val height = parts.sumOf { part -> part.sumOf { it.height } } + gap * (parts.size - 1).coerceAtLeast(0)
+            layout(loose.maxWidth, height) {
+                var y = 0
+                parts.forEach { part ->
+                    part.forEach {
+                        it.placeRelative(0, y)
+                        y += it.height
+                    }
+                    y += gap
                 }
-                y += gap
             }
         }
     }
