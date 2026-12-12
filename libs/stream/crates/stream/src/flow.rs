@@ -16,6 +16,7 @@ const FIRST_ACK_WAIT: Duration = Duration::from_millis(400);
 const LATE_FOR: Duration = Duration::from_millis(500);
 pub(crate) const QUEUED_MOST: usize = 3;
 const KEYFRAME_FLOOR: Duration = Duration::from_secs(1);
+const LOST_KEY_RETRY: Duration = Duration::from_millis(250);
 const FRESH_FOR: Duration = Duration::from_millis(50);
 const ANCHOR_FLOOR: Duration = Duration::from_millis(250);
 const RETRY_ANCHOR: Duration = Duration::from_millis(500);
@@ -37,6 +38,7 @@ const HIGHEST_BITRATE: u32 = 40_000_000;
 enum Holds {
     Joining,
     Nothing,
+    LostKey,
     Stream,
     Gap,
 }
@@ -168,7 +170,7 @@ impl Seat {
 
     fn wants_key(&self, anchors: bool, costs_others: bool, queued: usize, now: Instant) -> bool {
         let waits = match self.holds {
-            Holds::Joining | Holds::Nothing => true,
+            Holds::Joining | Holds::Nothing | Holds::LostKey => true,
             Holds::Gap => !anchors,
             Holds::Stream => false,
         };
@@ -231,7 +233,7 @@ impl Seat {
             self.fall(now);
         }
         if key {
-            self.holds = Holds::Nothing;
+            self.holds = Holds::LostKey;
         }
     }
 
@@ -676,17 +678,35 @@ impl Flow {
         self.catch_up_at = None;
     }
 
+    fn keyframe_due(&self, now: Instant) -> bool {
+        let Some((at, state)) = &self.keyframe else {
+            return true;
+        };
+        let elapsed = now.duration_since(*at);
+        if elapsed >= KEYFRAME_FLOOR {
+            return true;
+        }
+        // Only shorten the wait when a lone viewer lost the refresh on
+        // the datagram path. Keep the shared limit after repeated losses
+        // and while the encoder is still preparing the requested picture.
+        elapsed >= LOST_KEY_RETRY
+            && !matches!(state, Keyframe::Requested)
+            && self.seats.len() == 1
+            && self.seats.values().any(|seat| {
+                seat.holds == Holds::LostKey
+                    && !seat.local
+                    && seat.transported.is_some()
+                    && seat.falls < MOST_FALLS
+            })
+    }
+
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
         let anchors = self.anchors;
         // After motion stops, let a lagging observer see the final picture
         // once without spending the rest of its backoff on a stale screen.
         let settled = self.catch_up_at.is_some_and(|at| now >= at);
         let costs_others = !settled && self.seats.values().any(|seat| seat.holds == Holds::Stream);
-        let allowed = self
-            .keyframe
-            .as_ref()
-            .is_none_or(|(at, _)| now.duration_since(*at) >= KEYFRAME_FLOOR);
-        let wants_key = allowed
+        let wants_key = self.keyframe_due(now)
             && self
                 .seats
                 .iter()
@@ -1052,6 +1072,81 @@ mod tests {
         assert_eq!(flow.ask(handoff, none), None);
         assert_eq!(flow.ask(after(start, 4000), none), Some(Ask::Keyframe));
         assert_eq!(flow.ask(after(start, 4010), none), None);
+    }
+
+    #[test]
+    fn a_lone_viewer_can_replace_a_lost_refresh_without_waiting_a_second() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["viewer"], now);
+        flow.rate("viewer", 8_000_000, None, now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.ack("viewer", 1, after(now, 35));
+        let loss = after(now, 2_000);
+        send(&mut flow, 2, FrameKind::Delta, loss);
+        flow.lost("viewer", 2, loss);
+        assert_eq!(flow.ask(loss, none), Some(Ask::Keyframe));
+        let refresh = after(loss, 30);
+        send(&mut flow, 3, FrameKind::Key, refresh);
+        flow.lost("viewer", 3, after(refresh, 230));
+        assert_eq!(flow.ask(after(refresh, 240), none), None);
+        assert_eq!(flow.ask(after(refresh, 260), |_| QUEUED_MOST), None);
+        let retry = after(refresh, 270);
+        assert_eq!(flow.ask(retry, none), Some(Ask::Keyframe));
+        assert_eq!(flow.ask(after(retry, 350), none), None);
+
+        // Losing that retry as well must not start a keyframe loop.
+        let sent = after(retry, 370);
+        send(&mut flow, 4, FrameKind::Key, sent);
+        flow.lost("viewer", 4, after(sent, 270));
+        assert_eq!(flow.ask(after(sent, 500), none), None);
+        assert_eq!(flow.ask(sent + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+    }
+
+    #[test]
+    fn early_key_retries_require_a_lost_key_and_an_exclusive_datagram_path() {
+        let now = Instant::now();
+        let later = after(now, 300);
+        for (direct, shared, key) in [
+            (false, false, true),
+            (true, true, true),
+            (true, false, false),
+        ] {
+            let mut flow = Flow::new();
+            flow.seat("viewer", false, false, now);
+            if direct {
+                flow.rate("viewer", 8_000_000, None, now);
+            }
+            if shared {
+                flow.seat("watching", false, false, now);
+            }
+            send(&mut flow, 1, FrameKind::Key, now);
+            flow.ack("watching", 1, later);
+            if key {
+                flow.lost("viewer", 1, later);
+            } else {
+                flow.ack("viewer", 1, later);
+                send(&mut flow, 2, FrameKind::Delta, later);
+                flow.lost("viewer", 2, later);
+            }
+            assert_eq!(flow.ask(later, none), None);
+            assert_eq!(flow.ask(now + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+        }
+    }
+
+    #[test]
+    fn an_old_loss_cannot_trigger_an_early_retry_of_a_new_refresh() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["viewer"], now);
+        flow.rate("viewer", 8_000_000, None, now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        let next = after(now, 2_000);
+        send(&mut flow, 2, FrameKind::Key, next);
+        flow.lost("viewer", 1, after(next, 300));
+        assert_eq!(flow.ask(after(next, 310), none), None);
+        flow.lost("viewer", 2, after(next, 320));
+        flow.rate("viewer", 0, None, after(next, 330));
+        assert_eq!(flow.ask(after(next, 340), none), None);
+        assert_eq!(flow.ask(next + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
     }
 
     #[test]
