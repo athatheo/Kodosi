@@ -1,14 +1,12 @@
 use std::{
+    borrow::Cow,
     collections::HashSet,
-    sync::mpsc::{self, RecvTimeoutError},
-    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
 use formualizer::{
     DateSystem, ReferenceType,
     common::{ExcelError, ExcelErrorKind, LiteralValue, RangeAddress},
-    eval::engine::CancelToken,
     parse::parse,
     workbook::{NamedRangeScope, Workbook, WorkbookConfig},
 };
@@ -20,24 +18,24 @@ use crate::{
 
 pub(crate) const CALCULATION_TIME: Duration = Duration::from_secs(5);
 
-pub(crate) struct Calculation {
-    pub(crate) model: Model,
+pub(crate) struct Calculation<'a> {
+    pub(crate) model: Cow<'a, Model>,
     pub(crate) every_formula: bool,
 }
 
-pub(crate) fn calculated(model: &Model, time: Duration) -> Option<Calculation> {
-    let mut current = model.clone();
+pub(crate) fn calculated(model: &Model, time: Duration) -> Option<Calculation<'_>> {
     let formulas = model
         .sheets
         .iter()
         .any(|sheet| sheet.cells.values().any(|cell| cell.formula.is_some()));
     if !formulas {
         return Some(Calculation {
-            model: current,
+            model: Cow::Borrowed(model),
             every_formula: true,
         });
     }
     let (book, unreadable) = workbook(model, time)?;
+    let mut current = model.clone();
     let dates = date_system(model);
     let mut every_formula = unreadable.is_empty();
     for (index, sheet) in current.sheets.iter_mut().enumerate() {
@@ -55,7 +53,7 @@ pub(crate) fn calculated(model: &Model, time: Duration) -> Option<Calculation> {
         }
     }
     Some(Calculation {
-        model: current,
+        model: Cow::Owned(current),
         every_formula,
     })
 }
@@ -89,10 +87,11 @@ fn readable(formula: &str) -> bool {
 }
 
 fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, u32, u32)>)> {
-    let deadline = Deadline::after(time)?;
+    let deadline = Instant::now().checked_add(time)?;
     let mut config = WorkbookConfig::ephemeral();
     config.eval = config.eval.with_date_system(date_system(model));
     config.eval.defer_graph_building = true;
+    let mut budgets = config.eval.resolved_evaluation_budgets();
     let mut book = Workbook::new_with_config(config);
     for sheet in &model.sheets {
         book.add_sheet(&sheet.name).ok()?;
@@ -110,7 +109,7 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
     let mut unreadable = HashSet::new();
     for (index, sheet) in model.sheets.iter().enumerate() {
         for (&(row, column), cell) in sheet.cells.iter().rev() {
-            if deadline.passed() {
+            if Instant::now() >= deadline {
                 return None;
             }
             if let Some(formula) = cell.formula.as_deref().filter(|formula| readable(formula)) {
@@ -127,49 +126,12 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
             }
         }
     }
-    book.evaluate_all_cancellable(deadline.token.clone()).ok()?;
-    Some((book, unreadable))
-}
-
-struct Deadline {
-    token: CancelToken,
-    at: Instant,
-    stop: Option<mpsc::Sender<()>>,
-    timer: Option<JoinHandle<()>>,
-}
-
-impl Deadline {
-    fn after(time: Duration) -> Option<Self> {
-        let token = CancelToken::new();
-        let cancel = token.clone();
-        let (stop, stopped) = mpsc::channel::<()>();
-        let timer = thread::Builder::new()
-            .spawn(move || {
-                if stopped.recv_timeout(time) == Err(RecvTimeoutError::Timeout) {
-                    cancel.cancel();
-                }
-            })
-            .ok()?;
-        Some(Self {
-            token,
-            at: Instant::now() + time,
-            stop: Some(stop),
-            timer: Some(timer),
-        })
-    }
-
-    fn passed(&self) -> bool {
-        self.token.is_cancelled() || Instant::now() >= self.at
-    }
-}
-
-impl Drop for Deadline {
-    fn drop(&mut self) {
-        drop(self.stop.take());
-        if let Some(timer) = self.timer.take() {
-            drop(timer.join());
-        }
-    }
+    // The engine checks its own deadline during graph construction and within
+    // long-running functions. Only give it the time left after loading the cells.
+    budgets.deadline.max_elapsed = Some(deadline.checked_duration_since(Instant::now())?);
+    book.set_evaluation_resource_budgets(budgets);
+    book.evaluate_all().ok()?;
+    (Instant::now() < deadline).then_some((book, unreadable))
 }
 
 fn address(text: &str) -> Option<RangeAddress> {

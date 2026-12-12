@@ -707,9 +707,9 @@ dependencies = [
 
 [[package]]
 name = "formualizer"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a1ca6d27c772572bf5ade79162a4fec273d645787749f4c123df6472598cdee"
+checksum = "99d6932e72690b75e7991073e580bf94868ba4aa1fb04bb0c7825faf6a98bd59"
 dependencies = [
  "formualizer-common",
  "formualizer-eval",
@@ -720,18 +720,18 @@ dependencies = [
 
 [[package]]
 name = "formualizer-common"
-version = "4.3.0"
+version = "4.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfa4c6d1b0df68a7f8f8748a03ebc80cbda74eef0d97acd16fda6b9737211db0"
+checksum = "aa03caeac5b141bbaecd031edcc5bbb6ffb2429174618f020a99dc0feeb782ae"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "formualizer-eval"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "529dfaa0eadf55429cde17ba54f552b8b5d82b4cbb4bec7b978f7ed6e8bc5503"
+checksum = "ba5737b4d7e3f549de8e03fad772ed31b66acd71278a34a4b6bc37e0c8ec2179"
 dependencies = [
  "arrow-arith",
  "arrow-array",
@@ -748,16 +748,18 @@ dependencies = [
  "formualizer-parse",
  "rand",
  "rayon",
+ "regex",
  "regex-syntax",
  "rustc-hash",
  "smallvec",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "formualizer-macros"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e4b9457c213aff7d506359c66a1637d3183f0d0093124d6b11744aa26cf75f0"
+checksum = "93cbed5b461d4918e3aa37c136a360d280ede5f78c377b169fe016d02c8714a4"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -765,9 +767,9 @@ dependencies = [
 
 [[package]]
 name = "formualizer-parse"
-version = "4.3.0"
+version = "4.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "925fca675b8d6a563a22045273052681e64e318dd0f9df6d2b9ea92c63937dab"
+checksum = "aaddf544cbf3c84dfd090ad95c757396dfbf4a4a97cf5dbd69939f8de69731eb"
 dependencies = [
  "formualizer-common",
  "smallvec",
@@ -775,9 +777,9 @@ dependencies = [
 
 [[package]]
 name = "formualizer-sheetport"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bc3ed172abe016f80bc251811df7f35de2ffefbd6c538ff1d5c761728a0151d"
+checksum = "9511f204822c0b957e15215fb6e8da81a5d1c6d0f19781296e23c85d676baf3b"
 dependencies = [
  "chrono",
  "formualizer-common",
@@ -792,9 +794,9 @@ dependencies = [
 
 [[package]]
 name = "formualizer-workbook"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3204210a7a886bd8019522e2cefccef57f49bd2c34c5c6ed3de7131ceeef5e00"
+checksum = "3d7053a0bd274c5612353510d11e27174cd810c6c382a01f47ce65fb890c22d7"
 dependencies = [
  "atoi_simd",
  "chrono",

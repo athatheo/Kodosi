@@ -78,7 +78,7 @@ kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }
 documents = { path = "../libs/documents/crates/documents", optional = true }
 documents-cli = { path = "../libs/documents/crates/cli", optional = true }
-if-addrs = "0.15"
+if-addrs = "0.16.0"
 shared-browser = { path = "../libs/browser/crate", default-features = false, optional = true }
 tar = { version = "0.4.46", default-features = false, optional = true }
 aws-lc-rs = { workspace = true }
@@ -119,7 +119,7 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-ptts = { version = "=0.8.0", features = ["hf"], optional = true }
+ptts = { version = "=0.8.4", features = ["hf"], optional = true }
 rustfft = { version = "6.4.1", optional = true }
 tract-onnx = { version = "=0.23.11", optional = true }
 xn = { version = "=0.2.15", optional = true }
