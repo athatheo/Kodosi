@@ -148,6 +148,97 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `closing a browser during a drag allows the next view to resize`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let feed = store.feed("session")
+    let first = Task { await feed.watch() }
+    defer { first.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+    feed.send(.mouse(.mousePressed, x: 10, y: 10, button: .left))
+    _ = try #require(log.take("document.send"))
+    first.cancel()
+    await first.value
+
+    let next = Task { await feed.watch() }
+    defer { next.cancel() }
+    let live = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+    feed.viewSize = CGSize(width: 1200, height: 720)
+    feed.sendSize()
+    #expect(log.take("document.send")?["pipe"] as? String == live)
+    next.cancel()
+    await next.value
+}
+
+@MainActor
+@Test func `cached feeds and chat do not keep a discarded canvas alive`() {
+    var store: CanvasStore? = CanvasStore(commands: CommandSink())
+    weak var owner = store
+    weak var screen = store?.screenFeed("session")
+    weak var browser = store?.feed("session")
+    weak var chat = store?.chat("session")
+    #expect(screen != nil && browser != nil && chat != nil)
+    store = nil
+    #expect(owner == nil)
+    #expect(screen == nil)
+    #expect(browser == nil)
+    #expect(chat == nil)
+}
+
+@MainActor
+@Test func `a browser copy belongs to the active watch and does not invalidate tab state`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let video = VideoPipes()
+    let store = CanvasStore(commands: commands, videoPipes: video)
+    let feed = store.feed("session")
+    var copies: [String] = []
+    let watching = Task { await feed.watch { copies.append($0) } }
+    defer { watching.cancel() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+
+    func send(_ text: String, icons: String = "{}") {
+        let message = Data(#"""
+        {"width":800,"height":600,"shape":"text","pointers":[],"copied":"\#(text)","icons":\#(icons),
+         "tabs":[{"id":"home","address":"about:blank","title":"Test","active":true,"loading":false}]}
+        """#.utf8)
+        video.message(pipe, message)
+    }
+    let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    send("first", icons: #"{"home":"\#(pixel)"}"#)
+    for _ in 0 ..< 100 where copies.isEmpty {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    let before = feed.window
+    let favicon = try #require(feed.icons["home"])
+    send("second")
+    for _ in 0 ..< 100 where copies.count < 2 {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    #expect(feed.window == before)
+    #expect(feed.icons["home"] === favicon)
+    video.message(pipe, Data(#"{"width":800,"height":600,"shape":"text","pointers":[],"tabs":[]}"#.utf8))
+    for _ in 0 ..< 100 where !feed.icons.isEmpty {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    #expect(feed.icons.isEmpty)
+    send("late")
+    watching.cancel()
+    await watching.value
+    #expect(copies == ["first", "second"])
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

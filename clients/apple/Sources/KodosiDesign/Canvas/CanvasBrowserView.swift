@@ -121,11 +121,10 @@ public struct CanvasBrowserView: View {
             }
             .task(id: Watch(watching: browser.problem == nil && onScreen, tries: tries)) {
                 if browser.problem == nil, onScreen {
-                    feed.copied = { words in
+                    await feed.watch { words in
                         Pasteboard.copy(words)
                         copies += 1
                     }
-                    await feed.watch()
                 }
             }
             .task(id: Wake(asleep: browser.state == .asleep, onScreen: onScreen)) {

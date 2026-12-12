@@ -306,6 +306,23 @@ public enum CanvasError: LocalizedError, Equatable {
     }
 }
 
+/// Clipboard deliveries and favicon changes travel with a window snapshot
+/// but aren't part of the visible state retained between messages.
+struct BrowserMessage: Decodable, Sendable {
+    let window: BrowserWindow
+    let copied: String?
+    let icons: [String: String]
+
+    init(from decoder: any Decoder) throws {
+        window = try BrowserWindow(from: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        copied = try container.decodeIfPresent(String.self, forKey: .copied)
+        icons = try container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
+    }
+
+    private enum CodingKeys: String, CodingKey { case copied, icons }
+}
+
 public struct BrowserWindow: Decodable, Equatable, Sendable {
     public struct Pointer: Decodable, Equatable, Identifiable, Sendable {
         public let viewer: String
@@ -405,8 +422,6 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public var menu: Menu?
     public var dialog: Dialog?
     public var chooser: Chooser?
-    public var copied: String?
-    public var icons: [String: String] = [:]
     public var layer: UInt32?
     public var adblock = Adblock()
 
@@ -426,14 +441,12 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         menu = try container.decodeIfPresent(Menu.self, forKey: .menu)
         dialog = try container.decodeIfPresent(Dialog.self, forKey: .dialog)
         chooser = try container.decodeIfPresent(Chooser.self, forKey: .chooser)
-        copied = try container.decodeIfPresent(String.self, forKey: .copied)
-        icons = try container.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
         layer = try container.decodeIfPresent(UInt32.self, forKey: .layer)
         adblock = try container.decodeIfPresent(Adblock.self, forKey: .adblock) ?? Adblock()
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, width, height, shape, pointers, menu, dialog, chooser, copied, icons, layer, adblock
+        case tabs, width, height, shape, pointers, menu, dialog, chooser, layer, adblock
     }
 }
 

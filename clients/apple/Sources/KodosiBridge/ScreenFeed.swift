@@ -58,7 +58,7 @@ public final class ScreenFeed {
         }
     }
 
-    @ObservationIgnored private let store: CanvasStore
+    @ObservationIgnored private weak var store: CanvasStore?
     @ObservationIgnored private let session: String
     private let channel = VideoChannel<ScreenMessage>()
     @ObservationIgnored private weak var surface: AnyObject?
@@ -104,9 +104,7 @@ public final class ScreenFeed {
     }
 
     public func watch(copied: (String) -> Void = { _ in }) async {
-        guard let shareID else { return }
-        let link = store.screen(of: session)
-        guard let heard = await channel.start(link) else { return }
+        guard let shareID, let link = store?.screen(of: session), let heard = await channel.start(link) else { return }
         guard shareID == self.shareID else {
             channel.stop()
             return
@@ -208,14 +206,14 @@ public final class ScreenFeed {
 
     public func share() async {
         do {
-            here = try await store.shareScreen().access
+            here = try await store?.shareScreen().access
         } catch {
             Logger.app.error("The screen was not shared: \(error.localizedDescription, privacy: .public)")
         }
     }
 
     public func lookHere() async {
-        here = try? await store.screenSharing().access
+        here = try? await store?.screenSharing().access
     }
 
     func see(_ state: CanvasStore.FeedState) {
@@ -306,7 +304,7 @@ public final class ScreenFeed {
     }
 
     private var currentSize: VideoSize {
-        VideoSize(viewSize, scale: viewScale, hot: store.hot)
+        VideoSize(viewSize, scale: viewScale, hot: store?.hot ?? false)
     }
 
     private func settleSize() {
