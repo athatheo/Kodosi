@@ -11,7 +11,7 @@ public extension AVAudioPCMBuffer {
     }
 }
 
-public final class TalkConverter {
+public extension AVAudioConverter {
     /// The synchronous conversion borrows the microphone buffer. Its sendable
     /// callback may ask for more input, but only one call receives this buffer.
     private final class Input: @unchecked Sendable {
@@ -23,25 +23,31 @@ public final class TalkConverter {
         }
     }
 
-    private let converter: AVAudioConverter
-    private let format: AVAudioFormat
-
-    public init?(from microphone: AVAudioFormat, to format: AVAudioFormat) {
+    static func microphone(from microphone: AVAudioFormat, to format: AVAudioFormat) -> AVAudioConverter? {
         guard let converter = AVAudioConverter(from: microphone, to: format) else { return nil }
         converter.primeMethod = .none
         if microphone.channelCount > format.channelCount {
             converter.channelMap = (0 ..< Int(format.channelCount)).map { NSNumber(value: $0) }
         }
-        self.converter = converter
-        self.format = format
+        return converter
     }
 
-    public func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        let frames = (Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate).rounded(.up)
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 1) else { return nil }
+    /// Only reuse storage when the previous output has already been consumed synchronously.
+    func convertOnce(_ buffer: AVAudioPCMBuffer, reusing storage: AVAudioPCMBuffer? = nil) -> AVAudioPCMBuffer? {
+        guard buffer.frameLength > 0, buffer.format == inputFormat else { return nil }
+        let frames = (Double(buffer.frameLength) * outputFormat.sampleRate / inputFormat.sampleRate).rounded(.up)
+        let capacity = AVAudioFrameCount(frames) + 64
+        let output: AVAudioPCMBuffer
+        if let storage, storage !== buffer, storage.format == outputFormat, storage.frameCapacity >= capacity {
+            output = storage
+            output.frameLength = 0
+        } else {
+            guard let fresh = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
+            output = fresh
+        }
         let input = Input(buffer)
         var error: NSError?
-        let status = converter.convert(to: output, error: &error) { _, state in
+        let status = convert(to: output, error: &error) { _, state in
             if input.supplied.exchange(true, ordering: .relaxed) {
                 state.pointee = .noDataNow
                 return nil

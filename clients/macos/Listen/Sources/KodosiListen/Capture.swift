@@ -28,7 +28,17 @@ private final class TapRefresher: @unchecked Sendable {
     }
 }
 
-final class CallTap: @unchecked Sendable {
+final class CallTap {
+    /// Only the tap queue uses the format after registration. Callbacks must
+    /// never hold the tap itself, whose teardown drains that same queue.
+    private final class TapFormat: @unchecked Sendable {
+        var value: AVAudioFormat
+
+        init(_ format: AVAudioFormat) {
+            value = format
+        }
+    }
+
     private let queue = DispatchQueue(label: "com.kodosi.listen.tap")
     private let refreshQueue = DispatchQueue(label: "com.kodosi.listen.tap.refresh")
     private var refresher: TapRefresher?
@@ -37,7 +47,6 @@ final class CallTap: @unchecked Sendable {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
-    private var currentFormat: AVAudioFormat?
     private var formatListener: AudioObjectPropertyListenerBlock?
     private var aliveListener: AudioObjectPropertyListenerBlock?
     private var refresh: any DispatchSourceTimer?
@@ -62,7 +71,7 @@ final class CallTap: @unchecked Sendable {
         guard var stream: AudioStreamBasicDescription = AudioObject.value(tap, kAudioTapPropertyFormat),
               let format = AVAudioFormat(streamDescription: &stream)
         else { throw ListenFailure.noSound(kAudioHardwareUnspecifiedError) }
-        currentFormat = format
+        let current = TapFormat(format)
         // The device holds only the tap. An output device in it would add its own input, such as a
         // headset's microphone, to the buffers, and would bind the tap to that device.
         let aggregate: [String: Any] = [
@@ -75,31 +84,22 @@ final class CallTap: @unchecked Sendable {
         ]
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
         let tapID = tap
-        let onFormat: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self,
-                  var updated: AudioStreamBasicDescription = AudioObject.value(tapID, kAudioTapPropertyFormat),
+        let update: AudioObjectPropertyListenerBlock = { _, _ in
+            guard var updated: AudioStreamBasicDescription = AudioObject.value(tapID, kAudioTapPropertyFormat),
                   let next = AVAudioFormat(streamDescription: &updated)
             else { return }
-            currentFormat = next
+            current.value = next
         }
         var formatAddress = AudioObject.address(kAudioTapPropertyFormat)
-        if AudioObjectAddPropertyListenerBlock(tap, &formatAddress, queue, onFormat) == noErr {
-            formatListener = onFormat
-        }
-        let onAlive: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self,
-                  var updated: AudioStreamBasicDescription = AudioObject.value(tapID, kAudioTapPropertyFormat),
-                  let next = AVAudioFormat(streamDescription: &updated)
-            else { return }
-            currentFormat = next
+        if AudioObjectAddPropertyListenerBlock(tap, &formatAddress, queue, update) == noErr {
+            formatListener = update
         }
         var aliveAddress = AudioObject.address(kAudioDevicePropertyDeviceIsAlive)
-        if AudioObjectAddPropertyListenerBlock(device, &aliveAddress, queue, onAlive) == noErr {
-            aliveListener = onAlive
+        if AudioObjectAddPropertyListenerBlock(device, &aliveAddress, queue, update) == noErr {
+            aliveListener = update
         }
-        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, time, _, _ in
-            guard let format = self?.currentFormat,
-                  let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil)
+        try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, time, _, _ in
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: current.value, bufferListNoCopy: input, deallocator: nil)
             else { return }
             let stamp = time.pointee
             batcher.take(buffer, at: stamp.mFlags.contains(.hostTimeValid) ? stamp.mHostTime : mach_absolute_time())
@@ -180,6 +180,7 @@ final class Microphone {
     private let batcher: SoundBatcher
     private var observer: any NSObjectProtocol?
     private var stopped = false
+    private var installed = false
 
     init(batcher: SoundBatcher) {
         self.batcher = batcher
@@ -188,18 +189,23 @@ final class Microphone {
     func start(ended: @escaping @MainActor (any Error) -> Void) throws {
         try tap()
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            stop()
+            throw error
+        }
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.stopped else { return }
                 do {
-                    self.engine.stop()
-                    self.engine.inputNode.removeTap(onBus: 0)
+                    self.detach()
                     try self.tap()
                     try self.engine.start()
                 } catch {
+                    self.stop()
                     ended(error)
                 }
             }
@@ -217,16 +223,24 @@ final class Microphone {
         node.installTap(onBus: 0, bufferSize: bufferSize, format: nil) { @Sendable buffer, time in
             batcher.take(buffer, at: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
         }
+        installed = true
+    }
+
+    private func detach() {
+        guard installed else { return }
+        installed = false
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
     }
 
     func stop() {
+        guard !stopped else { return }
         stopped = true
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
         observer = nil
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        detach()
     }
 }
 

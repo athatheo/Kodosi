@@ -21,6 +21,7 @@ let package = Package(
     ],
     products: [
         .library(name: "KodosiKit", targets: ["KodosiKit"]),
+        .library(name: "KodosiAudio", targets: ["KodosiAudio"]),
         .library(name: "KodosiBridge", targets: ["KodosiBridge"]),
         .library(name: "KodosiDesign", targets: ["KodosiDesign"]),
         .library(name: "KodosiLinks", targets: ["KodosiLinks"]),
@@ -31,6 +32,7 @@ let package = Package(
         .package(path: "../../third_party/ghostty"),
     ],
     targets: [
+        .target(name: "KodosiAudio", swiftSettings: swiftSettings),
         .systemLibrary(name: "KodosiKit", path: "Sources/KodosiKit"),
         .target(
             name: "KodosiBridge",
@@ -46,7 +48,7 @@ let package = Package(
         ),
         .target(
             name: "KodosiDesign",
-            dependencies: ["KodosiBridge", "KodosiLinks"],
+            dependencies: ["KodosiAudio", "KodosiBridge", "KodosiLinks"],
             resources: [.process("Resources")],
             swiftSettings: swiftSettings,
         ),
@@ -80,7 +82,7 @@ let package = Package(
         ),
         .testTarget(
             name: "KodosiBridgeTests",
-            dependencies: ["KodosiBridge", "KodosiDesign", "KodosiKit", "KodosiLinks", "KodosiTerminalSessions"],
+            dependencies: ["KodosiAudio", "KodosiBridge", "KodosiDesign", "KodosiKit", "KodosiLinks", "KodosiTerminalSessions"],
             swiftSettings: swiftSettings,
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]),

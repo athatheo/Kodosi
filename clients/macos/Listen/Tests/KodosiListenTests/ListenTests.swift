@@ -57,7 +57,7 @@ private func sound(_ parts: [(seconds: Double, loud: Bool)]) -> [Float] {
     #expect(timeline.speaker(from: 1.4, to: 1.45) == 1)
 }
 
-@Test func `each side counts the call's time from one moment, with silence where its device gave none`() throws {
+@Test func `each side counts the call's time from one moment, with silence where its device gave none`() async throws {
     let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false))
     let buffer = { (seconds: Double) throws -> AVAudioPCMBuffer in
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * 16000)))
@@ -69,12 +69,12 @@ private func sound(_ parts: [(seconds: Double, loud: Bool)]) -> [Float] {
     }
     let origin = AVAudioTime.hostTime(forSeconds: 100)
     let at = { (seconds: Double) in origin + AVAudioTime.hostTime(forSeconds: seconds) }
-    let given = Given()
-    let batcher = SoundBatcher(origin: origin) { given.add($0) }
+    let batcher = SoundBatcher(origin: origin) { Issue.record("Unexpected interruption") }
     try batcher.take(buffer(0.5), at: at(0.8))
     try batcher.take(buffer(0.5), at: at(1.35))
     try batcher.take(buffer(0.5), at: at(3))
-    let samples = given.samples
+    batcher.finish()
+    let samples = await batcher.sound.reduce(into: [Float]()) { $0 += $1 }
     let sound = { (from: Double, to: Double) in samples[Int(from * 16000) ..< Int(to * 16000)] }
     #expect(sound(0, 0.8).allSatisfy { $0 == 0 })
     #expect(sound(0.8, 1.8).allSatisfy { $0 == 1 })
@@ -82,15 +82,101 @@ private func sound(_ parts: [(seconds: Double, loud: Bool)]) -> [Float] {
     #expect(sound(3, 3.4).allSatisfy { $0 == 1 })
 }
 
-private final class Given: @unchecked Sendable {
-    private let lock = NSLock()
-    private var all: [Float] = []
+private func constant(_ frames: AVAudioFrameCount, rate: Double = sampleRate, value: Float = 0.5) throws -> AVAudioPCMBuffer {
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+    buffer.frameLength = frames
+    let samples = try #require(buffer.floatChannelData?[0])
+    samples.update(repeating: value, count: Int(frames))
+    return buffer
+}
 
-    var samples: [Float] {
-        lock.withLock { all }
+@Test func `stop delivers the last fraction of A word once`() async throws {
+    let batcher = SoundBatcher(origin: 0) { Issue.record("Unexpected interruption") }
+    let input = try constant(1737)
+    batcher.take(input, at: 0)
+    batcher.finish()
+    batcher.take(input, at: 0)
+    batcher.finish()
+    let batches = await batcher.sound.reduce(into: [[Float]]()) { $0.append($1) }
+    #expect(batches.map(\.count) == [1600, 137])
+    var words = Utterances()
+    for batch in batches {
+        #expect(words.take(batch).isEmpty)
+    }
+    #expect(words.finish()?.samples == [Float](repeating: 0.5, count: 1737))
+    #expect(words.settled == 1737)
+    #expect(words.finish() == nil)
+}
+
+@Test func `input buffers are copied before A device can reuse them`() async throws {
+    let batcher = SoundBatcher(origin: 0) { Issue.record("Unexpected interruption") }
+    for value: Float in [0.5, -0.5] {
+        try batcher.take(constant(4800, rate: 48000, value: value), at: 0)
+    }
+    try batcher.take(constant(291, value: 0.75), at: 0)
+    batcher.finish()
+    let samples = await batcher.sound.reduce(into: [Float]()) { $0 += $1 }
+    try #require(samples.count >= 3200)
+    #expect(abs(samples[800] - 0.5) < 0.001)
+    #expect(abs(samples[2400] + 0.5) < 0.001)
+    #expect(samples.suffix(291).allSatisfy { $0 == 0.75 })
+    #expect(abs(samples.count - 3491) <= 1)
+}
+
+@Test func `long capture gaps stop once and keep completed batches`() async throws {
+    try await confirmation("interrupted") { interrupted in
+        let batcher = SoundBatcher(origin: 0) { interrupted() }
+        let input = try constant(1892)
+        batcher.take(input, at: 0)
+        let late = AVAudioTime.hostTime(forSeconds: 3600)
+        batcher.take(input, at: late)
+        batcher.take(input, at: late)
+        batcher.finish()
+        let batches = await batcher.sound.reduce(into: [Int]()) { $0.append($1.count) }
+        #expect(batches == [1600, 292])
+    }
+}
+
+@Test func `speaker attribution releases only the covered prefix and preserves word order`() {
+    var timeline = SpeakerTimeline()
+    timeline.add(probabilities: [1, 0, 0, 1, 0, 1], frameCount: 3, voices: 2)
+    let words = [
+        ListenWord(text: "hello", start: 0, end: 0.01),
+        ListenWord(text: "world", start: 0.02, end: 0.05),
+    ]
+    #expect(timeline.named(words, all: false).map(\.text) == ["hello"])
+    let closed = timeline.named(words, all: true)
+    #expect(closed.map(\.text) == ["hello", "world"])
+    #expect(closed.map(\.speaker) == [0, 1])
+}
+
+private actor FailingRecognizer: Recognizer {
+    private(set) var finishes = 0
+
+    func hear(_: [Float]) -> Recognized {
+        Recognized()
     }
 
-    func add(_ samples: [Float]) {
-        lock.withLock { all += samples }
+    func finish() throws -> Recognized {
+        finishes += 1
+        throw ListenFailure.noMicrophone
     }
+}
+
+@Test func `a failed finalization cannot finish the recognizer twice`() async {
+    let recognizer = FailingRecognizer()
+    let (events, results) = AsyncStream<ListenEvent>.makeStream()
+    let listener = SideListener(side: .you, recognizer: recognizer, speakers: nil) { results.yield($0) }
+    let sound = AsyncStream<[Float]> { $0.finish() }
+    await listener.run(sound)
+    results.finish()
+    #expect(await recognizer.finishes == 1)
+    var failures = 0
+    for await event in events {
+        if case .ended(_?) = event {
+            failures += 1
+        }
+    }
+    #expect(failures == 1)
 }

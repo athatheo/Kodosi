@@ -1,4 +1,5 @@
 import AVFoundation
+import KodosiAudio
 import Speech
 
 actor AppleRecognizer: Recognizer {
@@ -8,7 +9,6 @@ actor AppleRecognizer: Recognizer {
     private static let frame = 320
 
     private let analyzer: SpeechAnalyzer
-    private let format: AVAudioFormat
     private let source: AVAudioFormat
     private let converter: AVAudioConverter
     private let feed: AsyncStream<AnalyzerInput>.Continuation
@@ -60,10 +60,9 @@ actor AppleRecognizer: Recognizer {
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber.module])
         try await analyzer.prepareToAnalyze(in: format)
-        let (input, feed) = AsyncStream<AnalyzerInput>.makeStream()
+        let (input, feed) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingOldest(SoundBatcher.buffered))
         try await analyzer.start(inputSequence: input)
         self.analyzer = analyzer
-        self.format = format
         self.source = source
         self.converter = converter
         self.feed = feed
@@ -127,7 +126,9 @@ actor AppleRecognizer: Recognizer {
 
     func hear(_ samples: [Float]) async throws -> Recognized {
         if let buffer = converted(samples) {
-            feed.yield(AnalyzerInput(buffer: buffer))
+            guard case .enqueued = feed.yield(AnalyzerInput(buffer: buffer)) else {
+                throw ListenFailure.noSound(kAudioHardwareUnspecifiedError)
+            }
         }
         position += samples.count
         measure(samples)
@@ -148,7 +149,14 @@ actor AppleRecognizer: Recognizer {
 
     func finish() async throws -> Recognized {
         feed.finish()
-        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        do {
+            try await analyzer.finalizeAndFinishThroughEndOfInput()
+        } catch {
+            reading.cancel()
+            await analyzer.cancelAndFinishNow()
+            await reading.value
+            throw error
+        }
         await reading.value
         var last = try heard.take()
         last.until = Double(position) / sampleRate
@@ -176,20 +184,7 @@ actor AppleRecognizer: Recognizer {
         else { return nil }
         samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
         given.frameLength = AVAudioFrameCount(samples.count)
-        let capacity = AVAudioFrameCount(Double(samples.count) * format.sampleRate / sampleRate) + 32
-        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        var taken = false
-        var failure: NSError?
-        converter.convert(to: out, error: &failure) { _, status in
-            if taken {
-                status.pointee = .noDataNow
-                return nil
-            }
-            taken = true
-            status.pointee = .haveData
-            return given
-        }
-        return failure == nil && out.frameLength > 0 ? out : nil
+        return converter.convertOnce(given)
     }
 
     private static func end(of range: CMTimeRange, final: CMTime) -> Double {

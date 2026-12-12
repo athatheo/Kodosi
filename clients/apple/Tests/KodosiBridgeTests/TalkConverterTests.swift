@@ -1,5 +1,5 @@
 import AVFoundation
-import KodosiBridge
+import KodosiAudio
 import Testing
 
 @Test func `the microphone meter follows channel zero in interleaved stereo`() throws {
@@ -14,9 +14,9 @@ import Testing
     }
     #expect(abs(buffer.decibelsBelowFullScale + 6.0206) < 0.001)
     let mono = try #require(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
-    let converter = try #require(TalkConverter(from: format, to: mono))
+    let converter = try #require(AVAudioConverter.microphone(from: format, to: mono))
     for _ in 0 ..< 4 {
-        let converted = try #require(converter.convert(buffer))
+        let converted = try #require(converter.convertOnce(buffer))
         #expect((1 ... 161).contains(converted.frameLength))
     }
 }

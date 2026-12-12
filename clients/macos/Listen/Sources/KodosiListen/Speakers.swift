@@ -11,7 +11,6 @@ struct SpeakerTimeline {
     }
 
     mutating func add(probabilities: [Float], frameCount: Int, voices: Int, threshold: Float = 0.5) {
-        frames.reserveCapacity(frames.count + frameCount)
         for frame in 0 ..< frameCount {
             var mask: UInt8 = 0
             for voice in 0 ..< min(voices, 8) where probabilities[frame * voices + voice] > threshold {
@@ -21,18 +20,34 @@ struct SpeakerTimeline {
         }
     }
 
+    func named(_ words: [ListenWord], all: Bool) -> [ListenWord] {
+        var result: [ListenWord] = []
+        for var word in words {
+            guard all || word.end <= covered else { break }
+            word.speaker = speaker(from: word.start, to: word.end)
+            result.append(word)
+        }
+        return result
+    }
+
     func speaker(from start: Double, to end: Double) -> Int? {
         guard !frames.isEmpty else { return nil }
         let first = min(max(Int(start / Self.step), 0), frames.count - 1)
         let last = min(max(Int(end / Self.step), first), frames.count - 1)
-        var counts = [Int](repeating: 0, count: 8)
+        var counts = InlineArray<8, Int>(repeating: 0)
         for frame in first ... last {
-            for voice in 0 ..< 8 where frames[frame] & (1 << UInt8(voice)) != 0 {
-                counts[voice] += 1
+            var active = frames[frame]
+            while active != 0 {
+                counts[active.trailingZeroBitCount] += 1
+                active &= active - 1
             }
         }
-        if let most = counts.max(), most > 0 {
-            return counts.firstIndex(of: most)
+        var most = 0
+        for voice in 1 ..< counts.count where counts[voice] > counts[most] {
+            most = voice
+        }
+        if counts[most] > 0 {
+            return most
         }
         for distance in 1 ... Self.near {
             for frame in [first - distance, last + distance] where frames.indices.contains(frame) && frames[frame] != 0 {
@@ -52,10 +67,6 @@ actor Speakers {
         diarizer.reset()
     }
 
-    var covered: Double {
-        timeline.covered
-    }
-
     func hear(_ samples: [Float]) throws {
         diarizer.appendAudio(samples)
         try add(diarizer.processBufferedAudio())
@@ -65,8 +76,8 @@ actor Speakers {
         try add(diarizer.finishStream())
     }
 
-    func speaker(from start: Double, to end: Double) -> Int? {
-        timeline.speaker(from: start, to: end)
+    func named(_ words: [ListenWord], all: Bool) -> [ListenWord] {
+        timeline.named(words, all: all)
     }
 
     private func add(_ chunks: [Nemotron3ChunkResult]) {
