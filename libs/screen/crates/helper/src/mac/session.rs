@@ -225,7 +225,8 @@ impl Session {
                 }
             }
             ToHelper::Clipboard { text } => {
-                if self.active().is_some() {
+                // A paste may follow the watch request before the first frame.
+                if self.watched && self.away.is_none() && self.access.screen {
                     self.clipboard.put(&text);
                 }
             }

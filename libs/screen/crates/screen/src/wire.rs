@@ -82,7 +82,12 @@ impl State {
         if self.sources.is_none() {
             self.sources = earlier.sources;
         }
-        if self.copied.is_none() {
+        if self.copied.is_none()
+            && self.control
+            && self.access.screen
+            && self.away.is_none()
+            && self.source == earlier.source
+        {
             self.copied = earlier.copied;
         }
         let mut shapes = earlier.shapes;

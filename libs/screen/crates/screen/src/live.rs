@@ -561,6 +561,9 @@ impl Live {
                 }
             }
             ToScreen::Input { input } => {
+                if !self.access.input || !self.available() {
+                    return;
+                }
                 self.raise_pace(now);
                 self.input(viewer, input);
             }
@@ -572,7 +575,7 @@ impl Live {
                 }
             }
             ToScreen::Clipboard { text } => {
-                if text.len() <= MOST_CLIPBOARD {
+                if self.available() && text.len() <= MOST_CLIPBOARD {
                     self.say(ToHelper::Clipboard { text });
                 }
             }
@@ -674,6 +677,9 @@ impl Live {
                 }
                 FromHelper::Access { access } => {
                     let changed = access != self.access;
+                    if self.access.input && !access.input {
+                        self.release_inputs();
+                    }
                     self.access = access;
                     for reply in self.access_waiters.drain(..) {
                         let _ = reply.send(access);
@@ -690,6 +696,8 @@ impl Live {
                     self.update_capture();
                     self.dirty = true;
                 }
+                FromHelper::Pointer { .. } | FromHelper::Copied { .. }
+                    if self.capture.is_none() => {}
                 FromHelper::Pointer { pointer } => {
                     if self.dirty {
                         self.pointer = pointer;
@@ -785,7 +793,20 @@ impl Live {
         true
     }
 
+    fn release_inputs(&mut self) {
+        for seat in self.seats.values_mut() {
+            let held = std::mem::take(&mut seat.pressed);
+            self.pending
+                .extend(held.released().map(|input| ToHelper::Input { input }));
+        }
+    }
+
     fn stop_video(&mut self) {
+        // End held gestures before Stop or a new source. A later disconnect must
+        // not replay these releases against a different capture.
+        self.release_inputs();
+        self.pointer = None;
+        self.dirty = true;
         self.flow.stopped();
         for seat in self.seats.values() {
             seat.mailbox.pictures.retire();
@@ -971,7 +992,9 @@ impl Live {
                 let restart = previous.is_none_or(|old| old.source != capture.source);
                 if restart {
                     self.generation = self.generation.wrapping_add(1);
-                    self.stop_video();
+                    if previous.is_some() {
+                        self.stop_video();
+                    }
                 }
                 if restart || previous.is_some_and(|old| old.format != capture.format) {
                     self.flow.keyframe_asked(tokio_now());
@@ -997,8 +1020,12 @@ impl Live {
         }
     }
 
+    fn available(&self) -> bool {
+        self.access.screen && self.away.is_none()
+    }
+
     fn wanted_capture(&self) -> Option<Capture> {
-        if self.away.is_some() || !self.access.screen {
+        if !self.available() {
             return None;
         }
         if self.capture_failed_at.is_some() {
@@ -1622,6 +1649,142 @@ mod tests {
         let hidden = mailbox.take().unwrap();
         assert_eq!(serde_json::to_string(&hidden).unwrap(), r#"{"move":null}"#);
         assert!(mailbox.take().is_none());
+    }
+
+    #[test]
+    fn a_slow_viewer_keeps_copied_text_only_while_controlling_the_same_screen() {
+        let state = State {
+            control: true,
+            source: Some(Source::Display { id: 1 }),
+            access: Access {
+                screen: true,
+                input: true,
+            },
+            ..State::default()
+        };
+        for (index, next) in [
+            state.clone(),
+            State {
+                control: false,
+                ..state.clone()
+            },
+            State {
+                away: Some(Away::Locked),
+                ..state.clone()
+            },
+            State {
+                access: Access::default(),
+                ..state.clone()
+            },
+            State {
+                source: Some(Source::Display { id: 2 }),
+                ..state.clone()
+            },
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mailbox = Mailbox::default();
+            mailbox.put(State {
+                copied: Some("copied".into()),
+                ..state.clone()
+            });
+            mailbox.put(next);
+            let Some(Update::State(view)) = mailbox.take() else {
+                panic!("missing state")
+            };
+            assert_eq!(view.copied.as_deref(), (index == 0).then_some("copied"));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn suspended_capture_ends_pressed_keys_and_ignores_late_clipboard_and_motion() {
+        let mut computer = Computer::start().await;
+        let mailbox = computer
+            .watch("phone", view(400, 800, 2.0), vec![HEVC], true)
+            .await;
+        computer.generation().await;
+        let key = |action| Input::Key {
+            action,
+            code: "ShiftLeft".into(),
+            key: "Shift".into(),
+            key_code: 16,
+            text: None,
+            modifiers: 0,
+        };
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        let next_action = |said| match said {
+            ToHelper::Input { input } => Some(Some(input)),
+            ToHelper::Stop => Some(None),
+            _ => None,
+        };
+        assert_eq!(computer.next(next_action).await, Some(key(KeyAction::Down)));
+        let pointer = Some(Pointer {
+            x: 10.,
+            y: 15.,
+            shape: 1,
+        });
+        computer.tell(FromHelper::Pointer { pointer }).await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::Locked),
+            })
+            .await;
+        assert_eq!(computer.next(next_action).await, Some(key(KeyAction::Up)));
+        assert_eq!(computer.next(next_action).await, None);
+        computer
+            .tell(FromHelper::Copied {
+                text: "stale".into(),
+            })
+            .await;
+        computer.tell(FromHelper::Pointer { pointer }).await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::AnotherAccount),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = mailbox.take()
+                && state.away == Some(Away::AnotherAccount)
+            {
+                assert!(state.pointer.is_none());
+                assert!(state.copied.is_none());
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "late".into(),
+                },
+            )
+            .await;
+        computer.leave("phone").await;
+        let clean = computer
+            .next(|said| match said {
+                ToHelper::Input { .. } | ToHelper::Clipboard { .. } => Some(false),
+                ToHelper::Notice { notice: None } => Some(true),
+                _ => None,
+            })
+            .await;
+        assert!(clean);
     }
 
     #[tokio::test(start_paused = true)]
