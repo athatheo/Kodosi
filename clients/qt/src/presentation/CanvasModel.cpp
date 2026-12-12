@@ -782,31 +782,33 @@ void CanvasModel::saveCopy(const QString& sessionId, const QString& key)
 
 bool CanvasModel::attach(const QString& sessionId, const QUrl& file)
 {
-    return attach(sessionId, file, Asked::Attach);
+    return attach(file, { Asked::Attach, sessionId, {}, now() });
 }
 
-void CanvasModel::giveFiles(const QString& sessionId, const QList<QUrl>& files)
+void CanvasModel::giveFiles(const QString& sessionId, const QString& chooser, const QList<QUrl>& files)
 {
-    auto& giving = m_giving[sessionId];
-    giving.waiting = 1;
-    giving.paths.clear();
-    for (const auto& file : files)
-        giving.waiting += attach(sessionId, file, Asked::Give) ? 1 : 0;
-    gave(sessionId, {});
-}
-
-void CanvasModel::gave(const QString& sessionId, const QString& path)
-{
-    const auto found = m_giving.find(sessionId);
-    if (found == m_giving.end())
+    if (files.isEmpty()) {
+        emit filesGiven(sessionId, chooser, {});
         return;
-    if (!path.isEmpty())
-        found->paths.append(path);
-    if (--found->waiting == 0)
-        emit filesGiven(sessionId, m_giving.take(sessionId).paths);
+    }
+    // Uploads can finish in any order, even after another picker opens in the same session.
+    auto giving = std::make_shared<Giving>(chooser, QStringList(files.size()), files.size());
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        const Request request { Asked::Give, sessionId, {}, now(), giving, i };
+        if (!attach(files.at(i), request))
+            gave(request, {});
+    }
 }
 
-bool CanvasModel::attach(const QString& sessionId, const QUrl& file, const Asked asked)
+void CanvasModel::gave(const Request& request, const QString& key)
+{
+    auto& giving = *request.giving;
+    giving.keys[request.position] = key;
+    if (--giving.waiting == 0)
+        emit filesGiven(request.sessionId, giving.chooser, giving.keys.contains(QString {}) ? QStringList {} : giving.keys);
+}
+
+bool CanvasModel::attach(const QUrl& file, const Request& request)
 {
     if (!file.isLocalFile()) {
         emit problem(unreadableFile());
@@ -814,14 +816,14 @@ bool CanvasModel::attach(const QString& sessionId, const QUrl& file, const Asked
     }
     const auto id = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject command { { QStringLiteral("type"), QStringLiteral("canvas.attach") },
-        { QStringLiteral("requestId"), id }, { QStringLiteral("sessionId"), sessionId },
+        { QStringLiteral("requestId"), id }, { QStringLiteral("sessionId"), request.sessionId },
         { QStringLiteral("path"), QDir::toNativeSeparators(file.toLocalFile()) },
-        { QStringLiteral("page"), asked == Asked::Give } };
+        { QStringLiteral("page"), request.asked == Asked::Give } };
     if (const auto sent = m_commands.send(QJsonDocument(command).toJson(QJsonDocument::Compact)); !sent) {
         emit problem(sent.error().message);
         return false;
     }
-    m_requests.insert(id, { asked, sessionId, {}, now() });
+    m_requests.insert(id, request);
     return true;
 }
 
@@ -1172,7 +1174,7 @@ void CanvasModel::apply(const QJsonObject& event)
     case Asked::Give:
         if (failed)
             emit problem(message);
-        gave(request.sessionId, failed ? QString() : answer.value(QStringLiteral("key")).toString());
+        gave(request, failed ? QString() : answer.value(QStringLiteral("key")).toString());
         return;
     }
 }
@@ -1211,7 +1213,6 @@ void CanvasModel::reset()
     m_storedOrder.clear();
     m_readings.clear();
     m_requests.clear();
-    m_giving.clear();
     m_published.clear();
     m_browserChecked.reset();
     m_browserStatusRequest.clear();

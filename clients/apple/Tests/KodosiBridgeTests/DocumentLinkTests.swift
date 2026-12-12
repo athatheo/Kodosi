@@ -239,6 +239,56 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `an upload finishing after the chooser changes cannot answer the new request`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let video = VideoPipes()
+    let store = CanvasStore(commands: commands, videoPipes: video)
+    let feed = store.feed("session")
+    let watching = Task { await feed.watch() }
+    defer { watching.cancel() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+    func choose(_ id: String) async throws -> BrowserWindow.Chooser {
+        video.message(pipe, Data(#"""
+        {"width":800,"height":600,"shape":"text","pointers":[],"chooser":{"id":"\#(id)","several":false}}
+        """#.utf8))
+        for _ in 0 ..< 100 where feed.window.chooser?.id != id {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        let chooser = try #require(feed.window.chooser)
+        #expect(chooser.id == id)
+        return chooser
+    }
+
+    let first = try await choose("first")
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+    try Data("test".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let giving = Task { await feed.give([file], to: first) }
+    let attach = try await log.next("canvas.attach")
+    let second = try await choose("second")
+    let reply = try documentEvent("canvas.result", [
+        "operation": "canvas.attach", "requestId": #require(attach["requestId"]), "answer": ["key": "saved"],
+    ])
+    #expect(commands.receive(reply) == .caller)
+    await giving.value
+    await feed.give([], to: first)
+    #expect(log.take("document.send") == nil)
+
+    await feed.give([], to: second)
+    let message = try #require(log.take("document.send")?["data"] as? String)
+    let data = try #require(Data(base64Encoded: message))
+    let fields = try #require(JSONSerialization.jsonObject(with: data.dropFirst()) as? [String: Any])
+    let input = try #require(fields["input"] as? [String: Any])
+    #expect(input["chooser"] as? String == "second")
+    #expect(input["paths"] as? [String] == [])
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

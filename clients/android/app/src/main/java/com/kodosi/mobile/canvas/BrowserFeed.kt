@@ -17,6 +17,7 @@ import kotlinx.serialization.json.contentOrNull
 
 class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
     VideoFeed(pipes, session, "browser", scope, decoders) {
+    internal val files = BrowserFiles()
     val window: StateFlow<JsonObject>
         field = MutableStateFlow(fields())
     val icons: StateFlow<Map<String, ImageBitmap>>
@@ -39,9 +40,21 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
         still.value = null
     }
 
+    override fun watchRequest(request: JsonObject) = files.watch(request)
+
+    override fun disconnected() = files.disconnected()
+
     override fun take(message: JsonObject) {
-        window.value = message
-        keepIcons(message)
+        files.received(message["chooser"] as? JsonObject)
+        val changed = message["icons"] as? JsonObject
+        if (!changed.isNullOrEmpty() || (icons.value.isNotEmpty() && message["tabs"] != window.value["tabs"])) {
+            keepIcons(message)
+        }
+        window.value = if ("copied" in message || "icons" in message || "chooser" in message) {
+            JsonObject(message - setOf("copied", "icons", "chooser"))
+        } else {
+            message
+        }
     }
 
     private fun keepIcons(state: JsonObject) {

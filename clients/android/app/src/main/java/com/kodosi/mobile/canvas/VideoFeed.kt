@@ -217,8 +217,7 @@ abstract class VideoFeed(
             resetDecoder()
             join()
         } else {
-            open = false
-            watching = false
+            disconnect()
             joining?.cancel()
             link.detach()
             resetDecoder()
@@ -226,11 +225,20 @@ abstract class VideoFeed(
         }
     }
 
+    private fun disconnect() {
+        open = false
+        watching = false
+        holding = false
+        settling?.cancel()
+        disconnected()
+    }
+
+    protected open fun disconnected() = Unit
+
     fun retry() = pipes.execute {
         failure.value = null
         live.value = false
-        open = false
-        watching = false
+        disconnect()
         link.detach()
         if (decoder == null) resetDecoder()
         join()
@@ -290,15 +298,13 @@ abstract class VideoFeed(
             }
 
             is DocumentLink.News.Lost -> {
-                open = false
-                watching = false
+                disconnect()
                 failure.value = news.reason
                 live.value = false
             }
 
             DocumentLink.News.Closed -> {
-                open = false
-                watching = false
+                disconnect()
                 live.value = false
             }
         }
@@ -308,16 +314,17 @@ abstract class VideoFeed(
         val size = size ?: return
         sent = size
         watching = true
-        post(
-            fields(
-                "type" to "watch",
-                "size" to size,
-                "decoders" to decoders,
-                "opened" to pipes.takeChoice(session)
-            )
+        val request = fields(
+            "type" to "watch",
+            "size" to size,
+            "decoders" to decoders,
+            "opened" to pipes.takeChoice(session)
         )
+        post(watchRequest(request))
         watched()
     }
+
+    protected open fun watchRequest(request: JsonObject): JsonObject = request
 
     protected open fun watched() = Unit
 
@@ -365,8 +372,7 @@ abstract class VideoFeed(
     override fun close() = pipes.execute {
         closed = true
         active = false
-        open = false
-        watching = false
+        disconnect()
         live.value = false
         pipes.unfollow(this)
         joining?.cancel()

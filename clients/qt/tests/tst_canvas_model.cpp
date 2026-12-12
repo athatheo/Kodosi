@@ -128,6 +128,47 @@ QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype t
 class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
+    void browserFileResultsKeepTheirRequestAndSelectionOrder()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        QSignalSpy sent(&model, &kodosi::CanvasModel::filesGiven);
+        const auto session = test::id(1);
+        const auto a = QUrl::fromLocalFile(QStringLiteral("/tmp/a.txt"));
+        const auto b = QUrl::fromLocalFile(QStringLiteral("/tmp/b.txt"));
+        const auto first = QStringLiteral("first");
+        const auto next = QStringLiteral("next");
+        const auto finish = [&](qsizetype i, const QString& key) {
+            const auto id = commands.values.at(i).value(QStringLiteral("requestId"));
+            model.apply({ { QStringLiteral("type"), QStringLiteral("canvas.result") }, { QStringLiteral("requestId"), id },
+                { QStringLiteral("answer"), QJsonObject { { QStringLiteral("key"), key } } } });
+        };
+
+        model.giveFiles(session, first, { a, b });
+        model.giveFiles(session, next, { b });
+        QCOMPARE(commands.values.size(), 3);
+        finish(1, QStringLiteral("two"));
+        QCOMPARE(sent.size(), 0);
+        finish(2, QStringLiteral("other"));
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.at(0).at(1).toString(), next);
+        QCOMPARE(sent.at(0).at(2).toStringList(), QStringList { QStringLiteral("other") });
+        finish(0, QStringLiteral("one"));
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent.at(1).at(1).toString(), first);
+        QCOMPARE(sent.at(1).at(2).toStringList(), (QStringList { QStringLiteral("one"), QStringLiteral("two") }));
+
+        model.giveFiles(session, next, { a, b });
+        finish(3, QStringLiteral("ok"));
+        finish(4, {});
+        QCOMPARE(sent.size(), 3);
+        QVERIFY(sent.at(2).at(2).toStringList().isEmpty());
+        model.giveFiles(session, first, {});
+        QCOMPARE(sent.size(), 4);
+        QVERIFY(sent.at(3).at(2).toStringList().isEmpty());
+    }
+
     void copyingSignInsRequiresASiteOrAnExplicitChoiceOfAllSites()
     {
         Commands commands;

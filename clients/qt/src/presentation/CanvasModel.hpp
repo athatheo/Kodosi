@@ -14,6 +14,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -115,7 +116,7 @@ public:
     Q_INVOKABLE [[nodiscard]] QString pictureAddress(const QString& sessionId, const QString& key);
     Q_INVOKABLE void saveCopy(const QString& sessionId, const QString& key);
     bool attach(const QString& sessionId, const QUrl& file);
-    void giveFiles(const QString& sessionId, const QList<QUrl>& files);
+    Q_INVOKABLE void giveFiles(const QString& sessionId, const QString& chooser, const QList<QUrl>& files);
     [[nodiscard]] std::optional<std::pair<QByteArray, QByteArray>> published(const QUrl& address) const;
     [[nodiscard]] std::optional<QByteArray> published(int number) const;
     [[nodiscard]] std::optional<QByteArray> stored(const QString& sessionId, const QString& key) const;
@@ -141,7 +142,7 @@ signals:
     void loaded(const QString& sessionId, const QString& key);
     void failed(const QString& sessionId, const QString& key, const QString& message);
     void copyReady(const QString& name, const QByteArray& content);
-    void filesGiven(const QString& sessionId, const QStringList& paths);
+    void filesGiven(const QString& sessionId, const QString& chooser, const QStringList& keys);
     void problem(const QString& message);
     void linkQuestionRequested(const QString& sessionId, const QUrl& link, const QString& target);
     void linkRefused(const QString& sessionId, const QString& target, const QString& reason);
@@ -176,8 +177,9 @@ private:
         QByteArray data;
     };
     struct Giving {
-        qsizetype waiting = 0;
-        QStringList paths;
+        QString chooser;
+        QStringList keys;
+        qsizetype waiting;
     };
     enum class Asked { Read, Act, Wake, Remove, Attach, Give };
     struct Request {
@@ -185,6 +187,8 @@ private:
         QString sessionId;
         QString key;
         qint64 sent = 0;
+        std::shared_ptr<Giving> giving = {};
+        qsizetype position = 0;
     };
 
     CommandDispatcher& m_commands;
@@ -208,7 +212,6 @@ private:
     QStringList m_storedOrder;
     QHash<QString, Reading> m_readings;
     QHash<QString, Request> m_requests;
-    QHash<QString, Giving> m_giving;
     bool m_browserKnown = false;
     QStringList m_browserSources;
     int m_browserSites = 0;
@@ -244,8 +247,8 @@ private:
     [[nodiscard]] bool showsScreen(const QString& sessionId) const;
     void settle(const QString& sessionId);
     void touch();
-    bool attach(const QString& sessionId, const QUrl& file, Asked asked);
-    void gave(const QString& sessionId, const QString& path);
+    bool attach(const QUrl& file, const Request& request);
+    void gave(const Request& request, const QString& key);
     void askBrowserStatus();
     void askScreen(const QString& type, QJsonObject fields = {});
     void act(const QString& sessionId, const QVariantMap& action);

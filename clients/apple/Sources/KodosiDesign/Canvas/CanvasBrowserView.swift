@@ -22,7 +22,6 @@ public struct CanvasBrowserView: View {
     @Environment(\.onScreen) private var onScreen
     @State private var address = ""
     @State private var choice = 0
-    @State private var picking = false
     @State private var signInHelp = false
     @State private var tries = 0
     @State private var copies = 0
@@ -132,11 +131,11 @@ public struct CanvasBrowserView: View {
                     await feed.wakeIfAsleep()
                 }
             }
-            .onChange(of: feed.window.chooser) { _, chooser in picking = chooser != nil }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: feed.window.chooser?.several == true) { result in
-                Task { await feed.give((try? result.get()) ?? []) }
-            } onCancellation: {
-                feed.send(.files([]))
+            .background {
+                if onScreen, let chooser = feed.window.chooser {
+                    BrowserFilePicker(feed: feed, chooser: chooser)
+                        .id(chooser.id)
+                }
             }
         }
         .animation(theme.motion.fade, value: browser.state)
@@ -484,5 +483,21 @@ private struct GettingBrowser: View {
 private extension Character {
     var isASCIIDigit: Bool {
         isASCII && isWholeNumber
+    }
+}
+
+private struct BrowserFilePicker: View {
+    let feed: BrowserFeed
+    let chooser: BrowserWindow.Chooser
+    @State private var picking = false
+
+    var body: some View {
+        Color.clear
+            .onAppear { picking = true }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: chooser.several) { result in
+                Task { await feed.give((try? result.get()) ?? [], to: chooser) }
+            } onCancellation: {
+                Task { await feed.give([], to: chooser) }
+            }
     }
 }

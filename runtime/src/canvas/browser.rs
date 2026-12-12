@@ -282,6 +282,11 @@ impl Browser {
         self.activity(|activity| activity.address.clone())
     }
 
+    pub(super) async fn page_file(&self, path: PathBuf) -> Option<String> {
+        let window = self.window.lock().await.clone()?;
+        window.page_file(path).await
+    }
+
     fn activity<T>(&self, use_it: impl FnOnce(&mut Activity) -> T) -> T {
         use_it(
             &mut self

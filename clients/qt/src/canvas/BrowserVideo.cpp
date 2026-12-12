@@ -5,6 +5,8 @@
 #include <QGuiApplication>
 #include <QSet>
 
+#include <utility>
+
 namespace kodosi {
 BrowserVideo::BrowserVideo(QQuickItem* parent)
     : StreamVideo(QStringLiteral("browser"), parent)
@@ -13,10 +15,16 @@ BrowserVideo::BrowserVideo(QQuickItem* parent)
 
 void BrowserVideo::take(const QJsonObject& message)
 {
-    m_window = message.toVariantMap();
-    emit windowChanged();
-    keepIcons(message.value(QStringLiteral("icons")).toObject(), message.value(QStringLiteral("tabs")).toArray());
-    const auto copied = message.value(QStringLiteral("copied")).toString();
+    auto state = message;
+    const auto copied = state.take(QStringLiteral("copied")).toString();
+    const auto icons = state.take(QStringLiteral("icons")).toObject();
+    if (!icons.isEmpty() || !m_icons.isEmpty())
+        keepIcons(icons, state.value(QStringLiteral("tabs")).toArray());
+    auto window = state.toVariantMap();
+    if (window != m_window) {
+        m_window = std::move(window);
+        emit windowChanged();
+    }
     if (!copied.isEmpty())
         QGuiApplication::clipboard()->setText(copied);
 }

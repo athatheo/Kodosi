@@ -105,6 +105,9 @@ public final class BrowserFeed {
 
     private func disconnect() {
         settling?.cancel()
+        if window.chooser != nil {
+            window.chooser = nil
+        }
         joined = false
         holding = false
     }
@@ -194,19 +197,22 @@ public final class BrowserFeed {
         sendSize()
     }
 
-    public func give(_ files: [URL]) async {
+    public func give(_ files: [URL], to chooser: BrowserWindow.Chooser) async {
         guard let store else { return }
-        var paths: [String] = []
+        var keys: [String] = []
         do {
-            for file in files {
-                if let path = try await store.upload(file, to: session, page: true) {
-                    paths.append(path)
+            for file in files.prefix(chooser.several ? files.count : 1) {
+                guard joined, window.chooser == chooser, !Task.isCancelled else { return }
+                if let key = try await store.upload(file, to: session, page: true) {
+                    keys.append(key)
                 }
             }
         } catch {
+            keys.removeAll()
             Logger.app.error("A file did not go to the shared browser: \(error.localizedDescription, privacy: .public)")
         }
-        send(.files(paths))
+        guard joined, window.chooser == chooser, !Task.isCancelled else { return }
+        send(.files(keys, chooser: chooser.id))
     }
 
     public func browserPoint(_ point: CGPoint, in size: CGSize) -> ViewerInput.Point? {

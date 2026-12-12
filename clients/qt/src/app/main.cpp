@@ -327,7 +327,6 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&files, &kodosi::DesktopFileIntegration::filesPicked, &workspace, &kodosi::Workspace::addFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::dosiFilesPicked, &workspace.dosi(), &kodosi::DosiModel::addFiles);
-    QObject::connect(&files, &kodosi::DesktopFileIntegration::pageFilesPicked, &canvas, &kodosi::CanvasModel::giveFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::noteFilesPicked, &notes, &kodosi::Notes::read);
     QObject::connect(&canvas, &kodosi::CanvasModel::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
     QObject::connect(&chats, &kodosi::SessionChats::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);

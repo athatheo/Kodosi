@@ -23,6 +23,8 @@ pub(crate) enum ToWindow {
         opened: bool,
         #[serde(default)]
         layer: bool,
+        #[serde(default)]
+        chooser: Option<String>,
     },
     Ack {
         frame: u32,
@@ -80,6 +82,8 @@ pub(crate) enum Act {
         text: Option<String>,
     },
     Files {
+        #[serde(default)]
+        chooser: Option<String>,
         paths: Vec<String>,
     },
     Adblock {

@@ -3,6 +3,7 @@ package com.kodosi.mobile.canvas
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -185,22 +186,25 @@ fun BrowserScreen(
     val blockedCount = activeFeedTab?.number("blocked")?.toInt() ?: 0
     val dialog = window["dialog"] as? JsonObject
     val menu = window["menu"] as? JsonObject
-    val chooser = window["chooser"] as? JsonObject
-    var picking by remember { mutableStateOf(false) }
-    var several by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+    val selection by feed.files.state.collectAsStateWithLifecycle()
+    val chooser = selection.dialog
+
+    fun picked(files: List<Uri>) {
         scope.launch {
-            val paths = mutableListOf<String>()
-            model.runAction {
-                for (file in files.take(if (several) files.size else 1)) {
-                    SentFiles.withCopy(context, file) { model.canvas.attach(session, it.absolutePath, page = true) }
-                        ?.let(paths::add)
+            feed.files.finish(files, feed::input) { file ->
+                var key: String? = null
+                model.runAction {
+                    key = SentFiles.withCopy(context, file) {
+                        model.canvas.attach(session, it.absolutePath, page = true)
+                    }
                 }
+                key
             }
-            feed.input(fields("kind" to "files", "paths" to paths))
-            picking = false
         }
     }
+
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked(listOfNotNull(it)) }
+    val multiple = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::picked)
     val strip = rememberLazyListState()
     val active = tabs.indexOfFirst { it.active }
     val tab = tabs.getOrNull(active)
@@ -611,20 +615,25 @@ fun BrowserScreen(
             }
         )
     }
-    if (chooser != null && !picking) {
+    if (chooser != null) {
         KodosiDialog(
-            onDismissRequest = { feed.input(fields("kind" to "files", "paths" to emptyList<String>())) },
+            onDismissRequest = { feed.files.cancel(chooser, feed::input) },
             title = { Text(stringResource(R.string.choose_file)) },
             confirmButton = {
                 KodosiTextButton(onClick = {
-                    several = chooser.flag("several")
-                    picking = true
-                    picker.launch(arrayOf("*/*"))
+                    if (feed.files.begin(chooser)) {
+                        val picker = if (chooser.flag("several")) multiple else single
+                        try {
+                            picker.launch(arrayOf("*/*"))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            picked(emptyList())
+                        }
+                    }
                 }) { Text(stringResource(R.string.choose_file)) }
             },
             dismissButton = {
                 KodosiTextButton(onClick = {
-                    feed.input(fields("kind" to "files", "paths" to emptyList<String>()))
+                    feed.files.cancel(chooser, feed::input)
                 }) { Text(stringResource(R.string.cancel)) }
             }
         )

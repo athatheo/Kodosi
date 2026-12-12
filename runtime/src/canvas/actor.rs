@@ -884,14 +884,22 @@ impl Actor {
                 "The canvas shows pages (HTML, Markdown, text), pictures, documents, sheets, presentations and PDFs."
             ));
         }
+        let recipient = match (page, &self.browser) {
+            (true, Some((browser, _))) => Some(browser),
+            (true, None) => return Err(text!("The shared browser is closed.")),
+            (false, _) => None,
+        };
         let folder = self.folder.borrow().clone();
         let path = attach::place(&folder, &file)
             .await
             .map_err(|_| text!("{name} could not be saved.", name = &file.name))?;
-        let key = key_of(&path);
-        if page {
-            return Ok(key);
+        if let Some(browser) = recipient {
+            return browser
+                .page_file(path)
+                .await
+                .ok_or_else(|| text!("The canvas did not take the file."));
         }
+        let key = key_of(&path);
         let showing = files::examine_all(vec![path])
             .await
             .map(|files| self.files.show(files, &self.stamp));

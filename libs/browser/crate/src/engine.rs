@@ -460,7 +460,7 @@ impl Engine {
         self.downloads.join(guid)
     }
 
-    fn attached(&self, params: &Value) {
+    pub(crate) fn attached(&self, params: &Value) {
         let (Some(session), Some(target)) = (
             params["sessionId"].as_str(),
             params["targetInfo"]["targetId"].as_str(),

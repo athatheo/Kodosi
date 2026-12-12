@@ -125,6 +125,7 @@ pub struct Dialog {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chooser {
+    pub id: String,
     pub several: bool,
 }
 

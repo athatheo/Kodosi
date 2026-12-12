@@ -116,6 +116,10 @@ pub(crate) enum Event {
         node: i64,
         several: bool,
     },
+    PageFile {
+        path: PathBuf,
+        reply: oneshot::Sender<Option<String>>,
+    },
     DownloadBegan {
         guid: String,
         name: String,
@@ -166,6 +170,17 @@ impl Window {
             mailbox,
             events: self.events.clone(),
         })
+    }
+
+    /// Register a file the host has just saved for a page. Only its single-use
+    /// key goes back to the viewer. The path stays on the host.
+    pub async fn page_file(&self, path: PathBuf) -> Option<String> {
+        let (reply, answer) = oneshot::channel();
+        self.events
+            .send(Event::PageFile { path, reply })
+            .await
+            .ok()?;
+        answer.await.ok().flatten()
     }
 
     pub fn driver(&self) -> &Driver {
@@ -371,6 +386,7 @@ struct Seat {
     decoders: Vec<Decoder>,
     anchors: bool,
     still_since: Option<Instant>,
+    needs_chooser_id: bool,
 }
 
 impl Seat {
@@ -417,8 +433,44 @@ struct OpenMenu {
 }
 
 struct Waiting {
+    seat: u64,
+    person: String,
+    chooser: Chooser,
     session: String,
     node: i64,
+    files: HashMap<String, PathBuf>,
+}
+
+fn file_key() -> Option<String> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).ok()?;
+    Some(format!("{:032x}", u128::from_ne_bytes(random)))
+}
+
+impl Waiting {
+    fn offer(&mut self, path: PathBuf) -> Option<String> {
+        if self.files.len() >= MOST_ITEMS || path.to_str().is_none() {
+            return None;
+        }
+        let key = file_key()?;
+        self.files.insert(key.clone(), path);
+        Some(key)
+    }
+
+    fn selected(&self, keys: &[String]) -> Option<Vec<&Path>> {
+        if keys.len() > self.files.len() || (!self.chooser.several && keys.len() > 1) {
+            return None;
+        }
+        let mut seen = HashSet::new();
+        keys.iter()
+            .map(|key| {
+                if !seen.insert(key) {
+                    return None;
+                }
+                self.files.get(key).map(PathBuf::as_path)
+            })
+            .collect()
+    }
 }
 
 struct Context {
@@ -724,8 +776,14 @@ impl Live {
             .as_ref()
             .filter(|copied| copied.viewer == viewer.id)
             .map(|copied| copied.text.clone());
-        if !pressed {
-            state.chooser = None;
+        if pressed
+            && let Some(waiting) = &self.chooser
+            && self
+                .seats
+                .get(&viewer.id)
+                .is_some_and(|seat| seat.number == waiting.seat)
+        {
+            state.chooser = Some(waiting.chooser.clone());
         }
         state
     }
@@ -751,9 +809,13 @@ impl Live {
                         decoders: Vec::new(),
                         anchors: false,
                         still_since: None,
+                        needs_chooser_id: false,
                     },
                 );
                 if let Some(left) = replaced {
+                    if self.in_control(&left.viewer.id) {
+                        self.control = Some(Control::of(&left.viewer.id));
+                    }
                     self.flow.leave(&left.viewer.id);
                     self.update_capture();
                     self.dirty = true;
@@ -833,9 +895,14 @@ impl Live {
                 node,
                 several,
             } => {
-                self.chooser = Some(Waiting { session, node });
-                self.state.chooser = Some(Chooser { several });
-                self.dirty = true;
+                self.open_chooser(session, node, several);
+            }
+            Event::PageFile { path, reply } => {
+                let key = self
+                    .chooser
+                    .as_mut()
+                    .and_then(|waiting| waiting.offer(path));
+                drop(reply.send(key));
             }
             Event::DownloadBegan { guid, name } => self.download_began(guid, name),
             Event::DownloadEnded { guid, done } => self.download_ended(&guid, done).await,
@@ -871,10 +938,23 @@ impl Live {
                 anchors,
                 opened,
                 layer,
+                chooser,
             } => {
                 let Some(seat) = self.seats.get_mut(viewer) else {
                     return;
                 };
+                // Android pauses the video watch while its document picker is
+                // on top. A new pipe must prove which request it is resuming.
+                if let Some(waiting) = &mut self.chooser
+                    && chooser.as_ref() == Some(&waiting.chooser.id)
+                    && seat.viewer.person == waiting.person
+                    && seat.number != waiting.seat
+                {
+                    waiting.seat = seat.number;
+                    seat.needs_chooser_id = true;
+                    self.control = Some(Control::of(viewer));
+                    self.dirty = true;
+                }
                 let local = seat.viewer.local;
                 let watching = if layer && local && self.layer != Layer::Missing {
                     Watching::Layer
@@ -1028,6 +1108,16 @@ impl Live {
 
     fn tabs(&mut self, tabs: Vec<EngineTab>, active: Option<i64>) -> bool {
         let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
+        if self.chooser.is_some() {
+            fn address(tabs: &[EngineTab], active: Option<i64>) -> Option<&str> {
+                tabs.iter()
+                    .find(|tab| Some(tab.id) == active)
+                    .map(|tab| tab.address.as_str())
+            }
+            if self.active != active || address(&self.reported, active) != address(&tabs, active) {
+                self.dismiss_chooser();
+            }
+        }
         self.active = active;
         self.state.tabs = tabs
             .iter()
@@ -1161,6 +1251,7 @@ impl Live {
     }
 
     fn driven(&mut self) {
+        self.dismiss_chooser();
         self.used_at = Instant::now();
         self.may_download = true;
         self.actor = Actor::Agent;
@@ -1168,6 +1259,14 @@ impl Live {
 
     fn acted(&mut self, viewer: &str) {
         self.actor = Actor::Person;
+        if let Some(waiting) = &self.chooser
+            && self
+                .seats
+                .get(viewer)
+                .is_none_or(|seat| seat.number != waiting.seat)
+        {
+            self.dismiss_chooser();
+        }
         if !self.in_control(viewer) {
             self.control = Some(Control::of(viewer));
         }
@@ -1182,6 +1281,7 @@ impl Live {
                 && person(&control.viewer) == person(viewer)
         });
         if own {
+            self.dismiss_chooser();
             self.control = Some(Control::of(viewer));
         }
     }
@@ -1313,6 +1413,9 @@ impl Live {
     }
 
     fn input(&mut self, viewer: &str, event: Input) {
+        // An answer can arrive long after another viewer took control.
+        // It must not count as fresh input from the earlier controller.
+        let file_reply = matches!(event, Input::Browser(Act::Files { .. }));
         let mac = cfg!(target_os = "macos");
         let plain_move = matches!(
             event,
@@ -1322,7 +1425,7 @@ impl Live {
                 ..
             })
         );
-        if !plain_move {
+        if !plain_move && !file_reply {
             self.used_at = Instant::now();
             self.used.send_replace(Some(self.used_at));
             self.may_download = true;
@@ -1339,7 +1442,7 @@ impl Live {
                 }
             )
         );
-        if acts {
+        if acts && !file_reply {
             self.acted(viewer);
         }
         match event {
@@ -1419,7 +1522,7 @@ impl Live {
             }
             Act::Choose { menu, choice } => self.choose(viewer, menu, choice),
             Act::Dialog { accept, text } => self.answer_dialog(accept, text),
-            Act::Files { paths } => self.give_files(&paths),
+            Act::Files { chooser, paths } => self.give_files(viewer, chooser.as_deref(), &paths),
             Act::Adblock { enabled, site } => self.set_adblock(site, enabled),
         }
     }
@@ -1603,17 +1706,68 @@ impl Live {
         }
     }
 
-    fn give_files(&mut self, paths: &[String]) {
-        if let Some(waiting) = self.chooser.take()
-            && !paths.is_empty()
+    fn dismiss_chooser(&mut self) {
+        if let Some(waiting) = self.chooser.take() {
+            // Older viewers do not echo a chooser ID. Once two requests
+            // can overlap, an untagged reply on that pipe is ambiguous.
+            if let Some(seat) = self
+                .seats
+                .values_mut()
+                .find(|seat| seat.number == waiting.seat)
+            {
+                seat.needs_chooser_id = true;
+            }
+            self.dirty = true;
+        }
+    }
+
+    fn open_chooser(&mut self, session: String, node: i64, several: bool) {
+        if self.actor == Actor::Agent || self.active_session().as_ref() != Some(&session) {
+            return;
+        }
+        self.dismiss_chooser();
+        let Some(control) = &self.control else { return };
+        let Some(seat) = self.seats.get(&control.viewer) else {
+            return;
+        };
+        let Some(id) = file_key() else { return };
+        self.chooser = Some(Waiting {
+            seat: seat.number,
+            person: seat.viewer.person.clone(),
+            chooser: Chooser { id, several },
+            session,
+            node,
+            files: HashMap::new(),
+        });
+        self.dirty = true;
+    }
+
+    fn give_files(&mut self, viewer: &str, chooser: Option<&str>, keys: &[String]) {
+        let Some(waiting) = &self.chooser else { return };
+        let Some(seat) = self.seats.get(viewer) else {
+            return;
+        };
+        if !self.in_control(viewer)
+            || waiting.seat != seat.number
+            || chooser.map_or(seat.needs_chooser_id, |id| id != waiting.chooser.id)
         {
+            return;
+        }
+        if self.active_session().as_ref() != Some(&waiting.session) {
+            self.dismiss_chooser();
+            return;
+        }
+        let Some(files) = waiting.selected(keys) else {
+            return;
+        };
+        if !files.is_empty() {
             self.engine.devtools().send(
                 "DOM.setFileInputFiles",
-                &json!({ "files": paths, "backendNodeId": waiting.node }),
+                &json!({ "files": files, "backendNodeId": waiting.node }),
                 Some(&waiting.session),
             );
         }
-        self.state.chooser = None;
+        self.chooser = None;
         self.dirty = true;
     }
 
@@ -1899,6 +2053,7 @@ mod tests {
                 anchors: false,
                 opened,
                 layer,
+                chooser: None,
             },
         })
         .await;
@@ -1916,6 +2071,179 @@ mod tests {
             message: ToWindow::Size { size },
         })
         .await;
+    }
+
+    async fn open_chooser(live: &mut Live, node: i64) {
+        live.engine
+            .attached(&json!({"sessionId":"page","targetInfo":{"targetId":"tab"}}));
+        live.tabs(
+            vec![EngineTab {
+                id: 1,
+                window: 1,
+                target: Some("tab".to_owned()),
+                title: String::new(),
+                address: "about:blank".to_owned(),
+                active: true,
+                loading: false,
+                blocked: 0,
+            }],
+            Some(1),
+        );
+        live.handle(Event::Chooser {
+            session: "page".to_owned(),
+            node,
+            several: true,
+        })
+        .await;
+        live.publish();
+    }
+
+    #[tokio::test]
+    async fn file_chooser_rejects_a_late_cancellation_or_a_different_viewer() {
+        let mut live = live();
+        let ana = watching(&mut live, "ana").await;
+        let bob = watching(&mut live, "bob").await;
+        open_chooser(&mut live, 1).await;
+        let first = serde_json::to_value(newest(&ana).unwrap().chooser.unwrap()).unwrap();
+        assert!(newest(&bob).unwrap().chooser.is_none());
+        open_chooser(&mut live, 2).await;
+        let second = serde_json::to_value(newest(&ana).unwrap().chooser.unwrap()).unwrap();
+        let cancel = |id: &serde_json::Value| json!({"kind": "files", "chooser": id, "paths": []});
+        say(&mut live, "ana", cancel(&first["id"])).await;
+        assert!(live.chooser.is_some());
+        assert_ne!(first["id"], second["id"]);
+        say(&mut live, "bob", cancel(&second["id"])).await;
+        assert!(live.chooser.is_some());
+        assert!(live.in_control("ana"));
+        say(&mut live, "ana", cancel(&second["id"])).await;
+        assert!(live.chooser.is_none());
+    }
+
+    #[tokio::test]
+    async fn file_chooser_does_not_follow_control_or_a_reconnected_viewer() {
+        let mut live = live();
+        let _ana = watching(&mut live, "ana").await;
+        let bob = watching(&mut live, "bob").await;
+        open_chooser(&mut live, 1).await;
+        press(&mut live, "bob").await;
+        live.publish();
+        assert!(newest(&bob).unwrap().chooser.is_none());
+        open_chooser(&mut live, 2).await;
+        let other = watching(&mut live, "bob").await;
+        assert!(newest(&other).unwrap().chooser.is_none());
+    }
+
+    async fn offer(live: &mut Live, path: &Path) -> Option<String> {
+        let (reply, answer) = oneshot::channel();
+        live.handle(Event::PageFile {
+            path: path.to_owned(),
+            reply,
+        })
+        .await;
+        answer.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn file_chooser_resolves_only_the_current_staged_selection_in_order() {
+        let folder = tempfile::tempdir().unwrap();
+        let a = folder.path().join("a.txt");
+        let b = folder.path().join("b.txt");
+        tokio::fs::write(&a, "first").await.unwrap();
+        tokio::fs::write(&b, "second").await.unwrap();
+        let mut live = live();
+        let _ana = watching(&mut live, "ana").await;
+        assert!(offer(&mut live, &a).await.is_none());
+        open_chooser(&mut live, 1).await;
+        let key_a = offer(&mut live, &a).await.unwrap();
+        let key_b = offer(&mut live, &b).await.unwrap();
+        let waiting = live.chooser.as_ref().unwrap();
+        assert_ne!(key_a, key_b);
+        assert!(!key_a.contains("a.txt"));
+        let keys = [key_b.clone(), key_a.clone()];
+        assert_eq!(waiting.selected(&keys).unwrap(), [b.as_path(), a.as_path()]);
+        assert!(waiting.selected(&[key_a.clone(), key_a.clone()]).is_none());
+        assert!(waiting.selected(&[a.display().to_string()]).is_none());
+        live.chooser.as_mut().unwrap().chooser.several = false;
+        assert!(live.chooser.as_ref().unwrap().selected(&keys).is_none());
+        say(&mut live, "ana", json!({"kind":"files","paths":[key_a]})).await;
+        assert!(
+            live.chooser.is_none(),
+            "an older viewer can complete an unambiguous request"
+        );
+
+        open_chooser(&mut live, 2).await;
+        assert!(live.chooser.as_ref().unwrap().selected(&keys).is_none());
+        let old = offer(&mut live, &a).await.unwrap();
+        open_chooser(&mut live, 3).await;
+        let id = live.chooser.as_ref().unwrap().chooser.id.clone();
+        say(&mut live, "ana", json!({"kind":"files","paths":[]})).await;
+        say(
+            &mut live,
+            "ana",
+            json!({"kind":"files","chooser":id,"paths":[old]}),
+        )
+        .await;
+        assert!(live.chooser.is_some());
+        let current = offer(&mut live, &b).await.unwrap();
+        say(
+            &mut live,
+            "ana",
+            json!({"kind":"files","chooser":id,"paths":[current]}),
+        )
+        .await;
+        assert!(live.chooser.is_none());
+    }
+
+    #[tokio::test]
+    async fn file_chooser_expires_on_navigation_or_an_agent_taking_over() {
+        let mut live = live();
+        let _ana = watching(&mut live, "ana").await;
+        open_chooser(&mut live, 1).await;
+        let mut next = live.reported.clone();
+        next[0].address = "about:blank#new".to_owned();
+        live.tabs(next, Some(1));
+        assert!(live.chooser.is_none());
+        open_chooser(&mut live, 2).await;
+        live.handle(Event::Driven).await;
+        assert!(live.chooser.is_none());
+        open_chooser(&mut live, 3).await;
+        assert!(live.chooser.is_none());
+    }
+
+    #[tokio::test]
+    async fn file_chooser_can_resume_after_the_system_picker_pauses_a_phone() {
+        let mut live = live();
+        let phone = watching_of(&mut live, "old", "ana").await;
+        let other = watching(&mut live, "bob").await;
+        open_chooser(&mut live, 1).await;
+        let id = newest(&phone).unwrap().chooser.unwrap().id;
+        live.handle(Event::Leave {
+            viewer: phone.viewer.clone(),
+            seat: phone.seat,
+        })
+        .await;
+        let resume = || ToWindow::Watch {
+            size: view(800, 600),
+            decoders: vec![H264],
+            anchors: false,
+            opened: false,
+            layer: false,
+            chooser: Some(id.clone()),
+        };
+        live.message("bob", resume());
+        assert!(newest(&other).unwrap().chooser.is_none());
+        let back = watching_of(&mut live, "new", "ana").await;
+        assert!(newest(&back).unwrap().chooser.is_none());
+        live.message("new", resume());
+        assert_eq!(newest(&back).unwrap().chooser.unwrap().id, id);
+        let key = offer(&mut live, Path::new("one")).await.unwrap();
+        say(
+            &mut live,
+            "new",
+            json!({"kind":"files","chooser":id,"paths":[key]}),
+        )
+        .await;
+        assert!(live.chooser.is_none());
     }
 
     #[tokio::test]

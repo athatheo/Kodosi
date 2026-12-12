@@ -42,13 +42,34 @@ Item {
         : adblockPaused ? qsTr("Paused on this site")
         : blockedCount > 0 ? qsTr("%n blocked", "", blockedCount)
         : qsTr("Nothing blocked")
-    readonly property bool choosing: !!parts.chooser
+    readonly property string fileRequest: parts.chooser ? (parts.chooser.id || "legacy") : ""
+    property string picking: ""
 
     signal asking(string words)
 
-    onChoosingChanged: {
-        if (choosing && !Models.DesktopFiles.requestPageFiles(sessionId, parts.chooser.several === true))
-            video.step({ kind: "files", paths: [] });
+    function pickFiles(): void {
+        if (!fileRequest || picking === fileRequest || Models.DesktopFiles.busy || !visible)
+            return;
+        picking = fileRequest;
+        if (!Models.DesktopFiles.requestPageFiles(sessionId, fileRequest, parts.chooser.several === true))
+            video.step({ kind: "files", chooser: fileRequest, paths: [] });
+    }
+    onFileRequestChanged: {
+        picking = "";
+        pickFiles();
+    }
+    onVisibleChanged: pickFiles()
+    Connections {
+        target: Models.DesktopFiles
+
+        function onBusyChanged() {
+            if (!Models.DesktopFiles.busy)
+                Qt.callLater(root.pickFiles);
+        }
+        function onPageFilesPicked(sessionId: string, chooser: string, files: list<url>) {
+            if (sessionId === root.sessionId && chooser === root.fileRequest && chooser === root.picking)
+                Models.Canvas.giveFiles(sessionId, chooser, files);
+        }
     }
     onWakesChanged: {
         if (wakes)
@@ -62,9 +83,9 @@ Item {
     Connections {
         target: Models.Canvas
 
-        function onFilesGiven(sessionId: string, paths: list<string>) {
-            if (sessionId === root.sessionId)
-                video.step({ kind: "files", paths: paths });
+        function onFilesGiven(sessionId: string, chooser: string, keys: list<string>) {
+            if (sessionId === root.sessionId && chooser === root.fileRequest)
+                video.step({ kind: "files", chooser: chooser, paths: keys });
         }
     }
 
