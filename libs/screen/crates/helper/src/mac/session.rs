@@ -430,6 +430,10 @@ impl Session {
         }
         // Preserve the order on wake. The host resumes capture as soon as it
         // hears that the desktop is available, so install its fresh sources first.
+        // A display can move without changing its dimensions or the published list.
+        if let Some(capture) = self.active() {
+            capture.refresh_origin(&content);
+        }
         let sources = content.sources();
         self.content = Some(content);
         if !same(&sources, &self.sources) {

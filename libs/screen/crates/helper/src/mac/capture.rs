@@ -61,7 +61,8 @@ impl Capture {
         let (filter, display) = filter(content, wanted.source)?;
         // SAFETY: `SCStreamConfiguration::new` has no preconditions.
         let configuration = unsafe { SCStreamConfiguration::new() };
-        configure(&configuration, wanted, display);
+        configure(&configuration);
+        resize(&configuration, wanted, display);
         frames.shows(display);
         let taker = Taker::new(Arc::clone(&frames));
         let queue = DispatchQueue::new("com.kodosi.screen.frames", None);
@@ -97,16 +98,16 @@ impl Capture {
 
     pub(super) async fn update(&self, content: &Content, wanted: Wanted) -> Result<(), String> {
         let display = match wanted.source {
-            // SAFETY: `frame` only reads a display of the valid content snapshot.
-            Source::Display { id } => Some(
-                content
-                    .display(id)
-                    .map(|display| unsafe { display.frame() })
-                    .ok_or("the display is gone")?,
-            ),
+            Source::Display { id } => {
+                Some(display_frame(content, id).ok_or("the display is gone")?)
+            }
             Source::Window { .. } => None,
         };
-        configure(&self.configuration, wanted, display);
+        // The encoder can request a new keyframe from its retained image on a
+        // codec change. Only geometry changes require a ScreenCaptureKit update.
+        if !resize(&self.configuration, wanted, display) {
+            return Ok(());
+        }
         // SAFETY: the configuration is valid, and `done` takes the handler's nullable error.
         completed(|done| unsafe {
             self.stream
@@ -117,6 +118,14 @@ impl Capture {
         Ok(())
     }
 
+    pub(super) fn refresh_origin(&self, content: &Content) {
+        if let Source::Display { id } = self.source
+            && let Some(frame) = display_frame(content, id)
+        {
+            self.frames.relocate(frame.origin);
+        }
+    }
+
     pub(super) async fn stop(self) {
         // SAFETY: `done` takes the handler's nullable error.
         let stopped =
@@ -124,6 +133,13 @@ impl Capture {
                 .await;
         drop(stopped);
     }
+}
+
+fn display_frame(content: &Content, id: u32) -> Option<CGRect> {
+    // SAFETY: the display is retained from the current content snapshot.
+    content
+        .display(id)
+        .map(|display| unsafe { display.frame() })
 }
 
 fn filter(
@@ -155,7 +171,7 @@ fn filter(
     }
 }
 
-fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option<CGRect>) {
+fn resize(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option<CGRect>) -> bool {
     let area = display.map(|display| {
         wanted.region.map_or_else(
             || CGRect::new(CGPoint::ZERO, display.size),
@@ -167,6 +183,24 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
             },
         )
     });
+    // SAFETY: this configuration belongs to the session, which updates it serially.
+    unsafe {
+        if configuration.width() == wanted.width as usize
+            && configuration.height() == wanted.height as usize
+            && area.is_none_or(|area| configuration.sourceRect() == area)
+        {
+            return false;
+        }
+        configuration.setWidth(wanted.width as usize);
+        configuration.setHeight(wanted.height as usize);
+        if let Some(area) = area {
+            configuration.setSourceRect(area);
+        }
+    }
+    true
+}
+
+fn configure(configuration: &SCStreamConfiguration) {
     let frame_interval = CMTime {
         value: 1,
         timescale: FRAME_RATE,
@@ -175,8 +209,6 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
     };
     // SAFETY: each value is in its setter's documented range, and the color constants are static.
     unsafe {
-        configuration.setWidth(wanted.width as usize);
-        configuration.setHeight(wanted.height as usize);
         configuration.setPixelFormat(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
         configuration.setColorMatrix(kCGDisplayStreamYCbCrMatrix_ITU_R_709_2);
         configuration.setColorSpaceName(kCGColorSpaceSRGB);
@@ -186,9 +218,6 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
         configuration.setScalesToFit(true);
         configuration.setIgnoreShadowsSingleWindow(true);
         configuration.setCaptureResolution(SCCaptureResolutionType::Best);
-        if let Some(area) = area {
-            configuration.setSourceRect(area);
-        }
     }
 }
 
@@ -249,6 +278,14 @@ impl Frames {
         let mut encoding = self.lock();
         encoding.display = display;
         encoding.fresh = true;
+    }
+
+    fn relocate(&self, origin: CGPoint) {
+        // The crop is display-relative. ScreenRect in each sample is global.
+        // Keep the configured extent until updateConfiguration has completed.
+        if let Some(display) = &mut self.lock().display {
+            display.origin = origin;
+        }
     }
 
     fn took(&self, sample: &CMSampleBuffer) {
@@ -413,8 +450,10 @@ mod tests {
     use objc2_core_foundation::{CFArray, CFDictionary, CFType, CGPoint, CGRect, CGSize};
     use objc2_core_graphics::CGRectCreateDictionaryRepresentation;
     use objc2_foundation::{NSArray, NSDictionary, NSString, NSValue};
+    use objc2_screen_capture_kit::SCStreamConfiguration;
+    use screen::link::Source;
 
-    use super::{Key, Region, dirty, frame_info, region};
+    use super::{Key, Region, Wanted, configure, dirty, frame_info, region, resize};
 
     fn changed(objects: &[&AnyObject]) -> Option<f64> {
         let array = NSArray::from_slice(objects);
@@ -436,6 +475,43 @@ mod tests {
         assert_eq!(changed(&[second]), Some(48.0));
         assert_eq!(changed(&[&first]), Some(20.0));
         assert_eq!(changed(&[&first, second]), Some(68.0));
+    }
+
+    #[test]
+    fn only_a_new_crop_or_pixel_size_reconfigures_capture() {
+        // SAFETY: creating a configuration needs no stream or screen access.
+        let configuration = unsafe { SCStreamConfiguration::new() };
+        let left = CGRect::new(CGPoint::new(-1600., -100.), CGSize::new(1600., 900.));
+        let right = CGRect::new(CGPoint::new(1920., 240.), left.size);
+        let mut wanted = Wanted {
+            source: Source::Display { id: 1 },
+            region: None,
+            width: 800,
+            height: 450,
+        };
+        configure(&configuration);
+        assert!(resize(&configuration, wanted, Some(left)));
+        assert!(!resize(&configuration, wanted, Some(right)));
+        wanted.region = Some(Region {
+            x: 200.,
+            y: 100.,
+            width: 800.,
+            height: 450.,
+        });
+        assert!(resize(&configuration, wanted, Some(right)));
+        assert!(!resize(&configuration, wanted, Some(left)));
+        wanted.width = 1200;
+        assert!(resize(&configuration, wanted, Some(left)));
+        wanted.region = None;
+        assert!(resize(&configuration, wanted, Some(left)));
+        let window = Wanted {
+            source: Source::Window { id: 2 },
+            ..wanted
+        };
+        // SAFETY: creating a configuration needs no stream or screen access.
+        let configuration = unsafe { SCStreamConfiguration::new() };
+        assert!(resize(&configuration, window, None));
+        assert!(!resize(&configuration, window, None));
     }
 
     #[test]

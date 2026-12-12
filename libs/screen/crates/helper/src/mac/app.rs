@@ -8,12 +8,15 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSImage, NSMenu, NSMenuItem, NSStatusBar,
+    NSApplication, NSApplicationActivationPolicy,
+    NSApplicationDidChangeScreenParametersNotification, NSImage, NSMenu, NSMenuItem, NSStatusBar,
     NSStatusItem, NSVariableStatusItemLength, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
     NSWorkspaceScreensDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
     NSWorkspaceSessionDidResignActiveNotification,
 };
-use objc2_foundation::{NSDistributedNotificationCenter, NSString, ns_string};
+use objc2_foundation::{
+    NSDistributedNotificationCenter, NSNotificationCenter, NSString, ns_string,
+};
 use screen::{Notice, link::Source};
 use tokio::sync::mpsc;
 
@@ -208,6 +211,15 @@ impl Changes {
         let this = Self::alloc(main).set_ivars(events);
         // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        // SAFETY: changed: takes the notification and this observer lives with the app.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &this,
+                sel!(changed:),
+                Some(NSApplicationDidChangeScreenParametersNotification),
+                None,
+            );
+        }
         let distributed = NSDistributedNotificationCenter::defaultCenter();
         for name in [
             ns_string!("com.apple.screenIsLocked"),

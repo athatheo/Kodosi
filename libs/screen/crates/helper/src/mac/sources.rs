@@ -38,7 +38,6 @@ impl Content {
         let main = CGMainDisplayID();
         // SAFETY: this getter only reads the valid content snapshot.
         let mut displays: Vec<(Display, CGRect)> = unsafe { self.0.displays() }
-            .to_vec()
             .iter()
             .map(|display| {
                 // SAFETY: these getters only read the valid content snapshot.
@@ -55,9 +54,8 @@ impl Content {
         displays.sort_by_key(|(display, _)| display.id != main);
         // SAFETY: this getter only reads the valid content snapshot.
         let windows = unsafe { self.0.windows() }
-            .to_vec()
             .iter()
-            .filter_map(|window| listed(window, &displays))
+            .filter_map(|window| listed(&window, &displays))
             .collect();
         Sources {
             displays: displays.into_iter().map(|(display, _)| display).collect(),
@@ -68,16 +66,14 @@ impl Content {
     pub(super) fn display(&self, id: u32) -> Option<Retained<SCDisplay>> {
         // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.displays() }
-            .to_vec()
-            .into_iter()
+            .iter()
             .find(|display| unsafe { display.displayID() } == id)
     }
 
     pub(super) fn window(&self, id: u32) -> Option<Retained<SCWindow>> {
         // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.windows() }
-            .to_vec()
-            .into_iter()
+            .iter()
             .find(|window| unsafe { window.windowID() } == id)
     }
 }
@@ -161,7 +157,7 @@ pub(super) struct Placed {
 
 pub(super) fn placed_window(id: u32) -> Option<Placed> {
     let windows = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, id)?;
-    placed(&windows).into_iter().find(|window| window.id == id)
+    placed(&windows).find(|window| window.id == id)
 }
 
 pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
@@ -170,31 +166,28 @@ pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
         0,
     )?;
     placed(&windows)
-        .into_iter()
         .find(|window| window.layer == 0 && contains(window.bounds, at))
         .map(|window| window.id)
 }
 
-fn placed(windows: &CFArray) -> Vec<Placed> {
-    (0..windows.count())
-        .filter_map(|index| {
-            let window = item::<CFDictionary>(windows, index)?;
-            // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
-            let (id, owner, layer, bounds) = unsafe {
-                (
-                    kCGWindowNumber,
-                    kCGWindowOwnerPID,
-                    kCGWindowLayer,
-                    kCGWindowBounds,
-                )
-            };
-            let number = |key: &CFString| value::<CFNumber>(window, key)?.as_i64();
-            Some(Placed {
-                id: u32::try_from(number(id)?).ok()?,
-                owner: i32::try_from(number(owner)?).ok()?,
-                bounds: value::<CFDictionary>(window, bounds).and_then(rect)?,
-                layer: number(layer)?,
-            })
+fn placed(windows: &CFArray) -> impl Iterator<Item = Placed> {
+    (0..windows.count()).filter_map(move |index| {
+        let window = item::<CFDictionary>(windows, index)?;
+        // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
+        let (id, owner, layer, bounds) = unsafe {
+            (
+                kCGWindowNumber,
+                kCGWindowOwnerPID,
+                kCGWindowLayer,
+                kCGWindowBounds,
+            )
+        };
+        let number = |key: &CFString| value::<CFNumber>(window, key)?.as_i64();
+        Some(Placed {
+            id: u32::try_from(number(id)?).ok()?,
+            owner: i32::try_from(number(owner)?).ok()?,
+            bounds: value::<CFDictionary>(window, bounds).and_then(rect)?,
+            layer: number(layer)?,
         })
-        .collect()
+    })
 }
