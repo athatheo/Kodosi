@@ -200,3 +200,34 @@ impl Pause {
         Some(Step::Finish { last: true })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settled_words_wait_for_the_thought_and_resuming_cancels_the_old_deadline() {
+        for settled_first in [true, false] {
+            let mut pause = Pause::default();
+            let now = Instant::now();
+            pause.voice(true, now);
+            pause.voice(false, now);
+            if settled_first {
+                assert_eq!(pause.final_words(), None);
+            }
+            assert_eq!(pause.judged(false, false, now), None);
+            if !settled_first {
+                assert_eq!(pause.final_words(), None);
+            }
+            let resumed = now + Duration::from_millis(1500);
+            assert_eq!(pause.tick(resumed), None);
+            pause.voice(true, resumed);
+            let later = resumed + Duration::from_secs(1);
+            assert_eq!(pause.tick(later), None);
+            pause.voice(false, later);
+            assert_eq!(pause.final_words(), None);
+            assert_eq!(pause.judged(true, false, later), Some(Step::End));
+            assert!(pause.due().is_none());
+        }
+    }
+}

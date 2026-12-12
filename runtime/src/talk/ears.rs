@@ -68,13 +68,16 @@ impl Ears {
         let heard: Arc<dyn Fn(Heard) + Send + Sync> = Arc::new(heard);
         let thread = std::thread::Builder::new()
             .name("kodosi-ears".to_owned())
-            .spawn(move || {
-                if let Err(error) = listen(&models, &waiting, &heard) {
-                    heard(Heard::Failed(format!("{error:#}")));
+            .spawn({
+                let heard = Arc::clone(&heard);
+                move || {
+                    if let Err(error) = listen(&models, &waiting, &heard) {
+                        heard(Heard::Failed(format!("{error:#}")));
+                    }
                 }
             });
         if let Err(error) = thread {
-            tracing::warn!(%error, "the ears of a talk got no thread");
+            heard(Heard::Failed(error.to_string()));
         }
         Self { sound }
     }

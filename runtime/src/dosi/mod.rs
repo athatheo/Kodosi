@@ -400,7 +400,7 @@ impl DosiAction {
             Self::Run => "Running a command",
             Self::Write => "Writing a file",
             Self::Edit => "Changing a file",
-            Self::Search => "Searching the web",
+            Self::Search => "I'm looking that up",
             Self::Fetch => "Reading a web page",
             Self::Plan => "Making a plan",
             Self::Delegate => "Asking a helper agent",

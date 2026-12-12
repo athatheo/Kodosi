@@ -216,8 +216,12 @@ impl Talk {
         if sentence == voice::CUE {
             return Vec::new();
         }
-        if !ended
-            && sentence != voice::LINE
+        let actions = if ended {
+            self.floor.played(sentence, now)
+        } else {
+            self.floor.sound_started(sentence)
+        };
+        if actions.iter().any(|a| matches!(a, Action::Saying(_)))
             && let Some(times) = self.clock.sounded(now)
         {
             tracing::info!(
@@ -227,11 +231,6 @@ impl Talk {
                 "the first sound of an answer in a talk with Dosi"
             );
         }
-        let actions = if ended {
-            self.floor.played(sentence, now)
-        } else {
-            self.floor.sound_started(sentence)
-        };
         self.act(actions, now)
     }
 
@@ -292,12 +291,20 @@ impl Talk {
 
     pub(crate) fn sent(&mut self, turn: Option<&str>, now: Instant) -> Vec<Do> {
         let Some(turn) = turn else {
-            let actions = self.floor.unsent(NOT_SENT, now);
-            return self.act(actions, now);
+            return self.answered(false, now);
         };
         self.floor.sent(turn);
         self.answers.expect(turn);
-        Vec::new()
+        self.answered(true, now)
+    }
+
+    pub(crate) fn answered(&mut self, sent: bool, now: Instant) -> Vec<Do> {
+        let actions = if sent {
+            self.floor.accepted().into_iter().collect()
+        } else {
+            self.floor.unsent(NOT_SENT, now)
+        };
+        self.act(actions, now)
     }
 
     pub(crate) fn tick(&mut self, taken: impl Fn(&str) -> bool, now: Instant) -> Vec<Do> {
@@ -343,7 +350,8 @@ impl Talk {
                     }
                     actions
                 }
-                Reply::Step { turn, line } => self.floor.answer_step(&turn, &line, now),
+                Reply::Step { turn, id, line } => self.floor.answer_step(&turn, &id, &line, now),
+                Reply::StepEnded { id } => self.floor.step_ended(&id),
                 Reply::Question { turn, text } => self.floor.answer_question(&turn, &text),
                 Reply::Stopped { turn } => self.floor.answer_stopped(&turn, now),
                 Reply::Ended { turn } => self.floor.answer_ended(&turn, now),
@@ -364,7 +372,9 @@ impl Talk {
         }
     }
 
-    fn act(&mut self, actions: Vec<Action>, now: Instant) -> Vec<Do> {
+    fn act(&mut self, mut actions: Vec<Action>, now: Instant) -> Vec<Do> {
+        self.floor
+            .feedback(self.reach.lost_since().is_none(), &mut actions);
         let mut does = Vec::new();
         let before = self.shown.clone();
         for action in actions {
@@ -411,6 +421,7 @@ impl Talk {
                 }
                 Action::Low(low) => self.shown.low = low,
                 Action::Cue(cue) => self.voice.cue(cue),
+                Action::Pulse(sentence) => self.voice.pulse(sentence),
                 Action::Bye => self.close(true, now),
                 Action::Show(phase) => {
                     self.shown.phase = match phase {

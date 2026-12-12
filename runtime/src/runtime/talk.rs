@@ -266,10 +266,14 @@ impl Runtime {
                 }
                 Do::Answer { item, option } => {
                     let mut out = Output::default();
-                    if let Err(error) = self.dosi.answer(&item, vec![option], &mut out) {
+                    let result = self.dosi.answer(&item, vec![option], &mut out);
+                    self.dosi_output(out);
+                    if let Some(open) = self.talk.open.as_mut() {
+                        does.extend(open.talk.answered(result.is_ok(), Instant::now()));
+                    }
+                    if let Err(error) = result {
                         self.talk_show(Some(error.text()));
                     }
-                    self.dosi_output(out);
                 }
                 Do::Cut { turn } => {
                     let mut out = Output::default();

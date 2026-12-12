@@ -1,10 +1,10 @@
 use std::{
     cell::Cell,
+    collections::VecDeque,
     path::Path,
     sync::{
-        Arc, Once,
+        Arc, Condvar, Mutex, Once, PoisonError,
         atomic::{AtomicU64, Ordering},
-        mpsc,
     },
     time::{Duration, Instant},
 };
@@ -50,7 +50,7 @@ struct Order {
 
 enum Say {
     Text(String),
-    Sound(Vec<f32>),
+    Sound(&'static [f32]),
 }
 
 #[derive(Default)]
@@ -138,9 +138,48 @@ fn length(samples: usize) -> Duration {
     Duration::from_secs_f32(samples as f32 / RATE as f32)
 }
 
+#[derive(Default)]
+struct Queue {
+    pending: VecDeque<Order>,
+    active: Option<u64>,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Orders {
+    queue: Mutex<Queue>,
+    ready: Condvar,
+    wave: AtomicU64,
+}
+
+impl Orders {
+    fn next(&self) -> Option<Order> {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.active = None;
+        while queue.pending.is_empty() && !queue.closed {
+            queue = self
+                .ready
+                .wait(queue)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        let order = queue.pending.pop_front()?;
+        queue.active = Some(order.wave);
+        Some(order)
+    }
+
+    fn clear(&self, close: bool) -> u64 {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.pending.clear();
+        queue.closed = close;
+        if close {
+            self.ready.notify_one();
+        }
+        self.wave.fetch_add(1, Ordering::AcqRel) + 1
+    }
+}
+
 pub(super) struct Voice {
-    orders: mpsc::Sender<Order>,
-    wave: Arc<AtomicU64>,
+    orders: Arc<Orders>,
     speaker: Speaker,
 }
 
@@ -148,29 +187,29 @@ impl Voice {
     pub(super) fn start(
         models: &Path,
         speaker: Speaker,
-        failed: impl Fn(Option<u64>, String) + Send + 'static,
+        failed: impl Fn(Option<u64>, String) + Send + Sync + 'static,
     ) -> Self {
-        let (orders, waiting) = mpsc::channel::<Order>();
-        let wave = Arc::new(AtomicU64::new(0));
+        let orders = Arc::new(Orders::default());
         let models = models.to_owned();
+        let failed = Arc::new(failed);
         let thread = std::thread::Builder::new()
             .name("kodosi-voice".to_owned())
             .spawn({
-                let (wave, speaker) = (Arc::clone(&wave), Arc::clone(&speaker));
+                let (orders, speaker, failed) = (
+                    Arc::clone(&orders),
+                    Arc::clone(&speaker),
+                    Arc::clone(&failed),
+                );
                 move || {
-                    if let Err(error) = speak(&models, &waiting, &wave, &speaker, &failed) {
+                    if let Err(error) = speak(&models, &orders, &speaker, &*failed) {
                         failed(None, error.to_string());
                     }
                 }
             });
         if let Err(error) = thread {
-            tracing::warn!(%error, "the voice of a talk got no thread");
+            failed(None, error.to_string());
         }
-        Self {
-            orders,
-            wave,
-            speaker,
-        }
+        Self { orders, speaker }
     }
 
     pub(super) fn say(&self, sentence: u64, text: String) {
@@ -181,31 +220,49 @@ impl Voice {
         self.order(CUE, Say::Sound(cue.sound()));
     }
 
+    pub(super) fn pulse(&self, sentence: u64) {
+        self.order(sentence, Say::Sound(Cue::Working.sound()));
+    }
+
     fn order(&self, sentence: u64, say: Say) {
-        let wave = self.wave.load(Ordering::Acquire);
-        drop(self.orders.send(Order {
+        let mut queue = self
+            .orders
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let wave = self.orders.wave.load(Ordering::Acquire);
+        // A cue needs no speech model. Keep it behind earlier speech, such as a farewell.
+        if let Say::Sound(samples) = say
+            && queue.active != Some(wave)
+            && queue.pending.is_empty()
+        {
+            drop(queue);
+            (self.speaker)(wave, Sound::Part { sentence, samples });
+            (self.speaker)(wave, Sound::End { sentence });
+            return;
+        }
+        queue.pending.push_back(Order {
             wave,
             sentence,
             say,
-        }));
+        });
+        self.orders.ready.notify_one();
     }
 
     pub(super) fn hush(&self) {
-        let wave = self.wave.fetch_add(1, Ordering::AcqRel) + 1;
-        (self.speaker)(wave, Sound::Hush);
+        (self.speaker)(self.orders.clear(false), Sound::Hush);
     }
 }
 
 impl Drop for Voice {
     fn drop(&mut self) {
-        self.wave.fetch_add(1, Ordering::AcqRel);
+        self.orders.clear(true);
     }
 }
 
 fn speak(
     models: &Path,
-    waiting: &mpsc::Receiver<Order>,
-    wave: &AtomicU64,
+    orders: &Orders,
     speaker: &Speaker,
     failed: &impl Fn(Option<u64>, String),
 ) -> ptts::Result<()> {
@@ -241,14 +298,14 @@ fn speak(
     checkpoint.register_voices(&mut voice);
     let session = voice.session_default(&SpeechOptions::default())?;
     let mut pace = Pace::default();
-    while let Ok(order) = waiting.recv() {
-        let current = || wave.load(Ordering::Acquire) == order.wave;
+    while let Some(order) = orders.next() {
+        let current = || orders.wave.load(Ordering::Acquire) == order.wave;
         if !current() {
             continue;
         }
         let started = Cell::new(false);
         let play = |samples: &[f32]| {
-            if !samples.is_empty() {
+            if current() && !samples.is_empty() {
                 let sentence = order.sentence;
                 started.set(true);
                 speaker(order.wave, Sound::Part { sentence, samples });
@@ -304,6 +361,9 @@ fn speak(
                 Ok(true)
             }),
         };
+        if !current() {
+            continue;
+        }
         match said {
             Ok(true) => end(),
             Ok(false) => {}
@@ -322,4 +382,60 @@ fn speak(
         "the voice of a talk with Dosi made its sound"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cues_bypass_cold_synthesis_but_respect_farewells_and_interruptions() {
+        let sounds = Arc::new(Mutex::new(Vec::new()));
+        let heard = Arc::clone(&sounds);
+        let voice = Voice {
+            orders: Arc::default(),
+            speaker: Arc::new(move |wave, sound| {
+                let event = match sound {
+                    Sound::Part { samples, .. } => {
+                        assert!(samples.iter().any(|s| s.abs() > 0.01));
+                        "audio"
+                    }
+                    Sound::End { .. } => "end",
+                    Sound::Hush => "hush",
+                };
+                heard.lock().unwrap().push((wave, event));
+            }),
+        };
+        voice.cue(Cue::Ready);
+        voice.say(1, "First.".into());
+        voice.say(2, "No longer relevant.".into());
+        voice.hush();
+        voice.cue(Cue::Heard);
+        voice.say(LINE, "Goodbye.".into());
+        voice.cue(Cue::Ended);
+        assert_eq!(
+            *sounds.lock().unwrap(),
+            [
+                (0, "audio"),
+                (0, "end"),
+                (1, "hush"),
+                (1, "audio"),
+                (1, "end"),
+            ]
+        );
+        let orders = Arc::clone(&voice.orders);
+        let pending = || {
+            orders
+                .queue
+                .lock()
+                .unwrap()
+                .pending
+                .iter()
+                .map(|order| order.sentence)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pending(), [LINE, CUE]);
+        drop(voice);
+        assert!(pending().is_empty());
+    }
 }

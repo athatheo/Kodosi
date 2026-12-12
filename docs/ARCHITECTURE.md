@@ -106,14 +106,15 @@ context. Spoken requests belong to the live talk and are never replayed on resta
 On a phone or tablet, a person can talk with Dosi, their own agent on one of their computers. The
 device's runtime runs the whole talk, so that every app takes turns, lets the person cut in, and
 speaks in the same way. A voice detector and a turn model decide from the sound when a thought is
-finished, and the person's last words can only say that it is not. Dosi starts to work at that first
-guess, but the talk makes no sound until a longer silence confirms it, so a person who pauses in a
-thought hears nothing, and their words stay one message. A voice model says Dosi's answer sentence
-by sentence while Dosi still writes it. The three models run in the runtime on the processor, from
-files that the app carries and [TalkModels.lock](../clients/assets/talk/TalkModels.lock) pins. The app is only the ears
-and the mouth: it gives the runtime the microphone's sound and the words that the system's own
-recognizer hears in it, and plays the sound that the runtime gives back, with the system's echo
-cancelling between the two.
+finished. Unfinished words and a return to speech give the person more time. A short sound
+acknowledges a turn once the runtime accepts it. Cues can play while the voice model loads.
+On a slow turn Dosi can announce an active step, then play a quiet repeating sound while it
+waits. Each repetition follows playback of the last. Speech takes priority over this sound
+and any waiting phrase that has yet to start. A voice model speaks each sentence while
+Dosi still writes the rest. The three models run locally on the processor, from files that the app
+carries and [TalkModels.lock](../clients/assets/talk/TalkModels.lock) pins. The app feeds the
+runtime microphone audio and the system recognizer's words, then plays the sound it gets back
+with system echo cancellation.
 
 No audio leaves the device. The person's words go to Dosi as messages, like the ones that they type,
 with a mark that makes the host start Dosi's agent with low effort (unless already lower) and point
