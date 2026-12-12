@@ -991,6 +991,10 @@
         <translation>Αυτή η συνεδρία · %1</translation>
     </message>
     <message>
+        <source>Answer in terminal</source>
+        <translation>Απάντηση στο τερματικό</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Αποστολή</translation>
     </message>

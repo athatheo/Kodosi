@@ -17,6 +17,18 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "kind": {
+                                "const": "terminal"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
                               "always": {
                                 "anyOf": [
                                   {
@@ -27,17 +39,17 @@
                                           "kind": {
                                             "const": "rule"
                                           },
-                                          "text": {
-                                            "type": "string"
+                                          "session": {
+                                            "type": "boolean"
                                           },
-                                          "tool": {
+                                          "text": {
                                             "type": "string"
                                           }
                                         },
                                         "required": [
                                           "kind",
-                                          "tool",
-                                          "text"
+                                          "text",
+                                          "session"
                                         ],
                                         "type": "object"
                                       },
@@ -68,27 +80,15 @@
                                                 "const": "unrestricted"
                                               }
                                             ]
-                                          }
-                                        },
-                                        "required": [
-                                          "kind",
-                                          "mode"
-                                        ],
-                                        "type": "object"
-                                      },
-                                      {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                          "kind": {
-                                            "const": "folder"
                                           },
-                                          "name": {
-                                            "type": "string"
+                                          "session": {
+                                            "type": "boolean"
                                           }
                                         },
                                         "required": [
                                           "kind",
-                                          "name"
+                                          "mode",
+                                          "session"
                                         ],
                                         "type": "object"
                                       }
@@ -3362,6 +3362,18 @@
                                     {
                                       "additionalProperties": false,
                                       "properties": {
+                                        "kind": {
+                                          "const": "terminal"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
                                         "always": {
                                           "anyOf": [
                                             {
@@ -3372,17 +3384,17 @@
                                                     "kind": {
                                                       "const": "rule"
                                                     },
-                                                    "text": {
-                                                      "type": "string"
+                                                    "session": {
+                                                      "type": "boolean"
                                                     },
-                                                    "tool": {
+                                                    "text": {
                                                       "type": "string"
                                                     }
                                                   },
                                                   "required": [
                                                     "kind",
-                                                    "tool",
-                                                    "text"
+                                                    "text",
+                                                    "session"
                                                   ],
                                                   "type": "object"
                                                 },
@@ -3413,27 +3425,15 @@
                                                           "const": "unrestricted"
                                                         }
                                                       ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "kind",
-                                                    "mode"
-                                                  ],
-                                                  "type": "object"
-                                                },
-                                                {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "kind": {
-                                                      "const": "folder"
                                                     },
-                                                    "name": {
-                                                      "type": "string"
+                                                    "session": {
+                                                      "type": "boolean"
                                                     }
                                                   },
                                                   "required": [
                                                     "kind",
-                                                    "name"
+                                                    "mode",
+                                                    "session"
                                                   ],
                                                   "type": "object"
                                                 }

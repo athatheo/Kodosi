@@ -515,10 +515,10 @@ fn codex_uses_the_requested_command_and_the_offered_permission_duration() {
         let mut restricted = request.clone();
         restricted["p"]["availableDecisions"] = json!(["cancel"]);
         play.take(&restricted);
-        assert!(play.view.asks.is_empty());
+        assert_eq!(play.view.asks[0].body, AskBody::Terminal);
         request["p"]["networkApprovalContext"] = json!({"host":"example.org","protocol":"https"});
         play.take(&request);
-        assert!(play.view.asks.is_empty());
+        assert_eq!(play.view.asks[0].body, AskBody::Terminal);
         request["p"]["networkApprovalContext"] = Value::Null;
         play.take(&request);
         let AskBody::Permission { tool, always, .. } = &play.view.asks[0].body else {
@@ -541,6 +541,35 @@ fn codex_uses_the_requested_command_and_the_offered_permission_duration() {
             Some(json!({"decision":decision}))
         );
     }
+}
+
+#[test]
+fn terminal_only_codex_questions_keep_their_fields_out_of_chat_until_resolved() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"active"}}));
+    play.take(&json!({
+        "k":"request","m":"item/tool/requestUserInput","id":7,
+        "p":{"threadId":thread,"questions":[{"id":"key","isSecret":true,"question":"only in terminal"}]}
+    }));
+    assert_eq!(play.view.state, ChatState::Asking);
+    assert_eq!(play.view.asks[0].body, AskBody::Terminal);
+    assert!(
+        !serde_json::to_string(&play.view)
+            .unwrap()
+            .contains("only in terminal")
+    );
+    assert!(
+        play.agent
+            .decision("r7", &ChatAnswer::Allow, None)
+            .is_none()
+    );
+    assert!(
+        matches!(play.agent.stop(&play.chat), Stop::Command(command) if command["m"]=="turn/interrupt")
+    );
+    codex_note(&mut play, "serverRequest/resolved", json!({"requestId":7}));
+    assert!(play.view.asks.is_empty());
+    assert_eq!(play.view.state, ChatState::Working);
 }
 
 #[test]

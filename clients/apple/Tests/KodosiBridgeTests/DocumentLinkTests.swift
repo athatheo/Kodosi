@@ -444,6 +444,14 @@ func `a rejected part retires the whole pipe before another edit can complete th
     #expect(chat.submit())
     #expect(chat.answers["second"] == .deny("Only read"))
     #expect(chat.displayedQuestion?.id == "second" && chat.question == nil)
+    chat.receive(Data("""
+    {"update":{"revision":2,"changes":[{"change":"asks","asks":[{"id":"native","body":{"kind":"terminal"}}]}]}}
+    """.utf8))
+    #expect(chat.displayedQuestion?.body == .terminal)
+    chat.draft = "Private"
+    #expect(!chat.canCompose && !chat.submit())
+    chat.receive(Data(#"{"update":{"revision":3,"changes":[{"change":"asks","asks":[]}]}}"#.utf8))
+    #expect(chat.canCompose && chat.draft == "Private")
 }
 
 @MainActor

@@ -42,7 +42,7 @@ struct ChatDock<ModelKey: View>: View {
     @State private var mentioning = ProjectMentionCompletion()
 
     private var stops: Bool {
-        chat.working && !chat.unsent
+        chat.working && (!chat.unsent || chat.question?.body == .terminal)
     }
 
     private var suggestions: [ChatCommand] {
@@ -80,7 +80,10 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private var placeholder: String {
-        chat.question != nil ? String(localized: "Or say what to do instead", bundle: .module)
+        if chat.question?.body == .terminal {
+            return ""
+        }
+        return chat.question != nil ? String(localized: "Or say what to do instead", bundle: .module)
             : String(localized: "Message \(agent.label)", bundle: .module)
     }
 
@@ -97,7 +100,7 @@ struct ChatDock<ModelKey: View>: View {
                     .id(ObjectIdentifier(chat))
             }
             if let ask {
-                ChatAskCard(chat: chat, ask: ask, agent: agent).id(ask.id).transition(AnyTransition.rise)
+                ChatAskCard(chat: chat, ask: ask, agent: agent, showTerminal: showTerminal).id(ask.id).transition(AnyTransition.rise)
                     .disabled(!chat.canWrite)
                     .layoutPriority(1)
             } else if let goOn, !chat.working {
@@ -230,8 +233,8 @@ struct ChatDock<ModelKey: View>: View {
         }
         .composerField(focused: isFieldFocused)
         #if os(macOS)
-            .dropDestination(for: String.self, isEnabled: chat.canWrite && !focused) { words, _ in
-                guard chat.canWrite, words.count == 1, let text = words.first, !text.isEmpty else { return }
+            .dropDestination(for: String.self, isEnabled: chat.canCompose && !focused) { words, _ in
+                guard chat.canCompose, words.count == 1, let text = words.first, !text.isEmpty else { return }
                 chat.write(text)
             }
         #endif
@@ -242,7 +245,7 @@ struct ChatDock<ModelKey: View>: View {
             ComposerTextField(
                 text: $chat.draft,
                 placeholder: placeholder,
-                enabled: chat.canWrite,
+                enabled: chat.canCompose,
                 maxLines: 8,
                 identifier: "chat.input",
                 isFocused: focused,
@@ -265,7 +268,7 @@ struct ChatDock<ModelKey: View>: View {
                 onEscape: { mentioning.dismiss(query: mentionQuery) },
             )
             .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
-            .pastesFiles(chat.attachments, focused: focused && chat.canWrite)
+            .pastesFiles(chat.attachments, focused: focused && chat.canCompose)
         #else
             TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -275,7 +278,7 @@ struct ChatDock<ModelKey: View>: View {
                 .foregroundStyle(theme.colors.ink)
                 .focused(focused)
                 .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
-                .disabled(!chat.canWrite)
+                .disabled(!chat.canCompose)
                 .onKeyPress(.return, phases: .down) { press in
                     if press.modifiers.isDisjoint(with: [.shift, .option]) {
                         if !complete() {
@@ -298,14 +301,14 @@ struct ChatDock<ModelKey: View>: View {
 
     private var keys: some View {
         HStack(spacing: 4) {
-            ChatAttachKey(chat.attachments, enabled: chat.canWrite, identifier: "chat.attach")
+            ChatAttachKey(chat.attachments, enabled: chat.canCompose, identifier: "chat.attach")
                 .id(ObjectIdentifier(chat.attachments))
             ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
             if stops {
                 if talk.available {
-                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                    TalkKey(enabled: chat.canCompose && !meetingUsesMicrophone, action: startTalking)
                         .transition(AnyTransition.pop)
                 }
                 StopKey { chat.stop() }
@@ -315,7 +318,7 @@ struct ChatDock<ModelKey: View>: View {
                     .transition(AnyTransition.pop)
             } else {
                 if talk.available {
-                    TalkKey(enabled: chat.canWrite && !meetingUsesMicrophone, action: startTalking)
+                    TalkKey(enabled: chat.canCompose && !meetingUsesMicrophone, action: startTalking)
                         .transition(AnyTransition.pop)
                 }
                 if chat.unsent || !talk.available {

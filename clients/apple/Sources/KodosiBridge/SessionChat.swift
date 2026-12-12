@@ -126,6 +126,10 @@ public final class SessionChat {
         linked && state != .away
     }
 
+    public var canCompose: Bool {
+        canWrite && question?.body != .terminal
+    }
+
     public var canReopen: Bool {
         watchers > 0 && link == nil && openTask == nil
     }
@@ -220,7 +224,7 @@ public final class SessionChat {
     @discardableResult
     public func submit() -> Bool {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canWrite else { return false }
+        guard canCompose else { return false }
         if let question {
             guard !text.isEmpty, answer(question, .deny(text)) else { return false }
             draft = ""
@@ -351,7 +355,7 @@ public final class SessionChat {
 
     @discardableResult
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
-        guard canWrite, question == ask else { return false }
+        guard canCompose, question == ask else { return false }
         guard request(.answer(ask: ask.id, answer)) else {
             unconfirmedAnswer = ask
             return false

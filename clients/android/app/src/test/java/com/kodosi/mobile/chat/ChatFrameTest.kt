@@ -86,6 +86,13 @@ class ChatFrameTest {
         assertEquals(ChatAnswer.Deny("Only read"), chat.view.value.answers["second"])
         assertEquals("second", chat.view.value.displayedQuestion?.id)
         assertEquals(null, chat.view.value.question)
+        chat.receive(
+            """{"update":{"revision":2,"changes":[{"change":"asks","asks":[{"id":"native","body":{"kind":"terminal"}}]}]}}"""
+                .encodeToByteArray()
+        )
+        assertEquals(AskBody.Terminal, chat.view.value.displayedQuestion?.body)
+        assertTrue(!chat.view.value.canCompose)
+        assertTrue(!chat.submit("Private", this) {})
     }
 
     @Test

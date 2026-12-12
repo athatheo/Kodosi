@@ -13,7 +13,7 @@ extension SessionChat {
     }
 
     var sendable: Bool {
-        unsent && canWrite && !sending && (question != nil || attachments.preparing == 0)
+        unsent && canCompose && !sending && (question != nil || attachments.preparing == 0)
     }
 }
 

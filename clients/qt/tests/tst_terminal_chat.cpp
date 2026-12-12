@@ -284,6 +284,20 @@ private slots:
         QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
     }
 
+    void aTerminalOnlyQuestionCannotConsumeTheDraft()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[{"id":"native","body":{"kind":"terminal"}}]}})").object());
+        QCOMPARE(open.chat->ask().value(QStringLiteral("kind")).toString(), QStringLiteral("terminal"));
+        open.chat->setDraft(QStringLiteral("Private"));
+        QVERIFY(!open.chat->submit());
+        QVERIFY(open.commands.of(QStringLiteral("document.send")).isEmpty());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}})").object());
+        QVERIFY(!open.chat->asking());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Private"));
+    }
+
     void aSessionApprovalNamesItsScope()
     {
         OpenChat open;

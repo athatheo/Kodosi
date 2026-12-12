@@ -72,7 +72,7 @@ import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
 
 @Composable
-internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent: AgentKind) {
+internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent: AgentKind, showTerminal: () -> Unit) {
     val colors = KodosiTheme.colors
     val body = ask.body
     Box(
@@ -81,6 +81,8 @@ internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent:
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         when (body) {
+            AskBody.Terminal -> KodosiButton(stringResource(R.string.chat_answer_terminal), onClick = showTerminal)
+
             is AskBody.Permission -> {
                 val tool = body.tool
                 val whole = whole(tool)

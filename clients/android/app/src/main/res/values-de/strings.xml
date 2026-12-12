@@ -560,6 +560,7 @@
     <string name="chat_deny">Ablehnen</string>
     <string name="chat_always">Immer %1$s</string>
     <string name="chat_this_session">Diese Sitzung · %1$s</string>
+    <string name="chat_answer_terminal">Im Terminal antworten</string>
     <string name="chat_keep_planning">Weiter planen</string>
     <string name="chat_approve_ask">Freigeben und vor jeder Änderung fragen</string>
     <string name="chat_approve_edits">Freigeben und seine Änderungen erlauben</string>

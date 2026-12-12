@@ -991,6 +991,10 @@
         <translation>Esta sesión · %1</translation>
     </message>
     <message>
+        <source>Answer in terminal</source>
+        <translation>Responder en la terminal</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Enviar</translation>
     </message>

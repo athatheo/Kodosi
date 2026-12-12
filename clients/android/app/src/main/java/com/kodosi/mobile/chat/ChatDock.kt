@@ -206,7 +206,7 @@ internal fun ChatDock(
     val refused = stringResource(R.string.did_not_work)
     val sendDraft = {
         val control = view.control(draft.text.toString())
-        if (control != null && view.canWrite) {
+        if (control != null && view.canCompose) {
             draft.clearText()
             open(control)
         } else {
@@ -265,7 +265,9 @@ internal fun ChatDock(
                 label = "question"
             ) { shown ->
                 if (shown != null) {
-                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { ChatAskCard(chat, view, shown, agent) }
+                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        ChatAskCard(chat, view, shown, agent, showTerminal)
+                    }
                 } else if (goOn != null && !view.working) {
                     KodosiButton(
                         stringResource(R.string.continue_task),
@@ -326,7 +328,7 @@ internal fun ChatDock(
                         TalkBar(
                             talk,
                             asking = view.question != null,
-                            canWrite = view.canWrite,
+                            canWrite = view.canCompose,
                             typed = draft.text.isNotBlank() || attachedSend,
                             stop = talk::end,
                             sendTyped = sendDraft
@@ -336,9 +338,11 @@ internal fun ChatDock(
                             draft,
                             busy = false,
                             send = sendDraft,
-                            enabled = view.canWrite,
+                            enabled = view.canCompose,
                             focusRequester = composer,
-                            placeholder = if (view.question != null) {
+                            placeholder = if (view.question?.body == AskBody.Terminal) {
+                                ""
+                            } else if (view.question != null) {
                                 stringResource(R.string.chat_say_instead)
                             } else {
                                 stringResource(R.string.chat_message_agent, agentLabel(agent))
@@ -349,7 +353,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            attachments = attachments.composer(view.canWrite, attachedSend, ready),
+                            attachments = attachments.composer(view.canCompose, attachedSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -361,7 +365,7 @@ internal fun ChatDock(
                             }
                         )
                         // The field takes the focus once it can, as when the chat links again.
-                        if (typing && view.canWrite) {
+                        if (typing && view.canCompose) {
                             LaunchedEffect(Unit) {
                                 composer.requestFocus()
                                 keyboard?.show()

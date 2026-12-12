@@ -989,6 +989,10 @@
         <translation>このセッション · %1</translation>
     </message>
     <message>
+        <source>Answer in terminal</source>
+        <translation>ターミナルで回答</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>送信</translation>
     </message>

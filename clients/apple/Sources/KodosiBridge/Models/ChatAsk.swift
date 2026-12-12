@@ -40,6 +40,7 @@ public struct ChatAsk: Decodable, Equatable, Identifiable, Sendable {
 }
 
 public enum AskBody: Decodable, Equatable, Sendable {
+    case terminal
     case permission(ChatTool, always: AskAlways?, helper: String)
     case question([ChatQuestion])
     case plan(String, choices: [PlanChoice])
@@ -51,6 +52,7 @@ public enum AskBody: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         switch try fields.decode(String.self, forKey: .kind) {
+        case "terminal": self = .terminal
         case "permission":
             self = try .permission(fields.decode(ChatTool.self, forKey: .tool), always: fields.decodeIfPresent(AskAlways.self, forKey: .always),
                                    helper: fields.decodeIfPresent(String.self, forKey: .helper) ?? "")

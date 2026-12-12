@@ -590,8 +590,8 @@ impl Codex {
                             tool.state = answered;
                         }
                     });
-                    return chat.close_asks(|open| open.id == ask);
                 }
+                return chat.close_asks(|open| open.id == ask);
             }
             "thread/tokenUsage/updated" => {
                 let usage = &params["tokenUsage"];
@@ -1046,6 +1046,17 @@ impl Codex {
         })
     }
 
+    // Codex's terminal is another client of the same server. For requests
+    // it alone can present, expose only the route there, never the fields.
+    fn terminal_question(&mut self, chat: &mut Chat, id: String) {
+        self.asked.remove(&id);
+        chat.ask(ChatAsk {
+            id,
+            item: None,
+            body: AskBody::Terminal,
+        });
+    }
+
     fn request(&mut self, chat: &mut Chat, event: &Value) {
         let Some(ask) = event
             .get("id")
@@ -1062,10 +1073,13 @@ impl Codex {
             "item/commandExecution/requestApproval" => AskKind::Command,
             "item/fileChange/requestApproval" => AskKind::Change,
             "item/tool/requestUserInput" => return self.question(chat, ask, event, params),
+            "item/permissions/requestApproval" | "mcpServer/elicitation/request" => {
+                return self.terminal_question(chat, ask);
+            }
             _ => return,
         };
         let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
-            return;
+            return self.terminal_question(chat, ask);
         };
         let offered = params["availableDecisions"].as_array().map(Vec::as_slice);
         if kind == AskKind::Command
@@ -1077,12 +1091,11 @@ impl Codex {
                         || !options.iter().any(|value| value == "cancel")
                 }))
         {
-            // Leave requests the card cannot represent completely in Codex.
-            return;
+            return self.terminal_question(chat, ask);
         }
         chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         let Some(mut tool) = chat.tool(&item).cloned() else {
-            return;
+            return self.terminal_question(chat, ask);
         };
         if kind == AskKind::Command && !text(params, "command").is_empty() {
             let command = text(params, "command");
@@ -1125,14 +1138,15 @@ impl Codex {
 
     fn question(&mut self, chat: &mut Chat, ask: String, event: &Value, params: &Value) {
         let given = list(params, "questions")
-            .take(MOST_QUESTIONS)
+            .take(MOST_QUESTIONS + 1)
             .collect::<Vec<_>>();
         if given.is_empty()
+            || given.len() > MOST_QUESTIONS
             || given
                 .iter()
                 .any(|question| question.get("isSecret").and_then(Value::as_bool) == Some(true))
         {
-            return;
+            return self.terminal_question(chat, ask);
         }
         let questions = given
             .iter()
@@ -1542,10 +1556,11 @@ impl Agent for Codex {
     }
 
     fn stop(&mut self, chat: &Chat) -> Stop {
-        let questions = self
-            .asked
-            .values()
-            .any(|asked| asked.kind == AskKind::Question);
+        let questions = chat.asks().iter().any(|open| {
+            self.asked
+                .get(&open.id)
+                .is_none_or(|asked| asked.kind == AskKind::Question)
+        });
         if !chat.asks().is_empty() && !questions {
             return Stop::Decisions(
                 chat.asks()

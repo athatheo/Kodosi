@@ -17,11 +17,12 @@ Item {
     readonly property string given: (chat.answers[ask.id] || {}).key || ""
 
     signal linkActivated(string link)
+    signal terminalRequested()
 
     implicitHeight: Math.min(content.implicitHeight + 22, Math.max(76, room))
     objectName: "chat.ask." + ask.id
     Accessible.role: Accessible.Grouping
-    Accessible.name: ask.kind === "permission" ? ask.title || "" : ask.kind === "plan" ? qsTr("Plan") : ask.topics || ""
+    Accessible.name: ask.kind === "terminal" ? qsTr("Answer in terminal") : ask.kind === "permission" ? ask.title || "" : ask.kind === "plan" ? qsTr("Plan") : ask.topics || ""
 
     Raised {
         anchors.fill: parent
@@ -50,7 +51,21 @@ Item {
             id: content
 
             width: viewport.width
-            sourceComponent: root.ask.kind === "permission" ? permission : root.ask.kind === "question" ? question : plan
+            sourceComponent: root.ask.kind === "terminal" ? terminal : root.ask.kind === "permission" ? permission
+                : root.ask.kind === "question" ? question : plan
+        }
+    }
+
+    Component {
+        id: terminal
+
+        KButton {
+            text: qsTr("Answer in terminal")
+            objectName: "chat.ask.terminal"
+            terminalLook: root.look
+            variant: KButton.Primary
+            compact: true
+            onClicked: root.terminalRequested()
         }
     }
 

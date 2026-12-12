@@ -989,6 +989,10 @@
         <translation>本次会话 · %1</translation>
     </message>
     <message>
+        <source>Answer in terminal</source>
+        <translation>在终端中回答</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>发送</translation>
     </message>

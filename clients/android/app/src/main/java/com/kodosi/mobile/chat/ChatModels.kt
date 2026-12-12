@@ -536,6 +536,10 @@ data class ChatAsk(val id: String, val body: AskBody)
 @JsonClassDiscriminator("kind")
 sealed interface AskBody {
     @Serializable
+    @SerialName("terminal")
+    data object Terminal : AskBody
+
+    @Serializable
     @SerialName("permission")
     data class Permission(val tool: ChatTool, val always: AskAlways? = null, val helper: String = "") : AskBody
 

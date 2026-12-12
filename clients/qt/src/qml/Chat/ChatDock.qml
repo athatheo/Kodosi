@@ -18,8 +18,9 @@ Item {
     readonly property real aboveComposer: room - 16 - composerArea.implicitHeight - dock.spacing
     readonly property real askRoom: aboveComposer - (activity.visible ? activity.implicitHeight + dock.spacing : 0)
     readonly property bool typed: /\S/.test(chat.draft)
-    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
-        && !chat.asking)
+    readonly property bool inTerminal: chat.ask.kind === "terminal"
+    readonly property bool sendable: !inTerminal && (typed || ((chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
+        && !chat.asking))
     readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
@@ -196,6 +197,7 @@ Item {
                 session: root.session
                 look: root.look
                 room: root.askRoom
+                onTerminalRequested: root.terminalRequested()
                 onLinkActivated: link => root.linkActivated(link)
             }
         }
@@ -568,7 +570,7 @@ Item {
                         cursorPosition = length
                     }
 
-                    placeholderText: root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
+                    placeholderText: root.inTerminal ? "" : root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
                     placeholderTextColor: root.look.inkFaint
                     color: root.look.ink
                     selectionColor: root.look.accent
@@ -581,7 +583,7 @@ Item {
                     leftPadding: 10
                     rightPadding: 0
                     background: null
-                    enabled: root.chat.canWrite
+                    enabled: root.chat.canWrite && !root.inTerminal
                     objectName: "chat.input"
                     Accessible.id: objectName
                     Accessible.name: placeholderText

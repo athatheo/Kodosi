@@ -989,6 +989,10 @@
         <translation>이번 세션 · %1</translation>
     </message>
     <message>
+        <source>Answer in terminal</source>
+        <translation>터미널에서 답변</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>보내기</translation>
     </message>

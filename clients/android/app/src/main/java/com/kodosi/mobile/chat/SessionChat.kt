@@ -50,6 +50,7 @@ data class ChatView(
     val displayedQuestion: ChatAsk? get() = question ?: asks.lastOrNull()
     val working: Boolean get() = state == ChatState.WORKING || state == ChatState.ASKING
     val canWrite: Boolean get() = linked && state != ChatState.AWAY
+    val canCompose: Boolean get() = canWrite && question?.body != AskBody.Terminal
 
     fun item(id: String): ChatItem? = chat?.items?.lastOrNull { it.id == id }
 
@@ -261,7 +262,7 @@ class SessionChat internal constructor(
     fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
         val words = text.trim()
         val current = view.value
-        if (!current.canWrite) return false
+        if (!current.canCompose) return false
         val question = current.question
         if (question != null) {
             if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
@@ -332,7 +333,7 @@ class SessionChat internal constructor(
 
     fun answer(ask: ChatAsk, answer: ChatAnswer): Boolean {
         val current = view.value
-        if (!current.canWrite || current.question != ask) return false
+        if (!current.canCompose || current.question != ask) return false
         if (!request(ChatRequest.Answer(ask.id, answer))) return false
         view.update { it.copy(answers = it.answers + (ask.id to answer)) }
         return true

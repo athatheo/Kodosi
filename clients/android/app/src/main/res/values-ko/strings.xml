@@ -551,6 +551,7 @@
     <string name="chat_deny">거부</string>
     <string name="chat_always">항상 %1$s</string>
     <string name="chat_this_session">이번 세션 · %1$s</string>
+    <string name="chat_answer_terminal">터미널에서 답변</string>
     <string name="chat_keep_planning">계속 계획하기</string>
     <string name="chat_approve_ask">승인하고 변경마다 묻기</string>
     <string name="chat_approve_edits">승인하고 변경 허용</string>

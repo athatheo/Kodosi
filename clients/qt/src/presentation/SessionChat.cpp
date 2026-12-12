@@ -920,7 +920,7 @@ void SessionChat::answer(quint32 version, const QVariantMap& answer)
 
 bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
 {
-    if (m_answers.contains(ask) || !canWrite())
+    if (m_answers.contains(ask) || !canWrite() || m_ask.value(QStringLiteral("kind")) == QStringLiteral("terminal"))
         return false;
     const auto kind = answer.value(QStringLiteral("kind")).toString();
     QJsonObject given { { QStringLiteral("kind"), kind } };

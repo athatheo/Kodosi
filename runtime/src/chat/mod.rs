@@ -469,6 +469,7 @@ pub struct ChatAsk {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AskBody {
+    Terminal,
     Permission {
         tool: Box<ChatTool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

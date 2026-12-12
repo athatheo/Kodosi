@@ -567,6 +567,7 @@
     <string name="chat_deny">Deny</string>
     <string name="chat_always">Always %1$s</string>
     <string name="chat_this_session">This session · %1$s</string>
+    <string name="chat_answer_terminal">Answer in terminal</string>
     <string name="chat_keep_planning">Keep planning</string>
     <string name="chat_approve_ask">Approve, and ask before each change</string>
     <string name="chat_approve_edits">Approve, and allow its edits</string>

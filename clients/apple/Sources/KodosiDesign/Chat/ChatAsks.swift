@@ -6,10 +6,15 @@ struct ChatAskCard: View {
     let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
+    let showTerminal: () -> Void
 
     var body: some View {
         Group {
             switch ask.body {
+            case .terminal:
+                Button(action: showTerminal) { Text("Answer in terminal", bundle: .module) }
+                    .buttonStyle(.kodosi(.primary, size: .small))
+                    .accessibilityIdentifier("chat.ask.terminal")
             case let .permission(tool, always, helper):
                 ChatPermission(chat: chat, ask: ask, agent: agent, tool: tool, always: always, helper: helper)
             case let .question(questions):
