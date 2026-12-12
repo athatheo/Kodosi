@@ -3,6 +3,7 @@ mod journal;
 mod live;
 mod memory;
 mod task;
+mod watch;
 
 use std::{
     collections::HashMap,

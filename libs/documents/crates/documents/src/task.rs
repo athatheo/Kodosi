@@ -13,7 +13,7 @@ use document::{ClosedReason, Effect, Hash, Input, PipeId, Viewer};
 use sha2::{Digest as _, Sha256};
 use tokio::{
     sync::{mpsc, oneshot},
-    time::{Instant, MissedTickBehavior},
+    time::Instant,
 };
 
 use crate::{
@@ -22,13 +22,13 @@ use crate::{
     journal::{Found, Journal},
     live::{Live, Opener},
     memory::{self, Memory, Remembered},
+    watch::{State, Watch},
 };
 
 const SAVE_AFTER_LAST: Duration = Duration::from_secs(2);
 const SAVE_AFTER_FIRST: Duration = Duration::from_secs(15);
 const CLOSE_AFTER: Duration = Duration::from_mins(1);
 const RETRY_SAVE: Duration = Duration::from_secs(1);
-const WATCH_EVERY: Duration = Duration::from_secs(1);
 const MOST_WAITING: usize = 8 * 1024 * 1024;
 const MOST_JOURNAL: u64 = 64 * 1024 * 1024;
 const COMMANDS: usize = 256;
@@ -165,11 +165,10 @@ struct Task {
 
 impl Task {
     async fn run(mut self, mut commands: mpsc::Receiver<Command>) {
-        if self.look_at_file().await {
+        let mut watch = Watch::start(&self.path).await;
+        if self.look_at_file(&mut watch).await {
             return;
         }
-        let mut watch = tokio::time::interval_at(Instant::now() + WATCH_EVERY, WATCH_EVERY);
-        watch.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             let deadline = self.next_deadline();
             tokio::select! {
@@ -191,8 +190,8 @@ impl Task {
                         return;
                     }
                 }
-                _ = watch.tick() => {
-                    if self.look_at_file().await {
+                () = watch.changed() => {
+                    if self.look_at_file(&mut watch).await {
                         return;
                     }
                 }
@@ -437,20 +436,18 @@ impl Task {
         }
     }
 
-    async fn look_at_file(&mut self) -> bool {
-        let metadata = match tokio::fs::metadata(&self.path).await {
-            Ok(metadata) => metadata,
-            Err(problem) if problem.kind() == io::ErrorKind::NotFound => {
+    async fn look_at_file(&mut self, watch: &mut Watch) -> bool {
+        match watch.inspect(&self.path).await {
+            State::Removed => {
                 self.remove_gone();
                 return true;
             }
-            Err(_) => return false,
-        };
-        if self.journal.is_some()
-            && Some(Stamp::of(&metadata)) != self.stamp
-            && let Err(problem) = self.refresh().await
-        {
-            tracing::debug!(%problem, "waiting for the outside edit");
+            State::Present(stamp) if self.journal.is_some() && Some(stamp) != self.stamp => {
+                if let Err(problem) = self.refresh().await {
+                    tracing::debug!(%problem, "waiting for the outside edit");
+                }
+            }
+            _ => {}
         }
         self.rotate_if_needed().await;
         false
