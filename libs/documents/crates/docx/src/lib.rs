@@ -81,8 +81,10 @@ impl Format for Docx {
         ops::guide()
     }
 
-    fn map_place(place: &mut Value, change: &Change) {
-        place::map(place, change);
+    fn map_places<'a>(places: impl Iterator<Item = &'a mut Value>, change: &Change) {
+        if let Change::Steps { steps, .. } = change {
+            text::Selection::map(places, model::schema(), steps);
+        }
     }
 
     fn describe_place(model: &Model, place: &Value) -> Value {

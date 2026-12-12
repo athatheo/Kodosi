@@ -40,6 +40,7 @@ export function shownPlace(state: EditorState, place: Place): Place {
 
 interface Shown extends Place {
   peer: Peer;
+  color: string;
 }
 
 interface Peers {
@@ -49,20 +50,30 @@ interface Peers {
 
 const peerKey = new PluginKey<Peers>("peers");
 
+function caretFor(name: string, color: string): HTMLElement {
+  const caret = document.createElement("span");
+  caret.className = "peer-caret";
+  caret.style.borderColor = color;
+  const label = caret.appendChild(document.createElement("span"));
+  label.textContent = name;
+  label.style.background = color;
+  return caret;
+}
+
 function peerMarks(doc: ProseNode, shown: readonly Shown[]): DecorationSet {
   const decorations: Decoration[] = [];
-  for (const { peer, from, to } of shown) {
-    const color = colorOf(peer.person);
+  for (const { peer, from, to, color } of shown) {
     if (to > from) {
       decorations.push(Decoration.inline(from, to, { style: `background:${color}33` }));
     }
-    const caret = document.createElement("span");
-    caret.className = "peer-caret";
-    caret.style.borderColor = color;
-    const name = caret.appendChild(document.createElement("span"));
-    name.textContent = peer.name;
-    name.style.background = color;
-    decorations.push(Decoration.widget(to, caret, { side: 1, key: `${peer.id} ${peer.name}` }));
+    // A node already attached to a view forces a redraw. Let ProseMirror
+    // keep the existing widget until its label or color actually changes.
+    decorations.push(
+      Decoration.widget(to, () => caretFor(peer.name, color), {
+        side: 1,
+        key: JSON.stringify([peer.id, peer.name, color]),
+      }),
+    );
   }
   return DecorationSet.create(doc, decorations);
 }
@@ -88,7 +99,9 @@ export function peersPlugin(): Plugin<Peers> {
               const known = knownPlaces?.get(peer);
               if (known) return [known];
               const place = placeOf(peer.place);
-              return place ? [{ peer, ...shownPlace(state, place) }] : [];
+              return place
+                ? [{ peer, color: colorOf(peer.person), ...shownPlace(state, place) }]
+                : [];
             })
           : moved;
         return { shown, marks: peerMarks(state.doc, shown) };

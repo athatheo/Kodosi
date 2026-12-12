@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use document::{Assets, CONTRACT, Document, Format, Input, Refused, ToDocument, Viewer, contract};
+use document::{
+    Assets, CONTRACT, Document, Effect, Format, Frame, Input, Refused, ToClient, ToDocument,
+    Viewer, contract,
+};
 use serde_json::{Value, json};
 
 use crate::{Change, Model, Plain, diff, lines::Text};
@@ -115,6 +118,68 @@ fn message(document: &mut Document<Plain>, message: &ToDocument) {
         pipe: 1,
         frame: contract::encode_message(message),
     });
+}
+
+#[test]
+fn moved_carets_reach_returning_readers_without_echoing_unchanged_positions() {
+    let mut document = Document::<Plain>::open(b"abc".to_vec(), 7, HashMap::new()).unwrap();
+    let join = |document: &mut Document<Plain>, pipe, name: &str| {
+        document.step(Input::Connected {
+            pipe,
+            viewer: viewer(name),
+        });
+        document.step(Input::Message {
+            pipe,
+            frame: contract::encode_message(&ToDocument::Join {
+                contract: CONTRACT,
+                client: name.to_owned(),
+                epoch: 0,
+                rev: 0,
+                fresh: true,
+            }),
+        })
+    };
+    join(&mut document, 1, "ana");
+    join(&mut document, 2, "ben");
+    let point = |document: &mut Document<Plain>, rev, at| {
+        document.step(Input::Message {
+            pipe: 2,
+            frame: contract::encode_message(&ToDocument::Place {
+                rev,
+                body: json!({"from": at, "to": at}),
+            }),
+        })
+    };
+    assert!(!point(&mut document, 0, 2).is_empty());
+    message(
+        &mut document,
+        &ToDocument::Change {
+            seq: 1,
+            base: 0,
+            body: json!({"kind":"steps","steps":[{
+                "stepType":"replace", "from":2, "to":2,
+                "slice":{"content":[{"type":"text","text":"🌍"}]}
+            }]}),
+        },
+    );
+    assert_eq!(document.rev(), 1);
+    let effects = join(&mut document, 3, "cam");
+    let joined = effects.iter().find_map(|effect| match effect {
+        Effect::Send { to, frame, .. } if to.contains(&3) => {
+            contract::decode::<ToClient>(frame).ok()
+        }
+        _ => None,
+    });
+    let Some(Frame::Message(ToClient::Joined { peers, .. })) = joined else {
+        panic!("the reader did not join");
+    };
+    let ben = peers.iter().find(|peer| peer.id == "ben").unwrap();
+    assert_eq!(ben.place, json!({"from":4, "to":4}));
+    assert!(point(&mut document, 0, 2).is_empty());
+    assert!(point(&mut document, 1, 4).is_empty());
+    // A client can put its cursor before the insertion instead.
+    assert!(matches!(point(&mut document, 1, 2).as_slice(),
+        [Effect::Send { to, .. }] if to.len() == 2 && to.contains(&1) && to.contains(&3)));
 }
 
 #[test]

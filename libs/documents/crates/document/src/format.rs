@@ -149,7 +149,7 @@ pub trait Format: 'static {
         false
     }
 
-    fn map_place(_place: &mut Value, _change: &Self::Change) {}
+    fn map_places<'a>(_places: impl Iterator<Item = &'a mut Value>, _change: &Self::Change) {}
 
     fn describe_place(_model: &Self::Model, place: &Value) -> Value {
         place.clone()

@@ -332,22 +332,22 @@ impl<F: Format> Document<F> {
     }
 
     fn catchup(&self, epoch: u64, rev: Rev) -> Catchup {
-        let missed = (epoch != 0 && epoch == self.epoch && rev >= self.sealed_rev)
-            .then(|| self.log_since(rev))
-            .flatten();
+        let missed = self
+            .log_index(rev)
+            .filter(|_| epoch != 0 && epoch == self.epoch && rev >= self.sealed_rev);
         missed.map_or_else(
             || Catchup::Snapshot {
                 snapshot: F::snapshot(&self.model).0,
             },
-            |missed| Catchup::Missed {
-                changes: missed.iter().map(changed_of).collect(),
+            |at| Catchup::Missed {
+                changes: self.log[at..].iter().map(changed_of).collect(),
             },
         )
     }
 
-    fn log_since(&self, rev: Rev) -> Option<&[Ordered<F::Change>]> {
-        let skip = usize::try_from(rev.checked_sub(self.first_rev)?).ok()?;
-        self.log.get(skip..)
+    fn log_index(&self, rev: Rev) -> Option<usize> {
+        let at = usize::try_from(rev.checked_sub(self.first_rev)?).ok()?;
+        (at <= self.log.len()).then_some(at)
     }
 
     fn peers(&self, pipe: PipeId) -> Vec<Peer> {
@@ -413,12 +413,11 @@ impl<F: Format> Document<F> {
             );
             return vec![refuse(pipe, seq, RefusedReason::Invalid, Some(detail))];
         }
-        let Some(since) = self.log_since(base) else {
+        let Some(at) = self.log_index(base) else {
             let detail = format!("The changes since rev {base} are gone. Read again.");
             return vec![refuse(pipe, seq, RefusedReason::Behind, Some(detail))];
         };
-        let since = since.to_vec();
-        match F::apply(&mut self.model, change, &since, &mut self.assets) {
+        match F::apply(&mut self.model, change, &self.log[at..], &mut self.assets) {
             Ok(change) => {
                 self.seqs.insert(client.clone(), seq);
                 self.ordered(change, author, client, seq)
@@ -443,9 +442,7 @@ impl<F: Format> Document<F> {
         if F::seals(&change) {
             self.sealed_rev = self.rev;
         }
-        for seat in self.seats.values_mut() {
-            F::map_place(&mut seat.place, &change);
-        }
+        F::map_places(self.seats.values_mut().map(|seat| &mut seat.place), &change);
         let ordered = Ordered {
             rev: self.rev,
             author,
@@ -464,16 +461,20 @@ impl<F: Format> Document<F> {
     }
 
     fn place(&mut self, pipe: PipeId, rev: Rev, mut body: Value) -> Vec<Effect> {
-        let Some(since) = self.log_since(rev) else {
+        let Some(at) = self.log_index(rev) else {
             return Vec::new();
         };
-        for ordered in since {
-            F::map_place(&mut body, &ordered.change);
+        for ordered in &self.log[at..] {
+            F::map_places(std::iter::once(&mut body), &ordered.change);
         }
-        let others = self.others(pipe);
         let Some(seat) = self.seats.get_mut(&pipe) else {
             return Vec::new();
         };
+        // Editors can report the position we already mapped through an edit.
+        // Compare in the same revision so a correction still reaches everyone.
+        if seat.place == body {
+            return Vec::new();
+        }
         seat.place.clone_from(&body);
         let Some(id) = seat.client.clone() else {
             return Vec::new();
@@ -484,7 +485,7 @@ impl<F: Format> Document<F> {
             name: seat.viewer.name.clone(),
             place: body,
         });
-        vec![send_to(others, &peer)]
+        vec![send_to(self.others(pipe), &peer)]
     }
 
     fn people(&self, pipe: PipeId, id: u64) -> Vec<Effect> {
@@ -521,9 +522,7 @@ impl<F: Format> Document<F> {
                 .is_some_and(|id| id.starts_with("agent-"))
         {
             let place = F::query_place(&self.model, &query).unwrap_or_default();
-            if place != seat.place {
-                effects = self.place(pipe, self.rev, place);
-            }
+            effects = self.place(pipe, self.rev, place);
         }
         let answer = ToClient::Answer {
             id,

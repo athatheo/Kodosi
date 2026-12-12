@@ -1,13 +1,7 @@
 use serde_json::{Map, Value, json};
 use text::{Node, Selection};
 
-use crate::{Change, ops::cut, schema};
-
-pub(crate) fn map(place: &mut Value, change: &Change) {
-    if let Change::Steps { steps } = change {
-        Selection::map(place, schema(), steps);
-    }
-}
+use crate::ops::cut;
 
 pub(crate) fn describe(doc: &Node, place: &Value) -> Value {
     let Some(selection) = Selection::read(place) else {

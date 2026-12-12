@@ -83,8 +83,10 @@ impl Format for Xlsx {
         ops::guide()
     }
 
-    fn map_place(place: &mut serde_json::Value, change: &Change) {
-        place::map(place, change);
+    fn map_places<'a>(places: impl Iterator<Item = &'a mut serde_json::Value>, change: &Change) {
+        for place in places {
+            place::map(place, change);
+        }
     }
 
     fn describe_place(model: &Model, place: &serde_json::Value) -> serde_json::Value {
