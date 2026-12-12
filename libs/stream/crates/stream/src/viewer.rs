@@ -1,3 +1,8 @@
+use std::{
+    collections::VecDeque,
+    sync::{Mutex, PoisonError},
+};
+
 use bytes::{BufMut, Bytes, BytesMut};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -11,6 +16,40 @@ pub(crate) const KEY: u8 = 1;
 pub(crate) const ANCHOR: u8 = 2;
 const REGION: u8 = 4;
 const REGION_BYTES: usize = 4 * 4;
+
+// State can overtake unread pictures. A lock screen or tab switch
+// must discard those pictures and free the slots for the next source.
+#[derive(Default)]
+pub struct Pictures(Mutex<VecDeque<Bytes>>);
+
+impl Pictures {
+    pub fn retire(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    pub fn queued(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    pub fn push(&self, message: Bytes) -> bool {
+        let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if queue.len() >= crate::flow::QUEUED_MOST {
+            return false;
+        }
+        queue.push_back(message);
+        true
+    }
+
+    pub fn take(&self) -> Option<Bytes> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Viewer {

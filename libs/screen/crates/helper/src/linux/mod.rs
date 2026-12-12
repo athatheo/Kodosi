@@ -81,6 +81,6 @@ impl Arguments {
 pub(super) trait Told: Send + 'static {
     fn stopped() -> Self;
     fn changed() -> Self;
-    fn failed(problem: String) -> Self;
+    fn failed(generation: u64, problem: String) -> Self;
     fn redraw() -> Self;
 }

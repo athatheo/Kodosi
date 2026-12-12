@@ -30,7 +30,6 @@ use crate::{
 };
 
 const EVENTS: usize = 1024;
-const VIEWER_QUEUE: usize = 1024;
 const TICK: Duration = Duration::from_millis(100);
 const SLEEP_AFTER: Duration = Duration::from_mins(10);
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
@@ -64,7 +63,7 @@ pub(crate) enum Event {
     Join {
         viewer: Viewer,
         seat: u64,
-        outgoing: mpsc::Sender<Bytes>,
+        open: oneshot::Sender<()>,
         mailbox: Arc<Mailbox>,
     },
     Message {
@@ -84,6 +83,7 @@ pub(crate) enum Event {
     Layer(u32),
     NoLayer,
     Answered,
+    RefreshTabs,
     Tabs {
         tabs: Vec<EngineTab>,
         active: Option<i64>,
@@ -150,7 +150,7 @@ pub struct Window {
 
 impl Window {
     pub async fn watch(&self, viewer: Viewer) -> Result<Pipe, Error> {
-        let (outgoing, incoming) = mpsc::channel(VIEWER_QUEUE);
+        let (open, closed) = oneshot::channel();
         let mailbox = Arc::new(Mailbox::default());
         let id = viewer.id.clone();
         let seat = SEATS.fetch_add(1, Ordering::Relaxed);
@@ -158,7 +158,7 @@ impl Window {
             .send(Event::Join {
                 viewer,
                 seat,
-                outgoing,
+                open,
                 mailbox: Arc::clone(&mailbox),
             })
             .await
@@ -166,7 +166,7 @@ impl Window {
         Ok(Pipe {
             viewer: id,
             seat,
-            incoming,
+            closed,
             mailbox,
             events: self.events.clone(),
         })
@@ -241,18 +241,27 @@ impl Window {
 pub struct Pipe {
     viewer: String,
     seat: u64,
-    incoming: mpsc::Receiver<Bytes>,
+    closed: oneshot::Receiver<()>,
     mailbox: Arc<Mailbox>,
     events: mpsc::Sender<Event>,
 }
 
 #[derive(Default)]
 pub(crate) struct Mailbox {
+    pub(crate) pictures: viewer::Pictures,
     state: Mutex<Option<State>>,
     ready: Notify,
 }
 
 impl Mailbox {
+    fn picture(&self, message: Bytes) -> bool {
+        if !self.pictures.push(message) {
+            return false;
+        }
+        self.ready.notify_one();
+        true
+    }
+
     fn put(&self, mut state: State) {
         let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(earlier) = waiting.take() {
@@ -294,10 +303,15 @@ impl Pipe {
             if let Some(state) = self.mailbox.take() {
                 return Some(ToViewer::State(Box::new(state)).encode());
             }
+            if let Some(message) = self.mailbox.pictures.take() {
+                return Some(message);
+            }
+            if self.closed.is_terminated() {
+                return None;
+            }
             tokio::select! {
-                biased;
                 () = self.mailbox.ready.notified() => {}
-                picture = self.incoming.recv() => return picture,
+                _ = &mut self.closed => return None,
             }
         }
     }
@@ -378,7 +392,7 @@ pub(crate) fn open(
 struct Seat {
     viewer: Viewer,
     number: u64,
-    outgoing: mpsc::Sender<Bytes>,
+    _open: oneshot::Sender<()>,
     mailbox: Arc<Mailbox>,
     pointer: Option<(f64, f64)>,
     size: Option<Size>,
@@ -392,6 +406,10 @@ struct Seat {
 impl Seat {
     fn hosts_layer(&self) -> bool {
         self.watching == Some(Watching::Layer)
+    }
+
+    fn send(&self, codec: stream::Codec, message: Bytes) -> bool {
+        codec.decoded_by(&self.decoders) && self.mailbox.picture(message)
     }
 
     fn viewing(&self) -> Option<Viewing<'_>> {
@@ -408,6 +426,32 @@ enum Watching {
     Layer,
 }
 
+// The engine retires a tab's pictures when it reports a new selection.
+// Until the replacement command gets through, the old producer still
+// needs to be stopped even if its last viewer has left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Feed {
+    Off,
+    Current,
+    Retired,
+}
+
+impl Feed {
+    fn for_tab(tab: Option<i64>) -> Self {
+        if tab.is_some() {
+            Self::Current
+        } else {
+            Self::Off
+        }
+    }
+
+    fn retire(&mut self) {
+        if *self == Self::Current {
+            *self = Self::Retired;
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Layer {
     Coming,
@@ -416,9 +460,9 @@ enum Layer {
 }
 
 fn queued(seats: &HashMap<String, Seat>, viewer: &str) -> usize {
-    seats.get(viewer).map_or(0, |seat| {
-        seat.outgoing.max_capacity() - seat.outgoing.capacity()
-    })
+    seats
+        .get(viewer)
+        .map_or(0, |seat| seat.mailbox.pictures.queued())
 }
 
 fn free(seats: &mut HashMap<String, Seat>, viewer: &str, number: u64) -> Option<Seat> {
@@ -517,10 +561,11 @@ struct Live {
     size: Size,
     reported: Vec<EngineTab>,
     active: Option<i64>,
-    capturing: Option<i64>,
+    capturing: Feed,
     format: Format,
+    retry_view: bool,
     capture_failed_at: Option<Instant>,
-    layering: Option<i64>,
+    layering: Feed,
     layer: Layer,
     layer_revision: u32,
     next_frame: u32,
@@ -573,10 +618,11 @@ impl Live {
             size: FIRST_SIZE,
             reported: Vec::new(),
             active: None,
-            capturing: None,
+            capturing: Feed::Off,
             format: Format::default(),
+            retry_view: false,
             capture_failed_at: None,
-            layering: None,
+            layering: Feed::Off,
             layer: Layer::Coming,
             layer_revision: 0,
             next_frame: 0,
@@ -655,6 +701,10 @@ impl Live {
 
     fn tick(&mut self) -> bool {
         let now = Instant::now();
+        if std::mem::take(&mut self.retry_view) {
+            self.follow();
+            self.update_capture();
+        }
         if self
             .capture_failed_at
             .is_some_and(|at| now.duration_since(at) >= RETRY_CAPTURE)
@@ -697,14 +747,10 @@ impl Live {
         let seats = &self.seats;
         for viewer in self.flow.unchanged(now, |viewer| queued(seats, viewer)) {
             if let Some(seat) = seats.get(&viewer) {
-                drop(seat.outgoing.try_send(viewer::unchanged()));
+                seat.mailbox.picture(viewer::unchanged());
             }
         }
-        if self.capturing.is_some()
-            && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
-        {
-            self.ask(ask);
-        }
+        self.ask_if_needed(now);
         let marks = self.flow.held();
         if !marks.is_empty() {
             self.engine.command(ToEngine::Held {
@@ -793,7 +839,7 @@ impl Live {
             Event::Join {
                 viewer,
                 seat,
-                outgoing,
+                open,
                 mailbox,
             } => {
                 let replaced = self.seats.insert(
@@ -801,7 +847,7 @@ impl Live {
                     Seat {
                         viewer,
                         number: seat,
-                        outgoing,
+                        _open: open,
                         mailbox,
                         pointer: None,
                         size: None,
@@ -851,12 +897,13 @@ impl Live {
             Event::Frame(frame) => self.frame(frame),
             Event::Still(picture) => self.still(picture),
             Event::CaptureFailed => {
-                self.capturing = None;
+                self.stop_video();
+                self.capturing = Feed::Off;
                 self.capture_failed_at = Some(Instant::now());
             }
             Event::Layer(context) => {
                 if self.layer != Layer::Missing
-                    && (self.layering.is_some() || cfg!(target_os = "macos"))
+                    && (self.layering == Feed::Current || cfg!(target_os = "macos"))
                 {
                     // A fast resize can reuse a descriptor between two coalesced states.
                     self.layer_revision = self.layer_revision.wrapping_add(1);
@@ -865,6 +912,15 @@ impl Live {
                 }
             }
             Event::NoLayer => self.take_video(),
+            Event::RefreshTabs => {
+                let tabs = self.engine.latest_tabs(self.id);
+                let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
+                // Intermediate selections may have been coalesced.
+                if active == self.active {
+                    self.retire_tab();
+                }
+                return self.tabs(tabs, active);
+            }
             Event::Tabs { tabs, active } => return self.tabs(tabs, active),
             Event::Shape(shape) => {
                 self.state.shape = shape;
@@ -973,8 +1029,11 @@ impl Live {
                 seat.watching = Some(watching);
                 seat.decoders = decoders;
                 seat.anchors = anchors;
-                if start_video {
+                if start_video || start_layer {
+                    seat.mailbox.pictures.retire();
                     seat.still_since = None;
+                }
+                if start_video {
                     self.flow.seat(viewer, anchors, local, now);
                 } else if start_layer {
                     self.flow.leave(viewer);
@@ -988,8 +1047,7 @@ impl Live {
                 self.keep_size(viewer, size);
                 self.update_capture();
                 if start_video {
-                    self.flow.keyframe_asked(now);
-                    self.ask(Ask::Keyframe);
+                    self.start_video(now);
                 } else if start_layer {
                     self.engine.command(ToEngine::Still { window: self.id });
                 }
@@ -1005,12 +1063,7 @@ impl Live {
             ToWindow::Rate { bitrate } => self.flow.rate(viewer, bitrate),
             ToWindow::Lost { frame } => {
                 self.flow.lost(viewer, frame, now);
-                let seats = &self.seats;
-                if self.capturing.is_some()
-                    && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
-                {
-                    self.ask(ask);
-                }
+                self.ask_if_needed(now);
             }
             ToWindow::Keyframe if self.seats.get(viewer).is_some_and(Seat::hosts_layer) => {
                 self.engine.command(ToEngine::Still { window: self.id });
@@ -1038,6 +1091,36 @@ impl Live {
         }
     }
 
+    fn stop_video(&mut self) {
+        self.flow.stopped();
+        for seat in self.seats.values_mut() {
+            seat.mailbox.pictures.retire();
+            seat.still_since = None;
+        }
+    }
+
+    fn start_video(&mut self, now: Instant) {
+        let seats = &self.seats;
+        if self.capturing == Feed::Current
+            && let Some(ask) = self.flow.start(now, |viewer, codec, message| {
+                seats
+                    .get(viewer)
+                    .is_some_and(|seat| seat.send(codec, message))
+            })
+        {
+            self.ask(ask);
+        }
+    }
+
+    fn ask_if_needed(&mut self, now: Instant) {
+        let seats = &self.seats;
+        if self.capturing == Feed::Current
+            && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
+        {
+            self.ask(ask);
+        }
+    }
+
     fn ask(&self, ask: Ask) {
         let window = self.id;
         self.engine.command(match ask {
@@ -1047,45 +1130,31 @@ impl Live {
     }
 
     fn frame(&mut self, frame: EncodedFrame) {
+        if self.capturing != Feed::Current {
+            return;
+        }
         let now = Instant::now();
         self.next_frame = self.next_frame.wrapping_add(1);
-        let id = self.next_frame;
         let seats = &self.seats;
-        let picture = frame.picture;
-        let codec = picture.codec;
-        let delivery = self.flow.frame(
-            id,
-            picture.kind,
-            picture.mark,
-            picture.data.len(),
+        if let Some(ask) = self.flow.broadcast(
+            self.next_frame,
+            frame.picture,
             now,
             |viewer| queued(seats, viewer),
-        );
-        if !delivery.to.is_empty() {
-            let message = ToViewer::Frame(Frame {
-                id,
-                codec,
-                kind: picture.kind,
-                region: picture.region,
-                data: picture.data,
-            })
-            .encode();
-            for viewer in &delivery.to {
-                let sent = self.seats.get(viewer).is_some_and(|seat| {
-                    codec.decoded_by(&seat.decoders)
-                        && seat.outgoing.try_send(message.clone()).is_ok()
-                });
-                if !sent {
-                    self.flow.lost(viewer, id, now);
-                }
-            }
-        }
-        if let Some(ask) = delivery.ask {
+            |viewer, codec, message| {
+                seats
+                    .get(viewer)
+                    .is_some_and(|seat| seat.send(codec, message))
+            },
+        ) {
             self.ask(ask);
         }
     }
 
     fn still(&mut self, picture: Encoded) {
+        if self.layering != Feed::Current {
+            return;
+        }
         let now = Instant::now();
         let message = ToViewer::Frame(Frame {
             id: self.next_frame,
@@ -1100,23 +1169,31 @@ impl Live {
             .values_mut()
             .filter(|seat| seat.hosts_layer() && seat.still_since.is_none())
         {
-            if seat.outgoing.try_send(message.clone()).is_ok() {
+            if seat.mailbox.picture(message.clone()) {
                 seat.still_since = Some(now);
             }
         }
     }
 
+    fn retire_tab(&mut self) {
+        self.stop_video();
+        self.capturing.retire();
+        self.layering.retire();
+        self.dismiss_chooser();
+    }
+
     fn tabs(&mut self, tabs: Vec<EngineTab>, active: Option<i64>) -> bool {
         let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
-        if self.chooser.is_some() {
-            fn address(tabs: &[EngineTab], active: Option<i64>) -> Option<&str> {
-                tabs.iter()
-                    .find(|tab| Some(tab.id) == active)
-                    .map(|tab| tab.address.as_str())
-            }
-            if self.active != active || address(&self.reported, active) != address(&tabs, active) {
-                self.dismiss_chooser();
-            }
+        fn address(tabs: &[EngineTab], active: Option<i64>) -> Option<&str> {
+            tabs.iter()
+                .find(|tab| Some(tab.id) == active)
+                .map(|tab| tab.address.as_str())
+        }
+        if self.active != active {
+            self.retire_tab();
+        } else if address(&self.reported, active) != address(&tabs, active) {
+            self.flow.invalidate_picture();
+            self.dismiss_chooser();
         }
         self.active = active;
         self.state.tabs = tabs
@@ -1183,34 +1260,55 @@ impl Live {
             self.engine.encodable(),
             self.seats.values().filter_map(Seat::viewing),
         );
-        let reformatted = std::mem::replace(&mut self.format, format) != format;
+        let window = self.id;
         let video = self.active.filter(|_| !self.flow.is_empty());
-        if video != self.capturing {
-            self.capturing = video;
-            match video {
-                Some(tab) => self.capture(tab),
-                None => self.engine.command(ToEngine::Stop { window: self.id }),
+        if Feed::for_tab(video) != self.capturing {
+            let command = match video {
+                Some(tab) => ToEngine::Capture {
+                    window,
+                    tab,
+                    format,
+                    bitrate: self.flow.bitrate(),
+                    pace: self.pacer.pace(),
+                },
+                None => ToEngine::Stop { window },
+            };
+            if !self.configure(command) {
+                return;
             }
-        } else if reformatted && self.capturing.is_some() {
+            self.capturing = Feed::for_tab(video);
+            self.format = format;
+            if video.is_some() {
+                self.flow.keyframe_asked(Instant::now());
+            } else {
+                self.stop_video();
+            }
+        } else if video.is_some() && format != self.format {
+            if !self.configure(ToEngine::Format { window, format }) {
+                return;
+            }
+            self.format = format;
             self.flow.keyframe_asked(Instant::now());
-            self.engine.command(ToEngine::Format {
-                window: self.id,
-                format,
-            });
         }
         let layer = self
             .active
             .filter(|_| self.seats.values().any(Seat::hosts_layer));
-        if layer != self.layering {
-            self.layering = layer;
+        if Feed::for_tab(layer) != self.layering
+            && self.configure(ToEngine::Layer { window, tab: layer })
+        {
+            self.layering = Feed::for_tab(layer);
             if layer.is_none() && !cfg!(target_os = "macos") && self.layer != Layer::Missing {
                 self.layer = Layer::Coming;
             }
-            self.engine.command(ToEngine::Layer {
-                window: self.id,
-                tab: layer,
-            });
         }
+    }
+
+    // Retry from the current view on the next tick. Queuing old resize
+    // or tab commands independently could undo a later selection.
+    fn configure(&mut self, command: ToEngine) -> bool {
+        let sent = self.engine.try_command(command);
+        self.retry_view |= !sent;
+        sent
     }
 
     fn take_video(&mut self) {
@@ -1220,6 +1318,7 @@ impl Live {
         for (viewer, seat) in &mut self.seats {
             if seat.hosts_layer() {
                 seat.watching = Some(Watching::Video);
+                seat.mailbox.pictures.retire();
                 seat.still_since = None;
                 self.flow.seat(viewer, seat.anchors, seat.viewer.local, now);
                 moved = true;
@@ -1227,20 +1326,9 @@ impl Live {
         }
         self.update_capture();
         if moved {
-            self.flow.keyframe_asked(now);
-            self.ask(Ask::Keyframe);
+            self.start_video(now);
             self.publish();
         }
-    }
-
-    fn capture(&self, tab: i64) {
-        self.engine.command(ToEngine::Capture {
-            window: self.id,
-            tab,
-            bitrate: self.flow.bitrate(),
-            format: self.format,
-            pace: self.pacer.pace(),
-        });
     }
 
     fn keep_size(&mut self, viewer: &str, size: Size) {
@@ -1335,14 +1423,16 @@ impl Live {
     }
 
     fn resize(&mut self, size: Size) {
-        self.size = size;
-        self.state.width = size.width;
-        self.state.height = size.height;
-        self.engine.command(ToEngine::Resize {
+        if self.configure(ToEngine::Resize {
             window: self.id,
             size,
-        });
-        self.publish();
+        }) {
+            self.flow.invalidate_picture();
+            self.size = size;
+            self.state.width = size.width;
+            self.state.height = size.height;
+            self.publish();
+        }
     }
 
     fn active_session(&self) -> Option<String> {
@@ -1975,7 +2065,7 @@ mod tests {
     }
 
     async fn join_from(live: &mut Live, id: &str, person: &str, local: bool) -> Pipe {
-        let (outgoing, incoming) = mpsc::channel(VIEWER_QUEUE);
+        let (open, closed) = oneshot::channel();
         let mailbox = Arc::new(Mailbox::default());
         let viewer = Viewer {
             id: id.to_owned(),
@@ -1987,14 +2077,14 @@ mod tests {
         live.handle(Event::Join {
             viewer,
             seat,
-            outgoing,
+            open,
             mailbox: Arc::clone(&mailbox),
         })
         .await;
         Pipe {
             viewer: id.to_owned(),
             seat,
-            incoming,
+            closed,
             mailbox,
             events: mpsc::channel(1).0,
         }
@@ -2290,8 +2380,7 @@ mod tests {
         let mut live = live();
         let mut ana = join(&mut live, "ana").await;
         look(&mut live, "ana", view(900, 700)).await;
-        let outgoing = live.seats["ana"].outgoing.clone();
-        while outgoing.try_send(Bytes::from_static(&[1])).is_ok() {}
+        while ana.mailbox.picture(Bytes::from_static(&[1])) {}
         reshape(&mut live, "ana", view(1100, 700)).await;
         let state = ana.receive().await.unwrap();
         assert_eq!(state[0], 0, "the state must come before the pictures");
@@ -2350,12 +2439,132 @@ mod tests {
     }
 
     fn pictures(pipe: &mut Pipe) -> Vec<(u32, u8)> {
-        std::iter::from_fn(|| pipe.incoming.try_recv().ok())
+        std::iter::from_fn(|| pipe.mailbox.pictures.take())
             .map(|message| {
                 let id = u32::from_be_bytes(message[1..5].try_into().unwrap());
                 (id, message[5])
             })
             .collect()
+    }
+
+    #[tokio::test]
+    async fn leaving_video_retires_unread_frames_before_the_local_layer_takes_over() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let mut local = join_from(&mut live, "desktop", "ana", true).await;
+        let _phone = watching(&mut live, "phone").await;
+        watch_hosting(&mut live, "desktop", view(900, 700), true, false).await;
+        live.handle(key_frame()).await;
+        watch_hosting(&mut live, "desktop", view(900, 700), true, true).await;
+        assert!(pictures(&mut local).is_empty());
+        live.seats.remove("desktop");
+        local.mailbox.take();
+        assert_eq!(local.receive().await, None);
+        assert_eq!(local.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_full_command_queue_does_not_revive_a_retired_capture_on_return() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        live.handle(open_tab(5)).await;
+        let _phone = watching(&mut live, "phone").await;
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        live.handle(open_tab(9)).await;
+        live.handle(open_tab(5)).await;
+        while commands.try_recv().is_ok() {}
+        live.tick();
+        let captures: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok())
+            .filter_map(|command| match command {
+                ToEngine::Capture { tab, .. } => Some(tab),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(captures, [5]);
+    }
+
+    #[tokio::test]
+    async fn a_full_picture_queue_has_room_for_the_first_frame_after_switching_tabs() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let mut phone = watching(&mut live, "phone").await;
+        for _ in 0..3 {
+            live.handle(key_frame()).await;
+        }
+        live.handle(open_tab(9)).await;
+        live.handle(key_frame()).await;
+        live.handle(open_tab(5)).await;
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut phone), [(5, KEY)]);
+    }
+
+    #[tokio::test]
+    async fn a_full_command_queue_retries_only_the_current_tab_and_size() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        live.handle(open_tab(5)).await;
+        let _phone = watching(&mut live, "phone").await;
+        live.handle(open_tab(9)).await;
+        reshape(&mut live, "phone", view(960, 720)).await;
+        while commands.try_recv().is_ok() {}
+        live.tick();
+        let mut captures = Vec::new();
+        let mut sizes = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                ToEngine::Capture { tab, .. } => captures.push(tab),
+                ToEngine::Resize { size, .. } => sizes.push(size),
+                _ => {}
+            }
+        }
+        assert_eq!(captures, [9]);
+        assert_eq!(sizes, [view(960, 720)]);
+    }
+
+    #[tokio::test]
+    async fn simultaneous_viewers_share_the_first_picture_on_startup() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        live.handle(open_tab(5)).await;
+        let mut phone = watching(&mut live, "phone").await;
+        let mut tablet = watching(&mut live, "tablet").await;
+        let full_pictures = std::iter::from_fn(|| commands.try_recv().ok())
+            .filter(|command| {
+                matches!(
+                    command,
+                    ToEngine::Capture { .. } | ToEngine::Keyframe { .. }
+                )
+            })
+            .count();
+        assert_eq!(full_pictures, 1);
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut phone), [(1, KEY)]);
+        assert_eq!(pictures(&mut tablet), [(1, KEY)]);
+    }
+
+    #[tokio::test]
+    async fn switching_tabs_and_navigation_retire_the_current_picture() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let mut phone = watching(&mut live, "phone").await;
+        live.handle(key_frame()).await;
+        live.handle(open_tab(7)).await;
+        assert!(pictures(&mut phone).is_empty());
+        let mut tablet = watching(&mut live, "tablet").await;
+        assert!(pictures(&mut tablet).is_empty());
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut tablet), [(2, KEY)]);
+        let mut tabs = live.reported.clone();
+        tabs[0].address = "https://example.org/next".into();
+        live.tabs(tabs, Some(7));
+        let mut laptop = watching(&mut live, "laptop").await;
+        assert!(pictures(&mut laptop).is_empty());
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut laptop), [(3, KEY)]);
     }
 
     #[tokio::test]
@@ -2404,7 +2613,10 @@ mod tests {
         watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
         let mut phone = join_from(&mut live, "phone", "ana", false).await;
         watch_hosting(&mut live, "phone", view(600, 1000), true, true).await;
-        assert_eq!((live.capturing, live.layering), (Some(5), Some(5)));
+        assert_eq!(
+            (live.capturing, live.layering),
+            (Feed::Current, Feed::Current)
+        );
 
         live.handle(Event::Layer(7)).await;
         assert_eq!(newest(&mac).and_then(|state| state.layer), Some(7));
@@ -2426,7 +2638,7 @@ mod tests {
         live.handle(open_tab(5)).await;
         let local = join_from(&mut live, "desktop", "ana", true).await;
         watch_hosting(&mut live, "desktop", view(900, 700), true, true).await;
-        assert_eq!((live.capturing, live.layering), (None, Some(5)));
+        assert_eq!((live.capturing, live.layering), (Feed::Off, Feed::Current));
         live.handle(Event::Layer(27)).await;
         let state = newest(&local).unwrap();
         assert_eq!(state.layer, Some(27));
@@ -2438,11 +2650,14 @@ mod tests {
         watch_hosting(&mut live, "phone", view(600, 900), false, true).await;
         let state = newest(&phone).unwrap();
         assert_eq!((state.layer_process, state.layer), (None, None));
-        assert_eq!((live.capturing, live.layering), (Some(5), Some(5)));
+        assert_eq!(
+            (live.capturing, live.layering),
+            (Feed::Current, Feed::Current)
+        );
         watch_hosting(&mut live, "desktop", view(900, 700), false, false).await;
         let state = newest(&local).unwrap();
         assert_eq!((state.layer_process, state.layer), (None, None));
-        assert_eq!((live.capturing, live.layering), (Some(5), None));
+        assert_eq!((live.capturing, live.layering), (Feed::Current, Feed::Off));
     }
 
     #[tokio::test]

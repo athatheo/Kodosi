@@ -120,7 +120,7 @@ fn work(
     events: &mpsc::UnboundedSender<Event>,
     hand: &Arc<Hand>,
 ) {
-    let failed = |problem: &str| drop(events.send(Event::Failed(problem.to_owned())));
+    let failed = |problem: &str| drop(events.send(Event::Disconnected(problem.to_owned())));
     pw::init();
     let Ok(main) = pw::main_loop::MainLoopRc::new(None) else {
         failed("PipeWire did not start");
@@ -140,7 +140,7 @@ fn work(
             let (main, events) = (main.clone(), events.clone());
             move |id, _, _, problem| {
                 if id == pw::core::PW_ID_CORE {
-                    drop(events.send(Event::Failed(problem.to_owned())));
+                    drop(events.send(Event::Disconnected(problem.to_owned())));
                     main.quit();
                 }
             }
@@ -165,9 +165,10 @@ fn work(
                 }
                 *current = None;
                 let pointing = Pointing::new(say.clone(), Arc::clone(&hand));
+                let generation = frames.generation;
                 match Shown::start(&core, wanted, frames, pointing, events.clone()) {
                     Ok(started) => *current = Some(started),
-                    Err(problem) => drop(events.send(Event::Failed(problem))),
+                    Err(problem) => drop(events.send(Event::Failed(generation, problem))),
                 }
             }
             Order::Point(at) => {
@@ -362,7 +363,10 @@ impl Drawing {
     }
 
     fn failed(&self, problem: &str) {
-        drop(self.events.send(Event::Failed(problem.to_owned())));
+        drop(
+            self.events
+                .send(Event::Failed(self.frames.generation, problem.to_owned())),
+        );
     }
 
     fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) {

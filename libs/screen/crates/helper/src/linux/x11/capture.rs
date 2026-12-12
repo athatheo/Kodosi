@@ -522,7 +522,9 @@ impl Taking {
                     Ok(Some(Happened::Error(error))) => break Some(format!("{error:?}")),
                     Ok(Some(_)) => {}
                     Ok(None) => break None,
-                    Err(error) => return drop(events.send(Event::Failed(problem(error)))),
+                    Err(error) => {
+                        return drop(events.send(Event::Failed(frames.generation, problem(error))));
+                    }
                 }
             };
             if let Some(error) = refused {
@@ -559,7 +561,7 @@ impl Taking {
         drop(self.screen.x.screensaver_suspend(0));
         drop(self.screen.x.flush());
         if let Some(problem) = failed {
-            drop(events.send(Event::Failed(problem)));
+            drop(events.send(Event::Failed(frames.generation, problem)));
         }
     }
 

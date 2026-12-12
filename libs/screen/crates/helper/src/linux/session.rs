@@ -41,7 +41,8 @@ pub(super) enum Event {
     Settled,
     Stopped,
     Copied(String),
-    Failed(String),
+    Failed(u64, String),
+    Disconnected(String),
     Redraw,
     Changed,
     Sized {
@@ -60,8 +61,8 @@ impl Told for Event {
         Self::Changed
     }
 
-    fn failed(problem: String) -> Self {
-        Self::Failed(problem)
+    fn failed(generation: u64, problem: String) -> Self {
+        Self::Failed(generation, problem)
     }
 
     fn redraw() -> Self {
@@ -211,6 +212,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 size,
                 region,
@@ -225,9 +227,10 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                let shown = self.capture(source, size, region, (width, height), settings);
+                let shown =
+                    self.capture(generation, source, size, region, (width, height), settings);
                 if let Err(problem) = shown.await {
-                    self.fail(problem).await;
+                    self.fail(Some(generation), problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
@@ -260,6 +263,7 @@ impl Session {
 
     async fn capture(
         &mut self,
+        generation: u64,
         source: Source,
         size: (f64, f64),
         region: Option<Region>,
@@ -277,11 +281,16 @@ impl Session {
         if !same_size(known.points, size) {
             return Ok(());
         }
-        let frames =
-            Arc::clone(self.frames.get_or_insert_with(|| {
-                Frames::new(settings, self.say.clone(), self.events.clone())
-            }));
-        frames.encode_as(settings);
+        let frames = if let Some(frames) = &self.frames
+            && frames.generation == generation
+        {
+            frames.encode_as(settings);
+            Arc::clone(frames)
+        } else {
+            let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+            self.frames = Some(Arc::clone(&frames));
+            frames
+        };
         if let Some(linked) = self.linked() {
             linked.video.show(
                 Wanted {
@@ -316,10 +325,14 @@ impl Session {
         }
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: Option<u64>, problem: String) {
         self.stop().await;
         self.unshare().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation,
+            problem,
+        })
+        .await;
     }
 
     fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
@@ -469,7 +482,11 @@ impl Session {
             }
             Err(Problem::Failed(problem)) => {
                 if self.watched {
-                    self.tell(FromHelper::Failed { problem }).await;
+                    self.tell(FromHelper::Failed {
+                        generation: None,
+                        problem,
+                    })
+                    .await;
                 }
             }
         }
@@ -565,9 +582,18 @@ impl Session {
                     self.tell(FromHelper::Copied { text }).await;
                 }
             }
-            Event::Failed(problem) => {
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(Some(generation), problem).await;
+                }
+            }
+            Event::Disconnected(problem) => {
                 if self.linked().is_some() {
-                    self.fail(problem).await;
+                    self.fail(None, problem).await;
                 }
             }
             Event::Redraw => {

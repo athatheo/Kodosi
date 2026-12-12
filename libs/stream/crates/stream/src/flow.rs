@@ -3,14 +3,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::FrameKind;
+use bytes::Bytes;
+
+use crate::{Codec, Encoded, FrameKind, viewer::Frame};
 
 const WAITING_MOST: usize = 2 * 1024 * 1024;
 const WAITING_DRAINED: usize = 256 * 1024;
 const LATE: Duration = Duration::from_millis(250);
 const LATE_FOR: Duration = Duration::from_millis(500);
-const QUEUED_MOST: usize = 3;
+pub(crate) const QUEUED_MOST: usize = 3;
 const KEYFRAME_FLOOR: Duration = Duration::from_secs(1);
+const FRESH_FOR: Duration = Duration::from_millis(50);
 const ANCHOR_FLOOR: Duration = Duration::from_millis(250);
 const STEADY: Duration = Duration::from_secs(10);
 const MOST_FALLS: u32 = 3;
@@ -28,6 +31,7 @@ const HIGHEST_BITRATE: u32 = 40_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holds {
+    Joining,
     Nothing,
     Stream,
     Gap,
@@ -75,7 +79,7 @@ struct Seat {
 impl Seat {
     fn new(anchors: bool, local: bool, now: Instant) -> Self {
         Self {
-            holds: Holds::Nothing,
+            holds: Holds::Joining,
             anchors,
             local,
             going_since: None,
@@ -109,8 +113,12 @@ impl Seat {
             .is_some_and(|oldest| self.lateness(oldest, now) > LATE)
     }
 
+    fn full(&self, queued: usize) -> bool {
+        self.waiting > WAITING_MOST || queued >= QUEUED_MOST
+    }
+
     fn behind(&mut self, queued: usize, now: Instant) -> bool {
-        let full = self.waiting > WAITING_MOST || queued >= QUEUED_MOST;
+        let full = self.full(queued);
         if !self.late(now) {
             self.late_since = None;
             return full;
@@ -155,12 +163,20 @@ impl Seat {
     }
 
     fn wants_key(&self, anchors: bool, costs_others: bool, queued: usize, now: Instant) -> bool {
-        let waits = self.holds == Holds::Nothing || (!anchors && self.holds == Holds::Gap);
+        let waits = match self.holds {
+            Holds::Joining | Holds::Nothing => true,
+            Holds::Gap => !anchors,
+            Holds::Stream => false,
+        };
         let backs_off = costs_others && self.key_after.is_some_and(|after| now < after);
         waits && !backs_off && self.caught_up(queued, now)
     }
 
     fn send(&mut self, id: u32, kind: FrameKind, bytes: usize, bitrate: u32, now: Instant) {
+        if self.holds != Holds::Stream {
+            self.going_since = Some(now);
+        }
+        self.holds = Holds::Stream;
         if self.sent.is_empty() {
             self.heard_at = now;
         }
@@ -289,6 +305,17 @@ pub struct Delivery {
     pub ask: Option<Ask>,
 }
 
+enum Keyframe {
+    Requested,
+    Sent,
+    Current {
+        id: u32,
+        codec: Codec,
+        bytes: usize,
+        message: Bytes,
+    },
+}
+
 pub struct Flow {
     seats: HashMap<String, Seat>,
     marks: VecDeque<MarkedFrame>,
@@ -297,7 +324,7 @@ pub struct Flow {
     bitrate: u32,
     steered_at: Option<Instant>,
     cut_at: Option<Instant>,
-    keyframe_at: Option<Instant>,
+    keyframe: Option<(Instant, Keyframe)>,
     recovered_at: Option<Instant>,
     unchanged_at: Option<Instant>,
     catch_up_at: Option<Instant>,
@@ -319,7 +346,7 @@ impl Flow {
             bitrate: FIRST_BITRATE,
             steered_at: None,
             cut_at: None,
-            keyframe_at: None,
+            keyframe: None,
             recovered_at: None,
             unchanged_at: None,
             catch_up_at: None,
@@ -351,6 +378,116 @@ impl Flow {
     pub fn leave(&mut self, viewer: &str) {
         self.seats.remove(viewer);
         self.forget(viewer);
+        if self.seats.is_empty() {
+            self.stopped();
+        }
+    }
+
+    pub fn stopped(&mut self) {
+        for seat in self.seats.values_mut() {
+            *seat = Seat {
+                transported: seat.transported,
+                ..Seat::new(seat.anchors, seat.local, seat.said_at)
+            };
+        }
+        self.keyframe = None;
+        self.anchors = false;
+        self.held.clear();
+        self.marks.clear();
+        self.catch_up_at = None;
+        self.recovered_at = None;
+    }
+
+    pub fn invalidate_picture(&mut self) {
+        if let Some((_, state @ Keyframe::Current { .. })) = &mut self.keyframe {
+            *state = Keyframe::Sent;
+        }
+    }
+
+    fn expire(&mut self, now: Instant) {
+        if let Some((at, _)) = self.keyframe
+            && now.duration_since(at) >= FRESH_FOR
+        {
+            self.invalidate_picture();
+        }
+    }
+
+    // A new decoder can start with the exact picture everyone is still
+    // watching. Never replay a chain of changes, or keep earlier captures.
+    pub fn start(
+        &mut self,
+        now: Instant,
+        send: impl Fn(&str, Codec, Bytes) -> bool,
+    ) -> Option<Ask> {
+        self.expire(now);
+        if let Some((at, Keyframe::Requested)) = self.keyframe
+            && now.duration_since(at) < KEYFRAME_FLOOR
+        {
+            return None;
+        }
+        for (viewer, seat) in &mut self.seats {
+            if seat.holds != Holds::Joining {
+                continue;
+            }
+            if let Some((
+                _,
+                Keyframe::Current {
+                    id,
+                    codec,
+                    bytes,
+                    message,
+                },
+            )) = &self.keyframe
+                && send(viewer, *codec, message.clone())
+            {
+                seat.send(*id, FrameKind::Key, *bytes, self.bitrate, now);
+            } else {
+                self.keyframe_asked(now);
+                return Some(Ask::Keyframe);
+            }
+        }
+        None
+    }
+
+    pub fn broadcast(
+        &mut self,
+        id: u32,
+        picture: Encoded,
+        now: Instant,
+        queued: impl Fn(&str) -> usize,
+        send: impl Fn(&str, Codec, Bytes) -> bool,
+    ) -> Option<Ask> {
+        let bytes = picture.data.len();
+        let codec = picture.codec;
+        let kind = picture.kind;
+        let delivery = self.frame(id, kind, picture.mark, bytes, now, queued);
+        if !delivery.to.is_empty() {
+            let message = Frame {
+                id,
+                codec,
+                kind,
+                region: picture.region,
+                data: picture.data,
+            }
+            .encode();
+            for viewer in &delivery.to {
+                if !send(viewer, codec, message.clone()) {
+                    self.lost(viewer, id, now);
+                }
+            }
+            if kind == FrameKind::Key && bytes <= WAITING_MOST {
+                self.keyframe = Some((
+                    now,
+                    Keyframe::Current {
+                        id,
+                        codec,
+                        bytes,
+                        message,
+                    },
+                ));
+            }
+        }
+        delivery.ask
     }
 
     pub fn frame(
@@ -362,35 +499,37 @@ impl Flow {
         now: Instant,
         queued: impl Fn(&str) -> usize,
     ) -> Delivery {
+        self.invalidate_picture();
         let mut delivery = Delivery::default();
         self.catch_up_at = (kind == FrameKind::Delta).then(|| now + UNCHANGED_EVERY);
         if kind == FrameKind::Key {
             self.marks.clear();
             self.anchors = false;
-            self.keyframe_at = Some(now);
+            self.held.clear();
+            self.keyframe = Some((now, Keyframe::Sent));
         }
         for (viewer, seat) in &mut self.seats {
             let waiting = queued(viewer);
             let behind = seat.behind(waiting, now);
             let takes = match kind {
-                FrameKind::Key => seat.waiting <= WAITING_MOST,
-                FrameKind::Anchor => seat.holds != Holds::Nothing && !behind,
+                // A full pipe must not keep the reference for everyone
+                // else waiting on a picture it cannot deliver yet.
+                FrameKind::Key => !seat.full(waiting),
+                FrameKind::Anchor => matches!(seat.holds, Holds::Stream | Holds::Gap) && !behind,
                 FrameKind::Delta => seat.holds == Holds::Stream && !behind,
             };
             if takes {
-                if seat.holds != Holds::Stream {
-                    seat.going_since = Some(now);
-                }
-                seat.holds = Holds::Stream;
                 seat.send(id, kind, bytes, self.bitrate, now);
                 delivery.to.push(viewer.clone());
-            } else if kind == FrameKind::Key {
-                seat.holds = Holds::Nothing;
-            } else if seat.holds == Holds::Stream {
-                // A late acknowledgement can arrive before the next rate
-                // decision. Remember that we already had to skip a frame.
-                seat.pipe_full |= waiting >= QUEUED_MOST;
-                seat.fall(now);
+            } else {
+                if seat.holds == Holds::Stream {
+                    // Remember a full pipe even if it drains before the next rate decision.
+                    seat.pipe_full |= waiting >= QUEUED_MOST;
+                    seat.fall(now);
+                }
+                if kind == FrameKind::Key {
+                    seat.holds = Holds::Nothing;
+                }
             }
         }
         if let Some(mark) = mark {
@@ -468,7 +607,7 @@ impl Flow {
     }
 
     pub fn keyframe_asked(&mut self, now: Instant) {
-        self.keyframe_at = Some(now);
+        self.keyframe = Some((now, Keyframe::Requested));
         self.catch_up_at = None;
     }
 
@@ -478,18 +617,18 @@ impl Flow {
         // once without spending the rest of its backoff on a stale screen.
         let settled = self.catch_up_at.is_some_and(|at| now >= at);
         let costs_others = !settled && self.seats.values().any(|seat| seat.holds == Holds::Stream);
-        let wants_key = self
-            .seats
-            .iter()
-            .any(|(viewer, seat)| seat.wants_key(anchors, costs_others, queued(viewer), now));
+        let allowed = self
+            .keyframe
+            .as_ref()
+            .is_none_or(|(at, _)| now.duration_since(*at) >= KEYFRAME_FLOOR);
+        let wants_key = allowed
+            && self
+                .seats
+                .iter()
+                .any(|(viewer, seat)| seat.wants_key(anchors, costs_others, queued(viewer), now));
         if wants_key {
-            let allowed = self
-                .keyframe_at
-                .is_none_or(|at| now.duration_since(at) >= KEYFRAME_FLOOR);
-            if allowed {
-                self.keyframe_asked(now);
-                return Some(Ask::Keyframe);
-            }
+            self.keyframe_asked(now);
+            return Some(Ask::Keyframe);
         }
         // A new viewer can wait for a full keyframe while an existing
         // decoder catches up from a reference it already holds.
@@ -588,6 +727,12 @@ impl Flow {
     }
 
     pub fn steer(&mut self, control: Option<&str>, now: Instant) -> Option<u32> {
+        self.expire(now);
+        // The person sending input should not wait out an observer's
+        // backoff. The shared keyframe limit still applies.
+        if let Some(seat) = control.and_then(|viewer| self.seats.get_mut(viewer)) {
+            seat.key_after = None;
+        }
         if self
             .steered_at
             .is_some_and(|at| now.duration_since(at) < STEER_EVERY)
@@ -799,6 +944,44 @@ mod tests {
     }
 
     #[test]
+    fn taking_control_stops_the_long_observer_backoff_but_keeps_the_shared_retry_limit() {
+        let start = Instant::now();
+        let mut flow = repeated_misses(start);
+        let handoff = after(start, 3800);
+        send(&mut flow, 9, FrameKind::Delta, handoff);
+        flow.ack("controller", 9, handoff);
+        flow.steer(Some("observer"), handoff);
+        assert_eq!(flow.ask(handoff, none), None);
+        assert_eq!(flow.ask(after(start, 4000), none), Some(Ask::Keyframe));
+        assert_eq!(flow.ask(after(start, 4010), none), None);
+    }
+
+    #[test]
+    fn a_blocked_observer_cannot_hold_up_a_new_decoding_reference() {
+        let start = Instant::now();
+        let mut flow = flow_with(&["controller", "observer"], start);
+        send(&mut flow, 1, FrameKind::Key, start);
+        flow.ack("controller", 1, start);
+        let full = |viewer: &str| if viewer == "observer" { QUEUED_MOST } else { 0 };
+        let now = after(start, 300);
+        let key = flow.frame(2, FrameKind::Key, Some(11), 200, now, full);
+        assert_eq!(key.to, ["controller"]);
+        flow.ack("controller", 2, now);
+        assert_eq!(flow.held(), [11]);
+        flow.ack("observer", 1, now);
+        assert_eq!(
+            send(&mut flow, 3, FrameKind::Anchor, now).to,
+            ["controller"]
+        );
+        assert_eq!(flow.ask(now + KEYFRAME_FLOOR, full), None);
+        assert_eq!(flow.ask(now + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+        assert_eq!(
+            send(&mut flow, 4, FrameKind::Key, now + KEYFRAME_FLOOR).to,
+            ["controller", "observer"]
+        );
+    }
+
+    #[test]
     fn an_observer_can_catch_up_once_when_motion_stops() {
         let now = Instant::now();
         let mut flow = repeated_misses(now);
@@ -916,6 +1099,115 @@ mod tests {
         );
         flow.leave("observer");
         assert_eq!(flow.steer(None, now + STEER_EVERY * 2), Some(20_000_000));
+    }
+
+    fn picture(kind: FrameKind) -> Encoded {
+        Encoded {
+            codec: Codec::H264,
+            kind,
+            mark: None,
+            region: None,
+            data: Bytes::from_static(b"picture"),
+        }
+    }
+
+    #[test]
+    fn a_fresh_key_is_shared_once_with_each_new_decoder_and_acknowledged_independently() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["controller"], now);
+        let sent = std::cell::RefCell::new(Vec::new());
+        let send_picture = |viewer: &str, codec, message: Bytes| {
+            assert_eq!(codec, Codec::H264);
+            sent.borrow_mut().push((viewer.to_owned(), message));
+            true
+        };
+        flow.broadcast(1, picture(FrameKind::Key), now, none, send_picture);
+        flow.ack("controller", 1, now);
+        flow.seat("fast", true, false, now);
+        flow.seat("stalled", true, false, now);
+        assert_eq!(flow.start(now, send_picture), None);
+        assert_eq!(flow.start(now, send_picture), None);
+        let mut messages = sent.into_inner();
+        messages.sort();
+        assert_eq!(messages.len(), 3);
+        for ((actual, frame), expected) in messages.iter().zip(["controller", "fast", "stalled"]) {
+            assert_eq!(actual, expected);
+            assert_eq!(frame.as_ptr(), messages[0].1.as_ptr());
+            assert_eq!(Frame::decode(frame).unwrap().id, 1);
+        }
+        flow.ack("fast", 1, now);
+        assert_eq!(flow.hopeless(now + HOPELESS), ["stalled"]);
+        assert_eq!(
+            send(&mut flow, 2, FrameKind::Delta, now + HOPELESS).to,
+            ["controller", "fast"]
+        );
+    }
+
+    #[test]
+    fn an_old_or_superseded_picture_never_starts_a_decoder() {
+        let now = Instant::now();
+        let fresh = || {
+            let mut flow = flow_with(&["controller"], now);
+            flow.broadcast(1, picture(FrameKind::Key), now, none, |_, _, _| true);
+            flow
+        };
+        let start = |mut flow: Flow, at| {
+            flow.seat("reader", true, false, at);
+            flow.start(at, |_, _, _| panic!("stale picture"))
+        };
+        assert_eq!(start(fresh(), now + FRESH_FOR), Some(Ask::Keyframe));
+        for kind in [FrameKind::Delta, FrameKind::Anchor] {
+            let mut flow = fresh();
+            flow.broadcast(2, picture(kind), now, none, |_, _, _| true);
+            assert_eq!(start(flow, now), Some(Ask::Keyframe));
+        }
+        let mut stopped = fresh();
+        stopped.stopped();
+        assert_eq!(start(stopped, now), Some(Ask::Keyframe));
+        let mut changed = fresh();
+        changed.keyframe_asked(now);
+        assert_eq!(start(changed, now), None);
+        let mut alone = fresh();
+        alone.leave("controller");
+        assert_eq!(start(alone, now), Some(Ask::Keyframe));
+    }
+
+    #[test]
+    fn a_failed_join_needs_a_new_key_before_the_next_delta() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["controller"], now);
+        flow.broadcast(1, picture(FrameKind::Key), now, none, |_, _, _| true);
+        flow.seat("phone", true, false, now);
+        assert_eq!(flow.start(now, |_, _, _| false), Some(Ask::Keyframe));
+        assert_eq!(send(&mut flow, 2, FrameKind::Delta, now).to, ["controller"]);
+        assert_eq!(
+            send(&mut flow, 3, FrameKind::Key, now).to,
+            ["controller", "phone"]
+        );
+    }
+
+    #[test]
+    fn a_burst_of_joins_shares_one_request_and_retries_if_the_encoder_never_answers() {
+        let start = Instant::now();
+        let mut flow = flow_with(&["controller"], start);
+        send(&mut flow, 1, FrameKind::Key, start);
+        flow.ack("controller", 1, start);
+        flow.seat("first", true, false, start);
+        assert_eq!(flow.ask(start, none), None);
+        let later = after(start, 100);
+        assert_eq!(flow.start(later, |_, _, _| false), Some(Ask::Keyframe));
+        flow.seat("second", true, false, later);
+        assert_eq!(flow.start(after(later, 200), |_, _, _| false), None);
+        assert_eq!(flow.ask(after(later, 200), none), None);
+        assert_eq!(flow.ask(later + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+        assert_eq!(
+            send(&mut flow, 2, FrameKind::Delta, later + KEYFRAME_FLOOR).to,
+            ["controller"]
+        );
+        assert_eq!(
+            send(&mut flow, 3, FrameKind::Key, later + KEYFRAME_FLOOR).to,
+            ["controller", "first", "second"]
+        );
     }
 
     #[test]

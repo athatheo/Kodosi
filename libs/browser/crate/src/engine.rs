@@ -48,6 +48,7 @@ pub(crate) struct Routes {
     asked: HashMap<i64, oneshot::Sender<String>>,
     attaching: HashSet<String>,
     last_tabs: Vec<EngineTab>,
+    pending_tabs: HashSet<i64>,
     behind: HashSet<i64>,
 }
 
@@ -62,28 +63,38 @@ impl Routes {
         Some((window, self.windows.get(&window)?.clone()))
     }
 
-    fn place(&mut self, tabs: &[EngineTab]) -> Vec<(mpsc::Sender<Event>, Event)> {
-        let mut placed: HashMap<i64, Vec<EngineTab>> = HashMap::new();
+    fn place(&mut self) {
         self.tabs.clear();
         self.targets.clear();
-        for tab in tabs
-            .iter()
-            .filter(|tab| self.windows.contains_key(&tab.window))
-        {
+        let mut placed: HashMap<i64, Vec<EngineTab>> = HashMap::new();
+        for tab in &self.last_tabs {
+            if !self.windows.contains_key(&tab.window) {
+                continue;
+            }
             self.tabs.insert(tab.id, tab.window);
             if let Some(target) = &tab.target {
                 self.targets.insert(target.clone(), tab.window);
             }
-            placed.entry(tab.window).or_default().push(tab.clone());
+            if !self.pending_tabs.contains(&tab.window) {
+                placed.entry(tab.window).or_default().push(tab.clone());
+            }
         }
-        self.windows
-            .iter()
-            .map(|(window, sender)| {
-                let tabs = placed.remove(window).unwrap_or_default();
-                let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
-                (sender.clone(), Event::Tabs { tabs, active })
-            })
-            .collect()
+        for (&window, sender) in &self.windows {
+            if self.pending_tabs.contains(&window) {
+                continue;
+            }
+            let tabs = placed.remove(&window).unwrap_or_default();
+            let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
+            if let Err(mpsc::error::TrySendError::Full(_)) =
+                sender.try_send(Event::Tabs { tabs, active })
+            {
+                // Coalesce only this window's missed reports. Its receiver
+                // reads the latest state when it reaches this queue position.
+                self.pending_tabs.insert(window);
+                let sender = sender.clone();
+                tokio::spawn(async move { drop(sender.send(Event::RefreshTabs).await) });
+            }
+        }
     }
 }
 
@@ -186,7 +197,9 @@ impl Engine {
 
     #[cfg(test)]
     pub(crate) fn idle() -> Arc<Self> {
-        Self::idle_with_commands().0
+        let (engine, mut commands) = Self::idle_with_commands();
+        tokio::spawn(async move { while commands.recv().await.is_some() {} });
+        engine
     }
 
     #[cfg(test)]
@@ -218,6 +231,21 @@ impl Engine {
 
     pub(crate) fn encodable(&self) -> &[Codec] {
         &self.encodable
+    }
+
+    pub(crate) fn try_command(&self, command: ToEngine) -> bool {
+        self.commands.try_send(command).is_ok()
+    }
+
+    pub(crate) fn latest_tabs(&self, window: i64) -> Vec<EngineTab> {
+        let mut routes = self.routes();
+        routes.pending_tabs.remove(&window);
+        routes
+            .last_tabs
+            .iter()
+            .filter(|tab| tab.window == window)
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn command(&self, command: ToEngine) {
@@ -365,6 +393,7 @@ impl Engine {
 
     async fn attach(&self, target: &str) -> Option<String> {
         if let Some(session) = self.session_of(target) {
+            self.routes().attaching.remove(target);
             return Some(session);
         }
         let answer = self
@@ -378,23 +407,17 @@ impl Engine {
         let session = answer
             .ok()
             .and_then(|answer| answer["sessionId"].as_str().map(str::to_owned));
-        let deliveries = {
-            let mut routes = self.routes();
-            routes.attaching.remove(target);
-            let tabs = routes.last_tabs.clone();
-            if session.is_some() {
-                routes.place(&tabs)
-            } else {
-                Vec::new()
-            }
-        };
-        self.placed.send_replace(());
-        let session = session?;
-        self.attached(&json!({ "sessionId": session, "targetInfo": { "targetId": target } }));
-        for (sender, event) in deliveries {
-            drop(sender.try_send(event));
+        if let Some(session) = &session {
+            self.attached(&json!({ "sessionId": session, "targetInfo": { "targetId": target } }));
         }
-        Some(session)
+        let mut routes = self.routes();
+        routes.attaching.remove(target);
+        if session.is_some() {
+            routes.place();
+        }
+        drop(routes);
+        self.placed.send_replace(());
+        session
     }
 
     pub(crate) async fn close_page(&self, page: i64, target: Option<&str>) {
@@ -417,6 +440,7 @@ impl Engine {
         let last = {
             let mut routes = self.routes();
             routes.windows.remove(&window);
+            routes.pending_tabs.remove(&window);
             routes.behind.remove(&window);
             routes.windows.is_empty() && routes.pages.is_empty()
         };
@@ -557,6 +581,15 @@ impl Engine {
         let window = frame.window;
         let sender = {
             let mut routes = self.routes();
+            if routes.pending_tabs.contains(&window) {
+                return;
+            }
+            if frame.still {
+                if let Some(sender) = routes.windows.get(&window) {
+                    drop(sender.try_send(Event::Still(frame.picture)));
+                }
+                return;
+            }
             if frame.picture.kind == FrameKind::Key {
                 routes.behind.remove(&window);
             } else if routes.behind.contains(&window) {
@@ -580,9 +613,6 @@ impl Engine {
 
     fn report(&self, report: Report) -> Vec<(mpsc::Sender<Event>, Event)> {
         let said = match report {
-            Report::Frame(frame) if frame.still => {
-                return self.to_window(frame.window, Event::Still(frame.picture));
-            }
             Report::Frame(frame) => {
                 self.deliver_frame(frame);
                 return Vec::new();
@@ -630,13 +660,13 @@ impl Engine {
             FromEngine::Dialog { tab, dialog } => to_tab(tab, Event::Dialog { tab, dialog }),
             FromEngine::DialogClosed { tab } => to_tab(tab, Event::DialogClosed { tab }),
             FromEngine::Tabs { tabs, .. } => {
-                let deliveries = {
+                {
                     let mut routes = self.routes();
-                    routes.last_tabs.clone_from(&tabs);
-                    routes.place(&tabs)
-                };
+                    routes.last_tabs = tabs;
+                    routes.place();
+                }
                 self.placed.send_replace(());
-                deliveries
+                Vec::new()
             }
             FromEngine::PageOpened { page, target } => {
                 let named = self.routes().opening.remove(&page);
@@ -842,6 +872,35 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_full_window_gets_one_fresh_tab_list_without_stalling_a_second_window() {
+        let engine = Engine::idle();
+        let (slow, mut waiting) = mpsc::channel(1);
+        let (fast, mut reading) = mpsc::channel(1);
+        slow.try_send(Event::Driven).unwrap();
+        engine.routes().windows.extend([(1, slow), (2, fast)]);
+        for id in 1..=20 {
+            let tabs = vec![EngineTab {
+                window: 1,
+                id,
+                target: None,
+                title: String::new(),
+                address: String::new(),
+                active: true,
+                loading: false,
+                blocked: 0,
+            }];
+            engine.report(Report::Said(FromEngine::Tabs { tabs }));
+            assert!(matches!(reading.try_recv(), Ok(Event::Tabs { .. })));
+        }
+        assert!(matches!(waiting.recv().await, Some(Event::Driven)));
+        assert!(matches!(waiting.recv().await, Some(Event::RefreshTabs)));
+        let tabs = engine.latest_tabs(1);
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].id, 20);
+        assert!(engine.routes().pending_tabs.is_empty());
+    }
 
     #[test]
     fn only_the_engine_line_for_its_own_port_gives_the_debug_address() {

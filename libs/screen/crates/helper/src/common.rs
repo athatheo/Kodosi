@@ -1,8 +1,37 @@
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
 use stream::viewer::{Input, KeyAction, MouseAction};
-use stream_encode::{Encoder, Settings};
+use stream_encode::{Encoder, Output, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+pub(crate) struct Pictures<E> {
+    pub generation: u64,
+    pub say: mpsc::Sender<Bytes>,
+    pub events: mpsc::UnboundedSender<E>,
+    pub failed: fn(u64, String) -> E,
+    #[cfg(target_os = "linux")]
+    pub redraw: fn() -> E,
+}
+
+impl<E: Send + 'static> Output for Pictures<E> {
+    fn frame(&self, frame: stream::Encoded) -> bool {
+        // Do not allocate and copy a full frame when the pipe is full.
+        let Ok(room) = self.say.try_reserve() else {
+            return false;
+        };
+        room.send(link::frame(self.generation, &frame));
+        true
+    }
+
+    fn failed(&self, problem: String) {
+        drop(self.events.send((self.failed)(self.generation, problem)));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn redraw(&self) {
+        drop(self.events.send((self.redraw)()));
+    }
+}
 
 pub(crate) fn apply_settings(encoder: &mut Encoder, previous: &mut Settings, next: Settings) {
     if next.format != previous.format {

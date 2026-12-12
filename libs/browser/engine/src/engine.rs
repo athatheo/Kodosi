@@ -20,11 +20,7 @@ use stream::Size;
 use stream_encode::{Encoder, Settings};
 
 use crate::layer::Layer;
-use crate::{
-    client, filters,
-    link::{Link, Pictures},
-    renderer,
-};
+use crate::{client, filters, link::Link, renderer};
 
 const REPORT_DELAY_MS: i64 = 50;
 const QUIT_LIMIT_MS: i64 = 3000;
@@ -449,7 +445,9 @@ impl Engine {
                 blocked: filters::blocked(*id),
             })
             .collect();
-        self.link.send(&FromEngine::Tabs { tabs });
+        if !self.link.tabs(tabs) {
+            self.report_soon();
+        }
     }
 
     fn message_id(&mut self) -> c_int {
@@ -605,6 +603,7 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|capture| capture.tab == browser);
             if capturing {
+                self.link.stop(tab.window, false);
                 window.shared.capture.borrow_mut().take();
             }
             gone = window.closing && next.is_none();
@@ -628,6 +627,8 @@ impl Engine {
             return Vec::new();
         };
         known.closing = true;
+        self.link.stop(window, false);
+        self.link.stop(window, true);
         known.shared.capture.borrow_mut().take();
         known.shared.layer.borrow_mut().take();
         let browsers = self.browsers_of(window);
@@ -946,17 +947,13 @@ fn capture(command: &ToEngine) {
             pace,
         } => {
             let shared = engine.shared_of(window)?;
-            let pictures = Pictures {
-                window,
-                still: false,
-                link: engine.link().clone(),
-            };
+            let pictures = engine.link().pictures(window, tab, false)?;
             let settings = Settings {
                 format,
                 bitrate,
                 pace,
             };
-            let encoder = Encoder::new(settings, Arc::new(pictures));
+            let encoder = Encoder::new(settings, pictures);
             *shared.capture.borrow_mut() = Some(Capture {
                 tab,
                 encoder,
@@ -974,6 +971,7 @@ fn capture(command: &ToEngine) {
                 .filter(|_| !capture.waits_for_page())
         }
         ToEngine::Stop { window } => {
+            engine.link().stop(window, false);
             engine.shared_of(window)?.capture.borrow_mut().take();
             None
         }
@@ -1049,6 +1047,7 @@ fn draw_rate(window: i64) {
 
 fn layer(window: i64, tab: Option<i64>) {
     let repaint_tab = with(|engine| {
+        engine.link().stop(window, true);
         let shared = engine.shared_of(window)?;
         let mut layer = shared.layer.borrow_mut();
         if layer.is_none() && tab.is_some() {
@@ -1065,7 +1064,12 @@ fn layer(window: i64, tab: Option<i64>) {
             layer.take();
             return None;
         }
-        layer.as_mut()?.tab = tab;
+        #[cfg(target_os = "macos")]
+        layer.as_mut()?.select(tab);
+        #[cfg(not(target_os = "macos"))]
+        {
+            layer.as_mut()?.tab = tab;
+        }
         engine.browser_of(tab?)
     })
     .flatten();

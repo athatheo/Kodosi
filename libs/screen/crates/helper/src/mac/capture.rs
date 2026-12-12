@@ -24,9 +24,9 @@ use objc2_screen_capture_kit::{
     SCStreamDelegate, SCStreamFrameInfoDirtyRects, SCStreamFrameInfoScreenRect,
     SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
 };
-use screen::link::{self, Source};
-use stream::{Encoded, Region};
-use stream_encode::{Encoder, Output, Picture, Settings};
+use screen::link::Source;
+use stream::Region;
+use stream_encode::{Encoder, Picture, Settings};
 use tokio::sync::mpsc;
 
 use super::{completed, describe, item, rect, session::Event, sources::Content, value};
@@ -193,6 +193,7 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
 }
 
 pub(super) struct Frames {
+    pub(super) generation: u64,
     encoding: Mutex<Encoding>,
     events: mpsc::UnboundedSender<Event>,
 }
@@ -206,15 +207,19 @@ struct Encoding {
 
 impl Frames {
     pub(super) fn new(
+        generation: u64,
         settings: Settings,
         say: mpsc::Sender<Bytes>,
         events: mpsc::UnboundedSender<Event>,
     ) -> Arc<Self> {
-        let sent = Arc::new(Sent {
+        let sent = Arc::new(crate::common::Pictures {
+            generation,
+            failed: Event::Failed,
             say,
             events: events.clone(),
         });
         Arc::new(Self {
+            generation,
             encoding: Mutex::new(Encoding {
                 encoder: Encoder::new(settings, sent),
                 settings,
@@ -279,22 +284,7 @@ impl Frames {
     }
 
     fn failed(&self, problem: String) {
-        drop(self.events.send(Event::Failed(problem)));
-    }
-}
-
-struct Sent {
-    say: mpsc::Sender<Bytes>,
-    events: mpsc::UnboundedSender<Event>,
-}
-
-impl Output for Sent {
-    fn frame(&self, frame: Encoded) -> bool {
-        self.say.try_send(link::frame(&frame)).is_ok()
-    }
-
-    fn failed(&self, problem: String) {
-        drop(self.events.send(Event::Failed(problem)));
+        drop(self.events.send(Event::Failed(self.generation, problem)));
     }
 }
 

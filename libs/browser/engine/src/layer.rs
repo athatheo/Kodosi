@@ -1,7 +1,6 @@
 use std::{
     ffi::c_void,
     ptr,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -25,7 +24,7 @@ use crate::{
         kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth, number_i64,
     },
     engine,
-    link::{Link, Pictures},
+    link::Link,
 };
 
 const MOST_SURFACES: usize = 3;
@@ -86,7 +85,7 @@ pub(crate) struct Layer {
     spare: Vec<Surface>,
     pub(crate) tab: Option<i64>,
     reported: bool,
-    encoder: Encoder,
+    encoder: Option<Encoder>,
     stills: Stills,
     looking: bool,
 }
@@ -187,12 +186,6 @@ impl Layer {
             let queue: Option<Retained<AnyObject>> = msg_send![&*device, newCommandQueue];
             (context, root, device, queue.ok_or("no Metal queue")?)
         };
-        let stills = Pictures {
-            window,
-            still: true,
-            link: link.clone(),
-        };
-        let encoder = Encoder::stills(Format::default(), Arc::new(stills));
         transaction(|| {
             // SAFETY: `root` and `context` are valid, and `white` lives until `CGColorRelease`.
             unsafe {
@@ -217,7 +210,7 @@ impl Layer {
             spare: Vec::new(),
             tab: None,
             reported: false,
-            encoder,
+            encoder: None,
             stills: Stills::default(),
             looking: false,
         })
@@ -280,6 +273,12 @@ impl Layer {
         }
     }
 
+    pub(crate) fn select(&mut self, tab: Option<i64>) {
+        self.tab = tab;
+        self.stills = Stills::default();
+        self.encoder = None;
+    }
+
     pub(crate) fn want_still(&mut self) {
         self.stills.wanted(Instant::now());
         self.look();
@@ -291,7 +290,7 @@ impl Layer {
     }
 
     fn look(&mut self) {
-        if self.looking {
+        if self.looking || self.stills.drawn.is_none() {
             return;
         }
         let now = Instant::now();
@@ -306,9 +305,17 @@ impl Layer {
             );
             return;
         }
-        if let (Some(_), Some(shown)) = (self.tab, &self.shown) {
-            self.encoder
-                .encode(Picture::Surface(shown.raw.mutable()), None, 1.0);
+        if let (Some(tab), Some(shown)) = (self.tab, &self.shown) {
+            let encoder = if let Some(encoder) = self.encoder.as_mut() {
+                encoder
+            } else {
+                let Some(output) = self.link.pictures(self.window, tab, true) else {
+                    return;
+                };
+                self.encoder
+                    .insert(Encoder::stills(Format::default(), output))
+            };
+            encoder.encode(Picture::Surface(shown.raw.mutable()), None, 1.0);
             self.stills.made(now);
         }
     }

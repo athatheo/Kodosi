@@ -28,7 +28,7 @@ use crate::{
 pub(super) enum Event {
     Stopped,
     Changed,
-    Failed(String),
+    Failed(u64, String),
     Redraw,
     Copied(String),
     Desk(Result<Desk, String>),
@@ -45,8 +45,8 @@ impl Told for Event {
         Self::Changed
     }
 
-    fn failed(problem: String) -> Self {
-        Self::Failed(problem)
+    fn failed(generation: u64, problem: String) -> Self {
+        Self::Failed(generation, problem)
     }
 
     fn redraw() -> Self {
@@ -73,7 +73,13 @@ pub(in crate::linux) async fn serve(token: String, server: Server, virtual_scree
     let desk = match desk {
         Ok(desk) => desk,
         Err(problem) => {
-            drop(say.send(link::json(&FromHelper::Failed { problem })).await);
+            drop(
+                say.send(link::json(&FromHelper::Failed {
+                    generation: None,
+                    problem,
+                }))
+                .await,
+            );
             drop(say);
             drop(writing.await);
             return;
@@ -182,6 +188,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 size,
                 region,
@@ -196,9 +203,10 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                let shown = self.capture(source, size, region, (width, height), settings);
+                let shown =
+                    self.capture(generation, source, size, region, (width, height), settings);
                 if let Err(problem) = shown.await {
-                    self.fail(problem).await;
+                    self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
@@ -230,6 +238,7 @@ impl Session {
 
     async fn capture(
         &mut self,
+        generation: u64,
         source: Source,
         size: (f64, f64),
         region: Option<Region>,
@@ -244,22 +253,16 @@ impl Session {
             return Ok(());
         }
         let desk = self.desk.as_ref().ok_or("the X server does not answer")?;
-        let frames =
-            Arc::clone(self.frames.get_or_insert_with(|| {
-                Frames::new(settings, self.say.clone(), self.events.clone())
-            }));
-        frames.encode_as(settings);
         let wanted = Wanted {
             monitor,
             region,
             width: pixels.0,
             height: pixels.1,
         };
-        if let Some(capture) = self
-            .capture
-            .as_ref()
-            .filter(|capture| capture.display == id)
+        if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
+            && frames.generation == generation
         {
+            frames.encode_as(settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -268,6 +271,8 @@ impl Session {
         } else {
             desk.copies(true);
         }
+        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        self.frames = Some(Arc::clone(&frames));
         let started = Capture::start(
             self.server,
             id,
@@ -292,9 +297,13 @@ impl Session {
         self.frames = None;
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: u64, problem: String) {
         self.stop().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation: Some(generation),
+            problem,
+        })
+        .await;
         self.look().await;
     }
 
@@ -343,9 +352,13 @@ impl Session {
                 self.tell(FromHelper::Stopped).await;
             }
             Event::Changed => self.look().await,
-            Event::Failed(problem) => {
-                if self.capture.is_some() {
-                    self.fail(problem).await;
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(generation, problem).await;
                 }
             }
             Event::Redraw => {
@@ -369,6 +382,7 @@ impl Session {
             Event::Unnoticed => self.tell(FromHelper::Unnoticed).await,
             Event::Gone => {
                 self.tell(FromHelper::Failed {
+                    generation: None,
                     problem: Unreached::Gone.to_string(),
                 })
                 .await;

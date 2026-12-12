@@ -22,7 +22,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 pub(super) enum Event {
     Stopped,
-    Failed(String),
+    Failed(u64, String),
     Changed,
     ClipboardChanged,
     Copied(u32, String),
@@ -132,6 +132,7 @@ impl Session {
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
+                generation,
                 source,
                 region,
                 width,
@@ -152,8 +153,8 @@ impl Session {
                     bitrate,
                     pace,
                 };
-                if let Err(problem) = self.capture(wanted, settings).await {
-                    self.fail(problem).await;
+                if let Err(problem) = self.capture(generation, wanted, settings).await {
+                    self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
@@ -188,7 +189,12 @@ impl Session {
         true
     }
 
-    async fn capture(&mut self, wanted: Wanted, settings: Settings) -> Result<(), String> {
+    async fn capture(
+        &mut self,
+        generation: u64,
+        wanted: Wanted,
+        settings: Settings,
+    ) -> Result<(), String> {
         let Source::Display { id } = wanted.source else {
             return Err("Kodosi Screen shares displays on Windows, not windows".to_owned());
         };
@@ -198,19 +204,10 @@ impl Session {
             .find(|screen| screen.id == id)
             .cloned()
             .ok_or("the display is gone")?;
-        let frames = if let Some(frames) = &self.frames {
-            Arc::clone(frames)
-        } else {
-            let frames = Frames::new(settings, self.say.clone(), self.events.clone());
-            self.frames = Some(Arc::clone(&frames));
-            frames
-        };
-        frames.encode_as(settings);
-        if let Some(capture) = self
-            .capture
-            .as_ref()
-            .filter(|capture| capture.source == wanted.source)
+        if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
+            && frames.generation == generation
         {
+            frames.encode_as(settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -219,6 +216,8 @@ impl Session {
         } else {
             self.clipboard.settle();
         }
+        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        self.frames = Some(Arc::clone(&frames));
         self.capture = Some(
             Capture::start(
                 screen,
@@ -246,9 +245,13 @@ impl Session {
         self.frames = None;
     }
 
-    async fn fail(&mut self, problem: String) {
+    async fn fail(&mut self, generation: u64, problem: String) {
         self.stop().await;
-        self.tell(FromHelper::Failed { problem }).await;
+        self.tell(FromHelper::Failed {
+            generation: Some(generation),
+            problem,
+        })
+        .await;
         self.look().await;
     }
 
@@ -258,9 +261,13 @@ impl Session {
                 self.stop().await;
                 self.tell(FromHelper::Stopped).await;
             }
-            Event::Failed(problem) => {
-                if self.capture.is_some() {
-                    self.fail(problem).await;
+            Event::Failed(generation, problem) => {
+                if self
+                    .frames
+                    .as_ref()
+                    .is_some_and(|frames| frames.generation == generation)
+                {
+                    self.fail(generation, problem).await;
                 }
             }
             Event::Changed => self.look().await,
