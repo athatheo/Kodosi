@@ -89,6 +89,15 @@ impl Format for Xlsx {
         }
     }
 
+    fn retarget(place: &serde_json::Value, change: &Change) -> Option<serde_json::Value> {
+        let sheet = place.get("sheet")?.as_str()?;
+        match change {
+            Change::RemoveSheet { sheet: id } if id == sheet => Some(serde_json::Value::Null),
+            Change::Group { changes } => Self::retarget_group(place, changes),
+            _ => None,
+        }
+    }
+
     fn describe_place(model: &Model, place: &serde_json::Value) -> serde_json::Value {
         place::describe(model, place)
     }

@@ -77,6 +77,20 @@ impl Format for Pdf {
         }
     }
 
+    fn retarget(place: &Value, change: &Change) -> Option<Value> {
+        let page = place.get("page")?.as_str()?;
+        match change {
+            Change::Worked { pages, .. } if !pages.iter().any(|known| known.id == page) => {
+                Some(Value::Null)
+            }
+            Change::Note { id, note: None } if place.get("note")?.as_str()? == id => {
+                Some(json!({ "page": page }))
+            }
+            Change::Group { changes } => Self::retarget_group(place, changes),
+            _ => None,
+        }
+    }
+
     fn describe_place(model: &Model, place: &Value) -> Value {
         let id = place.get("page").and_then(Value::as_str);
         let Some(index) = model

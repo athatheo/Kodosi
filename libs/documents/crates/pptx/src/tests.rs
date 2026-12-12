@@ -564,3 +564,26 @@ fn a_move_of_a_group_a_table_or_a_chart_reaches_the_file_and_comes_back_with_it(
     apply_change(&mut model, back).unwrap();
     assert!(part(&saved(&model, &without), "ppt/slides/slide1.xml").contains(group));
 }
+
+#[test]
+fn a_removed_shape_leaves_the_peer_on_its_slide_until_that_goes_too() {
+    let place = json!({"slide":"256", "shape":"3"});
+    let shape = Change::RemoveShape {
+        slide: "256".into(),
+        shape: "3".into(),
+    };
+    assert_eq!(Pptx::retarget(&place, &shape), Some(json!({"slide":"256"})));
+    assert_eq!(
+        Pptx::retarget(&json!({"slide":"257","shape":"3"}), &shape),
+        None
+    );
+    let both = Change::Group {
+        changes: vec![
+            shape,
+            Change::RemoveSlide {
+                slide: "256".into(),
+            },
+        ],
+    };
+    assert_eq!(Pptx::retarget(&place, &both), Some(Value::Null));
+}

@@ -443,6 +443,13 @@ impl<F: Format> Document<F> {
             self.sealed_rev = self.rev;
         }
         F::map_places(self.seats.values_mut().map(|seat| &mut seat.place), &change);
+        let corrections: Vec<_> = self
+            .seats
+            .iter()
+            .filter_map(|(&pipe, seat)| {
+                F::retarget(&seat.place, &change).map(|place| (pipe, place))
+            })
+            .collect();
         let ordered = Ordered {
             rev: self.rev,
             author,
@@ -453,11 +460,15 @@ impl<F: Format> Document<F> {
         let changed = changed_of(&ordered);
         self.log.push(ordered);
         let record = serde_json::to_vec(&changed).unwrap_or_default();
-        vec![
+        let mut effects = vec![
             Effect::Append(record),
             send_to(self.joined_pipes().collect(), &ToClient::Changed(changed)),
             Effect::Unsaved,
-        ]
+        ];
+        for (pipe, place) in corrections {
+            effects.extend(self.place(pipe, self.rev, place));
+        }
+        effects
     }
 
     fn place(&mut self, pipe: PipeId, rev: Rev, mut body: Value) -> Vec<Effect> {
@@ -466,6 +477,9 @@ impl<F: Format> Document<F> {
         };
         for ordered in &self.log[at..] {
             F::map_places(std::iter::once(&mut body), &ordered.change);
+            if let Some(moved) = F::retarget(&body, &ordered.change) {
+                body = moved;
+            }
         }
         let Some(seat) = self.seats.get_mut(&pipe) else {
             return Vec::new();

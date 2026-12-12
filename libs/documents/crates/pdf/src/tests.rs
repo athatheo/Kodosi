@@ -547,3 +547,20 @@ fn blank_fields_are_editable_but_missing_fields_and_host_replacements_are_refuse
         .is_err()
     );
 }
+
+#[test]
+fn removing_a_note_leaves_the_reader_on_the_page() {
+    use serde_json::json;
+    let change = Change::Note {
+        id: "n".into(),
+        note: None,
+    };
+    assert_eq!(
+        Pdf::retarget(&json!({"page":"p","note":"n"}), &change),
+        Some(json!({"page":"p"}))
+    );
+    assert_eq!(
+        Pdf::retarget(&json!({"page":"p","note":"other"}), &change),
+        None
+    );
+}

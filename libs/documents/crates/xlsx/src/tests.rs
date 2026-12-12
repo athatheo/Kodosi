@@ -504,3 +504,26 @@ fn a_literal_sheet_needs_no_evaluation_or_copy() {
         file
     );
 }
+
+#[test]
+fn replacing_a_sheet_does_not_revive_a_selection_on_it() {
+    let change = Change::Group {
+        changes: vec![
+            Change::RemoveSheet {
+                sheet: "old".into(),
+            },
+            Change::AddSheet {
+                id: "old".into(),
+                name: "Restored".into(),
+            },
+        ],
+    };
+    assert_eq!(
+        Xlsx::retarget(&json!({"sheet":"old","row":1,"column":2}), &change),
+        Some(json!(null))
+    );
+    assert_eq!(
+        Xlsx::retarget(&json!({"sheet":"other","row":1,"column":2}), &change),
+        None
+    );
+}

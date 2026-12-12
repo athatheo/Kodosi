@@ -151,6 +151,18 @@ pub trait Format: 'static {
 
     fn map_places<'a>(_places: impl Iterator<Item = &'a mut Value>, _change: &Self::Change) {}
 
+    /// A deleted object can leave a peer on its parent or with no target.
+    /// Unlike mapped offsets, this correction must also reach existing views.
+    fn retarget(_place: &Value, _change: &Self::Change) -> Option<Value> {
+        None
+    }
+
+    fn retarget_group(place: &Value, changes: &[Self::Change]) -> Option<Value> {
+        changes.iter().fold(None, |moved, inner| {
+            Self::retarget(moved.as_ref().unwrap_or(place), inner).or(moved)
+        })
+    }
+
     fn describe_place(_model: &Self::Model, place: &Value) -> Value {
         place.clone()
     }

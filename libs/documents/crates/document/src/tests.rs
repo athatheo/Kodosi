@@ -113,6 +113,10 @@ impl Format for Sheet {
         }
     }
 
+    fn retarget(place: &Value, change: &Change) -> Option<Value> {
+        (matches!(change, Change::Seal) && place.get("cell").is_some()).then_some(Value::Null)
+    }
+
     fn seals(change: &Change) -> bool {
         matches!(change, Change::Seal)
     }
@@ -891,4 +895,23 @@ fn a_restart_before_or_after_delivery_never_loses_or_duplicates_a_pending_edit()
             }
         }
     }
+}
+
+#[test]
+fn removing_a_target_updates_peers_and_a_delayed_cursor_cannot_restore_it() {
+    let mut document = opened();
+    connect(&mut document, 1, "ana");
+    connect(&mut document, 2, "ben");
+    let place = frame(&ToDocument::Place {
+        rev: 0,
+        body: json!({"cell":"B3"}),
+    });
+    message_to(&mut document, 1, place.clone());
+    let effects = message_to(&mut document, 2, change_frame(1, 0, &Change::Seal));
+    assert!(matches!(messages_for(2, &effects).as_slice(),
+        [ToClient::Changed(_), ToClient::Peer(peer)] if peer.id == "ana" && peer.place.is_null()));
+    assert!(message_to(&mut document, 1, place).is_empty());
+    let joined = connect(&mut document, 3, "cam");
+    assert!(matches!(messages_for(3, &joined).as_slice(),
+        [ToClient::Joined { peers, .. }] if peers.iter().all(|p| p.place.is_null())));
 }
