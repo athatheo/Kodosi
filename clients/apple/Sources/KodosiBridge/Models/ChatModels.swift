@@ -228,6 +228,15 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     public internal(set) var detail: ChatToolDetail?
     public let pictures: [ChatPicture]
 
+    public var liveText: String? {
+        guard state.isOpen else { return nil }
+        switch detail {
+        case let .command(_, output, _): return output
+        case let .plan(text) where state != .asking: return text
+        default: return nil
+        }
+    }
+
     private enum Key: String, CodingKey {
         case name, kind, state, target, detail, pictures
     }

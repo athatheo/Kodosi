@@ -416,12 +416,16 @@ class SessionChat internal constructor(
     }
 
     private fun grows(update: ChatUpdate): Boolean {
-        val grown = update.changes.map { change ->
-            if (change !is ChatChange.Text) return false
-            val writing = writings[change.id]?.takeIf { it.text.isNotEmpty() } ?: return false
-            writing to change.text
+        // A mixed batch must be applied exactly once. First words can reveal a row or its disclosure.
+        for (change in update.changes) {
+            if (change !is ChatChange.Writing || writings[change.id]?.text.isNullOrEmpty()) return false
         }
-        grown.forEach { (writing, words) -> writing.append(words) }
+        for (change in update.changes) {
+            if (change is ChatChange.Writing) {
+                val writing = writings.getValue(change.id)
+                if (change.clip == null) writing.append(change.text) else writing.set(change.appendTo(writing.text))
+            }
+        }
         return true
     }
 
@@ -435,6 +439,8 @@ class SessionChat internal constructor(
 
                 is ChatBody.Reasoning ->
                     body.takeIf { it.text.length != writing.text.length }?.copy(text = writing.text)
+
+                is ChatBody.Tool -> body.takeIf { it.tool.liveText != writing.text }?.editText { writing.text }
 
                 else -> null
             } ?: continue
@@ -450,6 +456,7 @@ class SessionChat internal constructor(
             val words = when (val body = item.body) {
                 is ChatBody.Text -> body.text.takeIf { body.live }
                 is ChatBody.Reasoning -> body.text.takeIf { body.live }
+                is ChatBody.Tool -> body.tool.liveText
                 else -> null
             }
             if (words == null) live.remove(item.id) else live[item.id] = words
@@ -471,6 +478,22 @@ class SessionChat internal constructor(
     private companion object {
         const val KEY = "chat"
     }
+}
+
+private inline fun ChatBody.Tool.editText(edit: (String) -> String): ChatBody.Tool {
+    val detail = when (val detail = tool.detail) {
+        is ChatToolDetail.Plan -> detail.copy(text = edit(detail.text))
+        is ChatToolDetail.Command -> detail.copy(output = edit(detail.output))
+        else -> return this
+    }
+    return copy(tool = tool.copy(detail = detail))
+}
+
+private fun ChatChange.Writing.appendTo(previous: String): String {
+    val words = previous + text
+    val cut = clip ?: return words
+    if (cut.head !in 0..words.length || cut.tail !in 0..(words.length - cut.head)) return previous
+    return words.take(cut.head) + cut.separator + words.takeLast(cut.tail)
 }
 
 internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
@@ -507,24 +530,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                 val index = items.indexOfLast { it.id == change.id }
                 val item = items.getOrNull(index) ?: continue
                 val body = item.body as? ChatBody.Tool ?: continue
-                val detail = when (val detail = body.tool.detail) {
-                    is ChatToolDetail.Plan -> detail.copy(text = detail.text + change.text)
-
-                    is ChatToolDetail.Command -> {
-                        val words = detail.output + change.text
-                        val clip = change.clip
-                        val output = if (clip == null) {
-                            words
-                        } else {
-                            if (clip.head !in 0..words.length || clip.tail !in 0..(words.length - clip.head)) continue
-                            words.take(clip.head) + clip.separator + words.takeLast(clip.tail)
-                        }
-                        detail.copy(output = output)
-                    }
-
-                    else -> continue
-                }
-                items[index] = item.copy(body = ChatBody.Tool(body.tool.copy(detail = detail)))
+                items[index] = item.copy(body = body.editText(change::appendTo))
             }
 
             is ChatChange.Remove -> items.removeAll { it.id == change.id }

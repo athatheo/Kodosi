@@ -131,6 +131,13 @@ struct ChatSources: View {
 struct ChatFindHit: Equatable {
     let row: String
     let target: String
+    var matchesLabel = false
+
+    @MainActor
+    func matches(_ query: String, in chat: SessionChat) -> Bool {
+        guard !matchesLabel, let writing = chat.writing(target) else { return true }
+        return writing.text.localizedCaseInsensitiveContains(query)
+    }
 }
 
 extension ChatRow {
@@ -143,11 +150,20 @@ extension ChatRow {
             items.compactMap { item in
                 switch item.body {
                 case let .tool(tool):
-                    tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
+                    if includeLive, tool.liveText != nil {
+                        let header = if case let .command(command, _, _)? = tool.detail {
+                            command
+                        } else {
+                            ""
+                        }
+                        let label = contains(tool.name) || contains(tool.target) || contains(header)
+                        return ChatFindHit(row: id, target: item.id, matchesLabel: label)
+                    }
+                    return tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
                 case let .reasoning(text, live), let .text(text, live):
-                    (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
+                    return (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
                 default:
-                    nil
+                    return nil
                 }
             }
         }
@@ -155,9 +171,9 @@ extension ChatRow {
         case let .person(said, _):
             let relayWords = said.relay.map { [$0.person, $0.agentLabel, $0.session, $0.project] } ?? []
             return contains(said.text) || said.files.contains { contains($0.name) } || relayWords.contains(where: contains) ? one : []
-        case let .answer(text, live, _), let .reasoning(text, live):
+        case let .answer(text, live, _), let .plan(text, live, _), let .reasoning(text, live):
             return (includeLive && live) || contains(text) ? one : []
-        case let .plan(text, _, _), let .pictures(_, text): return contains(text) ? one : []
+        case let .pictures(_, text): return contains(text) ? one : []
         case let .work(items, _): return trailHits(items)
         case let .canvasFile(_, name): return contains(name) ? one : []
         case let .sources(values): return values.contains { contains($0.label) || contains($0.url) } ? one : []

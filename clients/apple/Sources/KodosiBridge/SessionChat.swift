@@ -3,8 +3,7 @@ import Foundation
 import Observation
 import os
 
-/// The text of an answer or a thought while the agent writes it. A view that reads it follows each
-/// new word, and no other view of the chat is told.
+/// A live answer, thought, plan or command preview. Only views reading the text follow each edit.
 @MainActor
 @Observable
 public final class ChatWriting {
@@ -459,8 +458,11 @@ public final class SessionChat {
         if kept != snapshot.items {
             withMutation(keyPath: \.items) { kept = snapshot.items }
         }
-        writings = writings.filter { writing in kept.contains { $0.id == writing.key && $0.isWritten } }
-        kept.forEach(follow)
+        var live: [String: ChatWriting] = [:]
+        for item in kept {
+            live[item.id] = writing(for: item)
+        }
+        writings = live
         put(\.asks, snapshot.asks)
         put(\.queued, snapshot.queued)
         put(\.tasks, snapshot.tasks)
@@ -475,17 +477,11 @@ public final class SessionChat {
         put(\.workingHelpers, kept.filter(\.isWorkingHelper))
     }
 
-    private func follow(_ item: ChatItem) {
-        switch item.body {
-        case let .text(text, true), let .reasoning(text, true):
-            if let writing = writings[item.id] {
-                writing.set(text)
-            } else {
-                writings[item.id] = ChatWriting(text)
-            }
-        default:
-            writings[item.id] = nil
-        }
+    private func writing(for item: ChatItem) -> ChatWriting? {
+        guard let text = item.liveText else { return nil }
+        guard let writing = writings[item.id] else { return ChatWriting(text) }
+        writing.set(text)
+        return writing
     }
 
     private func put<Value: Equatable>(_ part: ReferenceWritableKeyPath<SessionChat, Value>, _ value: Value) {
@@ -504,40 +500,44 @@ public final class SessionChat {
                     kept.append(item)
                 }
             }
-            follow(item)
-        case let .text(id, more):
-            guard !more.isEmpty, let index = kept.lastIndex(where: { $0.id == id }) else { return }
+            writings[item.id] = writing(for: item)
+        case let .text(id, more), let .toolText(id, more, _):
+            guard let index = kept.lastIndex(where: { $0.id == id }) else { return }
             let writing = writings[id]
             let firstWords = writing?.text.isEmpty == true
             let body: ChatBody
-            switch kept[index].body {
-            case let .text(text, live): body = .text(writing?.append(more) ?? text + more, live: live)
-            case let .reasoning(text, live): body = .reasoning(writing?.append(more) ?? text + more, live: live)
+            switch (change, kept[index].body) {
+            case let (.text, .text(text, live)):
+                body = .text(writing?.append(more) ?? text + more, live: live)
+            case let (.text, .reasoning(text, live)):
+                body = .reasoning(writing?.append(more) ?? text + more, live: live)
+            case (.toolText(_, _, let clip), var .tool(tool)):
+                switch tool.detail {
+                case let .plan(text):
+                    tool.detail = .plan(writing?.append(more) ?? text + more)
+                case let .command(command, output, background):
+                    let words: String
+                    if let clip {
+                        let units = (output + more).utf16
+                        guard clip.head >= 0, clip.tail >= 0, clip.head <= units.count - clip.tail else { return }
+                        words = String(decoding: units.prefix(clip.head), as: UTF16.self) + clip.separator
+                            + String(decoding: units.suffix(clip.tail), as: UTF16.self)
+                        writing?.set(words)
+                    } else {
+                        words = writing?.append(more) ?? output + more
+                    }
+                    tool.detail = .command(command: command, output: words, background: background)
+                default: return
+                }
+                body = .tool(tool)
             default: return
             }
+            // First words can reveal a row or its disclosure. Later edits only change that row's text.
             if firstWords || writing == nil {
                 withMutation(keyPath: \.items) { kept[index].body = body }
             } else {
                 kept[index].body = body
             }
-        case let .toolText(id, more, clip):
-            guard let index = kept.lastIndex(where: { $0.id == id }),
-                  case var .tool(tool) = kept[index].body else { return }
-            switch tool.detail {
-            case let .plan(text):
-                tool.detail = .plan(text + more)
-            case let .command(command, output, background):
-                var words = output + more
-                if let clip {
-                    let units = words.utf16
-                    guard clip.head >= 0, clip.tail >= 0, clip.head <= units.count - clip.tail else { return }
-                    words = String(decoding: units.prefix(clip.head), as: UTF16.self) + clip.separator
-                        + String(decoding: units.suffix(clip.tail), as: UTF16.self)
-                }
-                tool.detail = .command(command: command, output: words, background: background)
-            default: return
-            }
-            withMutation(keyPath: \.items) { kept[index].body = .tool(tool) }
         case let .remove(id):
             withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
             writings[id] = nil
@@ -585,10 +585,11 @@ private extension ChatChange {
 }
 
 private extension ChatItem {
-    var isWritten: Bool {
+    var liveText: String? {
         switch body {
-        case .text(_, true), .reasoning(_, true): true
-        default: false
+        case let .text(text, true), let .reasoning(text, true): text
+        case let .tool(tool): tool.liveText
+        default: nil
         }
     }
 

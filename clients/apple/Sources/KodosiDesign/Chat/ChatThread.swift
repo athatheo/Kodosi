@@ -118,7 +118,7 @@ private struct ChatTranscript: View {
     var body: some View {
         let newest = turns.last?.lines.first?.person
         let working = chat.state == .working ? turns.last?.lines.last(where: \.lead)?.id : nil
-        let hits = onScreen ? candidates.filter { chat.writing($0.target)?.text.localizedCaseInsensitiveContains(query) ?? true } : []
+        let hits = onScreen ? candidates.filter { $0.matches(query, in: chat) } : []
         let index = min(match, max(0, hits.count - 1))
         let hit = hits.indices.contains(index) ? hits[index] : nil
         return VStack(spacing: 0) {
@@ -368,7 +368,8 @@ struct ChatRowView: View, Equatable {
                 VStack(alignment: .leading, spacing: 6) {
                     Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
                         .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
-                    AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    AgentProse(text: text, live: live, writing: chat?.writing(row.id))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .raised(Radius.lg, fill: theme.colors.raised)
                         .copiesMessage(live ? nil : text)
                 }

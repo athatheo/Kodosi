@@ -36,13 +36,20 @@ sealed interface ChatChange {
     @SerialName("item")
     data class Item(val item: ChatItem) : ChatChange
 
+    sealed interface Writing : ChatChange {
+        val id: String
+        val text: String
+        val clip: ChatClip? get() = null
+    }
+
     @Serializable
     @SerialName("text")
-    data class Text(val id: String, val text: String) : ChatChange
+    data class Text(override val id: String, override val text: String) : Writing
 
     @Serializable
     @SerialName("toolText")
-    data class ToolText(val id: String, val text: String, val clip: ChatClip? = null) : ChatChange
+    data class ToolText(override val id: String, override val text: String, override val clip: ChatClip? = null) :
+        Writing
 
     @Serializable
     @SerialName("remove")
@@ -228,6 +235,14 @@ data class ChatTool(
     val detail: ChatToolDetail? = null,
     val pictures: List<ChatPicture> = emptyList()
 )
+
+internal val ChatTool.liveText: String?
+    get() = when {
+        !state.isOpen -> null
+        detail is ChatToolDetail.Command -> detail.output
+        detail is ChatToolDetail.Plan && state != ChatToolState.ASKING -> detail.text
+        else -> null
+    }
 
 @Serializable
 enum class ChatToolKind {

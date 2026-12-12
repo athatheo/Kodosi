@@ -176,6 +176,62 @@ class ChatFrameTest {
     }
 
     @Test
+    fun searchTracksPlansAndClippedOutputWithoutReplacingTheTranscript() {
+        val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
+        chat.receive(
+            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+                {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+                 "detail":{"kind":"command","command":"list","output":""}}}},
+                {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":""}}}}
+            ]}}""".encodeToByteArray()
+        )
+        val empty = chat.view.value
+        chat.receive(
+            """{"update":{"revision":2,"changes":[
+                {"change":"toolText","id":"c","text":"before"},{"change":"toolText","id":"p","text":"first"}
+            ]}}""".encodeToByteArray()
+        )
+        val shown = chat.view.value
+        assertTrue(empty !== shown)
+        val itemsBefore = shown.chat!!.items
+        val rows = ChatRow.rows(itemsBefore, live = true)
+        val folded = ChatRow.rows(itemsBefore.reversed(), live = true)
+        fun matches(query: String, history: List<ChatRow> = rows) = history.flatMapIndexed { index, row ->
+            row.findHits(index, query, includeLive = true)
+        }.filter { it.matches(query, chat::writing) }.map { it.targetId }
+        assertEquals(listOf("c"), matches("before"))
+        assertTrue(matches("second").isEmpty())
+        chat.receive(
+            """{"update":{"revision":3,"changes":[
+                {"change":"toolText","id":"c","text":"second","clip":{"head":0,"tail":6,"separator":""}},
+                {"change":"toolText","id":"p","text":" second"}
+            ]}}""".encodeToByteArray()
+        )
+        assertTrue(shown === chat.view.value)
+        assertTrue(matches("before").isEmpty())
+        assertEquals(listOf("c"), matches("list"))
+        assertEquals(listOf("c", "p"), matches("SECOND"))
+        assertEquals(listOf("p", "c"), matches("SECOND", folded))
+        chat.receive(
+            """{"update":{"revision":4,"changes":[
+                {"change":"toolText","id":"p","text":" third"},{"change":"state","state":"working"}
+            ]}}""".encodeToByteArray()
+        )
+        assertEquals("first second third", chat.writing("p")?.text)
+        chat.receive(
+            """{"update":{"revision":5,"changes":[
+                {"change":"item","item":{"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"done",
+                 "detail":{"kind":"plan","text":"final"}}}}}
+            ]}}""".encodeToByteArray()
+        )
+        assertEquals(null, chat.writing("p"))
+        val items = chat.view.value.chat!!.items
+        val tools = items.map { (it.body as ChatBody.Tool).tool.detail }
+        assertEquals(ChatToolDetail.Command("list", "second"), tools[0])
+        assertEquals(ChatToolDetail.Plan("final"), tools[1])
+    }
+
+    @Test
     fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
@@ -200,7 +256,7 @@ class ChatFrameTest {
         assertEquals(ChatRow.Kind.CanvasFile("/shown/report.md", "report.md"), rows[2].kind)
         assertEquals("https://example.org/", (rows[3].kind as ChatRow.Kind.Sources).sources.single().url)
         assertEquals("An answer", (rows[4].kind as ChatRow.Kind.Ended).words)
-        assertEquals(listOf("r"), rows[0].matchTargets("thought"))
-        assertEquals(listOf("s"), rows[3].matchTargets("example.org"))
+        assertEquals(listOf(ChatFindHit(0, "r")), rows[0].findHits(0, "thought"))
+        assertEquals(listOf(ChatFindHit(3, "s")), rows[3].findHits(3, "example.org"))
     }
 }

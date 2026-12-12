@@ -805,7 +805,7 @@ private fun ChatStepLine(item: ChatItem, hold: () -> Unit, showAttention: Boolea
                         )
                     }
                 }
-                Unfolding(open) { StepDetail(tool, Modifier.padding(bottom = 8.dp)) }
+                Unfolding(open) { StepDetail(item.id, tool, Modifier.padding(bottom = 8.dp)) }
             }
         }
 
@@ -845,12 +845,18 @@ private fun shows(tool: ChatTool): Boolean = tool.pictures.isNotEmpty() || when 
 }
 
 @Composable
-private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
+private fun StepDetail(id: String, tool: ChatTool, modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
+    val writing = if (tool.liveText != null) LocalChatWritings.current(id) else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (val detail = tool.detail) {
             is ChatToolDetail.Command -> {
-                if (detail.command != tool.target || detail.output.isNotEmpty()) Printed(detail.command, detail.output)
+                val output = when {
+                    writing == null -> detail.output
+                    colors.paper -> stepped(writing)
+                    else -> writing.text
+                }
+                if (detail.command != tool.target || output.isNotEmpty()) Printed(detail.command, output)
                 if (detail.background) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(AppSymbol.SYNC, Modifier.size(10.dp), tint = colors.inkFaint)
@@ -941,7 +947,9 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                 }
             }
 
-            is ChatToolDetail.Plan -> SelectionContainer { ChatProse(detail.text, live = false) }
+            is ChatToolDetail.Plan -> SelectionContainer {
+                ChatProse(detail.text, live = writing != null, writing = writing)
+            }
 
             is ChatToolDetail.Agent -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

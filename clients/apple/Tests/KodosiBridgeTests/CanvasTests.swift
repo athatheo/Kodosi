@@ -2,7 +2,9 @@ import CoreGraphics
 import Foundation
 @testable import KodosiBridge
 @testable import KodosiDesign
+import Observation
 import SwiftUI
+import Synchronization
 import Testing
 
 private func canvasEvent(_ type: String, fields: [String: JSONValue] = [:]) throws -> RuntimeEvent {
@@ -223,6 +225,64 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     }
     #expect(command.detail == .command(command: "list", output: "🙂a\n…\n🧑β", background: true))
     #expect(plan.detail == .plan("αβ"))
+}
+
+@MainActor
+@Test func `chat search follows live plans and clipped previews without refreshing the transcript`() {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+         "detail":{"kind":"command","command":"list","output":""}}}},
+        {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":""}}}}
+    ]}}
+    """#.utf8))
+    let notified = Mutex(false)
+    withObservationTracking { _ = chat.items } onChange: { notified.withLock { $0 = true } }
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"toolText","id":"c","text":"before"},{"change":"toolText","id":"p","text":"first"}
+    ]}}
+    """#.utf8))
+    #expect(notified.withLock { $0 })
+    let rows = ChatRow.rows(chat.items, live: true)
+    let folded = ChatRow.rows(chat.items.reversed(), live: true)
+    func matches(_ query: String, in history: [ChatRow] = rows) -> [String] {
+        history.flatMap { $0.matches(query, includeLive: true) }.filter { $0.matches(query, in: chat) }.map(\.target)
+    }
+    #expect(matches("before") == ["c"])
+    #expect(matches("second").isEmpty)
+    notified.withLock { $0 = false }
+    withObservationTracking { _ = chat.items } onChange: { notified.withLock { $0 = true } }
+    chat.receive(Data(#"""
+    {"update":{"revision":3,"changes":[
+        {"change":"toolText","id":"c","text":"second","clip":{"head":0,"tail":6,"separator":""}},
+        {"change":"toolText","id":"p","text":" second"}
+    ]}}
+    """#.utf8))
+    #expect(!notified.withLock { $0 })
+    #expect(matches("before").isEmpty)
+    #expect(matches("list") == ["c"])
+    #expect(matches("SECOND") == ["c", "p"])
+    #expect(matches("SECOND", in: folded) == ["p", "c"])
+    chat.receive(Data(#"""
+    {"update":{"revision":4,"changes":[
+        {"change":"toolText","id":"p","text":" third"},{"change":"state","state":"working"}
+    ]}}
+    """#.utf8))
+    #expect(chat.writing("p")?.text == "first second third")
+    chat.receive(Data(#"""
+    {"update":{"revision":5,"changes":[
+        {"change":"item","item":{"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"done",
+         "detail":{"kind":"plan","text":"final"}}}}}
+    ]}}
+    """#.utf8))
+    #expect(notified.withLock { $0 })
+    #expect(chat.writing("p") == nil)
+    let settled = ChatRow.rows(chat.items, live: true)
+    #expect(settled.flatMap { $0.matches("final") }.map(\.target) == ["p"])
+    #expect(settled.flatMap { $0.matches("second") }.map(\.target) == ["c"])
 }
 
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {

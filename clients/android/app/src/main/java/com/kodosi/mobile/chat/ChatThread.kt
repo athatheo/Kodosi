@@ -242,11 +242,11 @@ internal fun ChatThread(
                     is ThreadEntry.Person -> entry.row
                     else -> null
                 }
-                row?.matchTargets(needle, includeLive = true)?.map { ChatFindHit(index, it) }.orEmpty()
+                row?.findHits(index, needle, includeLive = true).orEmpty()
             }
         }
         derivedStateOf(structuralEqualityPolicy()) {
-            candidates.filter { writings(it.targetId)?.text?.contains(needle, ignoreCase = true) != false }
+            candidates.filter { it.matches(needle, writings) }
         }
     }
     var match by rememberSaveable(needle) { mutableIntStateOf(0) }
@@ -420,7 +420,7 @@ private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFil
                 Text(stringResource(R.string.chat_mode_plan), style = KodosiType.caption, color = colors.inkFaint)
             }
             Spacer(Modifier.height(6.dp))
-            Answer(kind.text, kind.live, hold)
+            Answer(kind.text, kind.live, hold, writing(row.id, kind.live))
             kind.end?.let { TurnFoot(it, if (latest) kind.text else null) }
         }
 
