@@ -19,6 +19,7 @@ use super::{
     state::{Chat, ends_of, joined, start_of},
 };
 
+pub(super) const DELEGATION: &str = "collabAgentToolCall";
 const HISTORY: usize = 20;
 const IMPLEMENT: &str = "Implement the plan.";
 const MOST_THREADS: usize = 64;
@@ -1007,7 +1008,7 @@ impl Codex {
             return;
         }
         let detail = match kind {
-            "collabAgentToolCall" => Some(self.collab(chat, item)),
+            DELEGATION => Some(self.collab(chat, item)),
             "mcpToolCall" => Some(mcp_call(item)),
             _ => None,
         };
@@ -1574,6 +1575,14 @@ impl Agent for Codex {
         chat.take_back_all();
         self.calls.clear();
         self.stopped.clear();
+        self.children.clear();
+        // Old cards can outlive the bounded thread metadata cache.
+        chat.change_children(|child| {
+            child.state.is_open().then(|| ChatChild {
+                state: ToolState::Stopped,
+                ..child.clone()
+            })
+        });
         stop_open(chat);
         self.asked.clear();
         let closed = chat.close_asks(|_| true);
@@ -1974,33 +1983,12 @@ fn refresh_children(chat: &mut Chat, latest: &[ChatChild]) {
     if latest.is_empty() {
         return;
     }
-    let rows = chat
-        .items()
-        .iter()
-        .filter_map(|row| {
-            let ChatBody::Tool { tool } = &row.body else {
-                return None;
-            };
-            let Some(ToolDetail::Agent { children, .. }) = &tool.detail else {
-                return None;
-            };
-            children
-                .iter()
-                .any(|child| latest.iter().any(|new| new.id == child.id && new != child))
-                .then(|| row.id.clone())
-        })
-        .collect::<Vec<_>>();
-    for row in rows {
-        chat.change_tool(&row, |tool| {
-            if let Some(ToolDetail::Agent { children, .. }) = &mut tool.detail {
-                for child in children {
-                    if let Some(new) = latest.iter().find(|new| new.id == child.id) {
-                        child.clone_from(new);
-                    }
-                }
-            }
-        });
-    }
+    chat.change_children(|child| {
+        latest
+            .iter()
+            .find(|new| new.id == child.id && *new != child)
+            .cloned()
+    });
 }
 
 fn mcp_call(item: &Value) -> ToolDetail {
@@ -2143,7 +2131,7 @@ fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
 fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
     let (shown, subject) = match kind {
         "webSearch" => (ToolKind::Web, words(item, "query")),
-        "collabAgentToolCall" => (ToolKind::Agent, words(item, "prompt")),
+        DELEGATION => (ToolKind::Agent, words(item, "prompt")),
         "mcpToolCall" | "dynamicToolCall" => (ToolKind::Other, words(item, "tool")),
         "imageView" => (
             ToolKind::Read,

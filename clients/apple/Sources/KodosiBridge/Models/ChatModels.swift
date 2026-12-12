@@ -33,12 +33,13 @@ public struct ChatSnapshot: Decodable, Equatable, Sendable {
     public var asks: [ChatAsk]
     public var queued: [ChatQueued]
     public var tasks: [ChatTask]
+    public var helpers: [ChatHelper]
     public var commands: [ChatCommand]
     public var settings: [ChatSetting]
     public var peers: [ChatPeer]
 
     private enum Key: String, CodingKey {
-        case destination, revision, state, now, facts, items, asks, queued, tasks, commands, settings, peers
+        case destination, revision, state, now, facts, items, asks, queued, tasks, helpers, commands, settings, peers
     }
 
     public init(from decoder: any Decoder) throws {
@@ -52,6 +53,7 @@ public struct ChatSnapshot: Decodable, Equatable, Sendable {
         asks = try fields.decodeIfPresent([ChatAsk].self, forKey: .asks) ?? []
         queued = try fields.decodeIfPresent([ChatQueued].self, forKey: .queued) ?? []
         tasks = try fields.decodeIfPresent([ChatTask].self, forKey: .tasks) ?? []
+        helpers = try fields.decodeIfPresent([ChatHelper].self, forKey: .helpers) ?? []
         commands = try fields.decodeIfPresent([ChatCommand].self, forKey: .commands) ?? []
         settings = try fields.decodeIfPresent([ChatSetting].self, forKey: .settings) ?? []
         peers = try fields.decodeIfPresent([ChatPeer].self, forKey: .peers) ?? []
@@ -78,6 +80,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case asks([ChatAsk])
     case queued([ChatQueued])
     case tasks([ChatTask])
+    case helpers([ChatHelper])
     case commands([ChatCommand])
     case settings([ChatSetting])
     case peers([ChatPeer])
@@ -86,7 +89,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case reset(destination: String)
 
     private enum Key: String, CodingKey {
-        case change, destination, items, item, id, text, clip, asks, queued, tasks, commands, settings, peers, facts, state, now
+        case change, destination, items, item, id, text, clip, asks, queued, tasks, helpers, commands, settings, peers, facts, state, now
     }
 
     public init(from decoder: any Decoder) throws {
@@ -105,6 +108,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
         case "asks": self = try .asks(fields.decode([ChatAsk].self, forKey: .asks))
         case "queued": self = try .queued(fields.decode([ChatQueued].self, forKey: .queued))
         case "tasks": self = try .tasks(fields.decode([ChatTask].self, forKey: .tasks))
+        case "helpers": self = try .helpers(fields.decode([ChatHelper].self, forKey: .helpers))
         case "commands": self = try .commands(fields.decode([ChatCommand].self, forKey: .commands))
         case "settings": self = try .settings(fields.decode([ChatSetting].self, forKey: .settings))
         case "peers": self = try .peers(fields.decode([ChatPeer].self, forKey: .peers))
@@ -327,6 +331,15 @@ public struct ChatMCP: Decodable, Equatable, Sendable {
     public let output: String
     public let error: String
     public let ms: UInt64?
+}
+
+public struct ChatHelper: Identifiable, Decodable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let task: String
+    public let steps: Int
+    public let doing: ChatStep?
+    public let said: String
 }
 
 public struct ChatChild: Identifiable, Decodable, Equatable, Sendable {

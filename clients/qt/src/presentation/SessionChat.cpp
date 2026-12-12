@@ -1090,6 +1090,7 @@ std::optional<SessionChat::Snapshot> SessionChat::snapshotFrom(const QJsonObject
     chat.asks = value.value(QStringLiteral("asks")).toArray();
     chat.queued = value.value(QStringLiteral("queued")).toArray();
     chat.tasks = value.value(QStringLiteral("tasks")).toArray();
+    chat.helpers = value.value(QStringLiteral("helpers")).toArray();
     chat.commands = value.value(QStringLiteral("commands")).toArray();
     chat.settings = value.value(QStringLiteral("settings")).toArray();
     chat.peers = value.value(QStringLiteral("peers")).toArray();
@@ -1165,6 +1166,8 @@ bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
         chat.queued = change.value(QStringLiteral("queued")).toArray();
     } else if (kind == QStringLiteral("tasks")) {
         chat.tasks = change.value(QStringLiteral("tasks")).toArray();
+    } else if (kind == QStringLiteral("helpers")) {
+        chat.helpers = change.value(QStringLiteral("helpers")).toArray();
     } else if (kind == QStringLiteral("commands")) {
         chat.commands = change.value(QStringLiteral("commands")).toArray();
     } else if (kind == QStringLiteral("settings")) {
@@ -1185,6 +1188,7 @@ bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
         chat.items.clear();
         chat.asks = {};
         chat.tasks = {};
+        chat.helpers = {};
     } else {
         return false;
     }
@@ -2013,17 +2017,13 @@ void SessionChat::shape()
         emit tasksChanged();
     }
     QVariantList helpers;
-    for (const auto& item : m_chat->items) {
-        const auto tool = toolOf(item);
-        if (kindOf(item) != QStringLiteral("tool") || text(tool, "kind") != QStringLiteral("agent")
-            || text(tool, "state") != QStringLiteral("running"))
-            continue;
-        const auto detail = detailKind(tool) == QStringLiteral("agent") ? tool.value(QStringLiteral("detail")).toObject() : QJsonObject {};
-        const auto key = text(item, "id") + QStringLiteral(".said");
+    for (const auto& value : std::as_const(m_chat->helpers)) {
+        const auto detail = value.toObject();
+        const auto key = text(detail, "id") + QStringLiteral(".said");
         kept.insert(key);
         const auto lines = said(key, text(detail, "said"));
-        QVariantMap helper { { QStringLiteral("id"), text(item, "id") }, { QStringLiteral("kind"), text(detail, "name") },
-            { QStringLiteral("task"), text(tool, "target") }, { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
+        QVariantMap helper { { QStringLiteral("id"), text(detail, "id") }, { QStringLiteral("name"), text(detail, "name") },
+            { QStringLiteral("task"), text(detail, "task") }, { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
             { QStringLiteral("said"), lines.rich }, { QStringLiteral("saidWords"), lines.plain } };
         const auto doing = detail.value(QStringLiteral("doing")).toObject();
         if (!doing.isEmpty())

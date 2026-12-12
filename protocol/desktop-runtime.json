@@ -1058,6 +1058,94 @@
                   "required": [],
                   "type": "object"
                 },
+                "helpers": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "doing": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "oneOf": [
+                                  {
+                                    "const": "command"
+                                  },
+                                  {
+                                    "const": "read"
+                                  },
+                                  {
+                                    "const": "edit"
+                                  },
+                                  {
+                                    "const": "write"
+                                  },
+                                  {
+                                    "const": "search"
+                                  },
+                                  {
+                                    "const": "web"
+                                  },
+                                  {
+                                    "const": "agent"
+                                  },
+                                  {
+                                    "const": "skill"
+                                  },
+                                  {
+                                    "const": "question"
+                                  },
+                                  {
+                                    "const": "plan"
+                                  },
+                                  {
+                                    "const": "other"
+                                  }
+                                ]
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "said": {
+                        "type": "string"
+                      },
+                      "steps": {
+                        "format": "u32",
+                        "type": "integer"
+                      },
+                      "task": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "task",
+                      "steps",
+                      "said"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "items": {
                   "items": {
                     "additionalProperties": false,
@@ -5299,6 +5387,107 @@
                         "required": [
                           "change",
                           "tasks"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "change": {
+                            "const": "helpers"
+                          },
+                          "helpers": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "doing": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "oneOf": [
+                                            {
+                                              "const": "command"
+                                            },
+                                            {
+                                              "const": "read"
+                                            },
+                                            {
+                                              "const": "edit"
+                                            },
+                                            {
+                                              "const": "write"
+                                            },
+                                            {
+                                              "const": "search"
+                                            },
+                                            {
+                                              "const": "web"
+                                            },
+                                            {
+                                              "const": "agent"
+                                            },
+                                            {
+                                              "const": "skill"
+                                            },
+                                            {
+                                              "const": "question"
+                                            },
+                                            {
+                                              "const": "plan"
+                                            },
+                                            {
+                                              "const": "other"
+                                            }
+                                          ]
+                                        },
+                                        "target": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "said": {
+                                  "type": "string"
+                                },
+                                "steps": {
+                                  "format": "u32",
+                                  "type": "integer"
+                                },
+                                "task": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "task",
+                                "steps",
+                                "said"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "change",
+                          "helpers"
                         ],
                         "type": "object"
                       },

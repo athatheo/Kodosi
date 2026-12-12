@@ -42,6 +42,8 @@ Item {
     readonly property string mentionQuery: (field.activeFocus || peerMenu.visible) && root.dismissed !== fragment ? fragment : ""
     readonly property var mentions: root.suggestions.length > 0 ? []
         : Mentions.suggestions(root.mentionQuery, Mentions.peerTargets(root.chat.peers), "")
+    readonly property bool offersCommands: suggestions.length > 0 && !away && chat.canWrite
+    readonly property bool offersMentions: mentions.length > 0 && !away && chat.canWrite
     property int picked: 0
     property int highlighted: 0
     property string dismissed: ""
@@ -180,7 +182,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Math.min(implicitHeight, 56)
-            visible: implicitHeight > 0
+            // A hidden layout may not measure newly arrived rows. Show it
+            // from the content first so an empty dock can grow again.
+            visible: activity.hasContent || questions.count > 0 || notices.count > 0 || root.away
+                || root.offersCommands || root.offersMentions
             implicitHeight: stack.implicitHeight
             contentHeight: stack.height
             contentWidth: width
@@ -220,6 +225,7 @@ Item {
                     onPictureOpened: name => root.pictureOpened(name)
                 }
                 Repeater {
+                    id: questions
                     model: root.chat.ask.id ? [root.chat.ask] : []
                     ChatAskCard {
                         required property var modelData
@@ -237,6 +243,7 @@ Item {
                     }
                 }
                 Repeater {
+                    id: notices
                     readonly property string warning: !root.chat.unconfirmed ? ""
                         : root.chat.canWrite ? qsTr("Your answer was not confirmed. Check before sending again.")
                         : qsTranslate("ReconnectingNotice", "Reconnecting")
@@ -288,7 +295,7 @@ Item {
                     Layout.fillHeight: true
                     Layout.minimumHeight: Math.min(implicitHeight, rowHeight + 8)
                     implicitHeight: Math.min(commandView.contentHeight, rowHeight * 6.5) + 8
-                    visible: root.suggestions.length > 0 && !root.away && root.chat.canWrite
+                    visible: root.offersCommands
                     objectName: "chat.commands"
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Commands")
@@ -400,7 +407,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.minimumHeight: 42
-                    visible: root.mentions.length > 0 && !root.away && root.chat.canWrite
+                    visible: root.offersMentions
                     suggestions: root.mentions
                     highlighted: root.highlighted
                     look: root.look

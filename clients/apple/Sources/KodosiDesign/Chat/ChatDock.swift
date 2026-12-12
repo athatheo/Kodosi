@@ -91,7 +91,7 @@ struct ChatDock<ModelKey: View>: View {
         let ask = chat.displayedQuestion
         let away = chat.loaded && chat.state == .away
         let tasks = chat.tasks.contains { $0.state != .done } ? chat.tasks : []
-        let helpers = chat.workingHelpers.helpers
+        let helpers = chat.workingHelpers
         let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
             if !tasks.isEmpty || !helpers.isEmpty || !waiting.isEmpty {
@@ -514,27 +514,6 @@ private struct ChatDockFailure: View {
     }
 }
 
-struct ChatHelper: Identifiable, Equatable {
-    let id: String
-    let kind: String
-    let task: String
-    let steps: Int
-    let doing: ChatStep?
-    let said: String
-}
-
-extension [ChatItem] {
-    var helpers: [ChatHelper] {
-        compactMap { item in
-            guard case let .tool(tool) = item.body else { return nil }
-            guard case let .agent(kind, steps, doing, said, _)? = tool.detail else {
-                return ChatHelper(id: item.id, kind: "", task: tool.target, steps: 0, doing: nil, said: "")
-            }
-            return ChatHelper(id: item.id, kind: kind, task: tool.target, steps: steps, doing: doing, said: said)
-        }
-    }
-}
-
 private struct ChatDockActivity: View {
     let chat: SessionChat
     let agent: AgentKind
@@ -546,7 +525,7 @@ private struct ChatDockActivity: View {
     // Keep disclosure state when the available room changes or the keyboard appears.
     @State private var reading: String?
     @State private var tasksOpen = false
-    @State private var helpersOpen = true
+    @State private var helpersOpen = false
     @State private var saying: Set<String> = []
 
     var body: some View {
@@ -625,46 +604,54 @@ private struct ChatHelperLine: View {
     let press: () -> Void
 
     var body: some View {
-        Button(action: press) {
-            HStack(alignment: .top, spacing: 8) {
-                AgentMark(kind: agent, size: 18, activity: .working).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    title
-                    if helper.doing != nil || helper.steps > 0 {
-                        HStack(spacing: 6) {
-                            if let doing = helper.doing {
-                                StepSymbol(kind: doing.kind)
-                                Text(verbatim: doing.target).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted)
-                                    .lineLimit(1).truncationMode(.middle)
-                            }
+        if helper.said.isEmpty {
+            content.accessibilityElement(children: .combine)
+        } else {
+            Button(action: press) { content }
+                .buttonStyle(.plain)
+                .help(says ? Text("Hide what the helper said", bundle: .module) : Text("Show what the helper said", bundle: .module))
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(says ? Text("Hide what the helper said", bundle: .module) : Text("Show what the helper said", bundle: .module))
+        }
+    }
+
+    private var content: some View {
+        HStack(alignment: .top, spacing: 8) {
+            AgentMark(kind: agent, size: 18, activity: .working).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                if helper.doing != nil || helper.steps > 0 {
+                    HStack(spacing: 6) {
+                        if let doing = helper.doing {
+                            StepSymbol(kind: doing.kind)
+                            Text(verbatim: doing.target).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                        if helper.steps > 0 {
                             Text("\(helper.steps) steps", bundle: .module).appTextStyle(.caption).fontWeight(.regular)
                                 .foregroundStyle(theme.colors.inkFaint).monospacedDigit().fixedSize()
                         }
                     }
-                    if says, !helper.said.isEmpty {
-                        AgentLines(text: helper.said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                            .lineLimit(6).padding(.top, 2)
-                            .transition(.opacity)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if says, !helper.said.isEmpty {
+                    AgentLines(text: helper.said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        .lineLimit(6).padding(.top, 2)
+                        .transition(.opacity)
+                }
             }
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .help(says ? Text("Hide what the helper said", bundle: .module) : Text("Show what the helper said", bundle: .module))
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(says ? Text("Hide what the helper said", bundle: .module) : Text("Show what the helper said", bundle: .module))
+        .contentShape(Rectangle())
     }
 
     private var title: some View {
         HStack(spacing: 0) {
-            if !helper.kind.isEmpty {
-                Text(verbatim: helper.kind).fontWeight(.semibold).foregroundStyle(theme.colors.ink).fixedSize()
+            if !helper.name.isEmpty {
+                Text(verbatim: helper.name).fontWeight(.semibold).foregroundStyle(theme.colors.ink).layoutPriority(1)
             }
             if !helper.task.isEmpty {
-                Text(verbatim: helper.kind.isEmpty ? helper.task : " \(helper.task)")
-                    .foregroundStyle(helper.kind.isEmpty ? theme.colors.ink : theme.colors.inkMuted)
+                Text(verbatim: helper.name.isEmpty ? helper.task : " \(helper.task)")
+                    .foregroundStyle(helper.name.isEmpty ? theme.colors.ink : theme.colors.inkMuted)
                     .truncationMode(.tail)
             }
         }

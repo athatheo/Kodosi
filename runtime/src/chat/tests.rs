@@ -58,7 +58,7 @@ impl Play {
     }
 
     fn at_home(agent: Box<dyn Agent>, home: &str) -> Self {
-        let chat = Chat::at_home(Some(home.to_owned()));
+        let mut chat = Chat::at_home(Some(home.to_owned()));
         Self {
             view: chat.snapshot(),
             chat,
@@ -209,6 +209,7 @@ impl Play {
                 ChatChange::Asks { asks } => self.view.asks.clone_from(asks),
                 ChatChange::Queued { queued } => self.view.queued.clone_from(queued),
                 ChatChange::Tasks { tasks } => self.view.tasks.clone_from(tasks),
+                ChatChange::Helpers { helpers } => self.view.helpers.clone_from(helpers),
                 ChatChange::Commands { commands } => self.view.commands.clone_from(commands),
                 ChatChange::Settings { settings } => self.view.settings.clone_from(settings),
                 ChatChange::Peers { peers } => self.view.peers.clone_from(peers),
@@ -222,6 +223,7 @@ impl Play {
                     self.view.items.clear();
                     self.view.asks.clear();
                     self.view.tasks.clear();
+                    self.view.helpers.clear();
                 }
             }
         }
@@ -1148,15 +1150,115 @@ fn codex_keeps_delegated_work_current_across_history_and_live_activity() {
             children[0].clone()
         };
         assert_eq!(child(&play).state, ToolState::Done);
+        assert!(play.view.helpers.is_empty());
         assert_eq!(child(&play).model, "small");
         assert_eq!(child(&play).name, "research");
         codex_note(&mut play, "item/completed", activity("note", "interacted"));
         assert_eq!(child(&play).state, ToolState::Done);
         codex_note(&mut play, "item/completed", activity("back", "started"));
         assert_eq!(child(&play).state, ToolState::Running);
+        assert_eq!(play.view.helpers[0].name, "research");
         codex_note(&mut play, "item/completed", activity("stop", "interrupted"));
         assert_eq!(child(&play).state, ToolState::Stopped);
+        assert!(play.view.helpers.is_empty());
         assert_eq!(play.answers(), ["One answer."]);
+    }
+}
+
+#[test]
+fn codex_counts_workers_once_across_launch_wait_and_late_completion() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"parent"}}));
+    let running = |play: &mut Play, n| {
+        assert_eq!(play.chat.activity().helper_count(), n);
+        assert_eq!(play.view.helpers.len(), usize::from(n));
+    };
+    let activity = |id, kind| {
+        json!({"turnId":"parent","item":{
+            "type":"subAgentActivity","id":id,"kind":kind,"agentThreadId":"first",
+            "agentPath":"/root/check","model":"small"
+        }})
+    };
+    codex_note(&mut play, "item/completed", activity("launch", "started"));
+    running(&mut play, 1);
+    assert_eq!(play.view.helpers[0].name, "check");
+    assert_eq!(play.view.helpers[0].task, "small");
+    let parent = play.agent.conversation().unwrap().to_owned();
+    codex_note(
+        &mut play,
+        "thread/started",
+        json!({"thread":{
+            "id":"second", "parentThreadId":parent, "agentNickname":"review", "model":"large"
+        }}),
+    );
+    let call = |id, op, state| {
+        json!({"turnId":"parent","item":{
+            "type":"collabAgentToolCall","id":id,"tool":op,"status":state,
+            "receiverThreadIds":["first","second"],
+            "agentsStates":{"first":{"status":"running"},"second":{"status":"running"}}
+        }})
+    };
+    codex_note(
+        &mut play,
+        "item/completed",
+        call("delegation", "spawnAgent", "completed"),
+    );
+    running(&mut play, 2);
+    let initial = play.view.helpers.clone();
+    assert_eq!(initial[1].name, "review");
+    let at = play.changes.len();
+    codex_note(
+        &mut play,
+        "item/started",
+        call("waiting", "wait", "inProgress"),
+    );
+    running(&mut play, 2);
+    codex_note(
+        &mut play,
+        "item/completed",
+        call("waiting", "wait", "completed"),
+    );
+    running(&mut play, 2);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"parent","status":"completed"}}),
+    );
+    running(&mut play, 2);
+    assert_eq!(play.view.helpers, initial);
+    assert!(
+        !play.changes[at..]
+            .iter()
+            .any(|change| matches!(change, ChatChange::Helpers { .. }))
+    );
+    codex_note(&mut play, "item/completed", activity("ended", "completed"));
+    running(&mut play, 1);
+    assert_eq!(play.view.helpers, initial[1..]);
+    play.take(&json!({"k":"end"}));
+    running(&mut play, 0);
+}
+
+#[test]
+fn codex_disconnect_stops_workers_even_when_their_thread_metadata_has_expired() {
+    let mut play = Play::codex(&[], &[]);
+    for index in 0..65 {
+        codex_note(
+            &mut play,
+            "item/completed",
+            json!({"item":{
+                "type":"subAgentActivity","id":format!("launch{index}"),"kind":"started",
+                "agentThreadId":format!("thread{index}"),"agentPath":format!("/root/worker{index}")
+            }}),
+        );
+    }
+    assert_eq!(play.view.helpers.len(), 65);
+    play.take(&json!({"k":"end"}));
+    assert!(play.view.helpers.is_empty());
+    for tool in play.tools() {
+        let Some(ToolDetail::Agent { children, .. }) = &tool.detail else {
+            panic!("expected a delegation");
+        };
+        assert_eq!(children[0].state, ToolState::Stopped);
     }
 }
 
@@ -2254,26 +2356,26 @@ fn activity_counts_only_visible_running_tools() {
             pictures: vec![],
         }),
     };
-    assert_eq!(chat.activity().helpers, 0);
+    assert_eq!(chat.activity().helper_count(), 0);
     let first = chat.push(0, helper());
-    assert_eq!(chat.activity().helpers, 1);
+    assert_eq!(chat.activity().helper_count(), 1);
     chat.change_tool(&first, |tool| tool.state = ToolState::Done);
-    assert_eq!(chat.activity().helpers, 0);
+    assert_eq!(chat.activity().helper_count(), 0);
     chat.put(&first, helper());
-    assert_eq!(chat.activity().helpers, 1);
+    assert_eq!(chat.activity().helper_count(), 1);
     chat.remove(&first);
-    assert_eq!(chat.activity().helpers, 0);
+    assert_eq!(chat.activity().helper_count(), 0);
     chat.push(0, helper());
     for _ in 1..MOST_ITEMS {
         chat.push(0, agent::answer("next", false));
     }
-    assert_eq!(chat.activity().helpers, 1);
+    assert_eq!(chat.activity().helper_count(), 1);
     chat.push(0, agent::answer("last", false));
-    assert_eq!(chat.activity().helpers, 0);
+    assert_eq!(chat.activity().helper_count(), 0);
     chat.push(0, helper());
-    assert_eq!(chat.activity().helpers, 1);
+    assert_eq!(chat.activity().helper_count(), 1);
     chat.reset();
-    assert_eq!(chat.activity().helpers, 0);
+    assert_eq!(chat.activity().helper_count(), 0);
 }
 
 #[test]

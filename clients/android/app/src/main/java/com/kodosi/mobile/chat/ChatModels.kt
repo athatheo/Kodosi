@@ -25,6 +25,7 @@ data class ChatSnapshot(
     val asks: List<ChatAsk> = emptyList(),
     val queued: List<ChatQueued> = emptyList(),
     val tasks: List<ChatTask> = emptyList(),
+    val helpers: List<ChatHelper> = emptyList(),
     val commands: List<ChatCommand> = emptyList(),
     val settings: List<ChatSetting> = emptyList(),
     val peers: List<ChatPeer> = emptyList()
@@ -74,6 +75,10 @@ sealed interface ChatChange {
     @Serializable
     @SerialName("tasks")
     data class Tasks(val tasks: List<ChatTask>) : ChatChange
+
+    @Serializable
+    @SerialName("helpers")
+    data class Helpers(val helpers: List<ChatHelper>) : ChatChange
 
     @Serializable
     @SerialName("commands")
@@ -369,6 +374,16 @@ sealed interface ChatToolDetail {
         val children: List<ChatChild> = emptyList()
     ) : ChatToolDetail
 }
+
+@Serializable
+data class ChatHelper(
+    val id: String,
+    val name: String,
+    val task: String,
+    val steps: Int,
+    val doing: ChatStep? = null,
+    val said: String
+)
 
 @Serializable
 data class ChatChild(val id: String, val name: String, val model: String, val state: ChatToolState, val text: String)

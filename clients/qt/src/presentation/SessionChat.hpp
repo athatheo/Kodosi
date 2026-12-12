@@ -161,6 +161,7 @@ private:
         QJsonArray asks;
         QJsonArray queued;
         QJsonArray tasks;
+        QJsonArray helpers;
         QJsonArray commands;
         QJsonArray settings;
         QJsonArray peers;
