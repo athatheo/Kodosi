@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use bytes::Bytes;
 use objc2_application_services::{
@@ -31,8 +31,13 @@ const COPIES_EVERY: Duration = Duration::from_millis(500);
 pub(super) enum Event {
     Stopped,
     Failed(u64, String),
-    Copied(isize, String),
+    Copied {
+        generation: u64,
+        seen: isize,
+        text: String,
+    },
     Changed,
+    Listed(Option<Content>),
 }
 
 pub(super) fn print_access() {
@@ -70,6 +75,36 @@ pub(super) fn serve(
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
+// A listing can take longer than a refresh interval. Keep at most one native
+// request outstanding and retire its result across a lock or permission change.
+#[derive(Default, PartialEq, Eq)]
+enum Listing {
+    #[default]
+    Idle,
+    Waiting,
+    Retired,
+}
+
+impl Listing {
+    fn start(&mut self) -> bool {
+        if *self != Self::Idle {
+            return false;
+        }
+        *self = Self::Waiting;
+        true
+    }
+
+    fn retire(&mut self) {
+        if *self == Self::Waiting {
+            *self = Self::Retired;
+        }
+    }
+
+    fn finish(&mut self) -> bool {
+        std::mem::take(self) == Self::Waiting
+    }
+}
+
 struct Session {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
@@ -78,10 +113,10 @@ struct Session {
     slept: bool,
     watched: bool,
     power: Power,
+    listing: Listing,
     content: Option<Content>,
     sources: Sources,
     capture: Option<Capture>,
-    frames: Option<Arc<Frames>>,
     hands: Hands,
     clipboard: Clipboard,
 }
@@ -96,10 +131,10 @@ impl Session {
             slept: false,
             watched: false,
             power: Power::default(),
+            listing: Listing::Idle,
             content: None,
             sources: Sources::default(),
             capture: None,
-            frames: None,
             hands: Hands::new(),
             clipboard: Clipboard::new(),
         }
@@ -117,7 +152,6 @@ impl Session {
             away: self.away,
         })
         .await;
-        self.look().await;
     }
 
     async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
@@ -139,7 +173,7 @@ impl Session {
                 }
                 Some(event) = events.recv() => self.event(event).await,
                 _ = looking.tick() => self.look().await,
-                _ = copies.tick(), if self.capture.is_some() => self.copies(),
+                _ = copies.tick(), if self.active().is_some() => self.copies(),
             }
         }
         self.stop().await;
@@ -147,6 +181,7 @@ impl Session {
 
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
+            ToHelper::Capture { .. } if self.away.is_some() || !self.access.screen => {}
             ToHelper::Capture {
                 generation,
                 source,
@@ -189,7 +224,11 @@ impl Session {
                     self.look().await;
                 }
             }
-            ToHelper::Clipboard { text } => self.clipboard.put(&text),
+            ToHelper::Clipboard { text } => {
+                if self.active().is_some() {
+                    self.clipboard.put(&text);
+                }
+            }
             ToHelper::Ask => {
                 if !self.access.screen {
                     CGRequestScreenCaptureAccess();
@@ -197,16 +236,7 @@ impl Session {
                     ask_control();
                 }
             }
-            ToHelper::Look => {
-                let access = access();
-                if access != self.access {
-                    self.access = access;
-                    if self.capture.is_some() {
-                        app::listen(access.input);
-                    }
-                }
-                self.tell(FromHelper::Access { access }).await;
-            }
+            ToHelper::Look => self.check_access(true).await,
             ToHelper::Quit => return false,
         }
         true
@@ -218,26 +248,22 @@ impl Session {
         wanted: Wanted,
         settings: Settings,
     ) -> Result<(), String> {
-        if !self.access.screen {
-            return Err("Kodosi Screen may not record the screen".to_owned());
-        }
         let content = self
             .content
             .as_ref()
             .ok_or("Kodosi Screen has not listed the screens yet")?;
-        if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
-            && frames.generation == generation
+        if let Some(capture) = &self.capture
+            && capture.frames.generation == generation
         {
-            frames.encode_as(settings);
+            capture.frames.encode_as(settings);
             return capture.update(content, wanted).await;
         }
         if let Some(earlier) = self.capture.take() {
+            self.hands.let_go();
             earlier.stop().await;
-        } else {
-            self.clipboard.settle();
         }
+        self.clipboard.settle();
         let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
-        self.frames = Some(Arc::clone(&frames));
         self.capture = Some(Capture::start(content, wanted, frames).await?);
         self.power.keep_awake(true);
         app::follow(Some(wanted.source));
@@ -254,7 +280,6 @@ impl Session {
             capture.stop().await;
         }
         self.power.keep_awake(false);
-        self.frames = None;
     }
 
     async fn fail(&mut self, generation: u64, problem: String) {
@@ -276,29 +301,49 @@ impl Session {
             }
             Event::Failed(generation, problem) => {
                 if self
-                    .frames
-                    .as_ref()
-                    .is_some_and(|frames| frames.generation == generation)
+                    .active()
+                    .is_some_and(|capture| capture.frames.generation == generation)
                 {
                     self.fail(generation, problem).await;
                 }
             }
-            Event::Changed => self.look().await,
-            Event::Copied(seen, text) => {
-                if seen == self.clipboard.seen() {
+            Event::Changed => {
+                self.listing.retire();
+                self.look().await;
+            }
+            Event::Listed(content) => self.listed(content).await,
+            Event::Copied {
+                generation,
+                seen,
+                text,
+            } => {
+                if self
+                    .active()
+                    .is_some_and(|capture| capture.frames.generation == generation)
+                    && seen == self.clipboard.seen()
+                {
                     self.tell(FromHelper::Copied { text }).await;
                 }
             }
         }
     }
 
+    fn active(&self) -> Option<&Capture> {
+        self.capture
+            .as_ref()
+            .filter(|_| self.away.is_none() && self.access.screen)
+    }
+
     fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
-        if let Some(frames) = &self.frames {
-            frames.encoder(work);
+        if let Some(capture) = self.active() {
+            capture.frames.encoder(work);
         }
     }
 
     fn copies(&mut self) {
+        let Some(generation) = self.active().map(|capture| capture.frames.generation) else {
+            return;
+        };
         if !self.clipboard.changed() {
             return;
         }
@@ -306,13 +351,17 @@ impl Session {
         let events = self.events.clone();
         tokio::spawn(async move {
             if let Ok(Some(text)) = tokio::task::spawn_blocking(clipboard::copied).await {
-                drop(events.send(Event::Copied(seen, text)));
+                drop(events.send(Event::Copied {
+                    generation,
+                    seen,
+                    text,
+                }));
             }
         });
     }
 
     async fn play(&mut self, input: &Input) {
-        let Some(source) = self.capture.as_ref().map(|capture| capture.source) else {
+        let Some(source) = self.active().map(|capture| capture.source) else {
             return;
         };
         if hand::busy() && !lets_go(input) {
@@ -338,20 +387,54 @@ impl Session {
     }
 
     async fn look(&mut self) {
-        self.check_access().await;
+        self.check_access(false).await;
         let away = self.away_now();
-        if away.is_none()
-            && self.access.screen
-            && let Ok(content) = Content::now().await
-        {
-            let sources = content.sources();
-            self.content = Some(content);
-            if !same(&sources, &self.sources) {
-                self.sources = sources.clone();
-                self.tell(FromHelper::Sources { sources }).await;
-            }
+        if away.is_some() || !self.access.screen {
+            self.listing.retire();
+            self.set_away(away).await;
+        } else if self.listing.start() {
+            let events = self.events.clone();
+            Content::request(move |content| {
+                drop(events.send(Event::Listed(content)));
+            });
         }
+    }
+
+    async fn listed(&mut self, content: Option<Content>) {
+        if !self.listing.finish() {
+            self.look().await;
+            return;
+        }
+        let Some(content) = content else {
+            return;
+        };
+        // A lock notification can still be queued behind the reply.
+        if let Some(away) = power::session_away() {
+            self.slept = false;
+            self.set_away(Some(away)).await;
+            return;
+        }
+        if !CGPreflightScreenCaptureAccess() {
+            self.check_access(false).await;
+            return;
+        }
+        // Preserve the order on wake. The host resumes capture as soon as it
+        // hears that the desktop is available, so install its fresh sources first.
+        let sources = content.sources();
+        self.content = Some(content);
+        if !same(&sources, &self.sources) {
+            self.sources = sources.clone();
+            self.tell(FromHelper::Sources { sources }).await;
+        }
+        self.set_away(None).await;
+    }
+
+    async fn set_away(&mut self, away: Option<Away>) {
         if away != self.away {
+            if away.is_some() {
+                self.hands.let_go();
+                self.content = None;
+            }
             self.away = away;
             self.tell(FromHelper::Away { away }).await;
         }
@@ -370,14 +453,30 @@ impl Session {
         (asleep && slept).then_some(Away::Asleep)
     }
 
-    async fn check_access(&mut self) {
+    async fn check_access(&mut self, reply: bool) {
         let access = access();
-        if access != self.access {
-            self.access = access;
-            if self.capture.is_some() {
-                app::listen(access.input);
+        let old = std::mem::replace(&mut self.access, access);
+        if old != access {
+            if !access.screen {
+                self.listing.retire();
+                self.content = None;
             }
+            if self.capture.is_some() {
+                if !access.input || !access.screen {
+                    self.hands.let_go();
+                }
+                app::listen(access.input && access.screen);
+            }
+        }
+        if reply || old != access {
             self.tell(FromHelper::Access { access }).await;
+        }
+        if old.screen && !access.screen {
+            self.sources = Sources::default();
+            self.tell(FromHelper::Sources {
+                sources: Sources::default(),
+            })
+            .await;
         }
     }
 
@@ -387,12 +486,14 @@ impl Session {
 }
 
 fn same(sources: &Sources, known: &Sources) -> bool {
-    let by_id = |sources: &Sources| {
-        let mut windows = sources.windows.clone();
-        windows.sort_by_key(|window| window.id);
+    fn by_id(sources: &Sources) -> Vec<&screen::link::Window> {
+        let mut windows: Vec<_> = sources.windows.iter().collect();
+        windows.sort_unstable_by_key(|window| window.id);
         windows
-    };
-    sources.displays == known.displays && by_id(sources) == by_id(known)
+    }
+    sources.displays == known.displays
+        && (sources.windows == known.windows
+            || (sources.windows.len() == known.windows.len() && by_id(sources) == by_id(known)))
 }
 
 fn ask_control() {
@@ -410,5 +511,49 @@ fn access() -> Access {
         screen: CGPreflightScreenCaptureAccess(),
         // SAFETY: `AXIsProcessTrusted` takes no arguments and queries this process's Accessibility grant.
         input: unsafe { AXIsProcessTrusted() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Listing, same};
+    use screen::link::{Sources, Window};
+
+    #[test]
+    fn a_slow_listing_is_coalesced_and_cannot_cross_a_lock() {
+        let mut listing = Listing::default();
+        assert!(listing.start());
+        assert!(!listing.start());
+        listing.retire();
+        listing.retire();
+        assert!(!listing.start());
+        assert!(!listing.finish());
+        assert!(listing.start());
+        assert!(listing.finish());
+        assert!(!listing.finish());
+    }
+
+    #[test]
+    fn order_changes_are_free_but_a_renamed_window_is_published() {
+        let known = Sources {
+            displays: Vec::new(),
+            windows: [1, 2]
+                .map(|id| Window {
+                    id,
+                    app: "Editor".into(),
+                    title: format!("Document {id}"),
+                    width: 400.0,
+                    height: 300.0,
+                    scale: 2.0,
+                })
+                .into(),
+        };
+        let mut current = known.clone();
+        current.windows.reverse();
+        assert!(same(&current, &known));
+        current.windows[0].title.push('!');
+        assert!(!same(&current, &known));
+        current.windows.clear();
+        assert!(!same(&current, &known));
     }
 }

@@ -47,7 +47,7 @@ pub(super) struct Capture {
     pub(super) source: Source,
     stream: Retained<SCStream>,
     configuration: Retained<SCStreamConfiguration>,
-    frames: Arc<Frames>,
+    pub(super) frames: Arc<Frames>,
     _taker: Retained<Taker>,
     _queue: DispatchRetained<DispatchQueue>,
 }

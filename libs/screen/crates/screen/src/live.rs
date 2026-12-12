@@ -916,6 +916,14 @@ impl Live {
     }
 
     fn next_source(&self) -> Option<Source> {
+        // A permission loss clears the list. Keep the selection private until the
+        // helper lists sources again instead of replacing a window with the desktop.
+        if !self.access.screen
+            && self.sources.displays.is_empty()
+            && self.sources.windows.is_empty()
+        {
+            return self.source;
+        }
         let shown = self
             .source
             .filter(|source| self.sources.size(*source).is_some());
@@ -1041,11 +1049,14 @@ impl Live {
         if self.capture.is_none() {
             self.resizing = None;
         }
-        let (width, height) = self.resizing.unwrap_or_else(|| {
-            self.source
-                .and_then(|source| self.sources.size(source))
-                .map_or((0.0, 0.0), |(width, height, _)| (width, height))
+        let shown = self.source.and_then(|source| {
+            let (width, height, _) = self.sources.size(source)?;
+            Some((source, (width, height)))
         });
+        let (width, height) = self
+            .resizing
+            .or_else(|| shown.map(|(_, size)| size))
+            .unwrap_or_default();
         let control = self.control.as_deref();
         let mut copied = self
             .copied
@@ -1061,7 +1072,7 @@ impl Live {
             seat.mailbox.put(State {
                 sources: (!std::mem::replace(&mut seat.has_sources, true))
                     .then(|| self.sources.clone()),
-                source: self.source,
+                source: shown.map(|(source, _)| source),
                 width,
                 height,
                 pointer: self.pointer,
@@ -1704,6 +1715,91 @@ mod tests {
         for index in 0..computer.viewers.len() {
             assert_eq!(computer.picture(index).await.data.as_ref(), b"new");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn refreshing_access_keeps_the_chosen_window_when_its_list_returns() {
+        let mut computer = Computer::start().await;
+        let mailbox = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        computer.generation().await;
+        let sources = Sources {
+            displays: vec![Display {
+                id: 1,
+                width: 1512.0,
+                height: 982.0,
+                scale: 2.0,
+            }],
+            windows: vec![crate::link::Window {
+                id: 32,
+                app: "Editor".into(),
+                title: "Note".into(),
+                width: 700.0,
+                height: 500.0,
+                scale: 2.0,
+            }],
+        };
+        computer
+            .tell(FromHelper::Sources {
+                sources: sources.clone(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(State {
+                sources: Some(seen),
+                ..
+            })) = mailbox.take()
+                && !seen.windows.is_empty()
+            {
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        let window = Source::Window { id: 32 };
+        computer
+            .say("phone", ToScreen::Show { source: window })
+            .await;
+        let selected = computer.generation().await;
+        computer
+            .tell(FromHelper::Access {
+                access: Access::default(),
+            })
+            .await;
+        computer
+            .tell(FromHelper::Sources {
+                sources: Sources::default(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = mailbox.take()
+                && state.sources == Some(Sources::default())
+            {
+                assert!(state.source.is_none());
+                assert!(!state.access.screen);
+                break;
+            }
+            mailbox.ready.notified().await;
+        }
+        computer
+            .tell(FromHelper::Access {
+                access: Access {
+                    screen: true,
+                    input: true,
+                },
+            })
+            .await;
+        computer.tell(FromHelper::Sources { sources }).await;
+        let (current, resumed) = computer
+            .next(|message| match message {
+                ToHelper::Capture {
+                    source, generation, ..
+                } => Some((generation, source)),
+                _ => None,
+            })
+            .await;
+        assert_ne!(current, selected);
+        assert_eq!(resumed, window);
     }
 
     #[tokio::test(start_paused = true)]

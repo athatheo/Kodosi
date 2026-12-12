@@ -1,5 +1,3 @@
-use std::sync::{Mutex, PoisonError};
-
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFString, CGPoint, CGRect};
@@ -11,7 +9,6 @@ use objc2_core_graphics::{
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCDisplay, SCShareableContent, SCWindow};
 use screen::link::{Display, Source, Sources, Window};
-use tokio::sync::oneshot;
 
 use super::{item, rect, value};
 
@@ -24,33 +21,17 @@ pub(super) struct Content(Retained<SCShareableContent>);
 unsafe impl Send for Content {}
 
 impl Content {
-    pub(super) async fn now() -> Result<Self, String> {
-        let (done, finished) = oneshot::channel();
-        let done = Mutex::new(Some(done));
-        let block = RcBlock::new(
-            move |content: *mut SCShareableContent, error: *mut NSError| {
-                // SAFETY: `content` and `error` are each null or valid during the call.
-                let answer =
-                    match unsafe { (Retained::retain(content), error.as_ref()) } {
-                        (Some(content), _) => Ok(Self(content)),
-                        (None, error) => Err(error
-                            .map_or_else(|| "macOS listed no screens".to_owned(), super::describe)),
-                    };
-                let done = done.lock().unwrap_or_else(PoisonError::into_inner).take();
-                if let Some(done) = done {
-                    drop(done.send(answer));
-                }
-            },
-        );
-        // SAFETY: `block` matches the completion handler's content and error parameters.
+    pub(super) fn request(done: impl Fn(Option<Self>) + Send + Sync + 'static) {
+        let block = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
+            // SAFETY: the immutable snapshot is null or valid for this callback.
+            done(unsafe { Retained::retain(content) }.map(Self));
+        });
+        // SAFETY: the completion block takes the framework's nullable content and error.
         unsafe {
             SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
                 true, true, &block,
             );
         }
-        finished
-            .await
-            .unwrap_or_else(|_| Err("macOS did not answer".to_owned()))
     }
 
     pub(super) fn sources(&self) -> Sources {
