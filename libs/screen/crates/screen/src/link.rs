@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
@@ -93,12 +93,14 @@ pub enum FromHelper {
         away: Option<Away>,
     },
     Pointer {
+        generation: u64,
         pointer: Option<Pointer>,
     },
     Shape {
         shape: Shape,
     },
     Copied {
+        generation: u64,
         text: String,
     },
     Stopped,
@@ -378,6 +380,7 @@ mod tests {
     #[tokio::test]
     async fn messages_and_frames_come_back_as_they_went() {
         let said = FromHelper::Pointer {
+            generation: 17,
             pointer: Some(Pointer {
                 x: 4.5,
                 y: 9.0,

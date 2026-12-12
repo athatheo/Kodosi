@@ -27,7 +27,7 @@ use pipewire::{
     stream::{StreamFlags, StreamRc, StreamState},
     sys as pw_sys,
 };
-use screen::link::{self, FromHelper, Pointer, Shape};
+use screen::link::{Pointer, Shape};
 use stream::Region;
 use stream_encode::{Crop, Dmabuf, Imported, Picture};
 use tokio::sync::mpsc;
@@ -163,7 +163,7 @@ fn work(
                     return;
                 }
                 *current = None;
-                let pointing = Pointing::new(say.clone(), Arc::clone(&hand));
+                let pointing = Pointing::new(say.clone(), frames.generation, Arc::clone(&hand));
                 let generation = frames.generation;
                 match Shown::start(&core, wanted, frames, pointing, events.clone()) {
                     Ok(started) => *current = Some(started),
@@ -371,6 +371,7 @@ impl Drawing {
     fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) {
         if !Arc::ptr_eq(&self.frames, &frames) {
             self.imported.clear();
+            self.pointer.cursor.follow(frames.generation);
         }
         self.wanted = wanted;
         self.frames = frames;
@@ -794,28 +795,18 @@ struct Bitmap<'b> {
     hotspot: (f64, f64),
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 struct Pointing {
-    say: mpsc::Sender<Bytes>,
+    cursor: crate::common::Cursor,
     hand: Arc<Hand>,
-    told: Known,
-    shapes: link::CursorCache<()>,
     shape: Option<u64>,
     unsent: Option<Shape>,
 }
 
 impl Pointing {
-    fn new(say: mpsc::Sender<Bytes>, hand: Arc<Hand>) -> Self {
+    fn new(say: mpsc::Sender<Bytes>, generation: u64, hand: Arc<Hand>) -> Self {
         Self {
-            say,
+            cursor: crate::common::Cursor::new(say, generation),
             hand,
-            told: Known::Nothing,
-            shapes: link::CursorCache::default(),
             shape: None,
             unsent: None,
         }
@@ -832,10 +823,7 @@ impl Pointing {
         if let Some(picture) = cursor.picture {
             self.learn(&picture, scale);
         }
-        if self.unsent.is_some()
-            && crate::common::send_shape(&self.say, &mut self.shapes, || self.unsent.take())
-                .is_none()
-        {
+        if self.unsent.is_some() && self.cursor.send_shape(|| self.unsent.take()).is_none() {
             return;
         }
         let pointer = match (cursor.at, self.shape) {
@@ -847,14 +835,7 @@ impl Pointing {
             (Some(_), None) => return,
             (None, _) => None,
         };
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 
     fn place(&mut self, at: (f64, f64)) {
@@ -866,14 +847,7 @@ impl Pointing {
             y: at.1,
             shape,
         });
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 
     fn learn(&mut self, picture: &Bitmap<'_>, scale: f64) {
@@ -888,7 +862,7 @@ impl Pointing {
             picture.hotspot.1.to_bits(),
             scale.to_bits(),
         ));
-        if self.shapes.get(id).is_some() {
+        if self.cursor.knows(id) {
             self.unsent = None;
         } else {
             let Some(png) = png(&rgba, picture.width, picture.height) else {

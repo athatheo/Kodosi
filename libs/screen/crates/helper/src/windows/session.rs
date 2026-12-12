@@ -25,7 +25,11 @@ pub(super) enum Event {
     Failed(u64, String),
     Changed,
     ClipboardChanged,
-    Copied(u32, String),
+    Copied {
+        generation: u64,
+        seen: u32,
+        text: String,
+    },
 }
 
 pub(super) fn serve(
@@ -173,7 +177,11 @@ impl Session {
                     self.look().await;
                 }
             }
-            ToHelper::Clipboard { text } => self.clipboard.put(self.window, &text),
+            ToHelper::Clipboard { text } => {
+                if self.watched && self.away.is_none() {
+                    self.clipboard.put(self.window, &text);
+                }
+            }
             ToHelper::Ask => {}
             ToHelper::Look => {
                 self.tell(FromHelper::Access {
@@ -272,9 +280,13 @@ impl Session {
             }
             Event::Changed => self.look().await,
             Event::ClipboardChanged => self.copies(),
-            Event::Copied(seen, text) => {
-                if seen == self.clipboard.seen() {
-                    self.tell(FromHelper::Copied { text }).await;
+            Event::Copied {
+                generation,
+                seen,
+                text,
+            } => {
+                if self.copy_generation() == Some(generation) && seen == self.clipboard.seen() {
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
         }
@@ -286,15 +298,29 @@ impl Session {
         }
     }
 
+    fn copy_generation(&self) -> Option<u64> {
+        self.frames
+            .as_ref()
+            .filter(|_| self.watched && self.away.is_none() && self.capture.is_some())
+            .map(|frames| frames.generation)
+    }
+
     fn copies(&mut self) {
-        if self.capture.is_none() || !self.clipboard.changed() {
+        let Some(generation) = self.copy_generation() else {
+            return;
+        };
+        if !self.clipboard.changed() {
             return;
         }
         let seen = self.clipboard.seen();
         let events = self.events.clone();
         tokio::spawn(async move {
             if let Ok(Some(text)) = tokio::task::spawn_blocking(clipboard::copied).await {
-                drop(events.send(Event::Copied(seen, text)));
+                drop(events.send(Event::Copied {
+                    generation,
+                    seen,
+                    text,
+                }));
             }
         });
     }

@@ -13,19 +13,73 @@ pub(crate) fn shape_id(value: impl Hash) -> u64 {
     hasher.finish() & ((1 << 53) - 1)
 }
 
-// Reserve before encoding a Mac image or taking a pending bitmap. If the link is
-// full, the helper still has the picture to retry before it sends its position.
-pub(crate) fn send_shape(
-    say: &mpsc::Sender<Bytes>,
-    known: &mut link::CursorCache<()>,
-    picture: impl FnOnce() -> Option<link::Shape>,
-) -> Option<()> {
-    let room = say.try_reserve().ok()?;
-    let shape = picture()?;
-    let id = shape.id;
-    room.send(link::json(&link::FromHelper::Shape { shape }));
-    known.remember(id, ());
-    Some(())
+#[derive(Clone, Copy, PartialEq)]
+enum Known {
+    Nothing,
+    Where(Option<link::Pointer>),
+}
+
+pub(crate) struct Cursor {
+    say: mpsc::Sender<Bytes>,
+    generation: u64,
+    told: Known,
+    shapes: link::CursorCache<()>,
+}
+
+impl Cursor {
+    pub(crate) fn new(say: mpsc::Sender<Bytes>, generation: u64) -> Self {
+        Self {
+            say,
+            generation,
+            told: Known::Nothing,
+            shapes: link::CursorCache::default(),
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn follow(&mut self, generation: u64) {
+        self.generation = generation;
+        self.told = Known::Nothing;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn full(&self) -> bool {
+        self.say.capacity() == 0
+    }
+
+    pub(crate) fn knows(&self, id: u64) -> bool {
+        self.shapes.get(id).is_some()
+    }
+
+    // Reserve before encoding an image or taking a pending bitmap. If the link is
+    // full, the helper still has the picture to retry before it sends its position.
+    pub(crate) fn send_shape(
+        &mut self,
+        picture: impl FnOnce() -> Option<link::Shape>,
+    ) -> Option<()> {
+        let room = self.say.try_reserve().ok()?;
+        let shape = picture()?;
+        let id = shape.id;
+        room.send(link::json(&link::FromHelper::Shape { shape }));
+        self.shapes.remember(id, ());
+        Some(())
+    }
+
+    pub(crate) fn is_at(&self, pointer: Option<link::Pointer>) -> bool {
+        self.told == Known::Where(pointer)
+    }
+
+    pub(crate) fn show(&mut self, pointer: Option<link::Pointer>) {
+        if !self.is_at(pointer)
+            && let Ok(room) = self.say.try_reserve()
+        {
+            room.send(link::json(&link::FromHelper::Pointer {
+                generation: self.generation,
+                pointer,
+            }));
+            self.told = Known::Where(pointer);
+        }
+    }
 }
 
 pub(crate) struct Pictures<E> {
@@ -145,10 +199,35 @@ pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
 mod tests {
     use super::*;
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_reused_cursor_announces_the_same_position_once_per_capture() {
+        let (say, mut read) = mpsc::channel(1);
+        let mut cursor = Cursor::new(say, 1);
+        let pointer = Some(link::Pointer {
+            x: 9.,
+            y: 17.,
+            shape: 32,
+        });
+        for generation in 1..=2 {
+            cursor.follow(generation);
+            cursor.show(pointer);
+            assert_eq!(
+                read.try_recv().unwrap(),
+                link::json(&link::FromHelper::Pointer {
+                    generation,
+                    pointer
+                })
+            );
+            cursor.show(pointer);
+            assert!(read.try_recv().is_err());
+        }
+    }
+
     #[test]
     fn a_full_link_neither_consumes_the_cursor_nor_marks_it_sent() {
         let (say, mut read) = mpsc::channel(1);
-        let mut known = link::CursorCache::default();
+        let mut cursor = Cursor::new(say.clone(), 7);
         let mut image = Some(link::Shape {
             id: 42,
             png: "cursor".into(),
@@ -158,11 +237,11 @@ mod tests {
             height: 16.,
         });
         say.try_send(Bytes::new()).unwrap();
-        assert!(send_shape(&say, &mut known, || image.take()).is_none());
-        assert!(known.get(42).is_none());
+        assert!(cursor.send_shape(|| image.take()).is_none());
+        assert!(!cursor.knows(42));
         assert!(read.try_recv().unwrap().is_empty());
-        assert!(send_shape(&say, &mut known, || image.take()).is_some());
-        assert!(known.get(42).is_some());
+        assert!(cursor.send_shape(|| image.take()).is_some());
+        assert!(cursor.knows(42));
         assert!(!read.try_recv().unwrap().is_empty());
     }
 }

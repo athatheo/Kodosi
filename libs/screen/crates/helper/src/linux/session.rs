@@ -40,7 +40,10 @@ pub(super) enum Event {
     Closed,
     Settled,
     Stopped,
-    Copied(String),
+    Copied {
+        generation: u64,
+        text: String,
+    },
     Failed(u64, String),
     Disconnected(String),
     Redraw,
@@ -242,6 +245,9 @@ impl Session {
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
+                if !self.watched || self.away.is_some() || !self.access.screen {
+                    return true;
+                }
                 self.copied = Some(text.clone());
                 if let Some(clipboard) = self.linked().and_then(|linked| linked.clipboard.as_ref())
                 {
@@ -292,6 +298,9 @@ impl Session {
             frames
         };
         if let Some(linked) = self.linked() {
+            if let Some(clipboard) = &linked.clipboard {
+                clipboard.follow(Some(generation));
+            }
             linked.video.show(
                 Wanted {
                     node: shared.node,
@@ -316,9 +325,13 @@ impl Session {
 
     async fn stop(&mut self) {
         if let Some(linked) = self.linked() {
+            if let Some(clipboard) = &linked.clipboard {
+                clipboard.follow(None);
+            }
             linked.video.hide();
         }
         self.capture = None;
+        self.copied = None;
         self.frames = None;
         if let (Some(portal), Some(awake)) = (&self.portal, self.awake.take()) {
             portal.uninhibit(&awake).await;
@@ -454,6 +467,7 @@ impl Session {
 
     async fn unshare(&mut self) {
         self.capture = None;
+        self.copied = None;
         self.frames = None;
         if matches!(self.sharing, Sharing::On(_)) {
             self.sharing = Sharing::Off;
@@ -576,10 +590,18 @@ impl Session {
                 }
             }
             Event::Stopped => self.stopped().await,
-            Event::Copied(text) => {
-                if self.copied.as_ref() != Some(&text) {
+            Event::Copied { generation, text } => {
+                if self.watched
+                    && self.away.is_none()
+                    && self.access.screen
+                    && self
+                        .frames
+                        .as_ref()
+                        .is_some_and(|frames| frames.generation == generation)
+                    && self.copied.as_ref() != Some(&text)
+                {
                     self.copied = Some(text.clone());
-                    self.tell(FromHelper::Copied { text }).await;
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
             Event::Failed(generation, problem) => {

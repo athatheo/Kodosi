@@ -744,9 +744,9 @@ impl Live {
                     self.update_capture();
                     self.dirty = true;
                 }
-                FromHelper::Pointer { .. } | FromHelper::Copied { .. }
-                    if self.capture.is_none() => {}
-                FromHelper::Pointer { pointer } => {
+                FromHelper::Pointer { generation, .. } | FromHelper::Copied { generation, .. }
+                    if self.capture.is_none() || generation != self.generation => {}
+                FromHelper::Pointer { pointer, .. } => {
                     if self.dirty
                         || pointer.is_some_and(|next| {
                             self.pointer.is_none_or(|at| at.shape != next.shape)
@@ -764,7 +764,7 @@ impl Live {
                 FromHelper::Shape { shape } => {
                     self.shapes.remember(shape.id, shape);
                 }
-                FromHelper::Copied { text } => {
+                FromHelper::Copied { text, .. } => {
                     if text.len() <= MOST_CLIPBOARD {
                         self.copied = Some(text);
                         self.publish();
@@ -1685,7 +1685,7 @@ mod tests {
         let size = view(400, 800, 2.0);
         let fast = computer.watch("laptop", size, vec![HEVC], true).await;
         let phone = computer.watch("phone", size, vec![HEVC], false).await;
-        computer.generation().await;
+        let generation = computer.generation().await;
         let image = |id| FromHelper::Shape {
             shape: Shape {
                 id,
@@ -1697,6 +1697,7 @@ mod tests {
             },
         };
         let point = |shape| FromHelper::Pointer {
+            generation,
             pointer: Some(Pointer {
                 x: 10.,
                 y: 20.,
@@ -1818,7 +1819,7 @@ mod tests {
         let mailbox = computer
             .watch("phone", view(400, 800, 2.0), vec![HEVC], true)
             .await;
-        computer.generation().await;
+        let generation = computer.generation().await;
         let key = |action| Input::Key {
             action,
             code: "ShiftLeft".into(),
@@ -1846,7 +1847,12 @@ mod tests {
             y: 15.,
             shape: 1,
         });
-        computer.tell(FromHelper::Pointer { pointer }).await;
+        computer
+            .tell(FromHelper::Pointer {
+                generation,
+                pointer,
+            })
+            .await;
         computer
             .tell(FromHelper::Away {
                 away: Some(Away::Locked),
@@ -1856,10 +1862,16 @@ mod tests {
         assert_eq!(computer.next(next_action).await, None);
         computer
             .tell(FromHelper::Copied {
+                generation,
                 text: "stale".into(),
             })
             .await;
-        computer.tell(FromHelper::Pointer { pointer }).await;
+        computer
+            .tell(FromHelper::Pointer {
+                generation,
+                pointer,
+            })
+            .await;
         computer
             .tell(FromHelper::Away {
                 away: Some(Away::AnotherAccount),
@@ -1903,17 +1915,93 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn late_cursor_and_clipboard_from_before_lock_cannot_reach_the_resumed_desktop() {
+        let mut computer = Computer::start().await;
+        let phone = computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        let retired = computer.generation().await;
+        computer
+            .tell(FromHelper::Away {
+                away: Some(Away::Locked),
+            })
+            .await;
+        computer.tell(FromHelper::Away { away: None }).await;
+        let resumed = computer.generation().await;
+        assert_ne!(retired, resumed);
+        let pointer = Some(Pointer {
+            x: 123.,
+            y: 12.,
+            shape: 1,
+        });
+        computer
+            .tell(FromHelper::Pointer {
+                generation: retired,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Copied {
+                generation: retired,
+                text: "retired".into(),
+            })
+            .await;
+        computer
+            .tell(FromHelper::Access {
+                access: Access {
+                    screen: true,
+                    input: false,
+                },
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = phone.take() {
+                assert!(state.copied.is_none());
+                assert!(state.pointer.is_none());
+                if state.access.screen && !state.access.input {
+                    break;
+                }
+            }
+            phone.ready.notified().await;
+        }
+        computer
+            .tell(FromHelper::Pointer {
+                generation: resumed,
+                pointer,
+            })
+            .await;
+        computer
+            .tell(FromHelper::Copied {
+                generation: resumed,
+                text: "current".into(),
+            })
+            .await;
+        loop {
+            if let Some(Update::State(state)) = phone.take()
+                && let Some(text) = state.copied
+            {
+                assert_eq!(text, "current");
+                assert_eq!(state.pointer, pointer);
+                break;
+            }
+            phone.ready.notified().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn text_copied_on_the_computer_goes_only_to_the_viewer_in_control() {
         let mut computer = Computer::start().await;
         let phone = computer
             .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
             .await;
+        let generation = computer.generation().await;
         let laptop = computer
             .watch("laptop", view(1440, 900, 2.0), Vec::new(), false)
             .await;
         assert!(!computer.renews().await);
         computer
             .tell(FromHelper::Copied {
+                generation,
                 text: "secret".to_owned(),
             })
             .await;

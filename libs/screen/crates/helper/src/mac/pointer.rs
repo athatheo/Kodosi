@@ -11,7 +11,7 @@ use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSCursor, NSImage};
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGDataProvider, CGEvent, CGImage};
 use objc2_foundation::{NSDictionary, NSRunLoop, NSRunLoopCommonModes, NSTimer};
-use screen::link::{self, FromHelper, Pointer, Shape, Source};
+use screen::link::{Pointer, Shape, Source};
 use tokio::sync::mpsc;
 
 use super::{app, sources};
@@ -20,40 +20,31 @@ const EVERY: f64 = 1.0 / 60.0;
 const IDLE_CHECK: Duration = Duration::from_millis(48);
 const SHARPEST: f64 = 6.0;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 pub(super) struct Pointing {
-    say: mpsc::Sender<Bytes>,
+    cursor: crate::common::Cursor,
     source: Option<Source>,
     timer: Option<Retained<NSTimer>>,
-    told: Known,
     resting: Option<(CGPoint, Instant)>,
-    shapes: link::CursorCache<()>,
     last: Option<(Retained<NSImage>, CGPoint, u64)>,
 }
 
 impl Pointing {
     pub(super) fn new(say: mpsc::Sender<Bytes>) -> Self {
         Self {
-            say,
+            cursor: crate::common::Cursor::new(say, 0),
             source: None,
             timer: None,
-            told: Known::Nothing,
             resting: None,
-            shapes: link::CursorCache::default(),
             last: None,
         }
     }
 
-    pub(super) fn follow(&mut self, source: Option<Source>) {
-        self.source = source;
-        self.told = Known::Nothing;
+    pub(super) fn follow(&mut self, capture: Option<(Source, u64)>) {
+        self.source = capture.map(|(source, _)| source);
+        self.cursor
+            .follow(capture.map_or(0, |(_, generation)| generation));
         self.resting = None;
-        match (source, &self.timer) {
+        match (self.source, &self.timer) {
             (Some(_), None) => {
                 let look = RcBlock::new(|_: NonNull<NSTimer>| app::pointing(Self::look));
                 // SAFETY: the block accepts the firing timer. The timer and its run
@@ -78,7 +69,7 @@ impl Pointing {
         };
         let at = CGEvent::location(Some(&event));
         let now = Instant::now();
-        if self.resting_at(at, now) || self.say.capacity() == 0 {
+        if self.resting_at(at, now) || self.cursor.full() {
             return;
         }
         let pointer = self
@@ -103,18 +94,12 @@ impl Pointing {
     fn report(&mut self, at: CGPoint, pointer: Option<Pointer>, now: Instant) {
         // A stationary pointer can still change shape, or its window can move.
         // Recheck on the very next tick after a change or a full channel.
-        if self.told == Known::Where(pointer) {
+        if self.cursor.is_at(pointer) {
             self.resting = Some((at, now + IDLE_CHECK));
             return;
         }
         self.resting = None;
-        if self
-            .say
-            .try_send(link::json(&FromHelper::Pointer { pointer }))
-            .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 
     fn shape(&mut self) -> Option<u64> {
@@ -132,10 +117,8 @@ impl Pointing {
             return Some(*id);
         }
         let id = identity(&image, hotspot)?;
-        if self.shapes.get(id).is_none() {
-            crate::common::send_shape(&self.say, &mut self.shapes, || {
-                picture(&image, hotspot, id)
-            })?;
+        if !self.cursor.knows(id) {
+            self.cursor.send_shape(|| picture(&image, hotspot, id))?;
         }
         self.last = Some((image, hotspot, id));
         Some(id)
@@ -192,6 +175,7 @@ fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use screen::link::{self, FromHelper};
 
     #[test]
     fn resting_skips_only_unchanged_positions_and_rechecks_a_stationary_pointer() {
@@ -216,12 +200,18 @@ mod tests {
         assert!(!pointing.resting_at(at, now + IDLE_CHECK));
         assert_eq!(
             messages.try_recv().unwrap(),
-            link::json(&FromHelper::Pointer { pointer: cursor })
+            link::json(&FromHelper::Pointer {
+                generation: 0,
+                pointer: cursor
+            })
         );
         pointing.report(at, None, now + IDLE_CHECK);
         assert_eq!(
             messages.try_recv().unwrap(),
-            link::json(&FromHelper::Pointer { pointer: None })
+            link::json(&FromHelper::Pointer {
+                generation: 0,
+                pointer: None
+            })
         );
         pointing.report(at, None, now + IDLE_CHECK);
         assert!(pointing.resting_at(at, now + IDLE_CHECK));

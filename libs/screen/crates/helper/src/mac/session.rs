@@ -249,34 +249,43 @@ impl Session {
         wanted: Wanted,
         settings: Settings,
     ) -> Result<(), String> {
+        if let Some(earlier) = self
+            .capture
+            .take_if(|current| current.frames.generation != generation)
+        {
+            self.end_input();
+            earlier.stop().await;
+        }
         let content = self
             .content
             .as_ref()
             .ok_or("Kodosi Screen has not listed the screens yet")?;
-        if let Some(capture) = &self.capture
-            && capture.frames.generation == generation
-        {
+        if let Some(capture) = &self.capture {
             capture.frames.encode_as(settings);
             return capture.update(content, wanted).await;
-        }
-        if let Some(earlier) = self.capture.take() {
-            self.hands.let_go();
-            earlier.stop().await;
         }
         self.clipboard.settle();
         let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
         self.capture = Some(Capture::start(content, wanted, frames).await?);
         self.power.keep_awake(true);
-        app::follow(Some(wanted.source));
-        // Without Accessibility, macOS asks for Input Monitoring when a tap hears keys.
-        app::listen(self.access.input);
+        self.follow();
         Ok(())
     }
 
-    async fn stop(&mut self) {
-        app::follow(None);
-        app::listen(false);
+    fn follow(&self) {
+        let capture = self
+            .active()
+            .map(|capture| (capture.source, capture.frames.generation));
+        app::follow(capture, self.access.input);
+    }
+
+    fn end_input(&mut self) {
+        app::follow(None, false);
         self.hands.let_go();
+    }
+
+    async fn stop(&mut self) {
+        self.end_input();
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
         }
@@ -323,7 +332,7 @@ impl Session {
                     .is_some_and(|capture| capture.frames.generation == generation)
                     && seen == self.clipboard.seen()
                 {
-                    self.tell(FromHelper::Copied { text }).await;
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
         }
@@ -433,7 +442,7 @@ impl Session {
     async fn set_away(&mut self, away: Option<Away>) {
         if away != self.away {
             if away.is_some() {
-                self.hands.let_go();
+                self.end_input();
                 self.content = None;
             }
             self.away = away;
@@ -466,7 +475,7 @@ impl Session {
                 if !access.input || !access.screen {
                     self.hands.let_go();
                 }
-                app::listen(access.input && access.screen);
+                self.follow();
             }
         }
         if reply || old != access {

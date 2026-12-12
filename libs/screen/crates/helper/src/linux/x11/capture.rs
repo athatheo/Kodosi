@@ -18,7 +18,7 @@ use rustix::{
     fs::MemfdFlags,
     mm::{MapFlags, ProtFlags},
 };
-use screen::link::{self, FromHelper, Pointer, Shape};
+use screen::link::{Pointer, Shape};
 use stream::Region;
 use stream_encode::{Crop, Picture};
 use tokio::sync::{mpsc, oneshot};
@@ -107,7 +107,11 @@ impl Capture {
                 {
                     Ok(taking) => {
                         drop(ready.send(Ok(())));
-                        taking.run(&frames, &events, Pointing::new(say, hand));
+                        taking.run(
+                            &frames,
+                            &events,
+                            Pointing::new(say, frames.generation, hand),
+                        );
                     }
                     Err(problem) => drop(ready.send(Err(problem))),
                 }
@@ -660,28 +664,18 @@ fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
     })
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 struct Pointing {
-    say: mpsc::Sender<Bytes>,
+    cursor: crate::common::Cursor,
     hand: Arc<Hand>,
-    told: Known,
-    shapes: link::CursorCache<()>,
     shape: Option<u64>,
     untold: Option<Shape>,
 }
 
 impl Pointing {
-    fn new(say: mpsc::Sender<Bytes>, hand: Arc<Hand>) -> Self {
+    fn new(say: mpsc::Sender<Bytes>, generation: u64, hand: Arc<Hand>) -> Self {
         Self {
-            say,
+            cursor: crate::common::Cursor::new(say, generation),
             hand,
-            told: Known::Nothing,
-            shapes: link::CursorCache::default(),
             shape: None,
             untold: None,
         }
@@ -716,7 +710,7 @@ impl Pointing {
             .collect();
         let id = crate::common::shape_id((&rgba, width, height, image.xhot, image.yhot));
         self.shape = Some(id);
-        self.untold = if self.shapes.get(id).is_some() {
+        self.untold = if self.cursor.knows(id) {
             None
         } else {
             let Some(png) = png(&rgba, u32::from(width), u32::from(height)) else {
@@ -736,10 +730,7 @@ impl Pointing {
     }
 
     fn look(&mut self, x: &RustConnection, root: Window, monitor: Monitor) {
-        if self.untold.is_some()
-            && crate::common::send_shape(&self.say, &mut self.shapes, || self.untold.take())
-                .is_none()
-        {
+        if self.untold.is_some() && self.cursor.send_shape(|| self.untold.take()).is_none() {
             return;
         }
         let Some(at) = x
@@ -763,13 +754,6 @@ impl Pointing {
                 y: down,
                 shape,
             });
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 }

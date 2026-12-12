@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
-use screen::link::{self, FromHelper, Pointer, Shape};
+use screen::link::{Pointer, Shape};
 use tokio::sync::mpsc;
 use windows::Win32::Graphics::Dxgi::{
     DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTDUPL_POINTER_SHAPE_INFO,
@@ -10,12 +10,6 @@ use windows::Win32::Graphics::Dxgi::{
 
 use crate::common::png;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Known {
-    Nothing,
-    Where(Option<Pointer>),
-}
-
 struct Current {
     id: u64,
     x: i32,
@@ -24,19 +18,15 @@ struct Current {
 }
 
 pub(super) struct Pointing {
-    say: mpsc::Sender<Bytes>,
-    told: Known,
-    shapes: link::CursorCache<()>,
+    cursor: crate::common::Cursor,
     current: Option<Current>,
     buffer: Vec<u8>,
 }
 
 impl Pointing {
-    pub(super) fn new(say: mpsc::Sender<Bytes>) -> Self {
+    pub(super) fn new(say: mpsc::Sender<Bytes>, generation: u64) -> Self {
         Self {
-            say,
-            told: Known::Nothing,
-            shapes: link::CursorCache::default(),
+            cursor: crate::common::Cursor::new(say, generation),
             current: None,
             buffer: Vec::new(),
         }
@@ -53,8 +43,7 @@ impl Pointing {
         }
         if let Some(current) = &mut self.current
             && current.untold.is_some()
-            && crate::common::send_shape(&self.say, &mut self.shapes, || current.untold.take())
-                .is_none()
+            && self.cursor.send_shape(|| current.untold.take()).is_none()
         {
             return;
         }
@@ -68,14 +57,7 @@ impl Pointing {
                 y: f64::from(position.Position.y + current.y) / scale,
                 shape: current.id,
             });
-        if self.told != Known::Where(pointer)
-            && self
-                .say
-                .try_send(link::json(&FromHelper::Pointer { pointer }))
-                .is_ok()
-        {
-            self.told = Known::Where(pointer);
-        }
+        self.cursor.show(pointer);
     }
 
     fn read(
@@ -107,7 +89,7 @@ impl Pointing {
             info.HotSpot.y,
             scale.to_bits(),
         ));
-        let untold = if self.shapes.get(id).is_some() {
+        let untold = if self.cursor.knows(id) {
             None
         } else {
             Some(Shape {

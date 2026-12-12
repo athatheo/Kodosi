@@ -322,9 +322,9 @@ impl Taking {
         Self {
             duplicated,
             shared,
+            pointing: Pointing::new(say, frames.generation),
             frames,
             events,
-            pointing: Pointing::new(say),
             desktop: None,
             staging: None,
             resizer: Resizer::new(),

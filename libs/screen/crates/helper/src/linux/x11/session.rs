@@ -30,7 +30,7 @@ pub(super) enum Event {
     Changed,
     Failed(u64, String),
     Redraw,
-    Copied(String),
+    Copied { generation: u64, text: String },
     Desk(Result<Desk, String>),
     Unnoticed,
     Gone,
@@ -218,6 +218,9 @@ impl Session {
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
+                if !self.watched || self.away.is_some() || !self.access.screen {
+                    return true;
+                }
                 self.copied = Some(text.clone());
                 if let Some(desk) = &self.desk {
                     desk.put(text).await;
@@ -267,9 +270,8 @@ impl Session {
             return Ok(());
         }
         if let Some(earlier) = self.capture.take() {
+            desk.copies(None);
             earlier.stop().await;
-        } else {
-            desk.copies(true);
         }
         let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
         self.frames = Some(Arc::clone(&frames));
@@ -283,18 +285,20 @@ impl Session {
             Arc::clone(&self.hand),
         );
         self.capture = Some(started.await?);
+        desk.copies(Some(generation));
         Ok(())
     }
 
     async fn stop(&mut self) {
+        if let Some(desk) = &self.desk {
+            desk.copies(None);
+            desk.let_go();
+        }
+        self.copied = None;
+        self.frames = None;
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
         }
-        if let Some(desk) = &self.desk {
-            desk.copies(false);
-            desk.let_go();
-        }
-        self.frames = None;
     }
 
     async fn fail(&mut self, generation: u64, problem: String) {
@@ -366,10 +370,18 @@ impl Session {
                     capture.redraw();
                 }
             }
-            Event::Copied(text) => {
-                if self.capture.is_some() && self.copied.as_ref() != Some(&text) {
+            Event::Copied { generation, text } => {
+                if self.watched
+                    && self.away.is_none()
+                    && self.access.screen
+                    && self
+                        .frames
+                        .as_ref()
+                        .is_some_and(|frames| frames.generation == generation)
+                    && self.copied.as_ref() != Some(&text)
+                {
                     self.copied = Some(text.clone());
-                    self.tell(FromHelper::Copied { text }).await;
+                    self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
             Event::Desk(opened) => {
