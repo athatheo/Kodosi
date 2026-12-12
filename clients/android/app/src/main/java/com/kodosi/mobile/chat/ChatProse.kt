@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ import com.kodosi.mobile.ui.linkTo
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -338,24 +340,21 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
 
 @Composable
 private fun stepped(text: String): String {
-    var shown by remember { mutableStateOf(text) }
-    val latest by rememberUpdatedState(text)
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(STREAM_STEP_MILLIS)
-            shown = latest
-        }
-    }
-    return shown
+    val latest = rememberUpdatedState(text)
+    return stepped(latest) { latest.value }
 }
 
 @Composable
-internal fun stepped(writing: ChatWriting): String {
-    var shown by remember(writing) { mutableStateOf(Snapshot.withoutReadObservation { writing.text }) }
-    LaunchedEffect(writing) {
-        while (true) {
+internal fun stepped(writing: ChatWriting): String = stepped(writing) { writing.text }
+
+@Composable
+private fun stepped(source: Any, read: () -> String): String {
+    var shown by remember(source) { mutableStateOf(Snapshot.withoutReadObservation(read)) }
+    LaunchedEffect(source) {
+        // E-paper only needs the newest text at each refresh. Sleep until an edit when idle.
+        snapshotFlow(read).conflate().collect {
+            shown = it
             delay(STREAM_STEP_MILLIS)
-            shown = writing.text
         }
     }
     return shown
