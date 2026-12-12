@@ -288,12 +288,13 @@ private fun AnswerKey(
     val given = view.answers[ask.id]
     KodosiButton(
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            chat.answer(ask, answer)
+            if (chat.answer(ask, answer)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
         },
         modifier = modifier,
         kind = kind,
-        enabled = view.linked && (given == null || given == answer),
+        enabled = view.canWrite && given == null,
         down = given == answer
     ) {
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -337,10 +338,11 @@ private fun Questions(
                             }
                         }
                         val chosen = sent?.getOrNull(index) ?: picked[index].orEmpty()
-                        Options(question, chosen, view.linked && sent == null, direct) {
+                        Options(question, chosen, view.canWrite && sent == null, direct) {
                             if (direct) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))
+                                if (chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                }
                             } else {
                                 val now = picked[index].orEmpty()
                                 val next = when {
@@ -359,10 +361,11 @@ private fun Questions(
             if (!direct) {
                 KodosiButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        chat.answer(ask, ChatAnswer.Answers(questions.indices.map { picked[it].orEmpty() }))
+                        if (chat.answer(ask, ChatAnswer.Answers(questions.indices.map { picked[it].orEmpty() }))) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
                     },
-                    enabled = view.linked && sent == null && questions.indices.all {
+                    enabled = view.canWrite && sent == null && questions.indices.all {
                         picked[it].orEmpty().isNotEmpty()
                     },
                     down = sent != null

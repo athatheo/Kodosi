@@ -1502,6 +1502,66 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
     );
 }
 
+#[test]
+fn interleaved_reasoning_and_text_grow_once_each_per_update() {
+    let mut chat = Chat::default();
+    let a = chat.push(
+        1,
+        ChatBody::Reasoning {
+            text: String::new(),
+            live: true,
+        },
+    );
+    let b = chat.push(
+        2,
+        ChatBody::Text {
+            text: String::new(),
+            live: true,
+        },
+    );
+    chat.take();
+    for _ in 0..20 {
+        chat.write(&a, "α");
+        chat.write(&b, "B");
+    }
+    let update = chat.take().unwrap();
+    assert_eq!(update.changes.len(), 2);
+    assert!(
+        matches!(&update.changes[0], ChatChange::Text { id, text } if id == &a && text == &"α".repeat(20))
+    );
+    assert!(
+        matches!(&update.changes[1], ChatChange::Text { id, text } if id == &b && text == &"B".repeat(20))
+    );
+    chat.write(&b, "!");
+    chat.finish_text(&b);
+    chat.finish_text(&b);
+    let update = chat.take().unwrap();
+    assert!(
+        matches!(&update.changes[..], [ChatChange::Item {item}] if item.id == b &&
+        matches!(&item.body, ChatBody::Text {text,live:false} if text == &("B".repeat(20)+"!")))
+    );
+}
+
+#[tokio::test]
+async fn a_message_cannot_silently_lose_an_attachment_without_file_storage() {
+    let (_chat, mut viewer) = chat_with_a_queue().await;
+    let mut request = message("m", "Please see the file");
+    let ChatRequest::Send { files, .. } = &mut request else {
+        unreachable!()
+    };
+    files.push(ChatSentFile {
+        name: "sample.txt".into(),
+        data: "YWJj".into(),
+    });
+    send(&viewer, &request).await;
+    let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+    assert!(answers[0].1.is_some());
+    send(&viewer, &message("m", "Corrected")).await;
+    let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
+    assert!(answers[0].1.is_none());
+    assert_eq!(queued, ["Corrected"]);
+}
+
 #[tokio::test]
 async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_corrected() {
     let (_chat, mut viewer) = chat_with_a_queue().await;

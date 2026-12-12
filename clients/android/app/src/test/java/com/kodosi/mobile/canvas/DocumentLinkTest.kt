@@ -1,5 +1,6 @@
 package com.kodosi.mobile.canvas
 
+import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
@@ -8,6 +9,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocumentLinkTest {
@@ -51,6 +54,24 @@ class DocumentLinkTest {
         frame(pipe, 0, false, "again")
         assertEquals(listOf("again"), frames)
         assertEquals(listOf(DocumentLink.News.Open, DocumentLink.News.Open), news)
+    }
+
+    @Test
+    fun onlyReportsSuccessForAnOpenPipeThatAcceptedEveryPart() = runTest {
+        val reply = "reply".encodeToByteArray()
+        assertFalse(link.send(reply))
+        val pipe = open()
+        assertFalse(link.send(reply))
+        opened(pipe)
+        assertTrue(link.send(ByteArray(256 * 1024 + 1)))
+        assertEquals(2, sent.types.count { it == "document.send" })
+        val news = mutableListOf<DocumentLink.News>()
+        link.onNews = { news += it }
+        sent.result = Ffi.BUSY
+        assertFalse(link.send(reply))
+        assertEquals(listOf(DocumentLink.News.Closed), news)
+        assertFalse(link.send(reply))
+        assertEquals(3, sent.types.count { it == "document.send" })
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.open(): String {

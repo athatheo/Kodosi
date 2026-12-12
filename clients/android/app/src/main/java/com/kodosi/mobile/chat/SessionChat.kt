@@ -174,7 +174,7 @@ class SessionChat internal constructor(
         view.update { it.copy(failure = null) }
         val next = store.link(session, KEY)
         link = next
-        next.onFrame = ::receive
+        next.onFrame = { if (link === next) receive(it) }
         next.onNews = news@{ news ->
             if (link !== next) return@news
             when (news) {
@@ -188,7 +188,8 @@ class SessionChat internal constructor(
                 DocumentLink.News.Closed -> {
                     link = null
                     next.close()
-                    view.update { it.copy(linked = false) }
+                    val previous = view.getAndUpdate { it.copy(linked = false) }
+                    if (previous.linked) openings.update { it + 1 }
                 }
             }
         }
@@ -261,8 +262,7 @@ class SessionChat internal constructor(
         if (!current.canWrite) return false
         val question = current.question
         if (question != null) {
-            if (words.isEmpty()) return false
-            answer(question, ChatAnswer.Deny(words))
+            if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
             done(true)
             return true
         }
@@ -326,26 +326,30 @@ class SessionChat internal constructor(
 
     internal fun keptPicture(key: PictureKey): ImageBitmap? = store.pictures.kept(key)
 
-    fun answer(ask: ChatAsk, answer: ChatAnswer) {
+    fun answer(ask: ChatAsk, answer: ChatAnswer): Boolean {
         val current = view.value
-        if (!current.linked || ask.id in current.answers || ask !in current.asks) return
+        if (!current.canWrite || ask.id in current.answers || ask !in current.asks) return false
+        if (!request(ChatRequest.Answer(ask.id, answer))) return false
         view.update { it.copy(answers = it.answers + (ask.id to answer)) }
-        request(ChatRequest.Answer(ask.id, answer))
-    }
-
-    fun handOff(peer: ChatPeer): Boolean {
-        if (!view.value.canWrite) return false
-        request(ChatRequest.HandOff(peer.terminal))
         return true
     }
 
-    fun unqueue(queued: ChatQueued) = request(ChatRequest.Unqueue(queued.id))
+    fun handOff(peer: ChatPeer): Boolean = view.value.canWrite && request(ChatRequest.HandOff(peer.terminal))
 
-    fun stop() = request(ChatRequest.Stop)
+    fun unqueue(queued: ChatQueued) {
+        request(ChatRequest.Unqueue(queued.id))
+    }
 
-    fun askSettings() = request(ChatRequest.Settings)
+    fun stop() {
+        request(ChatRequest.Stop)
+    }
+
+    fun askSettings() {
+        request(ChatRequest.Settings)
+    }
 
     fun set(setting: ChatSetting, value: String) {
+        if (!request(ChatRequest.Set(setting.key, value))) return
         view.update { current ->
             val chat = current.chat ?: return@update current
             current.copy(
@@ -356,11 +360,14 @@ class SessionChat internal constructor(
                 )
             )
         }
-        request(ChatRequest.Set(setting.key, value))
     }
 
-    private fun request(request: ChatRequest) {
-        link?.send(request.json().toString().encodeToByteArray())
+    private fun request(request: ChatRequest): Boolean {
+        if (!view.value.linked) return false
+        if (link?.send(request.json().toString().encodeToByteArray()) == true) return true
+        awaitsSnapshot = true
+        view.update { it.copy(linked = false) }
+        return false
     }
 
     internal fun receive(bytes: ByteArray) {

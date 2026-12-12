@@ -618,21 +618,21 @@ impl Room {
             }
             return Ok(());
         }
-        let (pictured, mut files) = match self.files.clone() {
-            Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
-                let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
-                    .await
-                    .ok()
-                    .flatten()
-                    .ok_or_else(|| {
-                        text!("Kodosi could not keep the files of this message. Send it again.")
-                    })?;
-                for (name, size) in kept.sizes {
-                    self.chat.know_size(name, size);
-                }
-                (kept.pictures, kept.files)
+        let (pictured, mut files) = if attached.pictures.is_empty() && attached.files.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let missing =
+                || text!("Kodosi could not keep the files of this message. Send it again.");
+            let folder = self.files.clone().ok_or_else(missing)?;
+            let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(missing)?;
+            for (name, size) in kept.sizes {
+                self.chat.know_size(name, size);
             }
-            _ => (Vec::new(), Vec::new()),
+            (kept.pictures, kept.files)
         };
         let text = text.trim();
         if text.is_empty() && pictured.is_empty() && files.is_empty() {

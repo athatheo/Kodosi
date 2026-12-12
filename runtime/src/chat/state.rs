@@ -153,10 +153,15 @@ impl Chat {
         }
         item.body = body;
         let item = item.clone();
+        self.publish(item);
+    }
+
+    fn publish(&mut self, item: ChatItem) {
+        let id = &item.id;
         self.changes
             .retain(|change| !matches!(change, ChatChange::Text { id: text, .. } if text == id));
         let earlier = self.changes.iter_mut().find(
-            |change| matches!(change, ChatChange::Item { item: earlier } if earlier.id == id),
+            |change| matches!(change, ChatChange::Item { item: earlier } if &earlier.id == id),
         );
         match earlier {
             Some(change) => *change = ChatChange::Item { item },
@@ -191,43 +196,44 @@ impl Chat {
             return;
         }
         text.push_str(more);
-        let whole = self.changes.iter_mut().find_map(|change| match change {
-            ChatChange::Item {
-                item:
-                    ChatItem {
-                        id: earlier,
-                        body: ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. },
-                        ..
-                    },
-            } if earlier == id => Some(text),
-            _ => None,
-        });
-        if let Some(text) = whole {
+        let pending = self
+            .changes
+            .iter_mut()
+            .rev()
+            .find_map(|change| match change {
+                ChatChange::Text { id: earlier, text } if earlier == id => Some(text),
+                ChatChange::Item {
+                    item:
+                        ChatItem {
+                            id: earlier,
+                            body: ChatBody::Text { text, .. } | ChatBody::Reasoning { text, .. },
+                            ..
+                        },
+                } if earlier == id => Some(text),
+                _ => None,
+            });
+        if let Some(text) = pending {
             text.push_str(more);
-            return;
-        }
-        match self.changes.last_mut() {
-            Some(ChatChange::Text { id: last, text }) if last == id => text.push_str(more),
-            _ => self.changes.push(ChatChange::Text {
+        } else {
+            self.changes.push(ChatChange::Text {
                 id: id.to_owned(),
                 text: more.to_owned(),
-            }),
+            });
         }
     }
 
     pub(super) fn finish_text(&mut self, id: &str) {
-        let body = match self.body(id) {
-            Some(ChatBody::Text { text, live: true }) => ChatBody::Text {
-                text: text.clone(),
-                live: false,
-            },
-            Some(ChatBody::Reasoning { text, live: true }) => ChatBody::Reasoning {
-                text: text.clone(),
-                live: false,
-            },
-            _ => return,
+        let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
+            return;
         };
-        self.put(id, body);
+        match &mut item.body {
+            ChatBody::Text { live, .. } | ChatBody::Reasoning { live, .. } if *live => {
+                *live = false
+            }
+            _ => return,
+        }
+        let item = item.clone();
+        self.publish(item);
     }
 
     pub(super) fn remove(&mut self, id: &str) {
