@@ -399,6 +399,7 @@ async fn a_closed_canvas_stops_sending_even_if_local_commands_are_still_queued()
             key: "canvas".into(),
             name: "Ada".into(),
             frames,
+            lifetime: CancellationToken::new(),
         })
         .await
         .unwrap();
@@ -425,8 +426,74 @@ async fn a_closed_canvas_stops_sending_even_if_local_commands_are_still_queued()
             key: "canvas".into(),
             name: "Ada".into(),
             frames,
+            lifetime: CancellationToken::new(),
         })
         .await
         .unwrap();
     assert!(matches!(view.sent_by_view().await, Frame::PipeOpen { pipe, .. } if pipe == new));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_host_closing_a_pipe_stops_its_forwarder_even_if_the_app_keeps_the_writer() {
+    let mut view = view_of(false).await;
+    let pipe = Uuid::now_v7();
+    let connection = CancellationToken::new();
+    let (mut ends, carrying) = super::super::open_pipe(
+        view.commands.clone(),
+        connection.clone(),
+        (pipe, "notes".into(), "Ada".into()),
+    );
+    assert!(matches!(view.sent_by_view().await, Frame::PipeOpen { .. }));
+    view.host.send(&Frame::PipeClose { pipe }).await.unwrap();
+    assert!(ends.receiver.recv().await.is_none());
+    tokio::time::timeout(Duration::from_secs(1), carrying)
+        .await
+        .expect("closed canvas still prevents idle")
+        .unwrap();
+    assert!(ends.sender.is_closed());
+    assert!(!connection.is_cancelled());
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn an_offer_can_precede_the_route_and_a_late_notification_keeps_the_same_receiver() {
+    let lanes = super::super::peers::tests::local_lanes().await;
+    let media = lanes.viewer.media().unwrap();
+    let (frames, _reader) = mpsc::channel(2);
+    let lifetime = CancellationToken::new();
+    let mut pipe = ViewerPipe {
+        incoming: pipe::Incoming::new(frames),
+        _forwarder: lifetime.clone().drop_guard(),
+        video: Video::Offered(9),
+    };
+    pipe.relink(None);
+    assert!(matches!(pipe.video, Video::Offered(9)));
+    pipe.relink(Some(&media));
+    let Video::Playing {
+        _receiver: task, ..
+    } = &pipe.video
+    else {
+        panic!("no receiver on the direct route")
+    };
+    let active = task.abort_handle();
+    pipe.relink(Some(&media));
+    let Video::Playing {
+        _receiver: same, ..
+    } = &pipe.video
+    else {
+        panic!("late route notification stopped a live receiver")
+    };
+    assert_eq!(same.abort_handle().id(), active.id());
+    pipe.relink(lanes.host.media().as_ref());
+    assert!(matches!(pipe.video, Video::Idle));
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !active.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!lifetime.is_cancelled());
+    drop(pipe);
+    assert!(lifetime.is_cancelled());
 }

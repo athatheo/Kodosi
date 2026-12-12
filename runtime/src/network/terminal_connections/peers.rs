@@ -198,11 +198,9 @@ impl Media {
 
     pub(super) fn view(&self, flow: u16) -> Option<mpsc::Receiver<Bytes>> {
         let (sender, shards) = mpsc::channel(FLOW_SHARDS);
-        self.0
-            .flows
-            .lock()
-            .ok()?
-            .insert((media::SHARD, flow), sender);
+        let mut flows = self.0.flows.lock().ok()?;
+        flows.retain(|_, flow| !flow.is_closed());
+        flows.insert((media::SHARD, flow), sender);
         Some(shards)
     }
 

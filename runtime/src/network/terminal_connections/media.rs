@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use stream::media;
-use tokio::{sync::mpsc, task::AbortHandle, time::MissedTickBehavior};
+use tokio::{sync::mpsc, time::MissedTickBehavior};
+use tokio_util::task::AbortOnDropHandle;
 
 #[cfg(feature = "host")]
 pub(super) use send::Flow;
@@ -18,10 +19,10 @@ pub(super) fn receive(
     media: &Media,
     flow: u16,
     frames: mpsc::Sender<Vec<u8>>,
-) -> Option<AbortHandle> {
+) -> Option<AbortOnDropHandle<()>> {
     let shards = media.view(flow)?;
     let task = tokio::spawn(unpack(media.clone(), flow, shards, frames));
-    Some(task.abort_handle())
+    Some(AbortOnDropHandle::new(task))
 }
 
 async fn unpack(

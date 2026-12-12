@@ -264,8 +264,14 @@ fn a_private_address_counts_only_on_a_network_of_this_computer() {
 }
 
 #[cfg(feature = "host")]
-#[tokio::test]
-async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
+pub(in crate::network::terminal_connections) struct LocalLanes {
+    pub(in crate::network::terminal_connections) host: Lane,
+    pub(in crate::network::terminal_connections) viewer: Lane,
+    _endpoints: [Arc<Peers>; 2],
+}
+
+#[cfg(feature = "host")]
+pub(in crate::network::terminal_connections) async fn local_lanes() -> LocalLanes {
     let (host_keys, viewer_keys) = (
         DeviceKeys::generate().unwrap(),
         DeviceKeys::generate().unwrap(),
@@ -277,12 +283,22 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
         host.expect(viewer_keys.signing_public(), pipe).meet(&[]),
         viewer.reach_at(host_keys.signing_public(), address, pipe),
     );
-    let (arrived, reached) = (arrived.unwrap(), reached.unwrap());
+    LocalLanes {
+        host: arrived.unwrap(),
+        viewer: reached.unwrap(),
+        _endpoints: [host, viewer],
+    }
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
+    let lanes = local_lanes().await;
     let (document, mut heard) = mpsc::channel(16);
-    let flow = super::super::media::Flow::start(&arrived.media().unwrap(), document).unwrap();
+    let flow = super::super::media::Flow::start(&lanes.host.media().unwrap(), document).unwrap();
     let (frames, mut shown) = mpsc::channel(16);
-    let _view =
-        super::super::media::receive(&reached.media().unwrap(), flow.number, frames).unwrap();
+    let view =
+        super::super::media::receive(&lanes.viewer.media().unwrap(), flow.number, frames).unwrap();
 
     let mut frame = vec![stream::viewer::FRAME, 0, 0, 0, 1, 1, 0];
     frame.extend((0..20_000_u32).map(|byte| byte.to_be_bytes()[3]));
@@ -309,4 +325,11 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
     assert!(flow.take(next.clone()).is_ok());
     let arrived = tokio::time::timeout(Duration::from_secs(5), shown.recv()).await;
     assert_eq!(arrived.unwrap().unwrap(), next);
+
+    drop(view);
+    let closed = tokio::time::timeout(Duration::from_secs(1), shown.recv()).await;
+    assert!(
+        matches!(closed, Ok(None)),
+        "idle media receiver still holds the viewer"
+    );
 }
