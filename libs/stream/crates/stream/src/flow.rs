@@ -458,9 +458,11 @@ impl Flow {
                 .is_none_or(|at| now.duration_since(at) >= KEYFRAME_FLOOR);
             if allowed {
                 self.keyframe_at = Some(now);
+                return Some(Ask::Keyframe);
             }
-            return allowed.then_some(Ask::Keyframe);
         }
+        // A new viewer can wait for a full keyframe while an existing
+        // decoder catches up from a reference it already holds.
         let wants_anchor = anchors
             && self.seats.iter().any(|(viewer, seat)| {
                 seat.holds == Holds::Gap && seat.caught_up(queued(viewer), now)
@@ -717,6 +719,47 @@ mod tests {
             flow.ack("slow", id, after(now, 950));
         }
         (flow, now)
+    }
+
+    #[test]
+    fn a_join_waiting_for_a_key_does_not_delay_recovery_of_the_controller() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["controller"], now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.ack("controller", 1, now);
+        flow.frame(2, FrameKind::Delta, Some(20), 100, now, none);
+        flow.ack("controller", 2, now);
+        assert_eq!(flow.held(), [20]);
+        send(&mut flow, 3, FrameKind::Delta, now);
+        flow.lost("controller", 3, now);
+        flow.seat("observer", true, false, now);
+
+        assert_eq!(flow.ask(after(now, 40), none), Some(Ask::Recover));
+        assert_eq!(flow.ask(after(now, 50), none), None);
+        assert_eq!(
+            send(&mut flow, 4, FrameKind::Anchor, after(now, 60)).to,
+            ["controller"]
+        );
+        assert_eq!(flow.ask(now + KEYFRAME_FLOOR, none), Some(Ask::Keyframe));
+        assert_eq!(
+            send(&mut flow, 5, FrameKind::Key, now + KEYFRAME_FLOOR).to,
+            ["controller", "observer"]
+        );
+    }
+
+    #[test]
+    fn a_slow_observer_does_not_set_the_active_controllers_transport_rate() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["controller", "observer"], now);
+        flow.rate("controller", 20_000_000);
+        flow.rate("observer", 750_000);
+        assert_eq!(flow.steer(Some("controller"), now), Some(20_000_000));
+        assert_eq!(
+            flow.steer(Some("observer"), now + STEER_EVERY),
+            Some(750_000)
+        );
+        flow.leave("observer");
+        assert_eq!(flow.steer(None, now + STEER_EVERY * 2), Some(20_000_000));
     }
 
     #[test]

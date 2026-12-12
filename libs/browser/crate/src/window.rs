@@ -881,12 +881,22 @@ impl Live {
                 } else {
                     Watching::Video
                 };
+                // Choosing an existing tab sends Watch again on the same pipe.
+                // Only a new video consumer needs a fresh reference picture.
+                let start_video = watching == Watching::Video
+                    && seat.viewing()
+                        != Some(Viewing {
+                            decoders: &decoders,
+                            anchors,
+                        });
+                let start_layer = watching == Watching::Layer && !seat.hosts_layer();
                 seat.watching = Some(watching);
                 seat.decoders = decoders;
                 seat.anchors = anchors;
-                if watching == Watching::Video {
+                if start_video {
+                    seat.still_since = None;
                     self.flow.seat(viewer, anchors, local, now);
-                } else {
+                } else if start_layer {
                     self.flow.leave(viewer);
                 }
                 self.used_at = now;
@@ -897,10 +907,10 @@ impl Live {
                 self.control.get_or_insert_with(|| Control::of(viewer));
                 self.keep_size(viewer, size);
                 self.update_capture();
-                if watching == Watching::Video {
+                if start_video {
                     self.flow.keyframe_asked(now);
                     self.ask(Ask::Keyframe);
-                } else {
+                } else if start_layer {
                     self.engine.command(ToEngine::Still { window: self.id });
                 }
                 self.welcome(viewer);
@@ -2018,6 +2028,27 @@ mod tests {
                 (id, message[5])
             })
             .collect()
+    }
+
+    #[tokio::test]
+    async fn choosing_a_watched_tab_again_preserves_the_decoder_and_transport_feedback() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let mut phone = watching(&mut live, "phone").await;
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut phone), [(1, KEY)]);
+        live.flow.rate("phone", 1_000_000);
+        look(&mut live, "phone", view(800, 600)).await;
+        live.handle(video_frame(FrameKind::Delta)).await;
+        assert_eq!(pictures(&mut phone), [(2, 0)]);
+        live.flow.steer(Some("phone"), Instant::now());
+        assert_eq!(live.flow.bitrate(), 1_000_000);
+
+        let mut fresh = watching(&mut live, "phone").await;
+        live.handle(video_frame(FrameKind::Delta)).await;
+        assert!(pictures(&mut fresh).is_empty());
+        live.handle(key_frame()).await;
+        assert_eq!(pictures(&mut fresh), [(4, KEY)]);
     }
 
     #[tokio::test]

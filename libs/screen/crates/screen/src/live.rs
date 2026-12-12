@@ -490,24 +490,35 @@ impl Live {
                 let Some(seat) = self.seats.get_mut(viewer) else {
                     return;
                 };
+                let start_video = seat.viewing()
+                    != Some(Viewing {
+                        decoders: &decoders,
+                        anchors,
+                    });
                 seat.size = Some(size);
-                seat.decoders = decoders;
-                seat.anchors = anchors;
                 seat.command_key = command_key;
-                seat.watching = true;
-                seat.has_sources = false;
-                seat.shapes.clear();
-                let local = seat.viewer.local;
-                self.flow.seat(viewer, anchors, local, now);
+                if start_video {
+                    seat.decoders = decoders;
+                    seat.anchors = anchors;
+                    seat.watching = true;
+                    seat.has_sources = false;
+                    seat.shapes.clear();
+                    self.flow.seat(viewer, anchors, seat.viewer.local, now);
+                }
                 if opened {
                     self.raise_pace(now);
                 }
                 if opened || self.control.is_none() {
                     self.control = Some(viewer.to_owned());
                 }
-                self.changed_watchers();
-                self.flow.keyframe_asked(now);
-                self.say(ToHelper::Keyframe);
+                if start_video {
+                    self.changed_watchers();
+                    self.flow.keyframe_asked(now);
+                    self.say(ToHelper::Keyframe);
+                } else {
+                    self.update_capture();
+                    self.dirty = true;
+                }
             }
             ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
             ToScreen::Rate { bitrate } => self.flow.rate(viewer, bitrate),
@@ -1349,6 +1360,49 @@ mod tests {
         computer
             .next(|said| matches!(said, ToHelper::Quit).then_some(()))
             .await;
+    }
+
+    #[tokio::test]
+    async fn choosing_a_watched_screen_again_keeps_the_next_delta() {
+        let mut computer = Computer::start().await;
+        let size = view(390, 844, 3.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.capture().await;
+        let encoded = |kind| {
+            link::frame(&Encoded {
+                codec: Codec::Hevc,
+                kind,
+                mark: None,
+                region: None,
+                data: Bytes::from_static(b"picture"),
+            })
+        };
+        computer
+            .helper
+            .write_all(&encoded(FrameKind::Key))
+            .await
+            .unwrap();
+        let first = computer.viewers[0].recv().await.unwrap();
+        assert_eq!(Frame::decode(&first).unwrap().kind, FrameKind::Key);
+        computer
+            .say(
+                "phone",
+                ToScreen::Watch {
+                    size,
+                    decoders: vec![HEVC],
+                    anchors: false,
+                    opened: true,
+                    command_key: false,
+                },
+            )
+            .await;
+        // A request on the same event queue is a barrier for the second watch.
+        let _ = computer.renews().await;
+        for kind in [FrameKind::Delta, FrameKind::Key] {
+            computer.helper.write_all(&encoded(kind)).await.unwrap();
+        }
+        let next = computer.viewers[0].recv().await.unwrap();
+        assert_eq!(Frame::decode(&next).unwrap().kind, FrameKind::Delta);
     }
 
     #[tokio::test]
