@@ -91,14 +91,10 @@ struct ChatDock<ModelKey: View>: View {
         let helpers = chat.workingHelpers.helpers
         let waiting = chat.queued.filter { !$0.starting }
         VStack(alignment: .leading, spacing: 8) {
-            if !tasks.isEmpty {
-                ChatTasks(tasks: tasks).transition(AnyTransition.rise)
-            }
-            if !helpers.isEmpty {
-                ChatHelpers(helpers: helpers, agent: agent).transition(AnyTransition.rise)
-            }
-            ForEach(waiting) { queued in
-                ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
+            if !tasks.isEmpty || !helpers.isEmpty || !waiting.isEmpty {
+                ChatDockActivity(chat: chat, agent: agent, tasks: tasks, helpers: helpers, waiting: waiting, showTerminal: showTerminal)
+                    .frame(maxHeight: ask == nil ? 220 : 88)
+                    .id(ObjectIdentifier(chat))
             }
             if let ask {
                 ChatAskCard(chat: chat, ask: ask, agent: agent).id(ask.id).transition(AnyTransition.rise)
@@ -529,12 +525,50 @@ extension [ChatItem] {
     }
 }
 
+private struct ChatDockActivity: View {
+    let chat: SessionChat
+    let agent: AgentKind
+    let tasks: [ChatTask]
+    let helpers: [ChatHelper]
+    let waiting: [ChatQueued]
+    let showTerminal: () -> Void
+
+    // Keep disclosure state when the available room changes or the keyboard appears.
+    @State private var reading: String?
+    @State private var tasksOpen = false
+    @State private var helpersOpen = true
+    @State private var saying: Set<String> = []
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            rows.fixedSize(horizontal: false, vertical: true)
+            SteadyScrollView { rows.scrollTargetLayout() }
+                .scrollPosition(id: $reading)
+                .defaultScrollAnchor(waiting.isEmpty ? .top : .bottom)
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !tasks.isEmpty {
+                ChatTasks(tasks: tasks, open: $tasksOpen).transition(AnyTransition.rise)
+            }
+            if !helpers.isEmpty {
+                ChatHelpers(helpers: helpers, agent: agent, open: $helpersOpen, saying: $saying).transition(AnyTransition.rise)
+            }
+            ForEach(waiting) { queued in
+                ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
+            }
+        }
+    }
+}
+
 private struct ChatHelpers: View {
     @Environment(\.theme) private var theme
     let helpers: [ChatHelper]
     let agent: AgentKind
-    @State private var open = true
-    @State private var saying: Set<String> = []
+    @Binding var open: Bool
+    @Binding var saying: Set<String>
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

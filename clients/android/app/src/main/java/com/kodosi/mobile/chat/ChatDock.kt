@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -221,18 +224,34 @@ internal fun ChatDock(
     val sizing = snappy<IntSize>()
     val drop = with(LocalDensity.current) { 8.dp.roundToPx() }
     DockLayout(
+        asking = ask != null,
         above = {
-            Unfolding(tasks.isNotEmpty()) {
-                ChatTasks(tasks.ifEmpty { leaving.value }, Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            key(chat) {
+                val waiting = view.queued.filterNot { it.starting }
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = waiting.size)
+                val following = !list.canScrollForward && !list.isScrollInProgress
+                LaunchedEffect(waiting.lastOrNull()?.id) {
+                    if (following && waiting.isNotEmpty()) list.requestScrollToItem(waiting.size)
+                }
+                LazyColumn(Modifier.fillMaxWidth(), state = list) {
+                    item(key = "activity") {
+                        Unfolding(tasks.isNotEmpty()) {
+                            ChatTasks(
+                                tasks.ifEmpty { leaving.value },
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Unfolding(helpers.isNotEmpty()) {
+                            ChatHelpers(
+                                helpers.ifEmpty { leavingHelpers.value },
+                                agent,
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    items(waiting, key = { it.id }) { queued -> Queued(chat, queued, agent, showTerminal) }
+                }
             }
-            Unfolding(helpers.isNotEmpty()) {
-                ChatHelpers(
-                    helpers.ifEmpty { leavingHelpers.value },
-                    agent,
-                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-            view.queued.filterNot { it.starting }.forEach { queued -> Queued(chat, queued, agent, showTerminal) }
         },
         card = {
             AnimatedContent(
@@ -358,14 +377,22 @@ internal fun ChatDock(
 }
 
 @Composable
-private fun DockLayout(above: @Composable () -> Unit, card: @Composable () -> Unit, below: @Composable () -> Unit) {
+private fun DockLayout(
+    asking: Boolean,
+    above: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+    below: @Composable () -> Unit
+) {
     Layout(contents = listOf(above, card, below)) { (tops, cards, bottoms), constraints ->
         val free = Constraints(maxWidth = constraints.maxWidth)
         val bottom = bottoms.map { it.measure(free) }
-        val top = tops.map { it.measure(free) }
-        val used = bottom.sumOf { it.height } + top.sumOf { it.height }
+        val available = (constraints.maxHeight - bottom.sumOf { it.height }).coerceAtLeast(0)
+        val activity = (available * if (asking) 0.22f else 0.4f).toInt()
+            .coerceIn(48.dp.roundToPx(), 220.dp.roundToPx()).coerceAtMost(available)
+        val top = tops.map { it.measure(free.copy(maxHeight = activity)) }
+        val remaining = available - top.sumOf { it.height }
         val room = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - used - ThreadKeeps.roundToPx()).coerceAtLeast(CardKeeps.roundToPx())
+            (remaining - ThreadKeeps.roundToPx()).coerceAtLeast(CardKeeps.roundToPx()).coerceAtMost(remaining)
         } else {
             Constraints.Infinity
         }
@@ -424,6 +451,15 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
                     }
                 }
             }
+        }
+        if (!queued.terminal && queued.refused != null) {
+            Text(
+                queued.refused,
+                style = KodosiType.caption,
+                color = colors.caution,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = 640.dp).padding(bottom = 4.dp).clearAndSetSemantics {}
+            )
         }
         if (queued.terminal) {
             NeedsTerminalView(

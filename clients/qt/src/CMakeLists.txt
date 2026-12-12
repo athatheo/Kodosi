@@ -347,6 +347,7 @@ qt_add_qml_module(kodosi-ui
         qml/Settings/DocumentSettings.qml
         qml/Settings/DosiSettings.qml
         qml/Chat/ChatAskCard.qml
+        qml/Chat/ChatActivity.qml
         qml/Chat/ChatDock.qml
         qml/Chat/ChatFacts.qml
         qml/Chat/ChatFiles.qml
