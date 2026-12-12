@@ -27,7 +27,8 @@ enum Content {
     Motion,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
+#[must_use = "complete or cancel this reservation with Rate::coded"]
 pub(crate) struct Choice {
     pub(crate) quantizer: u8,
     expected: f64,
@@ -39,6 +40,9 @@ pub(crate) struct Rate {
     speed: f64,
     pace: Pace,
     pictured_at: Option<Instant>,
+    // Only bytes already handed to the transport can drain. Frames
+    // still in the hardware encoder reserve space until their callbacks.
+    reserved: f64,
     queued: f64,
     at: Instant,
     detail: f64,
@@ -65,6 +69,7 @@ impl Rate {
             speed: speed(bitrate),
             pace,
             pictured_at: None,
+            reserved: 0.0,
             queued: 0.0,
             at: now,
             detail: UNSEEN,
@@ -121,7 +126,7 @@ impl Rate {
         self.drain(now);
         let share = self.carried(self.pace.frame_time());
         let burst = self.carried(BURST);
-        let room = burst - self.queued;
+        let room = burst - self.queued - self.reserved;
         if room < share {
             return Err(self.after(share - room));
         }
@@ -155,25 +160,24 @@ impl Rate {
             .unwrap_or(COARSEST);
         let (new, refined) = costs(quantizer);
         self.code(quantizer, 1.0 - fresh, fresh);
-        self.queued += new + refined;
         let (content, complexity) = if new >= refined {
             (content, complexity)
         } else {
             (Content::Detail, self.detail)
         };
-        Ok(Choice {
+        Ok(self.reserve(Choice {
             quantizer,
             expected: new + refined,
             content,
             complexity,
-        })
+        }))
     }
 
     pub(crate) fn pass(&mut self, pixels: f64, now: Instant) -> Option<Result<Choice, Instant>> {
         let coarsest = self.coarsest()?;
         self.drain(now);
         let limit = self.carried(PASS);
-        let room = limit - self.queued;
+        let room = limit - self.queued - self.reserved;
         let cost = |quantizer: u8| pixels * self.detail * self.refining(quantizer);
         let quantizer = (SHARP..coarsest)
             .find(|quantizer| cost(*quantizer) <= room)
@@ -191,18 +195,26 @@ impl Rate {
             return Some(Err(quiet));
         }
         self.code(quantizer, 1.0, 0.0);
-        self.queued += expected;
-        Some(Ok(Choice {
+        Some(Ok(self.reserve(Choice {
             quantizer,
             expected,
             content: Content::Detail,
             complexity: self.detail,
-        }))
+        })))
     }
 
-    pub(crate) fn coded(&mut self, choice: Choice, bytes: usize) {
+    fn reserve(&mut self, mut choice: Choice) -> Choice {
+        // Whole bytes cancel exactly even for overlapping submissions.
+        choice.expected = choice.expected.round();
+        self.reserved += choice.expected;
+        choice
+    }
+
+    pub(crate) fn coded(&mut self, choice: Choice, bytes: usize, now: Instant) {
+        self.drain(now);
+        self.reserved -= choice.expected;
         let bytes = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX));
-        self.queued = (self.queued + bytes - choice.expected).max(0.0);
+        self.queued += bytes;
         if bytes == 0.0 || choice.expected < LEARNS_FROM {
             return;
         }
@@ -286,7 +298,8 @@ mod tests {
                 let mut rate = Rate::new(10_000_000, pace, start);
                 let before = rate.coded;
                 let first = rate.picture(1.0, true, PIXELS, start).unwrap();
-                rate.coded(first, real(&before, first.quantizer, 1.0, complexity));
+                let bytes = real(&before, first.quantizer, 1.0, complexity);
+                rate.coded(first, bytes, start);
                 if complexity == TEXT {
                     assert!(queued(&rate) <= BURST, "{pace:?}: {:?}", queued(&rate));
                 }
@@ -298,7 +311,7 @@ mod tests {
                     match rate.pass(PIXELS, now) {
                         Some(Ok(choice)) => {
                             let bytes = real(&before, choice.quantizer, 0.0, complexity);
-                            rate.coded(choice, bytes);
+                            rate.coded(choice, bytes, now);
                             passes += 1;
                             let step = Duration::from_secs_f64(
                                 f64::from(u32::try_from(bytes).unwrap()) / rate.speed,
@@ -329,6 +342,37 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_hardware_frame_cannot_spend_its_transmission_time_while_encoding() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
+        let key = rate.picture(1.0, true, PIXELS, start).unwrap();
+        let finished = start + 3 * BURST;
+        rate.coded(key, 120_000, finished);
+        let wake = rate.picture(1.0, false, PIXELS, finished).unwrap_err();
+        let transmitted = Duration::from_millis(120);
+        assert!(wake >= finished + transmitted - BURST + FRAME - Duration::from_micros(1));
+        assert!(rate.picture(1.0, false, PIXELS, wake + FRAME).is_ok());
+    }
+
+    #[test]
+    fn two_pending_pictures_keep_their_own_space_through_a_rate_change_and_a_drop() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
+        let pixels = 320.0 * 240.0;
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        let next = rate.picture(1.0, false, pixels, start + FRAME).unwrap();
+        let late = start + 2 * BURST;
+        rate.set_bitrate(4_000_000, late);
+        assert_eq!(rate.reserved, first.expected + next.expected);
+        assert_eq!(rate.queued, 0.0);
+        rate.coded(first, 45_000, late);
+        assert_eq!(rate.reserved, next.expected);
+        rate.coded(next, 0, late + Duration::from_millis(10));
+        assert_eq!(rate.reserved, 0.0);
+        assert_eq!(rate.queued, 40_000.0);
+    }
+
+    #[test]
     fn motion_beyond_the_link_skips_pictures_rather_than_queue_them() {
         let start = Instant::now();
         let mut rate = Rate::new(2_000_000, Pace::Acting, start);
@@ -339,7 +383,7 @@ mod tests {
             let before = rate.coded;
             if let Ok(choice) = rate.picture(1.0, false, PIXELS, now) {
                 let bytes = real(&before, choice.quantizer, 1.0, 0.5);
-                rate.coded(choice, bytes);
+                rate.coded(choice, bytes, now);
                 (sent, largest, shown) = (sent + bytes, largest.max(bytes), shown + 1);
             }
         }

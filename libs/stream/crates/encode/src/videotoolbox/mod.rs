@@ -16,7 +16,7 @@ use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
 
 use self::{
     convert::Converter,
-    session::{Coded, RECOVERY, Session, Shape},
+    session::{Coded, Session, Shape},
 };
 use crate::{
     Output, Picture, RETRY, Settings,
@@ -25,7 +25,6 @@ use crate::{
 };
 
 const MOST_WAITING: usize = 2;
-const NUMBER_SHIFT: u32 = 1;
 
 #[derive(Clone)]
 struct Buffer {
@@ -59,6 +58,7 @@ enum Repair {
 
 struct Asked {
     number: usize,
+    repair: Repair,
     region: Option<Region>,
     choice: Option<Choice>,
 }
@@ -72,7 +72,6 @@ struct Slot {
     held: Vec<u64>,
     format: Format,
     rate: Rate,
-    waiting: usize,
     retry_at: Option<Instant>,
     refusals: u32,
     failed: bool,
@@ -112,13 +111,14 @@ impl Gate {
         sample: Option<Coded>,
         codec: Codec,
     ) {
-        let recovery = marker & RECOVERY != 0;
-        let (region, choice) = self.answered(marker >> NUMBER_SHIFT);
+        let Some(asked) = self.answered(marker, sample.is_some()) else {
+            return;
+        };
         let sent = sample.map(|coded| {
             let size = coded.data.len();
             let kind = if coded.key {
                 FrameKind::Key
-            } else if recovery {
+            } else if asked.repair == Repair::Recover {
                 FrameKind::Anchor
             } else {
                 FrameKind::Delta
@@ -127,56 +127,58 @@ impl Gate {
                 codec,
                 kind,
                 mark: coded.mark,
-                region,
+                region: asked.region,
                 data: coded.data,
             });
             (taken, size)
         });
         let mut slot = self.lock();
-        slot.waiting = slot.waiting.saturating_sub(1);
-        if let Some(choice) = choice {
+        let now = Instant::now();
+        if let Some(choice) = asked.choice {
             let carried = sent.filter(|(taken, _)| *taken).map_or(0, |(_, size)| size);
-            slot.rate.coded(choice, carried);
+            slot.rate.coded(choice, carried, now);
         }
         match sent {
             Some((false, _)) => {
                 slot.refusals += 1;
                 slot.repair = Repair::Key;
-                slot.retry_at = Some(Instant::now() + retry_after(slot.refusals));
+                slot.retry_at = Some(now + retry_after(slot.refusals));
             }
             None if status != 0 => {
+                slot.repair = slot.repair.max(asked.repair);
                 drop(slot);
                 self.fail(format!("the encoder failed: {status}"));
                 self.ready.notify_one();
                 return;
             }
-            None if dropped => {
-                if recovery {
-                    slot.repair = slot.repair.max(Repair::Recover);
-                }
-                slot.retry_at = Some(Instant::now() + RETRY);
+            None => {
+                // A dropped picture can be retried. An unreadable one may
+                // have become a reference, so start again with a key.
+                let repair = if dropped { asked.repair } else { Repair::Key };
+                slot.repair = slot.repair.max(repair);
+                slot.retry_at = Some(now + RETRY);
             }
             Some((true, _)) => slot.refusals = 0,
-            None => {}
         }
         drop(slot);
         self.ready.notify_one();
     }
 
-    fn answered(&self, number: usize) -> (Option<Region>, Option<Choice>) {
+    fn answered(&self, number: usize, produced: bool) -> Option<Asked> {
         let mut guard = self.lock();
         let slot = &mut *guard;
-        let Some(at) = slot.asked.iter().position(|asked| asked.number == number) else {
-            return (None, None);
-        };
+        let at = slot.asked.iter().position(|asked| asked.number == number)?;
+        // Reordering is disabled. A delivered picture supersedes any
+        // unanswered predecessors. A synchronous drop does not.
+        if !produced {
+            return slot.asked.remove(at);
+        }
         for skipped in slot.asked.drain(..at) {
             if let Some(choice) = skipped.choice {
-                slot.rate.coded(choice, 0);
+                slot.rate.coded(choice, 0, Instant::now());
             }
         }
-        let asked = slot.asked.pop_front();
-        drop(guard);
-        asked.map_or((None, None), |asked| (asked.region, asked.choice))
+        slot.asked.pop_front()
     }
 }
 
@@ -212,7 +214,6 @@ impl Encoder {
                 held: Vec::new(),
                 format: settings.format,
                 rate: Rate::new(settings.bitrate, settings.pace, now),
-                waiting: 0,
                 retry_at: None,
                 refusals: 0,
                 failed: false,
@@ -348,11 +349,9 @@ enum Making {
 struct Submission {
     job: Job,
     restart: bool,
-    key: bool,
-    recover: bool,
+    repair: Repair,
     held: Vec<u64>,
     format: Format,
-    quantizer: u8,
     choice: Option<Choice>,
 }
 
@@ -363,7 +362,7 @@ fn next(gate: &Gate, last: Option<&Buffer>, shape: Option<Shape>) -> Option<Subm
             return None;
         }
         let now = Instant::now();
-        let wake = if slot.waiting < MOST_WAITING {
+        let wake = if slot.asked.len() < MOST_WAITING {
             match plan(&mut slot, gate.stills, last, shape, now) {
                 Ok(submission) => return Some(submission),
                 Err(wake) => wake,
@@ -406,23 +405,22 @@ fn plan(
         CVPixelBufferGetHeight(&buffer.picture),
     );
     let restart = shape != Some((width, height, slot.format));
-    let repair = slot.repair;
-    let key = stills
-        || restart
-        || repair == Repair::Key
-        || (repair == Repair::Recover && !slot.format.anchors);
-    let recover = !key && repair == Repair::Recover;
+    let repair = if stills || restart || (slot.repair == Repair::Recover && !slot.format.anchors) {
+        Repair::Key
+    } else {
+        slot.repair
+    };
     let pixels = rate::pixels(width, height);
     let choice = match making {
         _ if stills => None,
         Making::New => Some(
             slot.rate
-                .picture(slot.changed, key || recover, pixels, now)
+                .picture(slot.changed, repair != Repair::None, pixels, now)
                 .map_err(Some)?,
         ),
         Making::Repair => Some(
             slot.rate
-                .repair(key || recover, pixels, now)
+                .repair(repair != Repair::None, pixels, now)
                 .map_err(Some)?,
         ),
         Making::Pass => {
@@ -449,11 +447,9 @@ fn plan(
     Ok(Submission {
         job,
         restart,
-        key,
-        recover,
+        repair,
         held: std::mem::take(&mut slot.held),
         format: slot.format,
-        quantizer: choice.map_or(SHARP, |choice| choice.quantizer),
         choice,
     })
 }
@@ -476,7 +472,7 @@ fn work(gate: &Arc<Gate>) {
                 Ok(started) => session = Some(started),
                 Err(problem) => {
                     if let Some(choice) = submission.choice {
-                        gate.change(|slot| slot.rate.coded(choice, 0));
+                        gate.change(|slot| slot.rate.coded(choice, 0, Instant::now()));
                     }
                     gate.fail(problem);
                     continue;
@@ -486,47 +482,31 @@ fn work(gate: &Arc<Gate>) {
         let Some(session) = &session else {
             continue;
         };
-        submitted = submitted.wrapping_add(1) & (usize::MAX >> NUMBER_SHIFT);
-        let number = submitted;
-        let marker = number << NUMBER_SHIFT | if submission.recover { RECOVERY } else { 0 };
+        let quantizer = submission
+            .choice
+            .as_ref()
+            .map_or(SHARP, |choice| choice.quantizer);
+        submitted = submitted.wrapping_add(1);
         gate.change(|slot| {
-            slot.waiting += 1;
             slot.asked.push_back(Asked {
-                number,
+                number: submitted,
+                repair: submission.repair,
                 region: buffer.region,
                 choice: submission.choice,
             });
         });
-        let status = session.encode(
+        let (status, dropped) = session.encode(
             picture,
             started.elapsed(),
-            submission.key,
-            submission.recover,
+            submission.repair,
             &submission.held,
-            submission.quantizer,
-            marker,
+            quantizer,
+            submitted,
         );
-        if status != 0 {
-            gate.change(|slot| {
-                slot.waiting = slot.waiting.saturating_sub(1);
-                if let Some(at) = slot.asked.iter().position(|asked| asked.number == number)
-                    && let Some(Asked {
-                        choice: Some(choice),
-                        ..
-                    }) = slot.asked.remove(at)
-                {
-                    slot.rate.coded(choice, 0);
-                }
-                let undone = if submission.key {
-                    Repair::Key
-                } else if submission.recover {
-                    Repair::Recover
-                } else {
-                    Repair::None
-                };
-                slot.repair = slot.repair.max(undone);
-            });
-            gate.fail(format!("the encoder refused a picture: {status}"));
+        if status != 0 || dropped {
+            // VideoToolbox can also call us before encode returns.
+            // Completing by number makes a second notification harmless.
+            gate.encoded(submitted, status, dropped, None, submission.format.codec);
         }
         if let Job::Encode(picture) = submission.job {
             last = Some(picture);
@@ -546,7 +526,7 @@ mod tests {
     use objc2_core_video::{CVPixelBufferCreate, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange};
     use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
 
-    use super::Encoder;
+    use super::{Asked, Coded, Encoder, Repair};
     use crate::{Output, Picture, Settings};
 
     const WIDTH: usize = 320;
@@ -635,6 +615,55 @@ mod tests {
         draw(&mut encoder, &frames, pictures);
         drop(encoder);
         std::mem::take(&mut *frames.0.lock().unwrap())
+    }
+
+    fn pending_frames() -> (Arc<Frames>, Encoder) {
+        let (frames, encoder) = start(Format::default(), 8_000_000);
+        {
+            let mut slot = encoder.gate.lock();
+            let now = Instant::now();
+            for number in 1..=2 {
+                let choice = slot.rate.repair(true, 256.0 * 240.0, now).unwrap();
+                slot.asked.push_back(Asked {
+                    number,
+                    repair: Repair::Key,
+                    choice: Some(choice),
+                    region: None,
+                });
+            }
+        }
+        (frames, encoder)
+    }
+
+    fn complete(encoder: &Encoder, number: usize, dropped: bool) {
+        let sample = (!dropped).then(|| Coded {
+            key: true,
+            mark: None,
+            data: b"picture".as_slice().into(),
+        });
+        encoder
+            .gate
+            .encoded(number, 0, dropped, sample, Codec::H264);
+    }
+
+    #[test]
+    fn a_late_callback_cannot_publish_a_frame_skipped_by_the_encoder() {
+        let (frames, encoder) = pending_frames();
+        complete(&encoder, 2, false);
+        assert!(encoder.gate.lock().asked.is_empty());
+        complete(&encoder, 1, false);
+        assert_eq!(frames.count(), 1);
+    }
+
+    #[test]
+    fn dropping_a_new_submission_keeps_the_previous_frame_in_flight() {
+        let (frames, encoder) = pending_frames();
+        complete(&encoder, 2, true);
+        complete(&encoder, 2, true);
+        assert_eq!(encoder.gate.lock().asked.len(), 1);
+        complete(&encoder, 1, false);
+        assert_eq!(frames.count(), 1);
+        assert!(encoder.gate.lock().asked.is_empty());
     }
 
     #[test]
