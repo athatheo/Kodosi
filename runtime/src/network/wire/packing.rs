@@ -1,7 +1,23 @@
-use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+#[cfg(any(feature = "host", test))]
+use flate2::{Compress, Compression, FlushCompress};
+use flate2::{Decompress, FlushDecompress, Status};
 
 use super::{Result, invalid};
 
+// Live output has a fixed budget. A checkpoint can be much larger, so pack it
+// with the streaming encoder below instead of allocating its worst-case size.
+#[cfg(feature = "host")]
+pub(super) fn pack_output(input: &[u8], output: &mut [u8]) -> Result<Option<usize>> {
+    use libdeflater::{CompressionError, CompressionLvl, Compressor};
+
+    let level = CompressionLvl::new(4).map_err(|_| invalid("Invalid output compression level."))?;
+    match Compressor::new(level).deflate_compress(input, output) {
+        Ok(size) => Ok(Some(size)),
+        Err(CompressionError::InsufficientSpace) => Ok(None),
+    }
+}
+
+#[cfg(any(feature = "host", test))]
 pub(crate) fn pack(body: &[u8], level: u32) -> Result<Vec<u8>> {
     let mut stream = Compress::new(Compression::new(level), false);
     let mut packed = Vec::with_capacity(body.len() / 4 + 256);
@@ -19,6 +35,7 @@ fn consumed(before: u64, after: u64) -> Result<usize> {
     usize::try_from(after - before).map_err(|_| invalid("Terminal data is too large."))
 }
 
+#[cfg(any(feature = "host", test))]
 fn deflate(stream: &mut Compress, mut input: &[u8], output: &mut Vec<u8>) -> Result<()> {
     loop {
         if output.len() == output.capacity() {

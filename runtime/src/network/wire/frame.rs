@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use bytes::Bytes;
+use bytes::{Buf as _, Bytes, BytesMut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -25,8 +25,9 @@ const CALL_REQUEST: usize = 64 * 1024;
 const CALL_ANSWER: usize = 512 * 1024;
 const CONTROL_LIMIT: usize = 32 * 1024;
 const HEADER: usize = 7;
+const OUTPUT_HEADER: usize = HEADER + 9;
+#[cfg(feature = "host")]
 const PACK_FROM: usize = 256;
-const OUTPUT_LEVEL: u32 = 3;
 const UNPACKED_OUTPUT_LIMIT: usize = RAW_BATCH_LIMIT * (4 + RAW_CHUNK_LIMIT);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,9 +203,9 @@ impl Frame {
     }
 
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
-        let (kind, body) = match self {
-            Self::Accept(accept) => (2, serde_json::to_vec(accept)?),
-            Self::Refuse(refuse) => (3, serde_json::to_vec(refuse)?),
+        match self {
+            Self::Accept(accept) => framed(2, &[&serde_json::to_vec(accept)?]),
+            Self::Refuse(refuse) => framed(3, &[&serde_json::to_vec(refuse)?]),
             Self::Keyframe {
                 next_sequence,
                 more,
@@ -213,42 +214,34 @@ impl Frame {
                 if part.len() > KEYFRAME_PART {
                     return Err(invalid("Terminal snapshot part exceeds its bound."));
                 }
-                let mut body = Vec::with_capacity(9 + part.len());
-                body.extend_from_slice(&next_sequence.to_be_bytes());
-                body.push(u8::from(*more));
-                body.extend_from_slice(part);
-                (4, body)
+                framed(4, &[&next_sequence.to_be_bytes(), &[u8::from(*more)], part])
             }
             Self::Output {
                 first_sequence,
                 chunks,
-            } => (5, encode_output(*first_sequence, chunks)?),
+            } => encode_output(*first_sequence, chunks),
             Self::Resize {
                 rows,
                 cols,
                 cell,
                 at_sequence,
-            } => {
-                let mut body = Vec::with_capacity(20);
-                body.extend_from_slice(&rows.to_be_bytes());
-                body.extend_from_slice(&cols.to_be_bytes());
-                body.extend_from_slice(&cell.width.to_be_bytes());
-                body.extend_from_slice(&cell.height.to_be_bytes());
-                body.extend_from_slice(&at_sequence.to_be_bytes());
-                (6, body)
-            }
-            Self::Metadata(metadata) => (7, encode_metadata(metadata)?),
+            } => framed(
+                6,
+                &[
+                    &rows.to_be_bytes(),
+                    &cols.to_be_bytes(),
+                    &cell.width.to_be_bytes(),
+                    &cell.height.to_be_bytes(),
+                    &at_sequence.to_be_bytes(),
+                ],
+            ),
+            Self::Metadata(metadata) => framed(7, &[&encode_metadata(metadata)?]),
             Self::Heartbeat {
                 number,
                 next_sequence,
-            } => {
-                let mut body = Vec::with_capacity(12);
-                body.extend_from_slice(&number.to_be_bytes());
-                body.extend_from_slice(&next_sequence.to_be_bytes());
-                (8, body)
-            }
-            Self::End(end) => (9, serde_json::to_vec(end)?),
-            Self::Ack { received } => (10, received.to_be_bytes().to_vec()),
+            } => framed(8, &[&number.to_be_bytes(), &next_sequence.to_be_bytes()]),
+            Self::End(end) => framed(9, &[&serde_json::to_vec(end)?]),
+            Self::Ack { received } => framed(10, &[&received.to_be_bytes()]),
             Self::Input {
                 offset,
                 heartbeat,
@@ -257,11 +250,10 @@ impl Frame {
                 if bytes.is_empty() || bytes.len() > super::TERMINAL_INPUT_MAX_BYTES {
                     return Err(invalid("Terminal input exceeds its chunk limit."));
                 }
-                let mut body = Vec::with_capacity(12 + bytes.len());
-                body.extend_from_slice(&offset.to_be_bytes());
-                body.extend_from_slice(&heartbeat.to_be_bytes());
-                body.extend_from_slice(bytes);
-                (11, body)
+                framed(
+                    11,
+                    &[&offset.to_be_bytes(), &heartbeat.to_be_bytes(), bytes],
+                )
             }
             Self::Control {
                 request_id,
@@ -270,76 +262,50 @@ impl Frame {
                 if matches!(control, TerminalControl::Input { .. }) {
                     return Err(invalid("Terminal input uses its own frame."));
                 }
-                let mut body = request_id.as_bytes().to_vec();
-                body.extend_from_slice(&encode_control(control)?);
-                if body.len() > 16 + CONTROL_LIMIT {
+                let body = encode_control(control)?;
+                if body.len() > CONTROL_LIMIT {
                     return Err(invalid("Terminal control exceeds its bound."));
                 }
-                (12, body)
+                framed(12, &[request_id.as_bytes(), &body])
             }
-            Self::Refresh => (13, Vec::new()),
-            Self::InputAck { offset } => (14, offset.to_be_bytes().to_vec()),
-            Self::ControlResult(result) => (15, serde_json::to_vec(result)?),
-            Self::Request(request) => (16, call_json(request, CALL_REQUEST)?),
-            Self::Answer(answer) => (17, call_json(answer, CALL_ANSWER)?),
-            Self::ControlValue { request_id, value } => {
-                let mut body = request_id.as_bytes().to_vec();
-                body.extend_from_slice(&call_json(value, CALL_ANSWER)?);
-                (18, body)
-            }
-            Self::File(offer) => (19, serde_json::to_vec(offer)?),
+            Self::Refresh => framed(13, &[]),
+            Self::InputAck { offset } => framed(14, &[&offset.to_be_bytes()]),
+            Self::ControlResult(result) => framed(15, &[&serde_json::to_vec(result)?]),
+            Self::Request(request) => framed(16, &[&call_json(request, CALL_REQUEST)?]),
+            Self::Answer(answer) => framed(17, &[&call_json(answer, CALL_ANSWER)?]),
+            Self::ControlValue { request_id, value } => framed(
+                18,
+                &[request_id.as_bytes(), &call_json(value, CALL_ANSWER)?],
+            ),
+            Self::File(offer) => framed(19, &[&serde_json::to_vec(offer)?]),
             Self::FilePart { id, offset, bytes } => {
                 if bytes.is_empty() || bytes.len() > FILE_PART {
                     return Err(invalid("A file part exceeds its bound."));
                 }
-                let mut body = Vec::with_capacity(24 + bytes.len());
-                body.extend_from_slice(id.as_bytes());
-                body.extend_from_slice(&offset.to_be_bytes());
-                body.extend_from_slice(bytes);
-                (20, body)
+                framed(20, &[id.as_bytes(), &offset.to_be_bytes(), bytes])
             }
-            Self::FileArrival(arrival) => (21, serde_json::to_vec(arrival)?),
+            Self::FileArrival(arrival) => framed(21, &[&serde_json::to_vec(arrival)?]),
             Self::PipeOpen { pipe, key, name } => {
-                let mut body = pipe.as_bytes().to_vec();
-                body.extend_from_slice(&serde_json::to_vec(&(key, name))?);
-                if body.len() > 16 + CONTROL_LIMIT {
+                let body = serde_json::to_vec(&(key, name))?;
+                if body.len() > CONTROL_LIMIT {
                     return Err(invalid("Terminal control exceeds its bound."));
                 }
-                (22, body)
+                framed(22, &[pipe.as_bytes(), &body])
             }
             Self::PipeData { pipe, more, part } => {
                 if part.len() > PIPE_PART {
                     return Err(invalid("Document part exceeds its bound."));
                 }
-                let mut body = Vec::with_capacity(17 + part.len());
-                body.extend_from_slice(pipe.as_bytes());
-                body.push(u8::from(*more));
-                body.extend_from_slice(part);
-                (23, body)
+                framed(23, &[pipe.as_bytes(), &[u8::from(*more)], part])
             }
-            Self::PipeClose { pipe } => (24, pipe.as_bytes().to_vec()),
-            Self::PathOffer { addresses } => (25, path_addresses(addresses)?),
-            Self::PathAnswer { addresses } => (26, path_addresses(addresses)?),
-            Self::MediaOffer { pipe, flow } => {
-                let mut body = pipe.as_bytes().to_vec();
-                body.extend_from_slice(&flow.to_be_bytes());
-                (27, body)
-            }
-        };
-        let length = padded(HEADER + body.len());
-        if length > FRAME_LIMIT {
-            return Err(invalid("Terminal frame exceeds its bound."));
+            Self::PipeClose { pipe } => framed(24, &[pipe.as_bytes()]),
+            Self::PathOffer { addresses } => framed(25, &[&path_addresses(addresses)?]),
+            Self::PathAnswer { addresses } => framed(26, &[&path_addresses(addresses)?]),
+            Self::MediaOffer { pipe, flow } => framed(27, &[pipe.as_bytes(), &flow.to_be_bytes()]),
         }
-        let mut frame = Vec::with_capacity(length);
-        frame.extend_from_slice(&u24(length - 3)?);
-        frame.push(kind);
-        frame.extend_from_slice(&u24(body.len())?);
-        frame.extend_from_slice(&body);
-        frame.resize(length, 0);
-        Ok(frame)
     }
 
-    pub(crate) fn take(buffer: &mut Vec<u8>) -> Result<Option<(Self, usize)>> {
+    pub(crate) fn take(buffer: &mut BytesMut) -> Result<Option<(Self, usize)>> {
         if buffer.len() < 3 {
             return Ok(None);
         }
@@ -356,7 +322,7 @@ impl Frame {
             return Err(invalid("Terminal frame has an invalid body."));
         }
         let frame = Self::decode(kind, &buffer[HEADER..HEADER + size])?;
-        buffer.drain(..length);
+        buffer.advance(length);
         Ok(Some((frame, length)))
     }
 
@@ -549,6 +515,29 @@ fn call_value(body: &[u8]) -> Result<Value> {
     }
 }
 
+fn framed(kind: u8, parts: &[&[u8]]) -> Result<Vec<u8>> {
+    let size = HEADER + parts.iter().map(|part| part.len()).sum::<usize>();
+    let mut frame = Vec::with_capacity(padded(size));
+    frame.resize(HEADER, 0);
+    for part in parts {
+        frame.extend_from_slice(part);
+    }
+    finish_frame(kind, frame)
+}
+
+fn finish_frame(kind: u8, mut frame: Vec<u8>) -> Result<Vec<u8>> {
+    let length = padded(frame.len());
+    if length > FRAME_LIMIT {
+        return Err(invalid("Terminal frame exceeds its bound."));
+    }
+    let body = u24(frame.len() - HEADER)?;
+    frame[..3].copy_from_slice(&u24(length - 3)?);
+    frame[3] = kind;
+    frame[4..HEADER].copy_from_slice(&body);
+    frame.resize(length, 0);
+    Ok(frame)
+}
+
 fn encode_output(first_sequence: u64, chunks: &[Bytes]) -> Result<Vec<u8>> {
     if chunks.is_empty()
         || chunks.len() > RAW_BATCH_LIMIT
@@ -557,7 +546,8 @@ fn encode_output(first_sequence: u64, chunks: &[Bytes]) -> Result<Vec<u8>> {
         return Err(invalid("Terminal output batch exceeds its bound."));
     }
     let size = chunks.iter().map(|chunk| 4 + chunk.len()).sum::<usize>();
-    let mut plain = Vec::with_capacity(size);
+    let mut plain = Vec::with_capacity(padded(OUTPUT_HEADER + size));
+    plain.resize(OUTPUT_HEADER, 0);
     for chunk in chunks {
         plain.extend_from_slice(
             &u32::try_from(chunk.len())
@@ -566,20 +556,21 @@ fn encode_output(first_sequence: u64, chunks: &[Bytes]) -> Result<Vec<u8>> {
         );
         plain.extend_from_slice(chunk);
     }
-    let mut body = Vec::with_capacity(9 + plain.len());
-    body.extend_from_slice(&first_sequence.to_be_bytes());
-    let packed = (plain.len() >= PACK_FROM)
-        .then(|| packing::pack(&plain, OUTPUT_LEVEL))
-        .transpose()?
-        .filter(|packed| packed.len() < plain.len());
-    if let Some(packed) = packed {
-        body.push(1);
-        body.extend_from_slice(&packed);
-    } else {
-        body.push(0);
-        body.extend_from_slice(&plain);
+    // A smaller body is only useful when it also saves bytes after padding.
+    #[cfg(feature = "host")]
+    if size >= PACK_FROM {
+        let mut packed = vec![0; plain.len().min(FRAME_LIMIT)];
+        if let Some(used) =
+            packing::pack_output(&plain[OUTPUT_HEADER..], &mut packed[OUTPUT_HEADER..])?
+            && padded(OUTPUT_HEADER + used) < padded(plain.len())
+        {
+            packed.truncate(OUTPUT_HEADER + used);
+            packed[OUTPUT_HEADER - 1] = 1;
+            plain = packed;
+        }
     }
-    Ok(body)
+    plain[HEADER..HEADER + 8].copy_from_slice(&first_sequence.to_be_bytes());
+    finish_frame(5, plain)
 }
 
 fn decode_output(body: &[u8]) -> Result<Frame> {
@@ -658,11 +649,11 @@ mod tests {
     use proptest::strategy::Strategy as _;
 
     fn round_trip(frame: &Frame) -> Frame {
-        let mut encoded = frame.encode().unwrap();
+        let mut encoded = BytesMut::from(frame.encode().unwrap().as_slice());
         let length = encoded.len();
         encoded.extend_from_slice(b"next");
         let (decoded, used) = Frame::take(&mut encoded).unwrap().unwrap();
-        assert_eq!((used, encoded.as_slice()), (length, &b"next"[..]));
+        assert_eq!((used, encoded.as_ref()), (length, &b"next"[..]));
         decoded
     }
 
@@ -679,8 +670,12 @@ mod tests {
             let chunks: Vec<_> = writes.into_iter().map(Bytes::from).collect();
             let frame = Frame::Output { first_sequence, chunks: chunks.clone() };
             let encoded = frame.encode().unwrap();
+            if encoded[OUTPUT_HEADER - 1] == 1 {
+                let raw_size = chunks.iter().map(|chunk| 4 + chunk.len()).sum::<usize>();
+                assert!(encoded.len() < padded(OUTPUT_HEADER + raw_size));
+            }
             let cut = cut % encoded.len();
-            let mut received = encoded[..cut].to_vec();
+            let mut received = BytesMut::from(&encoded[..cut]);
             assert!(Frame::take(&mut received).unwrap().is_none());
             assert_eq!(received, &encoded[..cut]);
             received.extend_from_slice(&encoded[cut..]);
@@ -698,19 +693,64 @@ mod tests {
     }
 
     #[test]
+    fn a_compact_input_uses_the_same_wire_layout_and_leaves_the_next_record_in_place() {
+        let input = Frame::Input {
+            offset: 2,
+            heartbeat: 7,
+            bytes: Bytes::from_static(b"\x03"),
+        };
+        let mut expected = vec![
+            0, 0, 61, 11, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 7, 3,
+        ];
+        expected.resize(64, 0);
+        assert_eq!(input.encode().unwrap(), expected);
+
+        let mut buffer = BytesMut::from(expected.repeat(256).as_slice());
+        for _ in 0..256 {
+            let next = buffer[64..].as_ptr();
+            let (decoded, size) = Frame::take(&mut buffer).unwrap().unwrap();
+            assert_eq!(size, 64);
+            assert!(
+                matches!(decoded, Frame::Input { offset: 2, heartbeat: 7, bytes } if bytes.as_ref() == b"\x03")
+            );
+            assert_eq!(buffer.as_ptr(), next);
+        }
+        assert!(buffer.is_empty());
+    }
+
+    #[cfg(feature = "host")]
+    #[test]
+    fn live_output_still_decodes_as_one_bounded_raw_deflate_stream() {
+        let data = b"\x1b[36mworking\x1b[0m\r\n".repeat(1024);
+        let frame = Frame::Output {
+            first_sequence: 42,
+            chunks: vec![Bytes::copy_from_slice(&data)],
+        };
+        let encoded = frame.encode().unwrap();
+        assert_eq!(encoded[OUTPUT_HEADER - 1], 1);
+        let end = HEADER + read24(&encoded, 4);
+        let mut raw = packing::unpack(&encoded[OUTPUT_HEADER..end], data.len() + 4).unwrap();
+        assert_eq!(raw.split_off(4), data);
+        assert_eq!(raw, u32::try_from(data.len()).unwrap().to_be_bytes());
+        assert!(
+            matches!(round_trip(&frame), Frame::Output { first_sequence: 42, chunks } if chunks.len() == 1 && chunks[0] == data)
+        );
+    }
+
+    #[test]
     fn a_frame_is_complete_only_with_all_its_bytes_and_zero_padding() {
         let encoded = Frame::Ack { received: 5 }.encode().unwrap();
         for cut in 0..encoded.len() {
-            let mut partial = encoded[..cut].to_vec();
+            let mut partial = BytesMut::from(&encoded[..cut]);
             assert!(Frame::take(&mut partial).unwrap().is_none());
             assert_eq!(partial, &encoded[..cut]);
         }
         for index in HEADER + 8..encoded.len() {
-            let mut damaged = encoded.clone();
+            let mut damaged = BytesMut::from(encoded.as_slice());
             damaged[index] = 1;
             assert!(Frame::take(&mut damaged).is_err());
         }
-        assert!(Frame::take(&mut vec![0, 0, 1, 10]).is_err());
+        assert!(Frame::take(&mut BytesMut::from(&[0, 0, 1, 10][..])).is_err());
         assert!(
             Frame::Control {
                 request_id: Uuid::now_v7(),

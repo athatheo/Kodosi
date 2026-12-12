@@ -70,12 +70,13 @@ version.workspace = true
 [features]
 default = ["host"]
 talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
 kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }
+libdeflater = { version = "1.27.0", optional = true }
 documents = { path = "../libs/documents/crates/documents", optional = true }
 documents-cli = { path = "../libs/documents/crates/cli", optional = true }
 if-addrs = "0.16.0"

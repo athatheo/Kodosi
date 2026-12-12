@@ -50,7 +50,7 @@ pub(super) trait Transport: Send {
 pub(super) struct Channel<T> {
     transport: T,
     tls: Connection,
-    plain: Vec<u8>,
+    plain: bytes::BytesMut,
     pending_wire: Option<Vec<u8>>,
     closed: bool,
     frames: u64,
@@ -173,7 +173,7 @@ impl<T: Transport> Channel<T> {
         let mut channel = Self {
             transport,
             tls,
-            plain: Vec::new(),
+            plain: bytes::BytesMut::new(),
             pending_wire: None,
             closed: false,
             frames: 0,
