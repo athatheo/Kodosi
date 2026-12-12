@@ -19,6 +19,37 @@ import org.junit.Test
 
 class ChatFrameTest {
     @Test
+    fun settlingSpeechAndLateSendTapsCannotAnswerAReplacementQuestion() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+
+        fun question(id: String) {
+            chat.receive(
+                """{"snapshot":{"destination":"one","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"$id","body":{"kind":"plan","text":"$id","choices":["go"]}}
+                ]}}""".encodeToByteArray()
+            )
+        }
+        question("first")
+        val target = chat.view.value.target
+        val turn = TalkTurn(0)
+        turn.hearing("keep original", 1000, true)
+        assertEquals(TalkTurn.Step.Wait, turn.askToSend(1010, true))
+        question("second")
+        val step = turn.settling("keep original", 1100, true) as TalkTurn.Step.Send
+        if (!chat.submit(target, step.message)) chat.keep(step.message)
+        assertTrue(!chat.submit(target))
+        assertEquals("keep original", chat.draft.text.toString())
+        assertEquals("second", chat.view.value.question?.id)
+        assertEquals(listOf("document.open"), sent.types)
+    }
+
+    @Test
     fun aSendKeepsTheConversationAtSubmitEvenIfThePipeResetsBeforeDispatch() = runTest {
         val sent = SentCommands()
         val store = CanvasStore(sent.sink, TestWords, backgroundScope)
@@ -34,7 +65,7 @@ class ChatFrameTest {
                 .encodeToByteArray()
         )
         chat.draft.setTextAndPlaceCursorAtEnd("First")
-        assertTrue(chat.submit(first))
+        assertTrue(chat.submit(ChatTarget(first)))
         chat.receive(
             """{"update":{"revision":2,"changes":[{"change":"reset","destination":"$second"}]}}""".encodeToByteArray()
         )
@@ -46,9 +77,9 @@ class ChatFrameTest {
         testScheduler.runCurrent()
         assertEquals("First", chat.draft.text.toString())
         assertEquals("Conversation changed", chat.unsent.value)
-        assertTrue(!chat.submit(first, "Late dictation"))
+        assertTrue(!chat.submit(ChatTarget(first), "Late dictation"))
         chat.draft.setTextAndPlaceCursorAtEnd("Second")
-        assertTrue(chat.submit(second))
+        assertTrue(chat.submit(ChatTarget(second)))
         testScheduler.runCurrent()
         assertEquals(second, sent.last("chat.send").string("destination"))
         sent.reply("chat.send")
@@ -71,12 +102,12 @@ class ChatFrameTest {
                 .encodeToByteArray()
         )
         chat.draft.setTextAndPlaceCursorAtEnd("one message")
-        assertTrue(chat.submit("one"))
+        assertTrue(chat.submit(ChatTarget("one")))
         val saved = checkNotNull(chat.attempt.value)
         watching.cancel()
         testScheduler.runCurrent()
         assertTrue(chat.sending.value)
-        assertTrue(!chat.submit("one"))
+        assertTrue(!chat.submit(ChatTarget("one")))
         assertEquals(listOf("document.open", "chat.send"), sent.types)
         sent.reply("chat.send")
         testScheduler.runCurrent()
@@ -101,23 +132,23 @@ class ChatFrameTest {
                 .encodeToByteArray()
         )
         chat.draft.setTextAndPlaceCursorAtEnd("typed   ")
-        assertTrue(chat.submit("one", "spoken"))
+        assertTrue(chat.submit(ChatTarget("one"), "spoken"))
         val id = sent.last("chat.send").string("messageId")
         sent.sink.abandonPending()
         testScheduler.runCurrent()
-        assertTrue(chat.submit("one"))
+        assertTrue(chat.submit(ChatTarget("one")))
         assertEquals(id, sent.last("chat.send").string("messageId"))
         assertEquals("typed spoken", chat.draft.text.toString())
         chat.draft.setTextAndPlaceCursorAtEnd("new draft")
         sent.reply("chat.send")
         testScheduler.runCurrent()
         assertEquals("new draft", chat.draft.text.toString())
-        assertTrue(chat.submit("one"))
+        assertTrue(chat.submit(ChatTarget("one")))
         chat.draft.edit { append("  indented") }
         sent.reply("chat.send")
         testScheduler.runCurrent()
         assertEquals("  indented", chat.draft.text.toString())
-        assertTrue(chat.submit("one"))
+        assertTrue(chat.submit(ChatTarget("one")))
         chat.draft.edit { append(" and") }
         sent.reply("chat.send")
         testScheduler.runCurrent()
@@ -135,7 +166,7 @@ class ChatFrameTest {
         store.reset()
         chat.write("Late text")
         assertEquals("", chat.draft.text.toString())
-        assertTrue(!chat.submit("one"))
+        assertTrue(!chat.submit(ChatTarget("one")))
     }
 
     @Test
@@ -212,7 +243,7 @@ class ChatFrameTest {
         assertEquals(chat.view.value.displayedQuestion, chat.view.value.question)
         assertTrue(!chat.answer(first, ChatAnswer.Plan(PlanChoice.GO)))
         chat.draft.setTextAndPlaceCursorAtEnd("Only read")
-        assertTrue(chat.submit(chat.view.value.chat?.destination))
+        assertTrue(chat.submit(chat.view.value.target))
         assertEquals(ChatAnswer.Deny("Only read"), chat.view.value.answers["second"])
         assertEquals("second", chat.view.value.displayedQuestion?.id)
         assertEquals(null, chat.view.value.question)
@@ -223,7 +254,7 @@ class ChatFrameTest {
         assertEquals(AskBody.Terminal, chat.view.value.displayedQuestion?.body)
         assertTrue(!chat.view.value.canCompose)
         chat.draft.setTextAndPlaceCursorAtEnd("Private")
-        assertTrue(!chat.submit(chat.view.value.chat?.destination))
+        assertTrue(!chat.submit(chat.view.value.target))
     }
 
     @Test

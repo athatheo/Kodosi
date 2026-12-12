@@ -82,7 +82,8 @@ fun SessionChatView(
         focus.clearFocus()
         keyboard?.hide()
     }
-    val destination = view.chat?.destination
+    val target = view.target
+    val destination = target?.destination
     var previous by rememberSaveable { mutableStateOf(destination) }
     val switched = destination != null && previous != null && previous != destination
     LaunchedEffect(destination) {
@@ -140,7 +141,7 @@ fun SessionChatView(
         }
         onPauseOrDispose { feedback.cancel() }
     }
-    val talk = rememberChatTalk(chat, session, view, { chat.submit(destination, it) }, chat::keep)
+    val talk = rememberChatTalk(chat, session, view)
     CompositionLocalProvider(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
@@ -184,7 +185,7 @@ fun SessionChatView(
                     draft,
                     talk,
                     known,
-                    send = { chat.submit(destination) },
+                    send = { chat.submit(target) },
                     handOff = { peer ->
                         chat.handOff(peer).also { handed ->
                             if (handed) {

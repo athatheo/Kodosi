@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
+internal data class ChatTarget(val destination: String, val question: ChatAsk? = null)
+
 data class ChatView(
     val chat: ChatSnapshot? = null,
     val linked: Boolean = false,
@@ -56,6 +58,7 @@ data class ChatView(
     val now: ChatNow? get() = chat?.now
 
     val question: ChatAsk? get() = asks.firstOrNull { it.id !in answers }
+    internal val target: ChatTarget? get() = chat?.let { ChatTarget(it.destination, question) }
     val displayedQuestion: ChatAsk? get() = question ?: asks.lastOrNull()
     val working: Boolean get() = state == ChatState.WORKING || state == ChatState.ASKING
     val canWrite: Boolean get() = linked && state != ChatState.AWAY
@@ -281,16 +284,17 @@ class SessionChat internal constructor(
         }
     }
 
-    internal fun submit(destination: String?, spoken: String = ""): Boolean {
+    internal fun submit(target: ChatTarget?, spoken: String = ""): Boolean {
         val current = view.value
         if (!scope.isActive || sending.value || !current.canCompose ||
-            destination == null || current.chat?.destination != destination
+            target == null || target != current.target
         ) {
             return false
         }
+        val destination = target.destination
         val typed = draft.text.toString()
         val words = joinedWords(typed.trim(), spoken).trim()
-        val question = current.question
+        val question = target.question
         if (question != null) {
             if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
             draft.clearText()

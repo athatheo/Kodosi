@@ -258,7 +258,7 @@ struct ChatDock<ModelKey: View>: View {
                     }
                 },
                 onCaretChange: { caretUTF16 = $0 },
-                onSubmit: {
+                onSubmit: { [send] in
                     if !complete() {
                         send()
                     }
@@ -279,7 +279,7 @@ struct ChatDock<ModelKey: View>: View {
                 .focused(focused)
                 .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
                 .disabled(!chat.canCompose)
-                .onKeyPress(.return, phases: .down) { press in
+                .onKeyPress(.return, phases: .down) { [send] press in
                     if press.modifiers.isDisjoint(with: [.shift, .option]) {
                         if !complete() {
                             send()
@@ -374,8 +374,15 @@ struct ChatDock<ModelKey: View>: View {
         selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: offset + 1))
     }
 
-    private func send() {
-        guard chat.sendable else { return }
+    private var send: () -> Void {
+        let target = chat.replyTarget
+        return {
+            guard let target, target == chat.replyTarget, chat.sendable else { return }
+            submit()
+        }
+    }
+
+    private func submit() {
         if chat.quote == nil, let control = chat.control(of: chat.draft) {
             selection = nil
             chat.draft = ""

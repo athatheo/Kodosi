@@ -3,6 +3,17 @@ import KodosiBridge
 import os
 import SwiftUI
 
+struct ChatTarget: Equatable {
+    let destination: String
+    let question: ChatAsk?
+}
+
+extension SessionChat {
+    var replyTarget: ChatTarget? {
+        canCompose ? ChatTarget(destination: destination, question: question) : nil
+    }
+}
+
 @MainActor
 @Observable
 public final class ChatTalk {
@@ -19,6 +30,7 @@ public final class ChatTalk {
 
     @ObservationIgnored private var engineTurn = TalkTurn(at: Date())
     @ObservationIgnored private weak var chat: SessionChat?
+    @ObservationIgnored private var target: ChatTarget?
     @ObservationIgnored private var append: ((String) -> Void)?
     @ObservationIgnored private var onSend: ((String) -> Bool)?
     @ObservationIgnored private let input: any TalkInput.Type
@@ -39,7 +51,7 @@ public final class ChatTalk {
     }
 
     var holds: Bool {
-        (append != nil && onSend == nil) || chat?.question != nil
+        (append != nil && onSend == nil) || target?.question != nil
     }
 
     public var words: String {
@@ -59,8 +71,9 @@ public final class ChatTalk {
     }
 
     func begin(in chat: SessionChat, names: [String]) {
-        guard phase == .off else { return }
+        guard phase == .off, let target = chat.replyTarget else { return }
         self.chat = chat
+        self.target = target
         begin(names: names)
     }
 
@@ -109,6 +122,7 @@ public final class ChatTalk {
         append = nil
         onSend = nil
         chat = nil
+        target = nil
         level = 0
         microphone.release { [opening, listener] in
             await opening?.value
@@ -217,7 +231,7 @@ public final class ChatTalk {
             }
             return
         }
-        guard let chat, chat.canWrite else {
+        guard let chat, let target, chat.replyTarget == target else {
             keep(message)
             end()
             return

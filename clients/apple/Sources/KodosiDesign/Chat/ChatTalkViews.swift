@@ -55,11 +55,7 @@ private struct ChatTalkLife: ViewModifier {
             .animation(theme.motion.spring, value: talk.turn.words.isEmpty)
             .animation(theme.motion.fade, value: talk.trouble)
             .onChange(of: talk.sent) { _, _ in sent() }
-            .onChange(of: chat.canWrite) { _, canWrite in
-                if !canWrite {
-                    talk.end()
-                }
-            }
+            .onChange(of: chat.replyTarget) { _, _ in talk.end() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
                     talk.end()

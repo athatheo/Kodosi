@@ -35,7 +35,7 @@ internal class ChatTalk(
     private val context: Context,
     private val submit: (String) -> Boolean,
     private val keep: (String) -> Unit,
-    private val asking: () -> Boolean
+    private val asking: Boolean
 ) {
     var on by mutableStateOf(false)
         private set
@@ -92,7 +92,7 @@ internal class ChatTalk(
 
     fun send() {
         if (!listening) return
-        val step = turn.askToSend(SystemClock.uptimeMillis(), asking())
+        val step = turn.askToSend(SystemClock.uptimeMillis(), asking)
         apply(step)
         if (step == TalkTurn.Step.Wait && turn.sendAsked != null) hearing.flush()
     }
@@ -101,7 +101,7 @@ internal class ChatTalk(
         val now = SystemClock.uptimeMillis()
         hearing.tick(now)
         val askedBefore = turn.sendAsked
-        val step = turn.tick(now, asking())
+        val step = turn.tick(now, asking)
         apply(step)
         if (step == TalkTurn.Step.Wait && askedBefore == null && turn.sendAsked != null) hearing.flush()
     }
@@ -156,13 +156,13 @@ internal class ChatTalk(
             level = 0f
         }
 
-        override fun partial(words: String) = apply(turn.hearing(words, SystemClock.uptimeMillis(), asking()))
+        override fun partial(words: String) = apply(turn.hearing(words, SystemClock.uptimeMillis(), asking))
 
-        override fun segment(words: String) = apply(turn.settling(words, SystemClock.uptimeMillis(), asking()))
+        override fun segment(words: String) = apply(turn.settling(words, SystemClock.uptimeMillis(), asking))
 
         override fun sessionEnded(words: String?) {
             val now = SystemClock.uptimeMillis()
-            apply(if (words == null) turn.stopping(now, asking()) else turn.settling(words, now, asking()))
+            apply(if (words == null) turn.stopping(now, asking) else turn.settling(words, now, asking))
         }
 
         override fun stopped(note: TalkNote?) = finish(note, turn.takeUnsent())
@@ -182,22 +182,17 @@ private fun talkHints(session: RuntimeSession, folder: String?): List<String> = 
 private val NAME_SEPARATORS = Regex("""[-_./\\]+""")
 
 @Composable
-internal fun rememberChatTalk(
-    chat: SessionChat,
-    session: RuntimeSession,
-    view: ChatView,
-    submit: (String) -> Boolean,
-    keep: (String) -> Unit
-): ChatTalk {
+internal fun rememberChatTalk(chat: SessionChat, session: RuntimeSession, view: ChatView): ChatTalk {
     val context = LocalContext.current
-    val talk = remember(chat, view.chat?.destination) {
-        ChatTalk(context, submit, keep, asking = { chat.view.value.question != null })
+    val target = view.target
+    val talk = remember(chat, target) {
+        ChatTalk(context, { chat.submit(target, it) }, chat::keep, asking = target?.question != null)
     }
     val hints = talkHints(session, view.facts.folder)
     SideEffect { talk.hints = hints }
     LifecycleStartEffect(talk) { onStopOrDispose { talk.end() } }
     LaunchedEffect(talk, talk.on) { if (talk.on) chat.watch() }
-    val writable = view.canWrite
+    val writable = view.canCompose
     SideEffect(talk, writable) { if (!writable) talk.end() }
     LaunchedEffect(talk, talk.on) {
         while (talk.on) {
