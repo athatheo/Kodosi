@@ -601,8 +601,14 @@ impl Flow {
         self.ask(now, queued)
     }
 
-    // Waiting for the next steering pass after a bandwidth drop can
-    // queue seconds of video. Cut immediately for the controller only.
+    // A local controller can switch from a native layer to encoded video.
+    // In either case only remote viewers have a network to pace.
+    fn remote_controller<'a>(&self, control: Option<&'a str>) -> Option<&'a str> {
+        control.filter(|viewer| self.seats.get(*viewer).is_some_and(|seat| !seat.local))
+    }
+
+    // Waiting for the next steering pass after a bandwidth drop can queue
+    // seconds of video. Apply a cut as soon as one link determines the rate.
     // Increases and shared estimates stay on the normal schedule.
     pub fn rate(
         &mut self,
@@ -614,7 +620,17 @@ impl Flow {
         let seat = self.seats.get_mut(viewer)?;
         seat.transported = (bitrate > 0).then(|| u32::try_from(bitrate).unwrap_or(u32::MAX));
         let rate = seat.transported?;
-        if seat.local || control != Some(viewer) || rate >= self.bitrate {
+        if seat.local || rate >= self.bitrate {
+            return None;
+        }
+        let follows = match self.remote_controller(control) {
+            Some(controller) => controller == viewer,
+            None => self
+                .seats
+                .iter()
+                .all(|(id, seat)| id == viewer || seat.local),
+        };
+        if !follows {
             return None;
         }
         self.set_bitrate(rate, now)
@@ -757,7 +773,7 @@ impl Flow {
             return None;
         }
         self.steered_at = Some(now);
-        let followed = control.filter(|viewer| self.seats.contains_key(*viewer));
+        let followed = self.remote_controller(control);
         let mut queue = None;
         let mut carried: Option<u64> = None;
         let mut transported: Option<u32> = None;
@@ -1129,6 +1145,54 @@ mod tests {
         flow.seat("mac", true, true, now + STEER_EVERY);
         assert_eq!(flow.rate("mac", 1, Some("mac"), now + STEER_EVERY), None);
         assert_eq!(flow.bitrate(), HIGHEST_BITRATE);
+    }
+
+    #[test]
+    fn local_video_cannot_hide_the_remote_viewers_bandwidth() {
+        let now = Instant::now();
+        let mut flow = Flow::new();
+        let control = Some("mac");
+        flow.seat("mac", false, true, now);
+        flow.seat("phone", false, false, now);
+        let cut = flow.rate("phone", 3_000_000, control, now);
+        let steered = flow.steer(control, now);
+        assert_eq!(flow.bitrate(), 3_000_000);
+        assert_eq!(cut, Some(3_000_000));
+        assert_eq!(steered, None);
+        assert_eq!(flow.rate("mac", 200_000, control, now), None);
+        assert_eq!(flow.rate("phone", 5_000_000, control, now), None);
+        assert_eq!(flow.steer(control, now + STEER_EVERY), Some(5_000_000));
+        flow.leave("phone");
+        assert_eq!(
+            flow.steer(control, now + STEER_EVERY * 2),
+            Some(HIGHEST_BITRATE)
+        );
+    }
+
+    #[test]
+    fn a_local_controller_uses_the_same_remote_estimates_with_or_without_a_layer() {
+        for local_video in [true, false] {
+            let now = Instant::now();
+            let mut flow = Flow::new();
+            if local_video {
+                flow.seat("mac", false, true, now);
+            }
+            let control = Some("mac");
+            flow.seat("tablet", false, false, now);
+            flow.seat("phone", false, false, now);
+            assert_eq!(flow.rate("tablet", 12_000_000, control, now), None);
+            assert_eq!(flow.rate("phone", 2_000_000, control, now), None);
+            assert_eq!(flow.steer(control, now), Some(2_000_000));
+            assert_eq!(
+                flow.steer(Some("tablet"), now + STEER_EVERY),
+                Some(12_000_000)
+            );
+            flow.leave("phone");
+            assert_eq!(
+                flow.rate("tablet", 1_000_000, control, now),
+                Some(1_000_000)
+            );
+        }
     }
 
     #[test]

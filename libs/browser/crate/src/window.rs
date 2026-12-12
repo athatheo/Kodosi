@@ -3257,6 +3257,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_local_layer_failure_keeps_the_remote_link_in_charge_of_video_rate() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let _mac = join_from(&mut live, "mac", "ana", true).await;
+        watch_hosting(&mut live, "mac", view(900, 700), true, true).await;
+        let _phone = watching_of(&mut live, "phone", "ana").await;
+        assert!(live.in_control("mac"));
+        live.message("phone", ToWindow::Rate { bitrate: 3_000_000 });
+        assert_eq!(live.flow.bitrate(), 3_000_000);
+        live.handle(Event::NoLayer).await;
+        assert!(live.in_control("mac"));
+        assert!(!live.seats["mac"].hosts_layer());
+        live.message("phone", ToWindow::Rate { bitrate: 1_500_000 });
+        assert_eq!(live.flow.bitrate(), 1_500_000);
+        live.tick();
+        assert_eq!(live.flow.bitrate(), 1_500_000);
+    }
+
+    #[tokio::test]
     async fn controller_rate_cuts_reach_the_browser_without_a_tick() {
         let mut live = live();
         let (engine, mut commands) = Engine::idle_with_commands();
