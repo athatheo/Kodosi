@@ -90,7 +90,7 @@ struct Turn {
 struct Asked {
     kind: AskKind,
     item: String,
-    offered: Vec<Value>,
+    offer: Option<Value>,
     questions: Vec<String>,
 }
 
@@ -986,7 +986,7 @@ impl Codex {
             Asked {
                 kind: AskKind::Plan,
                 item,
-                offered: Vec::new(),
+                offer: None,
                 questions: Vec::new(),
             },
         );
@@ -1067,28 +1067,42 @@ impl Codex {
         let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
             return;
         };
+        let offered = params["availableDecisions"].as_array().map(Vec::as_slice);
+        if kind == AskKind::Command
+            && (!params["additionalPermissions"].is_null()
+                || !params["networkApprovalContext"].is_null()
+                || text(params, "command").len() > MOST_OUTPUT
+                || offered.is_some_and(|options| {
+                    !options.iter().any(|value| value == "accept")
+                        || !options.iter().any(|value| value == "cancel")
+                }))
+        {
+            // Leave requests the card cannot represent completely in Codex.
+            return;
+        }
         chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
-        let Some(tool) = chat.tool(&item).cloned() else {
+        let Some(mut tool) = chat.tool(&item).cloned() else {
             return;
         };
-        let offered = list(params, "availableDecisions")
-            .cloned()
-            .collect::<Vec<_>>();
-        let always = match kind {
-            AskKind::Command => offered
-                .iter()
-                .find_map(|decision| {
-                    decision.pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment")
-                })
-                .map(rule),
-            AskKind::Change => Some(tool.target.clone()),
+        if kind == AskKind::Command && !text(params, "command").is_empty() {
+            let command = text(params, "command");
+            tool.target = start_of(command, MOST_TARGET).to_owned();
+            tool.detail = Some(ToolDetail::Command {
+                command: start_of(command, MOST_OUTPUT).to_owned(),
+                output: String::new(),
+                background: false,
+            });
+        }
+        let (always, offer) = match kind {
+            AskKind::Command => command_offer(offered.unwrap_or_default(), &tool.target),
+            AskKind::Change => {
+                let target = params["grantRoot"].as_str().unwrap_or(&tool.target);
+                AskAlways::rule(target.to_owned(), true)
+                    .map(|rule| (rule, json!("acceptForSession")))
+            }
             AskKind::Question | AskKind::Plan => None,
         }
-        .filter(|text| !text.is_empty())
-        .map(|text| AskAlways::Rule {
-            tool: tool.name.clone(),
-            text,
-        });
+        .unzip();
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -1103,7 +1117,7 @@ impl Codex {
             Asked {
                 kind,
                 item,
-                offered,
+                offer,
                 questions: Vec::new(),
             },
         );
@@ -1151,7 +1165,7 @@ impl Codex {
             Asked {
                 kind: AskKind::Question,
                 item,
-                offered: Vec::new(),
+                offer: None,
                 questions: given
                     .iter()
                     .map(|question| text(question, "id").to_owned())
@@ -1365,12 +1379,7 @@ impl Agent for Codex {
         }
         let decision = match (asked.kind, answer) {
             (_, ChatAnswer::Allow) => json!("accept"),
-            (AskKind::Command, ChatAnswer::Always) => asked
-                .offered
-                .iter()
-                .find(|decision| decision.get("acceptWithExecpolicyAmendment").is_some())?
-                .clone(),
-            (AskKind::Change, ChatAnswer::Always) => json!("acceptForSession"),
+            (AskKind::Command | AskKind::Change, ChatAnswer::Always) => asked.offer.clone()?,
             (_, ChatAnswer::Deny { text }) => {
                 self.said = text
                     .as_deref()
@@ -1991,15 +2000,19 @@ fn answers_for(questions: &[String], answer: &ChatAnswer) -> Option<Value> {
     Some(json!({"answers": answers}))
 }
 
-fn rule(amendment: &Value) -> String {
-    let words = amendment
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>();
-    match words.as_slice() {
-        [_, "-lc" | "-c", command] => (*command).to_owned(),
-        words => words.join(" "),
+fn command_offer(options: &[Value], command: &str) -> Option<(AskAlways, Value)> {
+    // The session choice has a narrower lifetime than an exec policy change.
+    if let Some(option) = options.iter().find(|value| *value == "acceptForSession") {
+        return Some((AskAlways::rule(command.to_owned(), true)?, option.clone()));
     }
+    options.iter().find_map(|decision| {
+        let words = decision
+            .pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment")?
+            .as_array()?;
+        let words = words
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<Vec<_>>>()?;
+        Some((AskAlways::rule(words.join(" "), false)?, decision.clone()))
+    })
 }

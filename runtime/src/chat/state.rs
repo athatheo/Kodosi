@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
 use super::{
-    ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven, ChatItem, ChatNow, ChatPeer,
-    ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot, ChatSource, ChatState,
-    ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS, MOST_QUEUED,
-    MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
+    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven,
+    ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot,
+    ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS,
+    MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
     mention::{Message, picture},
 };
 
@@ -285,11 +285,20 @@ impl Chat {
         self.asks.iter().map(|open| open.shown.clone()).collect()
     }
 
-    pub(super) fn provider_ask(&self, shown: &str) -> Option<&str> {
-        self.asks
-            .iter()
-            .find(|open| open.shown.id == shown)
-            .map(|open| open.id.as_str())
+    pub(super) fn provider_ask(&self, shown: &str, answer: &ChatAnswer) -> Option<&str> {
+        let open = self.asks.iter().find(|open| open.shown.id == shown)?;
+        if matches!(answer, ChatAnswer::Always)
+            && !matches!(
+                open.shown.body,
+                AskBody::Permission {
+                    always: Some(_),
+                    ..
+                }
+            )
+        {
+            return None;
+        }
+        Some(&open.id)
     }
 
     // A displayed question may already have a person answering it and a

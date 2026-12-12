@@ -222,7 +222,8 @@ Item {
                 AnswerKey {
                     id: always
 
-                    readonly property var words: qsTr("Always %1").split("%1")
+                    readonly property string label: root.ask.sessionOnly ? qsTr("This session · %1") : qsTr("Always %1")
+                    readonly property var words: label.split("%1")
 
                     x: keys.together ? keys.width - width : 0
                     y: keys.together ? 0 : allow.height + 6
@@ -231,10 +232,10 @@ Item {
                     visible: (root.ask.always || "").length > 0
                     terminalLook: root.look
                     answer: "always"
-                    text: qsTr("Always %1").arg(root.ask.always || "")
+                    text: label.arg(root.ask.always || "")
                     objectName: "chat.ask.always"
                     ToolTip.visible: hovered
-                    ToolTip.text: root.ask.always || ""
+                    ToolTip.text: text
                     ToolTip.delay: Tip.delay
 
                     contentItem: Item {

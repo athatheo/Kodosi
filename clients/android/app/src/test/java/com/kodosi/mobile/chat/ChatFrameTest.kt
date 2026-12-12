@@ -51,6 +51,17 @@ class ChatFrameTest {
     }
 
     @Test
+    fun approvalsKeepTheDurationOfARuleSeparateFromItsSubject() {
+        for (session in listOf(true, false)) {
+            val permission = RuntimeJson.decodeFromString<AskBody>(
+                """{"kind":"permission","tool":{"kind":"command","name":"shell","state":"asking"},
+                    "always":{"kind":"rule","text":"python3","session":$session}}"""
+            ) as AskBody.Permission
+            assertEquals(AskAlways.Rule("python3", session), permission.always)
+        }
+    }
+
+    @Test
     fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() {
         val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
         fun show(plan: String) {

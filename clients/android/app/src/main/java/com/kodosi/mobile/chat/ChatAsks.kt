@@ -193,29 +193,26 @@ private fun PermissionKeys(chat: SessionChat, view: ChatView, ask: ChatAsk, alwa
             ButtonKind.SECONDARY,
             AnnotatedString(stringResource(R.string.chat_deny))
         )
+        if (always == null) return@FlowRow
         val (offer, monospaced) = when (always) {
             is AskAlways.Rule -> always.text to true
             is AskAlways.Mode -> ChatWords.mode(always.mode) to false
-            is AskAlways.Folder -> always.name to true
-            null -> null to false
         }
-        if (offer != null) {
-            val words = stringResource(R.string.chat_always, offer)
-            val label = remember(words, offer, monospaced, colors.inkMuted) {
-                buildAnnotatedString {
-                    append(words)
-                    val start = words.indexOf(offer)
-                    if (monospaced && start >= 0) {
-                        addStyle(
-                            SpanStyle(fontFamily = ChatType.mono.fontFamily, color = colors.inkMuted),
-                            start,
-                            start + offer.length
-                        )
-                    }
+        val words = stringResource(if (always.session) R.string.chat_this_session else R.string.chat_always, offer)
+        val label = remember(words, offer, monospaced, colors.inkMuted) {
+            buildAnnotatedString {
+                append(words)
+                val start = words.indexOf(offer)
+                if (monospaced && start >= 0) {
+                    addStyle(
+                        SpanStyle(fontFamily = ChatType.mono.fontFamily, color = colors.inkMuted),
+                        start,
+                        start + offer.length
+                    )
                 }
             }
-            AnswerKey(chat, view, ask, ChatAnswer.Always, ButtonKind.SECONDARY, label)
         }
+        AnswerKey(chat, view, ask, ChatAnswer.Always, ButtonKind.SECONDARY, label)
     }
 }
 

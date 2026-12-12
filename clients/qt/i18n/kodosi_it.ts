@@ -987,6 +987,10 @@
         <translation>Sempre %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>Questa sessione · %1</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Invia</translation>
     </message>

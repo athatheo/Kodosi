@@ -575,17 +575,15 @@ enum class PlanChoice {
 @Serializable
 @JsonClassDiscriminator("kind")
 sealed interface AskAlways {
+    val session: Boolean
+
     @Serializable
     @SerialName("rule")
-    data class Rule(val text: String) : AskAlways
+    data class Rule(val text: String, override val session: Boolean) : AskAlways
 
     @Serializable
     @SerialName("mode")
-    data class Mode(val mode: ChatMode) : AskAlways
-
-    @Serializable
-    @SerialName("folder")
-    data class Folder(val name: String) : AskAlways
+    data class Mode(val mode: ChatMode, override val session: Boolean) : AskAlways
 }
 
 @Serializable

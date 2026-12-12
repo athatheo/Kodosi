@@ -985,6 +985,10 @@
         <translation>항상 %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>이번 세션 · %1</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>보내기</translation>
     </message>

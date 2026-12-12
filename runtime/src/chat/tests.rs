@@ -275,6 +275,31 @@ fn always_gives_the_agent_its_own_offer_and_the_next_call_asks_nothing() {
 }
 
 #[test]
+fn a_claude_offer_never_grants_unlisted_rules_or_directories() {
+    for suggestion in [
+        json!({"type":"addRules","behavior":"allow","destination":"session","rules":[
+            {"toolName":"Read","ruleContent":"./notes"},
+            {"toolName":"Edit","ruleContent":"./other"}
+        ]}),
+        json!({"type":"addDirectories","destination":"session","directories":["/tmp/notes","/tmp/other"]}),
+        json!({"type":"removeRules","destination":"session","rules":[]}),
+    ] {
+        let mut play = Play::default();
+        play.take(&json!({"k":"ask","ask":"multi","tool":"Read","input":{"file_path":"./notes"},"suggestions":[suggestion]}));
+        let decision = play.agent.decision("multi", &ChatAnswer::Always, None);
+        assert!(decision.is_none(), "{decision:?}");
+        assert!(matches!(
+            &play.view.asks[0].body,
+            AskBody::Permission { always: None, .. }
+        ));
+        assert_eq!(
+            play.agent.decision("multi", &ChatAnswer::Allow, None),
+            Some(json!({"behavior":"allow"}))
+        );
+    }
+}
+
+#[test]
 fn a_plan_waits_for_approval_and_a_refusal_without_words_stops_the_turn() {
     let approval = ChatAnswer::Plan {
         choice: PlanChoice::Ask,
@@ -462,6 +487,60 @@ fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
     play.take(&json!({"k":"hello","agent":"claude","session":"second"}));
     assert!(play.agent.commands(&mut play.chat).is_empty());
     assert!(play.view.queued[0].refused.is_some());
+}
+
+#[test]
+fn codex_uses_the_requested_command_and_the_offered_permission_duration() {
+    let amendment =
+        json!({"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["cargo","check"]}});
+    for (extra, session) in [
+        (vec![amendment.clone(), json!("acceptForSession")], true),
+        (vec![amendment.clone()], false),
+    ] {
+        let mut play = Play::codex(&[], &[]);
+        let thread = play.agent.conversation().unwrap().to_owned();
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":{
+                "type":"commandExecution","id":"job","command":"initial","status":"inProgress"
+            }}),
+        );
+        let mut decisions = vec![json!("accept"), json!("cancel")];
+        decisions.extend(extra);
+        let mut request = json!({
+            "k":"request","m":"item/commandExecution/requestApproval","id":7,
+            "p":{"threadId":thread,"itemId":"job","command":"cargo check --all","availableDecisions":decisions}
+        });
+        let mut restricted = request.clone();
+        restricted["p"]["availableDecisions"] = json!(["cancel"]);
+        play.take(&restricted);
+        assert!(play.view.asks.is_empty());
+        request["p"]["networkApprovalContext"] = json!({"host":"example.org","protocol":"https"});
+        play.take(&request);
+        assert!(play.view.asks.is_empty());
+        request["p"]["networkApprovalContext"] = Value::Null;
+        play.take(&request);
+        let AskBody::Permission { tool, always, .. } = &play.view.asks[0].body else {
+            panic!("a permission");
+        };
+        assert_eq!(tool.target, "cargo check --all");
+        let label = if session {
+            "cargo check --all"
+        } else {
+            "cargo check"
+        };
+        assert_eq!(*always, AskAlways::rule(label.into(), session));
+        let decision = if session {
+            json!("acceptForSession")
+        } else {
+            amendment.clone()
+        };
+        assert_eq!(
+            play.agent.decision("r7", &ChatAnswer::Always, None),
+            Some(json!({"decision":decision}))
+        );
+    }
 }
 
 #[test]
@@ -1357,6 +1436,26 @@ fn split_at(record: &str, mark: &str) -> (String, String) {
 }
 
 #[test]
+fn an_unavailable_one_time_rejection_never_becomes_a_permanent_rejection() {
+    let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let mut play = Play::antigravity(&before, &[]);
+    let mut request = events(antigravity!("allow"))
+        .into_iter()
+        .find(|line| line["k"] == "request")
+        .unwrap();
+    request["p"]["options"][1]["kind"] = json!("reject_always");
+    play.take(&request);
+    let ask = &play.view.asks[0];
+    assert_eq!(play.chat.provider_ask(&ask.id, &ChatAnswer::Always), None);
+    let deny = ChatAnswer::Deny { text: None };
+    let id = play.chat.provider_ask(&ask.id, &deny).unwrap();
+    assert_eq!(
+        play.agent.decision(id, &deny, None),
+        Some(json!({"outcome":{"outcome":"cancelled"}}))
+    );
+}
+
+#[test]
 fn a_person_allows_a_command_and_a_file_of_antigravity_in_the_chat() {
     let (before, after) = split_at(antigravity!("allow"), "\"answer\"");
     let mut play = Play::antigravity(&before, &[]);
@@ -1664,7 +1763,11 @@ fn full_approval_lists_keep_the_first_question_and_leave_excess_requests_to_the_
         request[key] = json!("overflow");
         play.take(&request);
         assert!(play.view.asks == before, "{}", play.agent.name());
-        let first = play.chat.provider_ask(&before[0].id).unwrap().to_owned();
+        let first = play
+            .chat
+            .provider_ask(&before[0].id, &ChatAnswer::Allow)
+            .unwrap()
+            .to_owned();
         let decision = play
             .agent
             .decision(&first, &ChatAnswer::Allow, None)

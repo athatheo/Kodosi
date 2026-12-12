@@ -133,28 +133,23 @@ private struct ChatPermission: View {
 
     @ContentBuilder
     private var alwaysKey: some View {
-        if let offer {
-            let offered = Text(verbatim: offer).monospaced(Self.code(always)).foregroundStyle(theme.colors.inkMuted)
-            AnswerKey(chat: chat, ask: ask, answer: .always, kind: .secondary, label: Text("Always \(offered)", bundle: .module))
-                .help(offer)
+        if let always {
+            let offer = label(for: always.target)
+            let offered = Text(verbatim: offer.text).monospaced(offer.code).foregroundStyle(theme.colors.inkMuted)
+            let label = always.session
+                ? Text("This session · \(offered)", bundle: .module)
+                : Text("Always \(offered)", bundle: .module)
+            AnswerKey(chat: chat, ask: ask, answer: .always, kind: .secondary, label: label)
+                .help(label)
                 .accessibilityIdentifier("chat.ask.always")
         }
     }
 
-    private var offer: String? {
-        switch always {
-        case let .rule(_, text): text
-        case let .mode(mode): ChatWords.mode(mode)
-        case let .folder(name): name
-        case nil: nil
+    private func label(for target: AskAlways.Target) -> (text: String, code: Bool) {
+        switch target {
+        case let .rule(text): (text, true)
+        case let .mode(mode): (ChatWords.mode(mode), false)
         }
-    }
-
-    private static func code(_ always: AskAlways?) -> Bool {
-        if case .mode? = always {
-            return false
-        }
-        return true
     }
 }
 

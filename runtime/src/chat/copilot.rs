@@ -617,22 +617,24 @@ impl Copilot {
         } else {
             return;
         };
-        let commands = if text(request, "kind") == "shell"
+        let mut commands = if text(request, "kind") == "shell"
             && request
                 .get("canOfferSessionApproval")
                 .and_then(Value::as_bool)
                 != Some(false)
         {
             list(request, "commands")
-                .filter_map(|command| words(command, "identifier"))
+                .map(|command| text(command, "identifier"))
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
                 .collect::<Vec<_>>()
         } else {
             Vec::new()
         };
-        let always = (!commands.is_empty()).then(|| AskAlways::Rule {
-            tool: tool.name.clone(),
-            text: commands.join(" "),
-        });
+        let always = AskAlways::rule(commands.join(", "), true);
+        if always.is_none() {
+            commands.clear();
+        }
         chat.ask(ChatAsk {
             id: ask.to_owned(),
             item: item.clone(),

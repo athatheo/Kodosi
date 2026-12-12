@@ -550,6 +550,7 @@
     <string name="chat_allow">許可</string>
     <string name="chat_deny">拒否</string>
     <string name="chat_always">常に %1$s</string>
+    <string name="chat_this_session">このセッション · %1$s</string>
     <string name="chat_keep_planning">計画を続ける</string>
     <string name="chat_approve_ask">承認して、変更ごとに確認</string>
     <string name="chat_approve_edits">承認して、変更を許可</string>

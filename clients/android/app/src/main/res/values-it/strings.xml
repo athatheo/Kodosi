@@ -568,6 +568,7 @@
     <string name="chat_allow">Consenti</string>
     <string name="chat_deny">Nega</string>
     <string name="chat_always">Sempre %1$s</string>
+    <string name="chat_this_session">Questa sessione · %1$s</string>
     <string name="chat_keep_planning">Continua a pianificare</string>
     <string name="chat_approve_ask">Approva e chiedi prima di ogni modifica</string>
     <string name="chat_approve_edits">Approva e consenti le sue modifiche</string>

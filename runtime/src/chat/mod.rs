@@ -500,9 +500,20 @@ pub enum PlanChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AskAlways {
-    Rule { tool: String, text: String },
-    Mode { mode: ChatMode },
-    Folder { name: String },
+    Rule { text: String, session: bool },
+    Mode { mode: ChatMode, session: bool },
+}
+
+#[cfg(feature = "host")]
+impl AskAlways {
+    fn rule(text: String, session: bool) -> Option<Self> {
+        // A tool preview may have been clipped at a UTF-8 boundary. A reusable
+        // permission needs the entire subject.
+        (!text.trim().is_empty()
+            && text.len() <= MOST_TARGET - 4
+            && !text.contains(char::is_control))
+        .then_some(Self::Rule { text, session })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

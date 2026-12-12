@@ -183,6 +183,22 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(chat.draft == "An unfinished reply" && chat.quote == "A passage")
 }
 
+@Test func `chat approval keeps the duration of a rule separate from its subject`() throws {
+    for session in [true, false] {
+        let body = """
+        {"kind":"permission","tool":{"kind":"command","name":"shell","state":"asking"},
+         "always":{"kind":"rule","text":"python3","session":\(session)}}
+        """
+        let decoded = try JSONDecoder().decode(AskBody.self, from: Data(body.utf8))
+        guard case let .permission(_, offer?, _) = decoded else {
+            Issue.record("Expected a rule")
+            return
+        }
+        #expect(offer.target == .rule("python3"))
+        #expect(offer.session == session)
+    }
+}
+
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
     func chatItem(_ id: String, _ at: UInt64, _ body: [String: JSONValue]) -> JSONValue {
         .object(["id": .string(id), "at": .uint(at), "body": .object(body)])

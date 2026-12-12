@@ -985,6 +985,10 @@
         <translation>始终 %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>本次会话 · %1</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>发送</translation>
     </message>

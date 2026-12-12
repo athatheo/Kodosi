@@ -987,6 +987,10 @@
         <translation>Πάντα %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>Αυτή η συνεδρία · %1</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Αποστολή</translation>
     </message>

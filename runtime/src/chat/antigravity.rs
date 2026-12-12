@@ -652,15 +652,8 @@ impl Antigravity {
         };
         let always = options
             .iter()
-            .any(|option| text(option, "kind") == "allow_always")
-            .then(|| AskAlways::Rule {
-                tool: tool.name.clone(),
-                text: if tool.target.is_empty() {
-                    tool.name.clone()
-                } else {
-                    tool.target.clone()
-                },
-            });
+            .find(|option| text(option, "kind") == "allow_always")
+            .and_then(|_| AskAlways::rule(tool.target.clone(), false));
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -973,8 +966,10 @@ impl Agent for Antigravity {
                     .map(str::trim)
                     .filter(|words| !words.is_empty())
                     .map(|words| (words.to_owned(), by.cloned()));
-                let option = chosen("reject_once")?;
                 self.said = reason;
+                let Some(option) = chosen("reject_once") else {
+                    return Some(self.cancelled(ask));
+                };
                 option
             }
             ChatAnswer::Answers { .. } | ChatAnswer::Plan { .. } => return None,

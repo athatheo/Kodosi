@@ -745,7 +745,7 @@ impl Room {
                 }
             }
             ChatRequest::Answer { ask, answer } => {
-                if let Some(native) = self.chat.provider_ask(&ask)
+                if let Some(native) = self.chat.provider_ask(&ask, &answer)
                     && let Some(decision) = agent.decision(native, &answer, by.as_ref())
                 {
                     self.decide(native.to_owned(), decision);

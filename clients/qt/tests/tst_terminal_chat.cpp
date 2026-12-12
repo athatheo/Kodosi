@@ -262,6 +262,17 @@ private slots:
         QCOMPARE(chat->draft(), QStringLiteral("Unsent"));
     }
 
+    void aSessionApprovalNamesItsScope()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,
+            "state":"asking","facts":{},"items":[],"asks":[{"id":"a","body":{"kind":"permission",
+            "tool":{"kind":"command","name":"shell","state":"asking"},"always":{"kind":"rule","text":"python3","session":true}}}]}})").object());
+        const auto ask = open.chat->ask();
+        QCOMPARE(ask.value(QStringLiteral("always")).toString(), QStringLiteral("python3"));
+        QVERIFY(ask.value(QStringLiteral("sessionOnly")).toBool());
+    }
+
     void anApprovalCannotAnswerAReplacementWithTheSameId()
     {
         OpenChat open;

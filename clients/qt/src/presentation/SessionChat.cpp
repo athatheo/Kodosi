@@ -411,8 +411,6 @@ std::pair<QString, bool> offer(const QJsonObject& always)
     const auto kind = text(always, "kind");
     if (kind == QStringLiteral("rule"))
         return { text(always, "text"), true };
-    if (kind == QStringLiteral("folder"))
-        return { text(always, "name"), true };
     if (kind == QStringLiteral("mode"))
         return { ChatWords::mode(text(always, "mode")), false };
     return {};
@@ -1414,7 +1412,8 @@ QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
         const auto detail = tool.value(QStringLiteral("detail")).toObject();
         const auto command = detailKind(tool) == QStringLiteral("command") ? text(detail, "command") : QString {};
         const bool whole = !command.isEmpty() && (command != target || command.size() > longCommand);
-        const auto [always, code] = offer(values.value(QStringLiteral("always")).toObject());
+        const auto permission = values.value(QStringLiteral("always")).toObject();
+        const auto [always, code] = offer(permission);
         shaped.insert({ { QStringLiteral("icon"), ChatWords::icon(text(tool, "kind")) },
             { QStringLiteral("name"), text(tool, "name") },
             { QStringLiteral("title"), target.isEmpty() ? text(tool, "name") : target },
@@ -1422,6 +1421,7 @@ QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
             { QStringLiteral("lines"), whole || detailKind(tool) != QStringLiteral("change")
                     ? QVariantList {} : changeLines(detail.value(QStringLiteral("lines")).toArray(), mostAskLines) },
             { QStringLiteral("always"), always }, { QStringLiteral("alwaysCode"), code },
+            { QStringLiteral("sessionOnly"), permission.value(QStringLiteral("session")).toBool() },
             { QStringLiteral("helper"), text(values, "helper") } });
     } else if (kind == QStringLiteral("question")) {
         const auto questions = values.value(QStringLiteral("questions")).toArray();

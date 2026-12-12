@@ -985,6 +985,10 @@
         <translation>常に %1</translation>
     </message>
     <message>
+        <source>This session · %1</source>
+        <translation>このセッション · %1</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>送信</translation>
     </message>

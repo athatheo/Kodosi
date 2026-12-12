@@ -73,21 +73,25 @@ public enum PlanChoice: String, Decodable, Sendable {
     case leave
 }
 
-public enum AskAlways: Decodable, Equatable, Sendable {
-    case rule(tool: String, text: String)
-    case mode(ChatMode)
-    case folder(String)
+public struct AskAlways: Decodable, Equatable, Sendable {
+    public enum Target: Equatable, Sendable {
+        case rule(String)
+        case mode(ChatMode)
+    }
+
+    public let target: Target
+    public let session: Bool
 
     private enum Key: String, CodingKey {
-        case kind, tool, text, mode, name
+        case kind, text, mode, session
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
+        session = try fields.decode(Bool.self, forKey: .session)
         switch try fields.decode(String.self, forKey: .kind) {
-        case "rule": self = try .rule(tool: fields.decode(String.self, forKey: .tool), text: fields.decode(String.self, forKey: .text))
-        case "mode": self = try .mode(fields.decode(ChatMode.self, forKey: .mode))
-        case "folder": self = try .folder(fields.decode(String.self, forKey: .name))
+        case "rule": target = try .rule(fields.decode(String.self, forKey: .text))
+        case "mode": target = try .mode(fields.decode(ChatMode.self, forKey: .mode))
         case let kind:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: fields, debugDescription: "Unknown offer \(kind)")
         }

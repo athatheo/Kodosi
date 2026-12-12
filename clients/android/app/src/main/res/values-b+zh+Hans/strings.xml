@@ -550,6 +550,7 @@
     <string name="chat_allow">允许</string>
     <string name="chat_deny">拒绝</string>
     <string name="chat_always">始终 %1$s</string>
+    <string name="chat_this_session">本次会话 · %1$s</string>
     <string name="chat_keep_planning">继续规划</string>
     <string name="chat_approve_ask">批准，并在每次更改前询问</string>
     <string name="chat_approve_edits">批准，并允许其更改</string>

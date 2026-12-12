@@ -568,6 +568,7 @@
     <string name="chat_allow">Autoriser</string>
     <string name="chat_deny">Refuser</string>
     <string name="chat_always">Toujours %1$s</string>
+    <string name="chat_this_session">Cette session · %1$s</string>
     <string name="chat_keep_planning">Continuer à planifier</string>
     <string name="chat_approve_ask">Approuver et demander avant chaque modification</string>
     <string name="chat_approve_edits">Approuver et autoriser ses modifications</string>
