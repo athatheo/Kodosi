@@ -784,10 +784,13 @@ impl Live {
     }
 
     fn ask(&mut self, ask: Ask) {
-        self.say(match ask {
+        let command = match ask {
             Ask::Keyframe => ToHelper::Keyframe,
-            Ask::Recover => ToHelper::Recover,
-        });
+            Ask::Recover => ToHelper::Recover {
+                marks: self.flow.held(),
+            },
+        };
+        self.say(command);
     }
 
     fn say(&mut self, message: ToHelper) {
@@ -1452,6 +1455,55 @@ mod tests {
             })
             .await;
         assert_eq!(rates, [6_000_000, 2_000_000]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_repair_carries_the_latest_reference_without_waiting_for_a_tick() {
+        let mut computer = Computer::start().await;
+        let size = view(390, 844, 3.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.capture().await;
+        computer
+            .say(
+                "phone",
+                ToScreen::Watch {
+                    size,
+                    decoders: vec![HEVC],
+                    anchors: true,
+                    opened: false,
+                    command_key: false,
+                },
+            )
+            .await;
+        let generation = computer.generation().await;
+        for (kind, mark) in [(FrameKind::Key, Some(42)), (FrameKind::Delta, None)] {
+            let bytes = link::frame(
+                generation,
+                &Encoded {
+                    codec: Codec::Hevc,
+                    kind,
+                    mark,
+                    region: None,
+                    data: Bytes::from_static(b"video"),
+                },
+            );
+            computer.helper.write_all(&bytes).await.unwrap();
+            let frame = computer.picture(0).await.id;
+            let message = if mark.is_some() {
+                ToScreen::Ack { frame }
+            } else {
+                ToScreen::Lost { frame }
+            };
+            computer.say("phone", message).await;
+        }
+        let repair = computer
+            .next(|message| match message {
+                ToHelper::Recover { marks } => Some(marks),
+                ToHelper::Held { .. } => panic!("confirmations must travel with recovery"),
+                _ => None,
+            })
+            .await;
+        assert_eq!(repair, [42]);
     }
 
     #[tokio::test(start_paused = true)]

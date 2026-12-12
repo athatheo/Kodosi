@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
@@ -37,7 +37,9 @@ pub enum ToHelper {
     },
     Stop,
     Keyframe,
-    Recover,
+    Recover {
+        marks: Vec<u64>,
+    },
     Held {
         marks: Vec<u64>,
     },

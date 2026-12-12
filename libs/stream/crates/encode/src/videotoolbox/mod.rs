@@ -361,9 +361,13 @@ impl Encoder {
         self.gate.change(|slot| slot.repair = Repair::Key);
     }
 
-    pub(crate) fn recover(&self) {
-        self.gate
-            .change(|slot| slot.repair = slot.repair.max(Repair::Recover));
+    pub(crate) fn recover(&self, marks: &[u64]) {
+        // The worker can wake immediately. Give it the confirmed references
+        // in the same submission or VideoToolbox may encode a full keyframe.
+        self.gate.change(|slot| {
+            slot.held.extend_from_slice(marks);
+            slot.repair = slot.repair.max(Repair::Recover);
+        });
     }
 
     pub(crate) fn held(&self, marks: &[u64]) {

@@ -69,6 +69,7 @@ pub enum ToEngine {
     },
     Recover {
         window: i64,
+        marks: Vec<u64>,
     },
     Held {
         window: i64,

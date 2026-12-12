@@ -8,6 +8,8 @@ use bytes::Bytes;
 use crate::{Codec, Encoded, FrameKind, viewer::Frame};
 
 const WAITING_MOST: usize = 2 * 1024 * 1024;
+// Normally drained every 100 ms. A blocked encoder only needs recent references.
+const MOST_READY_MARKS: usize = 64;
 const WAITING_DRAINED: usize = 256 * 1024;
 const LATE: Duration = Duration::from_millis(250);
 const LATE_FOR: Duration = Duration::from_millis(500);
@@ -711,6 +713,19 @@ impl Flow {
         self.settle();
     }
 
+    // No command left the host. Recheck the current viewers and picture on
+    // the next pass instead of resending a repair for a retired capture.
+    pub fn unsent(&mut self, ask: Ask) {
+        match ask {
+            Ask::Keyframe => self.keyframe = None,
+            Ask::Recover => self.recovered_at = None,
+        }
+    }
+
+    pub fn has_held(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     pub fn held(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.held)
     }
@@ -771,6 +786,9 @@ impl Flow {
             }
             false
         });
+        if held.len() > MOST_READY_MARKS {
+            held.drain(..held.len() - MOST_READY_MARKS);
+        }
     }
 
     pub fn steer(&mut self, control: Option<&str>, now: Instant) -> Option<u32> {
@@ -1449,6 +1467,43 @@ mod tests {
             send(&mut flow, 9, FrameKind::Delta, after(now, 980)).to,
             ["fast", "slow"]
         );
+    }
+
+    #[test]
+    fn a_busy_encoder_keeps_only_recent_confirmed_references() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        let end = MOST_READY_MARKS as u32 + 5;
+        for id in 1..=end {
+            let kind = if id == 1 {
+                FrameKind::Key
+            } else {
+                FrameKind::Delta
+            };
+            flow.frame(id, kind, Some(u64::from(id)), 100, now, none);
+            flow.ack("phone", id, now);
+        }
+        assert!(flow.has_held());
+        assert_eq!(flow.held(), (6..=u64::from(end)).collect::<Vec<_>>());
+        assert!(!flow.has_held());
+        flow.frame(end + 1, FrameKind::Delta, Some(99), 100, now, none);
+        flow.ack("phone", end + 1, now);
+        flow.stopped();
+        assert!(!flow.has_held());
+    }
+
+    #[test]
+    fn an_unsent_keyframe_request_is_reconsidered_for_the_current_audience() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        let request = flow.start(now, |_, _, _| false).unwrap();
+        assert_eq!(request, Ask::Keyframe);
+        flow.unsent(request);
+        let retry = flow.ask(after(now, 20), none).unwrap();
+        assert_eq!(retry, request);
+        flow.unsent(retry);
+        flow.leave("phone");
+        assert_eq!(flow.ask(after(now, 30), none), None);
     }
 
     #[test]

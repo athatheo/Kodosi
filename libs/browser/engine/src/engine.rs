@@ -1221,11 +1221,11 @@ fn capture(command: &ToEngine) {
                 .browser_of(capture.tab)
                 .filter(|_| !shared.waits_for_page())
         }
-        ToEngine::Recover { window } => {
+        ToEngine::Recover { window, ref marks } => {
             let shared = engine.shared_of(window)?;
             let mut capture = shared.capture.borrow_mut();
             let capture = capture.as_mut()?;
-            capture.encoder.recover();
+            capture.encoder.recover(marks);
             engine
                 .browser_of(capture.tab)
                 .filter(|_| !shared.waits_for_page())

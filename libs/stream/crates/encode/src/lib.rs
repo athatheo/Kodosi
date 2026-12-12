@@ -230,12 +230,15 @@ impl Encoder {
         }
     }
 
-    pub fn recover(&mut self) {
+    pub fn recover(&mut self, marks: &[u64]) {
         match &mut self.0 {
             #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.recover(),
+            Backend::VideoToolbox(encoder) => encoder.recover(marks),
             #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.want_key(),
+            Backend::Pixels { encoder, .. } => {
+                let _ = marks;
+                encoder.want_key();
+            }
         }
     }
 

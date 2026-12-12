@@ -238,7 +238,7 @@ impl Session {
             }
             ToHelper::Stop => self.stop().await,
             ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover => self.encoder(Encoder::recover),
+            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
             ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
             ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
             ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),

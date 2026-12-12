@@ -887,11 +887,12 @@ impl Live {
             }
         }
         self.ask_if_needed(now);
-        let marks = self.flow.held();
-        if !marks.is_empty() {
-            self.engine.command(ToEngine::Held {
+        if self.flow.has_held()
+            && let Some(slot) = self.engine.command_slot()
+        {
+            slot.send(ToEngine::Held {
                 window: self.id,
-                marks,
+                marks: self.flow.held(),
             });
         }
         if self.dirty {
@@ -1317,11 +1318,18 @@ impl Live {
         }
     }
 
-    fn ask(&self, ask: Ask) {
+    fn ask(&mut self, ask: Ask) {
+        let Some(slot) = self.engine.command_slot() else {
+            self.flow.unsent(ask);
+            return;
+        };
         let window = self.id;
-        self.engine.command(match ask {
+        slot.send(match ask {
             Ask::Keyframe => ToEngine::Keyframe { window },
-            Ask::Recover => ToEngine::Recover { window },
+            Ask::Recover => ToEngine::Recover {
+                window,
+                marks: self.flow.held(),
+            },
         });
     }
 
@@ -3620,6 +3628,65 @@ mod tests {
         assert!(pictures(&mut fresh).is_empty());
         live.handle(key_frame()).await;
         assert_eq!(pictures(&mut fresh), [(4, KEY)]);
+    }
+
+    #[tokio::test]
+    async fn a_repair_carries_the_latest_reference_through_one_command_slot() {
+        for (space, switch) in [(true, false), (false, false), (false, true)] {
+            let mut live = live();
+            let (engine, mut commands) = Engine::idle_with_commands();
+            live.engine = engine;
+            live.handle(open_tab(5)).await;
+            let mut phone = join(&mut live, "phone").await;
+            live.message(
+                "phone",
+                ToWindow::Watch {
+                    size: view(800, 600),
+                    decoders: vec![Decoder {
+                        codec: Codec::Hevc,
+                        hardware: true,
+                    }],
+                    anchors: true,
+                    opened: true,
+                    layer: false,
+                    chooser: None,
+                },
+            );
+            let Event::Frame(mut key) = coded_frame(Codec::Hevc, FrameKind::Key) else {
+                unreachable!()
+            };
+            key.picture.mark = Some(42);
+            live.frame(key);
+            assert_eq!(pictures(&mut phone).len(), 1);
+            live.message("phone", ToWindow::Ack { frame: 1 });
+            live.handle(coded_frame(Codec::Hevc, FrameKind::Delta))
+                .await;
+            assert_eq!(pictures(&mut phone).len(), 1);
+            while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+            if space {
+                commands.try_recv().unwrap();
+            }
+            live.message("phone", ToWindow::Lost { frame: 2 });
+            let mut repairs = Vec::new();
+            if switch {
+                live.handle(open_tab(7)).await;
+            }
+            for _ in 0..3 {
+                while let Ok(command) = commands.try_recv() {
+                    match command {
+                        ToEngine::Recover { marks, .. } => repairs.push(marks),
+                        ToEngine::Held { .. } => panic!("confirmations must travel with recovery"),
+                        _ => {}
+                    }
+                }
+                live.tick();
+            }
+            if switch {
+                assert!(repairs.is_empty());
+            } else {
+                assert_eq!(repairs, [vec![42]]);
+            }
+        }
     }
 
     #[tokio::test]

@@ -279,6 +279,10 @@ impl Engine {
         &self.encodable
     }
 
+    pub(crate) fn command_slot(&self) -> Option<mpsc::Permit<'_, ToEngine>> {
+        self.commands.try_reserve().ok()
+    }
+
     pub(crate) fn try_command(&self, command: ToEngine) -> bool {
         self.commands.try_send(command).is_ok()
     }
