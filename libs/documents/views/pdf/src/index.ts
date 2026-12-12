@@ -797,6 +797,7 @@ class PdfEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     if (own) this.outbox.answered();
     const change = changed.body as Change;
     if (!own && change.kind !== "group" && this.covered(change)) return;

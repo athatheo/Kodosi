@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     Answer, Assets, CONTRACT, Catchup, Changed, ClosedReason, Document, Effect, Format, Frame,
@@ -98,6 +98,10 @@ impl Format for Sheet {
         serde_json::to_vec(model).map_err(|error| Unwritable(error.to_string()))
     }
 
+    fn query_place(_model: &Model, query: &String) -> Option<Value> {
+        (!query.is_empty()).then(|| json!({"cell": query}))
+    }
+
     fn query(model: &Model, query: String) -> Answer {
         Answer(json!(model.cells.get(&query)))
     }
@@ -188,6 +192,34 @@ fn messages_for(pipe: PipeId, effects: &[Effect]) -> Vec<ToClient> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn only_a_targeted_agent_read_moves_its_own_place_and_repeated_reads_are_quiet() {
+    let mut document = opened();
+    connect(&mut document, 1, "agent-3");
+    connect(&mut document, 2, "person");
+    let query = |key: &str| {
+        frame(&ToDocument::Query {
+            id: 7,
+            body: json!(key),
+        })
+    };
+    let effects = message_to(&mut document, 1, query("A1"));
+    assert!(
+        matches!(&messages_for(2, &effects)[..], [ToClient::Peer(peer)]
+        if peer.id == "agent-3" && peer.place == json!({"cell": "A1"}))
+    );
+    assert!(matches!(
+        &messages_for(1, &effects)[..],
+        [ToClient::Answer { id: 7, .. }]
+    ));
+    let again = message_to(&mut document, 1, query("A1"));
+    assert!(messages_for(2, &again).is_empty());
+    let human = message_to(&mut document, 2, query("B2"));
+    assert!(messages_for(1, &human).is_empty());
+    let broad = message_to(&mut document, 1, query(""));
+    assert!(matches!(&messages_for(2, &broad)[..], [ToClient::Peer(peer)] if peer.place.is_null()));
 }
 
 #[test]

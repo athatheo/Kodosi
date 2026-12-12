@@ -58,6 +58,13 @@ impl Format for Pptx {
         write::write(model, file, assets)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<Value> {
+        let Query::Read { slide: Some(id) } = query else {
+            return None;
+        };
+        Some(serde_json::json!({"slide": model.slide(id)?.id}))
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
         Answer(ops::answer(model, &query))
     }

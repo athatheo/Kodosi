@@ -16,6 +16,13 @@ interface Place {
 function placeOf(body: unknown): Place | null {
   const place = body as Partial<Place> | null;
   if (typeof place?.from !== "number" || typeof place.to !== "number") return null;
+  if (
+    !Number.isSafeInteger(place.from) ||
+    !Number.isSafeInteger(place.to) ||
+    place.from < 0 ||
+    place.to < place.from
+  )
+    return null;
   return { from: place.from, to: place.to };
 }
 
@@ -27,7 +34,7 @@ export function shownPlace(state: EditorState, place: Place): Place {
     to = map.map(to, 1);
   }
   const size = state.doc.content.size;
-  from = Math.min(from, size);
+  from = Math.max(0, Math.min(from, size));
   return { from, to: Math.min(Math.max(from, to), size) };
 }
 
@@ -75,9 +82,10 @@ export function peersPlugin(): Plugin<Peers> {
               to: transaction.mapping.map(place.to, 1),
             }))
           : current.shown;
+        const knownPlaces = peers ? new Map(moved.map((place) => [place.peer, place])) : undefined;
         const shown = peers
           ? peers.flatMap((peer) => {
-              const known = moved.find((place) => place.peer === peer);
+              const known = knownPlaces?.get(peer);
               if (known) return [known];
               const place = placeOf(peer.place);
               return place ? [{ peer, ...shownPlace(state, place) }] : [];

@@ -45,6 +45,36 @@ impl Format for Xlsx {
         write::write(model, file, calculate::CALCULATION_TIME)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<serde_json::Value> {
+        let Query::Read {
+            sheet,
+            range: Some(range),
+        } = query
+        else {
+            return None;
+        };
+        let mut matches = model.sheets.iter().filter(|known| {
+            sheet
+                .as_ref()
+                .is_none_or(|id| &known.id == id || &known.name == id)
+        });
+        let sheet = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        let [row, column, end_row, end_column] = formula::parse_range(range)?;
+        if row > end_row
+            || column > end_column
+            || end_row >= apply::MOST_ROWS
+            || end_column >= apply::MOST_COLUMNS
+        {
+            return None;
+        }
+        Some(serde_json::json!({
+            "sheet": sheet.id, "row": row, "column": column, "endRow": end_row, "endColumn": end_column,
+        }))
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
         Answer(ops::answer(model, &query, calculate::CALCULATION_TIME))
     }

@@ -40,6 +40,14 @@ impl Format for Pdf {
         write::write(model, file)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<Value> {
+        let Query::Read { page: Some(page) } = query else {
+            return None;
+        };
+        let index = usize::try_from(page.checked_sub(1)?).ok()?;
+        Some(json!({"page": model.pages.get(index)?.id}))
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
         Answer(ops::answer(model, &query))
     }

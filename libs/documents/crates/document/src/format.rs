@@ -131,6 +131,11 @@ pub trait Format: 'static {
 
     fn write(model: &Self::Model, file: &[u8], assets: &Assets) -> Result<Vec<u8>, Unwritable>;
 
+    /// Existing viewer coordinates for a targeted read. Broad reads have no location.
+    fn query_place(_model: &Self::Model, _query: &Self::Query) -> Option<Value> {
+        None
+    }
+
     fn query(model: &Self::Model, query: Self::Query) -> Answer;
 
     fn guide() -> Guide;

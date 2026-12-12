@@ -31,6 +31,7 @@ export class Status {
   private readonly state = document.createElement("span");
   private readonly people = document.createElement("div");
   private readonly root: HTMLElement;
+  private readonly marks = new Map<string, { name: string; person: string; mark: HTMLElement }>();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -41,16 +42,35 @@ export class Status {
   }
 
   peers(peers: readonly Peer[]): void {
-    this.people.replaceChildren(
-      ...peers.map((peer) => {
-        const mark = document.createElement("span");
-        mark.className = "document-peer";
-        mark.title = peer.name;
-        mark.textContent = initialsOf(peer.name);
-        mark.style.background = colorOf(peer.person);
-        return mark;
-      }),
-    );
+    // Most peer messages move a caret. Keep the existing badges and their
+    // activity feedback unless the roster or an identity actually changed.
+    const present = new Set(peers.map((peer) => peer.id));
+    for (const [id, { mark }] of this.marks) {
+      if (present.has(id)) continue;
+      mark.remove();
+      this.marks.delete(id);
+    }
+    for (const { id, person, name } of peers) {
+      const existing = this.marks.get(id);
+      if (existing?.name === name && existing.person === person) continue;
+      const mark = existing?.mark ?? this.people.appendChild(document.createElement("span"));
+      const agent = id.startsWith("agent-");
+      mark.className = agent ? "document-peer document-agent" : "document-peer";
+      mark.title = agent ? say("Agent · {name}", { name }) : name;
+      mark.setAttribute("aria-label", mark.title);
+      mark.textContent = initialsOf(name);
+      mark.style.background = colorOf(person);
+      this.marks.set(id, { name, person, mark });
+    }
+  }
+
+  edited(id: string): void {
+    const mark = this.marks.get(id)?.mark;
+    if (!mark || mark.getAnimations().length) return;
+    mark.animate([{ outlineColor: mark.style.backgroundColor }, { outlineColor: "transparent" }], {
+      duration: 1200,
+      easing: "ease-out",
+    });
   }
 
   saved(waits: boolean): void {

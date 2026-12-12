@@ -335,6 +335,7 @@ class DocxEditor implements ViewEditor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     const editor = this.editor;
     if (!editor) return;
     const body = changed.body as { steps?: unknown[] };

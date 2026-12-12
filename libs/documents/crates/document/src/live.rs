@@ -484,16 +484,31 @@ impl<F: Format> Document<F> {
         vec![send_to(vec![pipe], &answer)]
     }
 
-    fn query(&self, pipe: PipeId, id: u64, body: Value) -> Vec<Effect> {
+    fn query(&mut self, pipe: PipeId, id: u64, body: Value) -> Vec<Effect> {
         let Ok(query) = serde_json::from_value::<F::Query>(body) else {
             return vec![Effect::Drop { pipe }];
         };
+        // CLI seats use this prefix for presentation only. Access still comes
+        // from the viewer. An editor's queries must never move its caret.
+        let mut effects = Vec::new();
+        if let Some(seat) = self.seats.get(&pipe)
+            && seat
+                .client
+                .as_deref()
+                .is_some_and(|id| id.starts_with("agent-"))
+        {
+            let place = F::query_place(&self.model, &query).unwrap_or_default();
+            if place != seat.place {
+                effects = self.place(pipe, self.rev, place);
+            }
+        }
         let answer = ToClient::Answer {
             id,
             rev: self.rev,
             body: F::query(&self.model, query).0,
         };
-        vec![send_to(vec![pipe], &answer)]
+        effects.push(send_to(vec![pipe], &answer));
+        effects
     }
 
     fn left(&mut self, pipe: PipeId) -> Vec<Effect> {

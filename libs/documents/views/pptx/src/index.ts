@@ -860,6 +860,7 @@ class PptxEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
+    if (!own) this.status.edited(changed.client);
     if (own) {
       this.outbox.answered();
       this.takeBack(changed.body as Change);

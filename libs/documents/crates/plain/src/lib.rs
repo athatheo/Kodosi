@@ -209,8 +209,24 @@ impl Format for Plain {
         Ok(written)
     }
 
+    fn query_place(model: &Model, query: &Query) -> Option<Value> {
+        let Query::Read {
+            from: Some(first), ..
+        } = query
+        else {
+            return None;
+        };
+        let line = first.checked_sub(1)?;
+        let node = model.doc.maybe_child(line)?;
+        let start = model.doc.content().children()[..line]
+            .iter()
+            .map(Node::node_size)
+            .sum::<usize>();
+        Some(json!({"from": start + 1, "to": start + 1 + node.content().size()}))
+    }
+
     fn query(model: &Model, query: Query) -> Answer {
-        Answer(ops::answer(&Text::new(&model.doc), &query))
+        Answer(ops::answer(&model.doc, &query))
     }
 
     fn guide() -> Guide {
