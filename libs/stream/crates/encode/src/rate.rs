@@ -10,6 +10,8 @@ const HALVING: f64 = 8.0;
 const BURST: Duration = Duration::from_millis(67);
 const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
+const MOVING_AREA: f64 = 1.0 / 8.0;
+const START_BUDGET: f64 = 0.7;
 const QUIET: Duration = Duration::from_millis(250);
 const UNSEEN: f64 = 2.0;
 const FIRST_MOTION: f64 = 0.5;
@@ -40,6 +42,7 @@ pub(crate) struct Rate {
     speed: f64,
     pace: Pace,
     pictured_at: Option<Instant>,
+    early_at: Option<Instant>,
     // Only bytes already handed to the transport can drain. Frames
     // still in the hardware encoder reserve space until their callbacks.
     reserved: f64,
@@ -69,6 +72,7 @@ impl Rate {
             speed: speed(bitrate),
             pace,
             pictured_at: None,
+            early_at: None,
             reserved: 0.0,
             queued: 0.0,
             at: now,
@@ -99,12 +103,43 @@ impl Rate {
         pixels: f64,
         now: Instant,
     ) -> Result<Choice, Instant> {
-        if !whole {
-            due(self.pace, self.pictured_at, now)?;
+        if !whole && let Err(later) = due(self.pace, self.pictured_at, now) {
+            if self.pace == Pace::Acting || !self.motion_fits(changed, pixels, now) {
+                return Err(later);
+            }
+            due(Pace::Acting, self.pictured_at, now)?;
+            self.early_at = Some(now);
         }
         let choice = self.choose(changed, whole, pixels, now)?;
         self.pictured_at = Some(now);
         Ok(choice)
+    }
+
+    // A video can keep moving long after the last input. Allow an early
+    // picture when a substantial area changes and we can preserve detail
+    // with headroom for variation. Small updates keep the passive cadence.
+    fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
+        if changed < MOVING_AREA || !self.moving(now) {
+            return false;
+        }
+        self.drain(now);
+        let budget = self.carried(Pace::Acting.frame_time());
+        let cost = pixels * changed * self.motion * scale(SHARP);
+        // Enter with spare capacity. Once motion is flowing, let single
+        // frames use the full budget, but fall back as soon as it is exceeded.
+        if self.queued + self.reserved > budget || cost > budget {
+            self.early_at = None;
+            return false;
+        }
+        cost <= budget * START_BUDGET
+            || self
+                .early_at
+                .is_some_and(|at| now.saturating_duration_since(at) < QUIET)
+    }
+
+    fn moving(&self, now: Instant) -> bool {
+        self.changed_at
+            .is_some_and(|at| now.saturating_duration_since(at) < MOTION)
     }
 
     pub(crate) fn repair(
@@ -131,10 +166,7 @@ impl Rate {
             return Err(self.after(share - room));
         }
         let fresh = if whole { 1.0 } else { changed.clamp(0.0, 1.0) };
-        let moving = !whole
-            && self
-                .changed_at
-                .is_some_and(|at| now.saturating_duration_since(at) < MOTION);
+        let moving = !whole && self.moving(now);
         if fresh > 0.0 {
             self.changed_at = Some(now);
         }
@@ -370,6 +402,66 @@ mod tests {
         rate.coded(next, 0, late + Duration::from_millis(10));
         assert_eq!(rate.reserved, 0.0);
         assert_eq!(rate.queued, 40_000.0);
+    }
+
+    #[test]
+    fn watching_motion_uses_spare_capacity_without_raising_the_idle_rate() {
+        let start = Instant::now();
+        let pixels = pixels(960, 600);
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        let mut at = start;
+        let mut sent = 0;
+        for _ in 0..60 {
+            at += FRAME;
+            if let Ok(choice) = rate.picture(0.9, false, pixels, at) {
+                rate.coded(choice, 10_000, at);
+                sent += 1;
+            }
+        }
+        assert!(sent >= 50, "sent {sent} frames");
+        assert!(rate.picture(0.001, false, pixels, at + FRAME).is_err());
+        rate.set_bitrate(3_000_000, at);
+        assert!(rate.picture(0.9, false, pixels, at + FRAME).is_err());
+        assert!(rate.picture(0.9, false, pixels, at + 2 * FRAME).is_ok());
+    }
+
+    #[test]
+    fn watching_motion_needs_headroom_to_restart_after_a_cut() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        let pixels = pixels(960, 600);
+        let full = rate.carried(FRAME) / (pixels * scale(SHARP));
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        rate.coded(first, 10_000, start);
+        rate.motion = 0.8 * full;
+        assert!(rate.picture(1.0, false, pixels, start + FRAME).is_err());
+        rate.motion = 0.6 * full;
+        let next = rate.picture(1.0, false, pixels, start + FRAME).unwrap();
+        rate.coded(next, 10_000, start + FRAME);
+        rate.motion = 0.8 * full;
+        let another = rate.picture(1.0, false, pixels, start + 2 * FRAME).unwrap();
+        rate.coded(another, 13_000, start + 2 * FRAME);
+        let at = start + 3 * FRAME;
+        rate.set_bitrate(3_000_000, at);
+        assert!(rate.picture(1.0, false, pixels, at).is_err());
+        rate.set_bitrate(8_000_000, at);
+        assert!(rate.picture(1.0, false, pixels, at).is_err());
+    }
+
+    #[test]
+    fn watching_motion_respects_pending_work_and_a_backlog() {
+        let start = Instant::now();
+        let pixels = pixels(960, 600);
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        rate.motion = SIMPLEST;
+        let first = rate.picture(1.0, true, pixels, start).unwrap();
+        let early = start + FRAME;
+        assert!(rate.picture(0.9, false, pixels, early).is_err());
+        rate.coded(first, 25_000, early);
+        assert!(rate.picture(0.9, false, pixels, early).is_err());
+        let next = rate.picture(0.9, false, pixels, start + 2 * FRAME).unwrap();
+        rate.coded(next, 8_000, start + 2 * FRAME);
+        assert!(rate.picture(0.9, false, pixels, start + 3 * FRAME).is_ok());
     }
 
     #[test]
