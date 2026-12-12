@@ -9,7 +9,8 @@ Item {
     default property alias contents: holder.data
     required property Look look
     property bool chatting: false
-    property string canvasSessionId: ""
+    required property var canvasSession
+    readonly property string canvasSessionId: canvasSession?.id || ""
     property bool wide: false
     property real chosenWidth: 0
     property bool always: false
@@ -53,15 +54,20 @@ Item {
 
         Behavior on depth { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
     }
-    Loader {
-        x: root.zoomed ? 0 : root.width - root.panel
-        width: root.zoomed ? root.width : root.panel
-        height: root.height
-        z: 1
-        active: root.open
+    // A project can switch sessions without closing the canvas. Give each
+    // panel one owner for its entire lifetime, including pending callbacks.
+    Repeater {
+        model: root.open ? [root.canvasSessionId] : []
 
-        sourceComponent: CanvasPanel {
-            sessionId: root.canvasSessionId
+        delegate: CanvasPanel {
+            required property string modelData
+
+            x: root.zoomed ? 0 : root.width - root.panel
+            width: root.zoomed ? root.width : root.panel
+            height: root.height
+            z: 1
+            sessionId: modelData
+            session: root.canvasSessionId === modelData ? root.canvasSession : ({})
             wide: root.zoomed
             chatting: root.chatting
             projectEmbedded: root.projectEmbedded

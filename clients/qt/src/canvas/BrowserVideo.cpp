@@ -39,7 +39,9 @@ BrowserVideo::BrowserVideo(QQuickItem* parent)
     connect(this, &StreamVideo::soundReady, this, &BrowserVideo::play);
     connect(this, &StreamVideo::watchEnded, this, [this] {
         mute();
-        if (m_window.remove(QStringLiteral("selection")))
+        const auto selection = m_window.remove(QStringLiteral("selection"));
+        const auto chooser = m_window.remove(QStringLiteral("chooser"));
+        if (selection || chooser)
             emit windowChanged();
     });
 }

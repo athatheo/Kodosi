@@ -28,7 +28,7 @@ Item {
         : video.showing
     readonly property bool live: showing === "live"
     readonly property bool pictured: live || showing === "resting"
-    readonly property bool wakes: browserState === "asleep" && failure.length === 0 && !offline && KodosiTheme.shown
+    readonly property bool wakes: visible && browserState === "asleep" && failure.length === 0 && !offline && KodosiTheme.shown
     readonly property var parts: video.window
     readonly property var tabs: (parts.tabs || []).length > 0 ? parts.tabs
         : (browser.tabs || []).map(tab => ({ id: tab.id, title: tab.title, address: tab.url, active: tab.active, loading: false, blocked: 0 }))
@@ -768,7 +768,7 @@ Item {
                 canvas: Models.Canvas
                 sessionId: root.sessionId
                 offline: root.offline
-                active: !root.browser.problem && KodosiTheme.shown
+                active: root.visible && !root.browser.problem && KodosiTheme.shown
                 rest: root.live ? 0 : 1
                 opacity: root.pictured ? 1 : 0
                 visible: opacity > 0

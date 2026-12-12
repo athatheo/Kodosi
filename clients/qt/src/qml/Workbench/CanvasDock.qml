@@ -8,12 +8,12 @@ import Kodosi.Models 1.0 as Models
 Row {
     id: root
 
-    required property string sessionId
+    required property var session
+    readonly property string sessionId: session.id || ""
     property string chosen: ""
     property bool inPanel: false
     property bool compact: false
     property string identifier: "canvas.key"
-    property var session: Models.Sessions.presentationForSession(sessionId)
     readonly property Look look: KodosiTheme.lookNamed(session.look)
     readonly property var canvas: session.canvas || null
     readonly property var present: canvas
@@ -48,6 +48,7 @@ Row {
     }
 
     spacing: 4
+    onSessionIdChanged: toldSection = ""
     onChangeChanged: {
         if (ready && newest) {
             tell("files", newest.name);
@@ -64,13 +65,6 @@ Row {
             tell("files", newest.name);
     }
 
-    Connections {
-        function onModelReset() {
-            root.session = Models.Sessions.presentationForSession(root.sessionId);
-        }
-
-        target: Models.Sessions
-    }
     Timer {
         id: telling
 

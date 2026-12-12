@@ -8,16 +8,19 @@ Item {
     id: root
 
     readonly property var canvas: Models.Dosi.canvas
+    readonly property string canvasId: canvas.id || ""
 
     objectName: "dosi.canvas.pane"
 
-    Loader {
-        anchors.fill: parent
-        active: !!root.canvas.id
+    Repeater {
+        model: root.canvasId ? [root.canvasId] : []
 
-        sourceComponent: CanvasPanel {
-            sessionId: root.canvas.id
-            session: root.canvas
+        delegate: CanvasPanel {
+            required property string modelData
+
+            anchors.fill: parent
+            sessionId: modelData
+            session: root.canvasId === modelData ? root.canvas : ({})
             wide: true
             onHide: Models.DesktopState.dosiCanvasShown = false
         }

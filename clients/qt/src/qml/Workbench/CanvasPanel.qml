@@ -15,7 +15,7 @@ Item {
     property bool chatting: false
     property bool projectEmbedded: false
     property bool zoomedSession: false
-    property var session: Models.Sessions.presentationForSession(sessionId)
+    required property var session
     readonly property bool dosi: session.dosi === true
     readonly property Look look: dosi ? KodosiTheme.look : KodosiTheme.lookNamed(session.look)
     readonly property var canvas: session.canvas || null
@@ -53,7 +53,7 @@ Item {
     signal findRequested()
 
     function markSeen(): void {
-        if (currentKey.length > 0)
+        if (visible && currentKey.length > 0)
             Models.Canvas.saw(sessionId, currentKey);
     }
     function documentKind(kind: string): bool {
@@ -83,11 +83,11 @@ Item {
             && Models.DesktopSettings.shownViews[item.view] === true ? item.view : "";
     }
     function placeDocument(): void {
-        const key = !shelf && documentView.length > 0 ? currentKey : "";
+        const key = visible && !shelf && documentView.length > 0 ? currentKey : "";
         if (key === placedKey)
             return;
         if (placedKey.length > 0)
-            DocumentViews.hide(sessionId, placedKey);
+            DocumentViews.hide(sessionId, placedKey, documentPlace);
         placedKey = key;
         if (key.length > 0)
             DocumentViews.show(sessionId, key, documentView, documentPlace);
@@ -99,14 +99,18 @@ Item {
         }
     }
     function ask(key: string): void {
-        const send = words => root.askAbout(key, words);
+        const owner = root;
+        const send = words => {
+            if (owner && owner.visible && owner.currentKey === key)
+                owner.askAbout(key, words);
+        };
         const page = body.item as CanvasPage;
         if (key === root.placedKey)
             DocumentViews.selection(root.sessionId, key, send);
         else if (page && key === root.currentKey)
             page.selection(send);
         else
-            send("");
+            root.askAbout(key, "");
     }
     function askAbout(key: string, words: string): void {
         const question = Models.Canvas.question(root.sessionId, key, words);
@@ -128,6 +132,11 @@ Item {
     }
 
     objectName: "canvas." + sessionId
+    onVisibleChanged: {
+        Qt.callLater(placeDocument);
+        if (visible)
+            Qt.callLater(markSeen);
+    }
     onDocumentViewChanged: Qt.callLater(placeDocument)
     onShelfChanged: Qt.callLater(placeDocument)
     Component.onCompleted: {
@@ -136,7 +145,7 @@ Item {
     }
     Component.onDestruction: {
         if (placedKey.length > 0)
-            DocumentViews.hide(sessionId, placedKey);
+            DocumentViews.hide(sessionId, placedKey, documentPlace);
     }
     Accessible.id: objectName
     Accessible.role: Accessible.Pane
@@ -149,13 +158,6 @@ Item {
         Qt.callLater(markSeen);
     }
 
-    Connections {
-        function onModelReset() {
-            root.session = Models.Sessions.presentationForSession(root.sessionId);
-        }
-
-        target: Models.Sessions
-    }
     Connections {
         function onChanged() {
             Qt.callLater(root.markSeen);
@@ -216,7 +218,7 @@ Item {
 
                     CanvasDock {
                         anchors.verticalCenter: parent.verticalCenter
-                        sessionId: root.sessionId
+                        session: root.session
                         chosen: root.section
                         inPanel: true
                         onPressed: section => Models.Canvas.show(root.sessionId, section)
@@ -350,7 +352,7 @@ Item {
 
                     CanvasDock {
                         anchors.verticalCenter: parent.verticalCenter
-                        sessionId: root.sessionId
+                        session: root.session
                         chosen: root.section
                         compact: true
                         identifier: "stage.tile." + root.sessionId + ".canvas"
