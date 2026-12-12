@@ -43,7 +43,12 @@ const RESUMABLE_HOSTS: usize = 256;
 const RESUMABLE_VIEWS: usize = 1024;
 
 pub(super) trait Transport: Send {
-    fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> impl Future<Output = Result<()>> + Send;
+    // Only borrow the pending record. The transport stays available to receive
+    // while send waits for capacity. Cancellation must leave unsent bytes intact.
+    fn send<'a>(
+        &self,
+        bytes: &'a mut Option<Vec<u8>>,
+    ) -> impl Future<Output = Result<()>> + Send + use<'a, Self>;
     fn receive(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send;
 }
 
@@ -207,6 +212,12 @@ impl<T: Transport> Channel<T> {
 
     pub(super) async fn send(&mut self, frame: &Frame) -> Result<usize> {
         self.flush().await?;
+        let size = self.queue(frame)?;
+        self.flush().await?;
+        Ok(size)
+    }
+
+    pub(super) fn queue(&mut self, frame: &Frame) -> Result<usize> {
         let encoded = frame.encode()?;
         self.frames += 1;
         if self.frames >= KEY_FRAMES || self.keyed.elapsed() >= KEY_AGE {
@@ -218,7 +229,6 @@ impl<T: Transport> Channel<T> {
             .writer()
             .write_all(&encoded)
             .map_err(|_| Error::Closed)?;
-        self.flush().await?;
         Ok(encoded.len())
     }
 
@@ -283,6 +293,31 @@ impl<T: Transport> Channel<T> {
                 self.pending_wire = Some(wire);
             }
             self.transport.send(&mut self.pending_wire).await?;
+        }
+    }
+
+    // A blocked output frame must not prevent an interrupt from reaching the
+    // PTY. Prefer finishing the write and retain any partial read for next time.
+    #[cfg(feature = "host")]
+    pub(super) async fn flush_or_receive(&mut self) -> Result<Option<Frame>> {
+        use futures_util::FutureExt as _;
+
+        loop {
+            // flush retains the unsent TLS record in pending_wire on Pending.
+            if let Some(sent) = self.flush().now_or_never() {
+                return sent.map(|()| None);
+            }
+            if let Some((frame, _)) = Frame::take(&mut self.plain)? {
+                return Ok(Some(frame));
+            }
+            if self.closed {
+                return Err(Error::Closed);
+            }
+            tokio::select! {
+                biased;
+                sent = self.transport.send(&mut self.pending_wire) => sent?,
+                incoming = self.transport.receive() => self.absorb(&incoming?.ok_or(Error::Closed)?)?,
+            }
         }
     }
 }
@@ -512,16 +547,30 @@ pub(super) mod tests {
         pub(in crate::network::terminal_connections) change: Option<fn(&mut Vec<u8>)>,
     }
 
+    #[cfg(feature = "host")]
+    impl Channel<Pipe> {
+        pub(in crate::network::terminal_connections) fn writer(&self) -> mpsc::Sender<Vec<u8>> {
+            self.transport.outgoing.clone()
+        }
+    }
+
     impl Transport for Pipe {
-        async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
-            let permit = self.outgoing.reserve().await.map_err(|_| Error::Closed)?;
-            if let Some(mut payload) = bytes.take() {
-                if let Some(change) = self.change {
-                    change(&mut payload);
+        fn send<'a>(
+            &self,
+            bytes: &'a mut Option<Vec<u8>>,
+        ) -> impl Future<Output = Result<()>> + Send + use<'a> {
+            let outgoing = self.outgoing.clone();
+            let change = self.change;
+            async move {
+                let permit = outgoing.reserve().await.map_err(|_| Error::Closed)?;
+                if let Some(mut payload) = bytes.take() {
+                    if let Some(change) = change {
+                        change(&mut payload);
+                    }
+                    permit.send(payload);
                 }
-                permit.send(payload);
+                Ok(())
             }
-            Ok(())
         }
 
         async fn receive(&mut self) -> Result<Option<Vec<u8>>> {

@@ -122,12 +122,19 @@ impl Route {
 }
 
 impl Transport for Route {
-    async fn send(&mut self, bytes: &mut Option<Vec<u8>>) -> Result<()> {
-        let permit = self.outgoing.reserve().await.map_err(|_| Error::Closed)?;
-        if let Some(payload) = bytes.take() {
-            permit.send(payload);
+    fn send<'a>(
+        &self,
+        bytes: &'a mut Option<Vec<u8>>,
+    ) -> impl Future<Output = Result<()>> + Send + use<'a> {
+        let outgoing = self.outgoing.clone();
+
+        async move {
+            let permit = outgoing.reserve().await.map_err(|_| Error::Closed)?;
+            if let Some(payload) = bytes.take() {
+                permit.send(payload);
+            }
+            Ok(())
         }
-        Ok(())
     }
 
     async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
@@ -267,7 +274,12 @@ impl<R: Transport> Actor<R> {
     }
 
     async fn heard(&mut self, from: Carrier, message: &[u8]) -> Result<()> {
-        if let Some(resume) = self.accept(message)? {
+        let resume = self.accept(message)?;
+        self.respond(from, resume).await
+    }
+
+    async fn respond(&mut self, from: Carrier, resume: Option<u64>) -> Result<()> {
+        if let Some(resume) = resume {
             self.resumed(from, resume).await?;
         } else if self.delivered - self.told >= ACK_COUNT {
             self.ack().await?;
@@ -355,8 +367,26 @@ impl<R: Transport> Actor<R> {
         self.unacknowledged.push_back((sequence, payload));
         self.told = self.delivered;
         self.ack_at = None;
-        if self.sending != Carrier::Lane {
-            return self.write(self.sending, message).await;
+        if self.sending == Carrier::Relay {
+            let mut pending = Some(message);
+            let sending = self.relay.send(&mut pending);
+            tokio::pin!(sending);
+            loop {
+                tokio::select! {
+                    biased;
+                    result = &mut sending => {
+                        result?;
+                        return self.respond(Carrier::Relay, None).await;
+                    }
+                    incoming = self.relay.receive() => {
+                        let message = incoming?.ok_or(Error::Closed)?;
+                        if let Some(resume) = self.accept(&message)? {
+                            sending.await?;
+                            return self.respond(Carrier::Relay, Some(resume)).await;
+                        }
+                    }
+                }
+            }
         }
         let Some(mut lane) = self.lane.take() else {
             self.lane_lost = true;
@@ -388,12 +418,7 @@ impl<R: Transport> Actor<R> {
             return Ok(());
         }
         self.lane = Some(lane);
-        if let Some(received) = resume {
-            self.resumed(Carrier::Lane, received).await?;
-        } else if self.delivered - self.told >= ACK_COUNT {
-            self.ack().await?;
-        }
-        Ok(())
+        self.respond(Carrier::Lane, resume).await
     }
 
     async fn write(&mut self, to: Carrier, message: Vec<u8>) -> Result<()> {

@@ -691,6 +691,7 @@ struct Stream<'a, T> {
     leaving_to: mpsc::Sender<Leaving>,
     file: Option<Receiving>,
     file_answer: Option<FileAnswer>,
+    file_arrival: Option<FileArrival>,
 }
 
 enum Skip {
@@ -744,7 +745,16 @@ impl<'a, T: Transport> Stream<'a, T> {
             leaving_to,
             file: None,
             file_answer: None,
+            file_arrival: None,
         }
+    }
+
+    async fn send(&mut self, frame: &Frame) -> Result<usize> {
+        let size = self.channel.queue(frame)?;
+        while let Some(incoming) = self.channel.flush_or_receive().await? {
+            self.received(incoming).await?;
+        }
+        Ok(size)
     }
 
     async fn serve(&mut self) -> Result<()> {
@@ -780,14 +790,19 @@ impl<'a, T: Transport> Stream<'a, T> {
                     if !accepted {
                         return Err(Error::Text(text!("The terminal did not accept input from this connection.")));
                     }
+                    self.send(&Frame::InputAck { offset }).await?;
                     self.input_confirmed = offset;
-                    self.channel.send(&Frame::InputAck { offset }).await?;
                 }
                 Some(answer) = self.controls.next(), if !self.controls.is_empty() => {
-                    self.channel.send(&answer).await?;
+                    self.send(&answer).await?;
                 }
                 Some(frame) = self.finder.next() => {
-                    self.channel.send(&frame).await?;
+                    self.send(&frame).await?;
+                }
+                () = std::future::ready(()), if self.file_arrival.is_some() => {
+                    if let Some(arrival) = self.file_arrival.take() {
+                        self.send(&Frame::FileArrival(arrival)).await?;
+                    }
                 }
                 answer = async { match self.file_answer.as_mut() { Some(answer) => answer.await, None => std::future::pending().await } }, if self.file_answer.is_some() => {
                     self.file_answer = None;
@@ -798,7 +813,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                         return Err(invalid("The viewer did not answer."));
                     }
                     self.heartbeat = self.heartbeat.wrapping_add(1);
-                    self.channel.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
+                    self.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
                 }
                 () = async {
                     if !switching {
@@ -807,17 +822,14 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }, if self.metadata.is_some() && self.live => {
                     if let Some(current) = self.metadata.take() {
                         self.shown = current.view();
-                        self.channel.send(&Frame::Metadata(current)).await?;
+                        self.send(&Frame::Metadata(current)).await?;
                         if switching {
                             metadata.reset();
                         }
                     }
                 }
                 frame = self.channel.receive() => match frame? {
-                    Some((frame, _)) => {
-                        self.heard = tokio::time::Instant::now();
-                        self.received(frame).await?;
-                    }
+                    Some((frame, _)) => self.received(frame).await?,
                     None => return Err(Error::Closed),
                 },
                 () = std::future::ready(()), if remaining == 0 => continue,
@@ -873,7 +885,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             let Some(frame) = self.pipe_parts.pop_front() else {
                 break;
             };
-            let sent = self.channel.send(&frame).await?;
+            let sent = self.send(&frame).await?;
             *remaining -= 1;
             if frame.carries_output() {
                 self.pacer.sent(sent as u64, tokio::time::Instant::now());
@@ -1026,63 +1038,65 @@ impl<'a, T: Transport> Stream<'a, T> {
             if !self.pacer.project() {
                 return Ok(None);
             }
-            self.send_next().await?;
+            let Some(frame) = self.next_frame() else {
+                return Ok(None);
+            };
+            let sent = self.send(&frame).await?;
+            if frame.carries_output() {
+                self.pacer.sent(sent as u64, tokio::time::Instant::now());
+            }
+            if matches!(frame, Frame::Keyframe { .. }) {
+                self.pacer.bulk();
+            }
             *remaining -= 1;
         }
         Ok(None)
     }
 
-    async fn send_next(&mut self) -> Result<()> {
-        let frame = if let Some(part) = self.parts.pop_front() {
-            Frame::Keyframe {
+    fn next_frame(&mut self) -> Option<Frame> {
+        if let Some(part) = self.parts.pop_front() {
+            return Some(Frame::Keyframe {
                 next_sequence: self.next_sequence,
                 more: !self.parts.is_empty(),
                 part,
-            }
-        } else {
-            match self.waiting.pop_front() {
-                Some(Waiting::Resize {
-                    rows,
-                    cols,
-                    cell,
-                    at_sequence,
-                }) => Frame::Resize {
-                    rows,
-                    cols,
-                    cell,
-                    at_sequence,
-                },
-                Some(Waiting::Output { sequence, bytes }) => {
-                    let limit = wire::OUTPUT_FRAME.min(self.window());
-                    let mut size = bytes.len();
+            });
+        }
+        if !self.live {
+            return None;
+        }
+        Some(match self.waiting.pop_front()? {
+            Waiting::Resize {
+                rows,
+                cols,
+                cell,
+                at_sequence,
+            } => Frame::Resize {
+                rows,
+                cols,
+                cell,
+                at_sequence,
+            },
+            Waiting::Output { sequence, bytes } => {
+                let limit = wire::OUTPUT_FRAME.min(self.window());
+                let mut size = bytes.len();
+                self.waiting_bytes -= bytes.len();
+                let mut chunks = vec![bytes];
+                while chunks.len() < wire::RAW_BATCH_LIMIT
+                    && let Some(Waiting::Output { bytes, .. }) = self.waiting.front()
+                    && size + bytes.len() <= limit
+                    && let Some(Waiting::Output { bytes, .. }) = self.waiting.pop_front()
+                {
+                    size += bytes.len();
                     self.waiting_bytes -= bytes.len();
-                    let mut chunks = vec![bytes];
-                    while chunks.len() < wire::RAW_BATCH_LIMIT
-                        && let Some(Waiting::Output { bytes, .. }) = self.waiting.front()
-                        && size + bytes.len() <= limit
-                        && let Some(Waiting::Output { bytes, .. }) = self.waiting.pop_front()
-                    {
-                        size += bytes.len();
-                        self.waiting_bytes -= bytes.len();
-                        chunks.push(bytes);
-                    }
-                    self.next_sequence = sequence + chunks.len() as u64;
-                    Frame::Output {
-                        first_sequence: sequence,
-                        chunks,
-                    }
+                    chunks.push(bytes);
                 }
-                None => return Ok(()),
+                self.next_sequence = sequence + chunks.len() as u64;
+                Frame::Output {
+                    first_sequence: sequence,
+                    chunks,
+                }
             }
-        };
-        let sent = self.channel.send(&frame).await?;
-        if frame.carries_output() {
-            self.pacer.sent(sent as u64, tokio::time::Instant::now());
-        }
-        if matches!(frame, Frame::Keyframe { .. }) {
-            self.pacer.bulk();
-        }
-        Ok(())
+        })
     }
 
     async fn cut(&mut self, full: bool) -> Captured {
@@ -1247,13 +1261,16 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn drain(&mut self) -> Result<()> {
-        while !self.parts.is_empty() || (self.live && !self.waiting.is_empty()) {
-            self.send_next().await?;
+        // Once the terminal has ended, finish the ordered tail without
+        // accepting new commands or letting a refresh discard the tail.
+        while let Some(frame) = self.next_frame() {
+            self.channel.send(&frame).await?;
         }
         Ok(())
     }
 
     async fn received(&mut self, frame: Frame) -> Result<()> {
+        self.heard = tokio::time::Instant::now();
         match frame {
             Frame::Ack { received } => self
                 .pacer
@@ -1354,6 +1371,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             .ok_or_else(|| invalid("The file offer is not valid."))?;
         self.file = None;
         self.file_answer = None;
+        self.file_arrival = None;
         if offer.to == FileUse::Dosi && self.terminal {
             return self
                 .file_answered((offer, Err(Text::plain("Not a Dosi session."))))
@@ -1396,16 +1414,16 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
         receiving.bytes.extend_from_slice(bytes);
         let received = receiving.bytes.len() as u64;
-        self.channel
-            .send(&Frame::FileArrival(FileArrival {
-                id,
-                received,
-                at: u64::try_from(receiving.asked.elapsed().as_micros()).unwrap_or(u64::MAX),
-                step: FileStep::Receiving,
-                message: None,
-                key: None,
-            }))
-            .await?;
+        // Receipt offsets are cumulative. Keep just the latest while a write
+        // is blocked, and send it before the final answer to this upload.
+        self.file_arrival = Some(FileArrival {
+            id,
+            received,
+            at: u64::try_from(receiving.asked.elapsed().as_micros()).unwrap_or(u64::MAX),
+            step: FileStep::Receiving,
+            message: None,
+            key: None,
+        });
         if received == receiving.offer.size
             && let Some(receiving) = self.file.take()
         {
@@ -1450,17 +1468,15 @@ impl<'a, T: Transport> Stream<'a, T> {
         (offer, answer): (FileOffer, std::result::Result<Taken, Text>),
     ) -> Result<()> {
         let (id, size) = (offer.id, offer.size);
-        let arrival = move |step, message: Option<Text>, key: Option<String>| {
-            Frame::FileArrival(FileArrival {
-                id,
-                received: if step == FileStep::Done { size } else { 0 },
-                at: 0,
-                step,
-                message,
-                key,
-            })
+        let arrival = move |step, message: Option<Text>, key: Option<String>| FileArrival {
+            id,
+            received: if step == FileStep::Done { size } else { 0 },
+            at: 0,
+            step,
+            message,
+            key,
         };
-        let frame = match answer {
+        let receipt = match answer {
             Ok(Taken::Done(key)) => arrival(FileStep::Done, None, key),
             Err(message) => arrival(FileStep::Refused, Some(message), None),
             Ok(Taken::Missing) => {
@@ -1494,7 +1510,8 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }
             }
         };
-        self.channel.send(&frame).await.map(|_| ())
+        self.file_arrival = Some(receipt);
+        Ok(())
     }
 
     async fn submit_file(&mut self, file: HostFile, offer: &FileOffer) -> Result<Reply> {

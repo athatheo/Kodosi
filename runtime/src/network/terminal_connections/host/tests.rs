@@ -12,6 +12,7 @@ struct Terminal {
     input: mpsc::UnboundedReceiver<Vec<u8>>,
     files: mpsc::UnboundedReceiver<Bytes>,
     viewer: Channel<Pipe>,
+    writer: mpsc::WeakSender<Vec<u8>>,
     received: u64,
     heartbeat: u32,
     delay: Duration,
@@ -170,6 +171,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
             }
         }
     });
+    let writer = channel.writer().downgrade();
     let served = tokio::spawn(async move {
         let (result, channel) = {
             let mut stream = Stream::new(
@@ -195,6 +197,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
         input,
         files,
         viewer,
+        writer,
         received: 0,
         heartbeat: 0,
         delay: Duration::ZERO,
@@ -229,6 +232,97 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
             expected += 1;
         }
         terminal.acknowledge().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn typing_reaches_the_terminal_while_a_snapshot_or_output_is_stuck_in_the_channel() {
+    for checkpoint in [true, false] {
+        let host = DeviceKeys::generate().unwrap();
+        let peer = DeviceKeys::generate().unwrap();
+        let (mut viewer, channel) = pair(&host, &peer).await;
+        let writer = channel.writer();
+        let (_frames, output) = broadcast::channel(4);
+        let (requests, mut commands) = mpsc::channel(4);
+        let authorization = CancellationToken::new();
+        let mut stream = Stream::new(
+            channel,
+            output,
+            &requests,
+            Controller {
+                connection: Uuid::now_v7(),
+                authorization: authorization.clone(),
+            },
+            Finder::relay(),
+            watch::channel(None).1,
+            true,
+        );
+        stream.live = true;
+        let block = Bytes::from(super::super::channel::tests::noise(if checkpoint {
+            wire::KEYFRAME_PART
+        } else {
+            wire::RAW_CHUNK_LIMIT
+        }));
+        if checkpoint {
+            stream.parts.push_back(block.clone());
+        } else {
+            stream.waiting_bytes = block.len();
+            stream.waiting.push_back(Waiting::Output {
+                sequence: 0,
+                bytes: block.clone(),
+            });
+        }
+
+        // Leave room for the first TLS message of a large output frame. A
+        // checkpoint must block before its first byte. The return path is open.
+        let held = writer
+            .reserve_many(writer.capacity() - usize::from(!checkpoint))
+            .await
+            .unwrap();
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        assert_eq!(writer.capacity(), 0);
+        for (offset, key) in [(0, b'x'), (1, 3)] {
+            viewer
+                .send(&Frame::Input {
+                    offset,
+                    heartbeat: 0,
+                    bytes: Bytes::from(vec![key]),
+                })
+                .await
+                .unwrap();
+            assert!(futures_util::poll!(&mut serving).is_pending());
+            let HostRequest::Control {
+                control: TerminalControl::Input { bytes },
+                reply,
+                ..
+            } = commands
+                .try_recv()
+                .expect("typing must not wait for the viewer to read")
+            else {
+                panic!("expected input");
+            };
+            assert_eq!(bytes, [key]);
+            reply.send(Ok(json!({"accepted":true}))).unwrap();
+        }
+        drop(held);
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        match viewer.receive().await.unwrap().unwrap().0 {
+            Frame::Keyframe {
+                part, more: false, ..
+            } if checkpoint => assert_eq!(part, block),
+            Frame::Output {
+                first_sequence: 0,
+                chunks,
+            } if !checkpoint => assert_eq!(chunks, [block]),
+            _ => panic!("lost the pending frame"),
+        }
+        for expected in 1..=2 {
+            assert!(matches!(viewer.receive().await.unwrap().unwrap().0,
+                Frame::InputAck { offset } if offset == expected));
+        }
+        authorization.cancel();
+        serving.await.unwrap();
     }
 }
 
@@ -387,6 +481,84 @@ fn file(name: &str, fill: u8) -> SentFile {
         name.to_owned(),
     )
     .unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn upload_progress_never_blocks_typing_and_the_final_receipt_follows_all_bytes() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let upload = file("log.txt", 5);
+    let offer = terminal
+        .offer(&upload, upload.sha256(), FileUse::Paste)
+        .await;
+    let writer = terminal.writer.upgrade().unwrap();
+    let held = writer.reserve_many(writer.capacity()).await.unwrap();
+    let mut offset = 0;
+    for part in upload.bytes.chunks(wire::FILE_PART) {
+        terminal
+            .viewer
+            .send(&Frame::FilePart {
+                id: offer.id,
+                offset,
+                bytes: Bytes::copy_from_slice(part),
+            })
+            .await
+            .unwrap();
+        offset += part.len() as u64;
+    }
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    let typed = tokio::time::timeout(Duration::from_secs(1), terminal.input.recv())
+        .await
+        .unwrap();
+    assert_eq!(typed.as_deref(), Some(&b"\x03"[..]));
+    assert_eq!(terminal.files.recv().await.unwrap(), upload.bytes);
+    drop(held);
+
+    let mut confirmed = 0;
+    loop {
+        let arrival = terminal.arrival().await;
+        assert_eq!(arrival.id, offer.id);
+        if arrival.step == FileStep::Done {
+            assert_eq!(confirmed, offset);
+            break;
+        }
+        assert_eq!(arrival.step, FileStep::Receiving);
+        assert!(arrival.received > confirmed);
+        confirmed = arrival.received;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_viewer_can_disconnect_while_the_host_has_no_outgoing_capacity() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let writer = terminal.writer.upgrade().unwrap();
+    let _held = writer.reserve_many(writer.capacity()).await.unwrap();
+    terminal.write(b"busy");
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"x"),
+        })
+        .await
+        .unwrap();
+    assert_eq!(terminal.input.recv().await.unwrap(), b"x");
+    terminal.viewer.close().await;
+    let result = tokio::time::timeout(Duration::from_secs(3), terminal.served)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(result, Err(Error::Closed)));
 }
 
 #[tokio::test]
