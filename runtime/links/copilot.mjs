@@ -275,7 +275,7 @@ function readTasks() {
 }
 
 async function hello(early) {
-  const facts = { agent: 'copilot', cwd: process.cwd() }
+  const facts = { agent: 'copilot', session: session.sessionId, cwd: process.cwd() }
   try {
     const current = await session.rpc.model.getCurrent()
     facts.model = current && current.modelId

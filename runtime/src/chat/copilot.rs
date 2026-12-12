@@ -27,6 +27,7 @@ const MOST_CHANGES: usize = 16;
 #[derive(Default)]
 pub(super) struct Copilot {
     linked: bool,
+    session: Option<String>,
     turn: Option<Turn>,
     items: HashMap<String, String>,
     thoughts: HashMap<String, String>,
@@ -105,10 +106,15 @@ impl Copilot {
     }
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
+        let session = words(event, "session");
+        if session.is_none() || session != self.session {
+            chat.return_pending();
+        }
         let closed = chat.close_asks(|_| true);
         chat.reset();
         *self = Self {
             linked: true,
+            session,
             planning: text(event, "mode") == "plan",
             permissions: permissions(text(event, "permissions")),
             tier: words(event, "contextTier"),

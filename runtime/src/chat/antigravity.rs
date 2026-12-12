@@ -127,6 +127,10 @@ impl Antigravity {
     }
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
+        let resume = words(&event["start"], "resume");
+        if resume.is_none() || resume != self.conversation {
+            chat.return_pending();
+        }
         let closed = chat.close_asks(|_| true);
         chat.reset();
         chat.set_commands([]);
@@ -158,7 +162,7 @@ impl Antigravity {
         if let Some(error) = restore_failure(event) {
             let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
             self.fail_restore(chat, at, &error, None);
-        } else if let Some(conversation) = words(&self.start, "resume") {
+        } else if let Some(conversation) = resume {
             let params = self.session_params(json!({"sessionId": conversation}));
             self.conversation = Some(conversation);
             self.call("session:load", "session/load", params);

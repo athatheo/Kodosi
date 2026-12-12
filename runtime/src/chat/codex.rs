@@ -28,6 +28,7 @@ const MOST_CHILDREN: usize = 16;
 pub(super) struct Codex {
     linked: bool,
     thread: Option<String>,
+    previous_thread: Option<String>,
     follows: Follows,
     passed: VecDeque<String>,
     // A thread/read reply can arrive after a newer top-level thread started.
@@ -126,6 +127,7 @@ impl Codex {
         chat.reset();
         *self = Self {
             linked: true,
+            previous_thread: self.thread.take().or_else(|| self.previous_thread.take()),
             ..Self::default()
         };
         chat.change_facts(|facts| {
@@ -375,6 +377,13 @@ impl Codex {
             return;
         }
         self.selected = Some(order);
+        if self
+            .previous_thread
+            .take()
+            .is_some_and(|previous| previous != id)
+        {
+            chat.return_pending();
+        }
         if self.thread.as_deref() != Some(id) {
             if let Some(before) = self.thread.replace(id.to_owned()) {
                 self.forget(chat, &before);

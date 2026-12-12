@@ -50,6 +50,7 @@ pub(super) struct Claude {
     held: bool,
     changing: Option<HashMap<String, String>>,
     linked: bool,
+    awaiting_session: bool,
     conversation: String,
     model: Option<String>,
     ways: Ways,
@@ -201,7 +202,7 @@ impl Claude {
         };
         show_state(
             chat,
-            self.linked,
+            self.linked && !self.awaiting_session,
             self.compacting || self.turn.is_some(),
             now,
         );
@@ -251,9 +252,12 @@ impl Claude {
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let conversation = text(event, "session");
-        let other = !self.conversation.is_empty()
-            && !conversation.is_empty()
-            && self.conversation != conversation;
+        let other = !self.conversation.is_empty() && self.conversation != conversation;
+        if other {
+            self.handed.clear();
+            chat.return_pending();
+        }
+        self.awaiting_session = false;
         let closed = if other || event.get("rewound").and_then(Value::as_bool) == Some(true) {
             self.renew(chat)
         } else {
@@ -1031,7 +1035,10 @@ impl Claude {
 
     fn end(&mut self, chat: &mut Chat, reason: &str) -> Vec<String> {
         if matches!(reason, "clear" | "resume") {
-            return self.renew(chat);
+            // The hook remains connected until it reports the next session ID.
+            let closed = self.renew(chat);
+            self.awaiting_session = true;
+            return closed;
         }
         self.relinked(chat);
         self.lost(chat)
@@ -1400,7 +1407,7 @@ impl Agent for Claude {
     }
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
-        if !self.linked || self.held {
+        if !self.linked || self.awaiting_session || self.held {
             return Vec::new();
         }
         let mut commands = Vec::new();

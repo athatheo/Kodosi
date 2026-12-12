@@ -353,7 +353,7 @@ fn a_message_that_claude_code_held_waits_in_the_chat_again_when_it_ends() {
         play.view.queued[0].given, None,
         "the person can take it back"
     );
-    play.take(&json!({"k": "hello", "agent": "claude", "session": "s2"}));
+    play.take(&events(record!("text"))[0]);
     assert_eq!(
         play.agent.commands(&mut play.chat),
         [json!({"do": "prompt", "n": 2, "text": "Also count the pens."})]
@@ -404,6 +404,64 @@ fn streamed_claude_blocks_finish_in_place_without_entering_the_handoff() {
 fn codex_note(play: &mut Play, method: &str, mut params: Value) {
     params["threadId"] = json!(play.agent.conversation().expect("the root thread"));
     play.take(&json!({"k":"note","m":method,"p":params}));
+}
+
+#[test]
+fn reconnecting_only_keeps_messages_for_the_same_conversation() {
+    for name in ["claude", "copilot", "codex", "antigravity"] {
+        for resume in ["first", "second"] {
+            let mut play = Play::new(agent::named(name).unwrap());
+            let hello = |session: &str| {
+                json!({
+                    "k":"hello","agent":name,"session":session,"start":{"resume":session},
+                    "started":{"agentCapabilities":{"loadSession":true}}
+                })
+            };
+            play.take(&hello("first"));
+            if name == "codex" {
+                open_thread(&mut play, "first");
+            }
+            let id = play
+                .chat
+                .queue(
+                    "Only for the first conversation".to_owned(),
+                    None,
+                    Vec::new(),
+                )
+                .unwrap();
+            play.agent.lost(&mut play.chat);
+            play.agent.relinked(&mut play.chat);
+            play.take(&hello(resume));
+            if name == "codex" {
+                open_thread(&mut play, resume);
+            }
+            assert_eq!(play.view.queued[0].id, id);
+            assert_eq!(
+                play.view.queued[0].refused.is_none(),
+                resume == "first",
+                "{name} {resume}"
+            );
+            assert_eq!(
+                play.chat.queued().len(),
+                usize::from(resume == "first"),
+                "{name} {resume}"
+            );
+        }
+    }
+}
+
+#[test]
+fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+    play.chat
+        .queue("Before".to_owned(), None, Vec::new())
+        .unwrap();
+    play.take(&json!({"k":"end","reason":"resume"}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    play.take(&json!({"k":"hello","agent":"claude","session":"second"}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert!(play.view.queued[0].refused.is_some());
 }
 
 #[test]

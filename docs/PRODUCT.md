@@ -198,8 +198,10 @@ the agent's real prompt, and permissions stay with the provider. A message sent 
 works goes to the agent as early as its interface takes it, as typing in the agent's terminal
 does: into the running turn where the interface takes it there, else into the agent's own queue
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
-that the agent hasn't read. Agents that don't report chat events simply use the normal
-terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
+that the agent hasn't read. Reconnecting to the same conversation keeps those messages in
+the queue. If the conversation changes, unsent messages stay visible with an explanation so
+the person can decide what to send again. Agents that don't report chat events simply use the
+normal terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
 the person chose the chat for that agent, across all devices, and each device remembers the view
 that a person picks for it. Until the chat connects, the terminal shows, so questions that an agent
 asks in its terminal as it starts stay in sight.
