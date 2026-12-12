@@ -220,7 +220,7 @@ export class Sheet {
       removeCategory: (name) => this.removeCategory(name),
       importMarkdown: () => void this.book.transfer(this.triggerImportMarkdown()),
       droppedMarkdown: (files) => void this.book.transfer(this.importMarkdownFiles(files)),
-      contextMenu: (leaf, x, y) => this.openSidebarContextMenu(leaf, x, y),
+      contextMenu: (leaf, x, y, source) => this.openSidebarContextMenu(leaf, x, y, source),
       searched: (query) => {
         this.remoteQuery = query;
         this.book.search(query);
@@ -597,6 +597,7 @@ export class Sheet {
   onResize(): void {
     const narrow = narrowLayout();
     if (narrow !== this.narrow) {
+      if (!narrow) this.mode = this.isDayLeaf() ? "calendar" : "notes";
       this.narrow = narrow;
       this.sidebarCollapsed = narrow ? true : this.userCollapsedSidebar;
       this.shell.dataset.resizing = "true";
@@ -711,6 +712,10 @@ export class Sheet {
   private switchMode(next: RailMode): void {
     if (next === this.mode) return;
     this.mode = next;
+    if (this.narrow) {
+      this.drawSidebar();
+      return;
+    }
     if (next === "calendar") {
       if (!this.isDayLeaf()) {
         const target = this.lastDayLeaf || `day:${this.today}`;
@@ -757,7 +762,7 @@ export class Sheet {
         this.activeLeaf = `day:${this.today}`;
         this.mode = "calendar";
       }
-    } else if (this.isDayLeaf()) {
+    } else if (this.isDayLeaf() && !(this.narrow && !this.sidebarCollapsed)) {
       this.mode = "calendar";
     }
     if (this.isDayLeaf()) this.book.week(mondayOf(this.activeDay()));
@@ -1481,7 +1486,7 @@ export class Sheet {
     };
   }
 
-  private openSidebarContextMenu(leaf: string, x: number, y: number): void {
+  private openSidebarContextMenu(leaf: string, x: number, y: number, source?: HTMLElement): void {
     const isDay = leaf.startsWith("day:");
     const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
     void this.book.ensureLoaded(leaf);
@@ -1525,6 +1530,7 @@ export class Sheet {
       x,
       y,
       heading: say("Send note to agent"),
+      source,
       payload: placeholder,
       targets: this.targets,
       canSend: Boolean(this.host.send),

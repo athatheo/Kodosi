@@ -117,22 +117,21 @@ function same(one: Body | undefined, other: Body): boolean {
   );
 }
 
-function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
+export function samePage(page: PageEntry, other: PageEntry | undefined): boolean {
   return (
-    one.length === other.length &&
-    one.every((page, at) => {
-      const theirs = other[at];
-      return (
-        page.id === theirs?.id &&
-        page.name === theirs.name &&
-        page.kind === theirs.kind &&
-        page.pinned === theirs.pinned &&
-        page.category === theirs.category &&
-        page.createdAt === theirs.createdAt &&
-        page.updatedAt === theirs.updatedAt
-      );
-    })
+    page === other ||
+    (page.id === other?.id &&
+      page.name === other.name &&
+      page.kind === other.kind &&
+      page.pinned === other.pinned &&
+      page.category === other.category &&
+      page.createdAt === other.createdAt &&
+      page.updatedAt === other.updatedAt)
   );
+}
+
+function samePages(one: readonly PageEntry[], other: readonly PageEntry[]): boolean {
+  return one.length === other.length && one.every((page, at) => samePage(page, other[at]));
 }
 
 function sameStrings(one: readonly string[], other: readonly string[]): boolean {
