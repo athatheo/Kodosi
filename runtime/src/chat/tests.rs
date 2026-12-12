@@ -1212,6 +1212,78 @@ fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_n
 }
 
 #[test]
+fn an_idle_report_during_copilot_withdrawal_does_not_lose_or_duplicate_the_message() {
+    for withdrawn in [false, true] {
+        let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+        let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+        play.chat
+            .queue("Still needed".to_owned(), None, Vec::new())
+            .unwrap();
+        let prompt = play.agent.commands(&mut play.chat);
+        assert_eq!(prompt[0]["steer"], true);
+        play.stop();
+        play.take(&json!({"k":"did","n":1}));
+        play.take(&json!({"k":"event","type":"session.idle","data":{}}));
+        assert_eq!(play.chat.queued().len(), 1);
+        assert!(play.agent.commands(&mut play.chat).is_empty());
+        if withdrawn {
+            play.take(&json!({"k":"did","n":1,"back":true}));
+        }
+        play.take(&json!({"k":"did","stop":true}));
+        let next = play.agent.commands(&mut play.chat);
+        assert_eq!(next.len(), usize::from(withdrawn));
+        if withdrawn {
+            assert_eq!(next[0]["text"], "Still needed");
+            assert!(next[0].get("steer").is_none());
+        }
+    }
+}
+
+#[test]
+fn an_unconfirmed_copilot_withdrawal_stays_visible_without_blocking_or_resending() {
+    for idle_first in [false, true] {
+        let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+        let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+        play.chat
+            .queue("Uncertain".to_owned(), None, Vec::new())
+            .unwrap();
+        play.chat
+            .queue("Next".to_owned(), None, Vec::new())
+            .unwrap();
+        assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
+        play.stop();
+        let idle = json!({"k":"event","type":"session.idle","data":{}});
+        let failed = json!({"k":"did","stop":true,"timedOut":true});
+        for event in if idle_first {
+            [&idle, &failed]
+        } else {
+            [&failed, &idle]
+        } {
+            play.take(event);
+        }
+        assert!(play.view.queued[0].refused.is_some());
+        assert!(play.view.queued[0].given.is_none());
+        let commands = play.agent.commands(&mut play.chat);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0]["text"], "Next");
+    }
+}
+
+#[test]
+fn a_failed_copilot_stop_surfaces_the_error_and_can_be_retried() {
+    let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+    play.stop();
+    assert!(matches!(play.agent.stop(&play.chat), Stop::Nothing));
+    play.take(&json!({"k":"did","stop":true,"error":"Stop refused"}));
+    assert!(matches!(
+        &play.view.items.last().unwrap().body,
+        ChatBody::Note { note: ChatNote::Failed { error, .. } } if error == "Stop refused"
+    ));
+    assert!(matches!(play.agent.stop(&play.chat), Stop::Command(_)));
+}
+
+#[test]
 fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_the_turn() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
     let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
@@ -1240,6 +1312,7 @@ fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_th
         "the message waits for the end of the stopped turn"
     );
 
+    play.take(&json!({"k":"did","stop":true}));
     for kind in ["abort", "session.idle"] {
         play.take(&json!({"k": "event", "type": kind, "data": {}, "at": 1_795_270_669_615_u64}));
     }

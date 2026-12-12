@@ -28,6 +28,7 @@ const MOST_CHANGES: usize = 16;
 pub(super) struct Copilot {
     linked: bool,
     session: Option<String>,
+    stopping: bool,
     turn: Option<Turn>,
     items: HashMap<String, String>,
     thoughts: HashMap<String, String>,
@@ -35,7 +36,7 @@ pub(super) struct Copilot {
     helper_calls: HashMap<String, HelperCall>,
     asked: HashMap<String, Asked>,
     named: VecDeque<(String, String)>,
-    handed: VecDeque<Handed>,
+    handed: Option<Handed>,
     sent: u64,
     now: Option<ChatNow>,
     held: bool,
@@ -96,6 +97,7 @@ struct Handed {
     by: Option<ChatPerson>,
     into_turn: bool,
     mode_only: bool,
+    uncertain: bool,
 }
 
 impl Copilot {
@@ -388,10 +390,10 @@ impl Copilot {
         if said.is_empty() && pictures.is_empty() {
             return;
         }
-        let (queued, by) = match self.handed.front() {
+        let (queued, by) = match self.handed.as_ref() {
             Some(handed) if handed.text == said => self
                 .handed
-                .pop_front()
+                .take()
                 .map_or((None, None), |handed| (Some(handed.queued), handed.by)),
             _ => {
                 self.held = false;
@@ -838,8 +840,10 @@ impl Copilot {
             return Vec::new();
         };
         stop_open(chat);
-        for handed in std::mem::take(&mut self.handed) {
-            chat.unqueue(&handed.queued);
+        // Withdrawing a queued message can itself end the turn. Wait for
+        // the extension to say which messages it got back before retiring them.
+        if !self.stopping {
+            self.retire_handed(chat);
         }
         chat.push(
             at,
@@ -860,53 +864,79 @@ impl Copilot {
         chat.close_asks(|_| true)
     }
 
+    fn retire_handed(&mut self, chat: &mut Chat) {
+        if let Some(handed) = self.handed.take() {
+            if handed.uncertain {
+                chat.return_unconfirmed(&handed.queued);
+            } else {
+                chat.unqueue(&handed.queued);
+            }
+        }
+    }
+
     fn did(&mut self, chat: &mut Chat, event: &Value) {
         let n = event.get("n").and_then(Value::as_u64);
-        if let Some(at) = self.changes.iter().position(|change| Some(*change) == n) {
-            self.changes.remove(at);
-            if let Some(error) = words(event, "error") {
-                chat.push(
-                    crate::identity::now_ms(),
-                    ChatBody::Note {
-                        note: ChatNote::Failed {
-                            error,
-                            text: String::new(),
-                        },
-                    },
-                );
+        let error = if event["timedOut"] == true {
+            Some(
+                text!("No answer arrived in time, and Kodosi did not send the request again.")
+                    .to_string(),
+            )
+        } else {
+            words(event, "error")
+        };
+        if event["stop"] == true {
+            self.stopping = false;
+            if let Some(handed) = &mut self.handed {
+                handed.uncertain = error.is_some();
             }
+            if let Some(turn) = &mut self.turn {
+                if error.is_some() {
+                    turn.stopped = false;
+                }
+            } else {
+                self.retire_handed(chat);
+            }
+        } else if let Some(at) = self.changes.iter().position(|change| Some(*change) == n) {
+            self.changes.remove(at);
+        } else {
+            self.sent_message(chat, n, error, event["back"] == true);
             return;
         }
-        let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
+        if let Some(error) = error {
+            chat.push(
+                crate::identity::now_ms(),
+                ChatBody::Note {
+                    note: ChatNote::Failed {
+                        error,
+                        text: String::new(),
+                    },
+                },
+            );
+        }
+    }
+
+    fn sent_message(&mut self, chat: &mut Chat, n: Option<u64>, error: Option<String>, back: bool) {
+        let Some(handed) = self.handed.take_if(|handed| Some(handed.n) == n) else {
             return;
         };
-        match words(event, "error") {
-            Some(error) => {
-                if let Some(handed) = self.handed.remove(index) {
-                    if handed.into_turn {
-                        if let Some(turn) = &mut self.turn {
-                            turn.refuses_messages = true;
-                        }
-                    } else {
-                        chat.refuse(&handed.queued, Some(error));
-                        self.held = true;
-                    }
+        if let Some(error) = error {
+            if handed.into_turn {
+                if let Some(turn) = &mut self.turn {
+                    turn.refuses_messages = true;
                 }
+            } else {
+                chat.refuse(&handed.queued, Some(error));
+                self.held = true;
             }
-            None if event.get("back").and_then(Value::as_bool) == Some(true) => {
-                if let Some(handed) = self.handed.remove(index) {
-                    chat.take_back(&handed.queued);
-                }
+        } else if back {
+            chat.take_back(&handed.queued);
+        } else if handed.mode_only {
+            chat.unqueue(&handed.queued);
+        } else {
+            if handed.into_turn {
+                chat.give(&handed.queued, ChatGiven::Step);
             }
-            None if self.handed[index].mode_only => {
-                if let Some(handed) = self.handed.remove(index) {
-                    chat.unqueue(&handed.queued);
-                }
-            }
-            None if self.handed[index].into_turn => {
-                chat.give(&self.handed[index].queued, ChatGiven::Step);
-            }
-            None => {}
+            self.handed = Some(handed);
         }
     }
 }
@@ -982,7 +1012,12 @@ impl Agent for Copilot {
         self.linked = false;
         self.turn = None;
         self.now = None;
-        self.handed.clear();
+        if let Some(handed) = self.handed.take()
+            && (handed.uncertain || self.stopping)
+        {
+            chat.return_unconfirmed(&handed.queued);
+        }
+        self.stopping = false;
         chat.take_back_all();
         self.helpers.clear();
         self.helper_calls.clear();
@@ -1111,7 +1146,12 @@ impl Agent for Copilot {
     }
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
-        if !self.linked || self.held || !self.handed.is_empty() || !chat.asks().is_empty() {
+        if !self.linked
+            || self.stopping
+            || self.held
+            || self.handed.is_some()
+            || !chat.asks().is_empty()
+        {
             return Vec::new();
         }
         let Some(queued) = chat.queued().first() else {
@@ -1134,13 +1174,14 @@ impl Agent for Copilot {
         let text = plan.unwrap_or(&queued.said);
         let queued_id = queued.id.clone();
         let mode_only = text.is_empty() && queued.pictured.is_empty();
-        self.handed.push_back(Handed {
+        self.handed = Some(Handed {
             n: self.sent,
             queued: queued_id.clone(),
             text: text.to_owned(),
             by: queued.by.clone(),
             into_turn,
             mode_only,
+            uncertain: false,
         });
         let mut command = json!({"do": "prompt", "n": self.sent, "text": text});
         if !queued.pictured.is_empty() {
@@ -1173,8 +1214,12 @@ impl Agent for Copilot {
                     .collect(),
             );
         }
+        if self.stopping {
+            return Stop::Nothing;
+        }
         match &mut self.turn {
             Some(turn) => {
+                self.stopping = true;
                 turn.stopped = true;
                 let back = self
                     .handed

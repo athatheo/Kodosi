@@ -41,6 +41,7 @@
 "Create issues from a computer.": "请在电脑上创建 Issue。",
 "Credential deletion is still waiting for the system store.": "系统凭据存储仍在删除凭据。",
 "Delete your account on the account page of the sign-in service.": "请在登录服务的账号页面删除你的账号。",
+"Delivery is unconfirmed. Check the conversation before sending again.": "尚未确认是否送达。请先查看对话，再决定是否重新发送。",
 "Disconnected from the session.": "已与会话断开连接。",
 "Do this on the computer itself.": "请在那台电脑上直接操作。",
 "Dosi cannot run on that agent.": "Dosi 无法在该 Agent 上运行。",

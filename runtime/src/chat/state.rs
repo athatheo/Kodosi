@@ -324,8 +324,7 @@ impl Chat {
         });
     }
 
-    // Keep messages for the previous conversation visible and removable.
-    // Only dispatch messages addressed to the current one.
+    // Returned messages stay visible and removable, outside the dispatch queue.
     pub(super) fn queued(&self) -> &[ChatQueued] {
         &self.queued[self.returned..]
     }
@@ -343,6 +342,19 @@ impl Chat {
         }
         self.returned = self.queued.len();
         self.tell_queued();
+    }
+
+    pub(super) fn return_unconfirmed(&mut self, id: &str) {
+        if self.queued().first().is_some_and(|queued| queued.id == id) {
+            self.returned += 1;
+            self.refuse(
+                id,
+                Some(
+                    text!("Delivery is unconfirmed. Check the conversation before sending again.")
+                        .to_string(),
+                ),
+            );
+        }
     }
 
     pub(super) fn is_full(&self) -> bool {

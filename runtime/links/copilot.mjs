@@ -4,6 +4,7 @@ import http from 'node:http'
 
 const VERSION = 1
 const QUICK_MS = 200
+const STOP_MS = 5000
 const FAILURES = 3
 const HISTORY = 1000
 const HISTORY_PART = 40
@@ -59,6 +60,7 @@ let session = null
 let reading = null
 let readAgain = false
 const steered = new Map()
+let idle = 0
 
 function post(path, body) {
   return new Promise(resolve => {
@@ -374,6 +376,10 @@ async function readCredits() {
   tell('credits', credits)
 }
 
+function reason(error) {
+  return String(error?.message || error)
+}
+
 async function change(command) {
   const text = String(command.text).trim()
   const [name, ...words] = text.split(/\s+/)
@@ -402,7 +408,7 @@ async function change(command) {
     }
     tell('did', { n: command.n })
   } catch (error) {
-    tell('did', { n: command.n, error: String((error && error.message) || error) })
+    tell('did', { n: command.n, error: reason(error) })
   }
 }
 
@@ -410,11 +416,22 @@ async function run(command) {
   if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
     // Copilot's abort drops unread messages, so they are withdrawn first and resent after the stop.
-    for (const n of Array.isArray(command.back) ? command.back : []) await takeBack(n)
+    const before = idle
+    let interrupted = false
+    let timer
+    const expired = new Error()
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(expired), STOP_MS) })
     try {
-      await session.abort()
+      // Bound each await, so a late receipt cannot start another RPC.
+      for (const n of command.back) {
+        if (await takeBack(n, timeout)) interrupted = true
+      }
+      if (!interrupted && idle === before) await Promise.race([session.abort(), timeout])
+      tell('did', { stop: true })
     } catch (error) {
-      tell('did', { stop: true, error: String(error) })
+      tell('did', error === expired ? { stop: true, timedOut: true } : { stop: true, error: reason(error) })
+    } finally {
+      clearTimeout(timer)
     }
     return
   }
@@ -425,30 +442,37 @@ async function run(command) {
     if (command.text || pictures.length > 0) {
       const prompt = String(command.text || '')
       const attachments = pictures.map(path => ({ type: 'file', path, displayName: path.split(/[\\/]/).pop() }))
-      const messageId = await session.send({
+      const receipt = session.send({
         prompt,
         ...(attachments.length > 0 && { attachments }),
         ...(command.steer && { mode: 'immediate' }),
       })
-      if (command.steer && messageId) steered.set(command.n, { messageId, expectedPrompt: prompt })
+      // Stop can be polled before send has supplied the ID needed to withdraw.
+      if (command.steer) steered.set(command.n, { receipt, expectedPrompt: prompt })
+      await receipt
     }
     tell('did', { n: command.n })
   } catch (error) {
-    tell('did', { n: command.n, error: String((error && error.message) || error) })
+    steered.delete(command.n)
+    tell('did', { n: command.n, error: reason(error) })
   }
 }
 
-async function takeBack(n) {
+async function takeBack(n, timeout) {
   const message = steered.get(n)
+  if (!message) return false
+  const messageId = await Promise.race([message.receipt.catch(() => null), timeout])
+  if (!messageId || steered.get(n) !== message) return false
+  // A retry can still be waiting for the original withdrawal to finish.
+  message.withdrawal ??= session.rpc.queue.withdrawMessage({ messageId, expectedPrompt: message.expectedPrompt })
+    .catch(error => {
+      message.withdrawal = null
+      throw error
+    })
+  const result = await Promise.race([message.withdrawal, timeout])
   steered.delete(n)
-  if (!message) return
-  let result = null
-  try {
-    result = await session.rpc.queue.withdrawMessage(message)
-  } catch (error) {
-    result = null
-  }
-  if (result && result.removed) tell('did', { n, back: true })
+  if (result.removed) tell('did', { n, back: true })
+  return result.interrupted
 }
 
 async function listen() {
@@ -520,7 +544,7 @@ async function plan(request) {
     try {
       await session.rpc.permissions.setApproveAll({ enabled: true, source: 'autopilot_confirmation' })
     } catch (error) {
-      tell('did', { plan: decision.selectedAction, error: String(error) })
+      tell('did', { plan: decision.selectedAction, error: reason(error) })
     }
   }
   if (decision) return decision
@@ -539,6 +563,7 @@ if (socket && sessionId) {
     if (event && event.type === 'session.todos_changed' && started) readTasks()
     if (event && event.type === 'session.session_limits_changed' && started) readCredits()
     if (event && event.type === 'session.idle') {
+      idle += 1
       steered.clear()
       if (started) {
         readQuota()
