@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use futures_util::stream::{FuturesOrdered, FuturesUnordered};
 use tokio::{sync::watch, task::JoinSet};
@@ -604,8 +604,7 @@ async fn device_key(
     }
 }
 
-const LEAVING_FRAMES: usize = 64;
-const PIPE_PARTS_WAITING: usize = 256;
+mod pipes;
 
 struct Controller {
     connection: Uuid,
@@ -638,20 +637,6 @@ enum Captured {
     Ended(End),
 }
 
-enum Leaving {
-    Frame { pipe: Uuid, frame: Vec<u8> },
-    Closed { pipe: Uuid },
-}
-
-async fn leave(pipe: Uuid, mut frames: mpsc::Receiver<Vec<u8>>, leaving: mpsc::Sender<Leaving>) {
-    while let Some(frame) = frames.recv().await {
-        if leaving.send(Leaving::Frame { pipe, frame }).await.is_err() {
-            return;
-        }
-    }
-    drop(leaving.send(Leaving::Closed { pipe }).await);
-}
-
 struct Stream<'a, T> {
     channel: Channel<T>,
     output: PublicationOutput,
@@ -678,12 +663,8 @@ struct Stream<'a, T> {
     typed_at: Option<tokio::time::Instant>,
     inputs: Inputs,
     controls: Controls,
-    pipes: HashMap<Uuid, pipe::Incoming>,
-    pipe_parts: VecDeque<Frame>,
-    videos: HashMap<Uuid, Option<media::Flow>>,
+    pipes: pipes::Pipes,
     link: watch::Receiver<Option<Media>>,
-    leaving: mpsc::Receiver<Leaving>,
-    leaving_to: mpsc::Sender<Leaving>,
     file: Option<Receiving>,
     file_answer: Option<FileAnswer>,
     file_arrival: Option<FileArrival>,
@@ -705,7 +686,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         link: watch::Receiver<Option<Media>>,
         terminal: bool,
     ) -> Self {
-        let (leaving_to, leaving) = mpsc::channel(LEAVING_FRAMES);
         Self {
             channel,
             output,
@@ -732,12 +712,8 @@ impl<'a, T: Transport> Stream<'a, T> {
             typed_at: None,
             inputs: Inputs::new(),
             controls: Controls::new(),
-            pipes: HashMap::new(),
-            pipe_parts: VecDeque::new(),
-            videos: HashMap::new(),
+            pipes: pipes::Pipes::default(),
             link,
-            leaving,
-            leaving_to,
             file: None,
             file_answer: None,
             file_arrival: None,
@@ -850,10 +826,8 @@ impl<'a, T: Transport> Stream<'a, T> {
                         };
                     }
                 }
-                Some(left) = self.leaving.recv(), if self.pipe_parts.len() < PIPE_PARTS_WAITING => {
-                    self.left(left);
-                }
-                Ok(()) = self.link.changed() => self.relink(),
+                () = self.pipes.read(), if self.pipes.listening() => {}
+                Ok(()) = self.link.changed() => self.pipes.relink(self.link.borrow_and_update().as_ref()),
                 () = async { tokio::time::sleep_until(capture.unwrap_or_else(tokio::time::Instant::now)).await }, if capture.is_some() => {}
                 () = async { tokio::time::sleep_until(exact.unwrap_or_else(tokio::time::Instant::now)).await }, if exact.is_some() => {
                     self.live = false;
@@ -868,16 +842,16 @@ impl<'a, T: Transport> Stream<'a, T> {
             .typed_at
             .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
         while *remaining > 0
-            && !self.pipe_parts.is_empty()
             && self.parts.is_empty()
             && (!self.live || self.waiting.is_empty())
+            && self.pipes.pending()
             && if typing {
                 self.pacer.beside_typing()
             } else {
                 self.pacer.project()
             }
         {
-            let Some(frame) = self.pipe_parts.pop_front() else {
+            let Some(frame) = self.pipes.take() else {
                 break;
             };
             let sent = self.send(&frame).await?;
@@ -885,103 +859,6 @@ impl<'a, T: Transport> Stream<'a, T> {
             if frame.carries_output() {
                 self.pacer.sent(sent as u64, tokio::time::Instant::now());
             }
-        }
-        Ok(())
-    }
-
-    fn left(&mut self, left: Leaving) {
-        match left {
-            Leaving::Closed { pipe } => {
-                self.pipes.remove(&pipe);
-                self.videos.remove(&pipe);
-                self.pipe_parts.push_back(Frame::PipeClose { pipe });
-            }
-            Leaving::Frame { pipe, frame } => {
-                let frame = match self.videos.get(&pipe) {
-                    Some(Some(flow)) => match flow.take(frame) {
-                        Ok(()) => return,
-                        Err(frame) => frame,
-                    },
-                    _ => frame,
-                };
-                self.pipe_parts
-                    .extend(pipe::parts(frame).map(|(more, part)| Frame::PipeData {
-                        pipe,
-                        more,
-                        part,
-                    }));
-            }
-        }
-    }
-
-    fn relink(&mut self) {
-        let media = self.link.borrow_and_update().clone();
-        let pipes: Vec<Uuid> = self.videos.keys().copied().collect();
-        for pipe in pipes {
-            self.flow(pipe, media.as_ref());
-        }
-    }
-
-    fn flow(&mut self, pipe: Uuid, media: Option<&Media>) {
-        let flow = media
-            .zip(self.pipes.get(&pipe))
-            .and_then(|(media, open)| media::Flow::start(media, open.frames.clone()));
-        if let Some(flow) = &flow {
-            self.pipe_parts.push_front(Frame::MediaOffer {
-                pipe,
-                flow: flow.number,
-            });
-        }
-        self.videos.insert(pipe, flow);
-    }
-
-    fn open_pipe(&mut self, pipe: Uuid, key: String, name: String) {
-        if self.pipes.len() >= MOST_PIPES {
-            self.pipe_parts.push_back(Frame::PipeClose { pipe });
-            return;
-        }
-        let (sender, mut waiting) = mpsc::channel(PIPE_QUEUE);
-        self.pipes.insert(pipe, pipe::Incoming::new(sender));
-        if key == crate::canvas::BROWSER_PIPE || key == crate::canvas::SCREEN_PIPE {
-            let media = self.link.borrow().clone();
-            self.flow(pipe, media.as_ref());
-        }
-        let requests = self.requests.clone();
-        let leaving = self.leaving_to.clone();
-        let connection_id = self.controller.connection;
-        tokio::spawn(async move {
-            let (reply, response) = oneshot::channel();
-            let request = HostRequest::Document {
-                connection_id,
-                key,
-                name,
-                reply,
-            };
-            let ends = match requests.send(request).await {
-                Ok(()) => response.await.ok().and_then(std::result::Result::ok),
-                Err(_) => None,
-            };
-            let Some(ends) = ends else {
-                drop(leaving.send(Leaving::Closed { pipe }).await);
-                return;
-            };
-            tokio::spawn(leave(pipe, ends.receiver, leaving));
-            while let Some(frame) = waiting.recv().await {
-                if ends.sender.send(frame).await.is_err() {
-                    return;
-                }
-            }
-        });
-    }
-
-    fn pipe_part(&mut self, pipe: Uuid, more: bool, part: Bytes) -> Result<()> {
-        let Some(open) = self.pipes.get_mut(&pipe) else {
-            return Ok(());
-        };
-        if !open.accept(part, more)? {
-            self.pipes.remove(&pipe);
-            self.videos.remove(&pipe);
-            self.pipe_parts.push_back(Frame::PipeClose { pipe });
         }
         Ok(())
     }
@@ -1327,12 +1204,16 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                 }));
             }
-            Frame::PipeOpen { pipe, key, name } => self.open_pipe(pipe, key, name),
-            Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, part)?,
-            Frame::PipeClose { pipe } => {
-                self.pipes.remove(&pipe);
-                self.videos.remove(&pipe);
-            }
+            Frame::PipeOpen { pipe, key, name } => self.pipes.open(
+                pipe,
+                key,
+                name,
+                self.controller.connection,
+                self.requests,
+                self.link.borrow().as_ref(),
+            ),
+            Frame::PipeData { pipe, more, part } => self.pipes.accept(pipe, more, part)?,
+            Frame::PipeClose { pipe } => self.pipes.close(pipe),
             frame @ Frame::PathOffer { .. } => self.finder.heard(frame),
             Frame::File(offer) => self.offered(offer).await?,
             Frame::FilePart { id, offset, bytes } => self.part(id, offset, &bytes).await?,

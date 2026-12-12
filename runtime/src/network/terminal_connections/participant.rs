@@ -656,20 +656,24 @@ impl<T: Transport> Viewer<T> {
                 name,
                 frames,
             } => {
+                self.stop_view(pipe);
                 self.pipes.insert(pipe, pipe::Incoming::new(frames));
                 self.channel
                     .send(&Frame::PipeOpen { pipe, key, name })
                     .await?;
             }
             RemoteRequest::PipeData { pipe, more, part } => {
-                self.channel
-                    .send(&Frame::PipeData { pipe, more, part })
-                    .await?;
+                if self.pipes.contains_key(&pipe) {
+                    self.channel
+                        .send(&Frame::PipeData { pipe, more, part })
+                        .await?;
+                }
             }
             RemoteRequest::PipeClose { pipe } => {
-                self.pipes.remove(&pipe);
-                self.stop_view(pipe);
-                self.channel.send(&Frame::PipeClose { pipe }).await?;
+                if self.pipes.remove(&pipe).is_some() {
+                    self.stop_view(pipe);
+                    self.channel.send(&Frame::PipeClose { pipe }).await?;
+                }
             }
             RemoteRequest::Control { .. }
             | RemoteRequest::File { .. }

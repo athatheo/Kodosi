@@ -1328,3 +1328,249 @@ async fn only_the_owner_can_stage_an_attachment_on_dosis_channel() {
         }
     }
 }
+
+async fn canvas_stream(requests: &mpsc::Sender<HostRequest>) -> Stream<'_, Pipe> {
+    let (_, channel) = pair(
+        &DeviceKeys::generate().unwrap(),
+        &DeviceKeys::generate().unwrap(),
+    )
+    .await;
+    Stream::new(
+        channel,
+        broadcast::channel(4).1,
+        requests,
+        Controller {
+            connection: Uuid::now_v7(),
+            authorization: CancellationToken::new(),
+        },
+        Finder::relay(),
+        watch::channel(None).1,
+        false,
+    )
+}
+
+async fn answer_pipe(
+    requests: &mut mpsc::Receiver<HostRequest>,
+) -> (mpsc::Receiver<Vec<u8>>, mpsc::Sender<Vec<u8>>) {
+    let HostRequest::Document { reply, .. } = requests.recv().await.unwrap() else {
+        panic!("open canvas")
+    };
+    let (sender, commands) = mpsc::channel(4);
+    let (frames, receiver) = mpsc::channel(4);
+    reply
+        .send(Ok(crate::canvas::PipeEnds { sender, receiver }))
+        .unwrap();
+    (commands, frames)
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_a_pipe_while_opening_drains_accepted_input_and_releases_idle_output() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    stream
+        .pipes
+        .accept(pipe, false, Bytes::from_static(b"last edit"))
+        .unwrap();
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    let (mut edits, frames) = answer_pipe(&mut commands).await;
+    assert_eq!(edits.recv().await.unwrap(), b"last edit");
+    assert!(edits.recv().await.is_none());
+    tokio::time::timeout(Duration::from_secs(1), frames.closed())
+        .await
+        .expect("idle producer kept alive after close");
+}
+
+#[tokio::test]
+async fn closing_a_pipe_discards_only_its_unsent_parts_and_offers() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    let output = watch_pipe(&mut stream, &mut commands, pipe).await;
+    output.send(b"late".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    stream.pipes.queued.extend([
+        Frame::MediaOffer { pipe, flow: 4 },
+        Frame::PipeClose { pipe: other },
+    ]);
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    assert!(matches!(stream.pipes.take(), Some(Frame::PipeClose { pipe }) if pipe == other));
+    assert!(stream.pipes.take().is_none());
+}
+
+async fn watch_pipe(
+    stream: &mut Stream<'_, Pipe>,
+    requests: &mut mpsc::Receiver<HostRequest>,
+    pipe: Uuid,
+) -> mpsc::Sender<Vec<u8>> {
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    let (_, frames) = answer_pipe(requests).await;
+    frames
+}
+
+#[tokio::test]
+async fn a_large_transfer_yields_to_another_canvas_between_parts() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let large = Uuid::now_v7();
+    let small = Uuid::now_v7();
+    let first = watch_pipe(&mut stream, &mut commands, large).await;
+    first.send(vec![4; wire::PIPE_PART * 8]).await.unwrap();
+    stream.pipes.read().await;
+    let second = watch_pipe(&mut stream, &mut commands, small).await;
+    second.send(b"cursor".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe, more:true, .. }) if pipe == large)
+    );
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe, more:false, .. }) if pipe == small)
+    );
+    stream
+        .received(Frame::PipeClose { pipe: large })
+        .await
+        .unwrap();
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn reopening_drops_the_old_producer_and_sends_the_last_reply_before_close() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    let old = watch_pipe(&mut stream, &mut commands, pipe).await;
+    old.send(b"stale".to_vec()).await.unwrap();
+    stream.pipes.read().await;
+    let current = watch_pipe(&mut stream, &mut commands, pipe).await;
+    tokio::time::timeout(Duration::from_secs(1), old.closed())
+        .await
+        .unwrap();
+    current.send(b"saved".to_vec()).await.unwrap();
+    drop(current);
+    stream.pipes.read().await;
+    assert!(
+        matches!(stream.pipes.take(), Some(Frame::PipeData { pipe: id, more:false, part }) if id == pipe && part == b"saved"[..])
+    );
+    stream.pipes.read().await;
+    assert!(matches!(stream.pipes.take(), Some(Frame::PipeClose { pipe:id }) if id == pipe));
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_empty_open_releases_the_pending_request() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let mut stream = canvas_stream(&requests).await;
+    let pipe = Uuid::now_v7();
+    stream
+        .received(Frame::PipeOpen {
+            pipe,
+            key: "document".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    let HostRequest::Document { mut reply, .. } = commands.recv().await.unwrap() else {
+        panic!("open canvas")
+    };
+    stream.received(Frame::PipeClose { pipe }).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), reply.closed())
+        .await
+        .unwrap();
+    assert!(stream.pipes.take().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn typing_and_other_canvases_progress_while_a_busy_canvas_is_waiting_for_acknowledgements() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let busy = Uuid::now_v7();
+    let doc = Uuid::now_v7();
+    terminal
+        .viewer
+        .send(&Frame::PipeOpen {
+            pipe: busy,
+            key: "busy".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        assert!(matches!(terminal.next().await, Frame::PipeData { pipe, .. } if pipe == busy));
+    }
+    terminal
+        .viewer
+        .send(&Frame::PipeOpen {
+            pipe: doc,
+            key: "echo".into(),
+            name: "Ada".into(),
+        })
+        .await
+        .unwrap();
+    terminal
+        .viewer
+        .send(&Frame::PipeData {
+            pipe: doc,
+            more: false,
+            part: Bytes::from_static(b"edit"),
+        })
+        .await
+        .unwrap();
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat,
+            bytes: Bytes::from_static(b"\x03"),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), terminal.input.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        b"\x03"
+    );
+    terminal.acknowledge().await;
+    let mut pieces = 0;
+    loop {
+        match terminal.next().await {
+            Frame::PipeData {
+                pipe,
+                part,
+                more: false,
+            } if pipe == doc => {
+                assert_eq!(part, b"edit"[..]);
+                break;
+            }
+            Frame::PipeData { pipe, .. } if pipe == busy => {
+                pieces += 1;
+                assert!(pieces <= SEND_BURST, "busy canvas starved the edit");
+            }
+            Frame::InputAck { offset: 1 } => {}
+            other => panic!("unexpected {other:?}"),
+        }
+        terminal.acknowledge().await;
+    }
+    terminal
+        .viewer
+        .send(&Frame::PipeClose { pipe: busy })
+        .await
+        .unwrap();
+}

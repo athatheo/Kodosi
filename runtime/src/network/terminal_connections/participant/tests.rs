@@ -387,3 +387,46 @@ async fn a_view_sends_the_parts_of_a_file_only_when_the_host_asks_and_ends_when_
     }
     assert_eq!(last, Some((bytes.len() as u64, bytes.len() as u64)));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_closed_canvas_stops_sending_even_if_local_commands_are_still_queued() {
+    let mut view = view_of(false).await;
+    let pipe = Uuid::now_v7();
+    let (frames, mut reader) = mpsc::channel(1);
+    view.commands
+        .send(RemoteRequest::PipeOpen {
+            pipe,
+            key: "canvas".into(),
+            name: "Ada".into(),
+            frames,
+        })
+        .await
+        .unwrap();
+    assert!(matches!(view.sent_by_view().await, Frame::PipeOpen { .. }));
+    view.host.send(&Frame::PipeClose { pipe }).await.unwrap();
+    assert!(reader.recv().await.is_none());
+    view.commands
+        .send(RemoteRequest::PipeData {
+            pipe,
+            more: false,
+            part: Bytes::from_static(b"late"),
+        })
+        .await
+        .unwrap();
+    view.commands
+        .send(RemoteRequest::PipeClose { pipe })
+        .await
+        .unwrap();
+    let (frames, _other) = mpsc::channel(1);
+    let new = Uuid::now_v7();
+    view.commands
+        .send(RemoteRequest::PipeOpen {
+            pipe: new,
+            key: "canvas".into(),
+            name: "Ada".into(),
+            frames,
+        })
+        .await
+        .unwrap();
+    assert!(matches!(view.sent_by_view().await, Frame::PipeOpen { pipe, .. } if pipe == new));
+}

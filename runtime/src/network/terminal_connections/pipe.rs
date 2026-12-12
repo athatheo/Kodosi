@@ -6,13 +6,15 @@ use crate::canvas::MOST_PIPE_FRAME;
 
 pub(super) fn parts(frame: Vec<u8>) -> impl Iterator<Item = (bool, Bytes)> {
     let mut frame = Bytes::from(frame);
-    std::iter::from_fn(move || {
-        if frame.is_empty() {
-            return None;
-        }
-        let part = frame.split_to(frame.len().min(wire::PIPE_PART));
-        Some((!frame.is_empty(), part))
-    })
+    std::iter::from_fn(move || take_part(&mut frame))
+}
+
+pub(super) fn take_part(frame: &mut Bytes) -> Option<(bool, Bytes)> {
+    if frame.is_empty() {
+        return None;
+    }
+    let part = frame.split_to(frame.len().min(wire::PIPE_PART));
+    Some((!frame.is_empty(), part))
 }
 
 pub(super) struct Incoming {
