@@ -3630,6 +3630,37 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
 }
 
 #[test]
+fn copilot_shell_output_is_incremental_and_stops_after_the_final_result() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"work"}}));
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"a","toolName":"bash","arguments":{"command":"list"}
+    }}));
+    play.changes.clear();
+    let piece =
+        json!({"k":"event","type":"tool.shell_output","data":{"toolCallId":"a","text":"ok🙂\n"}});
+    for _ in 0..20 {
+        play.agent.apply(&mut play.chat, &piece);
+    }
+    assert!(play.chat.only_grew());
+    play.follow();
+    assert!(
+        matches!(play.changes.as_slice(), [ChatChange::ToolText {text, clip: None,..}] if text == &"ok🙂\n".repeat(20))
+    );
+    play.take(
+        &json!({"k":"event","type":"tool.execution_complete","data":{
+            "toolCallId":"a","success":true,"result":{"content":"finished"}
+        }}),
+    );
+    let before = play.view.revision;
+    play.take(&piece);
+    assert_eq!(play.view.revision, before);
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Command {output,..}) if output == &"ok🙂\n".repeat(20))
+    );
+}
+
+#[test]
 fn codex_tool_streams_keep_one_delta_each_and_a_final_result_wins() {
     let mut play = Play::codex(&[], &[]);
     let command =

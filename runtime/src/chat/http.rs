@@ -76,6 +76,7 @@ pub(super) async fn answer<S: AsyncWrite + Unpin>(
         404 => "Not Found",
         409 => "Conflict",
         410 => "Gone",
+        413 => "Content Too Large",
         _ => "Bad Request",
     };
     let head = format!(

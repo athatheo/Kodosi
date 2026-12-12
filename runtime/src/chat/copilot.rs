@@ -214,12 +214,7 @@ impl Copilot {
             "tool.execution_start" => self.tool(chat, data, at),
             "tool.shell_output" => {
                 if let Some(item) = self.items.get(text(data, "toolCallId")) {
-                    let more = text(data, "text");
-                    chat.change_tool(item, |tool| {
-                        if let Some(ToolDetail::Command { output, .. }) = &mut tool.detail {
-                            *output = ends_of(&format!("{output}{more}"), MOST_OUTPUT);
-                        }
-                    });
+                    chat.write_tool(item, ToolKind::Command, text(data, "text"));
                 }
             }
             "tool.execution_complete" => return self.complete(chat, data, at),

@@ -345,7 +345,10 @@ async fn respond(
             let Some(Value::Array(mut events)) = body.get_mut("events").map(Value::take) else {
                 return Some((400, None));
             };
-            events.truncate(MOST_EVENTS);
+            // Acknowledging a partial batch loses its final replies and turn end.
+            if events.len() > MOST_EVENTS {
+                return Some((413, None));
+            }
             started_with(&mut events, peer);
             if events.iter().any(super::pictures::carries) {
                 let folder = pictures.join(session.to_string());
