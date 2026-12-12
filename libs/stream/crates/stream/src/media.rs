@@ -17,6 +17,7 @@ const LOST: u8 = 1;
 const MISSING: u8 = 2;
 const REPORT_MARGIN: Duration = Duration::from_millis(250);
 const LOSSY_FOR: Duration = Duration::from_millis(400);
+const RECENT_LOSS: Duration = Duration::from_secs(10);
 const LEAST_PARITY: f64 = 0.1;
 const MOST_PARITY: f64 = 0.5;
 const LEAST_WAIT: Duration = Duration::from_millis(33);
@@ -147,7 +148,11 @@ impl Packer {
         let starts_over = starts_over(message);
         if starts_over {
             for earlier in &mut self.frames {
+                // Keep the id for late reports and loss accounting, but a
+                // superseded frame can never be sent or retransmitted again.
                 earlier.rest = Rest::Passed;
+                earlier.shards = Vec::new();
+                earlier.sent_at = Vec::new();
             }
             self.again.clear();
         }
@@ -156,11 +161,12 @@ impl Packer {
         let room = datagram_bytes.saturating_sub(SHARD_HEADER) & !1;
         let originals = message.len().div_ceil(room.max(2)).clamp(1, MOST_SHARDS);
         let ahead = self.waiting_bytes().saturating_add(link.ahead);
+        let shard_bytes = part_bytes(message.len(), originals);
+        let packet_bytes = shard_bytes + SHARD_HEADER + PACKET_BYTES;
         let parity = self
             .protection
-            .parity(originals, link, ahead, now)
+            .parity(originals, packet_bytes, link, ahead, now)
             .min(MOST_SHARDS - originals);
-        let shard_bytes = part_bytes(message.len(), originals);
         // Only parity needs fixed-width input. Borrow the originals until the final
         // datagrams are built and pad only the short tail for Reed-Solomon.
         let piece = |index: usize| {
@@ -434,23 +440,39 @@ struct Protection {
 }
 
 impl Protection {
-    fn parity(&self, originals: usize, link: Link, ahead: usize, now: Instant) -> usize {
-        if self.lossy_until.is_none_or(|until| now >= until) {
-            // On a long path, losing one piece stalls all dependent pictures for
-            // several refreshes. Spend up to 10% of a large frame on repair only
-            // while the send queue is short. Keep small updates and LAN traffic lean.
-            if originals >= 20
-                && link.rtt >= LEAST_WAIT
-                && link.pacing > 0
-                && crossing(ahead, link.pacing) < LEAST_WAIT / 2
-            {
-                return originals / 10;
-            }
+    fn parity(
+        &self,
+        originals: usize,
+        packet_bytes: usize,
+        link: Link,
+        ahead: usize,
+        now: Instant,
+    ) -> usize {
+        if self.lossy_until.is_some_and(|until| now < until) {
+            let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
+            let parity = (originals as f64 * ratio).ceil() as usize;
+            return parity.clamp(1, MOST_SHARDS);
+        }
+
+        // A repair packet is at most 10% overhead only from ten originals up.
+        if originals < 10 || link.rtt < LEAST_WAIT || link.pacing == 0 {
             return 0;
         }
-        let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
-        let parity = (originals as f64 * ratio).ceil() as usize;
-        parity.clamp(1, MOST_SHARDS)
+        if originals >= 20 {
+            return if crossing(ahead, link.pacing) < LEAST_WAIT / 2 {
+                originals / 10
+            } else {
+                0
+            };
+        }
+
+        // Between bursts of loss, cover one missing packet if the entire
+        // update can leave within half an interactive frame interval.
+        let recent = self
+            .lossy_until
+            .is_some_and(|until| now < until + RECENT_LOSS);
+        let total = ahead.saturating_add(packet_bytes * (originals + 1));
+        usize::from(recent && crossing(total, link.pacing) <= crate::Pace::Acting.frame_time() / 2)
     }
 
     fn lost(&mut self, fraction: f64, now: Instant) {
@@ -538,7 +560,7 @@ pub struct Unpacker {
     next: Option<u64>,
     newest: Option<u64>,
     asked_absent: BTreeMap<u64, Instant>,
-    told: Vec<(u64, u8, Vec<u16>)>,
+    finished: VecDeque<(u64, u8)>,
     held: usize,
     spacing: Duration,
     rtt: Duration,
@@ -667,18 +689,65 @@ impl Assembly {
         whole.freeze()
     }
 
-    fn missing(&self) -> Vec<u16> {
-        self.shards[..self.originals]
-            .iter()
-            .enumerate()
-            .filter(|(_, shard)| shard.is_none())
-            .map(|(index, _)| u16::try_from(index).unwrap_or(u16::MAX))
-            .take(MOST_LISTED)
-            .collect()
-    }
-
     fn quiet(&self, spacing: Duration) -> Duration {
         (self.widest.max(spacing) * QUIET_GAPS).max(QUIET)
+    }
+}
+
+// Queue only final outcomes. A gap can close between ticks, so describe
+// missing shards directly from the assembly when a report has room for them.
+struct Report {
+    flow: u16,
+    room: usize,
+    bytes: BytesMut,
+}
+
+impl Report {
+    fn new(flow: u16, room: usize) -> Self {
+        Self {
+            flow,
+            room,
+            bytes: BytesMut::new(),
+        }
+    }
+
+    fn add(&mut self, frame: u64, state: u8, partial: Option<&Assembly>) -> bool {
+        let start = self.bytes.len().max(REPORT_HEADER);
+        let header = start + ENTRY_HEADER;
+        if header > self.room || self.bytes.get(REPORT_HEADER - 1) == Some(&u8::MAX) {
+            return false;
+        }
+        let fit = ((self.room - header) / 2).min(MOST_LISTED);
+        if partial.is_some() && fit == 0 {
+            return false;
+        }
+        if self.bytes.is_empty() {
+            self.bytes.reserve(self.room);
+            self.bytes.put_u8(REPORT);
+            self.bytes.put_u16(self.flow);
+            self.bytes.put_u8(0);
+        }
+        self.bytes[REPORT_HEADER - 1] += 1;
+        self.bytes.put_u16(frame as u16);
+        self.bytes.put_u8(state);
+        self.bytes.put_u16(0);
+        if let Some(assembly) = partial {
+            let missing = assembly.shards[..assembly.originals]
+                .iter()
+                .enumerate()
+                .filter(|(_, shard)| shard.is_none())
+                .take(fit);
+            for (index, _) in missing {
+                self.bytes.put_u16(index as u16);
+            }
+            let listed = (self.bytes.len() - header) / 2;
+            self.bytes[header - 2..header].copy_from_slice(&(listed as u16).to_be_bytes());
+        }
+        true
+    }
+
+    fn finish(self) -> Option<Bytes> {
+        (!self.bytes.is_empty()).then(|| self.bytes.freeze())
     }
 }
 
@@ -690,7 +759,7 @@ impl Unpacker {
             next: None,
             newest: None,
             asked_absent: BTreeMap::new(),
-            told: Vec::new(),
+            finished: VecDeque::new(),
             held: 0,
             spacing: Duration::ZERO,
             rtt: Duration::ZERO,
@@ -714,7 +783,7 @@ impl Unpacker {
             for (earlier, assembly) in std::mem::take(&mut self.frames) {
                 match assembly.whole {
                     Some(whole) => handed.push(whole),
-                    None => self.told.push((earlier, LOST, Vec::new())),
+                    None => self.finished.push_back((earlier, LOST)),
                 }
             }
             self.held = 0;
@@ -743,7 +812,7 @@ impl Unpacker {
         );
         self.held = self.held - held + assembly.held();
         if !whole && assembly.whole.is_some() {
-            self.told.push((frame, COMPLETE, Vec::new()));
+            self.finished.push_back((frame, COMPLETE));
             if assembly.arrived > 1 {
                 self.spacing = assembly.widest.max(self.spacing * 7 / 8);
             }
@@ -753,7 +822,7 @@ impl Unpacker {
     }
 
     pub fn idle(&self) -> bool {
-        self.frames.is_empty() && self.told.is_empty()
+        self.frames.is_empty() && self.finished.is_empty()
     }
 
     pub fn tick(
@@ -764,6 +833,12 @@ impl Unpacker {
     ) -> (Vec<Bytes>, Option<Bytes>) {
         self.rtt = rtt;
         let handed = self.hand_on(now, Some(rtt));
+        let mut report = Report::new(self.flow, room);
+        while let Some(&(frame, state)) = self.finished.front()
+            && report.add(frame, state, None)
+        {
+            self.finished.pop_front();
+        }
         let newest = self.frames.keys().next_back().copied();
         for (&frame, assembly) in &mut self.frames {
             if assembly.whole.is_some() {
@@ -775,11 +850,8 @@ impl Unpacker {
             let asked = assembly
                 .asked_at
                 .is_some_and(|at| now.saturating_duration_since(at) < (rtt / 2).max(quiet));
-            if (later || still) && !asked {
+            if (later || still) && !asked && report.add(frame, MISSING, Some(assembly)) {
                 assembly.asked_at = Some(now);
-                self.told
-                    .retain(|(told, state, _)| *told != frame || *state != MISSING);
-                self.told.push((frame, MISSING, assembly.missing()));
             }
         }
         if let Some(next) = self.next {
@@ -790,13 +862,13 @@ impl Unpacker {
                     .asked_absent
                     .get(&absent)
                     .is_some_and(|at| now.saturating_duration_since(*at) < ask_again);
-                if !self.frames.contains_key(&absent) && !asked {
+                if !self.frames.contains_key(&absent) && !asked && report.add(absent, MISSING, None)
+                {
                     self.asked_absent.insert(absent, now);
-                    self.told.push((absent, MISSING, Vec::new()));
                 }
             }
         }
-        (handed, self.report(room))
+        (handed, report.finish())
     }
 
     fn hand_on(&mut self, now: Instant, rtt: Option<Duration>) -> Vec<Bytes> {
@@ -848,13 +920,13 @@ impl Unpacker {
                         .remove(skipped)
                         .is_some_and(|assembly| assembly.whole.is_some());
                     if !whole {
-                        self.told.push((skipped, LOST, Vec::new()));
+                        self.finished.push_back((skipped, LOST));
                     }
                 }
                 self.next = Some(starts);
             } else if late {
                 self.remove(next);
-                self.told.push((next, LOST, Vec::new()));
+                self.finished.push_back((next, LOST));
                 self.next = Some(next + 1);
             } else {
                 break;
@@ -867,39 +939,6 @@ impl Unpacker {
         let assembly = self.frames.remove(&frame)?;
         self.held -= assembly.held();
         Some(assembly)
-    }
-
-    fn report(&mut self, room: usize) -> Option<Bytes> {
-        if self.told.is_empty() {
-            return None;
-        }
-        let mut report = BytesMut::with_capacity(room);
-        report.put_u8(REPORT);
-        report.put_u16(self.flow);
-        report.put_u8(0);
-        let mut count: u8 = 0;
-        let mut taken = 0;
-        for (frame, state, indices) in &self.told {
-            if count == u8::MAX || report.len() + ENTRY_HEADER > room {
-                break;
-            }
-            let fit = (room - report.len() - ENTRY_HEADER) / 2;
-            if *state == MISSING && !indices.is_empty() && fit == 0 {
-                break;
-            }
-            let indices = &indices[..indices.len().min(fit)];
-            report.put_u16(*frame as u16);
-            report.put_u8(*state);
-            report.put_u16(u16::try_from(indices.len()).unwrap_or(u16::MAX));
-            for index in indices {
-                report.put_u16(*index);
-            }
-            count += 1;
-            taken += 1;
-        }
-        self.told.drain(..taken);
-        report[REPORT_HEADER - 1] = count;
-        Some(report.freeze())
     }
 
     fn unwrap(&mut self, frame: u16) -> u64 {
@@ -1088,10 +1127,51 @@ mod tests {
             .collect();
         assert_eq!(received, [sent.as_slice()]);
         let protection = Protection::default();
-        assert_eq!(protection.parity(37, long, 0, now), 3);
-        assert_eq!(protection.parity(37, FAST, 0, now), 0);
-        assert_eq!(protection.parity(37, long, 300_000, now), 0);
-        assert_eq!(protection.parity(3, long, 0, now), 0);
+        assert_eq!(protection.parity(37, 1200, long, 0, now), 3);
+        assert_eq!(protection.parity(37, 1200, FAST, 0, now), 0);
+        assert_eq!(protection.parity(37, 1200, long, 300_000, now), 0);
+        assert_eq!(protection.parity(3, 1200, long, 0, now), 0);
+    }
+
+    #[test]
+    fn medium_updates_only_keep_protection_after_loss_when_the_link_has_room() {
+        let now = Instant::now();
+        let mut protection = Protection::default();
+        let long = Link {
+            rtt: Duration::from_millis(120),
+            pacing: 16_000_000,
+            ahead: 0,
+        };
+        let thin = Link {
+            pacing: 8_000_000,
+            ..long
+        };
+        assert_eq!(protection.parity(10, 1200, long, 0, now), 0);
+        protection.lost(0.02, now);
+        let quiet = now + LOSSY_FOR;
+        assert_eq!(protection.parity(10, 1200, long, 0, quiet), 1);
+        assert_eq!(protection.parity(9, 1200, long, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, thin, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, long, 4000, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, FAST, 0, quiet), 0);
+        assert_eq!(protection.parity(10, 1200, long, 0, quiet + RECENT_LOSS), 0);
+    }
+
+    #[test]
+    fn finished_reports_split_at_the_wire_count_limit_and_wrap_the_frame_number() {
+        let mut viewer = Unpacker::new(1);
+        let now = Instant::now();
+        for frame in 65_281..=65_536 {
+            viewer.finished.push_back((frame, COMPLETE));
+        }
+        let first = viewer.tick(now, RTT, 2048).1.unwrap();
+        assert_eq!(
+            states(&first, COMPLETE),
+            (65_281..=u16::MAX).collect::<Vec<_>>()
+        );
+        let last = viewer.tick(now, RTT, 2048).1.unwrap();
+        assert_eq!(states(&last, COMPLETE), [0]);
+        assert!(viewer.idle());
     }
 
     #[test]
@@ -1140,6 +1220,58 @@ mod tests {
                 .collect();
             assert_eq!(handed, [sent.as_slice()], "lost shard {lost}");
         }
+    }
+
+    #[test]
+    fn a_full_report_does_not_request_shards_received_before_the_next_tick() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let one = pack(&mut packer, &message(1, 100, true), now);
+        let two = pack(&mut packer, &message(2, 2000, false), now);
+        viewer.shard(&one[0], now);
+        viewer.shard(&two[0], now);
+        let room = REPORT_HEADER + ENTRY_HEADER;
+        let (_, report) = viewer.tick(now + QUIET, RTT, room);
+        assert_eq!(states(&report.unwrap(), COMPLETE), [0]);
+
+        viewer.shard(&two[1], after(now, 4));
+        let (_, report) = viewer.tick(after(now, 5), RTT, room + 2);
+        let report = report.unwrap();
+        assert_eq!(states(&report, COMPLETE), [1]);
+        assert!(states(&report, MISSING).is_empty());
+        assert!(viewer.idle());
+    }
+
+    #[test]
+    fn a_missing_shard_is_asked_for_when_it_first_fits() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let two = pack(&mut packer, &message(1, 2000, true), now);
+        viewer.shard(&two[0], now);
+        let room = REPORT_HEADER + ENTRY_HEADER;
+        assert!(viewer.tick(now + QUIET, RTT, room).1.is_none());
+        let (_, report) = viewer.tick(after(now, 4), RTT, room + 2);
+        let entries = entries(&report.unwrap());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].indices, [1]);
+        assert!(viewer.tick(after(now, 5), RTT, ROOM).1.is_none());
+    }
+
+    #[test]
+    fn a_new_keyframe_releases_the_bytes_of_superseded_frames_but_preserves_loss_accounting() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let sent = message(1, 120_000, false);
+        packer.pack(&sent, DATAGRAM, FAST, now);
+        packer.sent(now);
+        packer.pack(&message(2, 32, true), DATAGRAM, FAST, now);
+        assert_eq!(packer.frames[0].shards.capacity(), 0);
+        assert_eq!(packer.frames[0].sent_at.capacity(), 0);
+        packer.resend(0, &[0], now + RTT, RTT);
+        assert!(packer.again.is_empty());
+        assert_eq!(packer.end(), [1, 2]);
     }
 
     #[test]
