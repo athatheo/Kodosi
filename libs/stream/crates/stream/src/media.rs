@@ -4,6 +4,7 @@ use std::{
 };
 
 use bytes::{BufMut, Bytes, BytesMut};
+use reed_solomon_simd::{ReedSolomonDecoder, ReedSolomonEncoder};
 
 use crate::viewer;
 
@@ -206,49 +207,51 @@ impl Packer {
             let start = (index * shard_bytes).min(message.len());
             &message[start..(start + shard_bytes).min(message.len())]
         };
-        let recoveries = if parity > 0 {
-            let pieces = (0..originals).map(|index| {
+        // Keep the codec's output borrowed until the datagrams are built.
+        let mut encoder = if parity == 0 {
+            None
+        } else {
+            ReedSolomonEncoder::new(originals, parity, shard_bytes).ok()
+        };
+        let encoded = encoder.as_mut().and_then(|encoder| {
+            for index in 0..originals {
                 let bytes = piece(index);
                 if bytes.len() == shard_bytes {
-                    std::borrow::Cow::Borrowed(bytes)
+                    encoder.add_original_shard(bytes).ok()?;
                 } else {
                     let mut padded = vec![0; shard_bytes];
                     padded[..bytes.len()].copy_from_slice(bytes);
-                    std::borrow::Cow::Owned(padded)
+                    encoder.add_original_shard(padded).ok()?;
                 }
-            });
-            reed_solomon_simd::encode(originals, parity, pieces).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+            }
+            encoder.encode().ok()
+        });
+        let recoveries = if encoded.is_some() { parity } else { 0 };
         let count = |shards: usize| u16::try_from(shards).unwrap_or(u16::MAX);
         let header = Header {
             flow: self.flow,
             frame,
             index: 0,
             originals: count(originals),
-            recoveries: count(recoveries.len()),
+            recoveries: count(recoveries),
             length: u32::try_from(message.len()).unwrap_or(u32::MAX),
         };
-        let shards: Vec<Bytes> = (0..originals)
-            .map(piece)
-            .chain(recoveries.iter().map(Vec::as_slice))
-            .enumerate()
-            .map(|(index, piece)| {
+        let mut shards = Vec::with_capacity(originals + recoveries);
+        let extra = encoded.iter().flat_map(|result| result.recovery_iter());
+        for (index, bytes) in (0..originals).map(piece).chain(extra).enumerate() {
+            let length = if recoveries == 0 {
+                bytes.len()
+            } else {
+                shard_bytes
+            };
+            shards.push(
                 Header {
                     index: count(index),
                     ..header
                 }
-                .shard(
-                    piece,
-                    if recoveries.is_empty() {
-                        piece.len()
-                    } else {
-                        shard_bytes
-                    },
-                )
-            })
-            .collect();
+                .shard(bytes, length),
+            );
+        }
         let own: usize = shards.iter().map(|shard| shard.len() + PACKET_BYTES).sum();
         let crossing = crossing(ahead.saturating_add(own), link.pacing);
         let deadline = now + (crossing + frame_wait(link.rtt)).min(LONGEST_FRAME);
@@ -263,7 +266,7 @@ impl Packer {
             first_sent_at: now,
             sent_at: Vec::new(),
             last_sent_at: None,
-            recoveries: recoveries.len(),
+            recoveries,
             rest: Rest::Waits,
             told: false,
         });
@@ -741,43 +744,40 @@ impl Assembly {
     }
 
     fn assemble(&self) -> Option<Bytes> {
-        let originals = &self.shards[..self.originals];
-        if originals.iter().all(Option::is_some) {
-            return Some(self.joined(originals.iter().flatten().map(AsRef::as_ref)));
+        let (originals, parity) = self.shards.split_at(self.originals);
+        if let [Some(only)] = originals {
+            return Some(only.slice(..self.length));
         }
-        if self.recoveries == 0 {
-            return None;
-        }
-        let present = |range: std::ops::Range<usize>| {
-            self.shards[range]
-                .iter()
-                .enumerate()
-                .filter_map(|(index, shard)| shard.as_ref().map(|shard| (index, shard.as_ref())))
-                .collect::<Vec<_>>()
-        };
-        let restored = reed_solomon_simd::decode(
-            self.originals,
-            self.recoveries,
-            present(0..self.originals),
-            present(self.originals..self.shards.len()),
-        )
-        .ok()?;
-        let pieces = (0..self.originals).map(|index| {
-            self.shards[index]
-                .as_deref()
-                .or_else(|| restored.get(&index).map(Vec::as_slice))
-        });
-        let pieces: Option<Vec<&[u8]>> = pieces.collect();
-        Some(self.joined(pieces?.into_iter()))
-    }
 
-    fn joined<'a>(&self, pieces: impl Iterator<Item = &'a [u8]>) -> Bytes {
+        let mut decoder;
+        let restored = if originals.iter().all(Option::is_some) {
+            None
+        } else {
+            let width = part_bytes(self.length, self.originals);
+            decoder = ReedSolomonDecoder::new(self.originals, self.recoveries, width).ok()?;
+            for (index, shard) in originals.iter().enumerate() {
+                if let Some(shard) = shard {
+                    decoder.add_original_shard(index, shard).ok()?;
+                }
+            }
+            for (index, shard) in parity.iter().enumerate() {
+                if let Some(shard) = shard {
+                    decoder.add_recovery_shard(index, shard).ok()?;
+                }
+            }
+            Some(decoder.decode().ok()?)
+        };
+
         let mut whole = BytesMut::with_capacity(self.length);
-        for piece in pieces {
-            whole.put_slice(piece);
+        for (index, shard) in originals.iter().enumerate() {
+            let piece = shard
+                .as_deref()
+                .or_else(|| restored.as_ref()?.restored_original(index))?;
+            // Appending padding before truncating can double the buffer.
+            let take = piece.len().min(self.length - whole.len());
+            whole.put_slice(&piece[..take]);
         }
-        whole.truncate(self.length);
-        whole.freeze()
+        Some(whole.freeze())
     }
 
     fn packet_time(&self) -> Duration {
@@ -1216,6 +1216,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn recovery_padding_does_not_grow_the_finished_picture() {
+        let now = Instant::now();
+        let link = Link {
+            rtt: LEAST_WAIT,
+            ..FAST
+        };
+        let sent = message(81, 131_066, false);
+        let mut sender = Packer::new(1);
+        sender.pack(&sent, DATAGRAM, link, now);
+        let packets = drain(&mut sender, now);
+        let originals = usize::from(Header::read(&packets[0]).unwrap().0.originals);
+        assert!(packets.len() > originals);
+        for omitted in [None, Some(0), Some(originals - 1)] {
+            let mut receiver = Unpacker::new(1);
+            let mut pictures = packets
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| Some(*i) != omitted)
+                .flat_map(|(_, p)| receiver.shard(p, now));
+            let frame = pictures.next().unwrap();
+            assert!(pictures.next().is_none());
+            assert_eq!(frame.as_ref(), sent);
+            assert_eq!(frame.try_into_mut().unwrap().capacity(), sent.len());
+        }
+    }
+
+    #[test]
+    fn a_one_packet_picture_reuses_the_received_payload() {
+        let now = Instant::now();
+        let sent = message(3, 512, false);
+        let datagram = pack(&mut Packer::new(1), &sent, now).pop().unwrap();
+        let mut receiver = Unpacker::new(1);
+        let pictures = receiver.shard(&datagram, now);
+        assert_eq!(pictures, [sent.as_slice()]);
+        assert_eq!(pictures[0].as_ptr(), datagram[SHARD_HEADER..].as_ptr());
     }
 
     #[test]
