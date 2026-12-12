@@ -357,11 +357,23 @@ private func dosiSnapshot(state: String, workingHere: Bool, remote: String? = ni
 
     #expect(AppDelegate.quitWarning(
         restarting: true, stopsHost: true, restartStops: 0, localSessions: 0,
-        dosiWorkingHere: true, dosiListening: true,
+        dosiWorkingHere: false, dosiListening: false,
     ) == nil)
+    let restartingDosi = try #require(AppDelegate.quitWarning(
+        restarting: true, stopsHost: true, restartStops: 0, localSessions: 0,
+        dosiWorkingHere: true, dosiListening: false,
+    ))
+    #expect(restartingDosi.message == localDosiOnly.message)
+    #expect(restartingDosi.confirm == String(localized: "Restart"))
+    let endingCall = try #require(AppDelegate.quitWarning(
+        restarting: true, stopsHost: false, restartStops: 0, localSessions: 1,
+        dosiWorkingHere: false, dosiListening: true,
+    ))
+    #expect(endingCall.message == listeningOnForegroundHost.message)
     let updateWarning = try #require(AppDelegate.quitWarning(
         restarting: true, stopsHost: true, restartStops: 1, localSessions: 0,
         dosiWorkingHere: true, dosiListening: true,
     ))
     #expect(updateWarning.title == String(localized: "Restart Kodosi to update?"))
+    #expect(updateWarning.message.contains(listeningOnForegroundHost.message))
 }
