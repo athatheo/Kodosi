@@ -78,11 +78,12 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
-    val device = account.devices.firstOrNull { it.deviceId == id }
+    val device = account.otherDevice(id)
     val power = account.power[id]
-    val online = account.computers.any { it.deviceId == id }
-    var sleeping by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
+    val online = account.online && device != null && id in account.onlineHosts
+    val ready = account.readyForSleep(id)
+    var sleeping by remember(ready) { mutableStateOf(false) }
+    var testing by remember(ready) { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var retryAfterGrant by remember { mutableStateOf(false) }
     val localNetworkGate = rememberLocalNetworkGate(
@@ -157,7 +158,7 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
                         KodosiButton(stringResource(R.string.wake_computer), {
                             localNetworkGate.run { model.account.wakeComputer(id) }
                         })
-                    } else if (online) {
+                    } else if (ready != null) {
                         KodosiButton(stringResource(R.string.sleep_computer), {
                             sleeping = true
                         }, kind = ButtonKind.SECONDARY)
@@ -200,7 +201,7 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
                                     if (!chosen) model.account.keepAwake(id, choice.value)
                                 },
                                 Modifier.semantics { selected = chosen },
-                                enabled = online && power.busy == null
+                                enabled = ready != null
                             ) {
                                 ListLine(
                                     stringResource(choice.title),
@@ -227,7 +228,7 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
                                 "tested" -> StatusSign(StatusForm.DONE, 14.dp)
                                 "blocked" -> StatusSign(StatusForm.FAILED, 14.dp)
                             }
-                            if (power.canTest) {
+                            if (ready?.canTest == true) {
                                 KodosiButton(
                                     stringResource(R.string.check_wake),
                                     { testing = true },
@@ -419,19 +420,19 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
         }
     }
     if (device == null) return
-    if (sleeping) {
+    if (sleeping && ready != null) {
         ConfirmDialog(
             stringResource(R.string.sleep_computer_title, device.label),
-            listOfNotNull(stringResource(R.string.sleep_computer_message), power?.sleepWarning).joinToString("\n\n"),
+            listOfNotNull(stringResource(R.string.sleep_computer_message), ready.sleepWarning).joinToString("\n\n"),
             stringResource(R.string.sleep_computer),
             { sleeping = false },
             {
                 sleeping = false
-                scope.launch { model.runAction { model.account.sleepComputer(device) } }
+                scope.launch { model.runAction { model.account.sleepComputer(ready) } }
             }
         )
     }
-    if (testing) {
+    if (testing && ready?.canTest == true) {
         ConfirmDialog(
             stringResource(R.string.check_wake_title, device.label),
             stringResource(R.string.check_wake_message),
@@ -439,7 +440,7 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
             { testing = false },
             {
                 testing = false
-                localNetworkGate.run { model.account.testWake(device) }
+                localNetworkGate.run { model.account.testWake(ready) }
             }
         )
     }

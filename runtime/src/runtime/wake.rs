@@ -955,7 +955,12 @@ mod tests {
             .unwrap()
             .get_mut("desk")
             .unwrap();
+        computer.details.tested = Some(WakeTest {
+            hardware: computer.details.links[0].hardware.clone(),
+            woke: true,
+        });
         computer.details.links[0].wakes = crate::protocol::WakeSetting::Off;
+        assert!(wake::tested_card(&computer.details).is_none());
         assert!(runtime.rouse("desk", true).is_err());
         let power = runtime
             .computers()

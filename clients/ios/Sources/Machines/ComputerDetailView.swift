@@ -29,6 +29,10 @@ struct ComputerDetailView: View {
         model.power.computers[deviceId]
     }
 
+    private var ready: ComputerPower? {
+        model.power.readyForSleep(deviceId, account: account)
+    }
+
     var body: some View {
         Group {
             if let device {
@@ -62,7 +66,7 @@ struct ComputerDetailView: View {
     }
 
     private func page(_ device: MyDeviceEntry) -> some View {
-        let online = account.computers.contains(device)
+        let online = account.online && account.onlineHosts.contains(deviceId)
         let launcher = model.launcher(for: deviceId)
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -86,7 +90,7 @@ struct ComputerDetailView: View {
                                 }
                             }
                             .buttonStyle(ListRowButtonStyle())
-                            .disabled(!online || power.busy != nil)
+                            .disabled(ready == nil)
                             .accessibilityAddTraits(choice == power.keepAwake ? .isSelected : [])
                             .accessibilityIdentifier("computer.keepAwake.\(choice.rawValue)")
                         }
@@ -94,13 +98,17 @@ struct ComputerDetailView: View {
                 }
                 if let wakes = power?.wakes {
                     ListGroup {
-                        WakeRow(wakes: wakes, note: power?.note, check: power?.canTest == true ? { confirmingTest = true } : nil)
+                        WakeRow(wakes: wakes, note: power?.note, check: ready?.canTest == true ? { confirmingTest = true } : nil)
                             .accessibilityIdentifier("computer.wakes")
                             .confirmationDialog(Text("Check that \(device.title) wakes from sleep?"), isPresented: $confirmingTest,
                                                 titleVisibility: .visible)
                             {
-                                Button("Check") { model.power.testWake(device) }
-                                    .accessibilityIdentifier("computer.confirmTestWake")
+                                Button("Check") {
+                                    if let ready {
+                                        model.power.testWake(ready)
+                                    }
+                                }
+                                .accessibilityIdentifier("computer.confirmTestWake")
                             } message: {
                                 Text("Kodosi puts it to sleep, then wakes it.")
                             }
@@ -130,6 +138,10 @@ struct ComputerDetailView: View {
         .background(theme.colors.surface)
         .navigationTitle(device.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: ready) {
+            confirmingSleep = false
+            confirmingTest = false
+        }
         .task(id: "\(deviceId) \(online)") {
             guard online else { return }
             async let catalog: Void = launcher.refresh()
@@ -156,16 +168,16 @@ struct ComputerDetailView: View {
                     .buttonStyle(.kodosi(.primary))
                     .padding(.top, 4)
                     .accessibilityIdentifier("computer.wake")
-            } else if online {
+            } else if let ready {
                 Button("Sleep…") { confirmingSleep = true }
                     .buttonStyle(.kodosi(.secondary))
                     .padding(.top, 4)
                     .accessibilityIdentifier("computer.sleep")
                     .confirmationDialog(Text("Put \(device.title) to sleep?"), isPresented: $confirmingSleep, titleVisibility: .visible) {
-                        Button("Sleep") { model.power.sleep(device) }
+                        Button("Sleep") { model.power.sleep(ready) }
                             .accessibilityIdentifier("computer.confirmSleep")
                     } message: {
-                        Text(verbatim: [String(localized: "Its sessions pause until it wakes."), power?.sleepWarning].compactMap(\.self)
+                        Text(verbatim: [String(localized: "Its sessions pause until it wakes."), ready.sleepWarning].compactMap(\.self)
                             .joined(separator: "\n\n"))
                     }
             }

@@ -238,7 +238,7 @@ pub(crate) fn ability(details: &WakeDetails, unreported: Option<&WakeTest>) -> W
         details
             .links
             .iter()
-            .any(|link| link.hardware == test.hardware)
+            .any(|link| link.hardware == test.hardware && link.wakes != WakeSetting::Off)
     });
     if let Some(test) = tested {
         return if test.woke {
@@ -270,8 +270,13 @@ pub(crate) fn tested_card(details: &WakeDetails) -> Option<&str> {
     details
         .links
         .iter()
-        .find(|link| link.medium == WakeMedium::Cable)
-        .or_else(|| details.links.first())
+        .filter(|link| link.wakes != WakeSetting::Off)
+        .min_by_key(|link| {
+            (
+                link.medium != WakeMedium::Cable,
+                link.wakes != WakeSetting::On,
+            )
+        })
         .map(|link| link.hardware.as_str())
 }
 

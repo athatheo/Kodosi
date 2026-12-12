@@ -9,7 +9,6 @@ struct Machine: Identifiable, Equatable {
     let name: String
     let own: Bool
     let online: Bool
-    let device: MyDeviceEntry?
     let power: ComputerPower?
 
     var asleep: Bool {
@@ -30,13 +29,14 @@ extension AppDependencies {
         let labels = deviceLabels
         let listed = power.computers(of: account).map { device in
             let own = device.deviceId == account.selfDeviceId
-            return Machine(id: device.deviceId, name: labels.device(device), own: own, online: own || account.onlineHosts.contains(device.deviceId),
-                           device: device, power: power.computers[device.deviceId])
+            let online = own || (account.online && account.onlineHosts.contains(device.deviceId))
+            return Machine(id: device.deviceId, name: labels.device(device), own: own, online: online,
+                           power: power.computers[device.deviceId])
         }
         if listed.contains(where: \.own) || power.keepsAwake == nil {
             return listed
         }
-        return [Machine(id: Machine.here, name: String(localized: "This Mac"), own: true, online: true, device: nil, power: nil)] + listed
+        return [Machine(id: Machine.here, name: String(localized: "This Mac"), own: true, online: true, power: nil)] + listed
     }
 }
 
@@ -152,8 +152,8 @@ private struct MachinePage: View {
         machine.own ? deps.power.keepsAwake : machine.power?.keepAwake
     }
 
-    private var settles: Bool {
-        machine.online && machine.power?.busy == nil
+    private var ready: ComputerPower? {
+        deps.power.readyForSleep(machine.id, account: deps.account)
     }
 
     var body: some View {
@@ -184,12 +184,12 @@ private struct MachinePage: View {
                                 SegmentOption(value: KeepAwake.never, title: String(localized: "Never")),
                             ], compact: true, identifier: "panel.machines.keepAwake")
                                 .fixedSize()
-                                .disabled(!settles)
+                                .disabled(!machine.own && ready == nil)
                         }
                         .wholeSubtitle()
                     }
                     if let wakes {
-                        WakeRow(wakes: wakes, note: machine.power?.note, check: machine.power?.canTest == true ? { confirmingTest = true } : nil)
+                        WakeRow(wakes: wakes, note: machine.power?.note, check: ready?.canTest == true ? { confirmingTest = true } : nil)
                             .accessibilityIdentifier("panel.machines.wakes")
                     }
                 }
@@ -209,10 +209,14 @@ private struct MachinePage: View {
             async let tasks: Void = launcher.watchTasks()
             _ = await (catalog, updates, tasks)
         }
+        .onChange(of: ready) {
+            confirmingSleep = false
+            confirmingTest = false
+        }
         .confirmationDialog("Put \(machine.name) to sleep?", isPresented: $confirmingSleep, titleVisibility: .visible) {
             Button("Sleep") {
-                if let device = machine.device {
-                    deps.power.sleep(device)
+                if let ready {
+                    deps.power.sleep(ready)
                 }
             }
             .accessibilityIdentifier("panel.machines.confirmSleep")
@@ -222,8 +226,8 @@ private struct MachinePage: View {
         }
         .confirmationDialog("Check that \(machine.name) wakes from sleep?", isPresented: $confirmingTest, titleVisibility: .visible) {
             Button("Check") {
-                if let device = machine.device {
-                    deps.power.testWake(device)
+                if let ready {
+                    deps.power.testWake(ready)
                 }
             }
             .accessibilityIdentifier("panel.machines.confirmTestWake")
@@ -280,7 +284,7 @@ private struct MachinePage: View {
             Button("Wake") { deps.power.wake(machine.id) }
                 .buttonStyle(.kodosi(.primary))
                 .accessibilityIdentifier("panel.machines.wake")
-        } else if machine.online, !machine.own, machine.device != nil {
+        } else if !machine.own, ready != nil {
             Button("Sleep…") { confirmingSleep = true }
                 .accessibilityIdentifier("panel.machines.sleep")
         }

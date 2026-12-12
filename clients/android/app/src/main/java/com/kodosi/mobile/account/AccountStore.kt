@@ -66,6 +66,11 @@ data class AccountState(
 
     fun otherDevice(id: String?): Device? = devices.firstOrNull { it.deviceId == id && it.isOtherDevice() }
 
+    fun readyForSleep(id: String): ComputerPower? {
+        if (!online || !localDeviceEnrolled || id !in onlineHosts || otherDevice(id) == null) return null
+        return power[id]?.takeIf { it.away == null && it.busy == null && !it.canWake }
+    }
+
     val computers: List<Device> get() = devices.filter {
         it.isOtherDevice() && it.deviceId in onlineHosts
     }.sortedWith(byName(Device::label, Device::deviceId))
@@ -300,16 +305,19 @@ class AccountStore(private val commands: CommandSink, private val words: Words, 
         commands.request("devices.revoke", fields("deviceId" to device.deviceId))
     }
 
-    suspend fun sleepComputer(device: Device) {
-        commands.request("power.sleep", fields("computer" to device.deviceId))
+    suspend fun sleepComputer(confirmed: ComputerPower) {
+        if (state.value.readyForSleep(confirmed.deviceId) != confirmed) return
+        commands.request("power.sleep", fields("computer" to confirmed.deviceId))
     }
 
     fun wakeComputer(deviceId: String) {
         commands.perform("power.wake", fields("deviceId" to deviceId))
     }
 
-    fun testWake(device: Device) {
-        commands.perform("power.test", fields("deviceId" to device.deviceId))
+    fun testWake(confirmed: ComputerPower) {
+        // A local network permission prompt can outlive the machine details.
+        if (!confirmed.canTest || state.value.readyForSleep(confirmed.deviceId) != confirmed) return
+        commands.perform("power.test", fields("deviceId" to confirmed.deviceId))
     }
 
     fun keepAwake(deviceId: String, choice: String) {
