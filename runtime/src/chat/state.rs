@@ -474,6 +474,9 @@ impl Chat {
     }
 
     pub(super) fn queue_prompt(&mut self, text: &str, by: Option<ChatPerson>) -> Option<String> {
+        if text.trim().is_empty() || text.len() > super::MOST_MESSAGE {
+            return None;
+        }
         self.enqueue(text.to_owned().into(), by, Vec::new(), true)
     }
 

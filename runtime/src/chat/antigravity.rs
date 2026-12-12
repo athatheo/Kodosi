@@ -44,7 +44,6 @@ pub(super) struct Antigravity {
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     sent: u64,
-    said: Option<(String, Option<ChatPerson>)>,
     options: Vec<Value>,
     modes: Vec<String>,
     models: Vec<String>,
@@ -68,7 +67,7 @@ struct Turn {
 }
 
 struct Handed {
-    queued: Option<String>,
+    queued: String,
     text: String,
     by: Option<ChatPerson>,
     pictures: Vec<ChatPicture>,
@@ -398,12 +397,7 @@ impl Antigravity {
         self.told = None;
         self.finish_writing(chat);
         let body = pictured(&handed.text, handed.by, handed.pictures);
-        match handed.queued {
-            Some(queued) => chat.read_queued(queued, at, body),
-            None => {
-                chat.push(at, body);
-            }
-        }
+        chat.read_queued(handed.queued, at, body);
     }
 
     fn cancel(&mut self, chat: &mut Chat) -> Option<Value> {
@@ -762,12 +756,8 @@ impl Antigravity {
         let Some(turn) = self.turn.take() else {
             return Vec::new();
         };
-        if let Some(Handed {
-            queued: Some(queued),
-            ..
-        }) = turn.handed
-        {
-            chat.take_back(&queued);
+        if let Some(handed) = turn.handed {
+            chat.take_back(&handed.queued);
         }
         self.now = None;
         self.finish_writing(chat);
@@ -909,14 +899,11 @@ impl Agent for Antigravity {
 
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
-        if let Some(handed) = self.turn.take().and_then(|turn| turn.handed)
-            && let Some(queued) = handed.queued
-        {
+        if let Some(handed) = self.turn.take().and_then(|turn| turn.handed) {
             // A connection loss doesn't tell us whether the steer was applied.
-            chat.return_unconfirmed(&queued);
+            chat.return_unconfirmed(&handed.queued);
         }
         self.now = None;
-        self.said = None;
         self.writing = None;
         self.told = None;
         self.calls.clear();
@@ -962,17 +949,18 @@ impl Agent for Antigravity {
         self.turn
             .as_ref()
             .and_then(|turn| turn.handed.as_ref())
-            .is_some_and(|handed| handed.queued.as_deref() == Some(queued))
+            .is_some_and(|handed| handed.queued == queued)
     }
 
     fn decision(
         &mut self,
+        chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
     ) -> Option<Value> {
         let options = match &self.asked.get(ask)?.asks {
-            Asks::Form(form) => return form.decision(answer),
+            Asks::Form(form) => return form.decision(chat, answer, by),
             Asks::Permission { options } => options,
         };
         let chosen = |kind: &str| {
@@ -986,12 +974,13 @@ impl Agent for Antigravity {
             ChatAnswer::Allow => chosen("allow_once")?,
             ChatAnswer::Always => chosen("allow_always")?,
             ChatAnswer::Deny { text } => {
-                let reason = text
+                if let Some(words) = text
                     .as_deref()
                     .map(str::trim)
                     .filter(|words| !words.is_empty())
-                    .map(|words| (words.to_owned(), by.cloned()));
-                self.said = reason;
+                {
+                    chat.queue_prompt(words, by.cloned())?;
+                }
                 let Some(option) = chosen("reject_once") else {
                     return Some(self.cancelled(ask));
                 };
@@ -1053,23 +1042,12 @@ impl Agent for Antigravity {
         let (true, Some(conversation)) = (ready, self.conversation.clone()) else {
             return commands;
         };
-        let next = self
-            .said
-            .take()
-            .map(|(said, by)| (None, said, Vec::new(), by))
-            .or_else(|| {
-                let queued = chat.queued().first()?;
-                Some((
-                    Some(queued.id.clone()),
-                    queued.said.clone(),
-                    queued.pictured.clone(),
-                    queued.by.clone(),
-                ))
-            });
-        let Some((queued, said, paths, by)) = next else {
+        let Some(next) = chat.queued().first() else {
             return commands;
         };
-        let (text, prompt, pictures) = self.prompt(said, &paths);
+        let queued = next.id.clone();
+        let by = next.by.clone();
+        let (text, prompt, pictures) = self.prompt(next.said.clone(), &next.pictured);
         self.sent += 1;
         commands.push(json!({
             "tag": format!("prompt:{}", self.sent),
@@ -1078,9 +1056,7 @@ impl Agent for Antigravity {
         }));
         match &mut self.turn {
             Some(turn) => {
-                if let Some(id) = &queued {
-                    chat.give(id, super::ChatGiven::Step);
-                }
+                chat.give(&queued, super::ChatGiven::Step);
                 turn.prompt = self.sent;
                 turn.handed = Some(Handed {
                     queued,
@@ -1094,12 +1070,7 @@ impl Agent for Antigravity {
                 self.told = None;
                 self.finish_writing(chat);
                 let body = pictured(&text, by, pictures);
-                match queued {
-                    Some(id) => chat.read_queued(id, at, body),
-                    None => {
-                        chat.push(at, body);
-                    }
-                }
+                chat.read_queued(queued, at, body);
                 self.now = Some(ChatNow::Thinking);
                 self.turn = Some(Turn {
                     at,

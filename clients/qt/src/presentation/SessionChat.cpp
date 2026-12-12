@@ -494,6 +494,7 @@ SessionChat::SessionChat(CanvasDocuments& documents, QString sessionId, QObject*
     m_aloneWait.setInterval(8000);
     connect(&m_aloneWait, &QTimer::timeout, this, [this] { finishAlone(false); });
     connect(this, &SessionChat::stateChanged, this, &SessionChat::deliverAlone);
+    connect(this, &SessionChat::asksChanged, this, &SessionChat::picksChanged);
 }
 
 SessionChat::~SessionChat()
@@ -556,6 +557,26 @@ QVariantMap SessionChat::answers() const
         }
     }
     return answers;
+}
+
+QVariantMap SessionChat::picks() const
+{
+    return m_forms.value(m_ask.value(QStringLiteral("id")).toString()).picks;
+}
+
+void SessionChat::pick(quint32 version, int index, const QStringList& values)
+{
+    if (version != m_askVersion || !m_visible || index < 0 || index >= m_ask.value(QStringLiteral("questions")).toList().size())
+        return;
+    const auto open = question();
+    const auto id = text(open, "id");
+    if (id.isEmpty() || id != m_ask.value(QStringLiteral("id")).toString())
+        return;
+    auto& form = m_forms[id];
+    form.destination = m_chat->destination;
+    form.question = open;
+    form.picks.insert(QString::number(index), values);
+    emit picksChanged();
 }
 
 void SessionChat::setDraft(const QString& draft)
@@ -962,9 +983,11 @@ bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
 void SessionChat::reconcileReplies(bool snapshot)
 {
     // Dispatch alone cannot confirm a reply. Reopen only the exact questions still on the host.
-    m_replies.removeIf([this](const auto& it) {
+    const auto stale = [this](const auto& it) {
         return it.value().destination != m_chat->destination || !m_chat->asks.contains(it.value().question);
-    });
+    };
+    m_replies.removeIf(stale);
+    m_forms.removeIf(stale);
     if (snapshot) {
         for (auto& reply : m_replies)
             reply.unconfirmed = true;

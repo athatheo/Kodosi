@@ -3,8 +3,9 @@ use std::ops::RangeInclusive;
 use serde_json::{Map, Value, json};
 
 use super::{
-    ChatAnswer, ChatOption, ChatQuestion, MOST_OPTIONS, MOST_QUESTIONS, MOST_TARGET, agent::text,
-    state::start_of,
+    ChatAnswer, ChatOption, ChatPerson, ChatQuestion, MOST_OPTIONS, MOST_QUESTIONS, MOST_TARGET,
+    agent::text,
+    state::{Chat, start_of},
 };
 
 // Keep the displayed labels and the provider's actual values together for
@@ -87,10 +88,7 @@ impl Form {
                         .collect();
                     *multiple
                 }
-                // The chat composer supplies one typed value. Multi-question
-                // cards must have a selectable answer for every field.
-                Kind::Text(_) | Kind::Number { .. } if keys.len() == 1 => false,
-                _ => return None,
+                Kind::Text(_) | Kind::Number { .. } => false,
             };
             let other = numbered
                 .then(|| format!("{name}_other"))
@@ -102,7 +100,7 @@ impl Form {
             }
             let title = text(schema, "title").trim();
             let about = text(schema, "description").trim();
-            let question = if !numbered && questions.is_empty() && !message.is_empty() {
+            let question = if !numbered && keys.len() == 1 && !message.is_empty() {
                 message
             } else if numbered && !title.is_empty() {
                 title
@@ -111,9 +109,15 @@ impl Form {
                     .into_iter()
                     .find(|s| !s.is_empty())?
             };
+            let header = if keys.len() > 1 && questions.is_empty() && message != question {
+                message
+            } else if title != question {
+                title
+            } else {
+                ""
+            };
             questions.push(ChatQuestion {
-                header: start_of(if title == question { "" } else { title }, MOST_TARGET)
-                    .to_owned(),
+                header: start_of(header, MOST_TARGET).to_owned(),
                 question: start_of(question, MOST_TARGET * 2).to_owned(),
                 options,
                 multiple,
@@ -127,17 +131,26 @@ impl Form {
         Some((questions, Self(fields)))
     }
 
-    pub(super) fn decision(&self, answer: &ChatAnswer) -> Option<Value> {
+    pub(super) fn decision(
+        &self,
+        chat: &mut Chat,
+        answer: &ChatAnswer,
+        by: Option<&ChatPerson>,
+    ) -> Option<Value> {
         let mut content = Map::new();
         match answer {
             ChatAnswer::Deny { text: None } => return Some(json!({"action":"decline"})),
-            // The same composer sends feedback on permissions and typed
-            // answers on questions. Only an explicit decline has no text.
             ChatAnswer::Deny { text: Some(words) } => {
-                let [field] = self.0.as_slice() else {
-                    return None;
-                };
-                field.answer(std::slice::from_ref(words), &mut content)?;
+                // The composer answers one open field. On cards with several
+                // questions or fixed choices it can give a different instruction.
+                if let [field] = self.0.as_slice()
+                    && field.takes_text(words)
+                {
+                    field.answer(std::slice::from_ref(words), &mut content)?;
+                } else {
+                    chat.queue_prompt(words.trim(), by.cloned())?;
+                    return Some(json!({"action":"decline"}));
+                }
             }
             ChatAnswer::Answers { answers } if answers.len() == self.0.len() => {
                 for (field, given) in self.0.iter().zip(answers) {
@@ -238,6 +251,15 @@ fn size_range(schema: &Value, minimum: &str, maximum: &str) -> RangeInclusive<us
 }
 
 impl Field {
+    fn takes_text(&self, words: &str) -> bool {
+        match &self.kind {
+            Kind::Choice { options, .. } => {
+                self.other.is_some() || options.iter().any(|(label, _)| label == words.trim())
+            }
+            Kind::Text(_) | Kind::Number { .. } => true,
+        }
+    }
+
     fn answer(&self, given: &[String], content: &mut Map<String, Value>) -> Option<()> {
         let first = given.first()?.trim();
         if first.is_empty()

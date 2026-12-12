@@ -27,15 +27,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -62,6 +61,7 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
@@ -307,13 +307,18 @@ private fun Questions(
 ) {
     val colors = KodosiTheme.colors
     val haptics = LocalHapticFeedback.current
-    var picked by remember(ask.id) { mutableStateOf(mapOf<Int, List<String>>()) }
+    val draft = remember(chat, view.chat?.destination, ask) { chat.questions(ask) }
     val direct = questions.size == 1 && !questions[0].multiple
     val sent = (view.answers[ask.id] as? ChatAnswer.Answers)?.answers
     val headers = questions.map { it.header }.filter { it.isNotEmpty() }.joinToString(" · ")
-    val title = headers.ifEmpty { questions.firstOrNull()?.question.orEmpty() }
-    ChatAskLayout(
-        header = {
+    val title = headers.ifEmpty { stringResource(R.string.sign_question) }
+    // Keep Send in reach while the keyboard is up. The header scrolls
+    // with the fields, leaving only one scroll area inside a form.
+    Column(Modifier.heightIn(max = BodyMost + 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             AskHeader(agent, symbol = null, cue = ask.id) {
                 Text(
                     title,
@@ -323,52 +328,53 @@ private fun Questions(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        },
-        body = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                questions.forEachIndexed { index, question ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (headers.isNotEmpty() || index > 0) {
-                            SelectionContainer {
-                                Text(question.question, style = KodosiType.callout, color = colors.ink)
-                            }
+            questions.forEachIndexed { index, question ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val field = draft.fields[index]
+                    if (field != null) {
+                        KodosiField(
+                            state = field,
+                            label = question.question,
+                            enabled = sent == null,
+                            lineLimits = TextFieldLineLimits.SingleLine
+                        )
+                    } else {
+                        SelectionContainer {
+                            Text(question.question, style = KodosiType.callout, color = colors.ink)
                         }
-                        val chosen = sent?.getOrNull(index) ?: picked[index].orEmpty()
+                    }
+                    if (question.options.isNotEmpty()) {
+                        val chosen = sent?.getOrNull(index) ?: draft.picked[index].orEmpty()
                         Options(question, chosen, view.canWrite && sent == null, direct) {
                             if (direct) {
                                 if (chat.answer(ask, ChatAnswer.Answers(listOf(listOf(it.label))))) {
                                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 }
                             } else {
-                                val now = picked[index].orEmpty()
-                                val next = when {
+                                val now = draft.picked[index].orEmpty()
+                                draft.picked[index] = when {
                                     !question.multiple -> listOf(it.label)
                                     it.label in now -> now - it.label
                                     else -> now + it.label
                                 }
-                                picked = picked + (index to next)
                             }
                         }
                     }
                 }
             }
-        },
-        keys = {
-            if (!direct) {
-                KodosiButton(
-                    onClick = {
-                        if (chat.answer(ask, ChatAnswer.Answers(questions.indices.map { picked[it].orEmpty() }))) {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        }
-                    },
-                    enabled = view.canWrite && sent == null && questions.indices.all {
-                        picked[it].orEmpty().isNotEmpty()
-                    },
-                    down = sent != null
-                ) { Text(stringResource(R.string.send)) }
-            }
         }
-    )
+        if (!direct) {
+            KodosiButton(
+                onClick = {
+                    if (chat.answer(ask, draft.answers())) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                },
+                enabled = view.canWrite && sent == null && draft.complete,
+                down = sent != null
+            ) { Text(stringResource(R.string.send)) }
+        }
+    }
 }
 
 @Composable

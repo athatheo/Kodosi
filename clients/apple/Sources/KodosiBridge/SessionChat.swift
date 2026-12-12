@@ -47,6 +47,7 @@ public final class SessionChat {
     public private(set) var linked = false
     public private(set) var failure: String?
     private var unconfirmed: [String: ChatAnswer] = [:]
+    private var choices: [String: [Int: [String]]] = [:]
     @ObservationIgnored private var recoveredDraft: String?
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
@@ -177,7 +178,7 @@ public final class SessionChat {
         awaitsSnapshot = true
         loaded = false
         // Keep only questions with pending replies until the host can confirm them.
-        asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil }
+        asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil && choices[$0.id] == nil }
         clearHistory()
         itemsChanged()
     }
@@ -363,6 +364,15 @@ public final class SessionChat {
         }
     }
 
+    public func picks(for ask: ChatAsk) -> [Int: [String]] {
+        choices[ask.id] ?? [:]
+    }
+
+    public func pick(_ values: [String], at index: Int, for ask: ChatAsk) {
+        guard question == ask, case let .question(fields) = ask.body, fields.indices.contains(index) else { return }
+        choices[ask.id, default: [:]][index] = values
+    }
+
     @discardableResult
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
         guard canCompose, question == ask else { return false }
@@ -471,6 +481,9 @@ public final class SessionChat {
         }
         if !unconfirmed.isEmpty {
             unconfirmed = unconfirmed.filter { remains($0.key) }
+        }
+        if !choices.isEmpty {
+            choices = choices.filter { remains($0.key) }
         }
         put(\.asks, next)
         if previous != unconfirmedAnswer {

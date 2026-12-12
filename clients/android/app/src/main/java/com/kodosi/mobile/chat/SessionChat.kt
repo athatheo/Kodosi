@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -94,6 +95,23 @@ class ChatWriting internal constructor(text: String) {
     }
 }
 
+@Stable
+internal class QuestionDraft(private val questions: List<ChatQuestion>) {
+    val picked = mutableStateMapOf<Int, List<String>>()
+    val fields = questions.map { if (questions.size > 1 && it.options.isEmpty()) TextFieldState() else null }
+
+    val complete: Boolean
+        get() = questions.indices.all { index ->
+            fields[index]?.text?.isNotBlank() ?: !picked[index].isNullOrEmpty()
+        }
+
+    fun answers(): ChatAnswer.Answers = ChatAnswer.Answers(
+        questions.indices.map { index ->
+            fields[index]?.let { listOf(it.text.toString().trim()) } ?: picked[index].orEmpty()
+        }
+    )
+}
+
 class SessionChat internal constructor(
     private val store: CanvasStore,
     val session: String,
@@ -105,6 +123,11 @@ class SessionChat internal constructor(
 
     private var revision = 0L
     private val writings = HashMap<String, ChatWriting>()
+    private val forms = mutableMapOf<ChatAsk, QuestionDraft>()
+
+    internal fun questions(ask: ChatAsk): QuestionDraft = forms.getOrPut(ask) {
+        QuestionDraft((ask.body as AskBody.Question).questions)
+    }
 
     fun writing(id: String): ChatWriting? = writings[id]
 
@@ -190,6 +213,7 @@ class SessionChat internal constructor(
         scope.cancel()
         disconnect()
         draft.clearText()
+        forms.clear()
         attempt.value = null
         parent.launch(start = CoroutineStart.UNDISPATCHED) { attachments.discard(attachments.items) }
     }
@@ -568,6 +592,11 @@ class SessionChat internal constructor(
 
     private fun updateQuestions(next: ChatView) {
         val previous = view.value
+        if (previous.chat?.destination != next.chat?.destination) {
+            forms.clear()
+        } else if (forms.isNotEmpty()) {
+            forms.keys.retainAll(next.asks)
+        }
         view.value = next
         val ask = next.question
         if (previous.question == ask && previous.chat?.destination == next.chat?.destination &&

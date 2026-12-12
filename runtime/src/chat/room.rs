@@ -758,9 +758,11 @@ impl Room {
                 }
             }
             ChatRequest::Answer { ask, answer } => {
-                if let Some(native) = self.chat.provider_ask(&ask, &answer) {
-                    if let Some(decision) = agent.decision(native, &answer, by.as_ref()) {
-                        self.decide(native.to_owned(), decision);
+                if let Some(native) = self.chat.provider_ask(&ask, &answer).map(str::to_owned) {
+                    if let Some(decision) =
+                        agent.decision(&mut self.chat, &native, &answer, by.as_ref())
+                    {
+                        self.decide(native, decision);
                     } else if let Some(source) = self.viewers.get(&viewer)
                         && source
                             .frames

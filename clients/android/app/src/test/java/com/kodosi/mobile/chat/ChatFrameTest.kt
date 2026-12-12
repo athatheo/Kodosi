@@ -19,6 +19,33 @@ import org.junit.Test
 
 class ChatFrameTest {
     @Test
+    fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        fun show(destination: String = "one", title: String = "Where?"): QuestionDraft {
+            chat.receive(
+                """{"snapshot":{"destination":"$destination","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"form","body":{"kind":"question","questions":[
+                        {"question":"$title","options":[]},{"question":"Route","options":[{"label":"Rail"}]}
+                    ]}}
+                ]}}""".encodeToByteArray()
+            )
+            return chat.questions(requireNotNull(chat.view.value.question))
+        }
+        val draft = show()
+        draft.picked[1] = listOf("Rail")
+        draft.fields[0]!!.setTextAndPlaceCursorAtEnd(" ")
+        assertTrue(!draft.complete)
+        draft.fields[0]!!.setTextAndPlaceCursorAtEnd(" Zürich 🚃 ")
+        val restored = show()
+        assertTrue(restored.complete)
+        assertEquals(ChatAnswer.Answers(listOf(listOf("Zürich 🚃"), listOf("Rail"))), restored.answers())
+        val next = show(title = "When?")
+        assertTrue(next.fields[0]!!.text.isEmpty() && next.picked.isEmpty())
+        next.fields[0]!!.setTextAndPlaceCursorAtEnd("Tomorrow")
+        assertTrue(show("two", "When?").fields[0]!!.text.isEmpty())
+    }
+
+    @Test
     fun settlingSpeechAndLateSendTapsCannotAnswerAReplacementQuestion() = runTest {
         val sent = SentCommands()
         val store = CanvasStore(sent.sink, TestWords, backgroundScope)

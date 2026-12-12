@@ -116,7 +116,7 @@ impl Play {
                     let answer = answers.next().expect("an answer for each question");
                     let decision = self
                         .agent
-                        .decision(ask, answer, self.answers_by.as_ref())
+                        .decision(&mut self.chat, ask, answer, self.answers_by.as_ref())
                         .expect("a decision");
                     assert_eq!(decision, recorded["decision"]);
                     self.agent.answered(&mut self.chat, ask, &decision);
@@ -314,14 +314,17 @@ fn a_claude_offer_never_grants_unlisted_rules_or_directories() {
     ] {
         let mut play = Play::default();
         play.take(&json!({"k":"ask","ask":"multi","tool":"Read","input":{"file_path":"./notes"},"suggestions":[suggestion]}));
-        let decision = play.agent.decision("multi", &ChatAnswer::Always, None);
+        let decision = play
+            .agent
+            .decision(&mut play.chat, "multi", &ChatAnswer::Always, None);
         assert!(decision.is_none(), "{decision:?}");
         assert!(matches!(
             &play.view.asks[0].body,
             AskBody::Permission { always: None, .. }
         ));
         assert_eq!(
-            play.agent.decision("multi", &ChatAnswer::Allow, None),
+            play.agent
+                .decision(&mut play.chat, "multi", &ChatAnswer::Allow, None),
             Some(json!({"behavior":"allow"}))
         );
     }
@@ -565,7 +568,8 @@ fn codex_uses_the_requested_command_and_the_offered_permission_duration() {
             amendment.clone()
         };
         assert_eq!(
-            play.agent.decision("r7", &ChatAnswer::Always, None),
+            play.agent
+                .decision(&mut play.chat, "r7", &ChatAnswer::Always, None),
             Some(json!({"decision":decision}))
         );
     }
@@ -589,7 +593,7 @@ fn terminal_only_codex_questions_keep_their_fields_out_of_chat_until_resolved() 
     );
     assert!(
         play.agent
-            .decision("r7", &ChatAnswer::Allow, None)
+            .decision(&mut play.chat, "r7", &ChatAnswer::Allow, None)
             .is_none()
     );
     assert!(
@@ -1542,9 +1546,9 @@ fn an_unavailable_one_time_rejection_never_becomes_a_permanent_rejection() {
     let ask = &play.view.asks[0];
     assert_eq!(play.chat.provider_ask(&ask.id, &ChatAnswer::Always), None);
     let deny = ChatAnswer::Deny { text: None };
-    let id = play.chat.provider_ask(&ask.id, &deny).unwrap();
+    let id = play.chat.provider_ask(&ask.id, &deny).unwrap().to_owned();
     assert_eq!(
-        play.agent.decision(id, &deny, None),
+        play.agent.decision(&mut play.chat, &id, &deny, None),
         Some(json!({"outcome":{"outcome":"cancelled"}}))
     );
 }
@@ -1724,15 +1728,20 @@ fn provider_forms_keep_typed_text_and_numbers_and_distinguish_declines() {
             };
             let ask = "squestion";
             assert_eq!(
-                play.agent.decision(ask, &answer(None), None),
+                play.agent
+                    .decision(&mut play.chat, ask, &answer(None), None),
                 Some(json!({"action":"decline"}))
             );
             if kind != "string" {
-                assert_eq!(play.agent.decision(ask, &answer(Some("NaN")), None), None);
+                assert_eq!(
+                    play.agent
+                        .decision(&mut play.chat, ask, &answer(Some("NaN")), None),
+                    None
+                );
             }
             let given = play
                 .agent
-                .decision(ask, &answer(Some(typed)), None)
+                .decision(&mut play.chat, ask, &answer(Some(typed)), None)
                 .unwrap();
             assert_eq!(
                 given,
@@ -1758,13 +1767,13 @@ fn provider_forms_keep_labels_distinct_from_the_values_the_agent_requested() {
         let mut answers = vec![vec!["Zürich".to_owned()]];
         assert!(
             play.agent
-                .decision("squestion", &choose(answers.clone()), None)
+                .decision(&mut play.chat, "squestion", &choose(answers.clone()), None)
                 .is_none()
         );
         answers.push(vec!["Rail".to_owned(), "Air".to_owned()]);
         let decision = play
             .agent
-            .decision("squestion", &choose(answers.clone()), None)
+            .decision(&mut play.chat, "squestion", &choose(answers.clone()), None)
             .unwrap();
         assert_eq!(
             decision,
@@ -1773,7 +1782,7 @@ fn provider_forms_keep_labels_distinct_from_the_values_the_agent_requested() {
         answers[0] = vec!["unavailable".to_owned()];
         assert!(
             play.agent
-                .decision("squestion", &choose(answers), None)
+                .decision(&mut play.chat, "squestion", &choose(answers), None)
                 .is_none()
         );
     }
@@ -1812,12 +1821,13 @@ fn provider_forms_respect_input_bounds_and_boolean_values() {
                 answers: vec![words.iter().map(|word| (*word).to_owned()).collect()],
             };
             assert_eq!(
-                play.agent.decision("squestion", &answer(&invalid), None),
+                play.agent
+                    .decision(&mut play.chat, "squestion", &answer(&invalid), None),
                 None
             );
             let reply = play
                 .agent
-                .decision("squestion", &answer(&valid), None)
+                .decision(&mut play.chat, "squestion", &answer(&valid), None)
                 .unwrap();
             assert_eq!(reply["content"]["field"], value);
         }
@@ -1831,10 +1841,99 @@ fn provider_forms_respect_input_bounds_and_boolean_values() {
                 answers: vec![vec![choice.label.clone()]],
             };
             assert_eq!(
-                play.agent.decision("squestion", &answer, None).unwrap()["content"]["field"],
+                play.agent
+                    .decision(&mut play.chat, "squestion", &answer, None)
+                    .unwrap()["content"]["field"],
                 value
             );
         }
+    }
+}
+
+#[test]
+fn provider_forms_require_all_fields_and_send_each_under_its_own_key() {
+    let schema = json!({"properties":{
+        "city":{"title":"Destination","type":"string"},
+        "route":{"title":"Route","type":"string","enum":["Rail","Air"]},
+        "travellers":{"title":"Travellers","type":"integer","minimum":1}
+    }});
+    for mut play in with_form(&schema) {
+        let AskBody::Question { questions } = &play.view.asks[0].body else {
+            panic!("a question")
+        };
+        assert_eq!(
+            questions
+                .iter()
+                .map(|q| q.question.as_str())
+                .collect::<Vec<_>>(),
+            ["Destination", "Route", "Travellers"]
+        );
+        assert!(questions[0].options.is_empty() && questions[2].options.is_empty());
+        let answer = |count: &str| ChatAnswer::Answers {
+            answers: vec![
+                vec!["Zürich 🚃".into()],
+                vec!["Rail".into()],
+                vec![count.into()],
+            ],
+        };
+        for invalid in [answer(" "), answer("0")] {
+            assert!(
+                play.agent
+                    .decision(&mut play.chat, "squestion", &invalid, None)
+                    .is_none()
+            );
+        }
+        let given = play
+            .agent
+            .decision(&mut play.chat, "squestion", &answer("2"), None)
+            .unwrap();
+        assert_eq!(
+            given,
+            json!({"action":"accept","content":{"city":"Zürich 🚃","route":"Rail","travellers":2}})
+        );
+        play.agent.answered(&mut play.chat, "squestion", &given);
+        play.follow();
+        assert!(play.view.asks.is_empty());
+    }
+}
+
+#[test]
+fn form_instructions_stay_in_order_and_leave_the_card_open_if_there_is_no_room() {
+    let schema = json!({"properties":{
+        "city":{"title":"Destination","type":"string"},
+        "route":{"title":"Route","type":"string","enum":["Rail","Air"]}
+    }});
+    let typed = ChatAnswer::Deny {
+        text: Some(" /plan something else ".into()),
+    };
+    for mut play in with_form(&schema) {
+        let ask = "squestion";
+        for index in 0..MOST_QUEUED {
+            play.chat
+                .queue(format!("earlier {index}"), None, Vec::new())
+                .unwrap();
+        }
+        assert!(
+            play.agent
+                .decision(&mut play.chat, ask, &typed, Some(&sam()))
+                .is_none()
+        );
+        play.follow();
+        assert_eq!(play.view.asks.len(), 1);
+        play.chat.unqueue(&play.view.queued[0].id);
+        let value = play
+            .agent
+            .decision(&mut play.chat, ask, &typed, Some(&sam()))
+            .unwrap();
+        assert_eq!(value, json!({"action":"decline"}));
+        play.agent.answered(&mut play.chat, ask, &value);
+        play.follow();
+        assert!(play.view.asks.is_empty());
+        assert_eq!(play.view.queued.len(), MOST_QUEUED);
+        let last = play.view.queued.last().unwrap();
+        assert_eq!(last.said, "/plan something else");
+        assert!(last.literal);
+        assert_eq!(last.by, Some(sam()));
     }
 }
 
@@ -1866,7 +1965,10 @@ fn antigravity_routes_a_typed_alternative_only_to_the_associated_other_field() {
     let typed = ChatAnswer::Deny {
         text: Some("Bern".to_owned()),
     };
-    let value = play.agent.decision("squestion", &typed, None).unwrap();
+    let value = play
+        .agent
+        .decision(&mut play.chat, "squestion", &typed, None)
+        .unwrap();
     assert_eq!(
         value,
         json!({"action":"accept","content":{"q1_other":"Bern"}})
@@ -2328,7 +2430,7 @@ fn full_approval_lists_keep_the_first_question_and_leave_excess_requests_to_the_
             .to_owned();
         let decision = play
             .agent
-            .decision(&first, &ChatAnswer::Allow, None)
+            .decision(&mut play.chat, &first, &ChatAnswer::Allow, None)
             .unwrap();
         assert!(play.agent.answered(&mut play.chat, &first, &decision));
         play.take(&request);

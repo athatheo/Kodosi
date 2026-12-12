@@ -1030,6 +1030,7 @@ impl Agent for Copilot {
 
     fn decision(
         &mut self,
+        chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
@@ -1058,7 +1059,7 @@ impl Agent for Copilot {
                 || json!({"kind": "reject"}),
                 |words| json!({"kind": "reject", "feedback": words}),
             ),
-            (AskKind::Form(form), answer) => return form.decision(answer),
+            (AskKind::Form(form), answer) => return form.decision(chat, answer, by),
             (AskKind::Plan { actions }, ChatAnswer::Plan { choice }) => {
                 let action = &actions.iter().find(|(offered, _)| offered == choice)?.1;
                 let mut decision = json!({"approved": true, "selectedAction": action});

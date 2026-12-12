@@ -524,6 +524,35 @@ private final class PendingSpeech: TalkInput {
 }
 
 @MainActor
+@Test func `chat keeps fields with the exact question across updates and idle history release`() throws {
+    let store = CanvasStore(commands: CommandSink())
+    let chat = store.chat("session")
+    func show(_ destination: String = "one", title: String = "Where?") {
+        chat.receive(Data("""
+        {"snapshot":{"destination":"\(destination)","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+            {"id":"form","body":{"kind":"question","questions":[
+                {"question":"\(title)","options":[]},{"question":"Route","options":[{"label":"Rail"}]}
+            ]}}
+        ]}}
+        """.utf8))
+    }
+    show()
+    let first = try #require(chat.question)
+    chat.pick(["Zürich 🚃"], at: 0, for: first)
+    chat.pick(["Rail"], at: 1, for: first)
+    chat.releaseIdleHistory()
+    show()
+    #expect(chat.picks(for: first) == [0: ["Zürich 🚃"], 1: ["Rail"]])
+    show(title: "When?")
+    let next = try #require(chat.question)
+    chat.pick(["stale"], at: 0, for: first)
+    #expect(chat.picks(for: next).isEmpty)
+    chat.pick(["Tomorrow"], at: 0, for: next)
+    show("two", title: "When?")
+    #expect(chat.picks(for: next).isEmpty)
+}
+
+@MainActor
 @Test func `chat recovers unanswered replies in order without carrying them to another conversation`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

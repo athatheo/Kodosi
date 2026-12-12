@@ -1354,6 +1354,7 @@ impl Agent for Codex {
 
     fn decision(
         &mut self,
+        _chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,

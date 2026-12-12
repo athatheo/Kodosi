@@ -42,6 +42,7 @@ class SessionChat final : public QObject {
     Q_PROPERTY(bool asking READ asking NOTIFY asksChanged FINAL)
     Q_PROPERTY(bool unconfirmed READ unconfirmed NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantMap answers READ answers NOTIFY asksChanged FINAL)
+    Q_PROPERTY(QVariantMap picks READ picks NOTIFY picksChanged FINAL)
     Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged FINAL)
     Q_PROPERTY(QVariantList album READ album NOTIFY albumChanged FINAL)
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged FINAL)
@@ -79,6 +80,7 @@ public:
     [[nodiscard]] bool asking() const;
     [[nodiscard]] bool unconfirmed() const;
     [[nodiscard]] QVariantMap answers() const;
+    [[nodiscard]] QVariantMap picks() const;
     [[nodiscard]] QVariantList queued() const { return m_queued; }
     [[nodiscard]] QVariantList album() const { return m_album; }
     [[nodiscard]] QVariantList tasks() const { return m_tasks; }
@@ -107,6 +109,7 @@ public:
     Q_INVOKABLE void removePicture(int index);
     Q_INVOKABLE void removeFile(int index);
     Q_INVOKABLE void answer(quint32 version, const QVariantMap& answer);
+    Q_INVOKABLE void pick(quint32 version, int index, const QStringList& values);
     Q_INVOKABLE void unqueue(const QString& id);
     Q_INVOKABLE bool handOff(const QString& sessionId);
     Q_INVOKABLE void stop();
@@ -129,6 +132,7 @@ signals:
     void threadChanged();
     void stateChanged();
     void asksChanged();
+    void picksChanged();
     void queuedChanged();
     void albumChanged();
     void tasksChanged();
@@ -190,6 +194,11 @@ private:
     struct Waiting {
         std::function<std::unique_ptr<QIODevice>()> open;
         QString file;
+    };
+    struct FormDraft {
+        QString destination;
+        QJsonObject question;
+        QVariantMap picks;
     };
     struct Reply {
         QString destination;
@@ -256,6 +265,7 @@ private:
     bool m_linked = false;
     QString m_failure;
     QHash<QString, Reply> m_replies;
+    QHash<QString, FormDraft> m_forms;
     QString m_reviewing;
     QString m_recoveredDraft;
     QString m_draft;

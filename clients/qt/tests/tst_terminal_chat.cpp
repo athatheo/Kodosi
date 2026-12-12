@@ -303,6 +303,32 @@ private slots:
         QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
     }
 
+    void unfinishedAnswersStayWithTheirOriginalForm()
+    {
+        OpenChat open;
+        const auto show = [&open](const char* destination = "one", const char* title = "Where?") {
+            open.frame(QJsonDocument::fromJson(QByteArray(R"({"snapshot":{"destination":"DEST","revision":1,
+                "state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"form","body":{"kind":"question","questions":[
+                        {"question":"TITLE","options":[]},{"question":"Route","options":[{"label":"Rail"}]}
+                    ]}}
+                ]}})").replace("DEST", destination).replace("TITLE", title)).object());
+            return open.chat->ask().value(QStringLiteral("version")).toUInt();
+        };
+        const auto first = show();
+        open.chat->pick(first, 0, { QStringLiteral("Zürich 🚃") });
+        open.chat->pick(first, 1, { QStringLiteral("Rail") });
+        show();
+        QCOMPARE(open.chat->picks().value(QStringLiteral("0")).toStringList(), QStringList { QStringLiteral("Zürich 🚃") });
+        QCOMPARE(open.chat->picks().value(QStringLiteral("1")).toStringList(), QStringList { QStringLiteral("Rail") });
+        const auto next = show("one", "When?");
+        open.chat->pick(first, 0, { QStringLiteral("stale") });
+        QVERIFY(open.chat->picks().isEmpty());
+        open.chat->pick(next, 0, { QStringLiteral("Tomorrow") });
+        show("two", "When?");
+        QVERIFY(open.chat->picks().isEmpty());
+    }
+
     void reconnectRestoresOnlyUnconfirmedRepliesInQuestionOrder()
     {
         OpenChat open;

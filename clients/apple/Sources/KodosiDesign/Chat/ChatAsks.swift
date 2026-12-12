@@ -164,7 +164,9 @@ private struct ChatQuestions: View {
     let ask: ChatAsk
     let agent: AgentKind
     let questions: [ChatQuestion]
-    @State private var picked: [Int: [String]] = [:]
+    private var picked: [Int: [String]] {
+        chat.picks(for: ask)
+    }
 
     private var direct: Bool {
         questions.count == 1 && !questions[0].multiple
@@ -215,8 +217,19 @@ private struct ChatQuestions: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(question.question).appTextStyle(.body).foregroundStyle(theme.colors.ink).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
-                            sent: sent != nil) { choose($0, in: index) }
+                if !question.options.isEmpty {
+                    ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
+                                sent: sent != nil) { choose($0, in: index) }
+                } else if !direct {
+                    TextField("", text: Binding(
+                        get: { picked[index]?.first ?? "" },
+                        set: { chat.pick([$0], at: index, for: ask) },
+                    ))
+                    .textFieldStyle(WellTextFieldStyle())
+                    .disabled(sent != nil)
+                    .accessibilityLabel(Text(verbatim: question.question))
+                    .accessibilityIdentifier("chat.ask.field.\(index)")
+                }
             }
         }
     }
@@ -226,7 +239,9 @@ private struct ChatQuestions: View {
         if !direct {
             Button { send() } label: { Text("Send", bundle: .module) }
                 .buttonStyle(.kodosi(.primary, size: .small))
-                .disabled(sent != nil || questions.indices.contains { (picked[$0] ?? []).isEmpty })
+                .disabled(!chat.canWrite || sent != nil || questions.indices.contains { index in
+                    (picked[index] ?? []).allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                })
                 .accessibilityIdentifier("chat.ask.send")
         }
     }
@@ -246,7 +261,7 @@ private struct ChatQuestions: View {
         } else {
             chosen = [label]
         }
-        withAnimation(theme.motion.snappy) { picked[index] = chosen }
+        withAnimation(theme.motion.snappy) { chat.pick(chosen, at: index, for: ask) }
     }
 
     private func send() {

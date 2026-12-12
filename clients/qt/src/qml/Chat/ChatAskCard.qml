@@ -325,18 +325,17 @@ Item {
         ColumnLayout {
             id: card
 
-            property var picked: ({})
+            readonly property var picked: root.chat.picks
             readonly property var sent: (root.chat.answers[root.ask.id] || {}).answers || null
             readonly property var questions: root.ask.questions || []
-            readonly property bool complete: questions.every((entry, index) => (picked[index] || []).length > 0)
+            readonly property bool complete: questions.every((entry, index) => (picked[index] || []).some(value => value.trim().length > 0))
 
             function choose(label: string, index: int): void {
                 if (root.ask.direct) {
                     root.chat.answer(root.ask.version, { kind: "answers", answers: [[label]] })
                     return
                 }
-                const next = Object.assign({}, picked)
-                let chosen = (next[index] || []).slice()
+                let chosen = (picked[index] || []).slice()
                 if (questions[index].multiple) {
                     const at = chosen.indexOf(label)
                     if (at >= 0)
@@ -346,8 +345,7 @@ Item {
                 } else {
                     chosen = [label]
                 }
-                next[index] = chosen
-                picked = next
+                root.chat.pick(root.ask.version, index, chosen)
             }
 
             spacing: 10
@@ -402,8 +400,44 @@ Item {
                                 color: root.look.ink
                                 selectionColor: root.look.accent
                             }
+                            Loader {
+                                width: parent.width
+                                active: !root.ask.direct && asked.modelData.options.length === 0
+                                visible: active
+
+                                sourceComponent: KTextField {
+                                    id: field
+
+                                    function reveal(): void {
+                                        if (activeFocus) {
+                                            topics.positionViewAtChild(field, Flickable.Contain)
+                                            viewport.positionViewAtChild(field, Flickable.Contain)
+                                        }
+                                    }
+
+                                    enabled: !card.sent
+                                    objectName: "chat.ask.field." + asked.index
+                                    text: asked.chosen[0] || ""
+                                    Accessible.name: asked.modelData.question
+                                    onTextEdited: root.chat.pick(root.ask.version, asked.index, [text])
+                                    onActiveFocusChanged: reveal()
+
+                                    Connections {
+                                        target: viewport
+                                        enabled: field.activeFocus
+
+                                        function onHeightChanged(): void {
+                                            Qt.callLater(field.reveal)
+                                        }
+                                        function onWidthChanged(): void {
+                                            Qt.callLater(field.reveal)
+                                        }
+                                    }
+                                }
+                            }
                             Item {
                                 width: parent.width
+                                visible: asked.modelData.options.length > 0
                                 implicitHeight: options.implicitHeight + 6
 
                                 Well {

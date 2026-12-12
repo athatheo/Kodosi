@@ -38,6 +38,7 @@ pub(super) trait Agent: Send {
 
     fn decision(
         &mut self,
+        chat: &mut Chat,
         ask: &str,
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
