@@ -439,3 +439,16 @@ async fn a_view_that_reads_nothing_loses_its_pipe_and_others_go_on() -> TestResu
     assert!(frames < 20, "{frames} frames waited");
     Ok(())
 }
+
+#[tokio::test]
+async fn closing_without_reading_replies_keeps_edits_across_command_batches() -> TestResult {
+    let rig = rig()?;
+    let ana = joined(&rig.documents, &rig.file, "ana").await?;
+    for seq in 1..=100 {
+        change(&ana, seq, seq - 1, "last", &seq.to_string()).await?;
+    }
+    drop(ana);
+    rig.documents.close().await;
+    assert_eq!(file_value(&rig.file, "last")?.as_deref(), Some("100"));
+    Ok(())
+}

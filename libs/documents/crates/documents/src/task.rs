@@ -375,6 +375,11 @@ impl Task {
             let Some(outgoing) = self.pipes.get(pipe) else {
                 continue;
             };
+            // Dropping a Pipe queues Left behind its accepted edits. A closed
+            // reply channel must not remove the writer before that command.
+            if outgoing.frames.is_closed() {
+                continue;
+            }
             let waiting = outgoing.waiting.load(Ordering::Relaxed);
             if !catchup && waiting > MOST_WAITING {
                 behind.push(*pipe);
@@ -382,7 +387,7 @@ impl Task {
             }
             outgoing.waiting.fetch_add(frame.len(), Ordering::Relaxed);
             if outgoing.frames.send(Arc::clone(frame)).is_err() {
-                behind.push(*pipe);
+                outgoing.waiting.fetch_sub(frame.len(), Ordering::Relaxed);
             }
         }
         for pipe in behind {
