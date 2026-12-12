@@ -41,6 +41,7 @@ const PREVIEW_TAIL_BYTES: usize = 350;
 const PREVIEW_TAIL_LINES: usize = 4;
 const MOST_DECISIONS: usize = 32;
 const MOST_TAKEN: usize = 64;
+const MOST_RETIRED_LINKS: usize = 16;
 
 pub(super) enum Job {
     Attach {
@@ -146,6 +147,7 @@ impl ChatHandle {
             ),
             agent: None,
             link: None,
+            retired: VecDeque::new(),
             generation: 0,
             process_session: None,
             opens: None,
@@ -268,6 +270,7 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
+    retired: VecDeque<String>,
     generation: u64,
     process_session: Option<u32>,
     opens: Option<&'static str>,
@@ -378,17 +381,15 @@ impl Room {
                 let greeting = events
                     .iter()
                     .find(|event| event.get("k").and_then(Value::as_str) == Some("hello"));
-                let in_terminal = self
-                    .process_session
-                    .zip(process_session)
-                    .is_none_or(|(own, sender)| own == sender);
+                let in_terminal = self.from_own_terminal(process_session);
                 if let Some(greeting) = greeting
-                    && self.link.as_deref() != Some(&link)
                     && in_terminal
+                    && self.link.as_deref() != Some(&link)
+                    && !self.retired.contains(&link)
                 {
                     self.follow(link.clone(), greeting);
                 }
-                let ours = self.hears(&link);
+                let ours = in_terminal && self.hears(&link);
                 let _ = reply.send(ours);
                 if !ours || batch <= self.heard {
                     return;
@@ -402,16 +403,22 @@ impl Room {
                     self.close(closed);
                 }
                 if !self.is_linked() {
-                    self.link = None;
-                    self.poll = None;
+                    self.retire_link();
+                } else if self.chat.has_reset() {
+                    self.generation += 1;
+                    self.retire_commands();
                 }
             }
             Job::Ask { link, ask, reply } => {
-                self.hears(&link);
-                if let Some(decision) = self.decisions.remove(&ask) {
-                    drop(reply.send(Asked::Decision(decision)));
+                if !self.hears(&link) {
+                    drop(reply.send(Asked::Closed));
                 } else if self.chat.asks().iter().any(|open| open.id == ask) {
+                    // A newly opened request supersedes an uncollected answer
+                    // with the same native ID.
+                    self.decisions.remove(&ask);
                     self.waits.insert(ask, reply);
+                } else if let Some(decision) = self.decisions.remove(&ask) {
+                    drop(reply.send(Asked::Decision(decision)));
                 } else {
                     drop(reply.send(Asked::Closed));
                 }
@@ -489,11 +496,24 @@ impl Room {
             .get("agent")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if self.agent.as_ref().is_none_or(|agent| agent.name() != name) {
+        let replacement = if self
+            .agent
+            .as_ref()
+            .is_some_and(|agent| agent.name() == name)
+        {
+            None
+        } else {
             let Some(agent) = agent::named(name) else {
                 return;
             };
+            Some(agent)
+        };
+        if self.link.is_some() {
             self.lose();
+            self.retire_link();
+        }
+        if let Some(agent) = replacement {
+            self.chat.return_pending();
             self.chat.reset();
             self.chat.set_commands([]);
             self.chat.set_settings([]);
@@ -504,7 +524,28 @@ impl Room {
         self.link = Some(link);
         self.generation += 1;
         self.heard = 0;
-        self.poll = None;
+    }
+
+    fn retire_link(&mut self) {
+        // Extensions repeat a whole batch, including hello, on a lost reply.
+        if let Some(link) = self.link.take() {
+            if self.retired.len() == MOST_RETIRED_LINKS {
+                self.retired.pop_front();
+            }
+            self.retired.push_back(link);
+        }
+        if let Some(poll) = self.poll.take() {
+            drop(poll.send(None));
+        }
+        self.retire_commands();
+    }
+
+    fn retire_commands(&mut self) {
+        self.commands.clear();
+        self.decisions.clear();
+        for (_, wait) in self.waits.drain() {
+            drop(wait.send(Asked::Closed));
+        }
     }
 
     fn is_linked(&self) -> bool {
@@ -604,7 +645,7 @@ impl Room {
     ) -> Result<(), Text> {
         let full = || {
             text!(
-                "The agent already has {most} messages waiting. Send this one once it has read one.",
+                "There are {most} messages waiting. Remove one or wait for the agent to read one.",
                 most = MOST_QUEUED,
             )
         };
@@ -699,8 +740,10 @@ impl Room {
                 }
             }
             ChatRequest::Answer { ask, answer } => {
-                if let Some(decision) = agent.decision(&ask, &answer, by.as_ref()) {
-                    self.decide(ask, decision);
+                if let Some(native) = self.chat.provider_ask(&ask)
+                    && let Some(decision) = agent.decision(native, &answer, by.as_ref())
+                {
+                    self.decide(native.to_owned(), decision);
                 }
             }
             ChatRequest::Stop => match agent.stop(&self.chat) {
@@ -829,13 +872,6 @@ impl Room {
             return;
         };
         self.told = Instant::now();
-        if update
-            .changes
-            .iter()
-            .any(|change| matches!(change, super::ChatChange::Reset))
-        {
-            self.generation += 1;
-        }
         if self.viewers.is_empty() {
             return;
         }
@@ -845,7 +881,11 @@ impl Room {
     }
 
     fn tell(&mut self) {
-        if let Some(agent) = &mut self.agent {
+        // Asking an adapter for commands hands it the queued message. Keep
+        // the message removable until there is a provider ready to take it.
+        if self.poll.as_ref().is_some_and(|poll| !poll.is_closed())
+            && let Some(agent) = &mut self.agent
+        {
             self.commands.extend(agent.commands(&mut self.chat));
         }
         if !self.commands.is_empty()

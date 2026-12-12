@@ -10,6 +10,13 @@ use super::{
 
 const MOST_SIZES: usize = 1024;
 
+// Providers can recycle a request number after a reconnect. Viewers only
+// answer the particular question they saw, by its own unique ID.
+pub(super) struct OpenAsk {
+    pub(super) id: String,
+    shown: ChatAsk,
+}
+
 #[derive(Default)]
 pub(super) struct Chat {
     revision: u64,
@@ -17,7 +24,8 @@ pub(super) struct Chat {
     now: Option<ChatNow>,
     facts: ChatFacts,
     items: Vec<ChatItem>,
-    asks: Vec<ChatAsk>,
+    asks: Vec<OpenAsk>,
+    returned: usize,
     queued: Vec<ChatQueued>,
     tasks: Vec<ChatTask>,
     commands: Vec<ChatCommand>,
@@ -48,7 +56,7 @@ impl Chat {
             now: self.now.clone(),
             facts: self.facts.clone(),
             items: self.items.clone(),
-            asks: self.asks.clone(),
+            asks: self.shown_asks(),
             queued: self.queued.clone(),
             tasks: self.tasks.clone(),
             commands: self.commands.clone(),
@@ -261,19 +269,32 @@ impl Chat {
         u8::try_from(working).unwrap_or(u8::MAX)
     }
 
-    pub(super) fn asks(&self) -> &[ChatAsk] {
+    pub(super) fn asks(&self) -> &[OpenAsk] {
         &self.asks
     }
 
-    pub(super) fn ask(&mut self, ask: ChatAsk) {
+    fn shown_asks(&self) -> Vec<ChatAsk> {
+        self.asks.iter().map(|open| open.shown.clone()).collect()
+    }
+
+    pub(super) fn provider_ask(&self, shown: &str) -> Option<&str> {
+        self.asks
+            .iter()
+            .find(|open| open.shown.id == shown)
+            .map(|open| open.id.as_str())
+    }
+
+    pub(super) fn ask(&mut self, mut ask: ChatAsk) {
+        let id = std::mem::replace(&mut ask.id, uuid::Uuid::now_v7().to_string());
+        self.asks.retain(|open| open.id != id);
         if self.asks.len() >= MOST_ASKS {
             self.asks.remove(0);
         }
-        self.asks.push(ask);
+        self.asks.push(OpenAsk { id, shown: ask });
         self.tell_asks();
     }
 
-    pub(super) fn close_asks(&mut self, over: impl Fn(&ChatAsk) -> bool) -> Vec<String> {
+    pub(super) fn close_asks(&mut self, over: impl Fn(&OpenAsk) -> bool) -> Vec<String> {
         let closed = self
             .asks
             .iter()
@@ -291,12 +312,30 @@ impl Chat {
         self.changes
             .retain(|change| !matches!(change, ChatChange::Asks { .. }));
         self.changes.push(ChatChange::Asks {
-            asks: self.asks.clone(),
+            asks: self.shown_asks(),
         });
     }
 
+    // Messages for a previous provider stay visible and removable. Only
+    // messages sent since the last provider change can be dispatched.
     pub(super) fn queued(&self) -> &[ChatQueued] {
-        &self.queued
+        &self.queued[self.returned..]
+    }
+
+    pub(super) fn return_pending(&mut self) {
+        if self.queued().is_empty() {
+            return;
+        }
+        let reason =
+            text!("The agent changed. This message was not sent to the new agent.").to_string();
+        for queued in &mut self.queued[self.returned..] {
+            queued.given = None;
+            queued.starting = false;
+            queued.terminal = false;
+            queued.refused = Some(reason.clone());
+        }
+        self.returned = self.queued.len();
+        self.tell_queued();
     }
 
     pub(super) fn is_full(&self) -> bool {
@@ -384,6 +423,9 @@ impl Chat {
     pub(super) fn unqueue(&mut self, id: &str) -> Option<ChatQueued> {
         let index = self.queued.iter().position(|queued| queued.id == id)?;
         let queued = self.queued.remove(index);
+        if index < self.returned {
+            self.returned -= 1;
+        }
         self.tell_queued();
         Some(queued)
     }
@@ -406,8 +448,12 @@ impl Chat {
     pub(super) fn give(&mut self, id: &str, given: ChatGiven) {
         let starts = self.state == ChatState::Idle
             && given == ChatGiven::Turn
-            && self.queued.first().is_some_and(|first| first.id == id)
-            && self.queued.iter().skip(1).all(|next| next.given.is_none());
+            && self.queued().first().is_some_and(|first| first.id == id)
+            && self
+                .queued()
+                .iter()
+                .skip(1)
+                .all(|next| next.given.is_none());
         self.change_queued(id, |queued| {
             queued.given = Some(given);
             queued.starting = starts && !queued.terminal && queued.refused.is_none();
@@ -574,6 +620,10 @@ impl Chat {
         self.changes
             .retain(|change| !matches!(change, ChatChange::State { .. }));
         self.changes.push(ChatChange::State { state, now });
+    }
+
+    pub(super) fn has_reset(&self) -> bool {
+        matches!(self.changes.first(), Some(ChatChange::Reset))
     }
 
     pub(super) fn reset(&mut self) {

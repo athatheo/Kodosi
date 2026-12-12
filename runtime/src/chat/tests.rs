@@ -1271,24 +1271,154 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
             }
         }
     }
+    assert_eq!(
+        commands_for(&chat, "chosen").await,
+        [json!({"do":"prompt","n":1,"text":text})]
+    );
+}
+
+async fn commands_for(chat: &ChatHandle, link: &str) -> Vec<Value> {
     let (reply, next) = tokio::sync::oneshot::channel();
     chat.jobs()
         .upgrade()
         .unwrap()
         .send(Job::Next {
-            link: "chosen".into(),
+            link: link.into(),
             reply,
         })
         .await
-        .ok();
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), next)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+}
+
+async fn accepted(viewer: &mut crate::canvas::PipeEnds, request: &ChatRequest) {
+    send(viewer, request).await;
+    loop {
+        if let ChatFrame::Sent { refusal, .. } = frame(viewer).await {
+            assert!(refusal.is_none(), "{refusal:?}");
+            return;
+        }
+    }
+}
+
+async fn snapshot(chat: &ChatHandle) -> Box<ChatSnapshot> {
+    let mut viewer = chat.attach("other".into(), "Other".into()).await.unwrap();
+    let ChatFrame::Snapshot(snapshot) = frame(&mut viewer).await else {
+        panic!("snapshot")
+    };
+    snapshot
+}
+
+#[tokio::test]
+async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
+    let chat = ChatHandle::spawn("replace".into(), None, None, None);
+    let hello = || vec![json!({"k":"hello","agent":"copilot"})];
+    assert!(report(&chat, "one", 1, hello()).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    accepted(
+        &mut viewer,
+        &ChatRequest::Send {
+            id: "old".into(),
+            text: "only for Copilot".into(),
+            prompt_for: Some(crate::agents::Agent::Copilot),
+            pictures: Vec::new(),
+            files: Vec::new(),
+        },
+    )
+    .await;
+    assert!(snapshot(&chat).await.queued[0].given.is_none());
+
+    assert!(report(&chat, "two", 1, vec![json!({"k":"hello","agent":"claude"})]).await);
+    assert!(!report(&chat, "one", 1, hello()).await, "late greeting");
+    accepted(&mut viewer, &message("new", "for Claude")).await;
     assert_eq!(
-        tokio::time::timeout(std::time::Duration::from_secs(5), next)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap(),
-        [json!({"do":"prompt","n":1,"text":text})]
+        commands_for(&chat, "two").await,
+        [json!({"do":"prompt","n":1,"text":"for Claude"})]
     );
+    let shown = snapshot(&chat).await;
+    let old = &shown.queued[0];
+    assert_eq!(old.text, "only for Copilot");
+    assert!(old.refused.is_some());
+    assert!(old.given.is_none());
+    assert!(shown.queued[1].starting);
+    send(&viewer, &ChatRequest::Unqueue { id: old.id.clone() }).await;
+    accepted(&mut viewer, &message("last", "one more")).await;
+    assert_eq!(
+        commands_for(&chat, "two").await,
+        [json!({"do":"prompt","n":2,"text":"one more"})]
+    );
+    assert_eq!(snapshot(&chat).await.queued.len(), 2);
+}
+
+#[tokio::test]
+async fn a_replacement_connection_to_the_same_agent_takes_only_the_unremoved_message() {
+    let chat = ChatHandle::spawn("reconnect".into(), None, None, None);
+    let hello = || vec![json!({"k":"hello","agent":"claude","session":"convo"})];
+    assert!(report(&chat, "first", 1, hello()).await);
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    accepted(&mut viewer, &message("one", "remove")).await;
+    let first = snapshot(&chat).await.queued[0].id.clone();
+    send(&viewer, &ChatRequest::Unqueue { id: first }).await;
+    accepted(&mut viewer, &message("two", "keep")).await;
+    assert!(report(&chat, "second", 1, hello()).await);
+    assert_eq!(
+        commands_for(&chat, "second").await,
+        [json!({"do":"prompt","n":1,"text":"keep"})]
+    );
+}
+
+#[tokio::test]
+async fn a_replacement_link_alone_can_collect_its_answer() {
+    use super::room::Asked;
+    let chat = ChatHandle::spawn("question".into(), None, None, None);
+    let mut batch = vec![json!({"k":"hello","agent":"copilot"})];
+    let (before, _) = split_at(copilot!("always"), "\"answer\"");
+    batch.extend(events(&before));
+    let native = batch.last().unwrap()["ask"].as_str().unwrap().to_owned();
+    assert!(report(&chat, "stale", 1, batch.clone()).await);
+    let old = snapshot(&chat).await.asks[0].id.clone();
+    assert!(report(&chat, "current", 1, batch).await);
+    let ask = snapshot(&chat).await.asks[0].id.clone();
+    assert_ne!(old, ask, "the provider reused the same number");
+    let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    send(
+        &viewer,
+        &ChatRequest::Answer {
+            ask: old,
+            answer: ChatAnswer::Allow,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message("barrier", "wait")).await;
+    assert_eq!(snapshot(&chat).await.asks[0].id, ask);
+    send(
+        &viewer,
+        &ChatRequest::Answer {
+            ask,
+            answer: ChatAnswer::Allow,
+        },
+    )
+    .await;
+    accepted(&mut viewer, &message("after", "later")).await;
+    assert!(snapshot(&chat).await.asks.is_empty());
+    for (link, expects) in [("stale", false), ("current", true)] {
+        let (reply, asked) = tokio::sync::oneshot::channel();
+        chat.jobs()
+            .upgrade()
+            .unwrap()
+            .send(Job::Ask {
+                link: link.into(),
+                ask: native.clone(),
+                reply,
+            })
+            .await
+            .unwrap();
+        assert_eq!(matches!(asked.await.unwrap(), Asked::Decision(_)), expects);
+    }
 }
 
 #[tokio::test]
@@ -1351,7 +1481,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     };
     assert_eq!(
         refusal.map(|refusal| refusal.to_string()).as_deref(),
-        Some("The agent already has 16 messages waiting. Send this one once it has read one.")
+        Some("There are 16 messages waiting. Remove one or wait for the agent to read one.")
     );
     assert!(!kept.exists());
 }
