@@ -490,6 +490,41 @@ fn lookups_and_copied_formulas_keep_their_own_inputs_on_read_and_save() {
 }
 
 #[test]
+fn formulas_preserve_excel_text_and_date_rules_through_save() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    ops(
+        &mut model,
+        vec![
+            set_formula("D1", r#"TEXTJOIN(",",,"a","","b")"#),
+            set_formula("E1", r#"TEXTJOIN(",",FALSE,"a","","b")"#),
+            set_formula("F1", "EOMONTH(DATE(9999,12,1),1)"),
+            set_formula("G1", r#"LEN(REPT("🦀",16384))"#),
+        ],
+    )
+    .unwrap();
+    let saved = read(&saved(&model, &file));
+    for (col, expected) in [
+        (3, Value::Text("a,b".into())),
+        (4, Value::Text("a,,b".into())),
+        (
+            5,
+            Value::Error {
+                error: "#NUM!".into(),
+            },
+        ),
+        (
+            6,
+            Value::Error {
+                error: "#VALUE!".into(),
+            },
+        ),
+    ] {
+        assert_eq!(saved.sheets[0].cells[&(0, col)].value, Some(expected));
+    }
+}
+
+#[test]
 fn a_literal_sheet_needs_no_evaluation_or_copy() {
     let file = xlsx_file_with(
         r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
