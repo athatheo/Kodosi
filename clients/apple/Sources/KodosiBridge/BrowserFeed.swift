@@ -187,12 +187,13 @@ public final class BrowserFeed {
             return
         }
         touches += 1
-        if case let .viewer(.mouse(action, _, _, _, _, _, _, _)) = event {
-            if action == .mousePressed {
-                holding = true
-            } else if action == .mouseReleased {
-                holding = false
-            }
+        switch event {
+        case .viewer(.mouse(.mousePressed, _, _, _, _, _, _, _)):
+            holding = true
+        case .viewer(.mouse(.mouseReleased, _, _, _, _, _, _, _)), .cancelInput:
+            holding = false
+        default:
+            break
         }
         sendSize()
     }

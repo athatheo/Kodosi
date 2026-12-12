@@ -18,7 +18,6 @@ Item {
     property string askTitle: ""
     property real pressedAt: 0
     property point pressedPoint: Qt.point(0, 0)
-    property int pressedButton: Qt.NoButton
     property int clicks: 0
     readonly property string browserState: browser.state || ""
     readonly property var activeTab: (browser.tabs || []).find(tab => tab.active) || null
@@ -149,7 +148,6 @@ Item {
         clicks = now - pressedAt < 450 && near ? Math.min(3, clicks + 1) : 1;
         pressedAt = now;
         pressedPoint = Qt.point(mouse.x, mouse.y);
-        pressedButton = mouse.button;
         video.pointer("press", mouse.x, mouse.y, mouse.button, clicks, mouse.modifiers);
     }
 
@@ -718,7 +716,13 @@ Item {
 
             Behavior on color { ColorAnimation { duration: KodosiTheme.motionFade } }
 
+            onActiveFocusChanged: {
+                if (!activeFocus && root.live)
+                    video.step({ kind: "cancelInput" });
+            }
             Keys.onPressed: event => {
+                if (!root.live)
+                    return;
                 pointer.shown = null;
                 highlight.dismiss();
                 if (event.matches(StandardKey.Paste)) {
@@ -765,7 +769,7 @@ Item {
             }
             MouseArea {
                 anchors.fill: parent
-                enabled: root.pictured
+                enabled: root.live
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 hoverEnabled: true
                 cursorShape: root.cursor(root.parts.shape || "")
@@ -777,7 +781,7 @@ Item {
                     root.press(mouse);
                 }
                 onReleased: mouse => video.pointer("release", mouse.x, mouse.y, mouse.button, root.clicks, mouse.modifiers)
-                onCanceled: video.pointer("release", root.pressedPoint.x, root.pressedPoint.y, root.pressedButton, root.clicks, 0)
+                onCanceled: video.step({ kind: "cancelInput" })
                 onPositionChanged: mouse => {
                     const held = mouse.buttons & Qt.LeftButton ? Qt.LeftButton : mouse.buttons & Qt.RightButton ? Qt.RightButton
                         : mouse.buttons & Qt.MiddleButton ? Qt.MiddleButton : Qt.NoButton;

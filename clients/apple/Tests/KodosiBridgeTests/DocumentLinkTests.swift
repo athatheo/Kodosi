@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 @testable import KodosiBridge
+@testable import KodosiDesign
 import KodosiKit
 import Observation
 import Testing
@@ -218,6 +219,20 @@ func `a rejected part retires the whole pipe before another edit can complete th
     defer { first.cancel() }
     _ = try await opened(log.next("document.open"), on: commands, in: store)
     _ = try await log.next("document.send")
+    let target: any InputTarget = feed
+    target.send(.mouse(.mousePressed, x: 10, y: 10, button: .left))
+    _ = try #require(log.take("document.send"))
+    feed.viewSize = CGSize(width: 640, height: 400)
+    feed.sendSize()
+    #expect(log.take("document.send") == nil)
+    target.cancelButton(.mouse(.mouseReleased, x: 10, y: 10, button: .left))
+    let message = try #require(log.take("document.send")?["data"] as? String)
+    let bytes = try #require(Data(base64Encoded: message))
+    let fields = try #require(JSONSerialization.jsonObject(with: bytes.dropFirst()) as? [String: Any])
+    let input = try #require(fields["input"] as? [String: Any])
+    #expect(input["kind"] as? String == "cancelInput")
+    _ = try #require(log.take("document.send"))
+
     feed.send(.mouse(.mousePressed, x: 10, y: 10, button: .left))
     _ = try #require(log.take("document.send"))
     first.cancel()

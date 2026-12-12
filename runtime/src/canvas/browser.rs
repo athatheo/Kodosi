@@ -477,9 +477,9 @@ impl Browser {
         }
         let _one = self.commands.lock().await;
         let window = self.window().await?;
-        window.driven().await;
-        let driver = window.driver().clone();
         let acting = is_acting(&arguments);
+        window.driven(acting).await;
+        let driver = window.driver().clone();
         let used = self.activity(|activity| {
             let used = window
                 .used_at()

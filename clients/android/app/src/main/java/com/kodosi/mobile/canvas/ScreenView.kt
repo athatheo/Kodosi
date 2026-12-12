@@ -135,6 +135,7 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
                 AndroidView(
                     factory = { ScreenSurface(it, feed).also { created -> view = created } },
                     update = {
+                        it.interactive = shows == ScreenShows.LIVE
                         it.place(placement, region, pictureSize)
                         it.rest(shows == ScreenShows.RESTING)
                         it.trackpad = trackpad && controls

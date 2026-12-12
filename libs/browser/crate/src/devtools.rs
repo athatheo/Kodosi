@@ -8,8 +8,8 @@ use std::{
 };
 
 use futures_util::{SinkExt as _, StreamExt as _};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -49,6 +49,8 @@ impl Drop for Answer {
             .remove(&self.id);
     }
 }
+
+pub(crate) type Slot = mpsc::OwnedPermit<String>;
 
 #[derive(Clone)]
 pub(crate) struct Devtools {
@@ -148,7 +150,12 @@ impl Devtools {
         params: Value,
         session: Option<&str>,
     ) -> Result<Value, Error> {
-        let room = self.outgoing.reserve().await.map_err(|_| Error::Stopped)?;
+        let room = self
+            .outgoing
+            .clone()
+            .reserve_owned()
+            .await
+            .map_err(|_| Error::Stopped)?;
         let answer = self.request(room, method, &params, session);
         tokio::time::timeout(CALL_LIMIT, answer.wait())
             .await
@@ -166,34 +173,48 @@ impl Devtools {
             return false;
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        permit.send(command(method, params, session, id));
+        let Some(message) = command(method, params, session, id) else {
+            return false;
+        };
+        permit.send(message);
         true
     }
 
-    pub(crate) fn ask(
-        &self,
-        method: &str,
-        params: &Value,
-        session: Option<&str>,
-    ) -> Option<Answer> {
-        let room = self.outgoing.try_reserve().ok()?;
-        Some(self.request(room, method, params, session))
+    pub(crate) fn reserve(&self) -> Option<Slot> {
+        self.outgoing.clone().try_reserve_owned().ok()
     }
 
-    fn request(
+    pub(crate) fn send_reserved(
         &self,
-        room: mpsc::Permit<'_, String>,
+        room: Slot,
         method: &str,
-        params: &Value,
+        params: &impl Serialize,
+        session: &str,
+    ) {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        if let Some(message) = command(method, params, Some(session), id) {
+            room.send(message);
+        }
+    }
+
+    pub(crate) fn request(
+        &self,
+        room: Slot,
+        method: &str,
+        params: &impl Serialize,
         session: Option<&str>,
     ) -> Answer {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (reply, result) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, reply);
-        room.send(command(method, params, session, id));
+        if let Some(message) = command(method, params, session, id) {
+            self.pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id, reply);
+            room.send(message);
+        } else {
+            drop(reply.send(Err(Error::Malformed)));
+        }
         Answer {
             pending: Arc::clone(&self.pending),
             id,
@@ -202,12 +223,28 @@ impl Devtools {
     }
 }
 
-fn command(method: &str, params: &Value, session: Option<&str>, id: u64) -> String {
-    let mut message = json!({ "id": id, "method": method, "params": params });
-    if let Some(session) = session {
-        message["sessionId"] = json!(session);
+fn command(
+    method: &str,
+    params: &impl Serialize,
+    session: Option<&str>,
+    id: u64,
+) -> Option<String> {
+    #[derive(Serialize)]
+    struct Command<'a, P> {
+        id: u64,
+        method: &'a str,
+        params: &'a P,
+        #[serde(rename = "sessionId", skip_serializing_if = "Option::is_none")]
+        session: Option<&'a str>,
     }
-    message.to_string()
+
+    serde_json::to_string(&Command {
+        id,
+        method,
+        params,
+        session,
+    })
+    .ok()
 }
 
 fn answer(
@@ -236,13 +273,14 @@ fn answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[tokio::test]
     async fn cancelled_and_late_replies_do_not_accumulate_or_resolve_another_request() {
         let (devtools, _messages) = Devtools::idle();
-        let old = devtools.ask("first", &json!({}), None).unwrap();
+        let old = devtools.request(devtools.reserve().unwrap(), "first", &json!({}), None);
         let id = old.id;
-        let current = devtools.ask("second", &json!({}), None).unwrap();
+        let current = devtools.request(devtools.reserve().unwrap(), "second", &json!({}), None);
         drop(old);
         assert_eq!(devtools.pending.lock().unwrap().len(), 1);
         assert!(answer(

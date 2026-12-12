@@ -549,19 +549,19 @@ impl Engine {
         };
         {
             let mut routes = self.routes();
-            if routes
+            if let Some(previous) = routes
                 .session_of_target
-                .get(target)
-                .is_some_and(|known| known == session)
+                .insert(target.to_owned(), session.to_owned())
             {
-                return;
+                if previous == session {
+                    return;
+                }
+                // Ignore events and the eventual detach from the old session.
+                routes.sessions.remove(&previous);
             }
             routes
                 .sessions
                 .insert(session.to_owned(), target.to_owned());
-            routes
-                .session_of_target
-                .insert(target.to_owned(), session.to_owned());
         }
         for (method, params) in [
             ("Page.enable", json!({})),
@@ -962,7 +962,7 @@ mod tests {
     async fn a_blocked_window_only_wakes_once_for_the_latest_mapping() {
         let engine = Engine::idle();
         let (sender, mut queue) = mpsc::channel(1);
-        sender.try_send(Event::Driven).unwrap();
+        sender.try_send(Event::Answered).unwrap();
         engine.routes().windows.insert(1, sender);
         let mut wakes = 0;
         for revision in 1..=25 {
@@ -977,7 +977,7 @@ mod tests {
             }
         }
         assert_eq!(wakes, 1);
-        assert!(matches!(queue.recv().await, Some(Event::Driven)));
+        assert!(matches!(queue.recv().await, Some(Event::Answered)));
         assert!(matches!(queue.recv().await, Some(Event::RefreshLayer)));
         assert_eq!(engine.latest_layer(1), Some((7, 25)));
         assert_eq!(engine.latest_layer(1), None);
@@ -988,7 +988,7 @@ mod tests {
         let engine = Engine::idle();
         let (slow, mut waiting) = mpsc::channel(1);
         let (fast, mut reading) = mpsc::channel(1);
-        slow.try_send(Event::Driven).unwrap();
+        slow.try_send(Event::Answered).unwrap();
         engine.routes().windows.extend([(1, slow), (2, fast)]);
         for id in 1..=20 {
             let tabs = vec![EngineTab {
@@ -1004,12 +1004,24 @@ mod tests {
             engine.report(Report::Said(FromEngine::Tabs { tabs }));
             assert!(matches!(reading.try_recv(), Ok(Event::Tabs { .. })));
         }
-        assert!(matches!(waiting.recv().await, Some(Event::Driven)));
+        assert!(matches!(waiting.recv().await, Some(Event::Answered)));
         assert!(matches!(waiting.recv().await, Some(Event::RefreshTabs)));
         let tabs = engine.latest_tabs(1);
         assert_eq!(tabs.len(), 1);
         assert_eq!(tabs[0].id, 20);
         assert!(engine.routes().pending_tabs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detaching_an_old_page_session_keeps_the_replacement_attached() {
+        let engine = Engine::idle();
+        for id in ["first", "second"] {
+            engine.attached(&json!({"sessionId":id,"targetInfo":{"targetId":"tab"}}));
+        }
+        engine.detached(&json!({"sessionId":"first"}));
+        assert_eq!(engine.session_of("tab").as_deref(), Some("second"));
+        engine.detached(&json!({"sessionId":"second"}));
+        assert!(engine.session_of("tab").is_none());
     }
 
     #[test]

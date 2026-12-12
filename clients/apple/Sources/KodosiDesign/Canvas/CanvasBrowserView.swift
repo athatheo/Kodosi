@@ -86,7 +86,9 @@ public struct CanvasBrowserView: View {
                 theme.colors.terminal
                 BrowserPicture(feed: feed, shows: pictured && !blank, resting: showing == .resting)
                 if pictured, browser.state == .awake {
-                    BrowserInputArea(feed: feed, typing: typing, ask: ask)
+                    if showing == .live {
+                        BrowserInputArea(feed: feed, typing: typing, ask: ask)
+                    }
                     BrowserPointersLayer(feed: feed)
                     AgentHighlightLayer(browser: browser, feed: feed)
                     AgentPointerLayer(browser: browser, feed: feed)

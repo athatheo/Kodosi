@@ -453,6 +453,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
 
 public enum BrowserInput: Encodable, Equatable, Sendable {
     case viewer(ViewerInput)
+    case cancelInput
     case open(String)
     case back, forward, reload
     case tab(String)
@@ -472,6 +473,8 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
         switch self {
         case .viewer:
             break
+        case .cancelInput:
+            try container.encode("cancelInput", forKey: .kind)
         case let .open(address):
             try container.encode("open", forKey: .kind)
             try container.encode(address, forKey: .address)

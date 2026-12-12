@@ -58,6 +58,7 @@ pub(crate) enum Input {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum Act {
+    CancelInput,
     Open {
         address: String,
     },

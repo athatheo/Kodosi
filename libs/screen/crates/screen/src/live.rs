@@ -7,7 +7,7 @@ use std::{
 use bytes::Bytes;
 use stream::{
     Ask, Codec, Decoder, Encoded, Flow, Format, FrameKind, Pacer, Region, Size, Viewing,
-    viewer::{self, Input, KeyAction, MouseAction, MouseButton, Viewer},
+    viewer::{self, Input, MouseAction, Pressed, Viewer},
 };
 use tokio::{
     io::AsyncWriteExt as _,
@@ -157,95 +157,6 @@ struct Seat {
     has_sources: bool,
 }
 
-#[derive(Default)]
-struct Pressed {
-    button: MouseButton,
-    clicks: u8,
-    at: (f64, f64),
-    keys: Vec<(String, String, u32)>,
-}
-
-impl Pressed {
-    fn idle(&self) -> bool {
-        self.button == MouseButton::None && self.keys.is_empty()
-    }
-
-    // Reject unmatched releases even if the device has regained control since
-    // the press (for example, after a source change).
-    fn accept(&mut self, input: &Input) -> bool {
-        match input {
-            Input::Mouse {
-                action,
-                x,
-                y,
-                button,
-                clicks,
-                ..
-            } => {
-                match action {
-                    MouseAction::Press => (self.button, self.clicks) = (*button, *clicks),
-                    MouseAction::Release
-                        if *button != self.button || self.button == MouseButton::None =>
-                    {
-                        return false;
-                    }
-                    MouseAction::Release => self.button = MouseButton::None,
-                    MouseAction::Move if *button != MouseButton::None && *button != self.button => {
-                        return false;
-                    }
-                    MouseAction::Move | MouseAction::Wheel => {}
-                }
-                self.at = (*x, *y);
-            }
-            Input::Key {
-                action,
-                key,
-                code,
-                key_code,
-                ..
-            } => {
-                if let Some(index) = self.keys.iter().position(|(_, held, _)| held == code) {
-                    self.keys.remove(index);
-                } else if *action == KeyAction::Up {
-                    return false;
-                }
-                if *action == KeyAction::Down {
-                    self.keys.push((key.clone(), code.clone(), *key_code));
-                }
-            }
-            Input::Text { .. } => {}
-        }
-        true
-    }
-
-    fn released(self) -> impl Iterator<Item = Input> {
-        let (x, y) = self.at;
-        let button = (self.button != MouseButton::None).then_some(Input::Mouse {
-            action: MouseAction::Release,
-            x,
-            y,
-            button: self.button,
-            clicks: self.clicks,
-            delta_x: 0.0,
-            delta_y: 0.0,
-            modifiers: 0,
-        });
-        let keys = self
-            .keys
-            .into_iter()
-            .rev()
-            .map(|(key, code, key_code)| Input::Key {
-                action: KeyAction::Up,
-                key,
-                code,
-                text: None,
-                key_code,
-                modifiers: 0,
-            });
-        button.into_iter().chain(keys)
-    }
-}
-
 impl Seat {
     fn send(&self, codec: stream::Codec, message: Bytes) -> bool {
         codec.decoded_by(&self.decoders) && self.mailbox.picture(message)
@@ -311,21 +222,9 @@ pub(crate) struct Live {
     access_waiters: Vec<oneshot::Sender<Access>>,
 }
 
-fn hover(input: &Input) -> bool {
-    matches!(
-        input,
-        Input::Mouse {
-            action: MouseAction::Move,
-            button: MouseButton::None,
-            modifiers: 0,
-            ..
-        }
-    )
-}
-
 async fn write_commands(mut writer: Writing, mut commands: mpsc::Receiver<ToHelper>) {
     let hovering =
-        |command: &ToHelper| matches!(command, ToHelper::Input { input } if hover(input));
+        |command: &ToHelper| matches!(command, ToHelper::Input { input } if input.hover());
     let mut pressed = false;
     while let Some(mut command) = commands.recv().await {
         // Only skip adjacent unsent hover positions. Preserve drag paths,
@@ -656,21 +555,11 @@ impl Live {
         } else {
             command_as_control(input)
         };
-        let acts = !matches!(
-            input,
-            Input::Mouse {
-                action: MouseAction::Move | MouseAction::Release,
-                ..
-            } | Input::Key {
-                action: KeyAction::Up,
-                ..
-            }
-        );
-        if acts {
+        if input.takes_control() {
             if self.take_control(viewer) {
                 self.update_capture();
             }
-        } else if self.control.as_deref() != Some(viewer) && !(self.pressed.idle() && hover(&input))
+        } else if self.control.as_deref() != Some(viewer) && !(self.pressed.idle() && input.hover())
         {
             // A second device may hover, but must not steer the controller's drag.
             return;
@@ -2239,38 +2128,6 @@ mod tests {
         computer.key(second, b"old second").await;
         computer.key(returned, b"current").await;
         assert_eq!(computer.picture(0).await.data.as_ref(), b"current");
-    }
-
-    #[test]
-    fn disconnect_releases_each_still_held_key_once_after_repeats_and_partial_chords() {
-        let keys = [
-            ("Shift", "ShiftLeft", 16),
-            ("Shift", "ShiftRight", 16),
-            ("a", "KeyA", 65),
-        ];
-        for lifted in 0..1 << keys.len() {
-            let mut pressed = Pressed::default();
-            let mut expected = Vec::new();
-            for (index, (key, code, key_code)) in keys.iter().enumerate() {
-                let event = |action| Input::Key {
-                    action,
-                    key: key.to_string(),
-                    code: code.to_string(),
-                    key_code: *key_code,
-                    text: None,
-                    modifiers: 0,
-                };
-                pressed.accept(&event(KeyAction::Down));
-                pressed.accept(&event(KeyAction::Down));
-                if lifted & (1 << index) != 0 {
-                    pressed.accept(&event(KeyAction::Up));
-                } else {
-                    expected.push(event(KeyAction::Up));
-                }
-            }
-            expected.reverse();
-            assert_eq!(pressed.released().collect::<Vec<_>>(), expected);
-        }
     }
 
     #[tokio::test]

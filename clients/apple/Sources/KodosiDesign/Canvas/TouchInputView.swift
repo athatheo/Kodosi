@@ -205,7 +205,10 @@
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            if !pointer(touches, .mouseReleased, event) {
+            if pointerButton != nil, touches.contains(where: { $0.type == .indirectPointer }) {
+                heldInput.releaseButton(on: target, cancelled: true)
+                pointerButton = nil
+            } else {
                 super.touchesCancelled(touches, with: event)
             }
         }
@@ -312,7 +315,9 @@
                 mouse(.mouseMoved, at: aim(delta) ?? location, button: .left)
                 holdStart = location
             case .ended, .cancelled:
-                if dragging {
+                if dragging, gesture.state == .cancelled {
+                    heldInput.releaseButton(on: target, cancelled: true)
+                } else if dragging {
                     mouse(.mouseReleased, at: aim() ?? location, button: .left, clicks: 1)
                 } else if gesture.state == .ended, let start = holdStart {
                     click(at: aim() ?? start, button: .right)

@@ -255,7 +255,9 @@ abstract class VideoFeed(
         inputAt = System.nanoTime()
         pipes.wake(this)
         post(fields("type" to "input", "input" to value))
-        if (value.string("kind") == "mouse") {
+        val kind = value.string("kind")
+        if (kind == "cancelInput") holding = false
+        if (kind == "mouse") {
             when (value.string("action")) {
                 "move" -> if (value.string("button") == "none") return@execute
                 "press" -> holding = true

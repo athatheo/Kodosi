@@ -228,9 +228,195 @@ pub enum KeyAction {
     Up,
 }
 
+impl Input {
+    pub fn takes_control(&self) -> bool {
+        !matches!(
+            self,
+            Self::Mouse {
+                action: MouseAction::Move | MouseAction::Release,
+                ..
+            } | Self::Key {
+                action: KeyAction::Up,
+                ..
+            }
+        )
+    }
+
+    pub fn hover(&self) -> bool {
+        matches!(
+            self,
+            Self::Mouse {
+                action: MouseAction::Move,
+                button: MouseButton::None,
+                modifiers: 0,
+                ..
+            }
+        )
+    }
+}
+
+/// Only the controller can hold input. Remember one pointer gesture and the
+/// outstanding physical keys so that a handover can end each exactly once.
+#[derive(Default)]
+pub struct Pressed {
+    button: MouseButton,
+    clicks: u8,
+    at: (f64, f64),
+    keys: Vec<(String, String, u32)>,
+}
+
+impl Pressed {
+    pub fn idle(&self) -> bool {
+        !self.dragging() && self.keys.is_empty()
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.button != MouseButton::None
+    }
+
+    pub fn held_keys(&self) -> usize {
+        self.keys.len()
+    }
+
+    // Reject unmatched releases even if the device has regained control since
+    // the press (for example, after a source change).
+    pub fn accept(&mut self, input: &Input) -> bool {
+        // Bound state even if a broken client keeps sending new codes without key-up.
+        const MOST_HELD_KEYS: usize = 256;
+        match input {
+            Input::Mouse {
+                action,
+                x,
+                y,
+                button,
+                clicks,
+                ..
+            } => {
+                match action {
+                    MouseAction::Press if *button == MouseButton::None || self.dragging() => {
+                        return false;
+                    }
+                    MouseAction::Press => (self.button, self.clicks) = (*button, *clicks),
+                    MouseAction::Release
+                        if *button != self.button || self.button == MouseButton::None =>
+                    {
+                        return false;
+                    }
+                    MouseAction::Release => self.button = MouseButton::None,
+                    MouseAction::Move if *button != MouseButton::None && *button != self.button => {
+                        return false;
+                    }
+                    MouseAction::Move | MouseAction::Wheel => {}
+                }
+                self.at = (*x, *y);
+            }
+            Input::Key {
+                action,
+                key,
+                code,
+                key_code,
+                ..
+            } => {
+                if let Some(index) = self.keys.iter().position(|(_, held, _)| held == code) {
+                    self.keys.remove(index);
+                } else if *action == KeyAction::Up || self.keys.len() == MOST_HELD_KEYS {
+                    return false;
+                }
+                if *action == KeyAction::Down {
+                    self.keys.push((key.clone(), code.clone(), *key_code));
+                }
+            }
+            Input::Text { .. } => {}
+        }
+        true
+    }
+
+    pub fn released(self) -> impl Iterator<Item = Input> {
+        let (x, y) = self.at;
+        let button = (self.button != MouseButton::None).then_some(Input::Mouse {
+            action: MouseAction::Release,
+            x,
+            y,
+            button: self.button,
+            clicks: self.clicks,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            modifiers: 0,
+        });
+        let keys = self
+            .keys
+            .into_iter()
+            .rev()
+            .map(|(key, code, key_code)| Input::Key {
+                action: KeyAction::Up,
+                key,
+                code,
+                text: None,
+                key_code,
+                modifiers: 0,
+            });
+        button.into_iter().chain(keys)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_press_cannot_overwrite_the_outstanding_button() {
+        let mouse = |action, button| Input::Mouse {
+            action,
+            x: 10.,
+            y: 20.,
+            button,
+            clicks: 1,
+            delta_x: 0.,
+            delta_y: 0.,
+            modifiers: 0,
+        };
+        let mut pressed = Pressed::default();
+        assert!(!pressed.accept(&mouse(MouseAction::Press, MouseButton::None)));
+        assert!(pressed.accept(&mouse(MouseAction::Press, MouseButton::Left)));
+        assert!(!pressed.accept(&mouse(MouseAction::Press, MouseButton::Right)));
+        assert!(!pressed.accept(&mouse(MouseAction::Release, MouseButton::Right)));
+        assert_eq!(
+            pressed.released().collect::<Vec<_>>(),
+            [mouse(MouseAction::Release, MouseButton::Left)]
+        );
+    }
+
+    #[test]
+    fn disconnect_releases_each_still_held_key_once_after_repeats_and_partial_chords() {
+        let keys = [
+            ("Shift", "ShiftLeft", 16),
+            ("Shift", "ShiftRight", 16),
+            ("a", "KeyA", 65),
+        ];
+        for lifted in 0..1 << keys.len() {
+            let mut pressed = Pressed::default();
+            let mut expected = Vec::new();
+            for (index, (key, code, key_code)) in keys.iter().enumerate() {
+                let event = |action| Input::Key {
+                    action,
+                    key: key.to_string(),
+                    code: code.to_string(),
+                    key_code: *key_code,
+                    text: None,
+                    modifiers: 0,
+                };
+                pressed.accept(&event(KeyAction::Down));
+                pressed.accept(&event(KeyAction::Down));
+                if lifted & (1 << index) != 0 {
+                    pressed.accept(&event(KeyAction::Up));
+                } else {
+                    expected.push(event(KeyAction::Up));
+                }
+            }
+            expected.reverse();
+            assert_eq!(pressed.released().collect::<Vec<_>>(), expected);
+        }
+    }
 
     #[test]
     fn a_frame_has_the_header_that_viewers_read() {

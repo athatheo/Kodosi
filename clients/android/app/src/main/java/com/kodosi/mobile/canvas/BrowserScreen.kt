@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -163,7 +164,7 @@ fun BrowserScreen(
     val address = remember { BrowserAddress(browser.tabs.firstOrNull { it.active }?.url.orEmpty()) }
     val addressFocus = remember { FocusRequester() }
     var addressFocused by remember { mutableStateOf(false) }
-    var view by remember { mutableStateOf<BrowserSurface?>(null) }
+    var view by remember(feed) { mutableStateOf<BrowserSurface?>(null) }
     val dialogText = rememberTextFieldState()
     var explaining by remember { mutableStateOf(false) }
     var signInHelp by remember { mutableStateOf(false) }
@@ -417,17 +418,22 @@ fun BrowserScreen(
                     Text(stringResource(R.string.shared), style = KodosiType.footnote, color = colors.inkMuted)
                 }
             }
-            KeyboardButton(view, enabled = awake)
+            KeyboardButton(view, enabled = shows == BrowserShows.LIVE && awake)
         }
         window.objects("downloads").firstOrNull { !it.flag("done") }?.let {
             ProgressCaption(it.string("name").orEmpty())
         }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(DarkColors.terminal)) {
-            AndroidView(
-                factory = { BrowserSurface(it, feed).also { created -> view = created } },
-                update = { it.show(page, pictureSize, zoom) },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(feed) {
+                AndroidView(
+                    factory = { BrowserSurface(it, feed).also { created -> view = created } },
+                    update = {
+                        it.interactive = shows == BrowserShows.LIVE && awake
+                        it.show(page, pictureSize, zoom)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             val lastPicture = still
             if (shows == BrowserShows.RESTING && !picture && lastPicture != null) {
                 Image(

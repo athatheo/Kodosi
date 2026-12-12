@@ -14,12 +14,22 @@ protocol InputTarget: AnyObject {
         func pan(by distance: CGSize, in view: CGSize)
     #endif
     func send(_ input: ViewerInput)
+    func cancelButton(_ release: ViewerInput)
 }
 
-extension BrowserFeed: InputTarget {}
+extension BrowserFeed: InputTarget {
+    func cancelButton(_: ViewerInput) {
+        send(.cancelInput)
+    }
+}
+
 extension ScreenFeed: InputTarget {}
 
 extension InputTarget {
+    func cancelButton(_ release: ViewerInput) {
+        send(release)
+    }
+
     func type(_ text: String) {
         for character in text {
             if let key = ViewerKeys.key(character: character) {

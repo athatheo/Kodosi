@@ -12,7 +12,7 @@ use bytes::Bytes;
 use serde_json::json;
 use stream::{
     Ask, Decoder, Encoded, Flow, Format, FrameKind, HOPELESS, Pacer, Size, Viewing,
-    viewer::{self, Frame, KeyAction, MouseAction, MouseButton},
+    viewer::{self, Frame, MouseAction, MouseButton},
 };
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -76,7 +76,10 @@ pub(crate) enum Event {
         viewer: String,
         seat: u64,
     },
-    Driven,
+    Driven {
+        acting: bool,
+        ready: oneshot::Sender<()>,
+    },
     Close,
     Frame(EncodedFrame),
     Still(Encoded),
@@ -228,8 +231,17 @@ impl Window {
         *self.used.borrow()
     }
 
-    pub async fn driven(&self) {
-        drop(self.events.send(Event::Driven).await);
+    pub async fn driven(&self, acting: bool) {
+        // Queue outstanding human releases before the agent starts driving.
+        let (ready, heard) = oneshot::channel();
+        if self
+            .events
+            .send(Event::Driven { acting, ready })
+            .await
+            .is_ok()
+        {
+            drop(heard.await);
+        }
     }
 
     pub async fn close(&self) {
@@ -538,7 +550,6 @@ enum Navigation {
 
 struct Control {
     viewer: String,
-    held: bool,
     selection: Option<Selection>,
     deadline: Instant,
     navigation: Option<Navigation>,
@@ -548,7 +559,6 @@ impl Control {
     fn of(viewer: &str) -> Self {
         Self {
             viewer: viewer.to_owned(),
-            held: false,
             selection: None,
             deadline: Instant::now(),
             navigation: None,
@@ -592,6 +602,7 @@ struct Live {
     next_frame: u32,
     used_at: Instant,
     control: Option<Control>,
+    device: input::Device,
     actor: Actor,
     answer: Option<Answer>,
     answering: bool,
@@ -649,6 +660,7 @@ impl Live {
             next_frame: 0,
             used_at: now,
             control: None,
+            device: input::Device::default(),
             actor: Actor::Person,
             answer: None,
             answering: false,
@@ -878,6 +890,7 @@ impl Live {
                 );
                 if let Some(left) = replaced {
                     if self.in_control(&left.viewer.id) {
+                        self.interrupt_input();
                         self.control = Some(Control::of(&left.viewer.id));
                     }
                     self.flow.leave(&left.viewer.id);
@@ -910,7 +923,10 @@ impl Live {
                 self.answering = false;
                 self.follow();
             }
-            Event::Driven => self.driven(),
+            Event::Driven { acting, ready } => {
+                self.driven(acting);
+                let _ = ready.send(());
+            }
             Event::Close => {}
             Event::Frame(frame) => self.frame(frame),
             Event::Still(picture) => self.still(picture),
@@ -1014,16 +1030,17 @@ impl Live {
                 };
                 // Android pauses the video watch while its document picker is
                 // on top. A new pipe must prove which request it is resuming.
-                if let Some(waiting) = &mut self.chooser
+                let resumed = if let Some(waiting) = &mut self.chooser
                     && chooser.as_ref() == Some(&waiting.chooser.id)
                     && seat.viewer.person == waiting.person
                     && seat.number != waiting.seat
                 {
                     waiting.seat = seat.number;
                     seat.needs_chooser_id = true;
-                    self.control = Some(Control::of(viewer));
-                    self.dirty = true;
-                }
+                    true
+                } else {
+                    false
+                };
                 let local = seat.viewer.local;
                 let watching = if layer && local && self.layer != Layer::Missing {
                     Watching::Layer
@@ -1050,6 +1067,11 @@ impl Live {
                     self.flow.seat(viewer, anchors, local, now);
                 } else if start_layer {
                     self.flow.leave(viewer);
+                }
+                if resumed {
+                    self.interrupt_input();
+                    self.control = Some(Control::of(viewer));
+                    self.dirty = true;
                 }
                 self.used_at = now;
                 if opened {
@@ -1194,6 +1216,7 @@ impl Live {
     }
 
     fn retire_tab(&mut self) {
+        self.interrupt_input();
         // A URL entered during initial creation belongs to the first tab.
         // Once a tab is known its pending action must never follow a switch.
         if self.active.is_some()
@@ -1405,10 +1428,14 @@ impl Live {
         self.follow();
     }
 
-    fn driven(&mut self) {
+    fn driven(&mut self, acting: bool) {
+        self.used_at = Instant::now();
+        if !acting {
+            return;
+        }
+        self.interrupt_input();
         self.cancel_navigation();
         self.dismiss_chooser();
-        self.used_at = Instant::now();
         self.may_download = true;
         self.actor = Actor::Agent;
     }
@@ -1424,6 +1451,7 @@ impl Live {
             self.dismiss_chooser();
         }
         if !self.in_control(viewer) {
+            self.interrupt_input();
             self.control = Some(Control::of(viewer));
         }
     }
@@ -1431,7 +1459,7 @@ impl Live {
     fn opened(&mut self, viewer: &str) {
         let person = |view: &str| self.seats.get(view).map(|seat| &seat.viewer.person);
         let own = self.control.as_ref().is_some_and(|control| {
-            !control.held
+            self.device.idle()
                 && control.viewer != viewer
                 && person(viewer).is_some()
                 && person(&control.viewer) == person(viewer)
@@ -1450,6 +1478,7 @@ impl Live {
 
     fn gone(&mut self, left: &Seat) {
         if self.in_control(&left.viewer.id) {
+            self.interrupt_input();
             self.control = self
                 .seats
                 .values()
@@ -1466,7 +1495,7 @@ impl Live {
         let Some(size) = self
             .control
             .as_ref()
-            .filter(|control| !control.held)
+            .filter(|_| !self.device.dragging())
             .and_then(|control| self.seats.get(&control.viewer))
             .and_then(|seat| seat.size)
             .and_then(|size| fitted(size, self.seats.values().filter_map(|seat| seat.size)))
@@ -1504,6 +1533,7 @@ impl Live {
     }
 
     fn select(&mut self, selection: Selection) {
+        self.interrupt_input();
         self.dismiss_chooser();
         if let Some(control) = &mut self.control {
             control.navigation = None;
@@ -1524,15 +1554,14 @@ impl Live {
         self.engine.session_of(target)
     }
 
-    fn page(&self, method: &str, params: &serde_json::Value) {
-        if let Some(session) = self.active_session() {
-            self.engine.devtools().send(method, params, Some(&session));
-        } else {
-            tracing::debug!(method, "the window has no page for an input");
+    fn interrupt_input(&mut self) {
+        if let Some(answer) = self.device.interrupt(self.engine.devtools()) {
+            self.answer = Some(answer);
         }
     }
 
     fn navigate(&mut self, navigation: Navigation) {
+        self.interrupt_input();
         let Some(control) = &mut self.control else {
             return;
         };
@@ -1614,127 +1643,68 @@ impl Live {
         }
     }
 
-    fn mouse(&mut self, viewer: &str, mouse: input::Mouse, mac: bool) {
-        if let Some(seat) = self.seats.get_mut(viewer) {
-            seat.pointer = Some((mouse.x, mouse.y));
-            self.dirty = true;
-        }
-        let event = input::mouse(mouse, mac);
-        if mouse.action == MouseAction::Move {
-            self.page("Input.dispatchMouseEvent", &event);
-        } else if let Some(answer) = self.active_session().and_then(|session| {
-            self.engine
-                .devtools()
-                .ask("Input.dispatchMouseEvent", &event, Some(&session))
-        }) {
-            self.answer = Some(answer);
-        }
-        if let Some(control) = self
-            .control
-            .as_mut()
-            .filter(|control| control.viewer == viewer)
-        {
-            match mouse.action {
-                MouseAction::Press => control.held = true,
-                MouseAction::Release => control.held = false,
-                MouseAction::Move | MouseAction::Wheel => {}
-            }
-        }
-    }
-
     fn input(&mut self, viewer: &str, event: Input) {
-        // An answer can arrive long after another viewer took control.
-        // It must not count as fresh input from the earlier controller.
-        let file_reply = matches!(event, Input::Browser(Act::Files { .. }));
-        let mac = cfg!(target_os = "macos");
-        let plain_move = matches!(
-            event,
-            Input::Device(viewer::Input::Mouse {
-                action: MouseAction::Move,
-                button: MouseButton::None,
-                ..
-            })
-        );
-        let acts = !matches!(
-            event,
-            Input::Device(
-                viewer::Input::Mouse {
-                    action: MouseAction::Move | MouseAction::Release,
-                    ..
-                } | viewer::Input::Key {
-                    action: KeyAction::Up,
-                    ..
+        let switching = self
+            .control
+            .as_ref()
+            .is_some_and(|control| control.selection.is_some());
+        let (acts, activity) = match &event {
+            Input::Device(input) => {
+                // A spectator's cursor is part of presence even when their
+                // movement must not reach Chromium during a held gesture.
+                if let viewer::Input::Mouse { x, y, .. } = input
+                    && let Some(seat) = self.seats.get_mut(viewer)
+                    && seat.pointer != Some((*x, *y))
+                {
+                    seat.pointer = Some((*x, *y));
+                    self.dirty = true;
                 }
-            )
-        );
-        // Do not type, paste or click into the page being left. Still
-        // release any button or key pressed before the switch.
-        if acts
-            && matches!(
-                event,
-                Input::Device(_) | Input::Browser(Act::Back | Act::Forward)
-            )
-            && self
-                .control
-                .as_ref()
-                .is_some_and(|control| control.viewer == viewer && control.selection.is_some())
-        {
-            return;
-        }
-        if !plain_move && !file_reply {
+                let acts = input.takes_control();
+                if switching
+                    || (!acts && !self.in_control(viewer) && !(self.device.idle() && input.hover()))
+                {
+                    return;
+                }
+                let hover = matches!(
+                    input,
+                    viewer::Input::Mouse {
+                        action: MouseAction::Move,
+                        button: MouseButton::None,
+                        ..
+                    }
+                );
+                (acts, !hover)
+            }
+            Input::Browser(Act::Back | Act::Forward) if switching => return,
+            // A delayed response from an old controller must not take control.
+            Input::Browser(Act::Files { .. } | Act::CancelInput) => (false, false),
+            Input::Browser(_) => (true, true),
+        };
+        if activity {
             self.used_at = Instant::now();
             self.used.send_replace(Some(self.used_at));
             self.may_download = true;
         }
-        if acts && !file_reply {
+        if acts {
             self.acted(viewer);
         }
         match event {
-            Input::Device(viewer::Input::Mouse {
-                action,
-                x,
-                y,
-                button,
-                clicks,
-                delta_x,
-                delta_y,
-                modifiers,
-            }) => {
-                let mouse = input::Mouse {
-                    action,
-                    x,
-                    y,
-                    button,
-                    clicks,
-                    delta_x,
-                    delta_y,
-                    modifiers,
-                };
-                self.mouse(viewer, mouse, mac);
-            }
-            Input::Device(viewer::Input::Key {
-                action,
-                key,
-                code,
-                text,
-                key_code,
-                modifiers,
-            }) => self.page(
-                "Input.dispatchKeyEvent",
-                &input::key(
-                    input::Key {
-                        action,
-                        key: &key,
-                        code: &code,
-                        text: text.as_deref(),
-                        key_code,
-                        modifiers,
-                    },
-                    mac,
-                ),
-            ),
-            Input::Device(viewer::Input::Text { text }) => {
-                self.page("Input.insertText", &json!({ "text": text }));
+            Input::Device(input) => {
+                let moving = matches!(
+                    input,
+                    viewer::Input::Mouse {
+                        action: MouseAction::Move,
+                        ..
+                    }
+                );
+                if let Some(session) = self.active_session()
+                    && let Some(answer) = self.device.send(self.engine.devtools(), session, input)
+                {
+                    self.answer = Some(answer);
+                }
+                if moving {
+                    return;
+                }
             }
             Input::Browser(act) => self.act(viewer, act),
         }
@@ -1751,9 +1721,16 @@ impl Live {
 
     fn act(&mut self, viewer: &str, act: Act) {
         match act {
+            Act::CancelInput => {
+                if self.in_control(viewer) {
+                    self.interrupt_input();
+                }
+            }
             Act::Open { address } => self.navigate(Navigation::Open(input::address(&address))),
-            Act::Back => self.move_in_history(-1),
-            Act::Forward => self.move_in_history(1),
+            Act::Back | Act::Forward => {
+                self.interrupt_input();
+                self.move_in_history(if matches!(act, Act::Back) { -1 } else { 1 });
+            }
             Act::Reload => self.navigate(Navigation::Reload),
             Act::Tab { id } => {
                 if let Some(tab) = self.known_tab(&id) {
@@ -1766,6 +1743,9 @@ impl Live {
             Act::NewTab => self.select(Selection::New(None)),
             Act::CloseTab { id } => {
                 if let Some(tab) = self.known_tab(&id) {
+                    if self.active == Some(tab) {
+                        self.interrupt_input();
+                    }
                     self.engine.command(ToEngine::CloseTab { tab });
                 }
             }
@@ -2444,7 +2424,9 @@ mod tests {
         live.tabs(next, Some(1));
         assert!(live.chooser.is_none());
         open_chooser(&mut live, 2).await;
-        live.handle(Event::Driven).await;
+        live.driven(false);
+        assert!(live.chooser.is_some());
+        live.driven(true);
         assert!(live.chooser.is_none());
         open_chooser(&mut live, 3).await;
         assert!(live.chooser.is_none());
@@ -2518,7 +2500,7 @@ mod tests {
         assert_eq!(copied(&ana).as_deref(), Some("word"));
         assert_eq!(copied(&bob), None);
 
-        live.handle(Event::Driven).await;
+        live.driven(true);
         live.handle(Event::Copied("agent-secret".to_owned())).await;
         live.publish();
         assert_eq!(copied(&ana), None);
@@ -2632,7 +2614,7 @@ mod tests {
         live.acted("laptop");
         assert!(live.control.as_ref().unwrap().navigation.is_none());
         live.input("laptop", open());
-        live.driven();
+        live.driven(true);
         assert!(live.control.as_ref().unwrap().navigation.is_none());
     }
 
@@ -2765,6 +2747,163 @@ mod tests {
         assert!(destinations(&mut messages).is_empty());
         let control = live.control.as_ref().unwrap();
         assert!(control.navigation.is_none() && control.selection.is_none());
+    }
+
+    fn sent_input(messages: &mut mpsc::Receiver<String>) -> Vec<serde_json::Value> {
+        std::iter::from_fn(|| messages.try_recv().ok())
+            .map(|text| serde_json::from_str::<serde_json::Value>(&text).unwrap())
+            .filter(|message| message["method"].as_str().unwrap().starts_with("Input."))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn another_pointer_stays_visible_without_steering_or_ending_a_drag() {
+        let mut live = live();
+        let (engine, _commands, mut messages) = Engine::idle_with_queues();
+        let tabs = vec![attached(&engine, 1)];
+        live.engine = engine;
+        live.tabs(tabs, Some(1));
+        let _phone = watching(&mut live, "phone").await;
+        let _tablet = watching(&mut live, "tablet").await;
+        let key = |action| json!({"kind":"key","action":action,"key":"Shift","code":"ShiftLeft","keyCode":16});
+        say(&mut live, "phone", key("down")).await;
+        press(&mut live, "phone").await;
+        let hover = json!({"kind":"mouse","action":"move","x":90,"y":20});
+        say(&mut live, "tablet", hover).await;
+        live.publish();
+        assert!(
+            live.state
+                .pointers
+                .iter()
+                .any(|p| p.viewer == "tablet" && p.x == 90.)
+        );
+        let events = sent_input(&mut messages);
+        assert_eq!(events.len(), 2, "{events:?}");
+
+        press(&mut live, "tablet").await;
+        let release =
+            json!({"kind":"mouse","action":"release","x":1,"y":1,"button":"left","clicks":1});
+        say(&mut live, "phone", release.clone()).await;
+        say(&mut live, "phone", key("up")).await;
+        say(&mut live, "tablet", release).await;
+        let events = sent_input(&mut messages);
+        let kinds: Vec<_> = events
+            .iter()
+            .map(|v| v["params"]["type"].as_str().unwrap_or("cancel"))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "cancel",
+                "mouseMoved",
+                "mouseReleased",
+                "keyUp",
+                "mousePressed",
+                "mouseReleased"
+            ]
+        );
+        assert_eq!(events[0]["method"], "Input.cancelDragging");
+        assert_eq!(events[1]["params"]["buttons"], 0);
+        assert!(events[2]["params"]["x"].as_f64().unwrap() < 0.);
+        assert_eq!(events[5]["params"]["x"], 1.);
+    }
+
+    #[tokio::test]
+    async fn a_press_without_full_cancellation_capacity_preserves_existing_releases() {
+        let mut live = live();
+        let (engine, _commands, mut messages) = Engine::idle_with_queues();
+        let tab = attached(&engine, 1);
+        live.engine = engine;
+        live.tabs(vec![tab], Some(1));
+        let _phone = watching(&mut live, "phone").await;
+        say(
+            &mut live,
+            "phone",
+            json!({"kind":"key","action":"down","key":"Shift","code":"ShiftLeft","keyCode":16}),
+        )
+        .await;
+        assert_eq!(sent_input(&mut messages).len(), 1);
+        let mut slots: Vec<_> = std::iter::from_fn(|| live.engine.devtools().reserve()).collect();
+        slots.truncate(slots.len() - 3);
+        press(&mut live, "phone").await;
+        assert!(!live.device.dragging());
+        assert!(sent_input(&mut messages).is_empty());
+        assert_eq!(messages.capacity(), 3);
+        live.interrupt_input();
+        let events = sent_input(&mut messages);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["params"]["type"], "keyUp");
+        drop(slots);
+        assert_eq!(messages.capacity(), messages.max_capacity());
+    }
+
+    #[tokio::test]
+    async fn interrupted_buttons_and_keys_have_room_to_end_on_the_original_page() {
+        for end in [
+            "leave", "replace", "switch", "select", "agent", "cancel", "up",
+        ] {
+            let mut live = live();
+            let (engine, _commands, mut messages) = Engine::idle_with_queues();
+            let tabs = vec![attached(&engine, 1), attached(&engine, 2)];
+            live.engine = engine;
+            live.tabs(tabs.clone(), Some(1));
+            let phone = watching(&mut live, "phone").await;
+            let _other = watching(&mut live, "other").await;
+            let shift = |action| json!({"kind":"key","action":action,"key":"Shift","code":"ShiftLeft","keyCode":16});
+            for _ in 0..2 {
+                say(&mut live, "phone", shift("down")).await;
+            }
+            press(&mut live, "phone").await;
+            say(&mut live, "other", json!({"kind":"cancelInput"})).await;
+            live.driven(false);
+            assert_eq!(sent_input(&mut messages).len(), 3);
+            assert!(live.in_control("phone"));
+            while live.engine.devtools().try_send("busy", &json!({}), None) {}
+            match end {
+                "leave" => {
+                    live.handle(Event::Leave {
+                        viewer: "phone".to_owned(),
+                        seat: phone.seat,
+                    })
+                    .await;
+                }
+                "replace" => {
+                    let _new = watching(&mut live, "phone").await;
+                }
+                "switch" => {
+                    live.tabs(tabs, Some(2));
+                }
+                "select" => {
+                    live.input("phone", Input::Browser(Act::Tab { id: "2".into() }));
+                }
+                "agent" => {
+                    let (ready, done) = oneshot::channel();
+                    live.handle(Event::Driven {
+                        acting: true,
+                        ready,
+                    })
+                    .await;
+                    done.await.unwrap();
+                }
+                "cancel" => say(&mut live, "phone", json!({"kind":"cancelInput"})).await,
+                "up" => {
+                    say(&mut live, "phone", json!({"kind":"mouse","action":"release","x":10,"y":20,"button":"left","clicks":1})).await;
+                    say(&mut live, "phone", shift("up")).await;
+                }
+                _ => unreachable!(),
+            }
+            let events = sent_input(&mut messages);
+            assert_eq!(events.len(), if end == "up" { 2 } else { 4 }, "{end}");
+            assert!(events.iter().all(|v| v["sessionId"] == "session1"));
+            assert_eq!(events[events.len() - 2]["params"]["type"], "mouseReleased");
+            assert_eq!(events.last().unwrap()["params"]["type"], "keyUp");
+            assert!(live.device.idle());
+            if live.seats.contains_key("phone") {
+                say(&mut live, "phone", shift("up")).await;
+                say(&mut live, "phone", json!({"kind":"cancelInput"})).await;
+                assert!(sent_input(&mut messages).is_empty());
+            }
+        }
     }
 
     #[tokio::test]

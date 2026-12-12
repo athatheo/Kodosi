@@ -697,7 +697,10 @@ void StreamVideo::input(const QJsonObject& event)
     if (!takesInput())
         return;
     post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } });
-    if (event.value(QStringLiteral("kind")).toString() == QStringLiteral("mouse")) {
+    const auto kind = event.value(QStringLiteral("kind")).toString();
+    if (kind == QStringLiteral("cancelInput")) {
+        m_holding = false;
+    } else if (kind == QStringLiteral("mouse")) {
         const auto action = event.value(QStringLiteral("action")).toString();
         if (action == QStringLiteral("move") && event.value(QStringLiteral("button")).toString() == QStringLiteral("none"))
             return;

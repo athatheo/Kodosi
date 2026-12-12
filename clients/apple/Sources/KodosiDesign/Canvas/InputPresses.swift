@@ -26,7 +26,12 @@ struct InputPresses {
         }
 
         let point = target.placement(in: size)?.sourcePoint(location, in: size, clamped: drag != nil)
-        guard let point = point ?? (type == .mouseReleased ? drag?.point : nil) else { return false }
+        guard let point else {
+            if type == .mouseReleased {
+                releaseButton(on: target, cancelled: true)
+            }
+            return false
+        }
         if type == .mousePressed {
             drag = (button, clicks, point)
         } else if type == .mouseReleased {
@@ -51,10 +56,15 @@ struct InputPresses {
         target.press(key, typed: typed, down: down, modifiers: modifiers)
     }
 
-    mutating func releaseButton(on target: any InputTarget) {
+    mutating func releaseButton(on target: any InputTarget, cancelled: Bool = false) {
         guard let drag else { return }
         self.drag = nil
-        target.send(.mouse(.mouseReleased, x: drag.point.x, y: drag.point.y, button: drag.button, clicks: drag.clicks))
+        let release = ViewerInput.mouse(.mouseReleased, x: drag.point.x, y: drag.point.y, button: drag.button, clicks: drag.clicks)
+        if cancelled {
+            target.cancelButton(release)
+        } else {
+            target.send(release)
+        }
     }
 
     mutating func releaseKeys(on target: any InputTarget) {
@@ -64,7 +74,7 @@ struct InputPresses {
     }
 
     mutating func release(on target: any InputTarget) {
-        releaseButton(on: target)
+        releaseButton(on: target, cancelled: true)
         releaseKeys(on: target)
     }
 }

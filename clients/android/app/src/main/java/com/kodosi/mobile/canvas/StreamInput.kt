@@ -26,7 +26,16 @@ import com.kodosi.mobile.ui.AppSymbol
 import kotlin.math.hypot
 
 internal abstract class StreamInput(context: Context, private val feed: VideoFeed) : FrameLayout(context) {
-    private var pressed = "left"
+    private var pressed: String? = null
+    private var lastPoint = Offset.Zero
+    private var touching = false
+    private var editor: InputConnection? = null
+    var interactive = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) resumeEditor() else suspendInput()
+        }
     private var clickCount = 0
     private var clickButton = ""
     private var clickX = 0f
@@ -37,9 +46,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     var trackpad = false
         set(value) {
             if (field == value) return
-            stopFling()
-            clearAim()
-            clickButton = ""
+            interrupt()
             field = value
         }
     private val reconcile = Runnable { clearAim() }
@@ -75,6 +82,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 return true
             }
             override fun onLongPress(event: MotionEvent) {
+                if (!touching) return
                 held = true
                 dragging = false
                 holdX = event.x
@@ -150,11 +158,21 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         dy: Float = 0f,
         modifiers: Int = 0
     ): Boolean {
-        val placement = placement() ?: return false
+        if (!interactive) return false
+        if (action == "press" && pressed != null) return false
+        if (action == "release" && pressed != button) return false
+        if (action == "move" && button != (pressed ?: "none")) return false
+        val placement = placement()
         val w = width.toFloat()
         val h = height.toFloat()
-        val clamped = action == "release" || (action == "move" && button != "none")
-        val point = placement.sourcePoint(x, y, w, h, clamped) ?: return false
+        val point = placement?.sourcePoint(x, y, w, h, clamped = pressed != null)
+        if (point == null) {
+            if (action == "release") cancelPress()
+            return false
+        }
+        if (action == "press") pressed = button
+        if (action == "release") pressed = null
+        if (pressed != null) lastPoint = point
         val fit = placement.fit(w, h)
         feed.input(
             fields(
@@ -223,7 +241,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                     cancel.recycle()
                 }
                 paired = true
-                if (dragging) releaseDrag(event)
+                if (dragging) cancelPress()
                 fingers = if (event.pointerCount == 2) Fingers(event) else null
                 pairAt = if (event.pointerCount == 2 && !held) event.eventTime else -1L
                 held = false
@@ -274,10 +292,13 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 }
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> interrupt()
+
+            MotionEvent.ACTION_UP -> {
                 if (dragging) {
-                    releaseDrag(event)
-                } else if (held && event.actionMasked == MotionEvent.ACTION_UP) {
+                    val at = aim() ?: Offset(event.x, event.y)
+                    mouse("release", at.x, at.y, "left", 1)
+                } else if (held) {
                     rightClick(holdX, holdY)
                 }
                 held = false
@@ -288,10 +309,36 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         }
     }
 
-    private fun releaseDrag(event: MotionEvent?) {
-        val at = aim() ?: Offset(event?.x ?: holdX, event?.y ?: holdY)
-        mouse("release", at.x, at.y, "left", 1)
+    private fun cancelPress() {
+        val button = pressed ?: return
+        pressed = null
+        if (feed is BrowserFeed) {
+            feed.input(fields("kind" to "cancelInput"))
+        } else {
+            feed.input(
+                fields(
+                    "kind" to "mouse",
+                    "action" to "release",
+                    "x" to lastPoint.x,
+                    "y" to lastPoint.y,
+                    "button" to button,
+                    "clicks" to 1
+                )
+            )
+        }
+    }
+
+    private fun interrupt() {
+        cancelPress()
+        touching = false
+        held = false
         dragging = false
+        clickButton = ""
+        pairAt = -1L
+        fingers = null
+        accent = 0
+        clearAim()
+        stopFling()
     }
 
     private fun flingFrame() {
@@ -309,37 +356,60 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         removeCallbacks(flingStep)
     }
 
+    private fun suspendInput() {
+        editor = null
+        interrupt()
+    }
+
+    private fun resumeEditor() {
+        if (interactive && editor == null && isFocused && hasWindowFocus()) {
+            context.getSystemService(InputMethodManager::class.java).restartInput(this)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) resumeEditor() else suspendInput()
+    }
+
     override fun onDetachedFromWindow() {
-        if (dragging) releaseDrag(null)
-        clearAim()
-        stopFling()
+        suspendInput()
         super.onDetachedFromWindow()
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!interactive) return false
         if (event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) touching = true
+            if (!touching) return true
             touch(event)
-            return paired || gestures.onTouchEvent(event)
+            val received = paired || gestures.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP) touching = false
+            return received
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            requestFocus()
-            pressed = when {
-                event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> "right"
-                event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> "middle"
-                else -> "left"
+        val modifiers = modifiers(event.metaState)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                requestFocus()
+                val button = when {
+                    event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> "right"
+                    event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> "middle"
+                    else -> "left"
+                }
+                countClick(button, event.x, event.y, event.eventTime)
+                mouse("press", event.x, event.y, button, clickCount, modifiers = modifiers)
             }
-            countClick(pressed, event.x, event.y, event.eventTime)
+
+            MotionEvent.ACTION_MOVE -> pressed?.let { mouse("move", event.x, event.y, it, modifiers = modifiers) }
+
+            MotionEvent.ACTION_UP -> pressed?.let {
+                releasedAt = event.eventTime
+                mouse("release", event.x, event.y, it, clickCount, modifiers = modifiers)
+            }
+
+            MotionEvent.ACTION_CANCEL -> interrupt()
         }
-        val action = when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> "press"
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> "release"
-            MotionEvent.ACTION_MOVE -> "move"
-            else -> return true
-        }
-        if (action == "release") releasedAt = event.eventTime
-        val clicks = if (action == "move") 0 else clickCount
-        mouse(action, event.x, event.y, pressed, clicks, modifiers = modifiers(event.metaState))
         return true
     }
     override fun onHoverEvent(event: MotionEvent): Boolean {
@@ -381,33 +451,44 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         out.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         return object : BaseInputConnection(this, false) {
             private var composing = ""
+
+            // A queued keyboard callback may arrive after a new picture or editor.
+            private fun current() = editor === this && interactive && isAttachedToWindow && isFocused
+
+            override fun closeConnection() {
+                if (editor === this) editor = null
+                composing = ""
+                super.closeConnection()
+            }
+
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                if (!current()) return false
                 composing = ""
                 feed.input(fields("kind" to "text", "text" to text.toString()))
                 return true
             }
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-                composing =
-                    text.toString()
+                if (!current()) return false
+                composing = text.toString()
                 return true
             }
-            override fun finishComposingText(): Boolean {
-                if (composing.isNotEmpty()) commitText(composing, 1)
-                return true
-            }
+            override fun finishComposingText(): Boolean =
+                if (composing.isEmpty()) current() else commitText(composing, 1)
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (!current()) return false
                 repeat(beforeLength.coerceAtMost(1024)) { key("Backspace", "Backspace", 8) }
                 repeat(afterLength.coerceAtMost(1024)) { key("Delete", "Delete", 46) }
                 return true
             }
 
             override fun performContextMenuAction(id: Int): Boolean {
+                if (!current()) return false
                 if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) return false
                 if (paste()) key("v", "KeyV", 86, CONTROL)
                 return true
             }
-            override fun sendKeyEvent(event: KeyEvent): Boolean = this@StreamInput.dispatchKeyEvent(event)
-        }
+            override fun sendKeyEvent(event: KeyEvent): Boolean = current() && this@StreamInput.dispatchKeyEvent(event)
+        }.also { editor = it }
     }
 
     private fun key(value: String, code: String, number: Int, modifiers: Int = 0) {
@@ -433,6 +514,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         )
     }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!interactive) return super.onKeyDown(keyCode, event)
         val named = when (keyCode) {
             KeyEvent.KEYCODE_ENTER -> Triple("Enter", "Enter", 13)
             KeyEvent.KEYCODE_DEL -> Triple("Backspace", "Backspace", 8)
@@ -445,10 +527,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
             KeyEvent.KEYCODE_DPAD_DOWN -> Triple("ArrowDown", "ArrowDown", 40)
             else -> null
         }
-        val modifiers =
-            (if (event.isAltPressed) 1 else 0) or (if (event.isCtrlPressed) CONTROL else 0) or
-                (if (event.isMetaPressed) 4 else 0) or
-                (if (event.isShiftPressed) 8 else 0)
+        val modifiers = modifiers(event.metaState)
         if (keyCode == KeyEvent.KEYCODE_PASTE) {
             if (!paste()) return super.onKeyDown(keyCode, event)
             key("v", "KeyV", 86, CONTROL)
@@ -469,9 +548,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         val composed = KeyCharacterMap.getDeadChar(accent, char).takeIf { accent != 0 && it != 0 }
         accent = 0
         val text = String(Character.toChars(composed ?: char))
-        if (modifiers and 7 ==
-            0
-        ) {
+        if (modifiers and 7 == 0) {
             feed.input(fields("kind" to "text", "text" to text))
         } else {
             if (modifiers == CONTROL && text == "v") paste()
