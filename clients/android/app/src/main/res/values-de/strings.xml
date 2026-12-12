@@ -403,6 +403,8 @@
     <string name="screen_display">Display %1$d</string>
     <string name="screen_window">Fenster</string>
     <string name="screen_choose">Ein anderes Display oder Fenster zeigen</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Zum Bewegen streichen, zum Klicken tippen und zum Ziehen gedrückt halten. Mit zwei Fingern scrollen.</string>
     <string name="screen_whole">Ganzen Bildschirm zeigen</string>
     <string name="screen_sharing_off">Die Freigabe ist auf %1$s aus</string>
     <string name="computer_offline">%1$s ist offline</string>

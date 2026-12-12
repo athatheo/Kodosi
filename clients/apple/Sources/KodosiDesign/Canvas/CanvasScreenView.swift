@@ -187,7 +187,7 @@ private struct ScreenPointer: View {
     var body: some View {
         if let placement, let pointer = feed.pointer, let shape = feed.shapes[pointer.shape], shape.size.width > 0 {
             let scale = max(placement.fit(in: size), Self.smallest)
-            let at = placement.viewPoint(CGPoint(x: pointer.x, y: pointer.y), in: size)
+            let at = placement.viewPoint(feed.aiming ?? CGPoint(x: pointer.x, y: pointer.y), in: size)
             Image(decorative: shape.image, scale: CGFloat(shape.image.width) / shape.size.width)
                 .resizable()
                 .frame(width: shape.size.width * scale, height: shape.size.height * scale)
@@ -230,6 +230,16 @@ private struct ScreenBar: View {
                 .transition(.opacity)
             }
             Spacer(minLength: 0)
+            #if os(iOS)
+                if feed.access?.input != false {
+                    @Bindable var screen = feed
+                    Toggle(isOn: $screen.trackpad) { Text("Trackpad", bundle: .module) }
+                        .toggleStyle(.button)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("canvas.screen.trackpad")
+                        .accessibilityHint(Text("Slide to move, tap to click, hold to drag. Scroll with two fingers.", bundle: .module))
+                }
+            #endif
         }
         .padding(.horizontal, 6).frame(height: control + 8)
         .animation(theme.motion.snappy, value: feed.zoom > 1)

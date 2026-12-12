@@ -346,6 +346,7 @@ extension ScreenFeed {
         func updateUIView(_ view: ScreenTouchView, context _: Context) {
             view.feed = feed
             view.target = feed
+            view.trackpad = feed.trackpad
             view.wantsKeyboard(typing)
         }
     }

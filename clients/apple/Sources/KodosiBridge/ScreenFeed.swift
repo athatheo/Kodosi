@@ -24,6 +24,8 @@ public final class ScreenFeed {
     public private(set) var source: ScreenSource?
     public private(set) var size = CGSize.zero
     public private(set) var pointer: ScreenPointer?
+    public var trackpad = false
+    public var aiming: CGPoint?
     public private(set) var shapes: [UInt64: ScreenShape] = [:]
     @ObservationIgnored private var shapeOrder: [UInt64] = []
     private static let maxShapes = 256
@@ -103,6 +105,8 @@ public final class ScreenFeed {
         failure = nil
         defer {
             channel.stop()
+            aiming = nil
+            holding = false
             joined = false
             opened = false
             if picture == .live {
@@ -338,6 +342,7 @@ public final class ScreenFeed {
             self.sources = sources
         }
         if message.source != source {
+            aiming = nil
             source = message.source
             framing = VideoZoom()
             sentLook = nil

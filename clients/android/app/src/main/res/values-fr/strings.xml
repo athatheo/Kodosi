@@ -409,6 +409,8 @@
     <string name="screen_display">Écran %1$d</string>
     <string name="screen_window">Fenêtre</string>
     <string name="screen_choose">Afficher un autre écran ou une autre fenêtre</string>
+    <string name="screen_trackpad">Pavé tactile</string>
+    <string name="screen_trackpad_hint">Glissez pour déplacer le pointeur, touchez pour cliquer et maintenez pour faire glisser. Faites défiler avec deux doigts.</string>
     <string name="screen_whole">Afficher tout l’écran</string>
     <string name="screen_sharing_off">Le partage est désactivé sur %1$s</string>
     <string name="computer_offline">%1$s est hors ligne</string>

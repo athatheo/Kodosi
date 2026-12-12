@@ -30,6 +30,21 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         Offset((sourceWidth - look.width) / 2 - look.x, (sourceHeight - look.height) / 2 - look.y) *
             fit(viewWidth, viewHeight)
 
+    fun trackpadPoint(pointer: Offset?, delta: Offset, viewWidth: Float, viewHeight: Float): Offset? {
+        val scale = fit(viewWidth, viewHeight)
+        val left = maxOf(look.x, 0f)
+        val top = maxOf(look.y, 0f)
+        val right = minOf(look.x + look.width, sourceWidth)
+        val bottom = minOf(look.y + look.height, sourceHeight)
+        if (scale <= 0 || left >= right || top >= bottom) return null
+        val start = pointer?.takeIf { it.x in left..<right && it.y in top..<bottom }
+            ?: Offset((left + right) / 2, (top + bottom) / 2)
+        return Offset(
+            (start.x + delta.x / scale).coerceIn(left, maxOf(left, right - 0.5f)),
+            (start.y + delta.y / scale).coerceIn(top, maxOf(top, bottom - 0.5f))
+        )
+    }
+
     fun viewPoint(point: Offset, viewWidth: Float, viewHeight: Float): Offset {
         val fit = fit(viewWidth, viewHeight)
         return Offset(
@@ -119,6 +134,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         field = MutableStateFlow(emptyList<Window>())
     val source: StateFlow<Source?>
         field = MutableStateFlow<Source?>(null)
+    internal val aiming = MutableStateFlow<Offset?>(null)
     val pointer: StateFlow<Pointer?>
         field = MutableStateFlow<Pointer?>(null)
     val shapes: StateFlow<Map<String, Shape>>
@@ -236,6 +252,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         val width = message.decimal("width")?.toFloat() ?: 0f
         val height = message.decimal("height")?.toFloat() ?: 0f
         if (shown != source.value) {
+            aiming.value = null
             source.value = shown
             zoom.value = VideoZoom()
             sentLook = null

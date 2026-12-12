@@ -409,6 +409,8 @@
     <string name="screen_display">Monitor %1$d</string>
     <string name="screen_window">Finestra</string>
     <string name="screen_choose">Mostra un altro monitor o un’altra finestra</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Scorri per spostare il puntatore, tocca per fare clic e tieni premuto per trascinare. Scorri la pagina con due dita.</string>
     <string name="screen_whole">Mostra tutto lo schermo</string>
     <string name="screen_sharing_off">La condivisione è disattivata su %1$s</string>
     <string name="computer_offline">%1$s è offline</string>

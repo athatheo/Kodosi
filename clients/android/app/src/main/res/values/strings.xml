@@ -411,6 +411,8 @@
     <string name="screen_display">Display %1$d</string>
     <string name="screen_window">Window</string>
     <string name="screen_choose">Show another display or window</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Slide to move, tap to click, hold to drag. Scroll with two fingers.</string>
     <string name="screen_whole">Show the whole screen</string>
     <string name="screen_sharing_off">Sharing is off on %1$s</string>
     <string name="computer_offline">%1$s is offline</string>

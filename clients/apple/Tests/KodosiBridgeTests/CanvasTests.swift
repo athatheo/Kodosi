@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import KodosiBridge
 @testable import KodosiDesign
@@ -373,4 +374,16 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
         Issue.record("Expected a hidden pointer")
         return
     }
+}
+
+@Test func `trackpad keeps clicks inside the visible desktop even with letterboxing`() throws {
+    let view = CGSize(width: 400, height: 800)
+    let placement = VideoPlacement(source: CGSize(width: 1920, height: 1080), look: CGRect(x: 100, y: 50, width: 800, height: 500))
+    let start = try #require(placement.trackpadPoint(from: .zero, by: .zero, in: view))
+    #expect(start == CGPoint(x: 500, y: 300))
+    let point = try #require(placement.trackpadPoint(from: start, by: CGPoint(x: 20, y: -10), in: view))
+    #expect(point == CGPoint(x: 540, y: 280))
+    let edge = try #require(placement.trackpadPoint(from: point, by: CGPoint(x: 5000, y: -5000), in: view))
+    #expect(placement.look.contains(edge))
+    #expect(placement.sourcePoint(placement.viewPoint(edge, in: view), in: view) == edge)
 }

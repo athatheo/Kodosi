@@ -397,6 +397,8 @@
     <string name="screen_display">显示器 %1$d</string>
     <string name="screen_window">窗口</string>
     <string name="screen_choose">显示其他显示器或窗口</string>
+    <string name="screen_trackpad">触控板</string>
+    <string name="screen_trackpad_hint">滑动以移动指针，轻点以单击，长按以拖动。双指滑动以滚动。</string>
     <string name="screen_whole">显示整个屏幕</string>
     <string name="screen_sharing_off">%1$s 上的共享已关闭</string>
     <string name="computer_offline">%1$s 已离线</string>

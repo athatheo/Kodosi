@@ -15600,6 +15600,58 @@
         }
       }
     },
+    "Slide to move, tap to click, hold to drag. Scroll with two fingers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Bewegen streichen, zum Klicken tippen und zum Ziehen gedrückt halten. Mit zwei Fingern scrollen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σύρετε για μετακίνηση, αγγίξτε για κλικ και κρατήστε πατημένο για σύρσιμο. Κύλιση με δύο δάχτυλα."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desliza para mover, toca para hacer clic y mantén pulsado para arrastrar. Desplázate con dos dedos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glissez pour déplacer le pointeur, touchez pour cliquer et maintenez pour faire glisser. Faites défiler avec deux doigts."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scorri per spostare il puntatore, tocca per fare clic e tieni premuto per trascinare. Scorri la pagina con due dita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指を滑らせて移動、タップでクリック、長押しでドラッグ。2本指でスクロールできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밀어서 이동하고 탭하여 클릭하세요. 길게 눌러 드래그하고 두 손가락으로 스크롤하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑动以移动指针，轻点以单击，长按以拖动。双指滑动以滚动。"
+          }
+        }
+      }
+    },
     "Something else" : {
       "localizations" : {
         "de" : {
@@ -17422,6 +17474,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "思考了 %lld 秒"
+          }
+        }
+      }
+    },
+    "Trackpad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιφάνεια αφής"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pavé tactile"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックパッド"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트랙패드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触控板"
           }
         }
       }

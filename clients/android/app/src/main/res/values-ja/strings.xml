@@ -397,6 +397,8 @@
     <string name="screen_display">ディスプレイ %1$d</string>
     <string name="screen_window">ウインドウ</string>
     <string name="screen_choose">別のディスプレイやウインドウを表示</string>
+    <string name="screen_trackpad">トラックパッド</string>
+    <string name="screen_trackpad_hint">指を滑らせて移動、タップでクリック、長押しでドラッグ。2本指でスクロールできます。</string>
     <string name="screen_whole">画面全体を表示</string>
     <string name="screen_sharing_off">%1$s で共有がオフになっています</string>
     <string name="computer_offline">%1$s はオフラインです</string>

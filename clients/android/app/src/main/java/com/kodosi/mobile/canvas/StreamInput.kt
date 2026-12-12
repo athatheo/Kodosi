@@ -34,6 +34,16 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     private var releasedAt = 0L
     private val doubleTapSlop = ViewConfiguration.get(context).scaledDoubleTapSlop
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    var trackpad = false
+        set(value) {
+            if (field == value) return
+            stopFling()
+            clearAim()
+            clickButton = ""
+            field = value
+        }
+    private val reconcile = Runnable { clearAim() }
+    private var pairedScroll = false
     private var held = false
     private var dragging = false
     private var holdX = 0f
@@ -55,9 +65,10 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
             override fun onDown(event: MotionEvent) = true
             override fun onSingleTapUp(event: MotionEvent): Boolean {
                 if (touchStoppedFling) return true
-                countClick("left", event.x, event.y, event.downTime)
-                if (mouse("press", event.x, event.y, "left", clickCount)) {
-                    mouse("release", event.x, event.y, "left", clickCount)
+                val at = aim() ?: Offset(event.x, event.y)
+                countClick("left", at.x, at.y, event.downTime)
+                if (mouse("press", at.x, at.y, "left", clickCount)) {
+                    mouse("release", at.x, at.y, "left", clickCount)
                     releasedAt = event.eventTime
                 }
                 requestFocus()
@@ -72,10 +83,15 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
             override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
-                mouse("wheel", event.x, event.y, dx = dx, dy = dy)
+                if (trackpad) {
+                    aim(Offset(-dx, -dy))?.let { mouse("move", it.x, it.y) }
+                } else {
+                    mouse("wheel", event.x, event.y, dx = dx, dy = dy)
+                }
                 return true
             }
             override fun onFling(first: MotionEvent?, event: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                if (trackpad) return true
                 flingAtX = event.x
                 flingAtY = event.y
                 flungX = 0
@@ -155,8 +171,29 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         return true
     }
 
+    private fun clearAim() {
+        removeCallbacks(reconcile)
+        (feed as? ScreenFeed)?.aiming?.value = null
+    }
+
+    private fun aim(delta: Offset = Offset.Zero): Offset? {
+        if (!trackpad || feed !is ScreenFeed) return null
+        val placement = placement() ?: return null
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val current = feed.aiming.value ?: feed.pointer.value?.let { Offset(it.x, it.y) }
+        val point = placement.trackpadPoint(current, delta, w, h) ?: return null
+        if (delta != Offset.Zero) {
+            feed.aiming.value = point
+            removeCallbacks(reconcile)
+            postDelayed(reconcile, 180L)
+        }
+        return placement.viewPoint(point, w, h)
+    }
+
     private fun rightClick(x: Float, y: Float) {
-        if (mouse("press", x, y, "right", 1)) mouse("release", x, y, "right", 1)
+        val at = aim() ?: Offset(x, y)
+        if (mouse("press", at.x, at.y, "right", 1)) mouse("release", at.x, at.y, "right", 1)
     }
 
     private class Fingers(event: MotionEvent) {
@@ -173,6 +210,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 paired = false
+                pairedScroll = false
                 touchStoppedFling = !fling.isFinished
                 stopFling()
             }
@@ -185,7 +223,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                     cancel.recycle()
                 }
                 paired = true
-                if (dragging) mouse("release", event.x, event.y, "left", 1)
+                if (dragging) releaseDrag(event)
                 fingers = if (event.pointerCount == 2) Fingers(event) else null
                 pairAt = if (event.pointerCount == 2 && !held) event.eventTime else -1L
                 held = false
@@ -207,21 +245,38 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                     val last = fingers ?: return
                     val next = Fingers(event)
                     if (pairAt >= 0 && !next.moved(last, touchSlop)) return
+                    if (pairAt >= 0) {
+                        pairedScroll = trackpad && feed is ScreenFeed && feed.zoom.value.scale == 1f &&
+                            kotlin.math.abs(last.span - next.span) < touchSlop
+                    }
                     pairAt = -1L
-                    move(last.center, next.center, if (last.span > 0 && next.span > 0) next.span / last.span else 1f)
+                    val location = if (pairedScroll) aim() else null
+                    if (location != null) {
+                        val delta = last.center - next.center
+                        mouse("wheel", location.x, location.y, dx = delta.x, dy = delta.y)
+                    } else {
+                        val factor = if (last.span > 0 && next.span > 0) next.span / last.span else 1f
+                        move(last.center, next.center, factor)
+                    }
                     fingers = next
                     return
                 }
                 if (held && !dragging && hypot(event.x - holdX, event.y - holdY) > touchSlop) {
-                    dragging = mouse("press", holdX, holdY, "left", 1)
+                    val at = aim() ?: Offset(holdX, holdY)
+                    dragging = mouse("press", at.x, at.y, "left", 1)
                     held = dragging
                 }
-                if (dragging) mouse("move", event.x, event.y, "left")
+                if (dragging) {
+                    val at = aim(Offset(event.x - holdX, event.y - holdY)) ?: Offset(event.x, event.y)
+                    mouse("move", at.x, at.y, "left")
+                    holdX = event.x
+                    holdY = event.y
+                }
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) {
-                    mouse("release", event.x, event.y, "left", 1)
+                    releaseDrag(event)
                 } else if (held && event.actionMasked == MotionEvent.ACTION_UP) {
                     rightClick(holdX, holdY)
                 }
@@ -231,6 +286,12 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 pairAt = -1L
             }
         }
+    }
+
+    private fun releaseDrag(event: MotionEvent?) {
+        val at = aim() ?: Offset(event?.x ?: holdX, event?.y ?: holdY)
+        mouse("release", at.x, at.y, "left", 1)
+        dragging = false
     }
 
     private fun flingFrame() {
@@ -249,6 +310,8 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     }
 
     override fun onDetachedFromWindow() {
+        if (dragging) releaseDrag(null)
+        clearAim()
         stopFling()
         super.onDetachedFromWindow()
     }

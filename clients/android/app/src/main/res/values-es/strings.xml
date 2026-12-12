@@ -409,6 +409,8 @@
     <string name="screen_display">Pantalla %1$d</string>
     <string name="screen_window">Ventana</string>
     <string name="screen_choose">Mostrar otra pantalla o ventana</string>
+    <string name="screen_trackpad">Trackpad</string>
+    <string name="screen_trackpad_hint">Desliza para mover, toca para hacer clic y mantén pulsado para arrastrar. Desplázate con dos dedos.</string>
     <string name="screen_whole">Mostrar toda la pantalla</string>
     <string name="screen_sharing_off">El uso compartido está desactivado en %1$s</string>
     <string name="computer_offline">%1$s está sin conexión</string>
