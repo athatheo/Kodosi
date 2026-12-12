@@ -625,6 +625,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>Ενεργοποίηση ήχου σε αυτήν τη συσκευή</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Σίγαση σε αυτήν τη συσκευή</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Αν δεν ακούς ήχο, βάλε το βίντεο σε παύση και συνέχισε την αναπαραγωγή.</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>Επιλογές σύνδεσης</translation>
     </message>

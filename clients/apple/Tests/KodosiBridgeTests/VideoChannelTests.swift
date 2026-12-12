@@ -1,3 +1,4 @@
+import AVFAudio
 import CoreGraphics
 import Foundation
 @testable import KodosiBridge
@@ -17,6 +18,39 @@ private struct ScreenDisplay: VideoDisplay {
 struct VideoChannelTests {
     private let channel = VideoChannel<String>()
     private let link = DocumentLink(commands: CommandSink(), session: "desktop", key: "screen")
+
+    @Test func `browser stereo preserves channels and the full signed sample range`() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2))
+        var samples = [Int16](repeating: 0, count: 960)
+        samples[0] = .min
+        samples[1] = .max
+        samples[958] = 16384
+        samples[959] = -16384
+        let packet = try #require(BrowserSound.stereo(samples, format: format))
+        #expect(packet.frameLength == 480)
+        let channels = try #require(packet.floatChannelData)
+        #expect(channels[0][0] == -1)
+        #expect(channels[1][0] == Float(Int16.max) / 32768)
+        #expect(channels[0][479] == 0.5)
+        #expect(channels[1][479] == -0.5)
+        #expect(BrowserSound.stereo([1, 2], format: format) == nil)
+    }
+
+    @Test func `a silenced video callback cannot reopen sound after a reconnect`() async throws {
+        _ = try #require(await channel.start(link))
+        let sound = BrowserSound(stream: 7) {}
+        channel.listen(sound)
+        let callback = try #require(link.video.sound)
+        let samples = [Int16](repeating: 0, count: 960)
+        samples.withUnsafeBufferPointer { callback(6, $0) }
+        #expect(sound.waiting)
+        sound.stop()
+        channel.listen(nil)
+        #expect(link.video.sound == nil)
+        channel.stop()
+        samples.withUnsafeBufferPointer { callback(7, $0) }
+        #expect(sound.waiting)
+    }
 
     /// Parameter sets and a slice header from Kodosi's H.264 encoder.
     /// The display double controls decode success and never reads pixels.

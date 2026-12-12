@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 
 struct kodosi_video_frame_t;
 
@@ -55,6 +56,7 @@ public:
     [[nodiscard]] virtual bool take(const Frame& frame) noexcept = 0;
     virtual void hand(QByteArrayView message) noexcept = 0;
     virtual void stale(bool stale) noexcept = 0;
+    virtual void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept = 0;
 };
 
 class VideoWatcher {
@@ -210,6 +212,7 @@ private:
     static std::int32_t videoFrame(const char*, const kodosi_video_frame_t*, void*) noexcept;
     static void videoMessage(const char*, const std::uint8_t*, std::uintptr_t, void*) noexcept;
     static void videoStale(const char*, bool, void*) noexcept;
+    static void videoSound(const char*, std::uint32_t, const std::int16_t*, std::uintptr_t, void*) noexcept;
 };
 
 }

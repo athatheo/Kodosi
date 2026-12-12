@@ -1,17 +1,127 @@
 #include "canvas/BrowserVideo.hpp"
+#include "canvas/BrowserSound.hpp"
 #include "presentation/CanvasModel.hpp"
 
+#include <QAudioSink>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QMediaDevices>
 #include <QSet>
 
 #include <algorithm>
 #include <utility>
 
 namespace kodosi {
+struct BrowserVideo::Listener {
+    explicit Listener(quint32 stream)
+        : sound(std::make_shared<BrowserSound>(stream))
+    {
+    }
+
+    ~Listener()
+    {
+        sound->mute();
+        if (output)
+            output->reset();
+    }
+
+    std::shared_ptr<BrowserSound> sound;
+    QMediaDevices devices;
+    QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    std::unique_ptr<QAudioSink> output;
+    QTimer quiet;
+    bool waiting = true;
+};
+
 BrowserVideo::BrowserVideo(QQuickItem* parent)
     : StreamVideo(QStringLiteral("browser"), parent)
 {
+    connect(this, &StreamVideo::soundReady, this, &BrowserVideo::play);
+    connect(this, &StreamVideo::watchEnded, this, [this] {
+        mute();
+        if (m_window.remove(QStringLiteral("selection")))
+            emit windowChanged();
+    });
+}
+
+BrowserVideo::~BrowserVideo() = default;
+
+bool BrowserVideo::waitingForSound() const
+{
+    return m_listener && m_listener->waiting;
+}
+
+void BrowserVideo::toggleSound()
+{
+    if (listening()) {
+        mute();
+        return;
+    }
+    const auto selection = m_window.value(QStringLiteral("selection"));
+    if (!watching() || offline() || selection.isNull())
+        return;
+    m_listener = std::make_unique<Listener>(++m_nextListener);
+    connect(&m_listener->devices, &QMediaDevices::audioOutputsChanged, this, [this] {
+        if (m_listener && m_listener->device != QMediaDevices::defaultAudioOutput())
+            mute();
+    });
+    connect(&m_listener->quiet, &QTimer::timeout, this, [this] {
+        if (!m_listener || !m_listener->output)
+            return;
+        if (m_listener->output->state() == QtAudio::StoppedState) {
+            mute();
+            return;
+        }
+        if (m_listener->sound->idle()) {
+            m_listener->quiet.stop();
+            m_listener->output->reset();
+            m_listener->output.reset();
+        }
+    });
+    listen(m_listener->sound);
+    post({ { QStringLiteral("type"), QStringLiteral("listen") },
+        { QStringLiteral("selection"), selection.toLongLong() },
+        { QStringLiteral("stream"), static_cast<qint64>(m_nextListener) } });
+    emit listeningChanged();
+}
+
+void BrowserVideo::mute()
+{
+    if (!m_listener)
+        return;
+    listen(nullptr);
+    m_listener.reset();
+    if (watching()) {
+        post({ { QStringLiteral("type"), QStringLiteral("listen") },
+            { QStringLiteral("selection"), m_window.value(QStringLiteral("selection")).toLongLong() } });
+    }
+    emit listeningChanged();
+}
+
+void BrowserVideo::play(quint32 stream)
+{
+    if (!m_listener || m_listener->sound->stream != stream || m_listener->output)
+        return;
+    QAudioFormat format;
+    format.setSampleRate(48000);
+    format.setChannelCount(2);
+    format.setSampleFormat(QAudioFormat::Int16);
+    auto& output = m_listener->output;
+    output = std::make_unique<QAudioSink>(m_listener->device, format);
+    if (output->isNull()) {
+        mute();
+        return;
+    }
+    output->start([sound = m_listener->sound](QSpan<qint16> data) {
+        sound->pull({ data.data(), static_cast<std::size_t>(data.size()) });
+    });
+    if (output->state() == QtAudio::StoppedState) {
+        mute();
+        return;
+    }
+    m_listener->quiet.start(250);
+    m_listener->waiting = false;
+    emit listeningChanged();
 }
 
 void BrowserVideo::take(const QJsonObject& message)
@@ -42,6 +152,8 @@ void BrowserVideo::take(const QJsonObject& message)
     if (!icons.isEmpty() || !m_icons.isEmpty())
         keepIcons(icons, state.value(QStringLiteral("tabs")).toArray());
     auto window = state.toVariantMap();
+    if (window.value(QStringLiteral("selection")) != m_window.value(QStringLiteral("selection")))
+        mute();
     if (window != m_window) {
         m_window = std::move(window);
         emit windowChanged();
@@ -61,6 +173,7 @@ void BrowserVideo::setPointers(QVariantList pointers)
 
 void BrowserVideo::forget()
 {
+    mute();
     setPointers({});
     if (!m_window.isEmpty()) {
         m_window.clear();

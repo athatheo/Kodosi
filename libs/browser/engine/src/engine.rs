@@ -32,6 +32,10 @@ const RELOAD_WAIT: Duration = Duration::from_mins(1);
 pub(crate) const OPAQUE_WHITE: u32 = 0xFFFF_FFFF;
 const SEEN_FRAME_RATE: c_int = 60;
 const UNSEEN_FRAME_RATE: c_int = 4;
+// An audible background tab can stay visible to the compositor until
+// Chromium releases its loopback stream. A long interval also delays
+// the first animation after switching back. Keep that interval at 50 ms.
+const BACKGROUND_FRAME_RATE: c_int = 20;
 
 static BLOCKED_REPORT: AtomicBool = AtomicBool::new(false);
 
@@ -60,7 +64,9 @@ wrap_app! {
             let (None, Some(command_line)) = (process_type, command_line) else {
                 return;
             };
-            command_line.append_switch(Some(&"mute-audio".into()));
+            // CEF must still receive WebContents audio. Chromium's null output
+            // keeps it off the host's speakers, including unobserved tabs.
+            command_line.append_switch(Some(&"disable-audio-output".into()));
             command_line.append_switch(Some(&"hide-crash-restore-bubble".into()));
             if cfg!(target_os = "linux") {
                 command_line.append_switch_with_value(
@@ -205,6 +211,7 @@ pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
 
 pub(crate) struct Shared {
     pub size: Cell<Size>,
+    pub sound: crate::sound::Output,
     settling: Cell<Option<Settling>>,
     pub capture: RefCell<Option<Capture>>,
     pub layer: RefCell<Option<Layer>>,
@@ -239,6 +246,7 @@ impl Shared {
     fn new(size: Size) -> Rc<Self> {
         Rc::new(Self {
             size: Cell::new(size),
+            sound: Default::default(),
             settling: Cell::default(),
             capture: RefCell::default(),
             layer: RefCell::default(),
@@ -455,6 +463,7 @@ impl TabChange {
         {
             host.set_focus(0);
             host.was_hidden(1);
+            host.set_windowless_frame_rate(BACKGROUND_FRAME_RATE);
         }
         if let Some(tab) = self.show {
             show_tab(tab);
@@ -464,8 +473,22 @@ impl TabChange {
 
 fn show_tab(tab: i64) {
     if let Some(host) = tab_host(tab) {
+        host.set_windowless_frame_rate(SEEN_FRAME_RATE);
         host.was_hidden(0);
         host.set_focus(1);
+        // Creation precedes the first watch. Starting at the background rate
+        // can leave the viewer waiting a full interval for its own layout.
+        if let Some(window) = with(|engine| {
+            let window = engine.tabs.get(&tab)?.window;
+            (!engine.shared_of(window)?.seen()).then_some(window)
+        })
+        .flatten()
+        {
+            let mut task = StartupTaskBuilder::new(tab);
+            if post_delayed_task(ThreadId::UI, Some(&mut task), STARTUP_MS) == 0 {
+                draw_rate(window);
+            }
+        }
     }
 }
 
@@ -634,10 +657,11 @@ impl Engine {
                 target: tab.target.clone(),
                 title: tab.title.clone(),
                 address: tab.address.clone(),
-                active: self
+                selection: self
                     .windows
                     .get(&tab.window)
-                    .is_some_and(|window| window.focus.active == Some(*id)),
+                    .filter(|window| window.focus.active == Some(*id) && !window.closing)
+                    .map(|window| window.shared.sound.selection()),
                 loading: tab.loading,
                 blocked: filters::blocked(*id),
             })
@@ -690,6 +714,9 @@ impl Engine {
                 let kept = match self.windows.get_mut(&window) {
                     Some(known) if !known.closing && !quitting => {
                         change = known.focus.created(id, focus);
+                        if change.show.is_some() {
+                            known.shared.sound.retire();
+                        }
                         true
                     }
                     _ => false,
@@ -792,6 +819,7 @@ impl Engine {
         if let Some(window) = self.windows.get_mut(&tab.window) {
             if window.focus.active == Some(browser) {
                 window.focus.active = next;
+                window.shared.sound.retire();
                 changed = true;
                 if !window.closing {
                     show = next;
@@ -832,6 +860,7 @@ impl Engine {
             return Vec::new();
         };
         known.closing = true;
+        known.shared.sound.retire();
         self.link.stop(window, false);
         self.link.stop(window, true);
         self.link.forget_layer(window);
@@ -1034,6 +1063,23 @@ fn run(command: ToEngine) {
             size,
         } => open_window(window, &address, size),
         ToEngine::Resize { window, size } => resize(window, size),
+        ToEngine::Listen {
+            window,
+            selection,
+            stream,
+        } => {
+            with(|engine| {
+                if let Some(known) = engine.windows.get(&window)
+                    && !known.closing
+                    && let Some(tab) = known.focus.active
+                {
+                    known
+                        .shared
+                        .sound
+                        .listen(window, tab, selection, stream, &engine.link.sound);
+                }
+            });
+        }
         ToEngine::Capture { .. }
         | ToEngine::Format { .. }
         | ToEngine::Stop { .. }
@@ -1226,7 +1272,7 @@ wrap_task! {
             let browser = with(|engine| {
                 let tab = engine.tabs.get(&self.tab)?;
                 let window = engine.windows.get(&tab.window)?;
-                (!window.shared.seen()).then(|| tab.browser.clone())
+                (window.focus.active == Some(self.tab) && !window.shared.seen()).then(|| tab.browser.clone())
             })
             .flatten();
             if let Some(host) = browser.and_then(|browser| browser.host()) {
@@ -1237,9 +1283,12 @@ wrap_task! {
 }
 
 fn draw_rate(window: i64) {
-    let Some((browsers, seen)) = with(|engine| {
-        let shared = engine.shared_of(window)?;
-        Some((engine.browsers_of(window), shared.seen()))
+    let Some((browser, seen)) = with(|engine| {
+        let window = engine.windows.get(&window)?;
+        Some((
+            engine.browser_of(window.focus.active?)?,
+            window.shared.seen(),
+        ))
     })
     .flatten() else {
         return;
@@ -1249,10 +1298,8 @@ fn draw_rate(window: i64) {
     } else {
         UNSEEN_FRAME_RATE
     };
-    for browser in browsers {
-        if let Some(host) = browser.host() {
-            host.set_windowless_frame_rate(rate);
-        }
+    if let Some(host) = browser.host() {
+        host.set_windowless_frame_rate(rate);
     }
 }
 
@@ -1306,8 +1353,10 @@ fn still(_window: i64) {}
 fn activate(tab: i64) {
     let change = with(|engine| {
         let window = engine.tabs.get(&tab)?.window;
-        let change = engine.windows.get_mut(&window)?.focus.select(tab);
+        let known = engine.windows.get_mut(&window)?;
+        let change = known.focus.select(tab);
         if change.show.is_some() {
+            known.shared.sound.retire();
             // Selection controls both input routing and the next capture.
             engine.report();
         }
@@ -1495,22 +1544,8 @@ pub(crate) fn after_created(browser: &mut Browser, origin: Origin) {
         return;
     };
     let id = i64::from(browser.identifier());
-    if let Origin::Tab { window, .. } = origin {
+    if matches!(origin, Origin::Tab { .. }) {
         change.apply();
-        // Creation precedes the first watch. Starting at the background rate
-        // can leave the viewer waiting a full interval for its own layout.
-        if with(|engine| {
-            engine
-                .windows
-                .get(&window)
-                .is_some_and(|w| !w.shared.seen())
-        }) == Some(true)
-        {
-            let mut task = StartupTaskBuilder::new(id);
-            if post_delayed_task(ThreadId::UI, Some(&mut task), STARTUP_MS) == 0 {
-                draw_rate(window);
-            }
-        }
     }
     let Some(host) = browser.host() else {
         return;

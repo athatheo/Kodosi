@@ -9,6 +9,7 @@ use crate::viewer;
 
 pub const SHARD: u8 = 0x01;
 pub const REPORT: u8 = 0x02;
+pub const SOUND: u8 = 0x03;
 pub const REPORT_EVERY: Duration = Duration::from_millis(5);
 const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
 const REPORT_HEADER: usize = 1 + 2 + 1;
@@ -41,6 +42,25 @@ pub fn route(datagram: &[u8]) -> Option<(u8, u16)> {
     let kind = *datagram.first()?;
     let flow = u16::from_be_bytes(datagram.get(1..3)?.try_into().ok()?);
     Some((kind, flow))
+}
+
+// One Opus packet fits in a single datagram. It has its own clock and
+// must not advance the video sequence or trigger shard retransmission.
+pub fn sound(flow: u16, message: &[u8]) -> Bytes {
+    let mut packet = BytesMut::with_capacity(3 + message.len());
+    packet.put_u8(SOUND);
+    packet.put_u16(flow);
+    packet.put_slice(message);
+    packet.freeze()
+}
+
+pub fn take_sound(flow: u16, datagram: &Bytes) -> Option<Bytes> {
+    if route(datagram) != Some((SOUND, flow)) {
+        return None;
+    }
+    let message = datagram.slice(3..);
+    crate::sound::Packet::decode(&message)?;
+    Some(message)
 }
 
 pub fn frame_id(message: &[u8]) -> Option<u32> {

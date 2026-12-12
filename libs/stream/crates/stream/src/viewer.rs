@@ -11,6 +11,7 @@ use crate::{Codec, FrameKind, Region};
 pub const JSON: u8 = 0;
 pub const FRAME: u8 = 1;
 pub const UNCHANGED: u8 = 2;
+pub const SOUND: u8 = 3;
 const FRAME_HEADER: usize = 1 + 4 + 1 + 1;
 pub(crate) const KEY: u8 = 1;
 pub(crate) const ANCHOR: u8 = 2;

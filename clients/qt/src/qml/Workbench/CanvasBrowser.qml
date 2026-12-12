@@ -57,7 +57,15 @@ Item {
         picking = "";
         pickFiles();
     }
-    onVisibleChanged: pickFiles()
+    onVisibleChanged: {
+        if (!visible)
+            video.mute();
+        pickFiles();
+    }
+    onOfflineChanged: {
+        if (offline)
+            video.mute();
+    }
     Connections {
         target: Models.DesktopFiles
 
@@ -166,7 +174,7 @@ Item {
                 id: tabsArea
 
                 x: 6
-                width: Math.max(0, Math.min(contentWidth, strip.width - x - newTab.width - signIns.width - 14))
+                width: Math.max(0, Math.min(contentWidth, strip.width - x - newTab.width - sound.width - signIns.width - 16))
                 height: 26
                 anchors.verticalCenter: parent.verticalCenter
                 contentWidth: tabRow.implicitWidth
@@ -333,6 +341,21 @@ Item {
                 Accessible.name: qsTr("New tab")
                 objectName: "canvas.browser.newTab"
                 onClicked: root.newTab()
+            }
+            KIconButton {
+                id: sound
+
+                anchors.right: signIns.left
+                anchors.rightMargin: 2
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "speaker"
+                size: 26
+                active: video.listening
+                open: video.waitingForSound && (soundDelay.running || soundHint.running)
+                enabled: video.listening || (!root.offline && root.parts.selection != null)
+                Accessible.name: active ? qsTr("Mute on this device") : qsTr("Turn on sound on this device")
+                objectName: "canvas.browser.sound"
+                onClicked: video.toggleSound()
             }
             KIconButton {
                 id: signIns
@@ -1067,6 +1090,37 @@ Item {
                         font.pixelSize: KodosiTheme.fontCaption
                     }
                 }
+            }
+            Timer {
+                id: soundDelay
+
+                interval: 1000
+                running: video.waitingForSound
+                onTriggered: soundHint.restart()
+            }
+            Timer {
+                id: soundHint
+
+                interval: 4000
+            }
+            PlainLabel {
+                anchors.top: parent.top
+                anchors.topMargin: 12
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(0, Math.min(implicitWidth, parent.width - 24))
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                leftPadding: 16
+                rightPadding: 16
+                topPadding: 9
+                bottomPadding: 9
+                font.pixelSize: KodosiTheme.fontFootnote
+                text: qsTr("If there’s no sound, pause the video and play it again.")
+                opacity: root.live && video.waitingForSound && !soundDelay.running && soundHint.running ? 1 : 0
+                visible: opacity > 0
+                background: Raised { radius: 16; fill: KodosiTheme.lifted; elevation: 2 }
+
+                Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
             }
             KMenu {
                 id: pageMenu

@@ -623,6 +623,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>在此设备上开启声音</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>在此设备上静音</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>如果没有声音，请暂停视频后再继续播放。</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>登录选项</translation>
     </message>

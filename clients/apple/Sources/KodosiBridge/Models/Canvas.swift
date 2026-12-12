@@ -421,6 +421,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     public var tabs: [Tab] = []
+    public var selection: UInt32?
     public var width = 0
     public var height = 0
     public var shape = ""
@@ -439,6 +440,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tabs = try container.decodeIfPresent([Tab].self, forKey: .tabs) ?? []
+        selection = try container.decodeIfPresent(UInt32.self, forKey: .selection)
         width = try container.decode(Int.self, forKey: .width)
         height = try container.decode(Int.self, forKey: .height)
         shape = try container.decode(String.self, forKey: .shape)
@@ -450,7 +452,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, width, height, shape, menu, dialog, chooser, layer, adblock
+        case tabs, selection, width, height, shape, menu, dialog, chooser, layer, adblock
     }
 }
 

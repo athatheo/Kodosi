@@ -330,6 +330,10 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   sesiones privadas. En macOS, si el sistema restringe el acceso a los datos de un navegador
   (como Safari), haz clic en **Permitir…** junto a ese navegador para conceder Acceso total al
   disco.
+- El sonido está desactivado al principio. Pulsa el icono del altavoz para escuchar la pestaña
+  activa en este dispositivo. Si ya se está reproduciendo un vídeo, quizá tengas que pausarlo y
+  reanudarlo. Los controles de reproducción afectan a todos. Al cambiar de pestaña, el sonido
+  vuelve a desactivarse.
 - El icono de llave muestra las opciones de inicio de sesión. Las llaves de acceso permanecen en
   el navegador original. Introduce el dominio exacto para copiar solo ese sitio o elige **Todos
   los sitios**. Los agentes de las sesiones privadas de este ordenador pueden usar los accesos

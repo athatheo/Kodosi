@@ -44,6 +44,10 @@ Werbeblockers von den Einstellungen deines Computers getrennt, sodass andere Tei
 Werbeblocker nicht ausschalten und deine ausgenommenen Websites nicht sehen können. Canvas-Dateien
 sind reguläre Dateien auf dem Host-Computer.
 
+Alle in der Session können den aktiven Tab hören. Auf jedem Gerät ist der Ton anfangs aus. Wenn
+du ihn einschaltest, aktiviert Kodosi weder das Mikrofon des Hostcomputers noch erfasst es den Ton
+anderer Apps.
+
 HTML-Seiten und Live-Dokumentansichten laufen in einem isolierten Frame ohne Netzwerkzugriff, ohne
 Dateizugriff und ohne dauerhaften Speicher. Solange ein geteilter Browser aktiv ist, binden sein
 Debug-Port und der Treiber-Port jedes Fensters an `127.0.0.1` oder `::1`, sodass andere lokale

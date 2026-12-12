@@ -40,6 +40,9 @@ keep ad-blocking controls separate from your computer's settings, so participant
 your computer's ad blocker or see your excluded sites. Canvas files are regular files on the host
 computer.
 
+Anyone in the session can listen to the active tab. Each device starts muted. Turning on sound
+in the browser does not start the host’s microphone or capture sound from other apps.
+
 HTML pages and live document views run inside an isolated frame with no network access, no file
 access, and no persistent storage. While a shared browser is awake, its debug port and each
 window's driver port bind to `127.0.0.1` or `::1`, which means other local OS user accounts on

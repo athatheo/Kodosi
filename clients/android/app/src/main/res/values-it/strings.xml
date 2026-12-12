@@ -427,6 +427,9 @@
     <string name="choose_file">Scegli un file</string>
     <string name="browser_menu">Menu della pagina</string>
     <string name="shared">Condiviso</string>
+    <string name="browser_listen">Attiva l’audio su questo dispositivo</string>
+    <string name="browser_mute">Disattiva l’audio su questo dispositivo</string>
+    <string name="browser_sound_hint">Se non senti l’audio, metti in pausa il video e riprendi la riproduzione.</string>
     <string name="browser_sign_in_options">Opzioni di accesso</string>
     <string name="browser_passkey_help">Qui le passkey non sono disponibili. Sul sito scegli un altro metodo, come un codice o la conferma nella sua app.</string>
     <string name="browser_private_sign_ins">Per le sessioni private puoi copiare gli accessi in Impostazioni › Browser sul computer su cui è in esecuzione questa sessione.</string>

@@ -342,6 +342,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   Websitedaten in privaten Sessions. Wenn macOS den Zugriff auf die Daten eines Browsers
   einschränkt (etwa bei Safari), klicke neben dem Browser auf **Erlauben…**, um
   Festplattenvollzugriff zu gewähren.
+- Der Ton ist anfangs aus. Über das Lautsprechersymbol hörst du den aktiven Tab auf diesem
+  Gerät. Läuft bereits ein Video, musst du es eventuell kurz anhalten und wieder starten. Die
+  Wiedergabe steuerst du für alle. Beim Tabwechsel geht der Ton wieder aus.
 - Über das Schlüsselsymbol findest du Anmeldeoptionen. Passkeys bleiben im ursprünglichen Browser.
   Gib die genaue Domain ein, um nur diese Website zu kopieren, oder wähle **Alle Websites**.
   Agenten in privaten Sessions auf diesem Computer können die kopierten Anmeldungen nutzen.

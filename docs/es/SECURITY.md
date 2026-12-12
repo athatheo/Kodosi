@@ -43,6 +43,10 @@ controles de bloqueo de anuncios separados de los ajustes de tu ordenador, así 
 no pueden desactivar el bloqueador de tu ordenador ni ver tus sitios excluidos. Los archivos del
 lienzo son archivos normales en el ordenador anfitrión.
 
+Cualquier participante de la sesión puede escuchar la pestaña activa. El sonido empieza
+desactivado en cada dispositivo. Activarlo en el navegador no enciende el micrófono del equipo
+anfitrión ni captura el sonido de otras aplicaciones.
+
 Las páginas HTML y las vistas de documentos en directo se ejecutan dentro de un marco aislado sin
 acceso a la red, sin acceso a archivos y sin almacenamiento persistente. Mientras un navegador
 compartido está activo, su puerto de depuración y el puerto del controlador de cada ventana

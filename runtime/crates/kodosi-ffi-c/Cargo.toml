@@ -18,6 +18,7 @@ talk = ["kodosi-runtime/talk"]
 [dependencies]
 kodosi-runtime = {path = "../..", default-features = false}
 kodosi-os = {workspace = true}
+stream = { path = "../../../libs/stream/crates/stream", features = ["sound"] }
 bytes = {workspace = true}
 uuid = {workspace = true}
 

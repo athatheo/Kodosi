@@ -625,6 +625,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>Activar el sonido en este dispositivo</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Silenciar en este dispositivo</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Si no hay sonido, pausa el vídeo y reanuda la reproducción.</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>Opciones de inicio de sesión</translation>
     </message>

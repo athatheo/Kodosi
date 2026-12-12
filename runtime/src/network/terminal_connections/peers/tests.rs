@@ -319,6 +319,16 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
     assert_eq!(rate.first(), Some(&stream::viewer::JSON));
     assert!(String::from_utf8_lossy(&rate[1..]).contains("\"rate\""));
 
+    let sound = stream::sound::Packet {
+        stream: 42,
+        number: 123,
+        opus: Bytes::from_static(&[0xf4, 0xff, 0xfe]),
+    }
+    .for_listener(42);
+    assert!(flow.take(sound.to_vec()).is_ok());
+    let arrived = tokio::time::timeout(Duration::from_secs(5), shown.recv()).await;
+    assert_eq!(arrived.unwrap().unwrap(), sound);
+
     tokio::time::sleep(Duration::from_millis(300)).await;
     let mut next = vec![stream::viewer::FRAME, 0, 0, 0, 2, 0, 0];
     next.extend((0..5_000_u32).map(|byte| byte.to_be_bytes()[3]));

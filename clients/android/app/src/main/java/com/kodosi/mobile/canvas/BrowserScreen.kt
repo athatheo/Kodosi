@@ -134,7 +134,9 @@ import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
 import java.text.NumberFormat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
 @Composable
@@ -154,6 +156,18 @@ fun BrowserScreen(
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
     val feed = remember(session) { model.video.browser(session) }
     val window by feed.window.collectAsStateWithLifecycle()
+    val sound by feed.sound.collectAsStateWithLifecycle()
+    var soundHint by remember(feed) { mutableStateOf(false) }
+    LaunchedEffect(sound) {
+        soundHint = false
+        val listener = sound ?: return@LaunchedEffect
+        delay(1000)
+        if (listener.waiting) {
+            soundHint = true
+            withTimeoutOrNull(4000) { listener.awaitSound() }
+            soundHint = false
+        }
+    }
     val icons by feed.icons.collectAsStateWithLifecycle()
     val picture by feed.picture.collectAsStateWithLifecycle()
     val live by feed.live.collectAsStateWithLifecycle()
@@ -180,6 +194,10 @@ fun BrowserScreen(
         }.ifEmpty { browser.tabs }
     }
     val awake = browser.state != "asleep" && window.isNotEmpty()
+    val canListen = awake && !offline && browser.problem == null && failure == null && "selection" in window
+    LaunchedEffect(feed, canListen) {
+        if (!canListen) feed.stopListening()
+    }
     val adblock = window["adblock"] as? JsonObject
     val adblockEnabled = adblock?.get("enabled")?.toString() != "false"
     val adblockPaused = adblockEnabled && adblock?.flag("paused") == true
@@ -299,6 +317,14 @@ fun BrowserScreen(
                     keyboard?.show()
                 },
                 enabled = awake
+            )
+            ActionIcon(
+                AppSymbol.SPEAKER,
+                if (sound == null) R.string.browser_listen else R.string.browser_mute,
+                { feed.toggleSound(context) },
+                enabled = canListen || sound != null,
+                open = sound != null,
+                solid = sound != null
             )
             ActionIcon(AppSymbol.KEY, R.string.browser_sign_in_options, { signInHelp = true }, enabled = awake)
         }
@@ -503,6 +529,16 @@ fun BrowserScreen(
 
                         BrowserShows.LIVE, BrowserShows.RESTING -> Unit
                     }
+                }
+                if (soundHint && sound != null && shows == BrowserShows.LIVE) {
+                    Text(
+                        stringResource(R.string.browser_sound_hint),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp)
+                            .raised(colors, RoundedCornerShape(16.dp), fill = colors.lifted)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        style = KodosiType.footnote,
+                        color = colors.ink
+                    )
                 }
                 ReconnectingNotice(
                     shows == BrowserShows.RESTING,

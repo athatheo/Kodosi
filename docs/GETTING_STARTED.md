@@ -299,6 +299,9 @@ copper dot whenever something is new:
   logins and site data across private sessions. On macOS, if the OS restricts access to a
   browser's data (such as Safari), click **Allow…** next to that browser to grant Full Disk
   Access.
+- Sound starts off. Use the speaker icon to hear the active tab on this device. If a video is
+  already playing, you may need to pause and resume it. Playback controls affect everyone.
+  Switching tabs turns sound off again.
 - Use the key icon for sign-in options. Passkeys stay in the original browser. Enter the exact
   domain to copy just that site, or select **All sites**. Agents in private sessions on this
   computer can use copied sign-ins.

@@ -5,6 +5,7 @@ mod flow;
 mod frame;
 pub mod media;
 mod pace;
+pub mod sound;
 pub mod viewer;
 
 pub use codec::{Codec, Decoder, Format, Viewing, choose};

@@ -1554,6 +1554,10 @@ pub(super) fn left_profiles(data_root: &Path, returning: &HashSet<Uuid>) -> Vec<
 }
 
 impl Viewed for shared_browser::Pipe {
+    // Keep backpressure at the browser mailbox, where stale sound can
+    // expire and superseded pictures can still be retired.
+    const OUTGOING: usize = 4;
+
     async fn send(&self, message: Vec<u8>) -> bool {
         Self::send(self, &message).await.is_ok()
     }

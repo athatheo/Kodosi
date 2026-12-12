@@ -20,6 +20,7 @@ pub(crate) struct Link {
     reports: mpsc::Sender<Message>,
     layers: Arc<Layers>,
     frames: mpsc::Sender<Queued>,
+    pub(crate) sound: mpsc::Sender<crate::sound::Chunk>,
     active: Arc<Mutex<HashMap<i64, Active>>>,
 }
 
@@ -112,7 +113,7 @@ impl Link {
             let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
             *active = tabs
                 .iter()
-                .filter(|tab| tab.active)
+                .filter(|tab| tab.selection.is_some())
                 .map(|tab| {
                     let page = active
                         .remove(&tab.window)
@@ -211,6 +212,7 @@ impl stream_encode::Output for Pictures {
 pub(crate) fn connect(address: Address) -> Link {
     let (reports, waiting_reports) = mpsc::channel(REPORTS_WAITING);
     let (frames, waiting_frames) = mpsc::channel(FRAMES_WAITING);
+    let (sound, hearing) = mpsc::channel(6);
     let layers = Arc::<Layers>::default();
     let updates = Arc::clone(&layers);
     let started = std::thread::Builder::new()
@@ -220,7 +222,13 @@ pub(crate) fn connect(address: Address) -> Link {
                 .enable_all()
                 .build();
             if let Ok(runtime) = runtime {
-                runtime.block_on(carry(address, waiting_reports, waiting_frames, updates));
+                runtime.block_on(carry(
+                    address,
+                    waiting_reports,
+                    waiting_frames,
+                    hearing,
+                    updates,
+                ));
             }
             crate::engine::post(ToEngine::Quit);
         });
@@ -230,6 +238,7 @@ pub(crate) fn connect(address: Address) -> Link {
     Link {
         reports,
         layers,
+        sound,
         frames,
         active: Arc::default(),
     }
@@ -239,6 +248,7 @@ async fn carry(
     address: Address,
     mut reports: mpsc::Receiver<Message>,
     mut frames: mpsc::Receiver<Queued>,
+    mut hearing: mpsc::Receiver<crate::sound::Chunk>,
     layers: Arc<Layers>,
 ) {
     let url = format!("ws://127.0.0.1:{}{}", address.port, address.path());
@@ -261,17 +271,28 @@ async fn carry(
             },
             layer = layers.next() => Some(layer),
             report = reports.recv() => report,
-            frame = frames.recv() => match frame {
-                Some(queued) => match queued.current() {
-                    Some(message) => Some(message),
-                    None => continue,
-                },
-                None => return,
-            },
+            media = next_media(&mut frames, &mut hearing) => media,
         };
         let Some(outgoing) = outgoing else { return };
         if sink.send(outgoing).await.is_err() {
             return;
+        }
+    }
+}
+
+// Reports precede media. Give pictures and audio equal access when
+// several windows are producing both, skipping retired producers.
+async fn next_media(
+    frames: &mut mpsc::Receiver<Queued>,
+    hearing: &mut mpsc::Receiver<crate::sound::Chunk>,
+) -> Option<Message> {
+    loop {
+        let message = tokio::select! {
+            chunk = hearing.recv() => chunk?.encode().map(Message::binary),
+            frame = frames.recv() => frame?.current(),
+        };
+        if message.is_some() {
+            return message;
         }
     }
 }
@@ -288,6 +309,7 @@ mod tests {
             Link {
                 reports,
                 layers: Arc::default(),
+                sound: mpsc::channel(1).0,
                 frames,
                 active: Arc::default(),
             },
@@ -303,7 +325,7 @@ mod tests {
             target: None,
             title: String::new(),
             address: String::new(),
-            active: true,
+            selection: Some(1),
             loading: false,
             blocked: 0,
         }

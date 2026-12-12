@@ -87,8 +87,27 @@ fn call(
     inbox: &mut mpsc::Receiver<Shown>,
     took: &mpsc::Sender<Took>,
 ) {
+    let mut playback = stream::sound::Playback::default();
     while let Some(next) = inbox.blocking_recv() {
         let answer = match next {
+            Shown::Sound(message) => {
+                let Some(callback) = state.callbacks.on_video_sound else {
+                    continue;
+                };
+                state
+                    .video_call(watch, || {
+                        playback.push(&message, |stream, pcm| unsafe {
+                            callback(
+                                watch.pipe.as_ptr(),
+                                stream,
+                                pcm.as_ptr(),
+                                pcm.len(),
+                                state.userdata.get(),
+                            );
+                        });
+                    })
+                    .map(|()| None)
+            }
             Shown::Message(message) => state
                 .video_message(watch, message.get(1..).unwrap_or_default())
                 .map(|()| None),

@@ -67,6 +67,10 @@ public final class VideoPipes: Sendable {
         link(pipe)?.message(json)
     }
 
+    func sound(_ pipe: String, _ stream: UInt32, _ samples: UnsafeBufferPointer<Int16>) {
+        link(pipe)?.video.sound?(stream, samples)
+    }
+
     public func stale(_ pipe: String, _ stale: Bool) {
         link(pipe)?.stale(stale)
     }

@@ -1,4 +1,5 @@
 #include "SessionFixture.hpp"
+#include "canvas/BrowserSound.hpp"
 #include "canvas/BrowserSurface.hpp"
 #include "canvas/BrowserVideo.hpp"
 #include "canvas/ScreenVideo.hpp"
@@ -7,6 +8,7 @@
 #include "runtime/RuntimeBridge.hpp"
 
 #include <QBuffer>
+#include <QCursor>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -124,6 +126,7 @@ public:
     bool take(const Frame&) noexcept override { return true; }
     void hand(QByteArrayView) noexcept override { }
     void stale(bool) noexcept override { }
+    void sound(std::uint32_t, std::span<const std::int16_t>) noexcept override { }
 };
 
 QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype total, const QByteArray& data)
@@ -492,6 +495,41 @@ private slots:
         QVERIFY(first.value(QStringLiteral("more")).toBool());
         QCOMPARE(first.value(QStringLiteral("data")).toString().size() % 4, 0);
         QVERIFY(!commands.values.at(2).value(QStringLiteral("more")).toBool());
+    }
+
+    void browserSoundSurvivesPartialReadsAndStaysSilentAfterMute()
+    {
+        using namespace std::chrono_literals;
+        kodosi::BrowserSound sound(6);
+        const auto now = kodosi::BrowserSound::Clock::now();
+        std::array<std::int16_t, 960> packet;
+        packet.fill(8);
+        QVERIFY(sound.push(packet, now));
+        std::array<std::int16_t, 512> out;
+        sound.pull(out, now);
+        QCOMPARE(out.front(), 0);
+        packet.fill(-11);
+        QVERIFY(!sound.push(packet, now));
+        sound.pull(out, now);
+        QCOMPARE(out.back(), 8);
+        sound.pull(out, now);
+        QCOMPARE(out[447], 8);
+        QCOMPARE(out[448], -11);
+        sound.pull(out, now);
+        QCOMPARE(out.front(), -11);
+        sound.pull(out, now);
+        QCOMPARE(out[383], -11);
+        QCOMPARE(out[384], 0);
+        QVERIFY(!sound.idle());
+        QVERIFY(sound.idle());
+        QVERIFY(sound.push(packet, now));
+        sound.pull(out, now + 100ms);
+        QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
+        QVERIFY(!sound.push(packet, now + 110ms));
+        sound.mute();
+        sound.pull(out, now + 110ms);
+        QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
+        QVERIFY(!sound.push(packet, now + 110ms));
     }
 
     void movingBrowserPointersLeaveTheWindowAndChooserAlone()

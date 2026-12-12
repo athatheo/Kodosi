@@ -421,6 +421,9 @@
     <string name="choose_file">Datei auswählen</string>
     <string name="browser_menu">Seitenmenü</string>
     <string name="shared">Geteilt</string>
+    <string name="browser_listen">Ton auf diesem Gerät einschalten</string>
+    <string name="browser_mute">Ton auf diesem Gerät ausschalten</string>
+    <string name="browser_sound_hint">Wenn du nichts hörst, pausiere das Video und spiele es weiter.</string>
     <string name="browser_sign_in_options">Anmeldeoptionen</string>
     <string name="browser_passkey_help">Passkeys sind hier nicht verfügbar. Wähle auf der Website eine andere Methode, etwa einen Code oder die Bestätigung in der App.</string>
     <string name="browser_private_sign_ins">Für private Sessions kannst du auf dem Computer, auf dem diese Session läuft, unter „Einstellungen › Browser“ Anmeldungen kopieren.</string>

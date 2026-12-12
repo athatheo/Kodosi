@@ -23,6 +23,10 @@ pub(crate) enum ToWindow {
         #[serde(default)]
         chooser: Option<String>,
     },
+    Listen {
+        selection: u32,
+        stream: Option<u32>,
+    },
     Ack {
         frame: u32,
     },

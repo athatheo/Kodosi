@@ -623,6 +623,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>이 기기에서 소리 켜기</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>이 기기에서 음소거</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>소리가 나지 않으면 동영상을 일시 정지한 다음 다시 재생하세요.</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>로그인 방법</translation>
     </message>

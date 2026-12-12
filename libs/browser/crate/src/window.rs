@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -32,6 +32,7 @@ use crate::{
 
 const EVENTS: usize = 1024;
 const POINTER_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
+const SOUND_LIFETIME: Duration = Duration::from_millis(40);
 const TICK: Duration = Duration::from_millis(100);
 const SLEEP_AFTER: Duration = Duration::from_mins(10);
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
@@ -83,6 +84,7 @@ pub(crate) enum Event {
     },
     Close,
     Frame(EncodedFrame),
+    Sound(stream::sound::Packet, Instant),
     Still(Encoded),
     CaptureFailed,
     RefreshLayer,
@@ -175,7 +177,6 @@ impl Window {
             viewer: id,
             seat,
             closed,
-            after_motion: false,
             mailbox,
             events: self.events.clone(),
         })
@@ -261,7 +262,6 @@ pub struct Pipe {
     viewer: String,
     seat: u64,
     closed: oneshot::Receiver<()>,
-    after_motion: bool,
     mailbox: Arc<Mailbox>,
     events: mpsc::Sender<Event>,
 }
@@ -269,11 +269,50 @@ pub struct Pipe {
 #[derive(Default)]
 pub(crate) struct Mailbox {
     pub(crate) pictures: viewer::Pictures,
-    state: Mutex<Option<ToViewer>>,
+    waiting: Mutex<MailboxContents>,
     ready: Notify,
 }
 
+#[derive(Default)]
+struct MailboxContents {
+    state: Option<ToViewer>,
+    sound: VecDeque<(Instant, Bytes)>,
+    after_motion: bool,
+    after_sound: bool,
+}
+
+impl MailboxContents {
+    fn take_sound(&mut self) -> Option<Bytes> {
+        while let Some((at, message)) = self.sound.pop_front() {
+            if at.elapsed() <= SOUND_LIFETIME {
+                self.after_sound = true;
+                return Some(message);
+            }
+        }
+        None
+    }
+}
+
 impl Mailbox {
+    fn silence(&self) {
+        self.waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .sound
+            .clear();
+    }
+
+    fn listen(&self, message: Bytes, at: Instant) {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let queue = &mut waiting.sound;
+        if queue.len() == stream::sound::MAX_QUEUED {
+            queue.pop_front();
+        }
+        queue.push_back((at, message));
+        drop(waiting);
+        self.ready.notify_one();
+    }
+
     fn picture(&self, message: Bytes) -> bool {
         if !self.pictures.push(message) {
             return false;
@@ -283,8 +322,8 @@ impl Mailbox {
     }
 
     fn put(&self, mut state: State) {
-        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(ToViewer::State(earlier)) = waiting.take() {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ToViewer::State(earlier)) = waiting.state.take() {
             if state.copied.is_none() {
                 state.copied = earlier.copied;
             }
@@ -292,7 +331,7 @@ impl Mailbox {
                 state.icons.entry(tab).or_insert(icon);
             }
         }
-        *waiting = Some(ToViewer::State(Box::new(state)));
+        waiting.state = Some(ToViewer::State(Box::new(state)));
         drop(waiting);
         self.ready.notify_one();
     }
@@ -300,8 +339,10 @@ impl Mailbox {
     // A pending snapshot must keep its chooser, clipboard, icons and layer.
     // Subsequent motion supersedes only the same viewer's earlier coordinates.
     fn motion(&self, pointer: &Pointer) {
-        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let pointers = match waiting.get_or_insert_with(|| ToViewer::Motion { motion: Vec::new() })
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let pointers = match waiting
+            .state
+            .get_or_insert_with(|| ToViewer::Motion { motion: Vec::new() })
         {
             ToViewer::State(state) => &mut state.pointers,
             ToViewer::Motion { motion } => motion,
@@ -315,28 +356,39 @@ impl Mailbox {
         self.ready.notify_one();
     }
 
-    fn next(&self, after_motion: &mut bool) -> Option<Bytes> {
-        let mut waiting = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        // A tab change must precede its picture. Continuous cursor traffic
-        // should never keep a slow reader from reaching that picture.
-        if !matches!(*waiting, Some(ToViewer::State(_)))
-            && (*after_motion || waiting.is_none())
-            && let Some(frame) = self.pictures.take()
-        {
-            *after_motion = false;
-            return Some(frame);
+    fn next(&self) -> Option<Bytes> {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        // A tab switch always precedes its media. Otherwise interleave sound
+        // with visual updates, alternating motion and pictures under load.
+        if !matches!(waiting.state, Some(ToViewer::State(_))) {
+            if !waiting.after_sound
+                && let Some(sound) = waiting.take_sound()
+            {
+                return Some(sound);
+            }
+            if (waiting.after_motion || waiting.state.is_none())
+                && let Some(frame) = self.pictures.take()
+            {
+                waiting.after_motion = false;
+                waiting.after_sound = false;
+                return Some(frame);
+            }
         }
-        let update = waiting.take()?;
+        let Some(update) = waiting.state.take() else {
+            return waiting.take_sound();
+        };
+        waiting.after_motion = matches!(update, ToViewer::Motion { .. });
+        waiting.after_sound = false;
         drop(waiting);
-        *after_motion = matches!(update, ToViewer::Motion { .. });
         Some(update.encode())
     }
 
     #[cfg(test)]
     fn take(&self) -> Option<ToViewer> {
-        self.state
+        self.waiting
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .state
             .take()
     }
 }
@@ -356,11 +408,14 @@ impl Pipe {
 
     pub async fn receive(&mut self) -> Option<Bytes> {
         loop {
-            if let Some(message) = self.mailbox.next(&mut self.after_motion) {
-                return Some(message);
-            }
-            if self.closed.is_terminated() {
+            if !matches!(
+                self.closed.try_recv(),
+                Err(oneshot::error::TryRecvError::Empty)
+            ) {
                 return None;
+            }
+            if let Some(message) = self.mailbox.next() {
+                return Some(message);
             }
             tokio::select! {
                 () = self.mailbox.ready.notified() => {}
@@ -453,6 +508,7 @@ struct Seat {
     anchors: bool,
     still_since: Option<Instant>,
     needs_chooser_id: bool,
+    listener: Option<(u32, Instant)>,
 }
 
 impl Seat {
@@ -638,6 +694,9 @@ struct Live {
     layer: Layer,
     layer_revision: u32,
     next_frame: u32,
+    next_sound: u32,
+    sound: Option<u32>,
+    sent_sound: Option<u32>,
     used_at: Instant,
     control: Option<Control>,
     device: input::Device,
@@ -698,6 +757,9 @@ impl Live {
             layer: Layer::Coming,
             layer_revision: 0,
             next_frame: 0,
+            next_sound: 0,
+            sound: None,
+            sent_sound: None,
             used_at: now,
             control: None,
             device: input::Device::default(),
@@ -965,6 +1027,7 @@ impl Live {
                         anchors: false,
                         still_since: None,
                         needs_chooser_id: false,
+                        listener: None,
                     },
                 );
                 if let Some(left) = replaced {
@@ -1009,6 +1072,17 @@ impl Live {
             }
             Event::Close => {}
             Event::Frame(frame) => self.frame(frame),
+            Event::Sound(packet, at) => {
+                if self.sound == Some(packet.stream) && at.elapsed() <= SOUND_LIFETIME {
+                    for seat in self.seats.values() {
+                        if let Some((stream, since)) = seat.listener
+                            && at > since
+                        {
+                            seat.mailbox.listen(packet.for_listener(stream), at);
+                        }
+                    }
+                }
+            }
             Event::Still(picture) => self.still(picture),
             Event::CaptureFailed => {
                 self.stop_video();
@@ -1023,11 +1097,10 @@ impl Live {
             Event::NoLayer => self.take_video(),
             Event::RefreshTabs => {
                 let tabs = self.engine.latest_tabs(self.id);
-                let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
-                // Intermediate selections may have been coalesced.
-                if active == self.active {
-                    self.retire_tab();
-                }
+                let active = tabs
+                    .iter()
+                    .find(|tab| tab.selection.is_some())
+                    .map(|tab| tab.id);
                 return self.tabs(tabs, active);
             }
             Event::Tabs { tabs, active } => return self.tabs(tabs, active),
@@ -1168,6 +1241,9 @@ impl Live {
                 }
                 self.welcome(viewer);
             }
+            ToWindow::Listen { selection, stream } => {
+                self.listen(viewer, selection, stream, now);
+            }
             ToWindow::Ack { frame } => {
                 if let Some(seat) = self.seats.get_mut(viewer).filter(|seat| seat.hosts_layer()) {
                     seat.still_since = None;
@@ -1296,6 +1372,13 @@ impl Live {
     }
 
     fn retire_tab(&mut self) {
+        // The engine retires the producer before reporting the new selection.
+        self.sound = None;
+        self.sent_sound = None;
+        for seat in self.seats.values_mut() {
+            seat.listener = None;
+            seat.mailbox.silence();
+        }
         self.interrupt_input();
         self.dirty |= !self.state.pointers.is_empty();
         self.state.pointers.clear();
@@ -1326,7 +1409,8 @@ impl Live {
         let emptied = !self.state.tabs.is_empty() && tabs.is_empty();
         let before = self.reported.iter().find(|tab| Some(tab.id) == self.active);
         let after = tabs.iter().find(|tab| Some(tab.id) == active);
-        let switched = self.active != active;
+        let selection = after.and_then(|tab| tab.selection);
+        let switched = self.active != active || self.state.selection != selection;
         let changed_address = before.map(|tab| &tab.address) != after.map(|tab| &tab.address);
         let foreground = switched
             || changed_address
@@ -1340,6 +1424,7 @@ impl Live {
             self.dismiss_chooser();
         }
         self.active = active;
+        self.state.selection = selection;
         self.state.tabs = tabs
             .iter()
             .map(|tab| Tab {
@@ -1413,7 +1498,43 @@ impl Live {
             });
     }
 
+    fn listen(&mut self, viewer: &str, selection: u32, stream: Option<u32>, now: Instant) {
+        if self.state.selection == Some(selection)
+            && let Some(seat) = self.seats.get_mut(viewer)
+            && seat.watching.is_some()
+            && seat.listener.map(|(id, _)| id) != stream
+        {
+            seat.mailbox.silence();
+            seat.listener = stream.map(|id| (id, now));
+            self.update_sound();
+        }
+    }
+
+    fn update_sound(&mut self) {
+        let Some(selection) = self.state.selection else {
+            return;
+        };
+        if self.seats.values().any(|seat| seat.listener.is_some()) {
+            if self.sound.is_none() {
+                self.next_sound = self.next_sound.wrapping_add(1);
+                self.sound = Some(self.next_sound);
+            }
+        } else {
+            self.sound = None;
+        }
+        if self.sound != self.sent_sound
+            && self.configure(ToEngine::Listen {
+                window: self.id,
+                selection,
+                stream: self.sound,
+            })
+        {
+            self.sent_sound = self.sound;
+        }
+    }
+
     fn update_capture(&mut self) {
+        self.update_sound();
         let format = stream::choose(
             self.engine.encodable(),
             self.seats.values().filter_map(Seat::viewing),
@@ -2297,7 +2418,6 @@ mod tests {
             viewer: id.to_owned(),
             seat,
             closed,
-            after_motion: false,
             mailbox,
             events: mpsc::channel(1).0,
         }
@@ -2389,7 +2509,7 @@ mod tests {
                 target: Some("tab".to_owned()),
                 title: String::new(),
                 address: "about:blank".to_owned(),
-                active: true,
+                selection: Some(1),
                 loading: false,
                 blocked: 0,
             }],
@@ -2619,12 +2739,177 @@ mod tests {
                 target: None,
                 title: String::new(),
                 address: String::new(),
-                active: true,
+                selection: Some(1),
                 loading: false,
                 blocked: 0,
             }],
             active: Some(id),
         }
+    }
+
+    #[test]
+    fn busy_sound_motion_and_pictures_share_the_mailbox_after_a_tab_update() {
+        let mailbox = Mailbox::default();
+        let pointer = Pointer {
+            viewer: "viewer".into(),
+            person: "person".into(),
+            name: "name".into(),
+            x: 0.,
+            y: 0.,
+        };
+        let frame = Bytes::from_static(b"picture");
+        let sound = Bytes::from_static(b"sound");
+        mailbox.listen(sound.clone(), Instant::now());
+        mailbox.put(State::default());
+        assert_eq!(mailbox.next().unwrap()[0], viewer::JSON);
+        for _ in 0..8 {
+            assert!(mailbox.picture(frame.clone()));
+            mailbox.motion(&pointer);
+            mailbox.listen(sound.clone(), Instant::now());
+            assert_eq!(mailbox.next().unwrap(), sound);
+            assert_eq!(mailbox.next().unwrap()[0], viewer::JSON);
+            mailbox.motion(&pointer);
+            mailbox.listen(sound.clone(), Instant::now());
+            assert_eq!(mailbox.next().unwrap(), sound);
+            assert_eq!(mailbox.next().unwrap(), frame);
+        }
+    }
+
+    fn audio(stream: u32, number: u32) -> Event {
+        Event::Sound(
+            stream::sound::Packet {
+                stream,
+                number,
+                opus: Bytes::from_static(b"sound"),
+            },
+            Instant::now(),
+        )
+    }
+
+    fn listen(live: &mut Live, pipe: &Pipe, selection: u32, stream: Option<u32>) {
+        live.message(&pipe.viewer, ToWindow::Listen { selection, stream });
+    }
+
+    fn heard(pipe: &Pipe) -> Vec<(u32, u32)> {
+        pipe.mailbox
+            .waiting
+            .lock()
+            .unwrap()
+            .sound
+            .iter()
+            .map(|(_, message)| {
+                let packet = stream::sound::Packet::decode(message).unwrap();
+                (packet.stream, packet.number)
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn listening_belongs_to_a_watch_and_never_takes_control() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let local = join_from(&mut live, "computer", "me", true).await;
+        watch_hosting(&mut live, "computer", view(800, 600), true, true).await;
+        let mut phone = watching(&mut live, "phone").await;
+        let idle = join(&mut live, "tablet").await;
+        listen(&mut live, &idle, 1, Some(1));
+        assert!(live.sound.is_none());
+        let now = Instant::now();
+        live.listen("phone", 1, Some(9), now - Duration::from_millis(20));
+        let stream = live.sound.unwrap();
+        let before = now - Duration::from_millis(10);
+        live.listen("computer", 1, Some(5), before);
+        // Same clock reading as the new listener. Only the phone was
+        // already listening when this packet entered the host.
+        let packet = stream::sound::Packet {
+            stream,
+            number: 0,
+            opus: Bytes::from_static(b"sound"),
+        };
+        live.handle(Event::Sound(packet, before)).await;
+        live.handle(audio(stream, 1)).await;
+        assert_eq!(heard(&phone), [(9, 0), (9, 1)]);
+        assert_eq!(heard(&local), [(5, 1)]);
+        assert!(heard(&idle).is_empty());
+        assert!(live.in_control("computer"));
+        listen(&mut live, &local, 1, None);
+        live.handle(audio(stream, 2)).await;
+        assert!(heard(&local).is_empty());
+        assert_eq!(heard(&phone).len(), 3);
+        let replacement = watching(&mut live, "phone").await;
+        assert!(live.sound.is_none());
+        assert!(phone.receive().await.is_none());
+        listen(&mut live, &replacement, 1, Some(10));
+        live.handle(audio(stream, 3)).await;
+        assert!(heard(&replacement).is_empty());
+        assert_ne!(live.sound.unwrap(), stream);
+    }
+
+    #[tokio::test]
+    async fn sound_drops_stale_packets_and_cannot_follow_a_coalesced_switch() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let phone = watching(&mut live, "phone").await;
+        listen(&mut live, &phone, 1, Some(11));
+        let stream = live.sound.unwrap();
+        for number in 0..6 {
+            live.handle(audio(stream, number)).await;
+        }
+        assert_eq!(heard(&phone), [(11, 2), (11, 3), (11, 4), (11, 5)]);
+        let mut tabs = live.reported.clone();
+        tabs[0].selection = Some(3);
+        live.tabs(tabs, Some(5));
+        assert_eq!(newest(&phone).unwrap().selection, Some(3));
+        listen(&mut live, &phone, 1, Some(12));
+        live.handle(audio(stream, 6)).await;
+        assert!(live.sound.is_none());
+        assert!(heard(&phone).is_empty());
+        listen(&mut live, &phone, 3, Some(13));
+        listen(&mut live, &phone, 1, None);
+        assert!(live.sound.is_some());
+        phone.mailbox.listen(
+            Bytes::from_static(b"old"),
+            Instant::now() - SOUND_LIFETIME * 2,
+        );
+        assert!(phone.mailbox.next().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_full_command_queue_retries_only_the_last_listening_choice() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        live.handle(open_tab(5)).await;
+        let phone = watching(&mut live, "phone").await;
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        listen(&mut live, &phone, 1, Some(1));
+        listen(&mut live, &phone, 1, None);
+        listen(&mut live, &phone, 1, Some(2));
+        assert!(live.sent_sound.is_none());
+        while commands.try_recv().is_ok() {}
+        live.tick();
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::Listen {
+                selection: 1,
+                stream: Some(2),
+                ..
+            })
+        ));
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        listen(&mut live, &phone, 1, None);
+        live.handle(audio(2, 1)).await;
+        assert!(heard(&phone).is_empty());
+        while commands.try_recv().is_ok() {}
+        live.tick();
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::Listen {
+                selection: 1,
+                stream: None,
+                ..
+            })
+        ));
     }
 
     fn picture(kind: FrameKind, data: &'static [u8]) -> Encoded {
@@ -3478,7 +3763,7 @@ mod tests {
                 target: None,
                 title: "News".to_owned(),
                 address: "https://News.Example.com/story".to_owned(),
-                active: true,
+                selection: Some(1),
                 loading: false,
                 blocked: 14,
             }],

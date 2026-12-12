@@ -14,6 +14,8 @@ pub use stream::viewer::Viewer;
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub tabs: Vec<Tab>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<u32>,
     pub width: u32,
     pub height: u32,
     pub shape: String,

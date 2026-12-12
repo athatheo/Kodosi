@@ -332,6 +332,10 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   copiato, oppure **Rimuovi tutto** per cancellare tutti gli accessi e i dati dei siti dalle sessioni
   private. Su macOS, se il sistema limita l'accesso ai dati di un browser (come Safari), fai clic su
   **Consenti…** accanto a quel browser per concedere l'Accesso completo al disco.
+- All’inizio l’audio è disattivato. Usa l’icona dell’altoparlante per ascoltare la scheda attiva
+  su questo dispositivo. Se un video è già in riproduzione, potrebbe essere necessario metterlo
+  in pausa e riprenderlo. I comandi di riproduzione valgono per tutti. Quando cambi scheda,
+  l’audio si disattiva di nuovo.
 - L’icona della chiave mostra le opzioni di accesso. Le passkey rimangono nel browser originale.
   Inserisci il dominio esatto per copiare solo quel sito oppure scegli **Tutti i siti**. Gli
   agenti delle sessioni private su questo computer possono usare gli accessi copiati.

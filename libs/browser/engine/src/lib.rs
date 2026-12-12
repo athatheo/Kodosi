@@ -12,6 +12,7 @@ mod link;
 mod mac;
 mod options;
 mod renderer;
+mod sound;
 
 use std::os::raw::c_int;
 

@@ -23,6 +23,7 @@ type CursorHandle = *mut u8;
 pub(crate) fn new(origin: Origin, shared: Rc<Shared>) -> Client {
     let blocker = matches!(origin, Origin::Tab { .. }).then(filters::blocker);
     ClientBuilder::new(
+        matches!(origin, Origin::Tab { .. }).then(|| shared.sound.handler()),
         RenderHandlerBuilder::new(shared),
         LifeSpanHandlerBuilder::new(origin),
         DisplayHandlerBuilder::new(),
@@ -67,6 +68,7 @@ fn first_address(urls: &mut CefStringList) -> Option<String> {
 
 wrap_client! {
     struct ClientBuilder {
+        sound: Option<AudioHandler>,
         render: RenderHandler,
         life_span: LifeSpanHandler,
         display: DisplayHandler,
@@ -77,6 +79,10 @@ wrap_client! {
     }
 
     impl Client {
+        fn audio_handler(&self) -> Option<AudioHandler> {
+            self.sound.clone()
+        }
+
         fn render_handler(&self) -> Option<RenderHandler> {
             Some(self.render.clone())
         }

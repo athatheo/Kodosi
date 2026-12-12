@@ -625,6 +625,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>Activer le son sur cet appareil</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>Couper le son sur cet appareil</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>Si vous n’entendez rien, mettez la vidéo en pause puis relancez-la.</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>Options de connexion</translation>
     </message>

@@ -10,7 +10,7 @@
 #include <utility>
 #include <thread>
 
-static_assert(KODOSI_FFI_ABI_VERSION == 16, "KodosiQT requires FFI ABI 16");
+static_assert(KODOSI_FFI_ABI_VERSION == 17, "KodosiQT requires FFI ABI 17");
 
 namespace kodosi {
 namespace {
@@ -104,7 +104,8 @@ void RuntimeBridge::startAsync(std::function<void(Result)> completion)
     std::thread([context = m_callbacks, generation, completion = std::move(completion)]() mutable {
         const kodosi_callbacks_t callbacks { &RuntimeBridge::event, &RuntimeBridge::terminalData,
             &RuntimeBridge::terminalControl, &RuntimeBridge::terminalConnectResult, &RuntimeBridge::terminalCheckpoint,
-            &RuntimeBridge::videoFrame, &RuntimeBridge::videoMessage, &RuntimeBridge::videoStale };
+            &RuntimeBridge::videoFrame, &RuntimeBridge::videoMessage, &RuntimeBridge::videoStale,
+            &RuntimeBridge::videoSound };
         auto* handle = kodosi_start(&callbacks, sizeof(callbacks), context.get());
         auto refusal = handle ? RuntimeFailure {} : startFailure();
         auto pending = std::shared_ptr<void*>(new void*(handle), [context](void** value) {
@@ -535,6 +536,12 @@ void RuntimeBridge::videoStale(const char* pipe, bool stale, void* userdata) noe
 {
     if (const auto sink = videoSink(pipe, userdata))
         sink->stale(stale);
+}
+void RuntimeBridge::videoSound(const char* pipe, std::uint32_t stream, const std::int16_t* samples, std::uintptr_t count,
+    void* userdata) noexcept
+{
+    if (const auto sink = videoSink(pipe, userdata); sink && samples && count)
+        sink->sound(stream, { samples, count });
 }
 
 }

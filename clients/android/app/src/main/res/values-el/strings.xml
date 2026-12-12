@@ -421,6 +421,9 @@
     <string name="choose_file">Επιλογή αρχείου</string>
     <string name="browser_menu">Μενού σελίδας</string>
     <string name="shared">Σε κοινή χρήση</string>
+    <string name="browser_listen">Ενεργοποίηση ήχου σε αυτήν τη συσκευή</string>
+    <string name="browser_mute">Σίγαση σε αυτήν τη συσκευή</string>
+    <string name="browser_sound_hint">Αν δεν ακούς ήχο, βάλε το βίντεο σε παύση και συνέχισε την αναπαραγωγή.</string>
     <string name="browser_sign_in_options">Επιλογές σύνδεσης</string>
     <string name="browser_passkey_help">Τα passkeys δεν είναι διαθέσιμα εδώ. Στον ιστότοπο επιλέξτε άλλη μέθοδο, όπως κωδικό ή έγκριση στην εφαρμογή του.</string>
     <string name="browser_private_sign_ins">Για ιδιωτικές συνεδρίες μπορείτε να αντιγράψετε συνδέσεις από τις Ρυθμίσεις › Browser στον υπολογιστή όπου εκτελείται η συνεδρία.</string>

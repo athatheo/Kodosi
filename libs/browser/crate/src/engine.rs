@@ -85,7 +85,10 @@ impl Routes {
                 continue;
             }
             let tabs = placed.remove(&window).unwrap_or_default();
-            let active = tabs.iter().find(|tab| tab.active).map(|tab| tab.id);
+            let active = tabs
+                .iter()
+                .find(|tab| tab.selection.is_some())
+                .map(|tab| tab.id);
             if let Err(mpsc::error::TrySendError::Full(_)) =
                 sender.try_send(Event::Tabs { tabs, active })
             {
@@ -344,7 +347,7 @@ impl Engine {
         self.routes()
             .last_tabs
             .iter()
-            .find(|tab| tab.window == window && tab.active)
+            .find(|tab| tab.window == window && tab.selection.is_some())
             .and_then(|tab| tab.target.clone())
     }
 
@@ -676,6 +679,16 @@ impl Engine {
                 self.deliver_frame(frame);
                 return Vec::new();
             }
+            Report::Sound(sound, at) => {
+                let routes = self.routes();
+                if !routes.pending_tabs.contains(&sound.window)
+                    && let Some(sender) = routes.windows.get(&sound.window)
+                    && sender.max_capacity() - sender.capacity() < stream::sound::MAX_QUEUED
+                {
+                    drop(sender.try_send(Event::Sound(sound.packet, at)));
+                }
+                return Vec::new();
+            }
             Report::Said(said) => said,
         };
         let to_tab = |tab: i64, event: Event| {
@@ -1000,7 +1013,7 @@ mod tests {
                 target: None,
                 title: String::new(),
                 address: String::new(),
-                active: true,
+                selection: Some(1),
                 loading: false,
                 blocked: 0,
             }];

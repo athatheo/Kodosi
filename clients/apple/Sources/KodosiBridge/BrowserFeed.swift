@@ -44,6 +44,8 @@ public final class BrowserFeed {
     @ObservationIgnored private weak var store: CanvasStore?
     @ObservationIgnored private let session: String
     private let channel = VideoChannel<BrowserMessage>()
+    private var listener: BrowserSound?
+    @ObservationIgnored private var nextListener: UInt32 = 0
     @ObservationIgnored private weak var surface: AnyObject?
     @ObservationIgnored private var surfaces = 0
     @ObservationIgnored private var sentSize: VideoSize?
@@ -104,7 +106,54 @@ public final class BrowserFeed {
         }
     }
 
+    public var listening: Bool {
+        listener != nil
+    }
+
+    public private(set) var waitingForSound = false
+
+    public func toggleSound() {
+        if listening {
+            mute()
+            return
+        }
+        guard joined, !offline, let selection = window.selection else { return }
+        nextListener &+= 1
+        let stream = nextListener
+        waitingForSound = true
+        let sound = BrowserSound(stream: stream, started: { [weak self] in
+            Task { @MainActor in
+                if self?.listener?.stream == stream {
+                    self?.waitingForSound = false
+                }
+            }
+        }) { [weak self] in
+            Task { @MainActor in
+                if self?.listener?.stream == stream {
+                    self?.mute()
+                }
+            }
+        }
+        listener = sound
+        channel.listen(sound)
+        channel.post(ToBrowserWindow.listen(selection, stream))
+    }
+
+    public func mute() {
+        guard let listener else { return }
+        listener.stop()
+        waitingForSound = false
+        self.listener = nil
+        channel.listen(nil)
+        if joined, let selection = window.selection {
+            channel.post(ToBrowserWindow.listen(selection, nil))
+        }
+    }
+
     private func disconnect() {
+        joined = false
+        mute()
+        window.selection = nil
         settling?.cancel()
         if !pointers.isEmpty {
             pointers.removeAll()
@@ -112,7 +161,6 @@ public final class BrowserFeed {
         if window.chooser != nil {
             window.chooser = nil
         }
-        joined = false
         holding = false
     }
 
@@ -159,6 +207,9 @@ public final class BrowserFeed {
 
     func see(_ state: CanvasStore.FeedState) {
         asleep = state.browser == .asleep
+        if asleep || state.offline || state.problem != nil {
+            mute()
+        }
         if !asleep {
             woken = false
         }
@@ -286,6 +337,9 @@ public final class BrowserFeed {
                 }
             }
         case let .message(.snapshot(state, visible, words, updatedIcons)):
+            if state.selection != window.selection {
+                mute()
+            }
             if pointers != visible {
                 pointers = visible
             }
@@ -342,6 +396,7 @@ private enum ToBrowserWindow: Encodable {
     case watch(VideoSize, decoders: [DeviceDecoder], opened: Bool, layer: Bool)
     case size(VideoSize)
     case input(BrowserInput)
+    case listen(UInt32, UInt32?)
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: Field.self)
@@ -356,11 +411,15 @@ private enum ToBrowserWindow: Encodable {
         case let .size(size):
             try container.encode("size", forKey: .type)
             try container.encode(size, forKey: .size)
+        case let .listen(selection, stream):
+            try container.encode("listen", forKey: .type)
+            try container.encode(selection, forKey: .selection)
+            try container.encodeIfPresent(stream, forKey: .stream)
         case let .input(input):
             try container.encode("input", forKey: .type)
             try container.encode(input, forKey: .input)
         }
     }
 
-    private enum Field: String, CodingKey { case type, size, input, decoders, anchors, opened, layer }
+    private enum Field: String, CodingKey { case type, size, input, decoders, anchors, opened, layer, selection, stream }
 }

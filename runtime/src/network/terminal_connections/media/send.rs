@@ -18,6 +18,8 @@ use super::super::peers::Media;
 const RATE_EVERY: Duration = Duration::from_millis(250);
 const RATE_CHANGE: f64 = 0.05;
 const WAITING_FRAMES: usize = 4;
+// 96 kbit/s Opus and 100 datagram headers per second, with a small margin.
+const SOUND_RATE: u64 = 144_000;
 // About two seconds at 60 Hz. A blocked feedback pipe falls back to
 // reliable delivery instead of retaining an unbounded list of losses.
 const WAITING_LOSSES: usize = 128;
@@ -26,6 +28,7 @@ const LONGEST_PERIOD: Duration = Duration::from_millis(100);
 pub(crate) struct Flow {
     pub(crate) number: u16,
     frames: mpsc::Sender<Bytes>,
+    sound: mpsc::Sender<(Instant, Bytes)>,
     unsent: mpsc::Sender<u32>,
     ready: Arc<AtomicBool>,
 }
@@ -34,10 +37,12 @@ impl Flow {
     pub(crate) fn start(media: &Media, document: mpsc::Sender<Vec<u8>>) -> Option<Self> {
         let (number, reports) = media.host()?;
         let (frames, waiting) = mpsc::channel(WAITING_FRAMES);
+        let (sound, audio) = mpsc::channel(3);
         let (unsent, dropped) = mpsc::channel(WAITING_LOSSES);
         let ready = Arc::new(AtomicBool::new(false));
         let pipes = Pipes {
             frames: waiting,
+            sound: audio,
             reports,
             dropped,
             document,
@@ -46,13 +51,22 @@ impl Flow {
         Some(Self {
             number,
             frames,
+            sound,
             unsent,
             ready,
         })
     }
 
     pub(crate) fn take(&self, message: Vec<u8>) -> Result<(), Vec<u8>> {
-        if !self.ready.load(Ordering::Acquire) || message.first() != Some(&viewer::FRAME) {
+        if !self.ready.load(Ordering::Acquire) {
+            return Err(message);
+        }
+        if message.first() == Some(&viewer::SOUND) {
+            let packet = media::sound(self.number, &message);
+            drop(self.sound.try_send((Instant::now(), packet)));
+            return Ok(());
+        }
+        if message.first() != Some(&viewer::FRAME) {
             return Err(message);
         }
         let id = media::frame_id(&message);
@@ -69,6 +83,7 @@ impl Flow {
 
 struct Pipes {
     frames: mpsc::Receiver<Bytes>,
+    sound: mpsc::Receiver<(Instant, Bytes)>,
     reports: mpsc::Receiver<Bytes>,
     dropped: mpsc::Receiver<u32>,
     document: mpsc::Sender<Vec<u8>>,
@@ -142,6 +157,7 @@ async fn send_frames(
     let mut target = media::Target::default();
     let mut told: Option<(u64, Instant)> = None;
     let mut last_frame: Option<Instant> = None;
+    let mut last_sound = None;
     let mut period = Duration::from_millis(16);
     loop {
         let now = Instant::now();
@@ -159,6 +175,14 @@ async fn send_frames(
             Instant::from_std(at).min(now + RATE_EVERY)
         });
         tokio::select! {
+            Some((at, packet)) = pipes.sound.recv() => {
+                if at.elapsed() <= Duration::from_millis(30) {
+                    last_sound = Some(at);
+                    // Let the decoder conceal a loss if the datagram queue is
+                    // full. Never evict a video shard or wait on a late packet.
+                    let _ = media.send_when_room(packet).now_or_never();
+                }
+            }
             frame = pipes.frames.recv() => {
                 let Some(frame) = frame else { return };
                 let now = Instant::now();
@@ -199,6 +223,11 @@ async fn send_frames(
             && let Some(carried) = media.carried().filter(|carried| *carried > 0)
         {
             let share = target.bitrate(carried) / u64::try_from(media.hosted().max(1)).unwrap_or(1);
+            let share = if last_sound.is_some_and(|at| now - at < RATE_EVERY) {
+                share.saturating_sub(SOUND_RATE).max(1)
+            } else {
+                share
+            };
             let moved =
                 |before: u64| (share as f64 - before as f64).abs() > RATE_CHANGE * before as f64;
             let due = told.is_none_or(|(before, at)| moved(before) || now - at >= RATE_EVERY);
@@ -220,6 +249,7 @@ mod tests {
         let flow = Flow {
             number: 1,
             frames,
+            sound: mpsc::channel(1).0,
             unsent,
             ready: Arc::new(AtomicBool::new(true)),
         };

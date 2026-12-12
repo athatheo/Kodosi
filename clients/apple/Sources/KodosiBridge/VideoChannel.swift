@@ -182,6 +182,18 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         }
     }
 
+    @MainActor
+    func listen(_ listener: BrowserSound?) {
+        guard let link = state.withLock({ $0.playback?.link }) else { return }
+        if let listener {
+            link.video.sound = { [weak listener] stream, samples in
+                listener?.receive(stream, samples)
+            }
+        } else {
+            link.video.sound = nil
+        }
+    }
+
     func post(_ message: some Encodable) {
         guard let body = try? JSONEncoder().encode(message) else { return }
         state.withLock { $0.playback }?.link.send(Data([0]) + body)

@@ -18,6 +18,7 @@ static jmethodID on_terminal_checkpoint;
 static jmethodID on_video_frame;
 static jmethodID on_video_message;
 static jmethodID on_video_stale;
+static jmethodID on_video_sound;
 static jmethodID on_talk_sound;
 static jobject receiver;
 static uint8_t empty_payload;
@@ -186,6 +187,26 @@ static void video_message_callback(const char *pipe, const uint8_t *json, uintpt
     (*env)->PopLocalFrame(env, NULL);
 }
 
+static void video_sound_callback(const char *pipe, uint32_t stream, const int16_t *samples, uintptr_t count,
+                                 void *userdata) {
+    JNIEnv *env = attach();
+    if (env == NULL || count != 960 || (*env)->PushLocalFrame(env, 2) != JNI_OK) {
+        return;
+    }
+    jstring pipe_id = (*env)->NewStringUTF(env, pipe);
+    if (pipe_id != NULL) {
+        jshortArray pcm = (*env)->NewShortArray(env, (jsize)count);
+        if (pcm != NULL) {
+            (*env)->SetShortArrayRegion(env, pcm, 0, (jsize)count, samples);
+            if (!(*env)->ExceptionCheck(env)) {
+                (*env)->CallVoidMethod(env, (jobject)userdata, on_video_sound, pipe_id, (jint)stream, pcm);
+            }
+        }
+    }
+    settle(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 static void video_stale_callback(const char *pipe, bool stale, void *userdata) {
     JNIEnv *env = attach();
     if (env == NULL || (*env)->PushLocalFrame(env, 2) != JNI_OK) {
@@ -240,12 +261,13 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     on_video_frame =
         (*env)->GetMethodID(env, callbacks, "onVideoFrame", "(Ljava/lang/String;II[FLjava/nio/ByteBuffer;)I");
     on_video_message = (*env)->GetMethodID(env, callbacks, "onVideoMessage", "(Ljava/lang/String;[B)V");
+    on_video_sound = (*env)->GetMethodID(env, callbacks, "onVideoSound", "(Ljava/lang/String;I[S)V");
     on_video_stale = (*env)->GetMethodID(env, callbacks, "onVideoStale", "(Ljava/lang/String;Z)V");
     on_talk_sound = (*env)->GetMethodID(env, callbacks, "onTalkSound", "(JIJ[F)V");
     (*env)->DeleteLocalRef(env, callbacks);
     if (on_event == NULL || on_terminal_data == NULL || on_terminal_control == NULL ||
         on_terminal_connect_result == NULL || on_terminal_checkpoint == NULL || on_video_frame == NULL ||
-        on_video_message == NULL || on_video_stale == NULL || on_talk_sound == NULL) {
+        on_video_message == NULL || on_video_stale == NULL || on_video_sound == NULL || on_talk_sound == NULL) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
@@ -320,6 +342,7 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_start(JNIEn
         .on_video_frame = video_frame_callback,
         .on_video_message = video_message_callback,
         .on_video_stale = video_stale_callback,
+        .on_video_sound = video_sound_callback,
     };
     void *handle = kodosi_start(&table, sizeof(table), receiver);
     if (handle == NULL) {

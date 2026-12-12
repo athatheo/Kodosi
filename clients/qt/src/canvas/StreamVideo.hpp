@@ -11,6 +11,7 @@
 #include <optional>
 
 namespace kodosi {
+class BrowserSound;
 class BrowserSurface;
 class VideoFrame;
 class VideoStream;
@@ -56,6 +57,8 @@ public:
 signals:
     void showingChanged();
     void restChanged();
+    void watchEnded();
+    void soundReady(quint32 stream);
 
 protected:
     StreamVideo(const QString& key, QQuickItem* parent);
@@ -74,6 +77,7 @@ protected:
     virtual void moved() { }
 
     void post(const QJsonObject& message);
+    void listen(std::shared_ptr<BrowserSound> sound);
     void join();
     void leave();
     void pause();
@@ -95,6 +99,7 @@ private:
     void chosen(const QString& sessionId, const QString& section);
     void opened(const QString& pipe);
     void watch(bool allowLayer = true);
+    void stopWatching();
     void stopLayer();
     void layerState(const QJsonObject& state);
     void paintLayer();

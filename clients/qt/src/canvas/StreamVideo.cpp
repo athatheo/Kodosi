@@ -1,4 +1,5 @@
 #include "canvas/StreamVideo.hpp"
+#include "canvas/BrowserSound.hpp"
 #include "canvas/BrowserSurface.hpp"
 #include "canvas/VideoDecoder.hpp"
 #include "canvas/VideoNode.hpp"
@@ -117,6 +118,14 @@ public:
             emit pictureReady();
     }
 
+    void listen(std::shared_ptr<BrowserSound> sound) { m_listener.store(std::move(sound)); }
+
+    void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept override
+    {
+        if (const auto listener = m_listener.load(); listener && listener->stream == stream && listener->push(samples))
+            emit soundReady(stream);
+    }
+
     Shown takeShown()
     {
         std::lock_guard lock(m_showing);
@@ -145,6 +154,7 @@ public:
 signals:
     void received(quint64 generation, const QByteArray& message);
     void pictureReady();
+    void soundReady(quint32 stream);
     void fellBehind();
 
 private:
@@ -176,6 +186,7 @@ private:
             emit pictureReady();
     }
 
+    std::atomic<std::shared_ptr<BrowserSound>> m_listener;
     std::unique_ptr<VideoDecoder> m_decoder;
     std::mutex m_showing;
     Shown m_shown;
@@ -282,6 +293,7 @@ StreamVideo::StreamVideo(const QString& key, QQuickItem* parent)
     setFlag(ItemHasContents);
     connect(m_stream.get(), &VideoStream::received, this, &StreamVideo::received, Qt::QueuedConnection);
     connect(m_stream.get(), &VideoStream::pictureReady, this, &StreamVideo::showPicture, Qt::QueuedConnection);
+    connect(m_stream.get(), &VideoStream::soundReady, this, &StreamVideo::soundReady, Qt::QueuedConnection);
     connect(m_stream.get(), &VideoStream::fellBehind, this, &StreamVideo::fellBehind, Qt::QueuedConnection);
     if (m_key == QStringLiteral("browser")) {
         m_layerPoll.setTimerType(Qt::PreciseTimer);
@@ -441,8 +453,7 @@ void StreamVideo::leave()
         m_documents->close(m_pipe);
     m_stream->forget();
     m_pipe.clear();
-    stopLayer();
-    m_watching = false;
+    stopWatching();
     m_live = false;
     restate();
 }
@@ -514,6 +525,18 @@ void StreamVideo::received(quint64 generation, const QByteArray& message)
         state.remove(QStringLiteral("layerRevision"));
     }
     take(state);
+}
+
+void StreamVideo::listen(std::shared_ptr<BrowserSound> sound)
+{
+    m_stream->listen(std::move(sound));
+}
+
+void StreamVideo::stopWatching()
+{
+    stopLayer();
+    if (std::exchange(m_watching, false))
+        emit watchEnded();
 }
 
 void StreamVideo::stopLayer()
@@ -591,8 +614,7 @@ void StreamVideo::lost(const QString& pipe, const QString& reason)
 {
     if (pipe != m_pipe)
         return;
-    stopLayer();
-    m_watching = false;
+    stopWatching();
     m_live = false;
     setProblem(reason);
     restate();
@@ -604,8 +626,7 @@ void StreamVideo::closed(const QString& pipe, const QString& reason)
         return;
     m_stream->forget();
     m_pipe.clear();
-    stopLayer();
-    m_watching = false;
+    stopWatching();
     m_live = false;
     setProblem(reason);
     restate();
@@ -621,8 +642,7 @@ void StreamVideo::retry()
 void StreamVideo::fellBehind()
 {
     if (m_documents && !m_pipe.isEmpty()) {
-        stopLayer();
-        m_watching = false;
+        stopWatching();
         m_documents->renew(m_pipe);
     }
     m_stream->caughtUp();
@@ -679,8 +699,7 @@ void StreamVideo::post(const QJsonObject& message)
     QByteArray bytes(1, messageTag);
     bytes += QJsonDocument(message).toJson(QJsonDocument::Compact);
     if (!sendPipeFrame(m_documents->commands(), m_pipe, QString::fromLatin1(bytes.toBase64()))) {
-        stopLayer();
-        m_watching = false;
+        stopWatching();
         m_documents->renew(m_pipe);
     }
 }

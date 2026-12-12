@@ -415,6 +415,9 @@
     <string name="choose_file">파일 선택</string>
     <string name="browser_menu">페이지 메뉴</string>
     <string name="shared">공유됨</string>
+    <string name="browser_listen">이 기기에서 소리 켜기</string>
+    <string name="browser_mute">이 기기에서 음소거</string>
+    <string name="browser_sound_hint">소리가 나지 않으면 동영상을 일시 정지한 다음 다시 재생하세요.</string>
     <string name="browser_sign_in_options">로그인 방법</string>
     <string name="browser_passkey_help">여기서는 패스키를 사용할 수 없어요. 사이트에서 인증 코드나 해당 앱에서 승인하는 방법을 선택하세요.</string>
     <string name="browser_private_sign_ins">비공개 세션에서는 이 세션을 실행 중인 컴퓨터의 설정 › 브라우저에서 로그인 정보를 복사할 수 있어요.</string>

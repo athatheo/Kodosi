@@ -43,6 +43,10 @@ aussi les réglages du bloqueur de publicités séparés de ceux de votre ordina
 participants ne puissent ni désactiver votre bloqueur ni voir vos sites exclus. Les fichiers du
 canvas sont des fichiers ordinaires sur l'ordinateur hôte.
 
+Tous les participants à la session peuvent écouter l’onglet actif. Le son est coupé au départ
+sur chaque appareil. Activer le son du navigateur n’active pas le micro de l’ordinateur hôte et
+ne capte pas le son des autres applications.
+
 Les pages HTML et les vues de documents en direct s'exécutent dans un cadre isolé sans accès réseau,
 sans accès aux fichiers et sans stockage persistant. Tant qu'un navigateur partagé est éveillé, son
 port de débogage et le port de pilotage de chaque fenêtre écoutent sur `127.0.0.1` ou `::1`, ce qui

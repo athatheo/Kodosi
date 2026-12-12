@@ -415,6 +415,9 @@
     <string name="choose_file">选择文件</string>
     <string name="browser_menu">页面菜单</string>
     <string name="shared">已共享</string>
+    <string name="browser_listen">在此设备上开启声音</string>
+    <string name="browser_mute">在此设备上静音</string>
+    <string name="browser_sound_hint">如果没有声音，请暂停视频后再继续播放。</string>
     <string name="browser_sign_in_options">登录选项</string>
     <string name="browser_passkey_help">这里无法使用通行密钥。请在网站上选择其他方式，例如验证码或在其应用中确认。</string>
     <string name="browser_private_sign_ins">对于私有会话，可在运行此会话的电脑上前往“设置 › 浏览器”复制登录状态。</string>

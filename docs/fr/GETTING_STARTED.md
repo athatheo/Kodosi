@@ -345,6 +345,10 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   données de sites dans vos sessions privées. Sur macOS, si le système restreint l'accès aux données
   d'un navigateur (comme Safari), cliquez sur **Autoriser…** à côté de ce navigateur pour accorder
   l'accès complet au disque.
+- Le son est coupé au départ. Utilisez l’icône du haut-parleur pour écouter l’onglet actif sur
+  cet appareil. Si une vidéo est déjà en cours, vous devrez peut-être la mettre en pause puis
+  reprendre la lecture. Les commandes de lecture agissent pour tout le monde. Le son se coupe à
+  chaque changement d’onglet.
 - L’icône de clé affiche les options de connexion. Les clés d’accès restent dans le navigateur
   d’origine. Saisissez le domaine exact pour copier uniquement ce site ou choisissez **Tous les
   sites**. Les agents des sessions privées sur cet ordinateur peuvent utiliser les connexions

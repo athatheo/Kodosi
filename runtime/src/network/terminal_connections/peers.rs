@@ -200,6 +200,7 @@ impl Media {
         let (sender, shards) = mpsc::channel(FLOW_SHARDS);
         let mut flows = self.0.flows.lock().ok()?;
         flows.retain(|_, flow| !flow.is_closed());
+        flows.insert((media::SOUND, flow), sender.clone());
         flows.insert((media::SHARD, flow), sender);
         Some(shards)
     }

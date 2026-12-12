@@ -20,6 +20,8 @@ public struct CanvasBrowserView: View {
     var ask: CanvasAsk?
     @Environment(\.displayScale) private var displayScale
     @Environment(\.onScreen) private var onScreen
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var soundHint = false
     @State private var address = ""
     @State private var choice = 0
     @State private var signInHelp = false
@@ -59,6 +61,13 @@ public struct CanvasBrowserView: View {
             if browser.state == .awake {
                 HStack(spacing: 4) {
                     tabStrip
+                    IconButton(title: feed.listening ? "Mute on this device" : "Turn on sound on this device", bundle: .module,
+                               symbol: feed.listening ? .speaker.fill : .speaker, identifier: "canvas.browser.sound",
+                               size: max(control, 26), active: feed.listening)
+                    {
+                        feed.toggleSound()
+                    }
+                    .disabled(feed.window.selection == nil || feed.offline || !onScreen)
                     IconButton(title: "Sign-in options", bundle: .module, symbol: .key, identifier: "canvas.browser.signIns",
                                size: max(control, 26), open: signInHelp) { signInHelp.toggle() }
                         .popover(isPresented: $signInHelp) {
@@ -109,6 +118,16 @@ public struct CanvasBrowserView: View {
                         Task { await feed.wake() }
                     }
                 }
+                if soundHint, feed.waitingForSound {
+                    Text("If there’s no sound, pause the video and play it again.", bundle: .module)
+                        .appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .raisedCapsule(fill: theme.colors.lifted, elevation: .floating)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(12).allowsHitTesting(false)
+                        .transition(.opacity)
+                }
                 CopiedNotice(copies: copies)
             }
             .animation(theme.motion.fade, value: showing)
@@ -141,6 +160,28 @@ public struct CanvasBrowserView: View {
             }
         }
         .animation(theme.motion.fade, value: browser.state)
+        .animation(theme.motion.fade, value: soundHint)
+        .onChange(of: onScreen) { _, visible in
+            if !visible {
+                feed.mute()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                feed.mute()
+            }
+        }
+        .task(id: feed.waitingForSound) {
+            soundHint = false
+            guard feed.waitingForSound else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, feed.waitingForSound else { return }
+            soundHint = true
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled {
+                soundHint = false
+            }
+        }
         .onChange(of: browser.activeTab?.url, initial: true) { _, url in
             if !editing {
                 address = url == Self.blankPage ? "" : url ?? ""

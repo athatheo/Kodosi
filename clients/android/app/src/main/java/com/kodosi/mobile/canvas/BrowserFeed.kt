@@ -1,11 +1,13 @@
 package com.kodosi.mobile.canvas
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +20,9 @@ import kotlinx.serialization.json.contentOrNull
 class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
     VideoFeed(pipes, session, "browser", scope, decoders) {
     internal val files = BrowserFiles()
+    internal val sound: StateFlow<BrowserSound?>
+        field = MutableStateFlow<BrowserSound?>(null)
+    private var nextListener = 0
     val window: StateFlow<JsonObject>
         field = MutableStateFlow(fields())
     val pointers: StateFlow<Map<String, JsonObject>>
@@ -44,7 +49,32 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
 
     override fun watchRequest(request: JsonObject) = files.watch(request)
 
+    fun toggleSound(context: Context) = execute {
+        if (sound.value != null) {
+            mute()
+            return@execute
+        }
+        val selection = window.value.number("selection") ?: return@execute
+        if (!watching) return@execute
+        val listener = ++nextListener
+        sound.value = BrowserSound.listen(listener, work, context) {
+            execute { if (sound.value?.stream == listener) mute() }
+        }
+        post(fields("type" to "listen", "selection" to selection, "stream" to listener.toUInt().toLong()))
+    }
+
+    fun stopListening() = execute { mute() }
+
+    private fun mute() {
+        val listener = sound.value ?: return
+        sound.value = null
+        listener.close()
+        if (watching) post(fields("type" to "listen", "selection" to window.value.number("selection")))
+    }
+
     override fun disconnected() {
+        mute()
+        window.value = JsonObject(window.value - "selection")
         pointers.value = emptyMap()
         files.disconnected()
     }
@@ -59,6 +89,7 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
             }
         }
         if (motion) return
+        if (window.value["selection"] != message["selection"]) mute()
         files.received(message["chooser"] as? JsonObject)
         val changed = message["icons"] as? JsonObject
         if (!changed.isNullOrEmpty() || (icons.value.isNotEmpty() && message["tabs"] != window.value["tabs"])) {

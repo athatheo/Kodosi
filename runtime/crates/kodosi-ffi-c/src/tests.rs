@@ -38,6 +38,7 @@ fn start_rejects_missing_or_wrong_callback_table() {
         on_video_frame: None,
         on_video_message: None,
         on_video_stale: None,
+        on_video_sound: None,
     };
     assert!(
         unsafe {
@@ -120,6 +121,7 @@ fn callbacks() -> KodosiCallbacks {
         on_video_frame: Some(take_frame),
         on_video_message: Some(ignore_message),
         on_video_stale: Some(ignore_stale),
+        on_video_sound: None,
     }
 }
 unsafe extern "C" fn take_frame(
@@ -412,4 +414,48 @@ fn the_app_hears_in_order_whether_its_picture_is_the_streams_newest() {
     assert_eq!(*lock(&heard), [true, false, true]);
     drop(state);
     executor.shutdown_timeout(Duration::from_secs(1));
+}
+
+unsafe extern "C" fn heard_sound(
+    _: *const c_char,
+    stream: u32,
+    samples: *const i16,
+    count: usize,
+    userdata: *mut c_void,
+) {
+    let heard = unsafe { &*userdata.cast::<Mutex<Vec<(u32, Vec<i16>)>>>() };
+    let pcm = unsafe { std::slice::from_raw_parts(samples, count) };
+    lock(heard).push((stream, pcm.to_vec()));
+}
+
+#[tokio::test]
+async fn browser_sound_reaches_the_active_watch_without_a_picture_ack() {
+    use kodosi_runtime::video::Shown;
+    use stream::sound::{Encoder, SAMPLES};
+    let heard = Mutex::new(Vec::<(u32, Vec<i16>)>::new());
+    let mut state = state();
+    state.callbacks.on_video_sound = Some(heard_sound);
+    state.userdata = UserData(std::ptr::from_ref(&heard).cast_mut().cast());
+    let state = Arc::new(state);
+    let watch = Arc::new(video::Watch::new(
+        CString::new(Uuid::now_v7().to_string()).unwrap(),
+        CancellationToken::new(),
+    ));
+    let mut encoder = Encoder::new().unwrap();
+    let samples = std::array::from_fn(|n| (n as f32 * 0.04).sin() * 0.25);
+    for round in 0..2 {
+        let (shown, watched) = tokio::sync::mpsc::channel(4);
+        let (took, mut answers) = tokio::sync::mpsc::channel(1);
+        let message = encoder.encode(1, round, &samples).unwrap().for_listener(51);
+        shown.try_send(Shown::Sound(message)).unwrap();
+        drop(shown);
+        video::serve(Arc::clone(&state), Arc::clone(&watch), watched, took).await;
+        assert!(answers.try_recv().is_err());
+        watch.end();
+    }
+    let heard = lock(&heard);
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].0, 51);
+    assert_eq!(heard[0].1.len(), SAMPLES);
+    assert!(heard[0].1.iter().any(|&s| s != 0));
 }

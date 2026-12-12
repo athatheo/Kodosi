@@ -40,7 +40,7 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 16
+    public static let expectedFFIABIVersion: Int32 = 17
 
     public static let expectedProtocolVersion: UInt32 = 146
 
@@ -79,6 +79,7 @@ public final class RuntimeHandle: Sendable {
                 on_video_frame: Self.onVideoFrame,
                 on_video_message: Self.onVideoMessage,
                 on_video_stale: Self.onVideoStale,
+                on_video_sound: Self.onVideoSound,
             )
             let handle = withUnsafePointer(to: &callbacks) {
                 kodosi_start($0, UInt(MemoryLayout<kodosi_callbacks_t>.size), retained.toOpaque())

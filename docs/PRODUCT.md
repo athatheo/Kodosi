@@ -68,6 +68,8 @@ friendship.
 
 ### Canvas
 Every session has a canvas beside it where the agent can display files and use a shared browser.
+Each person chooses whether to hear the active browser tab on their device. Everyone shares
+playback controls. Switching tabs mutes the browser on each device.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
 If the edit history cannot be recovered, Kodosi keeps it intact and opens the saved file read-only.
 A computer can also show its screen on the canvas of its sessions, where its owner watches and

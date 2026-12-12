@@ -623,6 +623,18 @@
         </translation>
     </message>
     <message>
+        <source>Turn on sound on this device</source>
+        <translation>このデバイスで音声をオンにする</translation>
+    </message>
+    <message>
+        <source>Mute on this device</source>
+        <translation>このデバイスで消音する</translation>
+    </message>
+    <message>
+        <source>If there’s no sound, pause the video and play it again.</source>
+        <translation>音が出ない場合は、動画を一時停止してから再生を再開してください。</translation>
+    </message>
+    <message>
         <source>Sign-in options</source>
         <translation>ログイン方法</translation>
     </message>

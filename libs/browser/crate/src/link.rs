@@ -8,13 +8,14 @@ pub const AS_ROOT: i32 = 73;
 
 pub const MOST_ICON: usize = 12 * 1024;
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 const FRAME_HEADER: usize = 8 + 1 + 1 + 8;
 const KEY: u8 = 1;
 const ANCHOR: u8 = 2;
 const MARKED: u8 = 4;
 const STILL: u8 = 8;
+const SOUND: u8 = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Address {
@@ -43,6 +44,11 @@ pub enum ToEngine {
     Resize {
         window: i64,
         size: Size,
+    },
+    Listen {
+        window: i64,
+        selection: u32,
+        stream: Option<u32>,
     },
     Capture {
         window: i64,
@@ -154,7 +160,8 @@ pub struct EngineTab {
     pub target: Option<String>,
     pub title: String,
     pub address: String,
-    pub active: bool,
+    /// Changes even when a rapid switch away and back is coalesced.
+    pub selection: Option<u32>,
     pub loading: bool,
     pub blocked: u32,
 }
@@ -259,6 +266,9 @@ impl EncodedFrame {
     pub fn from_message(message: &Bytes) -> Option<Self> {
         let header = message.get(..FRAME_HEADER)?;
         let flags = header[8];
+        if flags & !(KEY | ANCHOR | MARKED | STILL) != 0 {
+            return None;
+        }
         let kind = if flags & KEY != 0 {
             FrameKind::Key
         } else if flags & ANCHOR != 0 {
@@ -278,6 +288,32 @@ impl EncodedFrame {
                 region: None,
                 data: message.slice(FRAME_HEADER..),
             },
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EncodedSound {
+    pub window: i64,
+    pub packet: stream::sound::Packet,
+}
+
+impl EncodedSound {
+    pub fn to_message(&self) -> Vec<u8> {
+        let mut message = Vec::with_capacity(9 + self.packet.encoded_len());
+        message.extend_from_slice(&self.window.to_be_bytes());
+        message.push(SOUND);
+        self.packet.write_to(&mut message);
+        message
+    }
+
+    pub fn from_message(message: &Bytes) -> Option<Self> {
+        if message.get(8) != Some(&SOUND) {
+            return None;
+        }
+        Some(Self {
+            window: i64::from_be_bytes(message[..8].try_into().ok()?),
+            packet: stream::sound::Packet::decode(&message.slice(9..))?,
         })
     }
 }

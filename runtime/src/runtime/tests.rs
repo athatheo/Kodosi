@@ -1429,8 +1429,15 @@ async fn a_watched_video_acknowledges_each_frame_in_order_and_one_that_the_app_h
     let frames = pipe_opened(&mut requests).await;
     assert_eq!(heard(&mut video).await.event.kind(), "document.opened");
     let state = b"\0{\"tabs\":[]}".to_vec();
+    let sound = stream::sound::Packet {
+        stream: 13,
+        number: 2,
+        opus: bytes::Bytes::from_static(&[0xf4, 0xff, 0xfe]),
+    }
+    .for_listener(13);
     for message in [
         picture(1, Key),
+        sound.to_vec(),
         picture(2, Delta),
         picture(4, Delta),
         state.clone(),
@@ -1442,6 +1449,7 @@ async fn a_watched_video_acknowledges_each_frame_in_order_and_one_that_the_app_h
         watch.shown.recv().await,
         Some(Shown::Frame(picture(1, Key).into()))
     );
+    assert_eq!(watch.shown.recv().await, Some(Shown::Sound(sound)));
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(
         std::iter::from_fn(|| requests.try_recv().ok())

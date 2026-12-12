@@ -157,6 +157,7 @@ pub async fn read_shown<R: AsyncRead + Unpin>(
     match bytes.first() {
         Some(&stream::viewer::JSON) => Ok(crate::video::Shown::Message(bytes)),
         Some(&stream::viewer::FRAME) => Ok(crate::video::Shown::Frame(bytes)),
+        Some(&stream::viewer::SOUND) => Ok(crate::video::Shown::Sound(bytes)),
         Some(&STALE) if bytes.len() == 2 && bytes[1] <= 1 => {
             Ok(crate::video::Shown::Stale(bytes[1] == 1))
         }
@@ -168,9 +169,9 @@ pub(super) async fn write_shown<W: AsyncWrite + Unpin>(
     shown: &crate::video::Shown,
 ) -> Result<()> {
     match shown {
-        crate::video::Shown::Message(bytes) | crate::video::Shown::Frame(bytes) => {
-            write_frame(writer, bytes).await
-        }
+        crate::video::Shown::Message(bytes)
+        | crate::video::Shown::Frame(bytes)
+        | crate::video::Shown::Sound(bytes) => write_frame(writer, bytes).await,
         crate::video::Shown::Stale(stale) => write_frame(writer, &[STALE, u8::from(*stale)]).await,
     }
 }
