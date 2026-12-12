@@ -12,6 +12,7 @@ internal data class ChatFrame(val snapshot: ChatSnapshot? = null, val update: Ch
 
 @Serializable
 data class ChatSnapshot(
+    val destination: String,
     val revision: Long,
     val state: ChatState,
     val now: ChatNow? = null,
@@ -77,7 +78,7 @@ sealed interface ChatChange {
 
     @Serializable
     @SerialName("reset")
-    data object Reset : ChatChange
+    data class Reset(val destination: String) : ChatChange
 }
 
 @Serializable

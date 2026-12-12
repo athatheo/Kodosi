@@ -791,6 +791,9 @@
                   },
                   "type": "array"
                 },
+                "destination": {
+                  "type": "string"
+                },
                 "facts": {
                   "additionalProperties": false,
                   "properties": {
@@ -2343,6 +2346,7 @@
                 }
               },
               "required": [
+                "destination",
                 "revision",
                 "state",
                 "facts",
@@ -4849,10 +4853,14 @@
                         "properties": {
                           "change": {
                             "const": "reset"
+                          },
+                          "destination": {
+                            "type": "string"
                           }
                         },
                         "required": [
-                          "change"
+                          "change",
+                          "destination"
                         ],
                         "type": "object"
                       }
@@ -4954,6 +4962,9 @@
         {
           "additionalProperties": false,
           "properties": {
+            "destination": {
+              "type": "string"
+            },
             "do": {
               "const": "send"
             },
@@ -5020,6 +5031,7 @@
           },
           "required": [
             "do",
+            "destination",
             "id",
             "text"
           ],
@@ -10380,6 +10392,9 @@
               }
             ]
           },
+          "destination": {
+            "type": "string"
+          },
           "files": {
             "items": {
               "type": "string"
@@ -10457,6 +10472,7 @@
           "requestId",
           "pipe",
           "messageId",
+          "destination",
           "text"
         ],
         "type": "object"

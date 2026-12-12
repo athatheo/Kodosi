@@ -164,7 +164,7 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     let canvas = CanvasStore(commands: CommandSink())
     let chat = canvas.chat("session")
     let snapshot = Data(#"""
-    {"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
         {"id":"a","at":1,"body":{"kind":"text","text":"First","live":true}}
     ]}}
     """#.utf8)

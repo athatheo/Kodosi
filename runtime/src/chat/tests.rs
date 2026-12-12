@@ -58,10 +58,11 @@ impl Play {
     }
 
     fn at_home(agent: Box<dyn Agent>, home: &str) -> Self {
+        let chat = Chat::at_home(Some(home.to_owned()));
         Self {
-            chat: Chat::at_home(Some(home.to_owned())),
+            view: chat.snapshot(),
+            chat,
             agent,
-            view: ChatSnapshot::default(),
             changes: Vec::new(),
             calls: Vec::new(),
             answers_by: None,
@@ -185,7 +186,8 @@ impl Play {
                     self.view.state = *state;
                     self.view.now.clone_from(now);
                 }
-                ChatChange::Reset => {
+                ChatChange::Reset { destination } => {
+                    self.view.destination.clone_from(destination);
                     self.view.items.clear();
                     self.view.asks.clear();
                     self.view.tasks.clear();
@@ -1369,7 +1371,7 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
         .await
     );
     let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
-    frame(&mut viewer).await;
+    let destination = initial(&mut viewer).await.destination;
     let text = "  /plan @another\n  keep this line\t ";
     for (id, agent, refused) in [
         ("stale", Agent::Claude, true),
@@ -1378,6 +1380,7 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
         send(
             &viewer,
             &ChatRequest::Send {
+                destination: destination.clone(),
                 id: id.into(),
                 text: text.into(),
                 prompt_for: Some(agent),
@@ -1430,7 +1433,11 @@ async fn accepted(viewer: &mut crate::canvas::PipeEnds, request: &ChatRequest) {
 
 async fn snapshot(chat: &ChatHandle) -> Box<ChatSnapshot> {
     let mut viewer = chat.attach("other".into(), "Other".into()).await.unwrap();
-    let ChatFrame::Snapshot(snapshot) = frame(&mut viewer).await else {
+    initial(&mut viewer).await
+}
+
+async fn initial(viewer: &mut crate::canvas::PipeEnds) -> Box<ChatSnapshot> {
+    let ChatFrame::Snapshot(snapshot) = frame(viewer).await else {
         panic!("snapshot")
     };
     snapshot
@@ -1442,9 +1449,11 @@ async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
     let hello = || vec![json!({"k":"hello","agent":"copilot"})];
     assert!(report(&chat, "one", 1, hello()).await);
     let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let destination = initial(&mut viewer).await.destination;
     accepted(
         &mut viewer,
         &ChatRequest::Send {
+            destination: destination.clone(),
             id: "old".into(),
             text: "only for Copilot".into(),
             prompt_for: Some(crate::agents::Agent::Copilot),
@@ -1457,7 +1466,8 @@ async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
 
     assert!(report(&chat, "two", 1, vec![json!({"k":"hello","agent":"claude"})]).await);
     assert!(!report(&chat, "one", 1, hello()).await, "late greeting");
-    accepted(&mut viewer, &message("new", "for Claude")).await;
+    let destination = snapshot(&chat).await.destination;
+    accepted(&mut viewer, &message(&destination, "new", "for Claude")).await;
     assert_eq!(
         commands_for(&chat, "two").await,
         [json!({"do":"prompt","n":1,"text":"for Claude"})]
@@ -1469,7 +1479,7 @@ async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
     assert!(old.given.is_none());
     assert!(shown.queued[1].starting);
     send(&viewer, &ChatRequest::Unqueue { id: old.id.clone() }).await;
-    accepted(&mut viewer, &message("last", "one more")).await;
+    accepted(&mut viewer, &message(&destination, "last", "one more")).await;
     assert_eq!(
         commands_for(&chat, "two").await,
         [json!({"do":"prompt","n":2,"text":"one more"})]
@@ -1483,10 +1493,11 @@ async fn a_replacement_connection_to_the_same_agent_takes_only_the_unremoved_mes
     let hello = || vec![json!({"k":"hello","agent":"claude","session":"convo"})];
     assert!(report(&chat, "first", 1, hello()).await);
     let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
-    accepted(&mut viewer, &message("one", "remove")).await;
+    let destination = initial(&mut viewer).await.destination;
+    accepted(&mut viewer, &message(&destination, "one", "remove")).await;
     let first = snapshot(&chat).await.queued[0].id.clone();
     send(&viewer, &ChatRequest::Unqueue { id: first }).await;
-    accepted(&mut viewer, &message("two", "keep")).await;
+    accepted(&mut viewer, &message(&destination, "two", "keep")).await;
     assert!(report(&chat, "second", 1, hello()).await);
     assert_eq!(
         commands_for(&chat, "second").await,
@@ -1508,6 +1519,7 @@ async fn a_replacement_link_alone_can_collect_its_answer() {
     let ask = snapshot(&chat).await.asks[0].id.clone();
     assert_ne!(old, ask, "the provider reused the same number");
     let mut viewer = chat.attach("sam".into(), "Sam".into()).await.unwrap();
+    let destination = initial(&mut viewer).await.destination;
     send(
         &viewer,
         &ChatRequest::Answer {
@@ -1516,7 +1528,7 @@ async fn a_replacement_link_alone_can_collect_its_answer() {
         },
     )
     .await;
-    accepted(&mut viewer, &message("barrier", "wait")).await;
+    accepted(&mut viewer, &message(&destination, "barrier", "wait")).await;
     assert_eq!(snapshot(&chat).await.asks[0].id, ask);
     send(
         &viewer,
@@ -1526,7 +1538,7 @@ async fn a_replacement_link_alone_can_collect_its_answer() {
         },
     )
     .await;
-    accepted(&mut viewer, &message("after", "later")).await;
+    accepted(&mut viewer, &message(&destination, "after", "later")).await;
     assert!(snapshot(&chat).await.asks.is_empty());
     for (link, expects) in [("stale", false), ("current", true)] {
         let (reply, asked) = tokio::sync::oneshot::channel();
@@ -1557,12 +1569,13 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         .attach("sam".to_owned(), "Sam".to_owned())
         .await
         .expect("the chat opens");
-    frame(&mut viewer).await;
+    let destination = initial(&mut viewer).await.destination;
     for number in 1..MOST_QUEUED {
         let text = format!("Message {number}");
         send(
             &viewer,
             &ChatRequest::Send {
+                destination: destination.clone(),
                 id: number.to_string(),
                 text,
                 prompt_for: None,
@@ -1575,6 +1588,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     send(
         &viewer,
         &ChatRequest::Send {
+            destination: destination.clone(),
             id: "command".to_owned(),
             text: "/compact".to_owned(),
             prompt_for: None,
@@ -1586,6 +1600,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     send(
         &viewer,
         &ChatRequest::Send {
+            destination: destination.clone(),
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
             prompt_for: None,
@@ -1609,8 +1624,9 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     assert!(!kept.exists());
 }
 
-fn message(id: &str, text: &str) -> ChatRequest {
+fn message(destination: &str, id: &str, text: &str) -> ChatRequest {
     ChatRequest::Send {
+        destination: destination.to_owned(),
         id: id.to_owned(),
         text: text.to_owned(),
         prompt_for: None,
@@ -1699,20 +1715,66 @@ async fn answered_and_waiting(
     (heard, queued)
 }
 
-async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
+async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds, String) {
     let chat = ChatHandle::spawn("a".to_owned(), None, None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
         .await
         .expect("the chat opens");
-    frame(&mut viewer).await;
-    (chat, viewer)
+    let destination = initial(&mut viewer).await.destination;
+    (chat, viewer, destination)
+}
+
+#[tokio::test]
+async fn a_late_attachment_cannot_cross_a_chat_reset_on_the_same_pipe() {
+    use base64::Engine as _;
+    let (chat, mut viewer, original) = chat_with_a_queue().await;
+    let delivered = message(&original, "accepted", "Earlier");
+    accepted(&mut viewer, &delivered).await;
+    let mut upload = message(&original, "upload", "Review my file");
+    let ChatRequest::Send { files, .. } = &mut upload else {
+        unreachable!()
+    };
+    files.push(ChatSentFile {
+        name: "private.txt".into(),
+        data: base64::engine::general_purpose::STANDARD.encode("original chat"),
+    });
+    assert!(
+        report(
+            &chat,
+            "next",
+            1,
+            vec![json!({"k":"hello", "agent":"copilot"})]
+        )
+        .await
+    );
+    let current = loop {
+        if let ChatFrame::Update(update) = frame(&mut viewer).await
+            && let Some(ChatChange::Reset { destination }) = update.changes.first()
+        {
+            break destination.clone();
+        }
+    };
+    assert_ne!(current, original);
+    assert_eq!(current, snapshot(&chat).await.destination);
+    send(&viewer, &upload).await;
+    let (replies, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+    assert_eq!(
+        replies[0].1.as_ref().unwrap().to_string(),
+        "This message was not sent to the new conversation."
+    );
+    accepted(&mut viewer, &delivered).await;
+    accepted(&mut viewer, &message(&current, "current", "Now")).await;
+    let shown = snapshot(&chat).await;
+    assert_eq!(shown.queued.len(), 2);
+    assert!(shown.queued[0].refused.is_some());
+    assert_eq!(shown.queued[1].text, "Now");
 }
 
 #[tokio::test]
 async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
-    let (chat, slow) = chat_with_a_queue().await;
+    let (chat, slow, _) = chat_with_a_queue().await;
     let last = 2 + slow.receiver.max_capacity() as u64;
     for batch in 2..=last {
         assert!(
@@ -1737,9 +1799,9 @@ async fn a_viewer_that_falls_behind_reopens_at_the_current_revision() {
 
 #[tokio::test]
 async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message() {
-    let (chat, mut old) = chat_with_a_queue().await;
+    let (chat, mut old, destination) = chat_with_a_queue().await;
     old.receiver.close();
-    send(&old, &message("unread", "Please wait")).await;
+    send(&old, &message(&destination, "unread", "Please wait")).await;
     tokio::time::timeout(std::time::Duration::from_secs(2), old.sender.closed())
         .await
         .expect("the old request pipe is retired too");
@@ -1797,8 +1859,8 @@ fn interleaved_reasoning_and_text_grow_once_each_per_update() {
 
 #[tokio::test]
 async fn a_message_cannot_silently_lose_an_attachment_without_file_storage() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
-    let mut request = message("m", "Please see the file");
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
+    let mut request = message(&destination, "m", "Please see the file");
     let ChatRequest::Send { files, .. } = &mut request else {
         unreachable!()
     };
@@ -1809,7 +1871,7 @@ async fn a_message_cannot_silently_lose_an_attachment_without_file_storage() {
     send(&viewer, &request).await;
     let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
     assert!(answers[0].1.is_some());
-    send(&viewer, &message("m", "Corrected")).await;
+    send(&viewer, &message(&destination, "m", "Corrected")).await;
     let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert!(answers[0].1.is_none());
     assert_eq!(queued, ["Corrected"]);
@@ -1817,12 +1879,16 @@ async fn a_message_cannot_silently_lose_an_attachment_without_file_storage() {
 
 #[tokio::test]
 async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_corrected() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
-    send(&viewer, &message("m", &"x".repeat(MOST_MESSAGE + 1))).await;
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
+    send(
+        &viewer,
+        &message(&destination, "m", &"x".repeat(MOST_MESSAGE + 1)),
+    )
+    .await;
     let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
     assert!(answers[0].1.is_some());
 
-    send(&viewer, &message("m", "A shorter message")).await;
+    send(&viewer, &message(&destination, "m", "A shorter message")).await;
     let (answers, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert!(answers[0].1.is_none());
     assert_eq!(queued, ["A shorter message"]);
@@ -1832,9 +1898,9 @@ async fn a_message_without_room_for_its_full_text_is_refused_and_can_be_correcte
 async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_messages() {
     let words = ["first", "second", "first"];
     for retries in 0..1 << words.len() {
-        let (chat, mut viewer) = chat_with_a_queue().await;
+        let (chat, mut viewer, destination) = chat_with_a_queue().await;
         for (index, text) in words.iter().enumerate() {
-            send(&viewer, &message(&index.to_string(), text)).await;
+            send(&viewer, &message(&destination, &index.to_string(), text)).await;
         }
         let (_, queued) = answered_and_waiting(&mut viewer, words.len(), words.len()).await;
         assert_eq!(queued, words);
@@ -1843,11 +1909,15 @@ async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_me
         let mut expected = Vec::new();
         for index in (0..words.len()).rev() {
             if retries & (1 << index) != 0 {
-                send(&again, &message(&index.to_string(), words[index])).await;
+                send(
+                    &again,
+                    &message(&destination, &index.to_string(), words[index]),
+                )
+                .await;
                 expected.push((index.to_string(), None));
             }
         }
-        send(&again, &message("new", "last")).await;
+        send(&again, &message(&destination, "new", "last")).await;
         expected.push(("new".to_owned(), None));
         let (heard, queued) =
             answered_and_waiting(&mut again, expected.len(), words.len() + 1).await;
@@ -1858,14 +1928,18 @@ async fn resending_any_subset_after_reconnecting_never_duplicates_or_reorders_me
 
 #[tokio::test]
 async fn a_message_with_too_long_an_id_is_refused() {
-    let (_chat, mut viewer) = chat_with_a_queue().await;
+    let (_chat, mut viewer, destination) = chat_with_a_queue().await;
 
     send(
         &viewer,
-        &message(&"x".repeat(MOST_MESSAGE_ID + 1), "Keep this id"),
+        &message(
+            &destination,
+            &"x".repeat(MOST_MESSAGE_ID + 1),
+            "Keep this id",
+        ),
     )
     .await;
-    send(&viewer, &message("m", "Fix the login test")).await;
+    send(&viewer, &message(&destination, "m", "Fix the login test")).await;
 
     let (heard, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
     assert_eq!(heard, [("m".to_owned(), None)]);

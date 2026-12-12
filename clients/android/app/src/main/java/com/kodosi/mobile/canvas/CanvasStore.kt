@@ -97,6 +97,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
 
     suspend fun sendMessage(
         pipe: String,
+        destination: String,
         id: String,
         text: String,
         pictures: List<File>,
@@ -105,6 +106,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     ) {
         val payload = buildList<Pair<String, Any?>> {
             add("pipe" to pipe)
+            add("destination" to destination)
             add("messageId" to id)
             add("text" to text)
             add("pictures" to pictures.map(File::getAbsolutePath))

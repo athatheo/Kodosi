@@ -240,12 +240,13 @@ class SessionChat internal constructor(
             }
             val current = view.value
             val pipe = link?.pipe
+            val destination = current.chat?.destination ?: throw RuntimeFailure(current.failure.orEmpty())
             if (!current.canWrite || current.question != null || pipe == null ||
                 (promptFor != null && current.facts.agent != promptFor.first)
             ) {
                 throw RuntimeFailure(current.failure.orEmpty())
             }
-            store.sendMessage(pipe, UuidV7.generate(), words, pictures, files, promptFor)
+            store.sendMessage(pipe, destination, UuidV7.generate(), words, pictures, files, promptFor)
         } finally {
             watchers = (watchers - 1).coerceAtLeast(0)
             if (watchers == 0) {
@@ -266,6 +267,7 @@ class SessionChat internal constructor(
             done(true)
             return true
         }
+        val destination = current.chat?.destination ?: return false
         val sent = attachments.items
         val pipe = link?.pipe
         if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0 || sending.value ||
@@ -283,6 +285,7 @@ class SessionChat internal constructor(
             val taken = try {
                 store.sendMessage(
                     pipe,
+                    destination,
                     message.id,
                     words,
                     sent.filterIsInstance<DraftPicture>().map { it.file },
@@ -462,6 +465,7 @@ class SessionChat internal constructor(
 
 internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     val items = items.toMutableList()
+    var destination = destination
     var asks = asks
     var queued = queued
     var tasks = tasks
@@ -510,7 +514,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                 now = change.now
             }
 
-            ChatChange.Reset -> {
+            is ChatChange.Reset -> {
+                destination = change.destination
                 items.clear()
                 asks = emptyList()
                 tasks = emptyList()
@@ -518,6 +523,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
         }
     }
     return copy(
+        destination = destination,
         revision = update.revision,
         state = state,
         now = now,

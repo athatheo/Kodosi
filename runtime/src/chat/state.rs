@@ -19,6 +19,8 @@ pub(super) struct OpenAsk {
 
 #[derive(Default)]
 pub(super) struct Chat {
+    // A pipe can outlive both the provider and the conversation it displayed.
+    destination: String,
     revision: u64,
     state: ChatState,
     now: Option<ChatNow>,
@@ -40,6 +42,7 @@ pub(super) struct Chat {
 impl Chat {
     pub(super) fn at_home(home: Option<String>) -> Self {
         Self {
+            destination: uuid::Uuid::now_v7().to_string(),
             home,
             ..Self::default()
         }
@@ -49,8 +52,13 @@ impl Chat {
         self.home.as_deref()
     }
 
+    pub(super) fn destination(&self) -> &str {
+        &self.destination
+    }
+
     pub(super) fn snapshot(&self) -> ChatSnapshot {
         ChatSnapshot {
+            destination: self.destination.clone(),
             revision: self.revision,
             state: self.state,
             now: self.now.clone(),
@@ -622,7 +630,7 @@ impl Chat {
     }
 
     pub(super) fn has_reset(&self) -> bool {
-        matches!(self.changes.first(), Some(ChatChange::Reset))
+        matches!(self.changes.first(), Some(ChatChange::Reset { .. }))
     }
 
     pub(super) fn reset(&mut self) {
@@ -640,7 +648,13 @@ impl Chat {
                     | ChatChange::Peers { .. }
             )
         });
-        self.changes.insert(0, ChatChange::Reset);
+        self.destination = uuid::Uuid::now_v7().to_string();
+        self.changes.insert(
+            0,
+            ChatChange::Reset {
+                destination: self.destination.clone(),
+            },
+        );
         self.take_back_all();
     }
 }

@@ -378,6 +378,46 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `a chat reset after submit cannot redirect a message and a refusal keeps the draft`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        RuntimeContract.verify(data)
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    let first = "01927cb7-97ae-727d-a720-751ee686bbc3"
+    let second = "01927cb7-97ae-727d-a720-751ee686bbc4"
+    chat.receive(Data("""
+    {"snapshot":{"destination":"\(first)","revision":1,"state":"idle","facts":{},"items":[]}}
+    """.utf8))
+    chat.draft = "Read the first file"
+    try #require(chat.submit())
+    chat.receive(Data("""
+    {"update":{"revision":2,"changes":[{"change":"reset","destination":"\(second)"}]}}
+    """.utf8))
+    let sent = try await log.next("chat.send")
+    #expect(sent["destination"] as? String == first)
+    let refusal = try documentEvent("chat.error", [
+        "requestId": #require(sent["requestId"]), "operation": "chat.send", "message": "Conversation changed",
+    ])
+    #expect(commands.receive(refusal) == .caller)
+    for _ in 0 ..< 100 where chat.sending {
+        await Task.yield()
+    }
+    #expect(chat.draft == "Read the first file")
+    try #require(chat.submit())
+    let retry = try await log.next("chat.send")
+    #expect(retry["destination"] as? String == second)
+    let accepted = try documentEvent("chat.result", ["requestId": #require(retry["requestId"]), "operation": "chat.send"])
+    #expect(commands.receive(accepted) == .caller)
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
@@ -391,7 +431,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
     _ = try await opened(log.next("document.open"), on: commands, in: store)
     func show(_ plan: String) {
         chat.receive(Data(#"""
-        {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],"asks":[
+        {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
             {"id":"plan","body":{"kind":"plan","text":"\#(plan)","choices":["go"]}}
         ]}}
         """#.utf8))
@@ -419,7 +459,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
     let watching = Task { await chat.watch() }
     defer { watching.cancel() }
     let snapshot = Data("""
-    {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],
     "asks":[{"id":"question","body":{"kind":"question","questions":[]}}]}}
     """.utf8)
     _ = try await opened(log.next("document.open"), on: commands, in: store)
@@ -462,7 +502,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
     #expect(log.take("document.send") == nil)
     #expect(chat.submit())
     #expect(log.take("document.send") != nil)
-    chat.receive(Data(#"{"snapshot":{"revision":2,"state":"working","facts":{},"items":[]}}"#.utf8))
+    chat.receive(Data(#"{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":2,"state":"working","facts":{},"items":[]}}"#.utf8))
     #expect(chat.unconfirmedAnswer == nil && chat.question == nil && chat.draft.isEmpty)
     #expect(log.take("document.send") == nil)
 }
@@ -480,7 +520,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
     defer { watching.cancel() }
     _ = try await opened(log.next("document.open"), on: commands, in: store)
     chat.receive(Data("""
-    {"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],
     "settings":[{"key":"mode","kind":"choice","label":"Mode","value":"ask","options":["ask","auto"]}]}}
     """.utf8))
     let setting = try #require(chat.settings.first)
@@ -527,7 +567,7 @@ func `a close during registration leaves a watched chat able to reopen`(acknowle
     let fresh = try await opened(log.next("document.open"), on: commands, in: store)
     #expect(fresh != pipe)
     try store.receive(documentEvent("document.closed", ["pipe": pipe]))
-    chat.receive(Data(#"{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}"#.utf8))
+    chat.receive(Data(#"{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"idle","facts":{},"items":[]}}"#.utf8))
     #expect(chat.linked && !chat.canReopen)
     #expect(log.take("document.open") == nil)
 }

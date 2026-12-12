@@ -4,16 +4,58 @@ import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
+import com.kodosi.mobile.runtime.answer
+import com.kodosi.mobile.runtime.event
+import com.kodosi.mobile.runtime.string
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatFrameTest {
+    @Test
+    fun aSendKeepsTheConversationAtSubmitEvenIfThePipeResetsBeforeDispatch() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+        val first = "01927cb7-97ae-727d-a720-751ee686bbc3"
+        val second = "01927cb7-97ae-727d-a720-751ee686bbc4"
+        chat.receive(
+            """{"snapshot":{"destination":"$first","revision":1,"state":"idle","facts":{},"items":[]}}"""
+                .encodeToByteArray()
+        )
+        var accepted: Boolean? = null
+        assertTrue(chat.submit("First", this) { accepted = it })
+        chat.receive(
+            """{"update":{"revision":2,"changes":[{"change":"reset","destination":"$second"}]}}""".encodeToByteArray()
+        )
+        testScheduler.runCurrent()
+        val request = sent.last("chat.send")
+        assertEquals(first, request.string("destination"))
+        val requestId = request.string("requestId")
+        sent.sink.receive(answer("chat.error", requestId, "chat.send", """"message":"Conversation changed""""))
+        testScheduler.runCurrent()
+        assertEquals(false, accepted)
+        assertTrue(chat.submit("Second", this) { accepted = it })
+        testScheduler.runCurrent()
+        assertEquals(second, sent.last("chat.send").string("destination"))
+        sent.reply("chat.send")
+        testScheduler.runCurrent()
+        assertEquals(true, accepted)
+    }
+
     @Test
     fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() {
         val chat = CanvasStore(SentCommands().sink, TestWords).chat("session")
         fun show(plan: String) {
             chat.receive(
-                """{"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
                     {"id":"plan","body":{"kind":"plan","text":"$plan","choices":["go"]}}
                 ]}}""".encodeToByteArray()
             )
@@ -28,7 +70,7 @@ class ChatFrameTest {
     @Test
     fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
-            """{"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
                 {"id":"r","at":1,"body":{"kind":"reasoning","text":"One","live":true}},
                 {"id":"f","at":2,"body":{"kind":"canvasFile","key":"/shown/report.md","name":"report.md"}},
                 {"id":"a","at":3,"body":{"kind":"text","text":"An","live":true}},

@@ -725,6 +725,7 @@ pub enum Command {
         pipe: String,
         #[serde(rename = "messageId")]
         message_id: String,
+        destination: String,
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
         prompt_for: Option<PromptRecipient>,
@@ -3363,6 +3364,7 @@ impl Command {
             }
             Self::ChatSend {
                 pipe,
+                destination,
                 message_id,
                 prompt_for,
                 pictures,
@@ -3370,6 +3372,7 @@ impl Command {
                 ..
             } => {
                 parse_id(pipe)?;
+                parse_id(destination)?;
                 if let Some(target) = prompt_for {
                     parse_id(&target.incarnation_id)?;
                     if !pictures.is_empty() || !files.is_empty() {
@@ -4221,7 +4224,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
-            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"destination":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

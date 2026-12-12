@@ -269,6 +269,7 @@ impl Runtime {
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,
+            destination,
             message_id,
             text,
             prompt_for,
@@ -299,6 +300,7 @@ impl Runtime {
         self.job_capacity()?;
         if let Some(target) = prompt_for {
             let frame = crate::chat::ChatRequest::message_frame(
+                destination.clone(),
                 message_id.clone(),
                 text.clone(),
                 Some(target.agent),
@@ -307,7 +309,8 @@ impl Runtime {
             self.deliver_message(command.clone(), pipe, frame);
             return Ok(());
         }
-        let (id, text, pictures, files, command) = (
+        let (destination, id, text, pictures, files, command) = (
+            destination.clone(),
             message_id.clone(),
             text.clone(),
             pictures.clone(),
@@ -317,7 +320,7 @@ impl Runtime {
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
                 crate::terminal::Attached::read(&pictures, &files).map(|attached| {
-                    crate::chat::ChatRequest::message_frame(id, text, None, &attached)
+                    crate::chat::ChatRequest::message_frame(destination, id, text, None, &attached)
                 })
             })
             .await

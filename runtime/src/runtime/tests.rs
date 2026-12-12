@@ -994,6 +994,7 @@ async fn send_message(
     use base64::Engine as _;
     let request = Uuid::now_v7().to_string();
     let send = Command::ChatSend {
+        destination: Uuid::now_v7().to_string(),
         request_id: request.clone(),
         pipe: chat.pipe.to_string(),
         message_id: id.to_owned(),
@@ -1053,7 +1054,9 @@ async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
         .unwrap()
         .incarnation_id
         .clone();
+    let destination = Uuid::now_v7().to_string();
     let send = |incarnation_id| Command::ChatSend {
+        destination: destination.clone(),
         request_id: Uuid::now_v7().to_string(),
         pipe: chat.pipe.pipe.to_string(),
         message_id: "note".into(),
@@ -1075,7 +1078,7 @@ async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
     assert_eq!(
         serde_json::from_slice::<Value>(&frame).unwrap(),
         json!({
-            "do":"send", "id":"note", "promptFor":"copilot", "text":"  one\n  two "
+            "do":"send", "destination":destination, "id":"note", "promptFor":"copilot", "text":"  one\n  two "
         })
     );
 }
@@ -1149,6 +1152,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
     let mut send = serde_json::to_value(as_client(
         &runtime,
         Command::ChatSend {
+            destination: Uuid::now_v7().to_string(),
             request_id: Uuid::now_v7().to_string(),
             pipe: chat.pipe.to_string(),
             message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
@@ -1365,6 +1369,7 @@ async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hear
 
     let again = Uuid::now_v7().to_string();
     let send = Command::ChatSend {
+        destination: Uuid::now_v7().to_string(),
         request_id: again.clone(),
         pipe: chat.pipe.to_string(),
         message_id: id.clone(),

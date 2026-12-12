@@ -76,6 +76,7 @@ public final class SessionChat {
     @ObservationIgnored private var kept: [ChatItem] = []
     @ObservationIgnored private var writings: [String: ChatWriting] = [:]
     @ObservationIgnored private var awaitsSnapshot = true
+    @ObservationIgnored private var destination = ""
     @ObservationIgnored private var revision: UInt64 = 0
     @ObservationIgnored private var draftMessage: (id: String, attachments: [UUID])?
     @ObservationIgnored private let pictureLoads = ChatPictureLoads()
@@ -159,7 +160,7 @@ public final class SessionChat {
         guard watchers == 0, loaded else { return }
         awaitsSnapshot = true
         loaded = false
-        apply(.reset)
+        apply(.reset(destination: ""))
         itemsChanged()
     }
 
@@ -226,6 +227,7 @@ public final class SessionChat {
         } else {
             text
         }
+        let destination = destination
         let typed = draft
         let sentPictures = attachments.pictures
         let sentFiles = attachments.files
@@ -241,7 +243,7 @@ public final class SessionChat {
                 detach()
             }
             do {
-                try await link.sendMessage(message, words, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
+                try await link.sendMessage(message, words, destination: destination, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
                 if quote == sentQuote {
                     quote = nil
                 }
@@ -294,7 +296,7 @@ public final class SessionChat {
         if let promptFor, facts.agent != promptFor.agent {
             throw RuntimeError.unavailable
         }
-        try await link.sendMessage(UUIDv7.generate(), text, pictures: pictures, files: files, promptFor: promptFor)
+        try await link.sendMessage(UUIDv7.generate(), text, destination: destination, pictures: pictures, files: files, promptFor: promptFor)
     }
 
     /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
@@ -436,6 +438,7 @@ public final class SessionChat {
     }
 
     private func show(_ snapshot: ChatSnapshot) {
+        destination = snapshot.destination
         revision = snapshot.revision
         put(\.loaded, true)
         put(\.state, snapshot.state)
@@ -525,7 +528,8 @@ public final class SessionChat {
         case let .state(state, now):
             put(\.state, state)
             put(\.now, now)
-        case .reset:
+        case let .reset(destination):
+            self.destination = destination
             if !kept.isEmpty {
                 withMutation(keyPath: \.items) { kept = [] }
             }

@@ -145,6 +145,7 @@ signals:
 
 private:
     struct Snapshot {
+        QString destination;
         quint64 revision = 0;
         QString state;
         QJsonObject now;

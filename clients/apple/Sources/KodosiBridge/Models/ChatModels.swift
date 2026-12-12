@@ -21,6 +21,7 @@ public enum ChatFrame: Decodable, Sendable {
 }
 
 public struct ChatSnapshot: Decodable, Equatable, Sendable {
+    public var destination: String
     public var revision: UInt64
     public var state: ChatState
     public var now: ChatNow?
@@ -34,11 +35,12 @@ public struct ChatSnapshot: Decodable, Equatable, Sendable {
     public var peers: [ChatPeer]
 
     private enum Key: String, CodingKey {
-        case revision, state, now, facts, items, asks, queued, tasks, commands, settings, peers
+        case destination, revision, state, now, facts, items, asks, queued, tasks, commands, settings, peers
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
+        destination = try fields.decode(String.self, forKey: .destination)
         revision = try fields.decode(UInt64.self, forKey: .revision)
         state = try fields.decode(ChatState.self, forKey: .state)
         now = try fields.decodeIfPresent(ChatNow.self, forKey: .now)
@@ -70,10 +72,10 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case peers([ChatPeer])
     case facts(ChatFacts)
     case state(ChatState, now: ChatNow?)
-    case reset
+    case reset(destination: String)
 
     private enum Key: String, CodingKey {
-        case change, item, id, text, asks, queued, tasks, commands, settings, peers, facts, state, now
+        case change, destination, item, id, text, asks, queued, tasks, commands, settings, peers, facts, state, now
     }
 
     public init(from decoder: any Decoder) throws {
@@ -90,7 +92,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
         case "peers": self = try .peers(fields.decode([ChatPeer].self, forKey: .peers))
         case "facts": self = try .facts(fields.decode(ChatFacts.self, forKey: .facts))
         case "state": self = try .state(fields.decode(ChatState.self, forKey: .state), now: fields.decodeIfPresent(ChatNow.self, forKey: .now))
-        case "reset": self = .reset
+        case "reset": self = try .reset(destination: fields.decode(String.self, forKey: .destination))
         case let change:
             throw DecodingError.dataCorruptedError(forKey: .change, in: fields, debugDescription: "Unknown chat change \(change)")
         }

@@ -117,6 +117,7 @@ pub const SMALL_PICTURE_SIDE: u32 = 640;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
+    pub destination: String,
     pub revision: u64,
     pub state: ChatState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -183,7 +184,9 @@ pub enum ChatChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         now: Option<ChatNow>,
     },
-    Reset,
+    Reset {
+        destination: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -798,6 +801,7 @@ pub enum ChatMode {
 #[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatRequest {
     Send {
+        destination: String,
         id: String,
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
@@ -834,6 +838,7 @@ pub enum ChatRequest {
 
 impl ChatRequest {
     pub(crate) fn message_frame(
+        destination: String,
         id: String,
         text: String,
         prompt_for: Option<crate::agents::Agent>,
@@ -842,6 +847,7 @@ impl ChatRequest {
         use base64::Engine as _;
         let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let message = Self::Send {
+            destination,
             id,
             text,
             prompt_for,

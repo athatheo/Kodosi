@@ -598,6 +598,7 @@ impl Room {
             return;
         };
         if let ChatRequest::Send {
+            destination,
             id,
             text,
             prompt_for,
@@ -609,7 +610,11 @@ impl Room {
                 return;
             };
             let taken = match attached {
+                // A retry of an accepted message only needs its receipt.
                 _ if self.taken.contains(&id) => Ok(()),
+                _ if destination != self.chat.destination() => {
+                    Err(text!("This message was not sent to the new conversation."))
+                }
                 Ok(attached) => {
                     self.message(
                         viewer,
@@ -975,6 +980,7 @@ async fn picture_frame(
 fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let request = serde_json::from_slice::<ChatRequest>(frame).ok()?;
     let ChatRequest::Send {
+        destination,
         id,
         text,
         prompt_for,
@@ -1006,6 +1012,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
             Attached::new(pictures, files).map_err(|error| error.text())
         });
     let request = ChatRequest::Send {
+        destination,
         id,
         text,
         prompt_for,

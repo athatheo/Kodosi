@@ -646,6 +646,7 @@ bool SessionChat::submit()
     if (m_message.isEmpty())
         m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
+        { QStringLiteral("destination"), m_chat->destination },
         { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
         { QStringLiteral("pictures"), QJsonArray::fromStringList(pictures) }, { QStringLiteral("files"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
@@ -683,6 +684,7 @@ void SessionChat::deliverAlone()
     }
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
+        { QStringLiteral("destination"), m_chat->destination },
         { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
         { QStringLiteral("text"), m_alone->words },
         { QStringLiteral("promptFor"), QJsonObject { { QStringLiteral("agent"), m_alone->agent },
@@ -1048,6 +1050,9 @@ std::optional<SessionChat::Snapshot> SessionChat::snapshotFrom(const QJsonObject
         || !value.value(QStringLiteral("facts")).isObject() || !items.isArray())
         return std::nullopt;
     Snapshot chat;
+    chat.destination = text(value, "destination");
+    if (chat.destination.isEmpty())
+        return std::nullopt;
     chat.revision = static_cast<quint64>(value.value(QStringLiteral("revision")).toDouble());
     chat.state = value.value(QStringLiteral("state")).toString();
     chat.now = value.value(QStringLiteral("now")).toObject();
@@ -1121,6 +1126,9 @@ bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
         chat.state = change.value(QStringLiteral("state")).toString();
         chat.now = change.value(QStringLiteral("now")).toObject();
     } else if (kind == QStringLiteral("reset")) {
+        chat.destination = text(change, "destination");
+        if (chat.destination.isEmpty())
+            return false;
         chat.items.clear();
         chat.asks = {};
         chat.tasks = {};

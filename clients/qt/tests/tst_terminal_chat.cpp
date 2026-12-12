@@ -72,7 +72,7 @@ QJsonObject words(const QString& id, const QString& text, bool live = false)
 QByteArray snapshot(int revision, const QString& state, QJsonArray items, QJsonArray asks = {})
 {
     return QJsonDocument(QJsonObject { { QStringLiteral("snapshot"),
-                                QJsonObject { { QStringLiteral("revision"), revision }, { QStringLiteral("state"), state },
+                                QJsonObject { { QStringLiteral("destination"), test::id(7) }, { QStringLiteral("revision"), revision }, { QStringLiteral("state"), state },
                                     { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), items },
                                     { QStringLiteral("asks"), asks } } } })
         .toJson(QJsonDocument::Compact);
@@ -253,6 +253,7 @@ private slots:
         chat->unwatch();
         QVERIFY(open.commands.of(QStringLiteral("document.close")).isEmpty());
         const auto send = open.commands.of(QStringLiteral("chat.send")).last();
+        QCOMPARE(send.value(QStringLiteral("destination")).toString(), test::id(7));
         open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") },
             { QStringLiteral("requestId"), send.value(QStringLiteral("requestId")) } });
         QCOMPARE(open.commands.of(QStringLiteral("document.close")).size(), 1);
@@ -292,7 +293,7 @@ private slots:
     {
         OpenChat open;
         const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
-        frame(R"({"snapshot":{"revision":1,"state":"working","facts":{},"items":[
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
             {"id":"r","at":1,"body":{"kind":"reasoning","text":"One","live":true}},
             {"id":"f","at":2,"body":{"kind":"canvasFile","key":"/shown/report.md","name":"report.md"}},
             {"id":"a","at":3,"body":{"kind":"text","text":"An","live":true}},
@@ -359,8 +360,7 @@ private slots:
     void aPictureComesFromTheRuntimeUprightAtTheSizeOfItsFrameUnlessNoViewWaitsForIt()
     {
         OpenChat open;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         kodosi::ChatImages images(open.chats);
         const auto name = QStringLiteral("picture-0a1b2c3d4e5f6a7b.jpg");
         int given = 0;
@@ -425,8 +425,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         const auto png = shotFile(folder, QStringLiteral("shot.png"), "PNG");
         const auto bmp = shotFile(folder, QStringLiteral("shot.bmp"), "BMP");
@@ -507,8 +506,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         chat->addFiles({ QUrl::fromLocalFile(QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg")) });
         QTRY_COMPARE(chat->pictures().size(), 1);
 
@@ -528,8 +526,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         QRandomGenerator random(7);
         for (const int cover : { 0xFF, 0x7F }) {
@@ -563,8 +560,7 @@ private slots:
     {
         OpenChat open;
         auto* chat = open.chat;
-        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
-                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
         QTemporaryDir folder;
         chat->addFiles({ shotFile(folder, QStringLiteral("shot.png"), "PNG") });
         QTRY_COMPARE(chat->pictures().size(), 1);
@@ -580,6 +576,9 @@ private slots:
         QVERIFY(chat->submit());
         QVERIFY(chat->sending());
         QVERIFY(!chat->submit());
+        QCOMPARE(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("destination")).toString(), test::id(7));
+        open.frame(QJsonDocument::fromJson(update(2, { QJsonObject { { QStringLiteral("change"), QStringLiteral("reset") },
+            { QStringLiteral("destination"), test::id(8) } } })).object());
         const auto lost = failed();
 
         QVERIFY(!chat->sending());
@@ -587,6 +586,7 @@ private slots:
         QCOMPARE(chat->pictures().size(), 1);
         QCOMPARE(chat->refusal(), QStringLiteral("The message did not go out. Send it again."));
         QVERIFY(chat->submit());
+        QCOMPARE(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("destination")).toString(), test::id(8));
         QCOMPARE(failed(), lost);
         chat->setDraft(QStringLiteral("What is on it now?"));
         QVERIFY(chat->submit());
