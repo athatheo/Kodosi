@@ -138,7 +138,7 @@ struct CopyKey: View {
     let text: () -> String
     let identifier: String
     let size: CGFloat
-    @State private var copied = false
+    @State private var receipt: String?
 
     init(text: @escaping @autoclosure () -> String, identifier: String, size: CGFloat = 24) {
         self.text = text
@@ -147,17 +147,26 @@ struct CopyKey: View {
     }
 
     var body: some View {
+        let copied = receipt.map { $0 == text() } ?? false
         IconButton(
             title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? .check : .copy,
             identifier: identifier, size: size, active: copied,
         ) {
-            Pasteboard.copy(text())
-            copied = true
+            let words = text()
+            Pasteboard.copy(words)
+            receipt = words
         }
-        .task(id: copied) {
-            guard copied else { return }
+        .task(id: receipt) {
+            guard receipt != nil else { return }
             try? await Task.sleep(for: .seconds(2))
-            copied = false
+            if !Task.isCancelled {
+                receipt = nil
+            }
+        }
+        .onChange(of: copied) { _, confirmed in
+            if !confirmed {
+                receipt = nil
+            }
         }
     }
 }

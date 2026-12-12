@@ -23,6 +23,7 @@ final class LiveReading {
     @ObservationIgnored private var drawn = 0
     @ObservationIgnored private var settled = 0
     @ObservationIgnored private var read: [ProseBlock] = []
+    @ObservationIgnored private var trackingCopy = false
     @ObservationIgnored private var rows: [ProseBlock] = []
     @ObservationIgnored private let pages = NSHashTable<LiveTextView>.weakObjects()
     @ObservationIgnored private var toldTable: ContinuousClock.Instant?
@@ -85,6 +86,8 @@ final class LiveReading {
 
     func code(at row: Int) -> String? {
         guard case let .code(_, text) = block(at: row)?.body else { return nil }
+        trackingCopy = true
+        access(keyPath: \.read)
         return text
     }
 
@@ -141,7 +144,13 @@ final class LiveReading {
         let end = Array(source.writing.text.utf8.dropFirst(from))
         let next = ProseBlock.written(end, folder: source.folder, shown: source.shown, drawn: drawn)
         let open = settled
-        read.replaceSubrange(open..., with: next.blocks)
+        // A visible Copy confirmation needs the next edit. Ordinary streaming still updates only the native page.
+        if trackingCopy {
+            trackingCopy = false
+            withMutation(keyPath: \.read) { read.replaceSubrange(open..., with: next.blocks) }
+        } else {
+            read.replaceSubrange(open..., with: next.blocks)
+        }
         settled += next.settled
         from += next.from
         drawn = next.drawn
