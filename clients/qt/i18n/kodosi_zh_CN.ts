@@ -6068,6 +6068,14 @@
         <translation>正在写入</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>正在等待</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>正在重试</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>正在压缩对话</translation>
     </message>

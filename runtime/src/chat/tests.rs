@@ -888,6 +888,69 @@ fn codex_does_not_end_an_ordinary_child_turn_when_its_root_finishes() {
 }
 
 #[test]
+fn codex_waits_and_retries_only_change_the_current_status() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+    let sleep = |id| json!({"turnId":"work","item":{"id":id,"type":"sleep","durationMs":30000}});
+    let retry = |turn, retry| json!({"turnId":turn,"willRetry":retry,"error":{"message":"temporary trouble"}});
+    let before = play.view.items.clone();
+    codex_note(&mut play, "item/started", sleep("one"));
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    codex_note(&mut play, "item/completed", sleep("older"));
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    codex_note(&mut play, "item/completed", sleep("one"));
+    assert_eq!(play.view.now, None);
+    codex_note(&mut play, "error", retry("old", true));
+    codex_note(&mut play, "error", retry("work", false));
+    assert_eq!(play.view.now, None);
+    codex_note(&mut play, "error", retry("work", true));
+    assert_eq!(play.view.now, Some(ChatNow::Retrying));
+    let revision = play.view.revision;
+    codex_note(&mut play, "error", retry("work", true));
+    assert_eq!(play.view.revision, revision);
+    assert_eq!(play.view.items, before);
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"turnId":"work","itemId":"reply","delta":"Here"}),
+    );
+    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    codex_note(&mut play, "item/completed", sleep("one"));
+    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    codex_note(&mut play, "item/started", sleep("two"));
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"work","status":"interrupted"}}),
+    );
+    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.state, ChatState::Idle);
+    assert_eq!(play.answers(), ["Here"]);
+    assert!(play.tools().is_empty());
+}
+
+#[test]
+fn codex_can_join_during_a_wait_and_recover_with_only_a_completed_public_message() {
+    let mut play = Play::codex(&[], &[]);
+    let wait = json!({"turnId":"work","item":{"type":"sleep","id":"pause","durationMs":1000}});
+    codex_note(&mut play, "item/started", wait);
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    let question = json!({"turnId":"work","item":{
+        "type":"agentMessage","id":"q","delivery":"async",
+        "text":"Which format?\n- Text\n- PDF",
+        "questions":[{"title":"Which format?","options":["Text","PDF"]}]
+    }});
+    codex_note(&mut play, "item/completed", question.clone());
+    codex_note(&mut play, "item/completed", question);
+    assert_eq!(play.view.now, None);
+    assert_eq!(play.answers(), ["Which format?\n- Text\n- PDF"]);
+    assert!(play.view.asks.is_empty());
+    play.take(&json!({"k":"end"}));
+    assert_eq!(play.view.state, ChatState::Away);
+    assert_eq!(play.view.now, None);
+}
+
+#[test]
 fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
     let mut play = Play::codex(&[], &[]);
     codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));

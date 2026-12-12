@@ -6068,6 +6068,14 @@
         <translation>작성 중</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>대기 중</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>다시 시도 중</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>대화 압축 중</translation>
     </message>

@@ -56,6 +56,8 @@ enum ChatWords {
     static func now(_ now: ChatNow?, in chat: SessionChat) -> String {
         switch now {
         case .writing: String(localized: "writing", bundle: .module)
+        case .waiting: String(localized: "waiting", bundle: .module)
+        case .retrying: String(localized: "retrying", bundle: .module)
         case .compacting: String(localized: "compacting", bundle: .module)
         case let .tool(id):
             if let item = chat.item(id), case let .tool(tool) = item.body {

@@ -1384,6 +1384,10 @@ QString SessionChat::nowWords() const
     const auto kind = text(m_chat->now, "kind");
     if (kind == QStringLiteral("writing"))
         return tr("writing");
+    if (kind == QStringLiteral("waiting"))
+        return tr("waiting");
+    if (kind == QStringLiteral("retrying"))
+        return tr("retrying");
     if (kind == QStringLiteral("compacting"))
         return tr("compacting");
     if (kind == QStringLiteral("tool")) {

@@ -231,6 +231,20 @@ private slots:
         QCOMPARE(commands.of(QStringLiteral("document.close")).size(), 2);
     }
 
+    void aWaitAndARetryUseOnlyTheCurrentActivityLine()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(snapshot(1, QStringLiteral("working"), {}));
+        const auto status = [&open] { return line(open.chat->lines(), QStringLiteral("now")).value(QStringLiteral("words")).toString(); };
+        frame(R"({"update":{"revision":2,"changes":[{"change":"state","state":"working","now":{"kind":"waiting"}}]}})");
+        QCOMPARE(status(), QStringLiteral("waiting"));
+        frame(R"({"update":{"revision":3,"changes":[{"change":"state","state":"working","now":{"kind":"retrying"}}]}})");
+        QCOMPARE(status(), QStringLiteral("retrying"));
+        frame(R"({"update":{"revision":4,"changes":[{"change":"state","state":"idle"}]}})");
+        QVERIFY(open.chat->lines().isEmpty());
+    }
+
     void helpersCanOutliveTheTurnAndLeaveWhenTheConversationChanges()
     {
         OpenChat open;

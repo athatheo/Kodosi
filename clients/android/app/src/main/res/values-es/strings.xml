@@ -630,6 +630,8 @@
     <string name="chat_milliseconds">%1$d ms</string>
     <string name="chat_thinking">pensando</string>
     <string name="chat_writing">escribiendo</string>
+    <string name="chat_waiting">esperando</string>
+    <string name="chat_retrying">reintentando</string>
     <string name="chat_compacting">compactando la conversación</string>
     <string name="chat_latest">Lo más reciente</string>
     <string name="chat_context_used">Contexto: %1$d %% usado</string>
