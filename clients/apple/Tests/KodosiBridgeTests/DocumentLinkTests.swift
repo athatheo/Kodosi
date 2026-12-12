@@ -66,6 +66,88 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test func `a delayed screen opening cannot close a replacement share`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let feed = ScreenFeed(store: store, session: "session")
+    func setShared(_ shared: Bool) throws {
+        let session = try canvasTerminal(canvas: ["screen": .object(["shared": .bool(shared)])])
+        feed.see(CanvasStore.FeedState(session))
+    }
+
+    let first = Task { await feed.watch() }
+    defer { first.cancel() }
+    let delayed = try await log.next("document.open")
+    let initial = feed.shareID
+    try setShared(false)
+    #expect(log.take("document.close")?["pipe"] as? String == delayed["pipe"] as? String)
+    try setShared(true)
+    #expect(feed.shareID != initial)
+    let second = Task { await feed.watch() }
+    defer { second.cancel() }
+    let live = try await opened(log.next("document.open"), on: commands, in: store)
+    let join = try await log.next("document.send")
+    #expect(join["pipe"] as? String == live)
+
+    _ = try opened(delayed, on: commands, in: store)
+    await first.value
+    #expect(log.take("document.close") == nil)
+    feed.open()
+    #expect(log.take("document.send")?["pipe"] as? String == live)
+    second.cancel()
+    await second.value
+    #expect(log.take("document.close")?["pipe"] as? String == live)
+}
+
+@MainActor
+@Test func `ending a share discards pending screen messages and presentation state`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let video = VideoPipes()
+    let store = CanvasStore(commands: commands, videoPipes: video)
+    let session = try canvasTerminal(canvas: ["screen": .object(["shared": .bool(true)])])
+    store.observe([session])
+    let feed = store.screenFeed(session.id)
+    let initial = feed.shareID
+    var copies: [String] = []
+    let watching = Task { await feed.watch { copies.append($0) } }
+    defer { watching.cancel() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+    let state = Data(#"""
+    {"source":{"kind":"display","id":2},"width":640,"height":480,"pointer":{"x":20,"y":10,"shape":1},
+     "access":{"screen":true,"input":true},"control":true,"copied":"current"}
+    """#.utf8)
+    video.message(pipe, state)
+    for _ in 0 ..< 100 where copies.isEmpty {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    #expect(copies == ["current"])
+    #expect(feed.source == .display(2))
+    #expect(feed.pointer?.x == 20)
+
+    video.message(pipe, state)
+    store.observe([])
+    await watching.value
+    #expect(copies == ["current"])
+    #expect(feed.shareID == nil)
+    #expect(feed.source == nil)
+    #expect(feed.pointer == nil)
+    #expect(feed.showing == .away(.sharingOff))
+    store.observe([session])
+    let next = store.screenFeed(session.id)
+    #expect(next.shareID != initial)
+    #expect(next.showing == .opening)
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

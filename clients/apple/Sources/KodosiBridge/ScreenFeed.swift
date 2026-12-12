@@ -13,13 +13,18 @@ public final class ScreenFeed {
 
     public private(set) var picture = VideoPicture.waiting
     public private(set) var failure: String?
-    public private(set) var shared = true
+    // Off and on can arrive in the same SwiftUI update. A new share must
+    // replace the old surface even if the view never observed the off state.
+    public private(set) var shareID: UUID? = UUID()
+    public var shared: Bool {
+        shareID != nil
+    }
+
     public private(set) var offline = false
     public private(set) var away: ScreenAway?
     public private(set) var control = true
     private var followed: CGRect?
     public var still: VideoStill?
-    @ObservationIgnored public var copied: (String) -> Void = { _ in }
     public private(set) var sources = ScreenSources()
     public private(set) var source: ScreenSource?
     public private(set) var size = CGSize.zero
@@ -98,30 +103,30 @@ public final class ScreenFeed {
         return picture == .kept || still != nil ? .resting : .opening
     }
 
-    public func watch() async {
-        guard shared else { return }
+    public func watch(copied: (String) -> Void = { _ in }) async {
+        guard let shareID else { return }
         let link = store.screen(of: session)
         guard let heard = await channel.start(link) else { return }
+        guard shareID == self.shareID else {
+            channel.stop()
+            return
+        }
         failure = nil
         defer {
-            channel.stop()
-            aiming = nil
-            holding = false
-            joined = false
-            opened = false
-            if picture == .live {
-                picture = .kept
+            if shareID == self.shareID {
+                disconnect()
             }
         }
         do {
             try await link.open()
         } catch {
-            if !Task.isCancelled {
+            if !Task.isCancelled, shareID == self.shareID {
                 failure = error.localizedDescription
             }
             return
         }
         for await item in heard {
+            guard shareID == self.shareID, !Task.isCancelled else { return }
             switch item {
             case .news(.open):
                 sentLook = nil
@@ -130,8 +135,23 @@ public final class ScreenFeed {
             case .news(.closed):
                 return
             default:
-                take(item)
+                take(item, copied: copied)
             }
+        }
+    }
+
+    private func disconnect() {
+        channel.stop()
+        settling?.cancel()
+        looking?.cancel()
+        lookSent = nil
+        aiming = nil
+        holding = false
+        taking = false
+        joined = false
+        opened = false
+        if picture == .live {
+            picture = .kept
         }
     }
 
@@ -143,6 +163,7 @@ public final class ScreenFeed {
     }
 
     public func show(on surface: AnyObject, _ display: any VideoDisplay) {
+        guard shared else { return }
         let fresh = surface !== self.surface
         if fresh {
             self.surface = surface
@@ -198,16 +219,38 @@ public final class ScreenFeed {
     }
 
     func see(_ state: CanvasStore.FeedState) {
-        let shared = state.screen ?? false
-        if shared != self.shared {
-            self.shared = shared
+        if state.screen == true {
             if !shared {
-                channel.stop()
+                shareID = UUID()
             }
+        } else {
+            endShare()
         }
         if state.offline != offline {
             offline = state.offline
         }
+    }
+
+    func endShare() {
+        guard shared else { return }
+        shareID = nil
+        disconnect()
+        channel.hide()
+        surface = nil
+        still = nil
+        picture = .waiting
+        pointer = nil
+        shapes.removeAll()
+        shapeOrder.removeAll()
+        source = nil
+        sources = ScreenSources()
+        size = .zero
+        followed = nil
+        framing = VideoZoom()
+        control = true
+        away = nil
+        access = nil
+        failure = nil
     }
 
     public func show(_ source: ScreenSource) {
@@ -302,7 +345,7 @@ public final class ScreenFeed {
         channel.post(ToScreen.look(look, of: source))
     }
 
-    private func take(_ heard: VideoChannel<ScreenMessage>.Heard) {
+    private func take(_ heard: VideoChannel<ScreenMessage>.Heard, copied: (String) -> Void) {
         switch heard {
         case let .news(.lost(reason)):
             joined = false
@@ -310,8 +353,15 @@ public final class ScreenFeed {
                 picture = .kept
             }
             failure = reason
-        case let .message(message):
-            take(message)
+        case let .message(.motion(at)):
+            if pointer != at {
+                pointer = at
+            }
+        case let .message(.state(state)):
+            take(state)
+            if let text = state.copied {
+                copied(text)
+            }
         case let .shown(number, region):
             if number == surfaces, surface != nil {
                 followed = region
@@ -322,17 +372,6 @@ public final class ScreenFeed {
             picture = picture.stale(stale)
         case .news(.open), .news(.closed):
             break
-        }
-    }
-
-    private func take(_ message: ScreenMessage) {
-        switch message {
-        case let .motion(at):
-            if pointer != at {
-                pointer = at
-            }
-        case let .state(state):
-            take(state)
         }
     }
 
@@ -389,9 +428,6 @@ public final class ScreenFeed {
                     shapes.removeValue(forKey: oldest)
                 }
             }
-        }
-        if let text = message.copied {
-            copied(text)
         }
     }
 }

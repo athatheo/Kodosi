@@ -48,6 +48,7 @@ public struct CanvasScreenView: View {
                     UncontrolledLine(computer: session.hostLabel)
                 }
                 ScreenStage(computer: session.hostLabel, feed: feed, typing: typing)
+                    .id(feed.shareID)
             }
         }
     }
@@ -126,7 +127,6 @@ private struct ScreenStage: View {
 
     private struct Watch: Equatable {
         let onScreen: Bool
-        let shared: Bool
         let tries: Int
     }
 
@@ -137,8 +137,10 @@ private struct ScreenStage: View {
             let placement = feed.placement(in: area.size)
             ZStack {
                 theme.colors.terminal
-                VideoView(feed: feed, placement: placement, resting: showing == .resting)
-                    .opacity(pictured ? 1 : 0)
+                if feed.shared {
+                    VideoView(feed: feed, placement: placement, resting: showing == .resting)
+                        .opacity(pictured ? 1 : 0)
+                }
                 if pictured, feed.access?.input != false {
                     ScreenInputArea(feed: feed, typing: typing, inside: $inside)
                 }
@@ -165,13 +167,12 @@ private struct ScreenStage: View {
                 tries += 1
             }
         }
-        .task(id: Watch(onScreen: onScreen, shared: feed.shared, tries: tries)) {
+        .task(id: Watch(onScreen: onScreen, tries: tries)) {
             if onScreen, feed.shared {
-                feed.copied = { words in
+                await feed.watch { words in
                     Pasteboard.copy(words)
                     copies += 1
                 }
-                await feed.watch()
             }
         }
     }

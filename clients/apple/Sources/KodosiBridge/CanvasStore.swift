@@ -235,6 +235,7 @@ public final class CanvasStore {
             if let state = seen[id], state.screen != nil {
                 screen.see(state)
             } else {
+                screen.endShare()
                 screens[id] = nil
             }
         }

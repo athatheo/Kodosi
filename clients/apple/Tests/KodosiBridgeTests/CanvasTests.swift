@@ -20,7 +20,7 @@ private func canvasItem(_ name: String, changed: UInt64) -> JSONValue {
     ])
 }
 
-private func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) throws -> RuntimeSession {
+func canvasTerminal(canvas: [String: JSONValue]?, remote: Bool = false) throws -> RuntimeSession {
     var fields: [String: JSONValue] = [
         "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
         "kind": .string(remote ? "remote" : "local"), "name": .string("checkout"), "program": .string("claude"),
