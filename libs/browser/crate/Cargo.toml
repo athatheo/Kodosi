@@ -60,7 +60,7 @@ base64 = { version = "0.23.1", optional = true }
 bytes = "1.12.1"
 futures-util = { version = "0.3.34", optional = true }
 getrandom = { version = "0.4.4", features = ["std"], optional = true }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", optional = true }
 stream = { path = "../../stream/crates/stream" }

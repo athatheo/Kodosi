@@ -16,41 +16,71 @@ pub(super) fn discover(
     let limit = storage::bounded("limit", limit.unwrap_or(30), 100)?;
     let budget = storage::bounded("maxBytes", max_bytes.unwrap_or(128 * 1024), 512 * 1024)?;
     match provider {
-        Provider::Copilot => copilot(state_root, cursor, limit, budget),
+        Provider::Copilot => copilot(state_root, None, cursor, limit, budget),
         Provider::Claude => claude(state_root, cursor, limit, budget),
     }
 }
 
-fn copilot(
+pub(super) fn copilot(
     state_root: &Path,
+    directory: Option<&Path>,
     cursor: Option<&str>,
     limit: usize,
     budget: usize,
 ) -> Result<ConversationListPage, String> {
-    let Some(connection) = storage::copilot_index(state_root)? else {
+    let cursor = page::after(cursor, Provider::Copilot)?;
+    let Some(mut connection) = storage::copilot_index(state_root)? else {
+        if cursor.is_some() {
+            return Err("History changed; reload the list".into());
+        }
         return Ok(ConversationListPage::default());
     };
-    let cursor = page::after(cursor, Provider::Copilot)?;
-    let anchor = if let Some(id) = cursor {
-        Some(
-            connection
-                .query_row(
-                    "SELECT COALESCE(updated_at,created_at,'') FROM sessions WHERE id = ?",
-                    [id],
-                    |row| row.get::<_, String>(0),
-                )
-                .map_err(|_| "History changed; reload the list".to_owned())?,
-        )
-    } else {
-        None
+    let root = storage::transcript_root(state_root, Provider::Copilot);
+    let transcripts = match kodosi_os::fs::open_dir(&root) {
+        Ok(root) => root,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && cursor.is_none() => {
+            return Ok(ConversationListPage::default());
+        }
+        Err(error) => return Err(format!("Copilot history unavailable: {error}")),
     };
-    let mut statement = connection.prepare("SELECT id, substr(cwd,1,4096), substr(summary,1,1024), substr(created_at,1,128), substr(updated_at,1,128) FROM sessions WHERE cwd IS NOT NULL AND (?1 IS NULL OR COALESCE(updated_at,created_at,'') < ?1 OR (COALESCE(updated_at,created_at,'') = ?1 AND id > ?2)) ORDER BY COALESCE(updated_at,created_at,'') DESC, id ASC LIMIT ?3").map_err(|error| error.to_string())?;
+
+    // Read the cursor and its page from one snapshot. Use the same effective
+    // timestamp in both views, including sessions that have never been updated.
+    let directory = directory.map(Path::to_string_lossy);
+    let transaction = connection
+        .transaction()
+        .map_err(|error| error.to_string())?;
+    let anchor = cursor
+        .map(|id| {
+            transaction.query_row(
+                "SELECT COALESCE(updated_at, created_at, '') FROM sessions
+                 WHERE id = ?1 AND (?2 IS NULL OR cwd = ?2)",
+                rusqlite::params![id, directory],
+                |row| row.get::<_, String>(0),
+            )
+        })
+        .transpose()
+        .map_err(|_| "History changed; reload the list")?;
+    let mut statement = transaction
+        .prepare(
+            "SELECT id, cwd, substr(summary, 1, 1024), substr(created_at, 1, 128), substr(updated_at, 1, 128)
+             FROM sessions
+             WHERE (?1 IS NULL OR cwd = ?1)
+               AND length(CAST(cwd AS BLOB)) BETWEEN 1 AND 4096
+               AND length(CAST(id AS BLOB)) = 36
+               AND (?2 IS NULL OR COALESCE(updated_at, created_at, '') < ?2
+                    OR (COALESCE(updated_at, created_at, '') = ?2 AND id > ?3))
+             ORDER BY COALESCE(updated_at, created_at, '') DESC, id ASC
+             LIMIT ?4",
+        )
+        .map_err(|error| format!("Could not query Copilot conversations: {error}"))?;
     let rows = statement
         .query_map(
             rusqlite::params![
+                directory,
                 anchor,
                 cursor,
-                i64::try_from(limit + 1).map_err(|error| error.to_string())?
+                storage::MAX_DIRECTORY_ENTRIES as i64 + 1
             ],
             |row| {
                 Ok(ConversationRef {
@@ -64,30 +94,31 @@ fn copilot(
             },
         )
         .map_err(|error| error.to_string())?;
+
+    // The provider can retain rows for removed transcripts. Look ahead only
+    // to the next readable one, so a full page doesn't imply an empty next page.
     let mut page = Page::new(budget);
-    let mut more = false;
-    let mut last = None;
-    for (consumed, row) in rows.enumerate() {
-        if consumed == limit {
-            more = true;
-            break;
+    for (index, row) in rows.enumerate() {
+        if index >= storage::MAX_DIRECTORY_ENTRIES {
+            return Err("Copilot conversation index exceeds its entry limit".into());
         }
-        let item = row.map_err(|error| error.to_string())?;
-        if storage::conversation_id(&item.native_conversation_id).is_err() {
-            if !page::is_copilot_id(&item.native_conversation_id) {
-                return Err("Conversation index contains an invalid identifier".into());
-            }
-            last = Some(item.native_conversation_id);
+        let mut item = row.map_err(|error| error.to_string())?;
+        let id = &item.native_conversation_id;
+        if storage::validate_conversation_id(id).is_err()
+            || kodosi_os::fs::open_dir_beneath(&transcripts, id)
+                .and_then(|session| kodosi_os::fs::open_file_beneath(&session, "events.jsonl"))
+                .is_err()
+        {
             continue;
         }
-        let id = item.native_conversation_id.clone();
-        if !page.add(item)? {
-            more = true;
-            break;
+        if let Some(title) = &mut item.title {
+            title.truncate(title.floor_char_boundary(1024));
         }
-        last = Some(id);
+        if page.len() == limit || !page.add(item)? {
+            return Ok(page.more(Provider::Copilot));
+        }
     }
-    Ok(page.end(Provider::Copilot, last.as_deref().filter(|_| more)))
+    Ok(page.end(Provider::Copilot, None))
 }
 
 fn claude(
@@ -140,7 +171,7 @@ fn claude(
             let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".jsonl")) else {
                 continue;
             };
-            if storage::conversation_id(id).is_err() {
+            if storage::validate_conversation_id(id).is_err() {
                 continue;
             }
             let metadata = entry.metadata().map_err(|error| error.to_string())?;

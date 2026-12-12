@@ -94,7 +94,7 @@ notes = { path = "../libs/notes/crates/notes" }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"], optional = true }
 # rustls 0.23.47+ requires QUIC's AES-128 Initial suite in the traffic provider.
 # noq 1.7 panics with our separate Initial suite. Keep application traffic AES-256 only.
 rustls = { version = "=0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
