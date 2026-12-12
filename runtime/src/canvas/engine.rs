@@ -35,6 +35,7 @@ fn not_for_this_computer() -> Text {
 }
 
 const CURRENT: &str = "current.json";
+const ARCHIVE: &str = "engine.tar.gz";
 const READING: &str = "sign-in-copy";
 const SETTINGS: &str = "settings.json";
 
@@ -59,6 +60,13 @@ struct Current {
     link: u32,
 }
 
+// The worker that unpacks an archive can outlive a cancelled open. Keep its
+// place in the installation queue until it has finished publishing the result.
+struct Installation {
+    engines: PathBuf,
+    _exclusive: tokio::sync::OwnedMutexGuard<()>,
+}
+
 pub(crate) struct BrowserStatus {
     pub(crate) sources: Vec<shared_browser::SignInSource>,
     pub(crate) sites: usize,
@@ -72,7 +80,7 @@ pub(crate) struct BrowserHost {
     isolated: bool,
     browsers: OnceLock<Browsers>,
     updating: OnceLock<AbortOnDropHandle<()>>,
-    installing: tokio::sync::Mutex<()>,
+    installing: Arc<tokio::sync::Mutex<()>>,
     getting: Mutex<Option<u8>>,
     initial_privacy: Mutex<Privacy>,
     choosing: tokio::sync::Mutex<()>,
@@ -91,7 +99,7 @@ impl BrowserHost {
             isolated,
             browsers: OnceLock::new(),
             updating: OnceLock::new(),
-            installing: tokio::sync::Mutex::new(()),
+            installing: Arc::default(),
             getting: Mutex::default(),
             initial_privacy: Mutex::new(privacy),
             choosing: tokio::sync::Mutex::new(()),
@@ -105,21 +113,21 @@ impl BrowserHost {
         if let Some(browsers) = self.browsers.get() {
             return Ok(browsers);
         }
-        let _one = self.installing.lock().await;
+        let installation = self.installation().await;
         if let Some(browsers) = self.browsers.get() {
             return Ok(browsers);
         }
         if let Some(program) = on_disk() {
             return Ok(self.start(program));
         }
-        let engines = self.engines();
-        let (program, delay) = if let Some((version, program)) = installed(&engines).await {
-            remove_others(&engines, &version).await;
-            (program, Duration::ZERO)
-        } else {
-            // Installation already checked the signed feed.
-            (self.download(progress).await?, LOOK_EVERY)
-        };
+        let (program, delay) =
+            if let Some((version, program)) = installed(&installation.engines).await {
+                remove_others(&installation.engines, &version).await;
+                (program, Duration::ZERO)
+            } else {
+                // Installation already checked the signed feed.
+                (self.download(&installation, progress).await?, LOOK_EVERY)
+            };
         let browsers = self.start(program);
         self.keep_current(delay);
         Ok(browsers)
@@ -151,9 +159,20 @@ impl BrowserHost {
         })
     }
 
-    async fn download(&self, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
+    async fn installation(&self) -> Arc<Installation> {
+        Arc::new(Installation {
+            engines: self.engines(),
+            _exclusive: Arc::clone(&self.installing).lock_owned().await,
+        })
+    }
+
+    async fn download(
+        &self,
+        installation: &Arc<Installation>,
+        progress: impl Fn(u8) + Send,
+    ) -> Result<PathBuf, Text> {
         let _reset = DownloadProgress(self);
-        install(&self.engines(), move |part| {
+        install(Arc::clone(installation), move |part| {
             self.tell(Some(part));
             progress(part);
         })
@@ -178,8 +197,8 @@ impl BrowserHost {
         if on_disk().is_some() {
             return Ok(());
         }
-        let _one = self.installing.lock().await;
-        let program = self.download(|_| {}).await?;
+        let installation = self.installation().await;
+        let program = self.download(&installation, |_| {}).await?;
         if let Some(browsers) = self.browsers.get() {
             browsers.use_engine(program);
         }
@@ -421,6 +440,10 @@ fn folder_of(version: &str) -> String {
     format!("{version}.noindex")
 }
 
+fn usable(file: std::fs::Metadata) -> bool {
+    file.is_file() && file.len() > 0
+}
+
 async fn installed(engines: &Path) -> Option<(String, PathBuf)> {
     let text = tokio::fs::read(engines.join(CURRENT)).await.ok()?;
     let current: Current = serde_json::from_slice(&text).ok()?;
@@ -430,47 +453,47 @@ async fn installed(engines: &Path) -> Option<(String, PathBuf)> {
     (current.link == LINK
         && tokio::fs::metadata(shared_browser::engine_executable(&program))
             .await
-            .is_ok_and(|file| file.is_file() && file.len() > 0))
+            .is_ok_and(usable))
     .then_some((current.version, program))
 }
 
-async fn install(engines: &Path, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
+async fn install(
+    installation: Arc<Installation>,
+    progress: impl Fn(u8) + Send,
+) -> Result<PathBuf, Text> {
     let client = reqwest::Client::builder()
         .connect_timeout(LOOK_LIMIT)
         .read_timeout(LOOK_LIMIT)
         .build()
         .map_err(|_| no_engine())?;
     let feed = feed(&client).await?;
-    if let Some(program) = kept(engines, &feed.version).await {
+    if let Some(program) = kept(&installation.engines, &feed.version).await {
         return Ok(program);
     }
     let engine = feed
         .engines
         .get(&platform())
         .ok_or_else(not_for_this_computer)?;
-    let folder = engines.join(folder_of(&feed.version));
-    let program = folder.join(&engine.program);
-    tokio::fs::create_dir_all(engines)
-        .await
-        .map_err(|_| no_engine())?;
-    let archive = engines.join(format!("{}.tar.gz", feed.version));
-    let got = download(&client, engine, &archive, progress).await;
-    let unpacked = match got {
-        Ok(()) => unpack(archive.clone(), folder.clone()).await,
-        Err(problem) => Err(problem),
-    };
-    drop(tokio::fs::remove_file(&archive).await);
-    unpacked?;
+    let engines = installation.engines.clone();
+    let stage = tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&engines)?;
+        tempfile::Builder::new()
+            .suffix(".noindex")
+            .tempdir_in(engines)
+    })
+    .await
+    .map_err(|_| no_engine())?
+    .map_err(|_| no_engine())?;
+    download(&client, engine, &stage.path().join(ARCHIVE), progress).await?;
     let current = Current {
-        version: feed.version.clone(),
+        version: feed.version,
         program: engine.program.clone(),
         link: LINK,
     };
-    let text = serde_json::to_vec(&current).map_err(|_| no_engine())?;
-    tokio::fs::write(engines.join(CURRENT), text)
+    tokio::task::spawn_blocking(move || activate(&installation.engines, stage.path(), &current))
         .await
-        .map_err(|_| no_engine())?;
-    Ok(program)
+        .map_err(|_| no_engine())?
+        .map_err(|_| no_engine())
 }
 
 /// A valid signature does not prove freshness, so the update site could replay an older feed.
@@ -522,16 +545,21 @@ async fn get(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Text> {
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(not_for_this_computer());
     }
-    let bytes = response
-        .error_for_status()
-        .map_err(|_| no_engine())?
-        .bytes()
-        .await
-        .map_err(|_| no_engine())?;
-    if bytes.len() > MOST_FEED {
+    let mut response = response.error_for_status().map_err(|_| no_engine())?;
+    if response
+        .content_length()
+        .is_some_and(|size| size > MOST_FEED as u64)
+    {
         return Err(no_engine());
     }
-    Ok(bytes.to_vec())
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| no_engine())? {
+        if chunk.len() > MOST_FEED - bytes.len() {
+            return Err(no_engine());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 fn check_signature(feed: &[u8], signature: &str) -> Result<(), Text> {
@@ -556,6 +584,9 @@ async fn download(
         .and_then(reqwest::Response::error_for_status)
         .map_err(|_| no_engine())?;
     let total = response.content_length().unwrap_or(0);
+    if total > MOST_ARCHIVE {
+        return Err(no_engine());
+    }
     let mut file = tokio::fs::File::create(to).await.map_err(|_| no_engine())?;
     let mut digest = Context::new(&SHA256);
     let mut got: u64 = 0;
@@ -567,8 +598,10 @@ async fn download(
         }
         digest.update(&part);
         file.write_all(&part).await.map_err(|_| no_engine())?;
-        let part_done = u8::try_from(got * 100 / total.max(1)).unwrap_or(100);
-        if part_done != told {
+        if let Some(percent) = (got * 100).checked_div(total)
+            && let Ok(part_done) = u8::try_from(percent)
+            && part_done != told
+        {
             told = part_done;
             progress(told);
         }
@@ -578,19 +611,24 @@ async fn download(
     (found == engine.sha256).ok_or_else(no_engine)
 }
 
-async fn unpack(archive: PathBuf, folder: PathBuf) -> Result<(), Text> {
-    tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-        let unpacking = folder.with_extension("unpacking.noindex");
-        drop(std::fs::remove_dir_all(&unpacking));
-        std::fs::create_dir_all(&unpacking)?;
-        let file = std::fs::File::open(&archive)?;
-        tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(&unpacking)?;
-        drop(std::fs::remove_dir_all(&folder));
-        std::fs::rename(&unpacking, &folder)
-    })
-    .await
-    .map_err(|_| no_engine())?
-    .map_err(|_| no_engine())
+fn activate(engines: &Path, stage: &Path, current: &Current) -> std::io::Result<PathBuf> {
+    let unpacking = stage.join("unpacked");
+    let archive = std::fs::File::open(stage.join(ARCHIVE))?;
+    tar::Archive::new(flate2::read::GzDecoder::new(archive)).unpack(&unpacking)?;
+    let binary = shared_browser::engine_executable(&unpacking.join(&current.program));
+    if !usable(std::fs::metadata(binary)?) {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let folder = engines.join(folder_of(&current.version));
+    let marker = serde_json::to_vec(current)?;
+    // Only a failed installation or a different link can occupy this slot.
+    // Keep the running version in its own folder until the next cold launch.
+    if folder.try_exists()? {
+        std::fs::rename(&folder, stage.join("previous"))?;
+    }
+    std::fs::rename(unpacking, &folder)?;
+    kodosi_os::fs::write_private(&engines.join(CURRENT), &marker)?;
+    Ok(folder.join(&current.program))
 }
 
 async fn remove_others(engines: &Path, version: &str) {
@@ -646,6 +684,66 @@ mod tests {
         host.close().await;
         drop(host);
         assert!(owner.upgrade().is_none());
+    }
+
+    #[tokio::test]
+    async fn installation_owns_the_update_until_its_worker_exits_and_progress_ends_on_cancel() {
+        let root = tempfile::tempdir().unwrap();
+        let host = BrowserHost::new(root.path(), true);
+        let download = async {
+            let installation = host.installation().await;
+            let _reset = DownloadProgress(&host);
+            host.tell(Some(41));
+            std::future::pending::<()>().await;
+            drop(installation);
+        };
+        {
+            let mut pending = std::pin::pin!(download);
+            assert!(futures_util::poll!(&mut pending).is_pending());
+            assert_eq!(host.getting(), Some(41));
+        }
+        assert_eq!(host.getting(), None);
+        let taking = host.installation().await;
+        let worker = Arc::clone(&taking);
+        drop(taking);
+        assert!(host.installing.try_lock().is_err());
+        drop(worker);
+        assert!(host.installing.try_lock().is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_archive_without_a_length_does_not_announce_completion_on_its_first_chunk() {
+        use tokio::io::{AsyncBufReadExt as _, BufReader};
+        let fixture = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let engine = Engine {
+            program: "test".into(),
+            url: format!("http://{}/archive", fixture.local_addr().unwrap()),
+            sha256: crate::hex::hex(aws_lc_rs::digest::digest(&SHA256, b"abcdef").as_ref()),
+        };
+        let answer = async {
+            let (client, _) = fixture.accept().await.unwrap();
+            let mut reader = BufReader::new(client);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            reader.get_mut().write_all(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n"
+            ).await.unwrap();
+        };
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join(ARCHIVE);
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let (_, result) = tokio::join!(
+            answer,
+            download(&client, &engine, &file, |_| panic!("unknown percentage"))
+        );
+        result.unwrap();
+        assert_eq!(std::fs::read(file).unwrap(), b"abcdef");
     }
 
     #[test]
@@ -791,7 +889,8 @@ mod tests {
     #[tokio::test]
     async fn a_new_engine_takes_the_place_of_one_with_its_number_from_another_link() {
         let folder = tempfile::tempdir().unwrap();
-        let archive = folder.path().join("1.2.tar.gz");
+        let stage = tempfile::tempdir_in(folder.path()).unwrap();
+        let archive = stage.path().join(ARCHIVE);
         let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
             std::fs::File::create(&archive).unwrap(),
             flate2::Compression::fast(),
@@ -808,7 +907,17 @@ mod tests {
         std::fs::create_dir_all(engine.join("bin")).unwrap();
         std::fs::write(engine.join("bin/chrome"), "old").unwrap();
         std::fs::write(engine.join("left"), "").unwrap();
-        unpack(archive, engine.clone()).await.unwrap();
+        let mut current = Current {
+            program: "bin/missing".to_owned(),
+            version: "1.2".to_owned(),
+            link: LINK,
+        };
+        assert!(activate(folder.path(), stage.path(), &current).is_err());
+        assert_eq!(std::fs::read(engine.join("bin/chrome")).unwrap(), b"old");
+        assert!(!folder.path().join(CURRENT).exists());
+        current.program = "bin/chrome".to_owned();
+        let program = activate(folder.path(), stage.path(), &current).unwrap();
+        assert_eq!(installed(folder.path()).await.unwrap().1, program);
         assert_eq!(std::fs::read(engine.join("bin/chrome")).unwrap(), b"new");
         assert!(!engine.join("left").exists());
     }
