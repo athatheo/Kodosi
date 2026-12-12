@@ -18,7 +18,7 @@ use super::{Local, StartedSession};
 use crate::{
     Command, Error, Result,
     network::{BackendReply, RemoteConnection, input_not_sent},
-    protocol::{AppLifecycle, ConnectionState, SessionStatus, parse_id},
+    protocol::{AppLifecycle, ConnectionState, PowerBusy, SessionStatus, parse_id},
     terminal::RemoteTerminal,
 };
 #[cfg(feature = "host")]
@@ -431,8 +431,12 @@ impl Runtime {
             Command::Sleep { .. } => self.sleep(command)?,
             #[cfg(feature = "host")]
             Command::KeepAwake { keep_awake, .. } => self.keep_awake(command, *keep_awake),
-            Command::Wake { device_id, .. } => self.wake(command, device_id)?,
-            Command::TestWake { device_id, .. } => self.test_wake(command, device_id)?,
+            Command::Wake { device_id, .. } => {
+                self.start_wake(command, device_id, PowerBusy::Waking)?
+            }
+            Command::TestWake { device_id, .. } => {
+                self.start_wake(command, device_id, PowerBusy::Testing)?
+            }
             #[cfg(feature = "host")]
             Command::DescribeWake { .. } => self.describe_wake(command)?,
             #[cfg(feature = "host")]
@@ -2096,19 +2100,15 @@ impl Runtime {
                 result,
             } if current => self.wake_described(device, number, reported.as_ref(), result),
             Completion::OwnNetwork { own, connects } => self.own_network_read(own, connects),
-            Completion::Roused {
+            Completion::WakeFinished {
                 device,
                 details,
-                roused,
-            } if current => self.roused(&device, &details, &roused),
-            Completion::WakeTested {
-                device,
-                details,
-                tested,
-            } if current => self.wake_tested(&device, &details, tested),
-            Completion::WakeDescribed { .. }
-            | Completion::Roused { .. }
-            | Completion::WakeTested { .. } => {}
+                lifetime,
+                result: Some(result),
+            } if current && !lifetime.is_cancelled() => {
+                self.wake_finished(&device, &details, result)
+            }
+            Completion::WakeDescribed { .. } | Completion::WakeFinished { .. } => {}
             #[cfg(feature = "host")]
             Completion::WakeRead { command, own } if current => self.wake_read(&command, own),
             #[cfg(feature = "host")]

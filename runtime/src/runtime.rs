@@ -956,15 +956,11 @@ enum Completion {
         own: crate::wake::OwnNetwork,
         connects: Option<u64>,
     },
-    Roused {
+    WakeFinished {
         device: String,
         details: crate::protocol::WakeDetails,
-        roused: crate::wake::Roused,
-    },
-    WakeTested {
-        device: String,
-        details: crate::protocol::WakeDetails,
-        tested: crate::wake::Tested,
+        lifetime: CancellationToken,
+        result: Option<crate::wake::Tested>,
     },
     #[cfg(feature = "host")]
     WakeRead {
@@ -3895,6 +3891,8 @@ impl Runtime {
             self.notes_changed(&event.event);
         } else if kind == "network.terminal" {
             self.terminal_changed(&event.event);
+        } else if kind == "network.hosts" {
+            self.hosts_heard(&event.event["deviceIds"]);
         } else if kind == "network.presence" {
             let heard = event.event["heard"] == true;
             match serde_json::from_value::<crate::network::Elsewhere>(event.event) {
@@ -3942,7 +3940,6 @@ impl Runtime {
                 kind,
                 "friends.snapshot"
                     | "devices.list"
-                    | "devices.hosts"
                     | "devices.link.snapshot"
                     | "projects.snapshot"
                     | "system.updateRequired"
@@ -3950,7 +3947,9 @@ impl Runtime {
                 self.cached_events.insert(kind.to_owned(), event.clone());
             }
             let content = (kind == "project.snapshot").then(|| event["content"].clone());
-            self.devices_changed(kind, &event);
+            if kind == "devices.list" {
+                self.devices_listed();
+            }
             self.emit(event);
             if let Some(content) = content {
                 #[cfg(feature = "host")]

@@ -424,7 +424,7 @@ async fn generic_terminal_command_cannot_bypass_subscription_admission() {
     drop(runtime);
 }
 
-fn registry_fixture() -> (Runtime, tempfile::TempDir) {
+pub(super) fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
@@ -1791,7 +1791,7 @@ async fn catalog_replacement_cancels_inflight_automatic_recovery() {
     assert!(!runtime.reconnect.contains_key(&id));
 }
 
-fn sign_in(runtime: &mut Runtime, enrolled: bool) {
+pub(super) fn sign_in(runtime: &mut Runtime, enrolled: bool) {
     runtime.network.assume_identity(crate::network::Identity {
         user_id: "owner".to_owned(),
         device_id: "this-device".to_owned(),
