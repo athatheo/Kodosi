@@ -472,6 +472,10 @@ internal class NotesPage(
     private var leaving: Job? = null
     private var targetsJson: String = "[]"
     private var pendingSave: ByteArray? = null
+    private var stroke = 0
+
+    // A late drawn message may reach a new layer after rotation.
+    fun nextStroke(): Int = ++stroke
 
     fun stageSave(bytes: ByteArray) {
         pendingSave = bytes

@@ -20,16 +20,13 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
 
-internal class PenSpec(
-    val number: Int,
-    val color: Int,
-    val width: Double,
-    val unit: Double,
-    val scale: Float,
-    val completed: (PenStroke) -> Unit
-)
+internal class PenSpec(val number: Int, val color: Int, val width: Double, val unit: Double, val scale: Float) {
+    // Only the renderer knows whether the hold gesture has visibly snapped.
+    @Volatile
+    var snapped: List<PenPoint>? = null
+}
 
-internal class PenStroke(val spec: PenSpec, val points: List<PenPoint>, val straight: Boolean, private val path: Path) {
+internal class PenStroke(val spec: PenSpec, private val path: Path) {
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) = drawPath(canvas, transform, paint, path, spec.color)
 }
 
@@ -103,10 +100,13 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         queuedAhead = null
         var whole = shown.isEmpty()
         if (line == null && !done && real.size > 1 && shapeDurationMillis - restingSince >= HOLD_MILLIS) {
-            line = straightened(real, spec.unit)?.also { whole = true }
+            line = straightened(real, spec.unit)?.also {
+                spec.snapped = it
+                whole = true
+            }
         }
         if (!grew && predicted == null && !whole) return
-        val next = line?.let { listOf(it[0], it[1].copy(x = real.last().x, y = real.last().y)) } ?: (real + ahead)
+        val next = line?.endingAt(real.last()) ?: (real + ahead)
         val reach = spec.width * WIDEST + 2
         val start = if (whole || line != null) 0 else max(0, from - 4)
         include(shown, start, reach)
@@ -155,10 +155,10 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     private fun complete() {
         val spec = spec ?: return
-        val points = line ?: real.toList()
+        val points = line ?: real
         val finished = Path()
         outline(points, spec.width, PathOutline(finished))
-        completed = PenStroke(spec, points, line != null, finished).also { if (!canceled) spec.completed(it) }
+        completed = PenStroke(spec, finished)
     }
 
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) {

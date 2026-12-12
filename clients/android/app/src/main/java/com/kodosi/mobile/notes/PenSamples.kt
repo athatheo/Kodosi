@@ -1,0 +1,39 @@
+package com.kodosi.mobile.notes
+
+import android.view.MotionEvent
+
+internal fun List<PenPoint>.endingAt(last: PenPoint): List<PenPoint> =
+    listOf(first(), this.last().copy(x = last.x, y = last.y))
+
+// Save on the input thread, in order with page switches and hide(). AndroidX
+// Ink can finish rendering later or lose its surface when the sheet closes.
+internal class PenSamples(val spec: PenSpec, val pointer: Int) {
+    private val points = ArrayList<PenPoint>()
+
+    fun record(event: MotionEvent) {
+        val index = event.findPointerIndex(pointer)
+        if (index < 0) return
+        for (at in 0 until event.historySize) {
+            add(
+                event.getHistoricalX(index, at),
+                event.getHistoricalY(index, at),
+                event.getHistoricalPressure(index, at)
+            )
+        }
+        add(event.getX(index), event.getY(index), event.getPressure(index))
+    }
+
+    private fun add(x: Float, y: Float, pressure: Float) {
+        if (!x.isFinite() || !y.isFinite()) return
+        val last = points.lastOrNull()
+        if (last != null && last.x == x.toDouble() && last.y == y.toDouble()) return
+        val force = if (pressure.isFinite()) pressure.coerceIn(0f, 1f).toDouble() else 0.0
+        points += PenPoint(x.toDouble(), y.toDouble(), force)
+    }
+
+    fun finish(send: (Int, List<PenPoint>, Boolean, Float) -> Unit) {
+        val line = spec.snapped
+        val result = if (line != null && points.isNotEmpty()) line.endingAt(points.last()) else points
+        send(spec.number, result, line != null, spec.scale)
+    }
+}
