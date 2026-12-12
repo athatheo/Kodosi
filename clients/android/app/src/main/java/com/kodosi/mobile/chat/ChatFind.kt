@@ -10,7 +10,13 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -122,8 +128,39 @@ internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = 
     }
 }
 
+internal fun List<ChatFindHit>.matchIndex(target: String?, previous: Int): Int {
+    if (isEmpty()) return -1
+    val index = previous.coerceIn(indices)
+    if (target == null || this[index].targetId == target) return index
+    return indexOfFirst { it.targetId == target }.takeIf { it >= 0 } ?: index
+}
+
+internal class ChatFindSelection(val hits: List<ChatFindHit>, val index: Int, val move: (Int) -> Unit) {
+    val hit get() = hits.getOrNull(index)
+}
+
 @Composable
-internal fun ChatFind(query: TextFieldState, count: Int, match: Int, move: (Int) -> Unit, close: () -> Unit) {
+internal fun rememberChatFind(needle: String, hits: List<ChatFindHit>): ChatFindSelection {
+    var target by rememberSaveable(needle) { mutableStateOf(hits.firstOrNull()?.targetId) }
+    var position by rememberSaveable(needle) { mutableIntStateOf(if (hits.isEmpty()) -1 else 0) }
+    val index = hits.matchIndex(target, position)
+    fun select(index: Int) {
+        position = index
+        target = hits.getOrNull(index)?.targetId
+    }
+    if (position != index || target != hits.getOrNull(index)?.targetId) {
+        SideEffect { select(index) }
+    }
+    return ChatFindSelection(hits, index) { step ->
+        if (hits.isNotEmpty()) select((index + step).mod(hits.size))
+    }
+}
+
+@Composable
+internal fun ChatFind(query: TextFieldState, selection: ChatFindSelection, close: () -> Unit) {
+    val count = selection.hits.size
+    val match = selection.index + 1
+    val move = selection.move
     val focus = remember { FocusRequester() }
     BackHandler(onBack = close)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

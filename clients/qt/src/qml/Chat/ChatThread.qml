@@ -84,8 +84,8 @@ Item {
                 root.chat.ensureOpen(target)
             } else if (target) {
                 root.chat.ensureOpen(line.id + ".rail")
-                const colon = target.indexOf(":")
-                root.chat.ensureOpen(colon > 0 ? target.slice(0, colon) : target)
+                const batch = line.railEntries?.find(entry => entry.kind === "fileBatch" && target.startsWith(entry.id + ":"))
+                root.chat.ensureOpen(batch?.id ?? target)
             }
         } else if (line.kind === "reasoning" || line.kind === "sources") {
             root.chat.ensureOpen(line.id)

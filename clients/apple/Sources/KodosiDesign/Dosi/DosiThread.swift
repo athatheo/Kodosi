@@ -291,7 +291,7 @@ public struct DosiThread: View {
     let listening: Bool
     @Binding var finding: Bool
     @State private var query = ""
-    @State private var match = 0
+    @State private var match: ChatFindSelection?
     @State private var following = true
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var thinking = false
@@ -311,8 +311,7 @@ public struct DosiThread: View {
         let live = place.dosi.busy ? items.last?.turn : nil
         let rows = DosiRow.visible(items, in: place.dosi, live: live)
         let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
-        let index = min(match, max(0, hits.count - 1))
-        let hit = hits.indices.contains(index) ? hits[index] : nil
+        let hit = ChatFindSelection(hits, query: query, keeping: match)?.hit
         let person = items.last {
             if case .person = $0.body {
                 true
@@ -342,11 +341,7 @@ public struct DosiThread: View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 if finding {
-                    ChatFindBar(query: $query, index: index, count: hits.count, move: { step in
-                        if !hits.isEmpty {
-                            match = (index + step + hits.count) % hits.count
-                        }
-                    }, close: { finding = false })
+                    ChatFindBar(query: $query, hits: hits, selection: $match, close: { finding = false })
                 }
                 SteadyScrollView {
                     VStack(spacing: 0) {
@@ -402,7 +397,6 @@ public struct DosiThread: View {
                 .environment(\.chatFindTarget, hit?.target)
                 .environment(\.lastDosiReply, lastReply)
                 .followsEnd($following, position: $position, holding: finding)
-                .onChange(of: query) { match = 0 }
                 .onChange(of: hit) { _, selected in
                     if let selected {
                         following = false; proxy.scrollTo(selected.row, anchor: .center)

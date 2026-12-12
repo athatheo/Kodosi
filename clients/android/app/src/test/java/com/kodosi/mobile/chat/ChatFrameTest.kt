@@ -19,6 +19,16 @@ import org.junit.Test
 
 class ChatFrameTest {
     @Test
+    fun findKeepsTheSelectedToolWhenEarlierMatchesArriveOrDisappear() {
+        val hits = listOf(ChatFindHit(0, "reply"), ChatFindHit(1, "one"), ChatFindHit(1, "two"))
+        assertEquals(2, hits.matchIndex("two", 1))
+        assertEquals(1, hits.drop(1).matchIndex("two", 2))
+        assertEquals(1, hits.take(2).matchIndex("two", 2))
+        assertEquals(0, hits.matchIndex(null, -1))
+        assertEquals(-1, emptyList<ChatFindHit>().matchIndex("two", 1))
+    }
+
+    @Test
     fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(destination: String = "one", title: String = "Where?"): QuestionDraft {

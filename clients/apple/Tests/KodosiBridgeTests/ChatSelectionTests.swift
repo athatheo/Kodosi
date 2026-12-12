@@ -8,6 +8,20 @@ import Observation
 import Synchronization
 import Testing
 
+@Test func `search keeps the selected tool when earlier results arrive`() throws {
+    let answer = ChatFindHit(row: "reply", target: "reply")
+    let first = ChatFindHit(row: "work", target: "one")
+    let second = ChatFindHit(row: "work", target: "two")
+    let selected = try #require(ChatFindSelection([first, second], query: "sample", keeping: nil, step: -1))
+    let hits = [answer, first, second]
+    let kept = try #require(ChatFindSelection(hits, query: "sample", keeping: selected))
+    #expect(kept.hit == second && kept.index == 2)
+    #expect(ChatFindSelection(hits, query: "sample", keeping: kept, step: 1)?.hit == answer)
+    #expect(ChatFindSelection([answer, first], query: "sample", keeping: kept)?.hit == first)
+    #expect(ChatFindSelection(hits, query: "new", keeping: kept)?.hit == answer)
+    #expect(ChatFindSelection([], query: "sample", keeping: kept) == nil)
+}
+
 @MainActor
 @Test func `chat selection tracks native offsets without refreshing the view during a drag`() {
     let words = SelectedWords()

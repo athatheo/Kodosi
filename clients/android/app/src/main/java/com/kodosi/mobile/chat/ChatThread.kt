@@ -39,12 +39,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -249,9 +247,8 @@ internal fun ChatThread(
             candidates.filter { it.matches(needle, writings) }
         }
     }
-    var match by rememberSaveable(needle) { mutableIntStateOf(0) }
-    val current = match.coerceAtMost(matches.lastIndex)
-    val matchHit = matches.getOrNull(current)
+    val search = if (finding) rememberChatFind(needle, matches) else null
+    val matchHit = search?.hit
     val matchRow = matchHit?.entryIndex
     val latestAnswerId = remember(rows) {
         rows.lastOrNull { row ->
@@ -283,10 +280,8 @@ internal fun ChatThread(
     var top by remember { mutableFloatStateOf(0f) }
     val doing = if (now) ChatWords.now(view) else ""
     Column(modifier) {
-        if (finding) {
-            ChatFind(query, matches.size, current + 1, move = { step ->
-                if (matches.isNotEmpty()) match = (current + step).mod(matches.size)
-            }, close = closeFind)
+        if (search != null) {
+            ChatFind(query, search, close = closeFind)
         }
         Box(
             Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y }.pointerInput(Unit) {
