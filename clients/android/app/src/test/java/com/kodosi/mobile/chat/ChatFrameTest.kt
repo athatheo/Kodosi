@@ -113,6 +113,26 @@ class ChatFrameTest {
     }
 
     @Test
+    fun commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji() {
+        val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
+            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+                {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+                 "detail":{"kind":"command","command":"list","output":"🙂a middle","background":true}}}},
+                {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":"α"}}}}
+            ]}}"""
+        ).snapshot!!
+        val update = RuntimeJson.decodeFromString<ChatFrame>(
+            """{"update":{"revision":2,"changes":[
+                {"change":"toolText","id":"c","text":"🧑β","clip":{"head":3,"tail":3,"separator":"\n…\n"}},
+                {"change":"toolText","id":"p","text":"β"}
+            ]}}"""
+        ).update!!
+        val tools = snapshot.applying(update).items.map { (it.body as ChatBody.Tool).tool.detail }
+        assertEquals(ChatToolDetail.Command("list", "🙂a\n…\n🧑β", background = true), tools[0])
+        assertEquals(ChatToolDetail.Plan("αβ"), tools[1])
+    }
+
+    @Test
     fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[

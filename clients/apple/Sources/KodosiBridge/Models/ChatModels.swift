@@ -60,9 +60,16 @@ public struct ChatUpdate: Decodable, Equatable, Sendable {
     public let changes: [ChatChange]
 }
 
+public struct ChatClip: Decodable, Equatable, Sendable {
+    public let head: Int
+    public let tail: Int
+    public let separator: String
+}
+
 public enum ChatChange: Decodable, Equatable, Sendable {
     case item(ChatItem)
     case text(id: String, text: String)
+    case toolText(id: String, text: String, clip: ChatClip?)
     case remove(id: String)
     case asks([ChatAsk])
     case queued([ChatQueued])
@@ -75,7 +82,7 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case reset(destination: String)
 
     private enum Key: String, CodingKey {
-        case change, destination, item, id, text, asks, queued, tasks, commands, settings, peers, facts, state, now
+        case change, destination, item, id, text, clip, asks, queued, tasks, commands, settings, peers, facts, state, now
     }
 
     public init(from decoder: any Decoder) throws {
@@ -83,6 +90,12 @@ public enum ChatChange: Decodable, Equatable, Sendable {
         switch try fields.decode(String.self, forKey: .change) {
         case "item": self = try .item(fields.decode(ChatItem.self, forKey: .item))
         case "text": self = try .text(id: fields.decode(String.self, forKey: .id), text: fields.decode(String.self, forKey: .text))
+        case "toolText":
+            self = try .toolText(
+                id: fields.decode(String.self, forKey: .id),
+                text: fields.decode(String.self, forKey: .text),
+                clip: fields.decodeIfPresent(ChatClip.self, forKey: .clip),
+            )
         case "remove": self = try .remove(id: fields.decode(String.self, forKey: .id))
         case "asks": self = try .asks(fields.decode([ChatAsk].self, forKey: .asks))
         case "queued": self = try .queued(fields.decode([ChatQueued].self, forKey: .queued))
@@ -212,7 +225,7 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     public let kind: ChatToolKind
     public let state: ChatToolState
     public let target: String
-    public let detail: ChatToolDetail?
+    public internal(set) var detail: ChatToolDetail?
     public let pictures: [ChatPicture]
 
     private enum Key: String, CodingKey {

@@ -371,6 +371,29 @@ private slots:
         QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
     }
 
+    void commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+            {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+             "detail":{"kind":"command","command":"list","output":"🙂a middle","background":true}}}},
+            {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":"α"}}}}
+        ]}})");
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"toolText","id":"c","text":"🧑β","clip":{"head":3,"tail":3,"separator":"\n…\n"}},
+            {"change":"toolText","id":"p","text":"β"}
+        ]}})");
+        const auto rows = open.chat->lines();
+        const auto steps = line(rows, QStringLiteral("work")).value(QStringLiteral("steps")).toList();
+        QCOMPARE(steps.size(), 1);
+        const auto detail = steps.first().toMap().value(QStringLiteral("detail")).toMap();
+        QCOMPARE(detail.value(QStringLiteral("output")).toString(), QStringLiteral("🙂a\n…\n🧑β"));
+        QCOMPARE(detail.value(QStringLiteral("command")).toString(), QStringLiteral("list"));
+        QVERIFY(detail.value(QStringLiteral("background")).toBool());
+        QCOMPARE(line(rows, QStringLiteral("plan")).value(QStringLiteral("text")).toString(), QStringLiteral("αβ"));
+    }
+
     void childStateUpdatesDoNotChangeTheOutcomeOfTheCallThatStartedIt()
     {
         OpenChat open;

@@ -145,6 +145,15 @@ pub struct ChatUpdate {
     pub changes: Vec<ChatChange>,
 }
 
+/// After appending, keep these many UTF-16 units from each end of the
+/// preview. The host picks the boundaries, including for non-BMP text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ChatClip {
+    pub head: u32,
+    pub tail: u32,
+    pub separator: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "change", rename_all = "camelCase")]
 pub enum ChatChange {
@@ -154,6 +163,12 @@ pub enum ChatChange {
     Text {
         id: String,
         text: String,
+    },
+    ToolText {
+        id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clip: Option<ChatClip>,
     },
     Remove {
         id: String,

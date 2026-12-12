@@ -495,6 +495,30 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
                 items[index] = item.copy(body = appended)
             }
 
+            is ChatChange.ToolText -> {
+                val index = items.indexOfLast { it.id == change.id }
+                val item = items.getOrNull(index) ?: continue
+                val body = item.body as? ChatBody.Tool ?: continue
+                val detail = when (val detail = body.tool.detail) {
+                    is ChatToolDetail.Plan -> detail.copy(text = detail.text + change.text)
+
+                    is ChatToolDetail.Command -> {
+                        val words = detail.output + change.text
+                        val clip = change.clip
+                        val output = if (clip == null) {
+                            words
+                        } else {
+                            if (clip.head !in 0..words.length || clip.tail !in 0..(words.length - clip.head)) continue
+                            words.take(clip.head) + clip.separator + words.takeLast(clip.tail)
+                        }
+                        detail.copy(output = output)
+                    }
+
+                    else -> continue
+                }
+                items[index] = item.copy(body = ChatBody.Tool(body.tool.copy(detail = detail)))
+            }
+
             is ChatChange.Remove -> items.removeAll { it.id == change.id }
 
             is ChatChange.Asks -> asks = change.asks

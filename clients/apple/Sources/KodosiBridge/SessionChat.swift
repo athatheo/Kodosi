@@ -518,6 +518,24 @@ public final class SessionChat {
             } else {
                 kept[index].body = body
             }
+        case let .toolText(id, more, clip):
+            guard let index = kept.lastIndex(where: { $0.id == id }),
+                  case var .tool(tool) = kept[index].body else { return }
+            switch tool.detail {
+            case let .plan(text):
+                tool.detail = .plan(text + more)
+            case let .command(command, output, background):
+                var words = output + more
+                if let clip {
+                    let units = words.utf16
+                    guard clip.head >= 0, clip.tail >= 0, clip.head <= units.count - clip.tail else { return }
+                    words = String(decoding: units.prefix(clip.head), as: UTF16.self) + clip.separator
+                        + String(decoding: units.suffix(clip.tail), as: UTF16.self)
+                }
+                tool.detail = .command(command: command, output: words, background: background)
+            default: return
+            }
+            withMutation(keyPath: \.items) { kept[index].body = .tool(tool) }
         case let .remove(id):
             withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
             writings[id] = nil
@@ -559,7 +577,7 @@ private extension ChatChange {
     var changesItems: Bool {
         switch self {
         case .item, .remove, .reset: true
-        case .text, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
+        case .text, .toolText, .asks, .queued, .tasks, .commands, .settings, .peers, .facts, .state: false
         }
     }
 }

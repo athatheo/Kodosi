@@ -614,28 +614,19 @@ impl Codex {
     }
 
     fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value) {
-        let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
+        let Some(item) = self.items.get(text(params, "itemId")) else {
             return;
         };
         let more = text(params, "delta");
         match method {
             "item/agentMessage/delta"
-                if matches!(chat.body(&item), Some(ChatBody::Text { live: true, .. })) =>
+                if matches!(chat.body(item), Some(ChatBody::Text { live: true, .. })) =>
             {
-                chat.write(&item, more);
+                chat.write(item, more);
                 self.now = Some(ChatNow::Writing);
             }
-            "item/plan/delta" => chat.change_tool(&item, |tool| {
-                if let Some(ToolDetail::Plan { text }) = &mut tool.detail {
-                    let room = MOST_TEXT.saturating_sub(text.len());
-                    text.push_str(start_of(more, room));
-                }
-            }),
-            "item/commandExecution/outputDelta" => chat.change_tool(&item, |tool| {
-                if let Some(ToolDetail::Command { output, .. }) = &mut tool.detail {
-                    *output = ends_of(&format!("{output}{more}"), MOST_OUTPUT);
-                }
-            }),
+            "item/plan/delta" => chat.write_tool(item, ToolKind::Plan, more),
+            "item/commandExecution/outputDelta" => chat.write_tool(item, ToolKind::Command, more),
             _ => {}
         }
     }

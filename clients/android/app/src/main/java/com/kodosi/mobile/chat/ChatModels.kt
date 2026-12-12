@@ -41,6 +41,10 @@ sealed interface ChatChange {
     data class Text(val id: String, val text: String) : ChatChange
 
     @Serializable
+    @SerialName("toolText")
+    data class ToolText(val id: String, val text: String, val clip: ChatClip? = null) : ChatChange
+
+    @Serializable
     @SerialName("remove")
     data class Remove(val id: String) : ChatChange
 
@@ -95,6 +99,9 @@ enum class ChatState {
     @SerialName("asking")
     ASKING
 }
+
+@Serializable
+data class ChatClip(val head: Int, val tail: Int, val separator: String)
 
 @Serializable
 @JsonClassDiscriminator("kind")

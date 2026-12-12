@@ -199,6 +199,32 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     }
 }
 
+@MainActor
+@Test func `chat command and plan grow independently without splitting emoji`() throws {
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    chat.receive(Data(#"""
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+        {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
+         "detail":{"kind":"command","command":"list","output":"🙂a middle","background":true}}}},
+        {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":"α"}}}}
+    ]}}
+    """#.utf8))
+    chat.receive(Data(#"""
+    {"update":{"revision":2,"changes":[
+        {"change":"toolText","id":"c","text":"🧑β","clip":{"head":3,"tail":3,"separator":"\n…\n"}},
+        {"change":"toolText","id":"p","text":"β"}
+    ]}}
+    """#.utf8))
+    try #require(chat.items.count == 2)
+    guard case let .tool(command) = chat.items[0].body, case let .tool(plan) = chat.items[1].body else {
+        Issue.record("Expected a command and a plan")
+        return
+    }
+    #expect(command.detail == .command(command: "list", output: "🙂a\n…\n🧑β", background: true))
+    #expect(plan.detail == .plan("αβ"))
+}
+
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
     func chatItem(_ id: String, _ at: UInt64, _ body: [String: JSONValue]) -> JSONValue {
         .object(["id": .string(id), "at": .uint(at), "body": .object(body)])

@@ -174,6 +174,34 @@ impl Play {
                     };
                     text.push_str(more);
                 }
+                ChatChange::ToolText {
+                    id,
+                    text: more,
+                    clip,
+                } => {
+                    let item = self
+                        .view
+                        .items
+                        .iter_mut()
+                        .find(|item| &item.id == id)
+                        .unwrap();
+                    let ChatBody::Tool { tool } = &mut item.body else {
+                        panic!("missing tool");
+                    };
+                    let Some(ToolDetail::Plan { text } | ToolDetail::Command { output: text, .. }) =
+                        &mut tool.detail
+                    else {
+                        panic!("unexpected tool detail");
+                    };
+                    text.push_str(more);
+                    if let Some(clip) = clip {
+                        let units = text.encode_utf16().collect::<Vec<_>>();
+                        let start = String::from_utf16(&units[..clip.head as usize]).unwrap();
+                        let end =
+                            String::from_utf16(&units[units.len() - clip.tail as usize..]).unwrap();
+                        *text = start + &clip.separator + &end;
+                    }
+                }
                 ChatChange::Remove { id } => self.view.items.retain(|item| &item.id != id),
                 ChatChange::Asks { asks } => self.view.asks.clone_from(asks),
                 ChatChange::Queued { queued } => self.view.queued.clone_from(queued),
@@ -1082,6 +1110,43 @@ fn stopped_turn() -> (String, String) {
         record.lines().take(runs + 1).collect::<Vec<_>>().join("\n"),
         record.lines().skip(runs + 1).collect::<Vec<_>>().join("\n"),
     )
+}
+
+#[tokio::test(start_paused = true)]
+async fn codex_bursts_are_paced_and_a_joiner_starts_after_the_same_preview() {
+    let chat = ChatHandle::spawn("preview".into(), None, None, None);
+    let (before, _) = stopped_turn();
+    let mut start = events(codex!("start"));
+    start.extend(events(&before));
+    let mut delta = start.pop().unwrap();
+    assert!(report(&chat, "one", 1, start).await);
+    let mut first = chat.attach("a".into(), "A".into()).await.unwrap();
+    let base = initial(&mut first).await;
+    delta["p"]["delta"] = json!("☔".repeat(10000));
+    for batch in 2..=12 {
+        assert!(report(&chat, "one", batch, vec![delta.clone()]).await);
+    }
+    assert!(first.receiver.is_empty());
+    let mut second = chat.attach("b".into(), "B".into()).await.unwrap();
+    let joined = initial(&mut second).await;
+    let ChatFrame::Update(flush) = frame(&mut first).await else {
+        panic!("preview")
+    };
+    assert_eq!(flush.revision, base.revision + 1);
+    assert_eq!(joined.revision, flush.revision);
+    let [ChatChange::ToolText { id, text, .. }] = &flush.changes[..] else {
+        panic!("one preview")
+    };
+    assert!(text.len() <= MOST_OUTPUT);
+    let tool = joined.items.iter().find(|item| &item.id == id).unwrap();
+    assert!(
+        matches!(&tool.body,ChatBody::Tool {tool} if matches!(&tool.detail,Some(ToolDetail::Command {output,..}) if output == text))
+    );
+    delta["p"]["delta"] = json!("!");
+    assert!(report(&chat, "one", 13, vec![delta]).await);
+    let next = frame(&mut first).await;
+    assert_eq!(next, frame(&mut second).await);
+    assert!(matches!(next,ChatFrame::Update(update) if update.revision == joined.revision+1));
 }
 
 #[test]
@@ -2178,6 +2243,116 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
             .iter()
             .all(|queued| queued.text != "Please wait")
     );
+}
+
+#[test]
+fn codex_tool_streams_keep_one_delta_each_and_a_final_result_wins() {
+    let mut play = Play::codex(&[], &[]);
+    let command =
+        json!({"type":"commandExecution","id":"job","command":"list","status":"inProgress"});
+    let plan = json!({"type":"plan","id":"steps","text":""});
+    for item in [command, plan] {
+        codex_note(&mut play, "item/started", json!({"item":item}));
+    }
+    let command_id = play.view.items[play.view.items.len() - 2].id.clone();
+    let plan_id = play.view.items.last().unwrap().id.clone();
+    play.changes.clear();
+    for _ in 0..20 {
+        play.chat.write_tool(&command_id, ToolKind::Command, "ok\n");
+        play.chat.write_tool(&plan_id, ToolKind::Plan, "α✅");
+    }
+    assert!(play.chat.only_grew());
+    play.follow();
+    assert_eq!(play.changes.len(), 2);
+    assert!(
+        matches!(&play.changes[0], ChatChange::ToolText {text, clip: None,..} if text == &"ok\n".repeat(20))
+    );
+    assert!(
+        matches!(&play.changes[1], ChatChange::ToolText {text, clip: None,..} if text == &"α✅".repeat(20))
+    );
+    play.changes.clear();
+    play.chat
+        .write_tool(&command_id, ToolKind::Command, "discard");
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"commandExecution","id":"job","command":"list","status":"completed","aggregatedOutput":"done"}}),
+    );
+    play.chat.write_tool(&plan_id, ToolKind::Plan, "discard");
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"type":"plan","id":"steps","text":"final"}}),
+    );
+    assert!(
+        !play
+            .changes
+            .iter()
+            .any(|c| matches!(c, ChatChange::ToolText { .. }))
+    );
+    let finished = play.view.clone();
+    codex_note(
+        &mut play,
+        "item/plan/delta",
+        json!({"itemId":"steps","delta":"late"}),
+    );
+    codex_note(
+        &mut play,
+        "item/commandExecution/outputDelta",
+        json!({"itemId":"job","delta":"late"}),
+    );
+    assert_eq!(play.view, finished);
+}
+
+#[test]
+fn streamed_previews_match_every_snapshot_across_unicode_cuts_and_large_bursts() {
+    for batch in [1, 2, 7, 31] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"item":{"type":"commandExecution","id":"job","command":"list","status":"inProgress"}}),
+        );
+        let id = play.view.items.last().unwrap().id.clone();
+        let mut expected = String::new();
+        let fragments = [
+            "a".repeat(2453),
+            "🙂".repeat(411),
+            "x".into(),
+            "α".into(),
+            "y".into(),
+            "🧑‍💻".repeat(18),
+            "e\u{301}".repeat(9),
+            "x".repeat(17),
+            "\n".into(),
+            "語".repeat(12),
+        ];
+        for (i, more) in fragments
+            .iter()
+            .cycle()
+            .take(250)
+            .chain([&"☔".repeat(3000)])
+            .enumerate()
+        {
+            expected = state::ends_of(&(expected + more), MOST_OUTPUT);
+            play.chat.write_tool(&id, ToolKind::Command, more);
+            assert!(play.chat.only_grew());
+            assert!(
+                matches!(&play.chat.tool(&id).unwrap().detail,Some(ToolDetail::Command {output,..}) if output == &expected)
+            );
+            if (i + 1) % batch == 0 {
+                play.follow();
+            }
+        }
+        play.follow();
+        play.chat.write_tool(&id, ToolKind::Command, "discard");
+        if batch % 2 == 0 {
+            play.chat.reset();
+        } else {
+            play.chat.remove(&id);
+        }
+        play.follow();
+    }
 }
 
 #[test]

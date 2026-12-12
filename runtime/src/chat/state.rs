@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
 use super::{
-    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatCommand, ChatFacts, ChatGiven,
-    ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture, ChatQueued, ChatSetting, ChatSnapshot,
-    ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS, MOST_ITEMS,
-    MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT, ToolKind, ToolState,
+    AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChange, ChatClip, ChatCommand, ChatFacts,
+    ChatGiven, ChatItem, ChatNow, ChatPeer, ChatPerson, ChatPicture, ChatQueued, ChatSetting,
+    ChatSnapshot, ChatSource, ChatState, ChatTask, ChatTool, ChatUpdate, MOST_ASKS, MOST_COMMANDS,
+    MOST_ITEMS, MOST_OUTPUT, MOST_QUEUED, MOST_SETTINGS, MOST_TARGET, MOST_TASKS, MOST_TEXT,
+    ToolDetail, ToolKind, ToolState,
     mention::{Message, picture},
 };
 
@@ -75,10 +76,12 @@ impl Chat {
 
     pub(super) fn only_grew(&self) -> bool {
         !self.changes.is_empty()
-            && self
-                .changes
-                .iter()
-                .all(|change| matches!(change, ChatChange::Text { .. }))
+            && self.changes.iter().all(|change| {
+                matches!(
+                    change,
+                    ChatChange::Text { .. } | ChatChange::ToolText { .. }
+                )
+            })
     }
 
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
@@ -139,7 +142,7 @@ impl Chat {
     fn forget(&mut self, id: &str) {
         self.changes.retain(|change| match change {
             ChatChange::Item { item } => item.id != id,
-            ChatChange::Text { id: text, .. } => text != id,
+            ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } => text != id,
             _ => true,
         });
     }
@@ -175,7 +178,7 @@ impl Chat {
     fn publish(&mut self, item: ChatItem) {
         let id = &item.id;
         self.changes
-            .retain(|change| !matches!(change, ChatChange::Text { id: text, .. } if text == id));
+            .retain(|change| !matches!(change, ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } if text == id));
         let earlier = self.changes.iter_mut().find(
             |change| matches!(change, ChatChange::Item { item: earlier } if &earlier.id == id),
         );
@@ -196,6 +199,87 @@ impl Chat {
                 tool: Box::new(tool),
             },
         );
+    }
+
+    pub(super) fn write_tool(&mut self, id: &str, kind: ToolKind, more: &str) {
+        let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
+            return;
+        };
+        let ChatBody::Tool { tool } = &mut item.body else {
+            return;
+        };
+        if more.is_empty() || !tool.state.is_open() {
+            return;
+        }
+        let (more, preview, limit, clip) = match (kind, &mut tool.detail) {
+            (ToolKind::Plan, Some(ToolDetail::Plan { text })) => {
+                let more = start_of(more, MOST_TEXT.saturating_sub(text.len()));
+                if more.is_empty() {
+                    return;
+                }
+                text.push_str(more);
+                (more, text, MOST_TEXT, None)
+            }
+            (ToolKind::Command, Some(ToolDetail::Command { output, .. })) => {
+                let clip = append_output(output, more);
+                (more, output, MOST_OUTPUT, clip)
+            }
+            _ => return,
+        };
+
+        // A new row needs its whole body. Otherwise keep just one append and
+        // one cut per tool until the next frame, even for very large bursts.
+        let pending = self.changes.iter_mut().rev().find(|change| match change {
+            ChatChange::Item { item } => item.id == id,
+            ChatChange::ToolText { id: earlier, .. } => earlier == id,
+            _ => false,
+        });
+        if let Some(ChatChange::Item { item: row }) = pending {
+            row.clone_from(item);
+            return;
+        }
+        // The last cut subsumes earlier ones unless a multibyte boundary
+        // shifted the prefix. In that case retain only the fresh preview.
+        if let Some(ChatChange::ToolText {
+            text,
+            clip: earlier,
+            ..
+        }) = pending
+            && text.len() + more.len() <= limit
+            && earlier
+                .as_ref()
+                .zip(clip.as_ref())
+                .is_none_or(|(a, b)| a.head == b.head)
+        {
+            text.push_str(more);
+            if clip.is_some() {
+                *earlier = clip;
+            } else if let Some(earlier) = earlier {
+                earlier.tail += more.encode_utf16().count() as u32;
+            }
+            return;
+        }
+        let (text, clip) = if pending.is_some() || more.len() > limit {
+            (
+                preview.clone(),
+                Some(ChatClip {
+                    head: 0,
+                    tail: preview.encode_utf16().count() as u32,
+                    separator: String::new(),
+                }),
+            )
+        } else {
+            (more.to_owned(), clip)
+        };
+        let next = ChatChange::ToolText {
+            id: id.to_owned(),
+            text,
+            clip,
+        };
+        match pending {
+            Some(change) => *change = next,
+            None => self.changes.push(next),
+        }
     }
 
     pub(super) fn write(&mut self, id: &str, more: &str) {
@@ -708,15 +792,42 @@ pub(super) fn joined<'a>(
     result
 }
 
+const BREAK: &str = "\n…\n";
+
+fn ends(text: &str, budget: usize) -> (&str, &str) {
+    let head = start_of(text, budget * 3 / 5);
+    let tail = text.ceil_char_boundary(text.len() - (budget - head.len()));
+    (head, &text[tail..])
+}
+
+fn append_output(output: &mut String, more: &str) -> Option<ChatClip> {
+    if more.len() > 2 * MOST_OUTPUT {
+        // Neither end of the preview can reach the middle of this piece.
+        output.push_str(start_of(more, MOST_OUTPUT));
+        output.push_str(&more[more.ceil_char_boundary(more.len() - MOST_OUTPUT)..]);
+    } else {
+        output.push_str(more);
+    }
+    if output.len() <= MOST_OUTPUT {
+        return None;
+    }
+    let (head, tail) = ends(output, MOST_OUTPUT - BREAK.len());
+    let clip = ChatClip {
+        head: head.encode_utf16().count() as u32,
+        tail: tail.encode_utf16().count() as u32,
+        separator: BREAK.to_owned(),
+    };
+    output.replace_range(head.len()..output.len() - tail.len(), BREAK);
+    Some(clip)
+}
+
 pub(super) fn ends_of(text: &str, most: usize) -> String {
     if text.len() <= most {
         return text.to_owned();
     }
-    const BREAK: &str = "\n…\n";
     let Some(budget) = most.checked_sub(BREAK.len()) else {
         return start_of(text, most).to_owned();
     };
-    let head = start_of(text, budget * 3 / 5);
-    let tail = text.ceil_char_boundary(text.len() - (budget - head.len()));
-    format!("{head}{BREAK}{}", &text[tail..])
+    let (head, tail) = ends(text, budget);
+    format!("{head}{BREAK}{tail}")
 }

@@ -1105,6 +1105,29 @@ bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
             chat.items.append(item.toObject());
     } else if (kind == QStringLiteral("text")) {
         chat.appendText(text(change, "id"), text(change, "text"));
+    } else if (kind == QStringLiteral("toolText")) {
+        auto* item = chat.lastItem(text(change, "id"));
+        if (!item || kindOf(*item) != QStringLiteral("tool"))
+            return false;
+        auto values = body(*item);
+        auto tool = toolOf(*item);
+        auto detail = tool.value(QStringLiteral("detail")).toObject();
+        const auto shape = detailKind(tool);
+        if (shape != QStringLiteral("command") && shape != QStringLiteral("plan"))
+            return false;
+        const auto key = shape == QStringLiteral("command") ? QStringLiteral("output") : QStringLiteral("text");
+        auto words = detail.value(key).toString() + text(change, "text");
+        if (const auto clip = change.value(QStringLiteral("clip")).toObject(); !clip.isEmpty()) {
+            const auto head = clip.value(QStringLiteral("head")).toInt(-1);
+            const auto tail = clip.value(QStringLiteral("tail")).toInt(-1);
+            if (head < 0 || tail < 0 || head > words.size() - tail)
+                return false;
+            words = words.left(head) + text(clip, "separator") + words.right(tail);
+        }
+        detail.insert(key, words);
+        tool.insert(QStringLiteral("detail"), detail);
+        values.insert(QStringLiteral("tool"), tool);
+        item->insert(QStringLiteral("body"), values);
     } else if (kind == QStringLiteral("remove")) {
         const auto id = text(change, "id");
         chat.items.removeIf([&id](const QJsonObject& item) { return text(item, "id") == id; });

@@ -3338,6 +3338,55 @@
                         "additionalProperties": false,
                         "properties": {
                           "change": {
+                            "const": "toolText"
+                          },
+                          "clip": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "head": {
+                                    "format": "u32",
+                                    "type": "integer"
+                                  },
+                                  "separator": {
+                                    "type": "string"
+                                  },
+                                  "tail": {
+                                    "format": "u32",
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "head",
+                                  "tail",
+                                  "separator"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "change",
+                          "id",
+                          "text"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "change": {
                             "const": "remove"
                           },
                           "id": {
