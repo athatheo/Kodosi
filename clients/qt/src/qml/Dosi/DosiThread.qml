@@ -80,6 +80,7 @@ Item {
     Connections {
         function onChanged() {
             if (Models.Dosi.empty) {
+                actions.discard()
                 root.following = true
                 root.settled = false
             }

@@ -146,8 +146,9 @@ fun SessionChatView(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
         LocalProseShown provides shownFiles,
-        LocalDraftActions provides remember(chat, draft) { DraftActions(draft, chat::write) }
-            .takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
+        LocalDraftActions provides remember(chat, destination, talk) {
+            destination?.let { chat.messageActions(it) { talk.on } }
+        }.takeIf { view.canWrite && view.asks.isEmpty() && !talk.on },
         LocalChatPictures provides pictureSource,
         LocalChatWritings provides remember(chat) { { id: String -> chat.writing(id) } }
     ) {
@@ -211,6 +212,15 @@ fun SessionChatView(
     viewing?.let { start ->
         val viewed = remember(view.items, view.queued) { viewedPictures(view.items, view.queued) }
         key(start) { PictureViewer(chat, viewed, start) { viewing = null } }
+    }
+}
+
+internal fun SessionChat.messageActions(destination: String, talking: () -> Boolean) = DraftActions(draft) { words ->
+    val current = view.value
+    if (current.canWrite && current.asks.isEmpty() && current.chat?.destination == destination &&
+        !talking()
+    ) {
+        write(words)
     }
 }
 

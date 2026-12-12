@@ -153,12 +153,17 @@ Item {
     objectName: "chat.thread"
     Accessible.role: Accessible.List
     Accessible.name: agent
-    onChatChanged: Qt.callLater(root.restore)
+    onChatChanged: {
+        actions.discard()
+        Qt.callLater(root.restore)
+    }
     onShownChanged: {
         if (shown)
             Qt.callLater(root.restore)
-        else
+        else {
+            actions.discard()
             remember()
+        }
     }
 
     Shortcut {
@@ -189,7 +194,7 @@ Item {
     }
     ChatMessageMenu {
         id: actions
-        draftable: root.chat.canWrite && !root.chat.asking
+        draftable: root.shown && root.chat.canWrite && !root.chat.ask.id
         draft: root.chat.draft
         onWriteDraft: words => root.draftRequested(words)
         onFindRequested: root.find()
@@ -197,6 +202,7 @@ Item {
 
     Connections {
         function onConversationChanged() {
+            actions.discard()
             latest.stop()
             root.following = true
             root.settled = false

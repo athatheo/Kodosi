@@ -316,6 +316,36 @@ class ChatFrameTest {
     }
 
     @Test
+    fun aDelayedMenuCannotWriteToANewConversationOrAnswerAQuestion() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        fun show(destination: String, asks: String = "[]") {
+            chat.receive(
+                """{"snapshot":{"destination":"$destination","revision":1,"state":"idle","facts":{},"items":[],"asks":$asks}}"""
+                    .encodeToByteArray()
+            )
+        }
+        show("one")
+        var talking = false
+        val menu = chat.messageActions("one") { talking }
+        menu.reuse("First")
+        assertEquals("First", chat.draft.text.toString())
+        chat.draft.setTextAndPlaceCursorAtEnd("")
+        talking = true
+        menu.quote("During voice input")
+        talking = false
+        show("one", """[{"id":"question","body":{"kind":"plan","text":"Read","choices":["go"]}}]""")
+        menu.reuse("Late")
+        menu.quote("Later")
+        assertTrue(chat.draft.text.isEmpty())
+        show("two")
+        menu.reuse("First")
+        menu.quote("First")
+        assertTrue(chat.draft.text.isEmpty())
+        chat.messageActions("two") { false }.quote("Second")
+        assertEquals("> Second\n\n", chat.draft.text.toString())
+    }
+
+    @Test
     fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(plan: String) {

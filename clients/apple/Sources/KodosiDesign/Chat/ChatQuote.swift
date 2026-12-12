@@ -1,6 +1,30 @@
 import KodosiBridge
 import SwiftUI
 
+extension SessionChat {
+    var messageDraft: ChatMessageDraft? {
+        canWrite && asks.isEmpty ? ChatMessageDraft(chat: self, id: destination) : nil
+    }
+}
+
+/// A menu or selection can outlive the conversation it came from.
+@MainActor
+struct ChatMessageDraft: Identifiable {
+    fileprivate let chat: SessionChat
+    let id: String
+
+    func write(_ words: String) {
+        guard chat.messageDraft?.id == id else { return }
+        chat.write(words)
+    }
+
+    func quote(_ words: String) {
+        guard !words.isEmpty, chat.messageDraft?.id == id else { return }
+        chat.quote = words
+        chat.drafted += 1
+    }
+}
+
 struct ChatQuote: View {
     let text: String
     let insert: (String) -> Void
@@ -8,18 +32,6 @@ struct ChatQuote: View {
     #if os(macOS)
         @State private var selected = SelectedWords()
     #endif
-
-    init(text: String, insert: @escaping (String) -> Void) {
-        self.text = text
-        self.insert = insert
-    }
-
-    init(text: String, chat: SessionChat) {
-        self.init(text: text) {
-            chat.quote = $0
-            chat.drafted += 1
-        }
-    }
 
     var body: some View {
         #if os(macOS)

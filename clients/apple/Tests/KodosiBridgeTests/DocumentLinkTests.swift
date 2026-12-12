@@ -583,6 +583,33 @@ private final class PendingSpeech: TalkInput {
 }
 
 @MainActor
+@Test func `chat text actions stay with the original conversation and cannot answer a new question`() throws {
+    let store = CanvasStore(commands: CommandSink())
+    let chat = store.chat("session")
+    func show(_ destination: String, asks: String = "[]") {
+        chat.receive(Data("""
+        {"snapshot":{"destination":"\(destination)","revision":1,"state":"idle","facts":{},"items":[],"asks":\(asks)}}
+        """.utf8))
+    }
+    show("one")
+    let menu = try #require(chat.messageDraft)
+    menu.write("First")
+    #expect(chat.draft == "First")
+    chat.draft = ""
+    show("one", asks: #"[{"id":"question","body":{"kind":"plan","text":"Read","choices":["go"]}}]"#)
+    #expect(chat.messageDraft == nil)
+    menu.write("Late")
+    menu.quote("Later")
+    #expect(chat.draft.isEmpty && chat.quote == nil)
+    show("two")
+    menu.write("First")
+    menu.quote("First")
+    #expect(chat.draft.isEmpty && chat.quote == nil)
+    chat.messageDraft?.quote("Second")
+    #expect(chat.quote == "Second")
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
