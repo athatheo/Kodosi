@@ -6098,6 +6098,14 @@
         <translation>schreibt</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>wartet</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>versucht es erneut</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>kürzt den Verlauf</translation>
     </message>

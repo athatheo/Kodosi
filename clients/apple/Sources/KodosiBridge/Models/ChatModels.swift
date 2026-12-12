@@ -139,6 +139,8 @@ public enum ChatState: String, Decodable, Sendable {
 
 public enum ChatNow: Decodable, Equatable, Sendable {
     case thinking
+    case waiting
+    case retrying
     case writing
     case tool(item: String)
     case compacting
@@ -151,6 +153,8 @@ public enum ChatNow: Decodable, Equatable, Sendable {
         let fields = try decoder.container(keyedBy: Key.self)
         switch try fields.decode(String.self, forKey: .kind) {
         case "thinking": self = .thinking
+        case "waiting": self = .waiting
+        case "retrying": self = .retrying
         case "writing": self = .writing
         case "tool": self = try .tool(item: fields.decode(String.self, forKey: .item))
         case "compacting": self = .compacting

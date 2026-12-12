@@ -6068,6 +6068,14 @@
         <translation>書き込み中</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>待機中</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>再試行中</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>会話を圧縮中</translation>
     </message>

@@ -96,6 +96,12 @@ struct Turn {
     review: bool,
     stopped: bool,
     refuses_messages: bool,
+    pause: Option<Pause>,
+}
+
+enum Pause {
+    Sleep(String),
+    Retry,
 }
 
 impl Turn {
@@ -105,6 +111,34 @@ impl Turn {
         self.id = words(turn, "id");
         if let Some(root) = words(turn, "rootTurnId") {
             self.root = Some(root).filter(|root| Some(root) != self.id.as_ref());
+        }
+    }
+
+    // A pause changes only the live indicator. Other tools can finish in
+    // parallel, and a delayed wake-up must not clear a newer wait.
+    fn observe_pause(&mut self, method: &str, params: &Value) {
+        match method {
+            "error" if params["willRetry"] == true => self.pause = Some(Pause::Retry),
+            "item/started" if text(&params["item"], "type") == "sleep" => {
+                let id = text(&params["item"], "id");
+                if !id.is_empty() && id.len() <= MOST_TARGET {
+                    self.pause = Some(Pause::Sleep(id.to_owned()));
+                }
+            }
+            "item/completed" => {
+                let item = &params["item"];
+                if matches!(&self.pause, Some(Pause::Sleep(id)) if id == text(item, "id"))
+                    || text(item, "type") == "agentMessage"
+                {
+                    self.pause = None;
+                }
+            }
+            "item/started"
+            | "item/agentMessage/delta"
+            | "item/plan/delta"
+            | "item/reasoning/summaryTextDelta"
+            | "turn/plan/updated" => self.pause = None,
+            _ => {}
         }
     }
 
@@ -140,7 +174,12 @@ impl Codex {
     pub(super) const NAME: &'static str = "codex";
 
     fn show(&self, chat: &mut Chat) {
-        show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
+        let now = match self.turn.as_ref().and_then(|turn| turn.pause.as_ref()) {
+            Some(Pause::Sleep(_)) => Some(ChatNow::Waiting),
+            Some(Pause::Retry) => Some(ChatNow::Retrying),
+            None => self.now.clone(),
+        };
+        show_state(chat, self.linked, self.turn.is_some(), now);
     }
 
     fn call(&mut self, tag: &str, method: &str, params: &Value) {
@@ -526,7 +565,9 @@ impl Codex {
 
     fn note(&mut self, chat: &mut Chat, event: &Value, at: u64) -> Vec<String> {
         let params = event.get("p").unwrap_or(&Value::Null);
-        match text(event, "m") {
+        let method = text(event, "m");
+        let ours = self.is_ours(params);
+        match method {
             "thread/started" => {
                 if let Some(thread) = params.get("thread") {
                     self.observed += 1;
@@ -534,14 +575,14 @@ impl Codex {
                 }
             }
             "account/rateLimits/updated" => limits(chat, params),
-            "thread/status/changed" if !self.is_ours(params) => {
+            "thread/status/changed" if !ours => {
                 if text(&params["status"], "type") == "active" {
                     self.look(text(params, "threadId"));
                 }
             }
             // When the terminal resumes a thread, other clients only get `thread/goal/cleared`.
-            "thread/goal/cleared" if !self.is_ours(params) => self.look(text(params, "threadId")),
-            _ if !self.is_ours(params) => {}
+            "thread/goal/cleared" if !ours => self.look(text(params, "threadId")),
+            _ if !ours => {}
             "thread/status/changed" => match text(&params["status"], "type") {
                 "active" => {
                     self.turn.get_or_insert_default();
@@ -683,6 +724,14 @@ impl Codex {
                 self.saw_settings(&params["threadSettings"]);
             }
             _ => {}
+        }
+        // The first item can identify the turn before its start is observed.
+        if ours
+            && let Some(turn) = &mut self.turn
+            && (turn.pause.is_some() || matches!(method, "error" | "item/started"))
+            && turn.id.as_deref() == Some(text(params, "turnId"))
+        {
+            turn.observe_pause(method, params);
         }
         Vec::new()
     }

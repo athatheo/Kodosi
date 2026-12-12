@@ -132,6 +132,10 @@ internal object ChatWords {
     fun now(view: ChatView): String = when (val now = view.now) {
         ChatNow.Writing -> stringResource(R.string.chat_writing)
 
+        ChatNow.Waiting -> stringResource(R.string.chat_waiting)
+
+        ChatNow.Retrying -> stringResource(R.string.chat_retrying)
+
         ChatNow.Compacting -> stringResource(R.string.chat_compacting)
 
         is ChatNow.Tool -> (view.item(now.item)?.body as? ChatBody.Tool)?.tool?.takeIf { it.state.isOpen }

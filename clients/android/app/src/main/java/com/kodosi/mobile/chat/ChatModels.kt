@@ -131,6 +131,14 @@ sealed interface ChatNow {
     data object Thinking : ChatNow
 
     @Serializable
+    @SerialName("waiting")
+    data object Waiting : ChatNow
+
+    @Serializable
+    @SerialName("retrying")
+    data object Retrying : ChatNow
+
+    @Serializable
     @SerialName("writing")
     data object Writing : ChatNow
 

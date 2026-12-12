@@ -616,6 +616,8 @@
     <string name="chat_milliseconds">%1$d ms</string>
     <string name="chat_thinking">σκέφτεται</string>
     <string name="chat_writing">γράφει</string>
+    <string name="chat_waiting">περιμένει</string>
+    <string name="chat_retrying">προσπαθεί ξανά</string>
     <string name="chat_compacting">συμπτύσσει τη συνομιλία</string>
     <string name="chat_latest">Πιο πρόσφατα</string>
     <string name="chat_context_used">Συμφραζόμενα: %1$d%% σε χρήση</string>

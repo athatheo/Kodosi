@@ -229,6 +229,8 @@ pub enum ChatState {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatNow {
     Thinking,
+    Waiting,
+    Retrying,
     Writing,
     Tool { item: String },
     Compacting,

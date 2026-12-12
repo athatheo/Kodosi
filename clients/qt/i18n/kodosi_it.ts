@@ -6098,6 +6098,14 @@
         <translation>sta scrivendo</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>in attesa</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>riprova</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>sta compattando la conversazione</translation>
     </message>

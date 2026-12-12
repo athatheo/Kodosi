@@ -6098,6 +6098,14 @@
         <translation>γράφει</translation>
     </message>
     <message>
+        <source>waiting</source>
+        <translation>περιμένει</translation>
+    </message>
+    <message>
+        <source>retrying</source>
+        <translation>προσπαθεί ξανά</translation>
+    </message>
+    <message>
         <source>compacting</source>
         <translation>συμπτύσσει τη συνομιλία</translation>
     </message>

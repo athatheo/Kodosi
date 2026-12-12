@@ -602,6 +602,8 @@
     <string name="chat_milliseconds">%1$d 毫秒</string>
     <string name="chat_thinking">思考中</string>
     <string name="chat_writing">正在写入</string>
+    <string name="chat_waiting">正在等待</string>
+    <string name="chat_retrying">正在重试</string>
     <string name="chat_compacting">正在压缩对话</string>
     <string name="chat_latest">最新</string>
     <string name="chat_context_used">上下文：已用 %1$d%%</string>

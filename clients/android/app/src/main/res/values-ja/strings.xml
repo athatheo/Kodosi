@@ -602,6 +602,8 @@
     <string name="chat_milliseconds">%1$d ミリ秒</string>
     <string name="chat_thinking">思考中</string>
     <string name="chat_writing">書き込み中</string>
+    <string name="chat_waiting">待機中</string>
+    <string name="chat_retrying">再試行中</string>
     <string name="chat_compacting">会話を圧縮中</string>
     <string name="chat_latest">最新</string>
     <string name="chat_context_used">コンテキスト：%1$d%% 使用</string>
