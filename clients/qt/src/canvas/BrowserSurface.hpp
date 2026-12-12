@@ -8,7 +8,7 @@ namespace kodosi {
 // Read-only view of an anonymous mapping owned by the local browser engine.
 class BrowserSurface final {
 public:
-    static std::unique_ptr<BrowserSurface> open(quint32 process, quint32 context);
+    static std::unique_ptr<BrowserSurface> open(quint32 process, quint32 context, quint32 revision);
     ~BrowserSurface();
     BrowserSurface(const BrowserSurface&) = delete;
     BrowserSurface& operator=(const BrowserSurface&) = delete;

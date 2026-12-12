@@ -54,6 +54,7 @@ impl Layer {
                 self.link.send(&FromEngine::Layer {
                     window: self.window,
                     context: surface.mapping.context(),
+                    revision: surface.revision,
                 });
             }
         }
@@ -66,13 +67,21 @@ impl Layer {
 #[repr(C)]
 struct Header {
     magic: u32,
-    width: u32,
-    height: u32,
+    width: u16,
+    height: u16,
+    revision: u32,
     generation: AtomicU32,
 }
 
+const _: () = assert!(size_of::<Header>() == 16);
+
+// File descriptors and handles can be reused by a different window before
+// Qt opens them. Give each allocation a distinct identity in this process.
+static NEXT_REVISION: AtomicU32 = AtomicU32::new(1);
+
 struct Surface {
     mapping: Mapping,
+    revision: u32,
     size: (usize, usize),
 }
 
@@ -87,17 +96,22 @@ impl Surface {
             return Err(io::Error::other("invalid browser surface size"));
         }
         let mapping = Mapping::new(size_of::<Header>() + width * height * 8)?;
+        let revision = NEXT_REVISION
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .map_err(|_| io::Error::other("browser surface revision exhausted"))?;
         // SAFETY: a new page-aligned mapping has room for the header and both slots.
         unsafe {
             mapping.view.cast::<Header>().as_ptr().write(Header {
-                magic: u32::from_le_bytes(*b"KBG1"),
-                width: width as u32,
-                height: height as u32,
+                magic: u32::from_le_bytes(*b"KBG2"),
+                width: width as u16,
+                height: height as u16,
+                revision,
                 generation: AtomicU32::new(0),
             })
         };
         Ok(Self {
             mapping,
+            revision,
             size: (width, height),
         })
     }

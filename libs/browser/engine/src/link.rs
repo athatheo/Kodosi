@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
@@ -9,7 +9,7 @@ use std::{
 use futures_util::{SinkExt as _, StreamExt as _};
 use shared_browser::link::{Address, EncodedFrame, EngineTab, FromEngine, ToEngine};
 use stream::{Encoded, FrameKind};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 
 const REPORTS_WAITING: usize = 1024;
@@ -18,8 +18,41 @@ const FRAMES_WAITING: usize = 4;
 #[derive(Clone)]
 pub(crate) struct Link {
     reports: mpsc::Sender<Message>,
+    layers: Arc<Layers>,
     frames: mpsc::Sender<Queued>,
     active: Arc<Mutex<HashMap<i64, Active>>>,
+}
+
+// A static page may never paint again. Keep the newest display update per
+// window independently of the bounded queue of ordinary browser events.
+#[derive(Default)]
+struct Layers {
+    pending: Mutex<VecDeque<(i64, Message)>>,
+    ready: Notify,
+}
+
+impl Layers {
+    fn replace(&self, window: i64, update: Option<Message>) {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        pending.retain(|(id, _)| *id != window);
+        if let Some(update) = update {
+            pending.push_back((window, update));
+            self.ready.notify_one();
+        }
+    }
+
+    async fn next(&self) -> Message {
+        loop {
+            self.ready.notified().await;
+            let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, message)) = pending.pop_front() {
+                if !pending.is_empty() {
+                    self.ready.notify_one();
+                }
+                return message;
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -55,7 +88,18 @@ impl Link {
         self.send(&FromEngine::Tabs { tabs })
     }
 
+    pub(crate) fn forget_layer(&self, window: i64) {
+        self.layers.replace(window, None);
+    }
+
     pub(crate) fn send(&self, report: &FromEngine) -> bool {
+        if let FromEngine::Layer { window, .. } | FromEngine::NoLayer { window, .. } = report {
+            let Ok(text) = serde_json::to_string(report) else {
+                return false;
+            };
+            self.layers.replace(*window, Some(Message::text(text)));
+            return true;
+        }
         let Ok(room) = self.reports.try_reserve() else {
             return false;
         };
@@ -167,6 +211,8 @@ impl stream_encode::Output for Pictures {
 pub(crate) fn connect(address: Address) -> Link {
     let (reports, waiting_reports) = mpsc::channel(REPORTS_WAITING);
     let (frames, waiting_frames) = mpsc::channel(FRAMES_WAITING);
+    let layers = Arc::<Layers>::default();
+    let updates = Arc::clone(&layers);
     let started = std::thread::Builder::new()
         .name("kodosi-link".to_owned())
         .spawn(move || {
@@ -174,7 +220,7 @@ pub(crate) fn connect(address: Address) -> Link {
                 .enable_all()
                 .build();
             if let Ok(runtime) = runtime {
-                runtime.block_on(carry(address, waiting_reports, waiting_frames));
+                runtime.block_on(carry(address, waiting_reports, waiting_frames, updates));
             }
             crate::engine::post(ToEngine::Quit);
         });
@@ -183,6 +229,7 @@ pub(crate) fn connect(address: Address) -> Link {
     }
     Link {
         reports,
+        layers,
         frames,
         active: Arc::default(),
     }
@@ -192,6 +239,7 @@ async fn carry(
     address: Address,
     mut reports: mpsc::Receiver<Message>,
     mut frames: mpsc::Receiver<Queued>,
+    layers: Arc<Layers>,
 ) {
     let url = format!("ws://127.0.0.1:{}{}", address.port, address.path());
     let Ok((socket, _)) = tokio_tungstenite::connect_async(url).await else {
@@ -211,6 +259,7 @@ async fn carry(
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => continue,
             },
+            layer = layers.next() => Some(layer),
             report = reports.recv() => report,
             frame = frames.recv() => match frame {
                 Some(queued) => match queued.current() {
@@ -238,6 +287,7 @@ mod tests {
         (
             Link {
                 reports,
+                layers: Arc::default(),
                 frames,
                 active: Arc::default(),
             },
@@ -292,6 +342,39 @@ mod tests {
         let resumed = link.pictures(1, 11, false).unwrap();
         assert!(resumed.frame(picture(FrameKind::Key)));
         assert!(frames.try_recv().unwrap().current().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_full_report_queue_preserves_one_current_mapping_for_each_open_window() {
+        let (link, _reports, _frames) = connected();
+        for _ in 0..4 {
+            assert!(link.tabs(Vec::new()));
+        }
+        assert!(!link.tabs(Vec::new()));
+        for revision in 1..=20 {
+            for window in 1..=3 {
+                assert!(link.send(&FromEngine::Layer {
+                    window,
+                    context: 7,
+                    revision
+                }));
+            }
+        }
+        link.forget_layer(2);
+        assert_eq!(link.layers.pending.lock().unwrap().len(), 2);
+        for window in [1, 3] {
+            let message = link.layers.next().await;
+            let said: FromEngine = serde_json::from_str(message.to_text().unwrap()).unwrap();
+            assert_eq!(
+                said,
+                FromEngine::Layer {
+                    window,
+                    context: 7,
+                    revision: 20
+                }
+            );
+        }
+        assert!(link.layers.pending.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -81,7 +81,7 @@ pub(crate) enum Event {
     Frame(EncodedFrame),
     Still(Encoded),
     CaptureFailed,
-    Layer(u32),
+    RefreshLayer,
     NoLayer,
     Answered,
     RefreshTabs,
@@ -133,7 +133,10 @@ pub(crate) enum Event {
 
 impl Event {
     pub(crate) const fn must_arrive(&self) -> bool {
-        matches!(self, Self::CaptureFailed | Self::Layer(_) | Self::NoLayer)
+        matches!(
+            self,
+            Self::CaptureFailed | Self::RefreshLayer | Self::NoLayer
+        )
     }
 }
 
@@ -916,14 +919,9 @@ impl Live {
                 self.capturing = Feed::Off;
                 self.capture_failed_at = Some(Instant::now());
             }
-            Event::Layer(context) => {
-                if self.layer != Layer::Missing
-                    && (self.layering == Feed::Current || cfg!(target_os = "macos"))
-                {
-                    // A fast resize can reuse a descriptor between two coalesced states.
-                    self.layer_revision = self.layer_revision.wrapping_add(1);
-                    self.layer = Layer::Shows(context);
-                    self.publish();
+            Event::RefreshLayer => {
+                if let Some((context, revision)) = self.engine.latest_layer(self.id) {
+                    self.show_layer(context, revision);
                 }
             }
             Event::NoLayer => self.take_video(),
@@ -1364,6 +1362,20 @@ impl Live {
         let sent = self.engine.try_command(command);
         self.retry_view |= !sent;
         sent
+    }
+
+    fn show_layer(&mut self, context: u32, revision: u32) {
+        // A Mac context lives with the window. A shared pixel mapping is
+        // replaced on resize and released with its last local viewer.
+        if self.layer == Layer::Missing
+            || (!cfg!(target_os = "macos")
+                && (self.layering != Feed::Current || revision <= self.layer_revision))
+        {
+            return;
+        }
+        self.layer_revision = revision;
+        self.layer = Layer::Shows(context);
+        self.publish();
     }
 
     fn take_video(&mut self) {
@@ -3017,7 +3029,7 @@ mod tests {
             (Feed::Current, Feed::Current)
         );
 
-        live.handle(Event::Layer(7)).await;
+        live.show_layer(7, 1);
         assert_eq!(newest(&mac).and_then(|state| state.layer), Some(7));
         assert_eq!(newest(&phone).and_then(|state| state.layer), None);
 
@@ -3028,7 +3040,25 @@ mod tests {
         let again = join_from(&mut live, "mac", "ana", true).await;
         assert_eq!(newest(&again), None);
         watch_hosting(&mut live, "mac", view(900, 700), false, true).await;
-        assert_eq!(newest(&again).and_then(|state| state.layer), Some(7));
+        let welcome = newest(&again).unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(welcome.layer, Some(7));
+        } else {
+            assert_eq!((welcome.layer, welcome.layer_revision), (None, None));
+            live.show_layer(7, 1);
+            assert!(newest(&again).is_none());
+            live.show_layer(7, 2);
+            let replacement = newest(&again).unwrap();
+            assert_eq!(
+                (replacement.layer, replacement.layer_revision),
+                (Some(7), Some(2))
+            );
+            let remote = newest(&phone).unwrap();
+            assert_eq!(
+                (remote.layer, remote.layer_process, remote.layer_revision),
+                (None, None, None)
+            );
+        }
     }
 
     #[tokio::test]
@@ -3038,7 +3068,7 @@ mod tests {
         let local = join_from(&mut live, "desktop", "ana", true).await;
         watch_hosting(&mut live, "desktop", view(900, 700), true, true).await;
         assert_eq!((live.capturing, live.layering), (Feed::Off, Feed::Current));
-        live.handle(Event::Layer(27)).await;
+        live.show_layer(27, 3);
         let state = newest(&local).unwrap();
         assert_eq!(state.layer, Some(27));
         assert_eq!(

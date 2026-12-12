@@ -17,17 +17,18 @@ namespace {
 // its slot. The mapping never changes dimensions and has no file on disk.
 struct Header {
     quint32 magic;
-    quint32 width;
-    quint32 height;
+    quint16 width;
+    quint16 height;
+    quint32 revision;
     quint32 generation;
 };
 static_assert(sizeof(Header) == 16 && std::atomic_ref<const quint32>::is_always_lock_free);
 constexpr size_t maxPixels = 4096 * 2304;
 }
 
-std::unique_ptr<BrowserSurface> BrowserSurface::open(quint32 process, quint32 context)
+std::unique_ptr<BrowserSurface> BrowserSurface::open(quint32 process, quint32 context, quint32 revision)
 {
-    if (process == 0)
+    if (process == 0 || revision == 0)
         return {};
     std::unique_ptr<BrowserSurface> mapping(new BrowserSurface);
 #ifdef Q_OS_WIN
@@ -66,10 +67,11 @@ std::unique_ptr<BrowserSurface> BrowserSurface::open(quint32 process, quint32 co
     if (!mapping->m_view || mapping->m_length < sizeof(Header))
         return {};
     const auto* header = reinterpret_cast<const Header*>(mapping->m_view);
-    const auto width = header->width;
-    const auto height = header->height;
-    if (header->magic != 0x3147424b || !width || !height || width > 8192 || height > 8192 || width * height > maxPixels
-        || sizeof(Header) + width * height * 8 > mapping->m_length)
+    // A delayed state can name a descriptor now owned by a different window.
+    const quint32 width = header->width;
+    const quint32 height = header->height;
+    if (header->magic != 0x3247424b || header->revision != revision || !width || !height || width > 8192
+        || height > 8192 || width * height > maxPixels || sizeof(Header) + width * height * 8 > mapping->m_length)
         return {};
     mapping->m_size = QSize(static_cast<int>(width), static_cast<int>(height));
     return mapping;

@@ -202,6 +202,8 @@ pub enum FromEngine {
     Layer {
         window: i64,
         context: u32,
+        #[serde(default)]
+        revision: u32,
     },
     NoLayer {
         window: i64,

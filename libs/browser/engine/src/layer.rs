@@ -391,6 +391,7 @@ impl Layer {
             self.link.send(&FromEngine::Layer {
                 window: self.window,
                 context,
+                revision: 0,
             });
         }
     }

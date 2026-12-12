@@ -49,6 +49,7 @@ pub(crate) struct Routes {
     attaching: HashSet<String>,
     last_tabs: Vec<EngineTab>,
     pending_tabs: HashSet<i64>,
+    pending_layers: HashMap<i64, (u32, u32)>,
     behind: HashSet<i64>,
 }
 
@@ -279,6 +280,10 @@ impl Engine {
         self.commands.try_send(command).is_ok()
     }
 
+    pub(crate) fn latest_layer(&self, window: i64) -> Option<(u32, u32)> {
+        self.routes().pending_layers.remove(&window)
+    }
+
     pub(crate) fn latest_tabs(&self, window: i64) -> Vec<EngineTab> {
         let mut routes = self.routes();
         routes.pending_tabs.remove(&window);
@@ -490,6 +495,7 @@ impl Engine {
         let last = {
             let mut routes = self.routes();
             routes.windows.remove(&window);
+            routes.pending_layers.remove(&window);
             routes.pending_tabs.remove(&window);
             routes.behind.remove(&window);
             routes.windows.is_empty() && routes.pages.is_empty()
@@ -680,7 +686,25 @@ impl Engine {
                 tracing::warn!(%problem, "the capture stopped");
                 self.to_window(window, Event::CaptureFailed)
             }
-            FromEngine::Layer { window, context } => self.to_window(window, Event::Layer(context)),
+            FromEngine::Layer {
+                window,
+                context,
+                revision,
+            } => {
+                // Only one wakeup per window can be waiting for queue space.
+                // Older descriptors may have been closed before it gets there.
+                let mut routes = self.routes();
+                if routes.windows.contains_key(&window)
+                    && routes
+                        .pending_layers
+                        .insert(window, (context, revision))
+                        .is_none()
+                {
+                    vec![(routes.windows[&window].clone(), Event::RefreshLayer)]
+                } else {
+                    Vec::new()
+                }
+            }
             FromEngine::NoLayer { window, problem } => {
                 tracing::warn!(%problem, "the browser's views take video");
                 self.to_window(window, Event::NoLayer)
@@ -932,6 +956,31 @@ mod tests {
         engine.tab_opened(kept.ask, "ours".into());
         assert_eq!(kept.wait().await.as_deref(), Some("ours"));
         assert!(engine.routes().asked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_blocked_window_only_wakes_once_for_the_latest_mapping() {
+        let engine = Engine::idle();
+        let (sender, mut queue) = mpsc::channel(1);
+        sender.try_send(Event::Driven).unwrap();
+        engine.routes().windows.insert(1, sender);
+        let mut wakes = 0;
+        for revision in 1..=25 {
+            let updates = engine.report(Report::Said(FromEngine::Layer {
+                window: 1,
+                context: 7,
+                revision,
+            }));
+            wakes += updates.len();
+            for (sender, event) in updates {
+                deliver(sender, event);
+            }
+        }
+        assert_eq!(wakes, 1);
+        assert!(matches!(queue.recv().await, Some(Event::Driven)));
+        assert!(matches!(queue.recv().await, Some(Event::RefreshLayer)));
+        assert_eq!(engine.latest_layer(1), Some((7, 25)));
+        assert_eq!(engine.latest_layer(1), None);
     }
 
     #[tokio::test]

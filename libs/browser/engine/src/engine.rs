@@ -715,6 +715,7 @@ impl Engine {
         known.closing = true;
         self.link.stop(window, false);
         self.link.stop(window, true);
+        self.link.forget_layer(window);
         known.shared.capture.borrow_mut().take();
         known.shared.layer.borrow_mut().take();
         let browsers = self.browsers_of(window);
@@ -1149,6 +1150,7 @@ fn layer(window: i64, tab: Option<i64>) {
         }
         #[cfg(not(target_os = "macos"))]
         if tab.is_none() {
+            engine.link().forget_layer(window);
             layer.take();
             return None;
         }

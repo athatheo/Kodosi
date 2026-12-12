@@ -1,4 +1,5 @@
 #include "SessionFixture.hpp"
+#include "canvas/BrowserSurface.hpp"
 #include "canvas/ScreenVideo.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/CanvasModel.hpp"
@@ -13,6 +14,13 @@
 #include <algorithm>
 #include <memory>
 #include <utility>
+
+#ifdef Q_OS_LINUX
+#include <QScopeGuard>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace {
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
@@ -128,6 +136,29 @@ QJsonObject part(const QString& key, int revision, qsizetype offset, qsizetype t
 class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_LINUX
+    void aReusedBrowserDescriptorRequiresTheNewMappingRevision()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        // KBG2, one pixel in each slot. The second generation uses the first slot.
+        const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
+        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+
+        const auto process = static_cast<quint32>(getpid());
+        const auto descriptor = static_cast<quint32>(fd);
+        QVERIFY(!kodosi::BrowserSurface::open(process, descriptor, 18));
+        auto current = kodosi::BrowserSurface::open(process, descriptor, 19);
+        QVERIFY(current);
+        const auto image = current->next();
+        QCOMPARE(image.size(), QSize(1, 1));
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff457890));
+        QVERIFY(current->next().isNull());
+    }
+#endif
+
     void browserFileResultsKeepTheirRequestAndSelectionOrder()
     {
         Commands commands;

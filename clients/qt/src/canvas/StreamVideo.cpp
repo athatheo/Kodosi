@@ -540,13 +540,14 @@ void StreamVideo::layerState(const QJsonObject& state)
         return;
     }
     const auto revision = state.value(QStringLiteral("layerRevision")).toInteger(-1);
-    if (revision < 0 || m_layerRevision == revision)
+    if (revision <= 0 || m_layerRevision == revision)
         return;
     const auto process = state.value(QStringLiteral("layerProcess")).toInteger();
     const auto context = state.value(QStringLiteral("layer")).toInteger(-1);
     if (process <= 0 || process > UINT32_MAX || context < 0 || context > UINT32_MAX || revision > UINT32_MAX)
         return;
-    auto next = BrowserSurface::open(static_cast<quint32>(process), static_cast<quint32>(context));
+    auto next = BrowserSurface::open(
+        static_cast<quint32>(process), static_cast<quint32>(context), static_cast<quint32>(revision));
     if (!next) {
         // A descriptor can disappear during a resize. Stay on the last image
         // until a newer state arrives or the deadline switches this view to video.
