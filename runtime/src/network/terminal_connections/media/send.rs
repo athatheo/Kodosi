@@ -18,12 +18,15 @@ use super::super::peers::Media;
 const RATE_EVERY: Duration = Duration::from_millis(250);
 const RATE_CHANGE: f64 = 0.05;
 const WAITING_FRAMES: usize = 4;
+// About two seconds at 60 Hz. A blocked feedback pipe falls back to
+// reliable delivery instead of retaining an unbounded list of losses.
+const WAITING_LOSSES: usize = 128;
 const LONGEST_PERIOD: Duration = Duration::from_millis(100);
 
 pub(crate) struct Flow {
     pub(crate) number: u16,
     frames: mpsc::Sender<Bytes>,
-    unsent: mpsc::UnboundedSender<u32>,
+    unsent: mpsc::Sender<u32>,
     ready: Arc<AtomicBool>,
 }
 
@@ -31,7 +34,7 @@ impl Flow {
     pub(crate) fn start(media: &Media, document: mpsc::Sender<Vec<u8>>) -> Option<Self> {
         let (number, reports) = media.host()?;
         let (frames, waiting) = mpsc::channel(WAITING_FRAMES);
-        let (unsent, dropped) = mpsc::unbounded_channel();
+        let (unsent, dropped) = mpsc::channel(WAITING_LOSSES);
         let ready = Arc::new(AtomicBool::new(false));
         let pipes = Pipes {
             frames: waiting,
@@ -56,7 +59,7 @@ impl Flow {
         match self.frames.try_send(Bytes::from(message)) {
             Ok(()) => Ok(()),
             Err(mpsc::error::TrySendError::Full(frame)) => match id {
-                Some(id) if self.unsent.send(id).is_err() => Err(frame.into()),
+                Some(id) if self.unsent.try_send(id).is_err() => Err(frame.into()),
                 _ => Ok(()),
             },
             Err(mpsc::error::TrySendError::Closed(frame)) => Err(frame.into()),
@@ -67,7 +70,7 @@ impl Flow {
 struct Pipes {
     frames: mpsc::Receiver<Bytes>,
     reports: mpsc::Receiver<Bytes>,
-    dropped: mpsc::UnboundedReceiver<u32>,
+    dropped: mpsc::Receiver<u32>,
     document: mpsc::Sender<Vec<u8>>,
 }
 
@@ -188,6 +191,9 @@ async fn send_frames(
             () = tokio::time::sleep_until(wake) => {}
         }
         owed.extend(packer.lost());
+        if owed.len() >= WAITING_LOSSES {
+            return;
+        }
         let now = Instant::now();
         if ready.load(Ordering::Acquire)
             && let Some(carried) = media.carried().filter(|carried| *carried > 0)
@@ -200,5 +206,35 @@ async fn send_frames(
                 told = Some((share, now));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_loss_queue_keeps_the_original_frame_for_reliable_delivery() {
+        let (frames, _held) = mpsc::channel(1);
+        let (unsent, mut lost) = mpsc::channel(1);
+        let flow = Flow {
+            number: 1,
+            frames,
+            unsent,
+            ready: Arc::new(AtomicBool::new(true)),
+        };
+        let frame = |id: u32| {
+            let mut message = vec![viewer::FRAME];
+            message.extend_from_slice(&id.to_be_bytes());
+            message.resize(32, 0);
+            message
+        };
+        assert!(flow.take(frame(1)).is_ok());
+        assert!(flow.take(frame(2)).is_ok());
+        assert_eq!(flow.take(frame(3)), Err(frame(3)));
+        assert_eq!(
+            lost.try_recv().unwrap(),
+            media::frame_id(&frame(2)).unwrap()
+        );
     }
 }

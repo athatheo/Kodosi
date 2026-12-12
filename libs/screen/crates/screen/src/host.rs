@@ -473,6 +473,7 @@ impl Pipe {
         self.events
             .send(Event::Message {
                 viewer: self.viewer.clone(),
+                seat: self.seat,
                 message,
             })
             .await

@@ -69,6 +69,7 @@ pub(crate) enum Event {
     },
     Message {
         viewer: String,
+        seat: u64,
         message: ToWindow,
     },
     Leave {
@@ -266,6 +267,7 @@ impl Pipe {
         self.events
             .send(Event::Message {
                 viewer: self.viewer.clone(),
+                seat: self.seat,
                 message,
             })
             .await
@@ -736,7 +738,7 @@ impl Live {
                 outgoing,
                 mailbox,
             } => {
-                self.seats.insert(
+                let replaced = self.seats.insert(
                     viewer.id.clone(),
                     Seat {
                         viewer,
@@ -751,8 +753,25 @@ impl Live {
                         still_since: None,
                     },
                 );
+                if let Some(left) = replaced {
+                    self.flow.leave(&left.viewer.id);
+                    self.update_capture();
+                    self.dirty = true;
+                }
             }
-            Event::Message { viewer, message } => self.message(&viewer, message),
+            Event::Message {
+                viewer,
+                seat,
+                message,
+            } => {
+                if self
+                    .seats
+                    .get(&viewer)
+                    .is_some_and(|current| current.number == seat)
+                {
+                    self.message(&viewer, message);
+                }
+            }
             Event::Leave { viewer, seat } => {
                 if let Some(left) = free(&mut self.seats, &viewer, seat) {
                     self.flow.leave(&viewer);
@@ -1828,6 +1847,7 @@ mod tests {
     async fn say(live: &mut Live, viewer: &str, input: serde_json::Value) {
         let message = serde_json::from_value(json!({ "type": "input", "input": input })).unwrap();
         live.handle(Event::Message {
+            seat: live.seats[viewer].number,
             viewer: viewer.to_owned(),
             message,
         })
@@ -1861,6 +1881,7 @@ mod tests {
 
     async fn watch_hosting(live: &mut Live, viewer: &str, size: Size, opened: bool, layer: bool) {
         live.handle(Event::Message {
+            seat: live.seats[viewer].number,
             viewer: viewer.to_owned(),
             message: ToWindow::Watch {
                 size,
@@ -1880,10 +1901,29 @@ mod tests {
 
     async fn reshape(live: &mut Live, viewer: &str, size: Size) {
         live.handle(Event::Message {
+            seat: live.seats[viewer].number,
             viewer: viewer.to_owned(),
             message: ToWindow::Size { size },
         })
         .await;
+    }
+
+    #[tokio::test]
+    async fn an_old_pipe_cannot_resize_the_new_view_of_the_same_browser() {
+        let mut live = live();
+        let old = watching(&mut live, "phone").await;
+        let current = watching(&mut live, "phone").await;
+        let size = live.seats["phone"].size;
+        live.handle(Event::Message {
+            viewer: "phone".to_owned(),
+            seat: old.seat,
+            message: ToWindow::Size {
+                size: view(1024, 768),
+            },
+        })
+        .await;
+        assert_eq!(live.seats["phone"].number, current.seat);
+        assert_eq!(live.seats["phone"].size, size);
     }
 
     #[tokio::test]
@@ -1988,6 +2028,7 @@ mod tests {
         live.handle(key_frame()).await;
         assert_eq!(pictures(&mut phone), [(1, KEY)]);
         live.handle(Event::Message {
+            seat: phone.seat,
             viewer: "phone".to_owned(),
             message: ToWindow::Lost { frame: 1 },
         })

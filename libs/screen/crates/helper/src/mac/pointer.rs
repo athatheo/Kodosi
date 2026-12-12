@@ -32,7 +32,7 @@ pub(super) struct Pointing {
     timer: Option<Retained<NSTimer>>,
     told: Known,
     shapes: HashSet<u64>,
-    last: Option<(Retained<NSImage>, u64)>,
+    last: Option<(Retained<NSImage>, CGPoint, u64)>,
 }
 
 impl Pointing {
@@ -105,7 +105,11 @@ impl Pointing {
         let image = cursor.image();
         let hotspot = cursor.hotSpot();
         let id = match &self.last {
-            Some((last, id)) if Retained::as_ptr(last) == Retained::as_ptr(&image) => *id,
+            Some((last, at, id))
+                if *at == hotspot && Retained::as_ptr(last) == Retained::as_ptr(&image) =>
+            {
+                *id
+            }
             _ => identity(&image, hotspot)?,
         };
         if self.shapes.insert(id) {
@@ -119,7 +123,7 @@ impl Pointing {
                 return None;
             }
         }
-        self.last = Some((image, id));
+        self.last = Some((image, hotspot, id));
         Some(id)
     }
 }

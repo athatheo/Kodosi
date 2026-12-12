@@ -15,7 +15,7 @@ use tokio::{
 };
 
 use crate::{
-    host::{Reading, Showing, Started, desktop_ended},
+    host::{Reading, Showing, Started, Writing, desktop_ended},
     link::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Shape, Source,
         Sources, ToHelper, Window,
@@ -47,6 +47,7 @@ pub(crate) enum Event {
     },
     Message {
         viewer: String,
+        seat: u64,
         message: ToScreen,
     },
     Leave {
@@ -218,7 +219,8 @@ pub(crate) struct Calls {
 }
 
 pub(crate) struct Live {
-    helper: mpsc::Sender<Bytes>,
+    helper: mpsc::Sender<ToHelper>,
+    pending: Vec<ToHelper>,
     owner: Option<String>,
     owners: watch::Receiver<Option<String>>,
     child: Option<tokio::process::Child>,
@@ -250,6 +252,48 @@ pub(crate) struct Live {
     access_waiters: Vec<oneshot::Sender<Access>>,
 }
 
+fn hover(message: &ToHelper) -> bool {
+    matches!(
+        message,
+        ToHelper::Input {
+            input: Input::Mouse {
+                action: MouseAction::Move,
+                button: MouseButton::None,
+                modifiers: 0,
+                ..
+            }
+        }
+    )
+}
+
+async fn write_commands(mut writer: Writing, mut commands: mpsc::Receiver<ToHelper>) {
+    let mut pressed = false;
+    while let Some(mut command) = commands.recv().await {
+        // Only skip adjacent unsent hover positions. Preserve drag paths,
+        // modifier transitions, wheel deltas and the last position before a click.
+        while !pressed && hover(&command) {
+            let Ok(next) = commands.try_recv() else { break };
+            if !hover(&next) && writer.write_all(&link::json(&command)).await.is_err() {
+                return;
+            }
+            command = next;
+        }
+        if let ToHelper::Input {
+            input: Input::Mouse { action, .. },
+        } = &command
+        {
+            match action {
+                MouseAction::Press => pressed = true,
+                MouseAction::Release => pressed = false,
+                MouseAction::Move | MouseAction::Wheel => {}
+            }
+        }
+        if writer.write_all(&link::json(&command)).await.is_err() {
+            return;
+        }
+    }
+}
+
 impl Live {
     pub(crate) fn new(
         started: Started,
@@ -258,18 +302,12 @@ impl Live {
         owner: Option<String>,
         owners: watch::Receiver<Option<String>>,
     ) -> (Self, Reading) {
-        let (helper, mut writing) = mpsc::channel::<Bytes>(HELPER_MESSAGES);
-        let mut writer = started.writer;
-        tokio::spawn(async move {
-            while let Some(message) = writing.recv().await {
-                if writer.write_all(&message).await.is_err() {
-                    return;
-                }
-            }
-        });
+        let (helper, writing) = mpsc::channel(HELPER_MESSAGES);
+        tokio::spawn(write_commands(started.writer, writing));
         let now = tokio_now();
         let live = Self {
             helper,
+            pending: Vec::new(),
             owner,
             owners,
             child: started.child,
@@ -327,16 +365,16 @@ impl Live {
                     *owners.borrow_and_update() == self.owner
                 }
             };
-            if !going {
+            if !going || !self.flush().await {
                 break;
             }
         }
         for seat in std::mem::take(&mut self.seats).into_values() {
             self.let_go(seat.pressed);
         }
-        let helper = self.helper;
-        drop(tokio::time::timeout(QUIT_LIMIT, helper.send(link::json(&ToHelper::Quit))).await);
-        drop(helper);
+        self.say(ToHelper::Quit);
+        self.flush().await;
+        drop(self.helper);
         if let Some(mut child) = self.child.take() {
             drop(tokio::time::timeout(QUIT_LIMIT, child.wait()).await);
         }
@@ -370,9 +408,23 @@ impl Live {
                 );
                 if let Some(replaced) = replaced {
                     self.let_go(replaced.pressed);
+                    self.flow.leave(&replaced.viewer.id);
+                    self.changed_watchers();
                 }
             }
-            Event::Message { viewer, message } => self.message(&viewer, message),
+            Event::Message {
+                viewer,
+                seat,
+                message,
+            } => {
+                if self
+                    .seats
+                    .get(&viewer)
+                    .is_some_and(|current| current.number == seat)
+                {
+                    self.message(&viewer, message);
+                }
+            }
             Event::Leave { viewer, seat } => {
                 if self
                     .seats
@@ -391,9 +443,7 @@ impl Live {
                 self.show(self.pick());
             }
             Event::Access(reply) => {
-                if self.access_waiters.is_empty()
-                    && self.helper.try_send(link::json(&ToHelper::Look)).is_err()
-                {
+                if self.access_waiters.is_empty() && self.helper.try_send(ToHelper::Look).is_err() {
                     let _ = reply.send(self.access);
                 } else {
                     self.access_waiters.push(reply);
@@ -402,7 +452,7 @@ impl Live {
             Event::Ask(reply) => {
                 let _ = reply.send(!self.access.screen && !self.access.input);
                 self.asked = Some(tokio_now());
-                self.say(&ToHelper::Ask);
+                self.say(ToHelper::Ask);
             }
             Event::Renew(reply) => {
                 let renews = self.renews(tokio_now());
@@ -457,7 +507,7 @@ impl Live {
                 }
                 self.changed_watchers();
                 self.flow.keyframe_asked(now);
-                self.say(&ToHelper::Keyframe);
+                self.say(ToHelper::Keyframe);
             }
             ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
             ToScreen::Rate { bitrate } => self.flow.rate(viewer, bitrate),
@@ -495,7 +545,7 @@ impl Live {
             }
             ToScreen::Clipboard { text } => {
                 if text.len() <= MOST_CLIPBOARD {
-                    self.say(&ToHelper::Clipboard { text });
+                    self.say(ToHelper::Clipboard { text });
                 }
             }
             ToScreen::Look { source, region } => {
@@ -536,7 +586,7 @@ impl Live {
             command_as_control(input)
         };
         seat.pressed.note(&input);
-        self.say(&ToHelper::Input { input });
+        self.say(ToHelper::Input { input });
     }
 
     fn show(&mut self, source: Option<Source>) {
@@ -553,13 +603,13 @@ impl Live {
 
     fn raise_pace(&mut self, now: Instant) {
         if let Some(pace) = self.pacer.acted(now) {
-            self.say(&ToHelper::Pace { pace });
+            self.say(ToHelper::Pace { pace });
         }
     }
 
-    fn let_go(&self, pressed: Pressed) {
+    fn let_go(&mut self, pressed: Pressed) {
         for input in pressed.released() {
-            self.say(&ToHelper::Input { input });
+            self.say(ToHelper::Input { input });
         }
     }
 
@@ -656,10 +706,10 @@ impl Live {
             self.update_capture();
         }
         if let Some(bitrate) = self.flow.steer(self.control.as_deref(), now) {
-            self.say(&ToHelper::Bitrate { bitrate });
+            self.say(ToHelper::Bitrate { bitrate });
         }
         if let Some(pace) = self.pacer.settle(now) {
-            self.say(&ToHelper::Pace { pace });
+            self.say(ToHelper::Pace { pace });
         }
         let hopeless = self.flow.hopeless(now);
         if !hopeless.is_empty() {
@@ -683,7 +733,7 @@ impl Live {
         }
         let marks = self.flow.held();
         if !marks.is_empty() {
-            self.say(&ToHelper::Held { marks });
+            self.say(ToHelper::Held { marks });
         }
         if self.dirty {
             self.publish();
@@ -696,15 +746,35 @@ impl Live {
         true
     }
 
-    fn ask(&self, ask: Ask) {
-        self.say(&match ask {
+    fn ask(&mut self, ask: Ask) {
+        self.say(match ask {
             Ask::Keyframe => ToHelper::Keyframe,
             Ask::Recover => ToHelper::Recover,
         });
     }
 
-    fn say(&self, message: &ToHelper) {
-        drop(self.helper.try_send(link::json(message)));
+    fn say(&mut self, message: ToHelper) {
+        self.pending.push(message);
+    }
+
+    // Drain one event before handling the next. A full pipe must not silently
+    // drop a key-up, a button release or a change of capture source.
+    async fn flush(&mut self) -> bool {
+        for message in self.pending.drain(..) {
+            match self.helper.try_send(message) {
+                Ok(()) => {}
+                Err(mpsc::error::TrySendError::Closed(_)) => return false,
+                Err(mpsc::error::TrySendError::Full(message)) => {
+                    if !matches!(
+                        tokio::time::timeout(QUIT_LIMIT, self.helper.send(message)).await,
+                        Ok(Ok(()))
+                    ) {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
 
     fn frame(&mut self, picture: Encoded) {
@@ -771,7 +841,7 @@ impl Live {
         names.sort();
         names.dedup();
         let notice = (!names.is_empty()).then(|| (self.calls.notice)(&names));
-        self.say(&ToHelper::Notice { notice });
+        self.say(ToHelper::Notice { notice });
         self.update_capture();
         self.dirty = true;
     }
@@ -840,7 +910,7 @@ impl Live {
         match wanted {
             Some(capture) => {
                 self.flow.keyframe_asked(tokio_now());
-                self.say(&ToHelper::Capture {
+                self.say(ToHelper::Capture {
                     source: capture.source,
                     size: capture.size,
                     region: capture.region,
@@ -851,7 +921,7 @@ impl Live {
                     pace: self.pacer.pace(),
                 });
             }
-            None => self.say(&ToHelper::Stop),
+            None => self.say(ToHelper::Stop),
         }
     }
 
@@ -1209,6 +1279,7 @@ mod tests {
             self.events
                 .send(Event::Message {
                     viewer: viewer.to_owned(),
+                    seat: 1,
                     message,
                 })
                 .await
@@ -1435,6 +1506,91 @@ mod tests {
             expected.reverse();
             assert_eq!(pressed.released().collect::<Vec<_>>(), expected);
         }
+    }
+
+    #[tokio::test]
+    async fn a_replaced_screen_pipe_cannot_send_late_clipboard_or_input_messages() {
+        let mut computer = Computer::start().await;
+        computer
+            .watch("phone", view(800, 600, 1.0), Vec::new(), true)
+            .await;
+        for message in [
+            ToScreen::Clipboard {
+                text: "stale".to_owned(),
+            },
+            ToScreen::Input {
+                input: Input::Text {
+                    text: "stale".to_owned(),
+                },
+            },
+        ] {
+            computer
+                .events
+                .send(Event::Message {
+                    viewer: "phone".into(),
+                    seat: 0,
+                    message,
+                })
+                .await
+                .unwrap();
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "current".to_owned(),
+                },
+            )
+            .await;
+        let text = computer
+            .next(|said| match said {
+                ToHelper::Clipboard { text }
+                | ToHelper::Input {
+                    input: Input::Text { text },
+                } => Some(text),
+                _ => None,
+            })
+            .await;
+        assert_eq!(text, "current");
+    }
+
+    #[tokio::test]
+    async fn queued_hover_keeps_the_last_position_before_each_click_and_every_drag() {
+        let mouse = |action, button, x| ToHelper::Input {
+            input: Input::Mouse {
+                action,
+                button,
+                x,
+                y: 10.0,
+                clicks: 1,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                modifiers: 0,
+            },
+        };
+        let (send, queue) = mpsc::channel(8);
+        let (mut helper, writer) = tokio::io::duplex(4096);
+        let commands = [
+            mouse(MouseAction::Move, MouseButton::None, 1.0),
+            mouse(MouseAction::Move, MouseButton::None, 2.0),
+            mouse(MouseAction::Press, MouseButton::Left, 2.0),
+            mouse(MouseAction::Move, MouseButton::None, 3.0),
+            mouse(MouseAction::Move, MouseButton::None, 4.0),
+            mouse(MouseAction::Release, MouseButton::Left, 4.0),
+        ];
+        for command in &commands {
+            send.try_send(command.clone()).unwrap();
+        }
+        drop(send);
+        write_commands(Box::new(writer), queue).await;
+        for expected in &commands[1..] {
+            let Some(Message::Said(actual)) = link::read::<ToHelper>(&mut helper).await.unwrap()
+            else {
+                panic!("missing input")
+            };
+            assert_eq!(expected, &actual);
+        }
+        assert!(link::read::<ToHelper>(&mut helper).await.unwrap().is_none());
     }
 
     #[tokio::test]
