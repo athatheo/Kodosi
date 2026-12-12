@@ -303,6 +303,75 @@ private slots:
         QCOMPARE(open.chat->ask().value(QStringLiteral("id")).toString(), QStringLiteral("second"));
     }
 
+    void reconnectRestoresOnlyUnconfirmedRepliesInQuestionOrder()
+    {
+        OpenChat open;
+        const auto show = [&open](const char* destination = "one", const char* first = "Read") {
+            open.frame(QJsonDocument::fromJson(QByteArray(R"({"snapshot":{"destination":"DEST","revision":1,
+                "state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"first","body":{"kind":"plan","text":"PLAN","choices":["go"]}},
+                    {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+                ]}})").replace("DEST", destination).replace("PLAN", first)).object());
+        };
+        const auto reply = [&open](const QString& text) {
+            open.chat->setDraft(text);
+            QVERIFY(open.chat->submit());
+        };
+        show();
+        reply(QStringLiteral("Wait"));
+        reply(QStringLiteral("Do not write"));
+        show();
+        QCOMPARE(open.chat->draft(), QStringLiteral("Wait"));
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 2);
+        QVERIFY(open.chat->submit());
+        QCOMPARE(open.chat->draft(), QStringLiteral("Do not write"));
+        QVERIFY(open.chat->submit());
+        open.chat->setDraft(QStringLiteral("My newer draft"));
+        show();
+        QCOMPARE(open.chat->draft(), QStringLiteral("My newer draft"));
+        reply(QStringLiteral("For the old plan"));
+        show("one", "Publish");
+        QVERIFY(open.chat->draft().isEmpty());
+        reply(QStringLiteral("For this conversation"));
+        show("two", "Publish");
+        QVERIFY(open.chat->draft().isEmpty());
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 6);
+
+        for (const bool edited : { false, true }) {
+            show();
+            reply(QStringLiteral("For review"));
+            show();
+            QVERIFY(open.chat->unconfirmed());
+            QCOMPARE(open.chat->draft(), QStringLiteral("For review"));
+            if (edited)
+                open.chat->setDraft(QStringLiteral("My changes"));
+            open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}})").object());
+            QVERIFY(!open.chat->unconfirmed());
+            QCOMPARE(open.chat->draft(), edited ? QStringLiteral("My changes") : QString {});
+        }
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 8);
+    }
+
+    void droppingIdleHistoryKeepsTheQuestionNeededToCheckAReply()
+    {
+        OpenChat open;
+        const auto plan = QStringLiteral("Publish");
+        open.plan(plan);
+        open.chat->setDraft(QStringLiteral("Wait"));
+        QVERIFY(open.chat->submit());
+        open.chat->unwatch();
+        open.chat->releaseIdleHistory();
+        QVERIFY(!open.chat->loaded());
+        open.chat->watch();
+        open.pipe = open.commands.of(QStringLiteral("document.open")).last().value(QStringLiteral("pipe")).toString();
+        open.documents.apply({ { QStringLiteral("type"), QStringLiteral("document.opened") }, { QStringLiteral("pipe"), open.pipe } });
+        open.sequence = 0;
+        open.plan(plan);
+        QCOMPARE(open.chat->draft(), QStringLiteral("Wait"));
+        QVERIFY(open.chat->unconfirmed());
+        QCOMPARE(open.commands.of(QStringLiteral("document.send")).size(), 1);
+    }
+
     void aTerminalOnlyQuestionCannotConsumeTheDraft()
     {
         OpenChat open;

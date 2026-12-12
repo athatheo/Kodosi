@@ -533,18 +533,28 @@ QJsonObject SessionChat::question() const
         return {};
     for (const auto& ask : m_chat->asks) {
         const auto open = ask.toObject();
-        if (!m_answers.contains(text(open, "id")))
+        const auto reply = m_replies.constFind(text(open, "id"));
+        if (reply == m_replies.cend() || reply->unconfirmed)
             return open;
     }
     return {};
 }
 
+bool SessionChat::unconfirmed() const
+{
+    const auto reply = m_replies.constFind(text(question(), "id"));
+    return reply != m_replies.cend() && reply->unconfirmed;
+}
+
 QVariantMap SessionChat::answers() const
 {
     QVariantMap answers;
-    for (const auto& [ask, answer] : m_answers.asKeyValueRange())
-        answers.insert(ask, QVariantMap { { QStringLiteral("key"), answerKey(answer) },
-                                { QStringLiteral("answers"), answer.value(QStringLiteral("answers")).toVariant() } });
+    for (const auto& [ask, reply] : m_replies.asKeyValueRange()) {
+        if (!reply.unconfirmed) {
+            answers.insert(ask, QVariantMap { { QStringLiteral("key"), answerKey(reply.answer) },
+                                    { QStringLiteral("answers"), reply.answer.value(QStringLiteral("answers")).toVariant() } });
+        }
+    }
     return answers;
 }
 
@@ -552,6 +562,7 @@ void SessionChat::setDraft(const QString& draft)
 {
     if (m_draft == draft)
         return;
+    m_recoveredDraft.clear();
     m_draft = draft;
     m_message.clear();
     emit draftChanged();
@@ -606,7 +617,6 @@ void SessionChat::releaseIdleHistory()
     m_thread.setValues({});
     m_written.clear();
     retainProse({});
-    m_answers.clear();
     m_ask.clear();
     m_tasks.clear();
     m_queued.clear();
@@ -628,7 +638,6 @@ bool SessionChat::submit()
     if (const auto waiting = question(); !waiting.isEmpty()) {
         if (words.isEmpty() || !sendAnswer(text(waiting, "id"), { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } }))
             return false;
-        setDraft({});
         return true;
     }
     if ((words.isEmpty() && m_pictures.isEmpty() && m_files.isEmpty()) || !m_waiting.isEmpty() || sending() || !m_documents
@@ -920,7 +929,8 @@ void SessionChat::answer(quint32 version, const QVariantMap& answer)
 
 bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
 {
-    if (m_answers.contains(ask) || !canWrite() || m_ask.value(QStringLiteral("kind")) == QStringLiteral("terminal"))
+    const auto open = question();
+    if (!canWrite() || open.isEmpty() || text(open, "id") != ask || m_ask.value(QStringLiteral("kind")) == QStringLiteral("terminal"))
         return false;
     const auto kind = answer.value(QStringLiteral("kind")).toString();
     QJsonObject given { { QStringLiteral("kind"), kind } };
@@ -932,15 +942,53 @@ bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
         given.insert(QStringLiteral("choice"), answer.value(QStringLiteral("choice")).toString());
     else if (kind != QStringLiteral("allow") && kind != QStringLiteral("always") && kind != QStringLiteral("deny"))
         return false;
-    if (!request({ { QStringLiteral("do"), QStringLiteral("answer") }, { QStringLiteral("ask"), ask }, { QStringLiteral("answer"), given } }))
+    const bool sent = request({ { QStringLiteral("do"), QStringLiteral("answer") }, { QStringLiteral("ask"), ask }, { QStringLiteral("answer"), given } });
+    m_replies.insert(ask, Reply { m_chat->destination, open, given, !sent });
+    if (!sent) {
+        emit asksChanged();
         return false;
-    m_answers.insert(ask, given);
+    }
+    if (given.contains(QStringLiteral("text")))
+        setDraft({});
+    recoverReply();
     if (const auto next = question(); !next.isEmpty()) {
         ++m_askVersion;
         m_ask = shapedAsk(next);
     }
     emit asksChanged();
     return true;
+}
+
+void SessionChat::reconcileReplies(bool snapshot)
+{
+    // Dispatch alone cannot confirm a reply. Reopen only the exact questions still on the host.
+    m_replies.removeIf([this](const auto& it) {
+        return it.value().destination != m_chat->destination || !m_chat->asks.contains(it.value().question);
+    });
+    if (snapshot) {
+        for (auto& reply : m_replies)
+            reply.unconfirmed = true;
+    }
+    recoverReply();
+}
+
+void SessionChat::recoverReply()
+{
+    const auto id = text(question(), "id");
+    const auto reply = m_replies.constFind(id);
+    const auto reviewing = reply == m_replies.cend() ? QString {} : id;
+    if (m_reviewing == reviewing)
+        return;
+    m_reviewing = reviewing;
+    if (!m_recoveredDraft.isEmpty() && m_draft == m_recoveredDraft)
+        setDraft({});
+    if (reply == m_replies.cend() || !m_draft.isEmpty())
+        return;
+    const auto words = text(reply->answer, "text");
+    if (!words.isEmpty()) {
+        setDraft(words);
+        m_recoveredDraft = words;
+    }
 }
 
 void SessionChat::unqueue(const QString& id)
@@ -1181,7 +1229,7 @@ void SessionChat::receive(const QByteArray& frame)
         m_awaitsSnapshot = false;
         ++m_askVersion;
         m_chat = std::move(chat);
-        m_answers.clear();
+        reconcileReplies(true);
         m_failure.clear();
         m_linked = true;
         shape();
@@ -1229,18 +1277,12 @@ void SessionChat::receive(const QByteArray& frame)
     }
     chat.revision = revision;
     const bool stateMoved = chat.state != m_chat->state;
-    const auto before = m_answers.size();
-    if (chat.asks != m_chat->asks) {
-        ++m_askVersion;
-        m_answers.removeIf([&](const auto& answered) {
-            return std::ranges::none_of(chat.asks, [&](const QJsonValue& ask) {
-                return text(ask.toObject(), "id") == answered.key() && m_chat->asks.contains(ask);
-            });
-        });
-    }
+    const bool questionsChanged = chat.asks != m_chat->asks || chat.destination != m_chat->destination;
     m_chat = std::move(chat);
-    if (m_answers.size() != before)
-        emit asksChanged();
+    if (questionsChanged) {
+        ++m_askVersion;
+        reconcileReplies(false);
+    }
     shape();
     if (stateMoved)
         emit stateChanged();

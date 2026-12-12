@@ -40,6 +40,7 @@ class SessionChat final : public QObject {
     Q_PROPERTY(QString failure READ failure NOTIFY stateChanged FINAL)
     Q_PROPERTY(QVariantMap ask READ ask NOTIFY asksChanged FINAL)
     Q_PROPERTY(bool asking READ asking NOTIFY asksChanged FINAL)
+    Q_PROPERTY(bool unconfirmed READ unconfirmed NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantMap answers READ answers NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged FINAL)
     Q_PROPERTY(QVariantList album READ album NOTIFY albumChanged FINAL)
@@ -76,6 +77,7 @@ public:
     [[nodiscard]] QString failure() const { return m_failure; }
     [[nodiscard]] QVariantMap ask() const { return m_ask; }
     [[nodiscard]] bool asking() const;
+    [[nodiscard]] bool unconfirmed() const;
     [[nodiscard]] QVariantMap answers() const;
     [[nodiscard]] QVariantList queued() const { return m_queued; }
     [[nodiscard]] QVariantList album() const { return m_album; }
@@ -189,6 +191,12 @@ private:
         std::function<std::unique_ptr<QIODevice>()> open;
         QString file;
     };
+    struct Reply {
+        QString destination;
+        QJsonObject question;
+        QJsonObject answer;
+        bool unconfirmed;
+    };
     struct Sent {
         QString request;
         QString draft;
@@ -217,6 +225,8 @@ private:
     [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
     bool request(const QJsonObject& request);
     bool sendAnswer(const QString& ask, const QVariantMap& answer);
+    void reconcileReplies(bool snapshot);
+    void recoverReply();
     void closeIfIdle();
     void renew();
     void shape();
@@ -245,7 +255,9 @@ private:
     bool m_awaitsSnapshot = true;
     bool m_linked = false;
     QString m_failure;
-    QHash<QString, QJsonObject> m_answers;
+    QHash<QString, Reply> m_replies;
+    QString m_reviewing;
+    QString m_recoveredDraft;
     QString m_draft;
     QString m_message;
     QList<Picture> m_pictures;

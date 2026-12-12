@@ -44,7 +44,8 @@ data class ChatView(
     val chat: ChatSnapshot? = null,
     val linked: Boolean = false,
     val failure: String? = null,
-    val answers: Map<String, ChatAnswer> = emptyMap()
+    val answers: Map<String, ChatAnswer> = emptyMap(),
+    val unconfirmed: Map<String, ChatAnswer> = emptyMap()
 ) {
     val state: ChatState get() = chat?.state ?: ChatState.AWAY
     val items: List<ChatItem> get() = chat?.items.orEmpty()
@@ -297,7 +298,6 @@ class SessionChat internal constructor(
         val question = target.question
         if (question != null) {
             if (words.isEmpty() || !answer(question, ChatAnswer.Deny(words))) return false
-            draft.clearText()
             submitted.tryEmit(destination)
             return true
         }
@@ -373,8 +373,17 @@ class SessionChat internal constructor(
     fun answer(ask: ChatAsk, answer: ChatAnswer): Boolean {
         val current = view.value
         if (!current.canCompose || current.question != ask) return false
-        if (!request(ChatRequest.Answer(ask.id, answer))) return false
-        view.update { it.copy(answers = it.answers + (ask.id to answer)) }
+        if (!request(ChatRequest.Answer(ask.id, answer))) {
+            view.update { it.copy(unconfirmed = it.unconfirmed + (ask.id to answer)) }
+            return false
+        }
+        if (answer is ChatAnswer.Deny && answer.text != null) draft.clearText()
+        updateQuestions(
+            current.copy(
+                answers = current.answers + (ask.id to answer),
+                unconfirmed = current.unconfirmed - ask.id
+            )
+        )
         return true
     }
 
@@ -435,8 +444,17 @@ class SessionChat internal constructor(
         frame.snapshot?.let { snapshot ->
             awaitsSnapshot = false
             revision = snapshot.revision
-            follow(snapshot, view.value.chat)
-            view.update { it.copy(chat = snapshot, answers = emptyMap(), linked = true, failure = null) }
+            val previous = view.value
+            follow(snapshot, previous.chat)
+            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
+            val pending = if (previous.answers.isEmpty()) {
+                previous.unconfirmed
+            } else {
+                previous.unconfirmed + previous.answers
+            }
+            updateQuestions(
+                ChatView(chat = snapshot, linked = true, unconfirmed = previous.matching(pending, snapshot))
+            )
             openings.update { it + 1 }
         }
         frame.update?.let { update ->
@@ -450,7 +468,18 @@ class SessionChat internal constructor(
             if (grows(update)) return
             val next = written(shown).applying(update)
             follow(next, shown)
-            view.update { it.copy(chat = next, answers = it.answers.asked(next)) }
+            val previous = view.value
+            if (shown.asks === next.asks && shown.destination == next.destination) {
+                view.value = previous.copy(chat = next)
+            } else {
+                updateQuestions(
+                    previous.copy(
+                        chat = next,
+                        answers = previous.matching(previous.answers, next),
+                        unconfirmed = previous.matching(previous.unconfirmed, next)
+                    )
+                )
+            }
         }
     }
 
@@ -512,8 +541,30 @@ class SessionChat internal constructor(
         current.renewAfterLoss()
     }
 
-    private fun Map<String, ChatAnswer>.asked(chat: ChatSnapshot): Map<String, ChatAnswer> =
-        if (isEmpty()) this else filterKeys { id -> chat.asks.any { it.id == id } }
+    private fun ChatView.matching(replies: Map<String, ChatAnswer>, next: ChatSnapshot): Map<String, ChatAnswer> {
+        if (replies.isEmpty() || chat?.destination != next.destination) return emptyMap()
+        return replies.filterKeys { id -> next.asks.any { it.id == id && it in asks } }
+    }
+
+    private var recoveredDraft: String? = null
+
+    private fun updateQuestions(next: ChatView) {
+        val previous = view.value
+        view.value = next
+        val ask = next.question
+        if (previous.question == ask && previous.chat?.destination == next.chat?.destination &&
+            (ask == null || previous.unconfirmed[ask.id] == next.unconfirmed[ask.id])
+        ) {
+            return
+        }
+        // Only retire text we restored ourselves. Preserve any subsequent edits.
+        if (recoveredDraft != null && draft.text.toString() == recoveredDraft) draft.clearText()
+        recoveredDraft = null
+        if (ask == null || draft.text.isNotEmpty()) return
+        val words = (next.unconfirmed[ask.id] as? ChatAnswer.Deny)?.text ?: return
+        recoveredDraft = words
+        draft.setTextAndPlaceCursorAtEnd(words)
+    }
 
     private companion object {
         const val KEY = "chat"

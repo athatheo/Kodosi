@@ -258,6 +258,64 @@ class ChatFrameTest {
     }
 
     @Test
+    fun reconnectRecoversOnlyUnconfirmedRepliesInQuestionOrder() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val pipe = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.opened", """"pipe":"$pipe""""))
+
+        fun show(destination: String = "one", first: String = "Read") {
+            chat.receive(
+                """{"snapshot":{"destination":"$destination","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                    {"id":"first","body":{"kind":"plan","text":"$first","choices":["go"]}},
+                    {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+                ]}}""".encodeToByteArray()
+            )
+        }
+
+        fun reply(text: String) {
+            chat.draft.setTextAndPlaceCursorAtEnd(text)
+            assertTrue(chat.submit(chat.view.value.target))
+        }
+        show()
+        reply("Wait")
+        reply("Do not write")
+        show()
+        assertEquals("Wait", chat.draft.text.toString())
+        assertEquals(2, sent.types.count { it == "document.send" })
+        assertTrue(chat.submit(chat.view.value.target))
+        assertEquals("Do not write", chat.draft.text.toString())
+        assertTrue(chat.submit(chat.view.value.target))
+        chat.draft.setTextAndPlaceCursorAtEnd("My newer draft")
+        show()
+        assertEquals("My newer draft", chat.draft.text.toString())
+        reply("For the old plan")
+        show(first = "Publish")
+        assertTrue(chat.draft.text.isEmpty())
+        reply("For this conversation")
+        show(destination = "two", first = "Publish")
+        assertTrue(chat.draft.text.isEmpty())
+        assertEquals(6, sent.types.count { it == "document.send" })
+
+        val closed = """{"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}}""".encodeToByteArray()
+        for (edited in listOf(false, true)) {
+            show()
+            reply("For review")
+            show()
+            assertEquals("For review", chat.draft.text.toString())
+            assertTrue("first" in chat.view.value.unconfirmed)
+            if (edited) chat.draft.setTextAndPlaceCursorAtEnd("My changes")
+            chat.receive(closed)
+            assertTrue(chat.view.value.unconfirmed.isEmpty())
+            assertEquals(if (edited) "My changes" else "", chat.draft.text.toString())
+        }
+        assertEquals(8, sent.types.count { it == "document.send" })
+    }
+
+    @Test
     fun aStaleApprovalCannotAnswerAChangedPlanAfterReconnecting() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(plan: String) {

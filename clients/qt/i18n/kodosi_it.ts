@@ -1006,6 +1006,10 @@
 <context>
     <name>ChatDock</name>
     <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>La risposta non è stata confermata. Controlla prima di inviarla di nuovo.</translation>
+    </message>
+    <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>Attività: %1 di %2 completate</translation>
     </message>

@@ -1004,6 +1004,10 @@
 <context>
     <name>ChatDock</name>
     <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>답변이 확인되지 않았어요. 다시 보내기 전에 확인해 주세요.</translation>
+    </message>
+    <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>작업: %2개 중 %1개 완료</translation>
     </message>

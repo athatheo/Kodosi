@@ -333,6 +333,7 @@
     <string name="stop">Διακοπή</string>
     <string name="take_back">Ανάκληση</string>
     <string name="queued_message">Σε αναμονή του υπολογιστή</string>
+    <string name="chat_answer_unconfirmed">Η απάντησή σας δεν επιβεβαιώθηκε. Ελέγξτε την πριν τη στείλετε ξανά.</string>
     <string name="your_answer">Η απάντησή σας</string>
     <string name="thinking">Σκέφτεται</string>
     <string name="dosi_fresh_start">Νέα αρχή</string>

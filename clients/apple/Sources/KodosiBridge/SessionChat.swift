@@ -46,11 +46,13 @@ public final class SessionChat {
     public private(set) var peers: [ChatPeer] = []
     public private(set) var linked = false
     public private(set) var failure: String?
-    public private(set) var unconfirmedAnswer: ChatAsk?
+    private var unconfirmed: [String: ChatAnswer] = [:]
+    @ObservationIgnored private var recoveredDraft: String?
     public private(set) var answers: [String: ChatAnswer] = [:]
     public var draft = "" {
         didSet {
             if draft != oldValue {
+                recoveredDraft = nil
                 draftMessage = nil
             }
         }
@@ -117,6 +119,11 @@ public final class SessionChat {
         question ?? asks.last
     }
 
+    public var unconfirmedAnswer: ChatAsk? {
+        guard let question, unconfirmed[question.id] != nil else { return nil }
+        return question
+    }
+
     public var working: Bool {
         state == .working || state == .asking
     }
@@ -169,7 +176,9 @@ public final class SessionChat {
         guard watchers == 0, loaded else { return }
         awaitsSnapshot = true
         loaded = false
-        apply(.reset(destination: ""))
+        // Keep only questions with pending replies until the host can confirm them.
+        asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil }
+        clearHistory()
         itemsChanged()
     }
 
@@ -225,9 +234,7 @@ public final class SessionChat {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canCompose else { return false }
         if let question {
-            guard !text.isEmpty, answer(question, .deny(text)) else { return false }
-            draft = ""
-            return true
+            return !text.isEmpty && answer(question, .deny(text))
         }
         guard !text.isEmpty || quote != nil || !attachments.isEmpty, attachments.preparing == 0, !sending, let link else { return false }
         let sentQuote = quote
@@ -360,11 +367,15 @@ public final class SessionChat {
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) -> Bool {
         guard canCompose, question == ask else { return false }
         guard request(.answer(ask: ask.id, answer)) else {
-            unconfirmedAnswer = ask
+            unconfirmed[ask.id] = answer
             return false
         }
-        unconfirmedAnswer = nil
+        if case .deny(.some) = answer {
+            draft = ""
+        }
+        unconfirmed[ask.id] = nil
         answers[ask.id] = answer
+        recoverReply()
         return true
     }
 
@@ -419,15 +430,8 @@ public final class SessionChat {
         }
         switch decoded {
         case let .snapshot(snapshot):
-            if let ask = snapshot.asks.first, asks.contains(ask), let answer = answers[ask.id] {
-                unconfirmedAnswer = ask
-                if draft.isEmpty, case let .deny(text?) = answer {
-                    draft = text
-                }
-            }
             awaitsSnapshot = false
             show(snapshot)
-            answers = [:]
             linked = true
             failure = nil
         case let .update(update):
@@ -443,16 +447,43 @@ public final class SessionChat {
             if update.changes.contains(where: \.changesItems) {
                 itemsChanged()
             }
-            if !answers.isEmpty {
-                answers = answers.filter { answered in asks.contains { $0.id == answered.key } }
-            }
-        }
-        if let unconfirmedAnswer, !asks.contains(unconfirmedAnswer) {
-            self.unconfirmedAnswer = nil
         }
     }
 
+    private func updateQuestions(_ next: [ChatAsk], destination: String, snapshot: Bool) {
+        let previous = unconfirmedAnswer
+        if snapshot, !answers.isEmpty {
+            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
+            unconfirmed.merge(answers) { _, latest in latest }
+            answers.removeAll()
+        }
+        func remains(_ id: String) -> Bool {
+            self.destination == destination && next.contains { $0.id == id && asks.contains($0) }
+        }
+        if !answers.isEmpty {
+            answers = answers.filter { remains($0.key) }
+        }
+        if !unconfirmed.isEmpty {
+            unconfirmed = unconfirmed.filter { remains($0.key) }
+        }
+        put(\.asks, next)
+        if previous != unconfirmedAnswer {
+            recoverReply()
+        }
+    }
+
+    private func recoverReply() {
+        if let recoveredDraft, draft == recoveredDraft {
+            draft = ""
+        }
+        recoveredDraft = nil
+        guard draft.isEmpty, let ask = unconfirmedAnswer, case let .deny(text?) = unconfirmed[ask.id] else { return }
+        draft = text
+        recoveredDraft = text
+    }
+
     private func show(_ snapshot: ChatSnapshot) {
+        updateQuestions(snapshot.asks, destination: snapshot.destination, snapshot: true)
         if destination != snapshot.destination {
             writings = [:]
             destination = snapshot.destination
@@ -470,7 +501,6 @@ public final class SessionChat {
             live[item.id] = writing(for: item)
         }
         writings = live
-        put(\.asks, snapshot.asks)
         put(\.queued, snapshot.queued)
         put(\.tasks, snapshot.tasks)
         put(\.commands, snapshot.commands)
@@ -549,7 +579,7 @@ public final class SessionChat {
             withMutation(keyPath: \.items) { kept.removeAll { $0.id == id } }
             writings[id] = nil
         case let .asks(asks):
-            put(\.asks, asks)
+            updateQuestions(asks, destination: destination, snapshot: false)
         case let .queued(queued):
             put(\.queued, queued)
         case let .tasks(tasks):
@@ -566,14 +596,18 @@ public final class SessionChat {
             put(\.state, state)
             put(\.now, now)
         case let .reset(destination):
+            updateQuestions([], destination: destination, snapshot: false)
             self.destination = destination
-            if !kept.isEmpty {
-                withMutation(keyPath: \.items) { kept = [] }
-            }
-            writings = [:]
-            put(\.asks, [])
-            put(\.tasks, [])
+            clearHistory()
         }
+    }
+
+    private func clearHistory() {
+        if !kept.isEmpty {
+            withMutation(keyPath: \.items) { kept = [] }
+        }
+        writings = [:]
+        put(\.tasks, [])
     }
 
     private func renew() {

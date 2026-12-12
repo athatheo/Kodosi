@@ -201,7 +201,10 @@ Item {
             }
         }
         Repeater {
-            model: [root.chat.failure, root.chat.refusal].filter(words => words.length > 0)
+            readonly property string warning: !root.chat.unconfirmed ? ""
+                : root.chat.canWrite ? qsTr("Your answer was not confirmed. Check before sending again.")
+                : qsTranslate("ReconnectingNotice", "Reconnecting")
+            model: [root.chat.failure || warning, root.chat.refusal].filter(words => words.length > 0)
 
             RowLayout {
                 id: failure
@@ -224,7 +227,7 @@ Item {
                     color: root.look.inkMuted
                     font.pixelSize: KodosiTheme.fontFootnote
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 2
+                    maximumLineCount: 3
                     elide: Text.ElideRight
                 }
             }

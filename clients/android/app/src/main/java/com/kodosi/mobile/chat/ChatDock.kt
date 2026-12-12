@@ -271,14 +271,19 @@ internal fun ChatDock(
             }
         },
         below = {
-            Unfolding(view.failure ?: attachments.refusal ?: unsent) { failure ->
+            val unconfirmed = if (ask != null && ask.id in view.unconfirmed) {
+                stringResource(if (view.linked) R.string.chat_answer_unconfirmed else R.string.reconnecting)
+            } else {
+                null
+            }
+            Unfolding(view.failure ?: unconfirmed ?: attachments.refusal ?: unsent) { failure ->
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StatusSign(StatusForm.FAILED, 11.dp)
                     Spacer(Modifier.width(7.dp))
-                    Text(failure, style = KodosiType.footnote, color = colors.inkMuted, maxLines = 2)
+                    Text(failure, style = KodosiType.footnote, color = colors.inkMuted, maxLines = 3)
                 }
             }
             if (view.chat != null && view.state == ChatState.AWAY) {

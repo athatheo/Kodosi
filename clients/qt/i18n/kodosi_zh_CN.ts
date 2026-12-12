@@ -1004,6 +1004,10 @@
 <context>
     <name>ChatDock</name>
     <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>你的回答尚未确认。请核实后再发送。</translation>
+    </message>
+    <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>任务：已完成 %1/%2</translation>
     </message>

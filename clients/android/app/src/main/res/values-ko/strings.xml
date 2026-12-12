@@ -333,6 +333,7 @@
     <string name="stop">중지</string>
     <string name="take_back">회수</string>
     <string name="queued_message">컴퓨터를 기다리는 중</string>
+    <string name="chat_answer_unconfirmed">답변이 확인되지 않았어요. 다시 보내기 전에 확인해 주세요.</string>
     <string name="your_answer">내 답변</string>
     <string name="thinking">생각 중</string>
     <string name="dosi_fresh_start">새로 시작</string>

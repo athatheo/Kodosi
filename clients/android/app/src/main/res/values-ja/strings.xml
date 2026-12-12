@@ -333,6 +333,7 @@
     <string name="stop">停止</string>
     <string name="take_back">取り消す</string>
     <string name="queued_message">コンピューターを待機中</string>
+    <string name="chat_answer_unconfirmed">回答を確認できませんでした。再送する前にご確認ください。</string>
     <string name="your_answer">自分の回答</string>
     <string name="thinking">思考中</string>
     <string name="dosi_fresh_start">新しいスタート</string>

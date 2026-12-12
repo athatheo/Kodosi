@@ -333,6 +333,7 @@
     <string name="stop">Arrêter</string>
     <string name="take_back">Reprendre</string>
     <string name="queued_message">En attente de son ordinateur</string>
+    <string name="chat_answer_unconfirmed">Votre réponse n’a pas été confirmée. Vérifiez-la avant de la renvoyer.</string>
     <string name="your_answer">Votre réponse</string>
     <string name="thinking">Réflexion</string>
     <string name="dosi_fresh_start">Nouveau départ</string>

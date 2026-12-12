@@ -341,6 +341,7 @@
     <string name="stop">Stop</string>
     <string name="take_back">Take back</string>
     <string name="queued_message">Waiting for its computer</string>
+    <string name="chat_answer_unconfirmed">Your answer was not confirmed. Check before sending again.</string>
     <string name="your_answer">Your answer</string>
     <string name="thinking">Thinking</string>
     <string name="dosi_fresh_start">Fresh start</string>

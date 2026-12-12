@@ -524,6 +524,65 @@ private final class PendingSpeech: TalkInput {
 }
 
 @MainActor
+@Test func `chat recovers unanswered replies in order without carrying them to another conversation`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    _ = try await opened(log.next("document.open"), on: commands, in: store)
+    func show(_ destination: String = "one", first: String = "Read") {
+        chat.receive(Data("""
+        {"snapshot":{"destination":"\(destination)","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+            {"id":"first","body":{"kind":"plan","text":"\(first)","choices":["go"]}},
+            {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
+        ]}}
+        """.utf8))
+    }
+    func reply(_ text: String) {
+        chat.draft = text
+        #expect(chat.submit())
+        #expect(log.take("document.send") != nil)
+    }
+    show()
+    reply("Wait")
+    reply("Do not write")
+    show()
+    #expect(chat.draft == "Wait" && chat.unconfirmedAnswer?.id == "first")
+    #expect(log.take("document.send") == nil)
+    reply("Wait")
+    #expect(chat.draft == "Do not write" && chat.unconfirmedAnswer?.id == "second")
+    reply("Do not write")
+    chat.draft = "My newer draft"
+    show()
+    #expect(chat.draft == "My newer draft")
+    reply("For the old plan")
+    show(first: "Publish")
+    #expect(chat.draft.isEmpty && chat.unconfirmedAnswer == nil)
+    reply("For this conversation")
+    show("two", first: "Publish")
+    #expect(chat.draft.isEmpty && chat.unconfirmedAnswer == nil)
+    let closed = Data(#"{"update":{"revision":2,"changes":[{"change":"asks","asks":[]}]}}"#.utf8)
+    for edited in [false, true] {
+        show()
+        reply("For review")
+        show()
+        #expect(chat.draft == "For review")
+        if edited {
+            chat.draft = "My changes"
+        }
+        chat.receive(closed)
+        #expect(chat.unconfirmedAnswer == nil)
+        #expect(chat.draft == (edited ? "My changes" : ""))
+    }
+    #expect(log.take("document.send") == nil)
+}
+
+@MainActor
 @Test func `a stale approval cannot answer a changed plan after reconnecting`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

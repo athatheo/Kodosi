@@ -1006,6 +1006,10 @@
 <context>
     <name>ChatDock</name>
     <message>
+        <source>Your answer was not confirmed. Check before sending again.</source>
+        <translation>Η απάντησή σας δεν επιβεβαιώθηκε. Ελέγξτε την πριν τη στείλετε ξανά.</translation>
+    </message>
+    <message>
         <source>Tasks: %1 of %2 done</source>
         <translation>Εργασίες: %1 από %2 έτοιμες</translation>
     </message>
