@@ -1,6 +1,7 @@
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -115,7 +116,7 @@ fn picture_names(file: &Path, count: usize) -> Vec<String> {
 }
 
 pub(super) async fn render(
-    host: BrowserHost,
+    host: Arc<BrowserHost>,
     profile: String,
     documents: DocumentHost,
     viewer: Viewer,

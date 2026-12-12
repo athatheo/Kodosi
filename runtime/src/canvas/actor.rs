@@ -37,7 +37,7 @@ pub(crate) struct ShowResult {
 #[derive(Clone)]
 pub(crate) struct CanvasServices {
     pub(crate) documents: DocumentHost,
-    pub(crate) browsers: BrowserHost,
+    pub(crate) browsers: Arc<BrowserHost>,
     pub(crate) agent_browser: PathBuf,
     pub(crate) screen: ScreenHost,
 }
@@ -460,7 +460,7 @@ struct Actor {
     own_jobs: mpsc::WeakSender<Job>,
     sharing: watch::Receiver<bool>,
     documents: DocumentHost,
-    browsers: BrowserHost,
+    browsers: Arc<BrowserHost>,
     agent_browser: PathBuf,
     browser: Option<(Arc<Browser>, watch::Receiver<CanvasBrowser>)>,
     screen: ScreenHost,
@@ -606,7 +606,7 @@ impl Actor {
                 documents,
                 reply,
             } => {
-                let host = self.browsers.clone();
+                let host = Arc::clone(&self.browsers);
                 let out = out.unwrap_or_else(|| pictures(&self.data_root, self.id));
                 let profile = if *self.sharing.borrow() {
                     self.id.to_string()
@@ -988,7 +988,7 @@ impl Actor {
                 },
             },
             Places::of(&self.data_root, self.agent_browser.clone()),
-            self.browsers.clone(),
+            Arc::clone(&self.browsers),
             self.stamp.clone(),
         );
         let state = browser.state();

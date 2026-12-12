@@ -223,7 +223,7 @@ pub(super) struct Session {
 pub(super) struct Browser {
     session: Session,
     places: Places,
-    host: BrowserHost,
+    host: Arc<BrowserHost>,
     stamp: Stamp,
     state: watch::Sender<CanvasBrowser>,
     commands: tokio::sync::Mutex<()>,
@@ -236,7 +236,7 @@ impl Browser {
     pub(super) fn start(
         session: Session,
         places: Places,
-        host: BrowserHost,
+        host: Arc<BrowserHost>,
         stamp: Stamp,
     ) -> Arc<Self> {
         let (width, height) = FIRST_SIZE;

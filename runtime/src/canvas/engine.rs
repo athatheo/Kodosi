@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, Once},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -12,7 +12,8 @@ use aws_lc_rs::{
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use shared_browser::{Browsers, Privacy, Settings};
-use tokio::{io::AsyncWriteExt as _, sync::OnceCell};
+use tokio::io::AsyncWriteExt as _;
+use tokio_util::task::AbortOnDropHandle;
 
 use super::browser::KEPT_PROFILE;
 use crate::{protocol::BrowserCopyScope, text::Text};
@@ -66,87 +67,97 @@ pub(crate) struct BrowserStatus {
     pub(crate) privacy: Privacy,
 }
 
-#[derive(Clone)]
 pub(crate) struct BrowserHost {
     folder: PathBuf,
     isolated: bool,
-    browsers: Arc<OnceCell<Browsers>>,
-    updating: Arc<Once>,
-    installing: Arc<tokio::sync::Mutex<()>>,
-    getting: Arc<Mutex<Option<u8>>>,
-    privacy: Arc<Mutex<Privacy>>,
-    choosing: Arc<tokio::sync::Mutex<()>>,
+    browsers: OnceLock<Browsers>,
+    updating: OnceLock<AbortOnDropHandle<()>>,
+    installing: tokio::sync::Mutex<()>,
+    getting: Mutex<Option<u8>>,
+    initial_privacy: Mutex<Privacy>,
+    choosing: tokio::sync::Mutex<()>,
 }
 
 impl BrowserHost {
-    pub(crate) fn new(data_root: &Path, isolated: bool) -> Self {
+    pub(crate) fn new(data_root: &Path, isolated: bool) -> Arc<Self> {
         let folder = data_root.join("browser");
         let privacy = std::fs::read(folder.join(SETTINGS))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Privacy>(&bytes).ok())
             .map(Privacy::normalized)
             .unwrap_or_default();
-        Self {
+        Arc::new(Self {
             folder,
             isolated,
-            browsers: Arc::default(),
-            updating: Arc::default(),
-            installing: Arc::default(),
-            getting: Arc::default(),
-            privacy: Arc::new(Mutex::new(privacy)),
-            choosing: Arc::default(),
-        }
+            browsers: OnceLock::new(),
+            updating: OnceLock::new(),
+            installing: tokio::sync::Mutex::new(()),
+            getting: Mutex::default(),
+            initial_privacy: Mutex::new(privacy),
+            choosing: tokio::sync::Mutex::new(()),
+        })
     }
 
-    pub(super) async fn browsers(&self, progress: impl Fn(u8) + Send) -> Result<&Browsers, Text> {
-        let browsers = self
-            .browsers
-            .get_or_try_init(|| async {
-                let engine = match on_disk() {
-                    Some(program) => program,
-                    None => self.engine(progress).await?,
-                };
-                let host = self.clone();
-                Ok::<_, Text>(Browsers::new(Settings {
-                    engine,
-                    profiles: self.profiles(),
-                    system_keychain: !self.isolated,
-                    privacy: self.privacy(),
-                    on_privacy: Some(Arc::new(move |privacy| {
-                        host.persist_from_browser(privacy);
-                    })),
-                }))
-            })
-            .await?;
-        browsers.use_privacy(self.privacy()).await;
-        if on_disk().is_none() {
-            self.updating.call_once(|| self.keep_current());
+    pub(super) async fn browsers(
+        self: &Arc<Self>,
+        progress: impl Fn(u8) + Send,
+    ) -> Result<&Browsers, Text> {
+        if let Some(browsers) = self.browsers.get() {
+            return Ok(browsers);
         }
+        let _one = self.installing.lock().await;
+        if let Some(browsers) = self.browsers.get() {
+            return Ok(browsers);
+        }
+        if let Some(program) = on_disk() {
+            return Ok(self.start(program));
+        }
+        let engines = self.engines();
+        let (program, delay) = if let Some((version, program)) = installed(&engines).await {
+            remove_others(&engines, &version).await;
+            (program, Duration::ZERO)
+        } else {
+            // Installation already checked the signed feed.
+            (self.download(progress).await?, LOOK_EVERY)
+        };
+        let browsers = self.start(program);
+        self.keep_current(delay);
         Ok(browsers)
     }
 
-    async fn engine(&self, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
-        let _one = self.installing.lock().await;
-        if let Some((version, program)) = installed(&self.engines()).await {
-            remove_others(&self.engines(), &version).await;
-            return Ok(program);
-        }
-        self.download(progress).await
+    fn start(self: &Arc<Self>, program: PathBuf) -> &Browsers {
+        let initial = self
+            .initial_privacy
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let owner = Arc::downgrade(self);
+        self.browsers.get_or_init(|| {
+            Browsers::new(Settings {
+                engine: program,
+                profiles: self.profiles(),
+                system_keychain: !self.isolated,
+                privacy: initial.clone(),
+                on_privacy: Some(Arc::new(move |_| {
+                    if let Some(host) = owner.upgrade() {
+                        tokio::spawn(async move {
+                            let _one = host.choosing.lock().await;
+                            if let Err(problem) = host.save_privacy(&host.privacy()).await {
+                                tracing::warn!(%problem, "could not save browser settings");
+                            }
+                        });
+                    }
+                })),
+            })
+        })
     }
 
     async fn download(&self, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
-        let got = install(&self.engines(), move |part| {
+        let _reset = DownloadProgress(self);
+        install(&self.engines(), move |part| {
             self.tell(Some(part));
             progress(part);
         })
-        .await;
-        self.tell(None);
-        got
-    }
-
-    async fn newest(&self) -> Result<PathBuf, Text> {
-        let _one = self.installing.lock().await;
-        self.download(|_| {}).await
+        .await
     }
 
     fn tell(&self, part: Option<u8>) {
@@ -167,27 +178,29 @@ impl BrowserHost {
         if on_disk().is_some() {
             return Ok(());
         }
-        let program = self.newest().await?;
+        let _one = self.installing.lock().await;
+        let program = self.download(|_| {}).await?;
         if let Some(browsers) = self.browsers.get() {
             browsers.use_engine(program);
         }
         Ok(())
     }
 
-    fn keep_current(&self) {
-        let host = self.clone();
-        tokio::spawn(async move {
-            loop {
-                match host.newest().await {
-                    Ok(program) => {
-                        if let Some(browsers) = host.browsers.get() {
-                            browsers.use_engine(program);
-                        }
+    fn keep_current(self: &Arc<Self>, delay: Duration) {
+        self.updating.get_or_init(|| {
+            let owner = Arc::downgrade(self);
+            AbortOnDropHandle::new(tokio::spawn(async move {
+                let mut timer =
+                    tokio::time::interval_at(tokio::time::Instant::now() + delay, LOOK_EVERY);
+                timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    timer.tick().await;
+                    let Some(host) = owner.upgrade() else { return };
+                    if let Err(problem) = host.get().await {
+                        tracing::debug!(%problem, "no newer browser now");
                     }
-                    Err(problem) => tracing::debug!(%problem, "no newer browser now"),
                 }
-                tokio::time::sleep(LOOK_EVERY).await;
-            }
+            }))
         });
     }
 
@@ -220,7 +233,7 @@ impl BrowserHost {
     pub(crate) async fn status(&self) -> BrowserStatus {
         let engine = match on_disk() {
             Some(program) => Some(program.display().to_string()),
-            None => installed(&self.folder.join("engine"))
+            None => installed(&self.engines())
                 .await
                 .map(|(version, _)| format!("Chromium {version}")),
         };
@@ -243,59 +256,50 @@ impl BrowserHost {
     }
 
     fn privacy(&self) -> Privacy {
-        self.privacy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.browsers.get().map_or_else(
+            || {
+                self.initial_privacy
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone()
+            },
+            Browsers::privacy,
+        )
     }
 
-    fn persist_from_browser(&self, fallback: Privacy) {
-        let host = self.clone();
-        tokio::spawn(async move {
-            let _one = host.choosing.lock().await;
-            let latest = host
-                .browsers
-                .get()
-                .map_or_else(|| fallback.normalized(), Browsers::privacy);
-            *host
-                .privacy
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = latest.clone();
-            let file = host.folder.join(SETTINGS);
-            if let Ok(bytes) = serde_json::to_vec(&latest) {
-                drop(
-                    tokio::task::spawn_blocking(move || {
-                        kodosi_os::fs::write_private(&file, &bytes)
-                    })
-                    .await,
-                );
-            }
-        });
+    async fn save_privacy(&self, privacy: &Privacy) -> Result<(), Text> {
+        let file = self.folder.join(SETTINGS);
+        let bytes =
+            serde_json::to_vec(privacy).map_err(|problem| Text::plain(problem.to_string()))?;
+        tokio::task::spawn_blocking(move || kodosi_os::fs::write_private(&file, &bytes))
+            .await
+            .map_err(std::io::Error::other)
+            .flatten()
+            .map_err(|problem| Text::plain(problem.to_string()))
     }
 
     pub(crate) async fn use_privacy(&self, privacy: Privacy) -> Result<(), Text> {
         let _one = self.choosing.lock().await;
         let privacy = privacy.normalized();
-        let file = self.folder.join(SETTINGS);
-        let bytes =
-            serde_json::to_vec(&privacy).map_err(|problem| Text::plain(problem.to_string()))?;
-        tokio::task::spawn_blocking(move || kodosi_os::fs::write_private(&file, &bytes))
-            .await
-            .map_err(std::io::Error::other)
-            .flatten()
-            .map_err(|problem| Text::plain(problem.to_string()))?;
-        *self
-            .privacy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = privacy.clone();
-        if let Some(browsers) = self.browsers.get() {
-            browsers.use_privacy(privacy).await;
-        }
+        self.save_privacy(&privacy).await?;
+        // Serialize the handover to the live browser with its first settings read.
+        let running = {
+            let mut initial = self
+                .initial_privacy
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(running) = self.browsers.get() else {
+                *initial = privacy;
+                return Ok(());
+            };
+            running
+        };
+        running.use_privacy(privacy).await;
         Ok(())
     }
 
     pub(crate) async fn copy_sign_ins(
-        &self,
+        self: &Arc<Self>,
         name: &str,
         scope: &BrowserCopyScope,
     ) -> Result<usize, Text> {
@@ -329,7 +333,7 @@ impl BrowserHost {
             .map_err(copy_problem)
     }
 
-    pub(crate) async fn forget_sign_ins(&self) -> Result<usize, Text> {
+    pub(crate) async fn forget_sign_ins(self: &Arc<Self>) -> Result<usize, Text> {
         let _one = self.choosing.lock().await;
         if shared_browser::copied_sites(&self.profiles(), KEPT_PROFILE) == 0 {
             return Ok(0);
@@ -347,9 +351,20 @@ impl BrowserHost {
     }
 
     pub(crate) async fn close(&self) {
+        if let Some(task) = self.updating.get() {
+            task.abort();
+        }
         if let Some(browsers) = self.browsers.get() {
             browsers.close().await;
         }
+    }
+}
+
+struct DownloadProgress<'a>(&'a BrowserHost);
+
+impl Drop for DownloadProgress<'_> {
+    fn drop(&mut self) {
+        self.0.tell(None);
     }
 }
 
@@ -412,7 +427,11 @@ async fn installed(engines: &Path) -> Option<(String, PathBuf)> {
     let program = engines
         .join(folder_of(&current.version))
         .join(&current.program);
-    (current.link == LINK && program.exists()).then_some((current.version, program))
+    (current.link == LINK
+        && tokio::fs::metadata(shared_browser::engine_executable(&program))
+            .await
+            .is_ok_and(|file| file.is_file() && file.len() > 0))
+    .then_some((current.version, program))
 }
 
 async fn install(engines: &Path, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
@@ -596,6 +615,39 @@ async fn remove_others(engines: &Path, version: &str) {
 mod tests {
     use super::*;
 
+    fn browser_at(root: &Path) -> Arc<BrowserHost> {
+        let host = BrowserHost::new(root, true);
+        host.start(root.join("browser-fixture"));
+        host
+    }
+
+    #[tokio::test]
+    async fn a_new_canvas_keeps_the_browser_choice_while_the_disk_write_waits() {
+        let root = tempfile::tempdir().unwrap();
+        let host = browser_at(root.path());
+        let browsers = host.browsers.get().unwrap();
+        let changed = Privacy {
+            adblock: false,
+            ..Privacy::default()
+        };
+        browsers.use_privacy(changed.clone()).await;
+        let same = host.browsers(|_| unreachable!()).await.unwrap();
+        assert_eq!(same.privacy(), changed);
+        assert_eq!(host.privacy(), changed);
+    }
+
+    #[tokio::test]
+    async fn the_privacy_callback_does_not_keep_the_browser_alive_after_shutdown() {
+        let root = tempfile::tempdir().unwrap();
+        let host = browser_at(root.path());
+        let owner = Arc::downgrade(&host);
+        host.keep_current(LOOK_EVERY);
+        tokio::task::yield_now().await;
+        host.close().await;
+        drop(host);
+        assert!(owner.upgrade().is_none());
+    }
+
     #[test]
     fn sign_in_domains_are_canonical_and_never_treated_as_patterns() {
         assert_eq!(
@@ -643,7 +695,11 @@ mod tests {
         std::fs::write(folder.path().join("1.2/bin/chrome"), "").unwrap();
         assert_eq!(installed(folder.path()).await, None);
         std::fs::create_dir_all(folder.path().join("1.2.noindex/bin")).unwrap();
-        std::fs::write(folder.path().join("1.2.noindex/bin/chrome"), "").unwrap();
+        let program = folder.path().join("1.2.noindex/bin/chrome");
+        std::fs::create_dir(&program).unwrap();
+        assert_eq!(installed(folder.path()).await, None);
+        std::fs::remove_dir(&program).unwrap();
+        std::fs::write(&program, b"program").unwrap();
         assert_eq!(
             installed(folder.path()).await,
             Some((
@@ -653,6 +709,28 @@ mod tests {
         );
         std::fs::write(folder.path().join(CURRENT), current(LINK + 1)).unwrap();
         assert_eq!(installed(folder.path()).await, None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn an_app_bundle_needs_its_embedded_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let bundle = folder.path().join("1.2.noindex/Kodosi Browser.app");
+        std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+        std::fs::write(
+            folder.path().join(CURRENT),
+            serde_json::json!({
+                "version":"1.2", "program":"Kodosi Browser.app", "link":LINK,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert!(installed(folder.path()).await.is_none());
+        let binary = bundle.join("Contents/MacOS/Kodosi Browser");
+        std::fs::write(&binary, b"").unwrap();
+        assert!(installed(folder.path()).await.is_none());
+        std::fs::write(&binary, b"program").unwrap();
+        assert_eq!(installed(folder.path()).await.unwrap().1, bundle);
     }
 
     #[test]
@@ -677,7 +755,7 @@ mod tests {
         assert_eq!(kept(folder.path(), earlier).await, None);
         let program = folder.path().join(folder_of(version)).join("bin/chrome");
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-        std::fs::write(&program, "").unwrap();
+        std::fs::write(&program, b"program").unwrap();
         let current = |link: u32| {
             serde_json::json!({ "version": version, "program": "bin/chrome", "link": link })
                 .to_string()

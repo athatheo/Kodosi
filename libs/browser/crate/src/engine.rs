@@ -940,8 +940,9 @@ fn keep(mut process: Child, released: oneshot::Receiver<()>) {
     });
 }
 
-fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
-    let program = if cfg!(target_os = "macos")
+/// Resolve the installed program exactly as the launcher does, including macOS app bundles.
+pub fn engine_executable(engine: &Path) -> PathBuf {
+    if cfg!(target_os = "macos")
         && engine
             .extension()
             .is_some_and(|extension| extension == "app")
@@ -949,8 +950,11 @@ fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
         engine.join(BUNDLE_PROGRAM)
     } else {
         engine.to_path_buf()
-    };
-    Command::new(program)
+    }
+}
+
+fn launch(engine: &Path, arguments: &[String]) -> Result<Child, Error> {
+    Command::new(engine_executable(engine))
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
