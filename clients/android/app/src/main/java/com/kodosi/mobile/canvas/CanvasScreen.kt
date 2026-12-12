@@ -186,7 +186,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
     }
     LaunchedEffect(sessionId, initialKey) {
         model.preferences.canvasPart(sessionId, part, true)
-        if (opening && part != "files") model.video.choose(sessionId)
+        if (opening && part != "files") model.video.choose(sessionId, part)
         opening = false
         if (initialKey == "browser" && canvas?.browser == null && session?.canControl == true) wakeBrowser()
     }
@@ -232,8 +232,8 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                 Text(stringResource(R.string.canvas), style = KodosiType.headline)
             } else {
                 SectionDock(parts.map { it.second }, parts.indexOfFirst { it.first == part }) {
-                    if (parts[it].first != "files") model.video.choose(sessionId)
                     part = parts[it].first
+                    if (part != "files") model.video.choose(sessionId, part)
                 }
             }
         }, actions = {
@@ -257,7 +257,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                                 adding = false
                                 model.preferences.canvasPart(sessionId, "browser", true)
                                 part = "browser"
-                                model.video.choose(sessionId)
+                                model.video.choose(sessionId, part)
                                 if (canvas?.browser == null) scope.launch { wakeBrowser() }
                             }
                         )
@@ -270,7 +270,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                                 adding = false
                                 model.preferences.canvasPart(sessionId, "screen", true)
                                 part = "screen"
-                                model.video.choose(sessionId)
+                                model.video.choose(sessionId, part)
                                 if (canvas?.screen == null) {
                                     scope.launch { model.runAction { model.canvas.showScreen(sessionId) } }
                                 }

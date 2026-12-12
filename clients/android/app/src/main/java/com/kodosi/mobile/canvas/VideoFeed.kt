@@ -35,7 +35,7 @@ data class FrameRegion(val x: Float, val y: Float, val width: Float, val height:
 abstract class VideoFeed(
     private val pipes: VideoPipes,
     internal val session: String,
-    key: String,
+    internal val part: String,
     scope: CoroutineScope,
     private val decoders: List<JsonObject>
 ) : AutoCloseable {
@@ -60,13 +60,16 @@ abstract class VideoFeed(
     val copies: SharedFlow<String>
         field = MutableSharedFlow<String>(extraBufferCapacity = 8)
     protected val work = CoroutineScope(scope.coroutineContext + pipes.dispatcher)
-    private val link = pipes.link(this, key)
+    private val link = pipes.link(this, part)
     private var joining: Job? = null
     private var active = false
     private var shared = true
     private var closed = false
     private val streaming get() = active && shared && !closed
-    private var open = false
+
+    @Volatile
+    private var openPipe: String? = null
+
     protected var watching = false
         private set
     private var surface: Surface? = null
@@ -185,7 +188,7 @@ abstract class VideoFeed(
             "scale" to pipes.scale(density)
         )
         settling?.cancel()
-        if (open && !watching) {
+        if (openPipe != null && !watching) {
             watch()
             return
         }
@@ -226,7 +229,7 @@ abstract class VideoFeed(
     }
 
     private fun disconnect() {
-        open = false
+        openPipe = null
         watching = false
         holding = false
         settling?.cancel()
@@ -294,7 +297,7 @@ abstract class VideoFeed(
         when (news) {
             DocumentLink.News.Open -> {
                 failure.value = null
-                open = true
+                openPipe = link.pipe
                 opened()
                 watch()
             }
@@ -320,7 +323,7 @@ abstract class VideoFeed(
             "type" to "watch",
             "size" to size,
             "decoders" to decoders,
-            "opened" to pipes.takeChoice(session)
+            "opened" to pipes.takeChoice(this)
         )
         post(watchRequest(request))
         watched()
@@ -330,12 +333,14 @@ abstract class VideoFeed(
 
     protected open fun watched() = Unit
 
-    internal fun frame(codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
-        val decoder = decoder
-        val took = decoder?.frame(bytes, key, codec) ?: true
+    internal fun frame(pipe: String, codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
+        val decoder = decoder ?: return true
+        if (openPipe != pipe) return true
+        val took = decoder.frame(bytes, key, codec)
         execute {
+            if (openPipe != pipe || this.decoder !== decoder) return@execute
             pipes.wake(this)
-            if (took && decoder != null && this.decoder === decoder) {
+            if (took) {
                 region.value = shows
                 live.value = true
             }
@@ -343,18 +348,18 @@ abstract class VideoFeed(
         return took
     }
 
-    internal fun message(json: ByteArray) {
+    internal fun message(pipe: String, json: ByteArray) {
         val message = runCatching { RuntimeJson.parseToJsonElement(json.decodeToString()) as? JsonObject }.getOrNull()
             ?: return
         execute {
-            if (!streaming) return@execute
+            if (openPipe != pipe) return@execute
             message.string("copied")?.let(copies::tryEmit)
             take(message)
         }
     }
 
-    internal fun stale(stale: Boolean) = execute {
-        if (!streaming) return@execute
+    internal fun stale(pipe: String, stale: Boolean) = execute {
+        if (openPipe != pipe) return@execute
         if (stale) {
             stale()
         } else if (picture.value && decoder != null) {

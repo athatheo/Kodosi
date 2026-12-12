@@ -44,7 +44,7 @@ class VideoPipes(
 
     private val kept = mutableMapOf<Pair<String, String>, VideoFeed>()
     private val showing = mutableSetOf<VideoFeed>()
-    private val chosen = mutableSetOf<String>()
+    private val chosen = mutableMapOf<String, String>()
     private lateinit var lastWake: TimeMark
     private var awake: Job? = null
     private var hot = false
@@ -60,11 +60,11 @@ class VideoPipes(
     override fun frame(pipe: String, codec: Int, key: Boolean, region: FloatArray?, bytes: ByteBuffer): Boolean {
         val feed = watched[pipe] ?: return true
         val type = VideoCodec.of(codec) ?: return false
-        return feed.frame(type, key, region?.let { FrameRegion(it[0], it[1], it[2], it[3]) }, bytes)
+        return feed.frame(pipe, type, key, region?.let { FrameRegion(it[0], it[1], it[2], it[3]) }, bytes)
     }
 
     override fun message(pipe: String, json: ByteArray) {
-        watched[pipe]?.message(json)
+        watched[pipe]?.message(pipe, json)
     }
 
     override fun sound(pipe: String, stream: Int, pcm: ShortArray) {
@@ -72,7 +72,7 @@ class VideoPipes(
     }
 
     override fun stale(pipe: String, stale: Boolean) {
-        watched[pipe]?.stale(stale)
+        watched[pipe]?.stale(pipe, stale)
     }
 
     internal fun shows(feed: VideoFeed, on: Boolean) {
@@ -137,14 +137,15 @@ class VideoPipes(
 
     fun renewPipes() = execute { links.toList().forEach(DocumentLink::renewAfterLoss) }
 
-    fun choose(session: String) = execute {
-        chosen += session
-        feeds.filter { it.session == session }.forEach(VideoFeed::chosen)
+    fun choose(session: String, part: String) = execute {
+        // The outgoing view can still be watching when the dock receives a tap.
+        chosen[session] = part
+        feeds.firstOrNull { it.session == session && it.part == part }?.chosen()
     }
 
     fun forget(session: String) = execute { chosen -= session }
 
-    internal fun takeChoice(session: String) = chosen.remove(session)
+    internal fun takeChoice(feed: VideoFeed) = chosen.remove(feed.session, feed.part)
 
     internal fun follow(feed: VideoFeed) {
         feeds += feed
