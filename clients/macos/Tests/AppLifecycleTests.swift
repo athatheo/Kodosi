@@ -21,7 +21,7 @@ private func testApp(prefix: String) throws -> AppDependencies {
                 state["selected"] = id
                 state["focused"] = id
             }
-        case "switchAccount":
+        case "account":
             state = ["staged": [], "layout": "single"]
         default:
             break
@@ -29,6 +29,34 @@ private func testApp(prefix: String) throws -> AppDependencies {
         return try? JSONSerialization.data(withJSONObject: ["stage": state, "effects": []])
     }
     return app
+}
+
+@Test func `selection keeps the current session list until the account or a session changes`() throws {
+    let app = try testApp(prefix: "StageListing")
+    defer { app.shutdownProcess() }
+    let workbench = app.workbench
+    let step = workbench.stageStep
+    var listings = 0
+    workbench.stageStep = { before, action in
+        if let payload = try? JSONSerialization.jsonObject(with: action) as? [String: Any],
+           payload["type"] as? String == "sessions"
+        {
+            listings += 1
+        }
+        return step(before, action)
+    }
+    let session = try runtimeSession()
+    workbench.switchAccount("owner")
+    _ = workbench.reconcile([session])
+    workbench.selectSession(session.id)
+    workbench.keepShown()
+    _ = workbench.reconcile([session])
+    #expect(listings == 1)
+    workbench.switchAccount("another")
+    _ = workbench.reconcile([session])
+    #expect(listings == 2)
+    _ = workbench.reconcile([])
+    #expect(listings == 3)
 }
 
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {

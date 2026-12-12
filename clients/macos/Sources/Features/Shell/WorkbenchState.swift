@@ -199,6 +199,8 @@ final class WorkbenchState {
     @discardableResult
     func showSession(_ id: String, inProject projectId: String? = nil) -> String? {
         guard hasRoom(for: id) else { return nil }
+        // A new session can be shown before its first listing arrives.
+        listed = nil
         section = projectId == nil ? .sessions : .projects
         if let projectId {
             selectedProjectId = projectId
@@ -263,6 +265,7 @@ final class WorkbenchState {
             "type": "account", "terminals": defaults.stringArray(forKey: key) ?? [],
             "selected": defaults.string(forKey: key + ".selected") as Any? ?? NSNull(),
             "canvasOpen": defaults.bool(forKey: key + ".canvasOpen"),
+            "origins": defaults.dictionary(forKey: key + ".origins") as? [String: [String: String]] ?? [:],
             "pins": defaults.stringArray(forKey: key + ".pins") ?? [],
             "folderOrder": defaults.stringArray(forKey: key + ".folders") ?? [],
         ])
@@ -396,7 +399,9 @@ final class WorkbenchState {
         let effects = reply["effects"] as? [[String: Any]] ?? []
         guard !dry else { return effects }
         stage = stepped
-        listed = listing
+        if let listing {
+            listed = listing
+        }
         keptShown = keeping
         show(next)
         for effect in effects where effect["type"] as? String == "canvasClosed" {
@@ -451,16 +456,14 @@ final class WorkbenchState {
     private func save(_ saved: [String: Any]) {
         let before = self.saved
         self.saved = saved as NSDictionary
-        guard let accountKey, self.saved != before else { return }
-        defaults.set(saved["terminals"] as? [String] ?? [], forKey: accountKey)
-        if let selected = saved["selected"] as? String {
-            defaults.set(selected, forKey: accountKey + ".selected")
-        } else {
-            defaults.removeObject(forKey: accountKey + ".selected")
+        guard let accountKey else { return }
+        for (field, suffix) in [
+            ("terminals", ""), ("pins", ".pins"), ("folderOrder", ".folders"),
+            ("origins", ".origins"), ("selected", ".selected"), ("canvasOpen", ".canvasOpen"),
+        ] {
+            guard let value = self.saved[field] as? NSObject, !value.isEqual(before[field]) else { continue }
+            defaults.set(value is NSNull ? nil : value, forKey: accountKey + suffix)
         }
-        defaults.set(saved["canvasOpen"] as? Bool ?? false, forKey: accountKey + ".canvasOpen")
-        defaults.set(saved["pins"] as? [String] ?? [], forKey: accountKey + ".pins")
-        defaults.set(saved["folderOrder"] as? [String] ?? [], forKey: accountKey + ".folders")
     }
 }
 

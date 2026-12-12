@@ -199,6 +199,120 @@ fn restarting_the_app_while_the_host_is_away_keeps_the_open_canvas() {
 }
 
 #[test]
+fn a_remote_canvas_and_pin_survive_both_restarts_only_on_the_same_host() {
+    for away in [false, true] {
+        let mut app = App::new();
+        app.list(&[on_mini("work"), on_mini("other")]);
+        app.show("work");
+        app.show("other");
+        app.does("canvas", "work");
+        app.act(json!({"type":"pin","id":"work","origin":{"owner":"ana","host":"mini"}}));
+        if away {
+            app.list(&[on_mini("other")]);
+        }
+        let mut restarted = App::new();
+        restarted.account(&app.saved);
+        let mut wrong_owner = again("someone else", "work");
+        wrong_owner["owner"] = json!("bob");
+        let mut wrong_host = again("elsewhere", "work");
+        wrong_host["host"] = json!("air");
+        let mut listed = vec![on_mini("other"), wrong_owner, wrong_host];
+        restarted.list(&listed);
+        assert_eq!(restarted.staged(), ["other"]);
+        assert!(restarted.stage["canvas"].is_null());
+        assert_eq!(restarted.saved.pins, ["work"]);
+
+        // A second client launch while the host is still offline must
+        // not discard the information needed to verify the replacement.
+        let mut returned = App::new();
+        returned.account(&restarted.saved);
+        listed.push(again("work 2", "work"));
+        returned.list(&listed);
+        assert_eq!(returned.staged(), ["work 2", "other"]);
+        assert_eq!(returned.stage["canvas"], "work 2");
+        assert_eq!(returned.saved.pins, ["work 2"]);
+    }
+}
+
+#[test]
+fn a_remote_replacement_cannot_steal_focus_after_a_choice_or_account_change() {
+    let mut app = App::new();
+    app.show("other");
+    app.show("work");
+    app.does("canvas", "work");
+    let mut restarted = App::new();
+    restarted.account(&app.saved);
+    restarted.list(&[on_mini("other")]);
+    restarted.does("select", "other");
+    restarted.list(&[on_mini("other"), again("work 2", "work")]);
+    assert_eq!(restarted.staged(), ["other", "work 2"]);
+    assert_eq!(restarted.selected(), Some("other"));
+    assert!(restarted.stage["canvas"].is_null());
+
+    restarted.account(&Saved::default());
+    restarted.list(&[again("work 3", "work 2")]);
+    assert!(restarted.staged().is_empty());
+    assert!(restarted.stage["canvas"].is_null());
+}
+
+#[test]
+fn a_restart_needs_a_complete_remote_identity_and_respects_hidden_sessions() {
+    for missing in ["owner", "host"] {
+        for value in [Value::Null, json!("")] {
+            let mut app = App::new();
+            let mut session = on_mini("work");
+            session[missing] = value.clone();
+            app.act(json!({"type":"show","id":"work","origin":session}));
+            app.does("canvas", "work");
+            assert!(app.saved.origins.is_empty());
+
+            let mut restarted = App::new();
+            restarted.account(&app.saved);
+            let mut next = again("next", "work");
+            next[missing] = value;
+            assert!(restarted.list(&[next]).is_empty());
+            assert!(restarted.stage["canvas"].is_null());
+        }
+    }
+
+    let mut app = App::new();
+    app.show("work");
+    app.does("canvas", "work");
+    let mut restarted = App::new();
+    restarted.account(&app.saved);
+    let mut hidden = again("next", "work");
+    hidden["hidden"] = json!(true);
+    assert!(restarted.list(&[hidden]).is_empty());
+    assert!(restarted.saved.terminals.is_empty());
+    assert!(restarted.saved.origins.is_empty());
+    assert!(restarted.stage["canvas"].is_null());
+}
+
+#[test]
+fn pin_and_canvas_follow_the_same_replacement_until_the_last_reference_is_gone() {
+    let mut app = App::new();
+    app.show("work");
+    app.does("pin", "work");
+    app.does("canvas", "work");
+    // The old listing may still be present as its replacement arrives.
+    app.list(&[on_mini("work"), again("next", "work")]);
+    assert_eq!(app.stage["canvas"], "next");
+    assert_eq!(app.saved.pins, ["next"]);
+    assert_eq!(app.saved.origins.len(), 1);
+
+    let mut restarted = App::new();
+    restarted.account(&app.saved);
+    restarted.list(&[again("third", "next")]);
+    assert_eq!(restarted.stage["canvas"], "third");
+    assert_eq!(restarted.saved.pins, ["third"]);
+    restarted.does("dismiss", "third");
+    assert!(restarted.saved.origins.contains_key("third"));
+    restarted.does("pin", "third");
+    assert!(restarted.saved.origins.is_empty());
+    assert_eq!(restarted.stage["origins"], json!({}));
+}
+
+#[test]
 fn a_previous_canvas_cannot_take_over_after_the_new_selection_also_restarts() {
     let mut app = App::new();
     app.show("work");

@@ -34,7 +34,6 @@ pub struct Stage {
     departures: Vec<Departure>,
     closing: BTreeSet<String>,
     origins: BTreeMap<String, Origin>,
-    pin_origins: BTreeMap<String, Origin>,
     showing: BTreeSet<String>,
 }
 
@@ -43,6 +42,14 @@ pub struct Stage {
 pub struct Origin {
     pub owner: Option<String>,
     pub host: Option<String>,
+}
+
+impl Origin {
+    fn identity(&self) -> Option<(&str, &str)> {
+        let owner = self.owner.as_deref()?;
+        let host = self.host.as_deref()?;
+        (!owner.is_empty() && !host.is_empty()).then_some((owner, host))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +63,6 @@ struct Selection {
 #[serde(rename_all = "camelCase", default)]
 struct Departure {
     id: String,
-    origin: Origin,
     place: usize,
 }
 
@@ -155,6 +161,7 @@ pub enum Effect {
 #[serde(rename_all = "camelCase", default)]
 pub struct Saved {
     pub terminals: Vec<String>,
+    pub origins: BTreeMap<String, Origin>,
     pub selected: Option<String>,
     pub canvas_open: bool,
     pub pins: Vec<String>,
@@ -171,9 +178,18 @@ pub struct Step {
 
 pub fn step(mut stage: Stage, action: Action) -> Step {
     let mut effects = Vec::new();
+    let membership_changed = matches!(
+        action,
+        Action::Account(_)
+            | Action::Sessions { .. }
+            | Action::Show { .. }
+            | Action::Dismiss { .. }
+            | Action::Pin { .. }
+    );
     match action {
         Action::Account(Saved {
             terminals: sessions,
+            origins,
             selected,
             canvas_open,
             pins,
@@ -184,6 +200,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
                 waiting: sessions.clone(),
                 waiting_selected: selected.map(|id| Selection { id, canvas_open }),
                 saved_order: sessions,
+                origins,
                 pins,
                 folder_order,
                 ..Stage::default()
@@ -215,9 +232,8 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
         Action::Pin { id, origin } => {
             if stage.pins.contains(&id) {
                 stage.pins.retain(|pin| *pin != id);
-                stage.pin_origins.remove(&id);
             } else {
-                stage.pin_origins.insert(id.clone(), origin);
+                stage.origins.entry(id.clone()).or_insert(origin);
                 stage.pins.push(id);
             }
         }
@@ -231,6 +247,14 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
             stage.closing.remove(&id);
         }
         Action::KeepShown => stage.keep_shown(),
+    }
+    if membership_changed {
+        stage.origins.retain(|id, _| {
+            stage.staged.contains(id)
+                || stage.waiting.contains(id)
+                || stage.pins.contains(id)
+                || stage.departures.iter().any(|departure| &departure.id == id)
+        });
     }
     let saved = stage.saved();
     Step {
@@ -364,7 +388,6 @@ impl Stage {
     fn dismiss(&mut self, id: &str) {
         self.looks.retain(|looked| looked != id);
         self.staged.retain(|staged| staged != id);
-        self.origins.remove(id);
         if self
             .waiting_selected
             .as_ref()
@@ -497,33 +520,46 @@ impl Stage {
     }
 
     fn follow_list(&mut self, sessions: &[Listed], effects: &mut Vec<Effect>) {
-        let listed = |id: &str| sessions.iter().find(|session| session.id == id);
-        let mut here = BTreeMap::new();
-        for session in sessions.iter().filter(|session| session.local) {
-            if let Some(before) = &session.restored_from {
-                here.entry(before.as_str()).or_insert(session);
+        // A remote restart needs both parts of the original identity, even
+        // when the viewer also restarted and the old session never reappears.
+        let mut by_id = BTreeMap::new();
+        let mut local = BTreeMap::new();
+        let mut remote = BTreeMap::new();
+        for session in sessions {
+            by_id.insert(session.id.as_str(), session);
+            if let Some(before) = session.restored_from.as_deref() {
+                if session.local {
+                    local.entry(before).or_insert(session);
+                } else if let (Some(owner), Some(host)) =
+                    (session.owner.as_deref(), session.host.as_deref())
+                {
+                    remote.entry((before, owner, host)).or_insert(session);
+                }
             }
         }
+        let listed = |id: &str| by_id.get(id).copied();
         let restart = |id: &str, origin: Option<&Origin>| {
-            here.get(id).copied().or_else(|| {
-                let origin = origin?;
-                sessions.iter().find(|session| {
-                    session.restored_from.as_deref() == Some(id) && session.origin() == *origin
-                })
+            local.get(id).copied().or_else(|| {
+                let (owner, host) = origin?.identity()?;
+                remote.get(&(id, owner, host)).copied()
             })
         };
-        let now =
-            |id: &String| restart(id, None).map_or_else(|| id.clone(), |next| next.id.clone());
-        self.waiting = self.waiting.iter().map(now).collect();
+        let remap = |id: &mut String| {
+            if let Some(next) = restart(id, self.origins.get(id)) {
+                id.clone_from(&next.id);
+            }
+        };
+        self.waiting.iter_mut().for_each(remap);
+        self.saved_order.iter_mut().for_each(remap);
         if let Some(target) = &mut self.waiting_selected {
-            target.id = now(&target.id);
+            remap(&mut target.id);
         }
 
         for place in (0..self.staged.len()).rev() {
             let id = self.staged[place].clone();
             if let Some(session) = listed(&id) {
                 self.origins.insert(id.clone(), session.origin());
-                if restart(&id, Some(&session.origin())).is_none() {
+                if restart(&id, self.origins.get(&id)).is_none() {
                     continue;
                 }
             }
@@ -534,29 +570,19 @@ impl Stage {
             }
         }
 
+        let mut pins = Vec::with_capacity(self.pins.len());
         for id in &self.pins {
-            if let Some(session) = listed(id) {
-                self.pin_origins.insert(id.clone(), session.origin());
-            }
-        }
-        let mut pins = Vec::new();
-        for id in &self.pins {
-            let next = if listed(id).is_some() {
-                id.clone()
+            let next = restart(id, self.origins.get(id)).or_else(|| listed(id));
+            let pinned = if let Some(session) = next {
+                self.origins.insert(session.id.clone(), session.origin());
+                &session.id
             } else {
-                restart(id, self.pin_origins.get(id))
-                    .map_or_else(|| id.clone(), |next| next.id.clone())
+                id
             };
-            if !pins.contains(&next) {
-                pins.push(next);
+            if !pins.contains(pinned) {
+                pins.push(pinned.clone());
             }
         }
-        for id in &pins {
-            if let Some(session) = listed(id) {
-                self.pin_origins.insert(id.clone(), session.origin());
-            }
-        }
-        self.pin_origins.retain(|id, _| pins.contains(id));
         self.pins = pins;
 
         self.showing = sessions
@@ -569,7 +595,7 @@ impl Stage {
 
         let mut arrived = Vec::new();
         for departure in self.departures.clone().into_iter().rev() {
-            let Some(next) = restart(&departure.id, Some(&departure.origin)) else {
+            let Some(next) = restart(&departure.id, self.origins.get(&departure.id)) else {
                 continue;
             };
             self.departures.retain(|kept| kept.id != departure.id);
@@ -595,19 +621,7 @@ impl Stage {
             .cloned()
             .collect::<Vec<_>>();
         self.waiting.retain(|id| listed(id).is_none());
-        let rank = |id: &String| self.saved_order.iter().position(|saved| now(saved) == *id);
-        let mut staged = std::mem::take(&mut self.staged);
-        for id in &restored {
-            if staged.contains(id) {
-                continue;
-            }
-            let place = staged
-                .iter()
-                .position(|other| rank(other) > rank(id))
-                .unwrap_or(staged.len());
-            staged.insert(place, id.clone());
-        }
-        self.staged = staged;
+        Self::include_in_order(&mut self.staged, &restored, &self.saved_order);
         for id in &restored {
             if let Some(session) = listed(id) {
                 self.origins.insert(id.clone(), session.origin());
@@ -627,7 +641,6 @@ impl Stage {
         }
         self.departures.push(Departure {
             id: id.to_owned(),
-            origin: self.origins.get(id).cloned().unwrap_or_default(),
             place,
         });
         let extra = self.departures.len().saturating_sub(MOST_DEPARTURES);
@@ -671,9 +684,29 @@ impl Stage {
         }
     }
 
+    // Late arrivals and still-missing hosts keep their saved places without
+    // reordering the tiles the user has already arranged.
+    fn include_in_order(staged: &mut Vec<String>, pending: &[String], order: &[String]) {
+        if pending.is_empty() {
+            return;
+        }
+        let ranks: BTreeMap<_, _> = order.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        for id in pending {
+            if staged.contains(id) {
+                continue;
+            }
+            let rank = ranks.get(id);
+            let place = staged
+                .iter()
+                .position(|other| ranks.get(other) > rank)
+                .unwrap_or(staged.len());
+            staged.insert(place, id.clone());
+        }
+    }
+
     fn saved(&self) -> Saved {
         let mut sessions = self.staged.clone();
-        sessions.extend(self.waiting.iter().filter(|id| !self.on_stage(id)).cloned());
+        Self::include_in_order(&mut sessions, &self.waiting, &self.saved_order);
         let mut selected = self.canvas.as_ref().or(self.selected.as_ref());
         let mut canvas_open = self.canvas.is_some();
         if let Some(target) = &self.waiting_selected {
@@ -688,11 +721,22 @@ impl Stage {
             }
         }
         sessions.truncate(MOST_SAVED_SESSIONS);
+        let pins = self.pins[self.pins.len().saturating_sub(MOST_SAVED_PINS)..].to_vec();
+        let origins = sessions
+            .iter()
+            .chain(&pins)
+            .filter_map(|id| {
+                let origin = self.origins.get(id)?;
+                origin.identity()?;
+                Some((id.clone(), origin.clone()))
+            })
+            .collect();
         Saved {
+            origins,
             terminals: sessions,
             selected: selected.cloned(),
             canvas_open,
-            pins: self.pins[self.pins.len().saturating_sub(MOST_SAVED_PINS)..].to_vec(),
+            pins,
             folder_order: self.folder_order[..self.folder_order.len().min(MOST_SAVED_FOLDERS)]
                 .to_vec(),
         }
