@@ -203,9 +203,12 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     let mut broken_since: Option<Instant> = None;
     let mut longest_broken = Duration::ZERO;
     let mut ever_shown = false;
-    let steps = u32::try_from(LENGTH.as_micros() / STEP.as_micros()).unwrap();
-    for step in 0..steps {
-        let now = start + STEP * step;
+    for step in 0.. {
+        let elapsed = STEP * step;
+        if elapsed >= LENGTH {
+            break;
+        }
+        let now = start + elapsed;
         let rtt = case.rtt + free_at.saturating_duration_since(now);
         let mut told = Vec::new();
 
@@ -314,7 +317,9 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
             told.extend(std::mem::take(&mut pipe));
         }
         for message in told {
-            let id = media::frame_id(&message).unwrap();
+            let Some(id) = media::frame_id(&message) else {
+                panic!("{} delivered a malformed frame at {elapsed:?}", case.name);
+            };
             picture.take(id, made[&id]);
             acks.push_back((now + one_way, id));
         }
