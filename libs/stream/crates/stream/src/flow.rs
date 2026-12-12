@@ -15,6 +15,7 @@ pub(crate) const QUEUED_MOST: usize = 3;
 const KEYFRAME_FLOOR: Duration = Duration::from_secs(1);
 const FRESH_FOR: Duration = Duration::from_millis(50);
 const ANCHOR_FLOOR: Duration = Duration::from_millis(250);
+const RETRY_ANCHOR: Duration = Duration::from_millis(500);
 const STEADY: Duration = Duration::from_secs(10);
 const MOST_FALLS: u32 = 3;
 pub const HOPELESS: Duration = Duration::from_secs(15);
@@ -60,6 +61,7 @@ struct Seat {
     going_since: Option<Instant>,
     falls: u32,
     key_after: Option<Instant>,
+    anchor_after: Option<Instant>,
     sent: VecDeque<Sent>,
     waiting: usize,
     due_at: Instant,
@@ -85,6 +87,7 @@ impl Seat {
             going_since: None,
             falls: 0,
             key_after: None,
+            anchor_after: None,
             sent: VecDeque::new(),
             waiting: 0,
             due_at: now,
@@ -177,6 +180,7 @@ impl Seat {
             self.going_since = Some(now);
         }
         self.holds = Holds::Stream;
+        self.anchor_after = None;
         if self.sent.is_empty() {
             self.heard_at = now;
         }
@@ -581,6 +585,17 @@ impl Flow {
             .find(|sent| sent.puts_in_step(key))
             .map(|sent| sent.id);
         seat.missed(key, in_step.is_some(), now);
+        // A missing delta needs a prompt repair. If the repair itself was
+        // lost, give a struggling observer time before refreshing everyone.
+        if in_step.is_none()
+            && seat.holds == Holds::Gap
+            && let Some(repair) = missed
+                .iter()
+                .rev()
+                .find(|sent| sent.kind == FrameKind::Anchor)
+        {
+            seat.anchor_after = Some(repair.at + RETRY_ANCHOR);
+        }
         let from = oldest.id;
         self.marks.retain(|marked| {
             let broken = precedes(from, marked.id)
@@ -664,7 +679,9 @@ impl Flow {
         // decoder catches up from a reference it already holds.
         let wants_anchor = anchors
             && self.seats.iter().any(|(viewer, seat)| {
-                seat.holds == Holds::Gap && seat.caught_up(queued(viewer), now)
+                seat.holds == Holds::Gap
+                    && (!costs_others || seat.anchor_after.is_none_or(|after| now >= after))
+                    && seat.caught_up(queued(viewer), now)
             });
         let allowed = wants_anchor
             && self
@@ -765,6 +782,7 @@ impl Flow {
         // backoff. The shared keyframe limit still applies.
         if let Some(seat) = control.and_then(|viewer| self.seats.get_mut(viewer)) {
             seat.key_after = None;
+            seat.anchor_after = None;
         }
         if self
             .steered_at
@@ -1016,6 +1034,85 @@ mod tests {
             send(&mut flow, 4, FrameKind::Key, now + KEYFRAME_FLOOR).to,
             ["controller", "observer"]
         );
+    }
+
+    fn lost_repair(start: Instant) -> Flow {
+        let mut flow = flow_with(&["controller", "observer"], start);
+        flow.frame(1, FrameKind::Key, Some(10), 100, start, none);
+        for viewer in ["controller", "observer"] {
+            flow.ack(viewer, 1, start);
+        }
+        assert_eq!(flow.held(), [10]);
+        let next = after(start, 20);
+        send(&mut flow, 2, FrameKind::Delta, next);
+        flow.ack("controller", 2, next);
+        flow.lost("observer", 2, next);
+        assert_eq!(flow.ask(next, none), Some(Ask::Recover));
+        let repaired = after(start, 40);
+        assert_eq!(
+            send(&mut flow, 3, FrameKind::Anchor, repaired).to,
+            ["controller", "observer"]
+        );
+        flow.ack("controller", 3, repaired);
+        flow.lost("observer", 3, repaired);
+        flow
+    }
+
+    #[test]
+    fn a_late_loss_report_does_not_restart_the_repair_delay() {
+        let now = Instant::now();
+        let mut flow = lost_repair(now);
+        let next = after(now, 540);
+        assert_eq!(
+            send(&mut flow, 4, FrameKind::Delta, next).ask,
+            Some(Ask::Recover)
+        );
+        let retry = after(next, 10);
+        send(&mut flow, 5, FrameKind::Anchor, retry);
+        flow.ack("controller", 5, retry);
+        let report = retry + RETRY_ANCHOR;
+        send(&mut flow, 6, FrameKind::Delta, report);
+        flow.lost("observer", 5, report);
+        assert_eq!(flow.ask(report, none), Some(Ask::Recover));
+    }
+
+    #[test]
+    fn a_lost_repair_backs_off_only_the_observer_during_motion() {
+        let now = Instant::now();
+        let mut flow = lost_repair(now);
+        let next = after(now, 290);
+        let motion = send(&mut flow, 4, FrameKind::Delta, next);
+        assert_eq!(motion.to, ["controller"]);
+        assert_eq!(motion.ask, None);
+        flow.ack("controller", 4, next);
+        flow.steer(Some("observer"), next);
+        assert_eq!(flow.ask(next, none), Some(Ask::Recover));
+    }
+
+    #[test]
+    fn a_lost_repair_does_not_delay_other_viewers_or_the_final_picture() {
+        let now = Instant::now();
+        let mut flow = lost_repair(now);
+        let next = after(now, 290);
+        assert_eq!(send(&mut flow, 4, FrameKind::Delta, next).ask, None);
+        flow.lost("controller", 4, next);
+        assert_eq!(flow.ask(next, none), Some(Ask::Recover));
+        assert_eq!(
+            send(&mut flow, 5, FrameKind::Anchor, next).to,
+            ["controller", "observer"]
+        );
+        for viewer in ["controller", "observer"] {
+            flow.ack(viewer, 5, next);
+        }
+        send(&mut flow, 6, FrameKind::Delta, after(next, 260));
+        flow.lost("observer", 6, after(next, 260));
+        assert_eq!(flow.ask(after(next, 260), none), Some(Ask::Recover));
+
+        let mut flow = lost_repair(now);
+        let motion = after(now, 100);
+        send(&mut flow, 4, FrameKind::Delta, motion);
+        flow.ack("controller", 4, motion);
+        assert_eq!(flow.ask(motion + UNCHANGED_EVERY, none), Some(Ask::Recover));
     }
 
     #[test]
