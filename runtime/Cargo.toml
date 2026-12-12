@@ -87,14 +87,16 @@ bytes = { workspace = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 futures-util = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
-noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
-noq-proto = { version = "1.5.0", default-features = false }
+noq = { version = "1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+noq-proto = { version = "1.7.0", default-features = false }
 notes = { path = "../libs/notes/crates/notes" }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
-rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
+# rustls 0.23.47+ requires QUIC's AES-128 Initial suite in the traffic provider.
+# noq 1.7 panics with our separate Initial suite. Keep application traffic AES-256 only.
+rustls = { version = "=0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = { workspace = true }
 semver = { version = "1.0.28", optional = true }
 serde = { workspace = true, features = ["derive"] }

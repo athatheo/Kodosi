@@ -562,6 +562,38 @@ pub(super) mod tests {
         ChannelKeys::new(keys.signing_pkcs8(), keys.signing_public()).unwrap()
     }
 
+    #[cfg(feature = "host")]
+    #[test]
+    fn quic_initial_protection_does_not_expand_the_traffic_suites() {
+        let keys = channel_keys(&DeviceKeys::generate().unwrap());
+        for config in [
+            keys.client.crypto_provider(),
+            keys.server.crypto_provider(),
+            keys.direct_client.crypto_provider(),
+            keys.direct_server.crypto_provider(),
+        ] {
+            assert_eq!(
+                config.cipher_suites,
+                [provider::cipher_suite::TLS13_AES_256_GCM_SHA384]
+            );
+        }
+        // Exercise both constructors before handing the configurations to noq,
+        // which assumes neither can fail when it opens a connection.
+        rustls::quic::ClientConnection::new(
+            keys.direct_client(),
+            rustls::quic::Version::V1,
+            ServerName::try_from("host.kodosi.invalid").unwrap(),
+            Vec::new(),
+        )
+        .unwrap();
+        rustls::quic::ServerConnection::new(
+            keys.direct_server(),
+            rustls::quic::Version::V1,
+            Vec::new(),
+        )
+        .unwrap();
+    }
+
     pub(in crate::network::terminal_connections) async fn pair(
         host: &DeviceKeys,
         viewer: &DeviceKeys,
