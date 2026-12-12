@@ -89,7 +89,7 @@ async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
         account: account.map(str::to_owned),
         read_at_ms,
         limits: vec![UsageLimit {
-            hours: None,
+            minutes: None,
             scope: Some("gemini-weekly".to_owned()),
             model: None,
             used: 6,

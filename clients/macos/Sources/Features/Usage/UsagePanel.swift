@@ -87,7 +87,7 @@ struct UsagePanel: View {
         for limit in usages.flatMap(\.limits) where !windows.contains(where: { $0.id == limit.id }) {
             windows.append(limit)
         }
-        return windows.sorted { ($0.hours ?? .max, $0.scope ?? "") < ($1.hours ?? .max, $1.scope ?? "") }
+        return windows.sorted { ($0.minutes ?? .max, $0.scope ?? "") < ($1.minutes ?? .max, $1.scope ?? "") }
     }
 
     var body: some View {
@@ -120,6 +120,16 @@ struct UsagePanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Usage"))
         .accessibilityIdentifier("sidebar.usage.panel")
+        .task {
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch {
+                    return
+                }
+                await launcher.refreshUsage()
+            }
+        }
     }
 
     private func header(_ section: Section, windows: [UsageLimit]) -> some View {
@@ -129,14 +139,22 @@ struct UsagePanel: View {
             Spacer(minLength: 8)
             HStack(spacing: 0) {
                 ForEach(windows) { limit in
-                    Text(verbatim: limit.window)
-                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(width: Self.column)
+                    VStack(spacing: 0) {
+                        if let scope = limit.scope {
+                            Text(verbatim: scope)
+                        }
+                        if limit.minutes != nil || limit.scope == nil {
+                            Text(verbatim: limit.period)
+                        }
+                    }
+                    .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: Self.column)
+                    .tip(verbatim: limit.window)
                 }
             }
         }
-        .padding(.horizontal, 8).frame(height: 24)
+        .padding(.horizontal, 8).frame(minHeight: 24)
         .accessibilityElement(children: .combine)
     }
 }

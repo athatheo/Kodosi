@@ -291,12 +291,27 @@ impl Room {
         loop {
             let check = self.check_at();
             let text_due = self.text_due;
+            let reset = self
+                .chat
+                .facts()
+                .limits
+                .iter()
+                .filter_map(|limit| limit.resets_at_ms)
+                .min()
+                .and_then(|ms| {
+                    let left = ms.saturating_sub(crate::identity::now_ms());
+                    Instant::now().checked_add(Duration::from_millis(left))
+                });
             tokio::select! {
                 job = self.jobs.recv() => match job {
                     Some(job) => self.handle(job).await,
                     None => return,
                 },
                 () = at(check) => self.lose(),
+                () = at(reset) => {
+                    let now = crate::identity::now_ms();
+                    self.chat.change_facts(|facts| facts.limits.retain(|limit| limit.active_at(now)));
+                }
                 () = at(text_due) => self.text_due = None,
                 changed = changed(self.peers.as_mut()) => {
                     if changed {

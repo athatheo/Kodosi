@@ -176,7 +176,7 @@ public struct AccountUsage: Decodable, Equatable, Sendable {
 }
 
 public struct UsageLimit: Decodable, Equatable, Identifiable, Sendable {
-    public var hours: Int?
+    public var minutes: Int?
     public var scope: String?
     public var model: String?
     public var used: Int
@@ -184,16 +184,27 @@ public struct UsageLimit: Decodable, Equatable, Identifiable, Sendable {
     public var resetsAtMs: UInt64?
 
     public var id: String {
-        scope.map { "scope:\($0)" } ?? hours.map { "hours:\($0)" } ?? "month"
+        "\(minutes ?? 0):\(scope ?? "")"
     }
 
     public var resetsAt: Date? {
         resetsAtMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
     }
 
+    private var hours: Int? {
+        minutes.map { $0 / 60 }
+    }
+
     public var window: String {
         if let scope {
-            return scope
+            return minutes == nil ? scope : "\(scope) · \(period)"
+        }
+        return period
+    }
+
+    public var period: String {
+        if let minutes, !minutes.isMultiple(of: 60) {
+            return duration(minutes, width: .narrow)
         }
         switch hours {
         case nil: return String(localized: "month", bundle: .module)
@@ -204,8 +215,15 @@ public struct UsageLimit: Decodable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public var spoken: String {
-        let name = switch (scope, hours) {
+    private func duration(_ minutes: Int, width: Duration.UnitsFormatStyle.UnitWidth) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: width))
+    }
+
+    private var description: String {
+        if let minutes, !minutes.isMultiple(of: 60) {
+            return [scope, duration(minutes, width: .wide)].compactMap(\.self).joined(separator: ", ")
+        }
+        return switch (scope, hours) {
         case (nil, nil): String(localized: "This month", bundle: .module)
         case (nil, 168): String(localized: "This week", bundle: .module)
         case let (nil, hours?) where hours > 24 && hours % 24 == 0: String(localized: "Last \(hours / 24) days", bundle: .module)
@@ -215,11 +233,16 @@ public struct UsageLimit: Decodable, Equatable, Identifiable, Sendable {
         case let (scope?, hours?) where hours > 24 && hours % 24 == 0: String(localized: "\(scope), last \(hours / 24) days", bundle: .module)
         case let (scope?, hours?): String(localized: "\(scope), last \(hours) hours", bundle: .module)
         }
+    }
+
+    public var spoken: String {
+        let name = description
         return String(localized: "\(name): \(used)% used", bundle: .module)
     }
 
     public static func nearest(of limits: [Self]) -> Self? {
-        limits.max { ($0.level, $0.used) < ($1.level, $1.used) }
+        let now = Date.now
+        return limits.lazy.filter { ($0.resetsAt ?? .distantFuture) > now }.max { ($0.level, $0.used) < ($1.level, $1.used) }
     }
 }
 

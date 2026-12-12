@@ -54,19 +54,21 @@ std::optional<TimeLeft> timeLeft(const QVariantMap& limit, double now)
 QVariantMap AgentLauncherModel::describedLimit(QVariantMap limit)
 {
     const auto scope = limit.value(QStringLiteral("scope")).toString();
-    const auto hours = limit.value(QStringLiteral("hours"));
-    const bool monthly = hours.isNull();
-    const int count = hours.toInt();
-    auto window = scope;
-    if (window.isEmpty()) {
-        window = monthly ? tr("month")
-            : count == 24 ? tr("day")
-            : count == 168 ? tr("week")
-            : count % 24 == 0 ? tr("%1d").arg(count / 24)
-                              : tr("%1h").arg(count);
-    }
+    const auto minutes = limit.value(QStringLiteral("minutes"));
+    const bool monthly = minutes.isNull();
+    const auto duration = minutes.toInt();
+    const int count = duration / 60;
+    const bool partial = duration % 60 != 0;
     const bool days = count > 24 && count % 24 == 0;
-    const auto name = scope.isEmpty()
+    const auto period = monthly ? tr("month")
+        : partial ? tr("%1m").arg(duration)
+        : count == 24 ? tr("day")
+        : count == 168 ? tr("week")
+        : count % 24 == 0 ? tr("%1d").arg(count / 24)
+                          : tr("%1h").arg(count);
+    const auto window = scope.isEmpty() ? period : (monthly ? scope : scope + QStringLiteral(" · ") + period);
+    const auto name = partial ? (scope.isEmpty() ? QString() : scope + QStringLiteral(", ")) + tr("%n minutes", "", duration)
+        : scope.isEmpty()
         ? (monthly ? tr("This month")
                 : count == 168 ? tr("This week")
                 : days         ? tr("Last %n days", "", count / 24)
@@ -75,8 +77,8 @@ QVariantMap AgentLauncherModel::describedLimit(QVariantMap limit)
                 : count == 168 ? tr("%1, this week").arg(scope)
                 : days         ? tr("%1, last %n days", "", count / 24).arg(scope)
                                : tr("%1, last %n hours", "", count).arg(scope));
-    limit.insert(QStringLiteral("id"), !scope.isEmpty() ? QStringLiteral("scope:") + scope
-            : monthly ? QStringLiteral("month") : QStringLiteral("hours:") + QString::number(count));
+    limit.insert(QStringLiteral("id"), QString::number(duration) + u':' + scope);
+    limit.insert(QStringLiteral("period"), period);
     limit.insert(QStringLiteral("window"), window);
     limit.insert(QStringLiteral("spoken"), tr("%1: %2% used").arg(name, QString::number(limit.value(QStringLiteral("used")).toInt())));
     return limit;
@@ -89,9 +91,14 @@ QVariant AgentLauncherModel::nearestLimit(const QVariantList& limits, const QStr
         const auto values = limit.toMap();
         return std::pair(levels.indexOf(values.value(QStringLiteral("level")).toString()), values.value(QStringLiteral("used")).toInt());
     };
+    const auto now = QDateTime::currentMSecsSinceEpoch();
     QVariant nearest;
     for (const auto& limit : limits) {
-        const auto counted = limit.toMap().value(QStringLiteral("model")).toString();
+        const auto values = limit.toMap();
+        const auto reset = values.value(QStringLiteral("resetsAtMs"));
+        if (reset.isValid() && !reset.isNull() && reset.toLongLong() <= now)
+            continue;
+        const auto counted = values.value(QStringLiteral("model")).toString();
         if (!model.isEmpty() && !counted.isEmpty() && counted != model)
             continue;
         if (!nearest.isValid() || nearness(limit) > nearness(nearest))
@@ -336,8 +343,8 @@ QVariantList AgentLauncherModel::usageSections() const
         }
         const auto order = [](const QVariant& limit) {
             const auto values = limit.toMap();
-            const auto hours = values.value(QStringLiteral("hours"));
-            return std::tuple(hours.isNull() ? std::numeric_limits<int>::max() : hours.toInt(), values.value(QStringLiteral("scope")).toString());
+            const auto minutes = values.value(QStringLiteral("minutes"));
+            return std::tuple(minutes.isNull() ? std::numeric_limits<int>::max() : minutes.toInt(), values.value(QStringLiteral("scope")).toString());
         };
         std::ranges::sort(windows, [&order](const QVariant& left, const QVariant& right) { return order(left) < order(right); });
         if (!rows.isEmpty())

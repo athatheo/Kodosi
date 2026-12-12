@@ -493,7 +493,7 @@ data class ChatCredits(
 
 @Serializable
 data class UsageLimit(
-    val hours: Int? = null,
+    val minutes: Int? = null,
     val scope: String? = null,
     val used: Int,
     val level: UsageLevel,

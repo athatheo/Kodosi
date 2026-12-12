@@ -20,8 +20,8 @@ const READ_TIME: Duration = Duration::from_secs(20);
 const MAX_SCOPE_CHARS: usize = 32;
 const MAX_ACCOUNT_CHARS: usize = 256;
 const NEAR: u8 = 80;
-const SESSION_HOURS: u32 = 5;
-const WEEK_HOURS: u32 = 7 * 24;
+const SESSION_MINUTES: u32 = 5 * 60;
+const WEEK_MINUTES: u32 = 7 * 24 * 60;
 
 pub(super) const fn reports(agent: Agent) -> bool {
     matches!(
@@ -118,13 +118,13 @@ impl Readings {
             );
         }
         readings.retain(|key, _| accounts.contains(key));
+        let now = crate::identity::now_ms();
         let mut accounts = accounts
             .iter()
             .filter_map(|key| readings.get(key)?.usage.clone())
-            .filter(|usage| !usage.limits.is_empty())
+            .filter_map(|usage| current(usage, now))
             .collect::<Vec<_>>();
         drop(readings);
-        let now = crate::identity::now_ms();
         accounts.extend(
             reporting()
                 .filter(|info| info.agent.home().is_none())
@@ -151,18 +151,22 @@ fn shown_by_sessions(info: &AgentInfo, reported: &[PlanReading], now: u64) -> Op
         .filter(|reading| reading.account.as_deref() == account)
         .max_by_key(|reading| reading.read_at_ms)?;
     let account = info.accounts.first()?.name.clone();
-    let limits = reading
-        .limits
-        .iter()
-        .filter(|limit| limit.resets_at_ms.is_none_or(|resets| resets > now))
-        .cloned()
-        .collect::<Vec<_>>();
-    (!limits.is_empty()).then(|| AccountUsage {
-        agent: info.agent,
-        account,
-        limits: upcoming(limits, now),
-        read_at_ms: reading.read_at_ms,
-    })
+    current(
+        AccountUsage {
+            agent: info.agent,
+            account,
+            limits: reading.limits.clone(),
+            read_at_ms: reading.read_at_ms,
+        },
+        now,
+    )
+}
+
+// A failed refresh can leave a good reading in the cache. Expire only
+// the windows that have reset, including during the cache's last minute.
+fn current(mut usage: AccountUsage, now_ms: u64) -> Option<AccountUsage> {
+    usage.limits.retain(|limit| limit.active_at(now_ms));
+    (!usage.limits.is_empty()).then_some(usage)
 }
 
 async fn read_account(
@@ -183,7 +187,7 @@ async fn read(agent: Agent, runner: &Runner, home: &Path) -> Result<Vec<UsageLim
         .await
         .map_err(|_| format!("{} did not report its usage in time.", agent.label()))??;
     process.finish().await;
-    Ok(upcoming(limits, crate::identity::now_ms()))
+    Ok(limits)
 }
 
 fn arguments(agent: Agent) -> Result<&'static [&'static str], String> {
@@ -251,9 +255,9 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
         .flatten()
         .filter_map(|row| {
             let text = |key: &str| row.get(key).and_then(Value::as_str).unwrap_or_default();
-            let hours = match (text("kind"), text("group")) {
-                ("session", _) | (_, "session") => Some(SESSION_HOURS),
-                (_, "weekly") => Some(WEEK_HOURS),
+            let minutes = match (text("kind"), text("group")) {
+                ("session", _) | (_, "session") => Some(SESSION_MINUTES),
+                (_, "weekly") => Some(WEEK_MINUTES),
                 (_, "monthly") => None,
                 _ => return None,
             };
@@ -277,7 +281,7 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
                 model,
                 resets_at_ms: rfc3339_ms(text("resets_at")),
                 ..limit(
-                    hours,
+                    minutes,
                     row.get("percent")?.as_f64()?,
                     matches!(text("severity"), "warning" | "critical"),
                     false,
@@ -288,14 +292,14 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
 }
 
 pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
-    let limits = windows
+    windows
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|window| {
-            let hours = match window.get("kind")?.as_str()? {
-                "five_hour" => SESSION_HOURS,
-                "seven_day" => WEEK_HOURS,
+            let minutes = match window.get("kind")?.as_str()? {
+                "five_hour" => SESSION_MINUTES,
+                "seven_day" => WEEK_MINUTES,
                 _ => return None,
             };
             Some(UsageLimit {
@@ -304,19 +308,21 @@ pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
                     .and_then(Value::as_str)
                     .and_then(rfc3339_ms),
                 ..limit(
-                    Some(hours),
+                    Some(minutes),
                     window.get("percentUsed")?.as_f64()?,
                     false,
                     false,
                 )?
             })
         })
-        .collect();
-    upcoming(limits, crate::identity::now_ms())
+        .collect()
 }
 
 pub(crate) fn codex(result: &Value) -> Vec<UsageLimit> {
-    let Some(snapshot) = result.get("rateLimits") else {
+    let Some(snapshot) = result
+        .pointer("/rateLimitsByLimitId/codex")
+        .or_else(|| result.get("rateLimits"))
+    else {
         return Vec::new();
     };
     ["primary", "secondary"]
@@ -324,14 +330,14 @@ pub(crate) fn codex(result: &Value) -> Vec<UsageLimit> {
         .filter_map(|window| {
             let window = snapshot.get(window)?;
             let minutes = window.get("windowDurationMins")?.as_u64()?;
-            let hours = u32::try_from(minutes.div_ceil(60)).ok()?;
+            let minutes = u32::try_from(minutes).ok()?;
             Some(UsageLimit {
                 resets_at_ms: window
                     .get("resetsAt")
                     .and_then(Value::as_u64)
                     .and_then(|seconds| seconds.checked_mul(1000)),
                 ..limit(
-                    Some(hours),
+                    Some(minutes),
                     window.get("usedPercent")?.as_f64()?,
                     false,
                     false,
@@ -355,7 +361,7 @@ fn copilot(result: &Value) -> Vec<UsageLimit> {
 
 pub(crate) fn copilot_limits(quota: &Value) -> Vec<UsageLimit> {
     let resets_at_ms = quota.get("resetDateEpochMs").and_then(Value::as_u64);
-    upcoming(copilot_plan(quota, resets_at_ms), crate::identity::now_ms())
+    copilot_plan(quota, resets_at_ms)
 }
 
 fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
@@ -400,9 +406,9 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
                 .flatten()
                 .filter(|bucket| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
                 .filter_map(|bucket| {
-                    let hours = match bucket.get("window")?.as_str()? {
-                        "5h" => SESSION_HOURS,
-                        "weekly" => WEEK_HOURS,
+                    let minutes = match bucket.get("window")?.as_str()? {
+                        "5h" => SESSION_MINUTES,
+                        "weekly" => WEEK_MINUTES,
                         _ => return None,
                     };
                     let left = bucket.get("remaining_fraction")?.as_f64()?;
@@ -412,9 +418,10 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
                             .get("reset_time")
                             .and_then(Value::as_str)
                             .and_then(rfc3339_ms),
-                        ..limit(Some(hours), (1.0 - left) * 100.0, false, false)?
+                        ..limit(Some(minutes), (1.0 - left) * 100.0, false, false)?
                     })
                 })
+                .filter(|limit| limit.active_at(now_ms))
                 .collect::<Vec<_>>();
             let models = group
                 .get("description")
@@ -428,10 +435,7 @@ pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
                         .map(str::to_owned)
                         .collect()
                 });
-            (!limits.is_empty()).then(|| UsageGroup {
-                models,
-                limits: upcoming(limits, now_ms),
-            })
+            (!limits.is_empty()).then(|| UsageGroup { models, limits })
         })
         .collect()
 }
@@ -470,11 +474,16 @@ pub(crate) fn antigravity_status(status: &Value, now_ms: u64) -> Option<PlanRead
     })
 }
 
-fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Option<UsageLimit> {
-    if !percent.is_finite() || hours == Some(0) {
+fn limit(minutes: Option<u32>, percent: f64, warned: bool, continues: bool) -> Option<UsageLimit> {
+    if !percent.is_finite() || minutes == Some(0) {
         return None;
     }
-    let used = percent.round().clamp(0.0, 100.0) as u8;
+    // Rounding 99.5% to 100 tells people their last requests are gone.
+    let used = if percent >= 100.0 {
+        100
+    } else {
+        percent.round().clamp(0.0, 99.0) as u8
+    };
     let level = if used >= 100 && !continues {
         UsageLevel::Reached
     } else if warned || used >= NEAR {
@@ -483,7 +492,7 @@ fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Opt
         UsageLevel::Normal
     };
     Some(UsageLimit {
-        hours,
+        minutes,
         scope: None,
         model: None,
         used,
@@ -510,12 +519,45 @@ fn scope_name(name: &str) -> Option<String> {
     .then(|| name.to_owned())
 }
 
-fn upcoming(mut limits: Vec<UsageLimit>, now_ms: u64) -> Vec<UsageLimit> {
-    let life = u64::try_from(READING_LIFE.as_millis()).unwrap_or(u64::MAX);
-    for limit in &mut limits {
-        limit.resets_at_ms = limit
-            .resets_at_ms
-            .filter(|resets| *resets > now_ms.saturating_add(life));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_exhausted_plan_can_show_a_reached_limit() {
+        let last = limit(None, 99.99, false, false).unwrap();
+        assert_eq!((last.used, last.level), (99, UsageLevel::Near));
+        assert_eq!(
+            limit(None, 100.0, false, false).unwrap().level,
+            UsageLevel::Reached
+        );
+        assert_eq!(
+            limit(None, 100.0, false, true).unwrap().level,
+            UsageLevel::Near
+        );
+        assert!(limit(None, f64::NAN, false, false).is_none());
     }
-    limits
+
+    #[test]
+    fn codex_windows_keep_their_minutes_and_expire_independently() {
+        let windows = json!({
+            "primary": {"usedPercent": 100, "windowDurationMins": 15, "resetsAt": 120},
+            "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 180}
+        });
+        let limits = codex(&json!({"rateLimitsByLimitId": {"codex": windows}}));
+        assert_eq!(codex(&json!({"rateLimits": windows})), limits);
+        let usage = AccountUsage {
+            agent: Agent::Codex,
+            account: "test".into(),
+            limits,
+            read_at_ms: 110_000,
+        };
+        let before = current(usage, 119_999).unwrap();
+        assert_eq!(before.limits[0].minutes, Some(15));
+        assert_eq!(before.limits[0].resets_at_ms, Some(120_000));
+        let after = current(before, 120_000).unwrap();
+        assert_eq!(after.limits.len(), 1);
+        assert_eq!(after.limits[0].minutes, Some(WEEK_MINUTES));
+        assert!(current(after, 180_000).is_none());
+    }
 }

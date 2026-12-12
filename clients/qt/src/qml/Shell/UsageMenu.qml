@@ -19,6 +19,15 @@ KMenu {
     width: 308
     available: Models.Launcher.usageAvailable
     onAboutToShow: now = Date.now()
+    Timer {
+        running: root.visible
+        interval: 60000
+        repeat: true
+        onTriggered: {
+            root.now = Date.now()
+            Models.Launcher.refreshUsage()
+        }
+    }
     mark: Component {
         UsageRing {
             width: 14
@@ -71,7 +80,7 @@ KMenu {
                 }
                 Item {
                     width: parent.width
-                    height: 24
+                    height: section.modelData.windows.some(entry => entry.scope && entry.minutes) ? 36 : 24
 
                     Row {
                         x: 8
@@ -104,7 +113,9 @@ KMenu {
 
                                 width: root.column
                                 horizontalAlignment: Text.AlignHCenter
-                                text: modelData.window
+                                text: modelData.scope && modelData.minutes ? modelData.scope + "\n" + modelData.period : modelData.window
+                                maximumLineCount: 2
+                                Accessible.name: modelData.window
                                 color: KodosiTheme.inkFaint
                                 font.pixelSize: KodosiTheme.fontCaption
                                 fontSizeMode: Text.HorizontalFit
@@ -122,7 +133,7 @@ KMenu {
 
                         required property var modelData
                         readonly property var usage: modelData.usage ?? null
-                        readonly property bool stale: !!usage && Date.now() - usage.readAtMs > 60000
+                        readonly property bool stale: !!usage && root.now - usage.readAtMs > 60000
 
                         width: section.width
                         height: section.modelData.windows.length > 0 ? 50 : 38

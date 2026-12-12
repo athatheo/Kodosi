@@ -1,5 +1,8 @@
 package com.kodosi.mobile.sessions
 
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -699,7 +702,7 @@ private fun UsageReading(usage: JsonObject, limit: JsonObject) {
     }
     val locale = LocalConfiguration.current.locales[0]
     val percent = remember(used, locale) { NumberFormat.getPercentInstance(locale).format(used / 100.0) }
-    val window = usageWindow(limit.number("hours")?.toInt(), limit.string("scope"))
+    val window = usageWindow(limit.number("minutes")?.toInt(), limit.string("scope"))
     ListLine(usage.string("account").orEmpty(), subtitle = window, leading = {
         Canvas(Modifier.size(26.dp)) {
             val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
@@ -710,7 +713,12 @@ private fun UsageReading(usage: JsonObject, limit: JsonObject) {
 }
 
 @Composable
-internal fun usageWindow(hours: Int?, scope: String?): String {
+internal fun usageWindow(minutes: Int?, scope: String?): String {
+    if (minutes != null && minutes % 60 != 0) {
+        val duration = minuteWindow(minutes, MeasureFormat.FormatWidth.WIDE)
+        return listOfNotNull(scope, duration).joinToString(", ")
+    }
+    val hours = minutes?.div(60)
     val days = hours?.takeIf { it > DAY_HOURS && it % DAY_HOURS == 0 }?.div(DAY_HOURS)
     return if (scope == null) {
         when {
@@ -730,13 +738,25 @@ internal fun usageWindow(hours: Int?, scope: String?): String {
 }
 
 @Composable
-internal fun shortUsageWindow(hours: Int?, scope: String?): String = when {
-    scope != null -> scope
-    hours == null -> stringResource(R.string.usage_window_month)
-    hours == DAY_HOURS -> stringResource(R.string.usage_window_day)
-    hours == WEEK_HOURS -> stringResource(R.string.usage_window_week)
-    hours % DAY_HOURS == 0 -> stringResource(R.string.usage_window_days, hours / DAY_HOURS)
-    else -> stringResource(R.string.usage_window_hours, hours)
+internal fun shortUsageWindow(minutes: Int?, scope: String?): String {
+    if (minutes == null) return scope ?: stringResource(R.string.usage_window_month)
+    val hours = minutes / 60
+    val period = when {
+        minutes % 60 != 0 -> minuteWindow(minutes, MeasureFormat.FormatWidth.NARROW)
+        hours == DAY_HOURS -> stringResource(R.string.usage_window_day)
+        hours == WEEK_HOURS -> stringResource(R.string.usage_window_week)
+        hours % DAY_HOURS == 0 -> stringResource(R.string.usage_window_days, hours / DAY_HOURS)
+        else -> stringResource(R.string.usage_window_hours, hours)
+    }
+    return if (scope == null) period else "$scope · $period"
+}
+
+@Composable
+private fun minuteWindow(minutes: Int, width: MeasureFormat.FormatWidth): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(minutes, width, locale) {
+        MeasureFormat.getInstance(locale, width).format(Measure(minutes, MeasureUnit.MINUTE))
+    }
 }
 
 private const val WAKE = "wake:"

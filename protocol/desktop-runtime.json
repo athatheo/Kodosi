@@ -940,17 +940,6 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
-                          "hours": {
-                            "anyOf": [
-                              {
-                                "format": "u32",
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
                           "level": {
                             "oneOf": [
                               {
@@ -961,6 +950,17 @@
                               },
                               {
                                 "const": "reached"
+                              }
+                            ]
+                          },
+                          "minutes": {
+                            "anyOf": [
+                              {
+                                "format": "u32",
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
                               }
                             ]
                           },
@@ -1001,7 +1001,7 @@
                           }
                         },
                         "required": [
-                          "hours",
+                          "minutes",
                           "scope",
                           "model",
                           "used",
@@ -4630,17 +4630,6 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
-                                    "hours": {
-                                      "anyOf": [
-                                        {
-                                          "format": "u32",
-                                          "type": "integer"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
                                     "level": {
                                       "oneOf": [
                                         {
@@ -4651,6 +4640,17 @@
                                         },
                                         {
                                           "const": "reached"
+                                        }
+                                      ]
+                                    },
+                                    "minutes": {
+                                      "anyOf": [
+                                        {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
                                         }
                                       ]
                                     },
@@ -4691,7 +4691,7 @@
                                     }
                                   },
                                   "required": [
-                                    "hours",
+                                    "minutes",
                                     "scope",
                                     "model",
                                     "used",
@@ -20569,17 +20569,6 @@
                           "items": {
                             "additionalProperties": false,
                             "properties": {
-                              "hours": {
-                                "anyOf": [
-                                  {
-                                    "format": "u32",
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
                               "level": {
                                 "oneOf": [
                                   {
@@ -20590,6 +20579,17 @@
                                   },
                                   {
                                     "const": "reached"
+                                  }
+                                ]
+                              },
+                              "minutes": {
+                                "anyOf": [
+                                  {
+                                    "format": "u32",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
                                   }
                                 ]
                               },
@@ -20630,7 +20630,7 @@
                               }
                             },
                             "required": [
-                              "hours",
+                              "minutes",
                               "scope",
                               "model",
                               "used",

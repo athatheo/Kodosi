@@ -1602,7 +1602,7 @@ fn settings(chat: &mut Chat, settings: &Value) {
 
 fn limits(chat: &mut Chat, result: &Value) {
     let limits = crate::agents::codex_limits(result);
-    if !limits.is_empty() {
+    if result.get("rateLimits").is_some() || result.get("rateLimitsByLimitId").is_some() {
         chat.change_facts(|facts| facts.limits = limits);
     }
 }

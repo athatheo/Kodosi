@@ -519,15 +519,18 @@ fn countdown(left_ms: u64) -> String {
 }
 
 fn window(limit: &Value) -> String {
-    if let Some(scope) = limit["scope"].as_str() {
-        return scope.to_owned();
-    }
-    match limit["hours"].as_u64() {
-        None => "month".to_owned(),
-        Some(24) => "day".to_owned(),
-        Some(168) => "week".to_owned(),
-        Some(hours) if hours % 24 == 0 => format!("{}d", hours / 24),
-        Some(hours) => format!("{hours}h"),
+    let scope = limit["scope"].as_str();
+    let period = match limit["minutes"].as_u64() {
+        None => return scope.unwrap_or("month").to_owned(),
+        Some(1440) => "day".to_owned(),
+        Some(10080) => "week".to_owned(),
+        Some(m) if m % 1440 == 0 => format!("{}d", m / 1440),
+        Some(m) if m % 60 == 0 => format!("{}h", m / 60),
+        Some(m) => format!("{m}m"),
+    };
+    match scope {
+        Some(name) => format!("{name} · {period}"),
+        None => period,
     }
 }
 
