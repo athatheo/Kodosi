@@ -1164,6 +1164,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   closed(reason: ClosedReason): void {
+    this.canEdit = false;
     this.univer?.univerAPI.getActiveWorkbook()?.setEditable(false);
     if (this.control) this.bar.show(this.control, false);
     this.status.closed(reason);

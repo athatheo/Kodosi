@@ -925,6 +925,11 @@ class PdfEditor implements Editor, Pictures {
 
   closed(reason: ClosedReason): void {
     this.canEdit = false;
+    for (const field of this.pagesRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      ".pdf-field",
+    ))
+      field.disabled = true;
+    for (const box of this.pagesRoot.querySelectorAll(".pdf-redaction")) box.remove();
     this.showBar();
     this.status.closed(reason);
   }

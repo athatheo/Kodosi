@@ -11,7 +11,7 @@
     "@documents/contract": "workspace:*",
     "@documents/words": "workspace:*",
     "@tiptap/pm": "catalog:",
-    "konva": "10.11.0",
+    "konva": "10.14.0",
     "lucide": "catalog:",
     "prosemirror-collab": "catalog:"
   }

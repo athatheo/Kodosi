@@ -101,3 +101,8 @@ export function touches(change: Change, slide: string, shape?: string): boolean 
   if (change.kind === "addShape") return change.shape.id === shape;
   return "shape" in change && change.shape === shape;
 }
+
+export function changesSlides(change: Change): boolean {
+  if (change.kind === "group") return change.changes.some(changesSlides);
+  return change.kind === "addSlide" || change.kind === "removeSlide" || change.kind === "moveSlide";
+}

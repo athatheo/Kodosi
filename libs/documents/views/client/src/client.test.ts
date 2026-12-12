@@ -243,3 +243,21 @@ test("a replaced PDF cannot return through a late asset or reconnection", async 
   client.forgetAsset(hash);
   expect(client.heldAsset(hash)).toBeUndefined();
 });
+
+test("a closed document cannot send more edits and reopens with a fresh snapshot", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver(joined(6));
+  await pipe.deliver({ type: "closed", reason: "removed" });
+  editor.outbox.add("late");
+  client.pull();
+  await settled();
+  expect(pipe.sent.map((message) => message.type)).toEqual(["join"]);
+  const next = new TestPipe();
+  client.attach(next);
+  await settled();
+  expect(next.sent[0]).toMatchObject({ type: "join", epoch: 0, rev: 0 });
+});

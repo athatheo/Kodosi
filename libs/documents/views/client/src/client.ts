@@ -193,6 +193,9 @@ export class Client {
         editor?.peers([...this.peers.values()]);
         break;
       case "closed":
+        this.detach();
+        this.canEdit = false;
+        this.outOfStep();
         editor?.closed(message.reason);
         break;
       case "answer":
