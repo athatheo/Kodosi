@@ -19,7 +19,6 @@ use shared_browser::{
 use stream::Size;
 use stream_encode::{Encoder, Settings};
 
-#[cfg(target_os = "macos")]
 use crate::layer::Layer;
 use crate::{
     client, filters,
@@ -211,7 +210,6 @@ pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
 pub(crate) struct Shared {
     pub size: Rc<Cell<Size>>,
     pub capture: Rc<RefCell<Option<Capture>>>,
-    #[cfg(target_os = "macos")]
     pub layer: Rc<RefCell<Option<Layer>>>,
 }
 
@@ -220,13 +218,11 @@ impl Shared {
         Self {
             size: Rc::new(Cell::new(size)),
             capture: Rc::default(),
-            #[cfg(target_os = "macos")]
             layer: Rc::default(),
         }
     }
 
     fn seen(&self) -> bool {
-        #[cfg(target_os = "macos")]
         if self
             .layer
             .borrow()
@@ -633,7 +629,6 @@ impl Engine {
         };
         known.closing = true;
         known.shared.capture.borrow_mut().take();
-        #[cfg(target_os = "macos")]
         known.shared.layer.borrow_mut().take();
         let browsers = self.browsers_of(window);
         if browsers.is_empty() {
@@ -1052,7 +1047,6 @@ fn draw_rate(window: i64) {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn layer(window: i64, tab: Option<i64>) {
     let repaint_tab = with(|engine| {
         let shared = engine.shared_of(window)?;
@@ -1065,6 +1059,11 @@ fn layer(window: i64, tab: Option<i64>) {
                     return None;
                 }
             }
+        }
+        #[cfg(not(target_os = "macos"))]
+        if tab.is_none() {
+            layer.take();
+            return None;
         }
         layer.as_mut()?.tab = tab;
         engine.browser_of(tab?)
@@ -1087,18 +1086,6 @@ fn still(window: i64) {
 
 #[cfg(not(target_os = "macos"))]
 fn still(_window: i64) {}
-
-#[cfg(not(target_os = "macos"))]
-fn layer(window: i64, tab: Option<i64>) {
-    if tab.is_some() {
-        with(|engine| {
-            engine.link().send(&FromEngine::NoLayer {
-                window,
-                problem: "only a Mac hosts the layer".to_owned(),
-            });
-        });
-    }
-}
 
 fn activate(tab: i64) {
     let shown = with(|engine| {

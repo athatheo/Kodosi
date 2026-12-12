@@ -1171,6 +1171,7 @@ dependencies = [
  "openh264",
  "openh264-sys2",
  "stream",
+ "yuv",
 ]
 
 [[package]]
@@ -1595,6 +1596,15 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "yuv"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2145858fb536669bf8eef4ddfdd3dee3504239af508c4468705c4dc4d518112"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "zbus"

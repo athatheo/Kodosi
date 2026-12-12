@@ -206,6 +206,8 @@ qt_add_library(kodosi-terminal-kernel STATIC
 )
 
 qt_add_library(kodosi-canvas-web STATIC
+    canvas/BrowserSurface.cpp
+    canvas/BrowserSurface.hpp
     canvas/BrowserVideo.cpp
     canvas/BrowserVideo.hpp
     canvas/ScreenVideo.cpp

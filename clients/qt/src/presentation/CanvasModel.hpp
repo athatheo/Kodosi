@@ -93,6 +93,7 @@ public:
     Q_INVOKABLE void openBrowser(const QString& sessionId);
     Q_INVOKABLE void openScreen(const QString& sessionId);
     Q_INVOKABLE [[nodiscard]] bool opens(const QString& sessionId) const;
+    [[nodiscard]] bool hostsSession(const QString& sessionId) const;
     [[nodiscard]] bool takeChoice(const QString& sessionId, const QString& section);
     [[nodiscard]] bool holds(const QString& sessionId, const QString& key) const;
     Q_INVOKABLE [[nodiscard]] QString shownAt(const QString& sessionId, const QString& link) const;

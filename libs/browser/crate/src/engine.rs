@@ -95,6 +95,7 @@ pub(crate) struct OpenedPage {
 }
 
 pub(crate) struct Engine {
+    pub(crate) process: Option<u32>,
     devtools: Devtools,
     address: String,
     encodable: Vec<Codec>,
@@ -130,6 +131,7 @@ impl Engine {
         )?;
         let address = wait_for_address(port, &mut process).await?;
         let (kept, released) = oneshot::channel();
+        let process_id = process.id();
         keep(process, released);
         let (devtools, events) = Devtools::connect(&address).await?;
         let downloads = folder.join("downloads");
@@ -159,6 +161,7 @@ impl Engine {
             ));
         };
         let engine = Arc::new(Self {
+            process: process_id,
             devtools,
             address,
             encodable,
@@ -191,6 +194,7 @@ impl Engine {
         let (commands, incoming) = mpsc::channel(COMMANDS);
         (
             Arc::new(Self {
+                process: Some(42),
                 devtools: Devtools::idle(),
                 address: String::new(),
                 encodable: vec![Codec::H264, Codec::Hevc],

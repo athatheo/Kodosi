@@ -177,7 +177,6 @@ wrap_render_handler! {
             }
             // SAFETY: CEF's `width * height` BGRA buffer stays valid until this callback returns.
             let pixels = unsafe { std::slice::from_raw_parts(buffer, width * height * 4) };
-            #[cfg(target_os = "macos")]
             if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
                 layer.draw_pixels(pixels, width, height, self.shared.size.get());
             }

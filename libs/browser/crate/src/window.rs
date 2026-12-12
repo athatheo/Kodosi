@@ -468,6 +468,7 @@ struct Live {
     capture_failed_at: Option<Instant>,
     layering: Option<i64>,
     layer: Layer,
+    layer_revision: u32,
     next_frame: u32,
     used_at: Instant,
     control: Option<Control>,
@@ -523,6 +524,7 @@ impl Live {
             capture_failed_at: None,
             layering: None,
             layer: Layer::Coming,
+            layer_revision: 0,
             next_frame: 0,
             used_at: now,
             control: None,
@@ -706,6 +708,10 @@ impl Live {
         let mut state = self.state.clone();
         if let (Layer::Shows(context), true) = (self.layer, layer) {
             state.layer = Some(context);
+            if !cfg!(target_os = "macos") {
+                state.layer_process = self.engine.process;
+                state.layer_revision = Some(self.layer_revision);
+            }
         }
         state
             .pointers
@@ -768,7 +774,11 @@ impl Live {
                 self.capture_failed_at = Some(Instant::now());
             }
             Event::Layer(context) => {
-                if self.layer != Layer::Missing {
+                if self.layer != Layer::Missing
+                    && (self.layering.is_some() || cfg!(target_os = "macos"))
+                {
+                    // A fast resize can reuse a descriptor between two coalesced states.
+                    self.layer_revision = self.layer_revision.wrapping_add(1);
                     self.layer = Layer::Shows(context);
                     self.publish();
                 }
@@ -1074,6 +1084,9 @@ impl Live {
             .filter(|_| self.seats.values().any(Seat::hosts_layer));
         if layer != self.layering {
             self.layering = layer;
+            if layer.is_none() && !cfg!(target_os = "macos") && self.layer != Layer::Missing {
+                self.layer = Layer::Coming;
+            }
             self.engine.command(ToEngine::Layer {
                 window: self.id,
                 tab: layer,
@@ -2005,6 +2018,31 @@ mod tests {
         assert_eq!(newest(&again), None);
         watch_hosting(&mut live, "mac", view(900, 700), false, true).await;
         assert_eq!(newest(&again).and_then(|state| state.layer), Some(7));
+    }
+
+    #[tokio::test]
+    async fn a_local_layer_needs_no_encoder_and_can_return_to_video_without_rejoining() {
+        let mut live = live();
+        live.handle(open_tab(5)).await;
+        let local = join_from(&mut live, "desktop", "ana", true).await;
+        watch_hosting(&mut live, "desktop", view(900, 700), true, true).await;
+        assert_eq!((live.capturing, live.layering), (None, Some(5)));
+        live.handle(Event::Layer(27)).await;
+        let state = newest(&local).unwrap();
+        assert_eq!(state.layer, Some(27));
+        assert_eq!(
+            state.layer_process,
+            (!cfg!(target_os = "macos")).then_some(42)
+        );
+        let phone = join_from(&mut live, "phone", "ana", false).await;
+        watch_hosting(&mut live, "phone", view(600, 900), false, true).await;
+        let state = newest(&phone).unwrap();
+        assert_eq!((state.layer_process, state.layer), (None, None));
+        assert_eq!((live.capturing, live.layering), (Some(5), Some(5)));
+        watch_hosting(&mut live, "desktop", view(900, 700), false, false).await;
+        let state = newest(&local).unwrap();
+        assert_eq!((state.layer_process, state.layer), (None, None));
+        assert_eq!((live.capturing, live.layering), (Some(5), None));
     }
 
     #[tokio::test]

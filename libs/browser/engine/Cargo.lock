@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "kodosi-browser"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "adblock",
  "base64",
@@ -815,6 +815,7 @@ dependencies = [
  "stream-encode",
  "tokio",
  "tokio-tungstenite",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -904,6 +905,15 @@ name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+
+[[package]]
+name = "num-traits"
+version = "0.2.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
+dependencies = [
+ "autocfg",
+]
 
 [[package]]
 name = "objc2"
@@ -1428,6 +1438,7 @@ dependencies = [
  "openh264",
  "openh264-sys2",
  "stream",
+ "yuv",
 ]
 
 [[package]]
@@ -1950,6 +1961,15 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "yuv"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2145858fb536669bf8eef4ddfdd3dee3504239af508c4468705c4dc4d518112"
+dependencies = [
+ "num-traits",
 ]
 
 [[package]]

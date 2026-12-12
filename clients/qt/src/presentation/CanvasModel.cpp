@@ -315,6 +315,12 @@ void CanvasModel::choose(const QString& sessionId, const QString& section)
     emit videoChosen(sessionId, section);
 }
 
+bool CanvasModel::hostsSession(const QString& sessionId) const
+{
+    const auto session = m_sessions.session(sessionId);
+    return session && session->kind == QStringLiteral("local");
+}
+
 bool CanvasModel::takeChoice(const QString& sessionId, const QString& section)
 {
     if (m_chosen.value(sessionId) != section)

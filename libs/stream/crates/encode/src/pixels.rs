@@ -109,7 +109,13 @@ impl Encoder {
             height,
         } = picture;
         let (even_width, even_height) = (width & !1, height & !1);
-        if even_width < 2 || even_height < 2 || bgra.len() < width * height * 4 {
+        let Some(bytes) = width
+            .checked_mul(height)
+            .and_then(|count| count.checked_mul(4))
+        else {
+            return;
+        };
+        if even_width < 2 || even_height < 2 || bgra.len() < bytes {
             return;
         }
         let mut kept = {
@@ -124,8 +130,13 @@ impl Encoder {
             }
         };
         kept.clear();
-        for row in bgra.chunks_exact(width * 4).take(even_height) {
-            kept.extend_from_slice(&row[..even_width * 4]);
+        if width == even_width {
+            kept.extend_from_slice(&bgra[..even_height * width * 4]);
+        } else {
+            kept.reserve(even_height * even_width * 4);
+            for row in bgra.chunks_exact(width * 4).take(even_height) {
+                kept.extend_from_slice(&row[..even_width * 4]);
+            }
         }
         self.change(|slot| {
             slot.picture = Some(Pixels {
