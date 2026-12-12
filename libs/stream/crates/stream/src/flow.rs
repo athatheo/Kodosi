@@ -123,15 +123,16 @@ impl Seat {
 
     fn fall(&mut self, now: Instant) {
         self.holds = Holds::after_a_miss(self.anchors);
-        self.key_after = Some(now + KEYFRAME_FLOOR * (2_u32.pow(self.falls) - 1));
         let quick = self
             .going_since
             .is_some_and(|since| now.duration_since(since) < STEADY);
-        self.falls = if quick {
-            (self.falls + 1).min(MOST_FALLS)
+        if quick {
+            self.key_after = Some(now + KEYFRAME_FLOOR * (2_u32.pow(self.falls) - 1));
+            self.falls = (self.falls + 1).min(MOST_FALLS);
         } else {
-            0
-        };
+            self.key_after = None;
+            self.falls = 0;
+        }
         self.going_since = None;
     }
 
@@ -281,6 +282,7 @@ pub struct Flow {
     keyframe_at: Option<Instant>,
     recovered_at: Option<Instant>,
     unchanged_at: Option<Instant>,
+    catch_up_at: Option<Instant>,
 }
 
 impl Default for Flow {
@@ -302,6 +304,7 @@ impl Flow {
             keyframe_at: None,
             recovered_at: None,
             unchanged_at: None,
+            catch_up_at: None,
         }
     }
 
@@ -342,6 +345,7 @@ impl Flow {
         queued: impl Fn(&str) -> usize,
     ) -> Delivery {
         let mut delivery = Delivery::default();
+        self.catch_up_at = (kind == FrameKind::Delta).then(|| now + UNCHANGED_EVERY);
         if kind == FrameKind::Key {
             self.marks.clear();
             self.anchors = false;
@@ -443,11 +447,15 @@ impl Flow {
 
     pub fn keyframe_asked(&mut self, now: Instant) {
         self.keyframe_at = Some(now);
+        self.catch_up_at = None;
     }
 
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
         let anchors = self.anchors;
-        let costs_others = self.seats.values().any(|seat| seat.holds == Holds::Stream);
+        // After motion stops, let a lagging observer see the final picture
+        // once without spending the rest of its backoff on a stale screen.
+        let settled = self.catch_up_at.is_some_and(|at| now >= at);
+        let costs_others = !settled && self.seats.values().any(|seat| seat.holds == Holds::Stream);
         let wants_key = self
             .seats
             .iter()
@@ -457,7 +465,7 @@ impl Flow {
                 .keyframe_at
                 .is_none_or(|at| now.duration_since(at) >= KEYFRAME_FLOOR);
             if allowed {
-                self.keyframe_at = Some(now);
+                self.keyframe_asked(now);
                 return Some(Ask::Keyframe);
             }
         }
@@ -745,6 +753,65 @@ mod tests {
             send(&mut flow, 5, FrameKind::Key, now + KEYFRAME_FLOOR).to,
             ["controller", "observer"]
         );
+    }
+
+    fn repeated_misses(start: Instant) -> Flow {
+        let mut flow = Flow::new();
+        flow.seat("controller", false, false, start);
+        flow.seat("observer", false, false, start);
+        for attempt in 0..4 {
+            let key = 2 * attempt + 1;
+            let at = start + KEYFRAME_FLOOR * attempt;
+            send(&mut flow, key, FrameKind::Key, at);
+            flow.ack("controller", key, at);
+            flow.ack("observer", key, at);
+            let next = after(at, 16);
+            send(&mut flow, key + 1, FrameKind::Delta, next);
+            flow.ack("controller", key + 1, next);
+            flow.lost("observer", key + 1, next);
+        }
+        flow
+    }
+
+    #[test]
+    fn an_observer_can_catch_up_once_when_motion_stops() {
+        let now = Instant::now();
+        let mut flow = repeated_misses(now);
+        assert_eq!(flow.ask(after(now, 3900), none), None);
+        let last = after(now, 4000);
+        let moved = send(&mut flow, 9, FrameKind::Delta, last);
+        assert_eq!(moved.to, ["controller"]);
+        assert_eq!(moved.ask, None);
+        flow.ack("controller", 9, last);
+        assert_eq!(flow.ask(after(last, 100), none), None);
+        let quiet = last + UNCHANGED_EVERY;
+        assert_eq!(flow.ask(quiet, |_| QUEUED_MOST), None);
+        assert_eq!(flow.ask(quiet, none), Some(Ask::Keyframe));
+        assert_eq!(flow.ask(quiet + KEYFRAME_FLOOR, none), None);
+
+        let next = after(quiet, 1100);
+        assert_eq!(
+            send(&mut flow, 10, FrameKind::Key, next).to,
+            ["controller", "observer"]
+        );
+        flow.ack("controller", 10, next);
+        flow.lost("observer", 10, next);
+        assert_eq!(flow.ask(next + KEYFRAME_FLOOR, none), None);
+    }
+
+    #[test]
+    fn a_steady_observer_no_longer_pays_for_old_misses() {
+        let now = Instant::now();
+        let mut flow = repeated_misses(now);
+        let recovered = after(now, 4000);
+        send(&mut flow, 9, FrameKind::Key, recovered);
+        flow.ack("observer", 9, recovered);
+        flow.ack("controller", 9, recovered);
+        let next = recovered + STEADY;
+        send(&mut flow, 10, FrameKind::Delta, next);
+        flow.ack("controller", 10, next);
+        flow.lost("observer", 10, next);
+        assert_eq!(flow.ask(next, none), Some(Ask::Keyframe));
     }
 
     #[test]

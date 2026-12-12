@@ -12,7 +12,6 @@ pub(super) use send::Flow;
 
 use super::peers::Media;
 
-const RECEIVE_EVERY: Duration = Duration::from_millis(5);
 const GREET_EVERY: Duration = Duration::from_millis(200);
 
 pub(super) fn receive(
@@ -36,7 +35,7 @@ async fn unpack(
     media.report(greeting.clone());
     let mut greeted_at = Instant::now();
     let mut heard = false;
-    let mut tick = tokio::time::interval(RECEIVE_EVERY);
+    let mut tick = tokio::time::interval(media::REPORT_EVERY);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let ticking = !heard || !unpacker.idle();

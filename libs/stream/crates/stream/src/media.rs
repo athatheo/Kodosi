@@ -9,6 +9,7 @@ use crate::viewer;
 
 pub const SHARD: u8 = 0x01;
 pub const REPORT: u8 = 0x02;
+pub const REPORT_EVERY: Duration = Duration::from_millis(5);
 const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
 const REPORT_HEADER: usize = 1 + 2 + 1;
 const ENTRY_HEADER: usize = 2 + 1 + 2;
@@ -724,8 +725,27 @@ impl Assembly {
         whole.freeze()
     }
 
-    fn quiet(&self, spacing: Duration) -> Duration {
-        (self.widest.max(spacing) * QUIET_GAPS).max(QUIET)
+    fn packet_time(&self) -> Duration {
+        // Limit how much a single stalled packet can extend the deadline.
+        let gaps = u32::try_from(self.arrived.saturating_sub(1)).unwrap_or(u32::MAX);
+        self.last_at
+            .saturating_duration_since(self.first_at)
+            .checked_div(gaps)
+            .unwrap_or_default()
+            .min(LEAST_WAIT - WAIT_MARGIN)
+    }
+
+    fn quiet(&self, spacing: Duration, rtt: Duration) -> Duration {
+        let quiet = (self.widest.max(spacing) * QUIET_GAPS).max(QUIET);
+        // Leave room for the reply even if an earlier picture was delayed.
+        let budget = frame_wait(rtt).saturating_sub(rtt + WAIT_MARGIN);
+        quiet.min(budget.max(self.packet_time()).max(QUIET))
+    }
+
+    fn timeout(&self, rtt: Duration) -> Duration {
+        // On narrow links, allow one packet interval before asking and one
+        // to carry the reply. Repeated requests never restart this timer.
+        frame_wait(rtt).max(rtt + self.packet_time() * 2 + WAIT_MARGIN)
     }
 }
 
@@ -879,7 +899,7 @@ impl Unpacker {
             if assembly.whole.is_some() {
                 continue;
             }
-            let quiet = assembly.quiet(self.spacing);
+            let quiet = assembly.quiet(self.spacing, rtt);
             let later = newest.is_some_and(|newest| newest > frame);
             let still = now.saturating_duration_since(assembly.last_at) >= quiet;
             let asked = assembly
@@ -934,7 +954,7 @@ impl Unpacker {
                 let since = |at: Instant| now.saturating_duration_since(at);
                 match self.frames.get(&next) {
                     Some(assembly) => {
-                        since(assembly.last_at) > frame_wait(rtt)
+                        since(assembly.last_at) > assembly.timeout(rtt)
                             || since(assembly.first_at) > LONGEST_FRAME
                     }
                     None => self
@@ -1276,6 +1296,83 @@ mod tests {
         assert_eq!(states(&report, COMPLETE), [1]);
         assert!(states(&report, MISSING).is_empty());
         assert!(viewer.idle());
+    }
+
+    #[test]
+    fn a_slow_link_does_not_request_a_packet_before_its_usual_arrival() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let picture = message(1, 3000, true);
+        let shards = pack(&mut packer, &picture, now);
+        viewer.shard(&shards[0], now);
+        viewer.shard(&shards[1], after(now, 19));
+        assert!(viewer.tick(after(now, 35), rtt, ROOM).1.is_none());
+        assert_eq!(viewer.shard(&shards[2], after(now, 38)), [picture]);
+    }
+
+    #[test]
+    fn a_repair_has_time_to_cross_a_low_bandwidth_link() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let transit = Duration::from_millis(19);
+        let picture = message(1, 4000, true);
+        let shards = pack(&mut packer, &picture, now);
+        viewer.shard(&shards[0], now);
+        viewer.shard(&shards[1], now + transit);
+        let last = now + transit * 2;
+        viewer.shard(&shards[2], last);
+        let ask = last + REPORT_EVERY * 4;
+        let (_, report) = viewer.tick(ask, rtt, ROOM);
+        let report = report.unwrap();
+        assert_eq!(states(&report, MISSING), [0]);
+        packer.report(&report, ask + rtt / 2, rtt);
+        let repair = drain(&mut packer, ask + rtt / 2);
+        assert_eq!(repair, [shards[3].clone()]);
+        let arrives = ask + rtt + transit;
+        for tick in 1..=5 {
+            let (_, report) = viewer.tick(ask + REPORT_EVERY * tick, rtt, ROOM);
+            assert!(report.is_none_or(|report| states(&report, LOST).is_empty()));
+        }
+        assert_eq!(viewer.shard(&repair[0], arrives), [picture]);
+    }
+
+    #[test]
+    fn a_slow_previous_picture_leaves_time_to_repair_the_final_picture() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let rtt = Duration::from_millis(8);
+        let first = pack(&mut packer, &message(1, 2000, true), now);
+        viewer.shard(&first[0], now);
+        viewer.shard(&first[1], after(now, 15));
+        let (_, report) = viewer.tick(after(now, 20), rtt, ROOM);
+        packer.report(&report.unwrap(), after(now, 24), rtt);
+
+        let last = message(2, 2000, false);
+        let sent = after(now, 1000);
+        let shards = pack(&mut packer, &last, sent);
+        let received = sent + rtt / 2;
+        viewer.shard(&shards[0], received);
+        // At a 5 ms feedback cadence, reserving only the measured packet
+        // spacing would leave 3 ms for an 8 ms round trip.
+        for step in 1..=7 {
+            let tick = received + REPORT_EVERY * step;
+            let Some(report) = viewer.tick(tick, rtt, ROOM).1 else {
+                continue;
+            };
+            assert_eq!(states(&report, MISSING), [1]);
+            assert!(tick + rtt < received + frame_wait(rtt));
+            packer.report(&report, tick + rtt / 2, rtt);
+            let resent = drain(&mut packer, tick + rtt / 2);
+            assert_eq!(resent, [shards[1].clone()]);
+            assert_eq!(viewer.shard(&resent[0], tick + rtt), [last]);
+            return;
+        }
+        panic!("no repair request before the picture expired");
     }
 
     #[test]
