@@ -581,6 +581,7 @@ struct Live {
     capturing: Feed,
     format: Format,
     retry_view: bool,
+    retry_bitrate: bool,
     capture_failed_at: Option<Instant>,
     layering: Feed,
     layer: Layer,
@@ -637,6 +638,7 @@ impl Live {
             capturing: Feed::Off,
             format: Format::default(),
             retry_view: false,
+            retry_bitrate: false,
             capture_failed_at: None,
             layering: Feed::Off,
             layer: Layer::Coming,
@@ -730,11 +732,8 @@ impl Live {
             self.update_capture();
         }
         let control = self.control.as_ref().map(|control| control.viewer.as_str());
-        if let Some(bitrate) = self.flow.steer(control, now) {
-            self.engine.command(ToEngine::Bitrate {
-                window: self.id,
-                bitrate,
-            });
+        if self.flow.steer(control, now).is_some() || self.retry_bitrate {
+            self.send_bitrate();
         }
         if let Some(pace) = self.pacer.settle(now) {
             self.engine.command(ToEngine::Pace {
@@ -1076,7 +1075,12 @@ impl Live {
                     self.flow.ack(viewer, frame, now);
                 }
             }
-            ToWindow::Rate { bitrate } => self.flow.rate(viewer, bitrate),
+            ToWindow::Rate { bitrate } => {
+                let control = self.control.as_ref().map(|control| control.viewer.as_str());
+                if self.flow.rate(viewer, bitrate, control, now).is_some() {
+                    self.send_bitrate();
+                }
+            }
             ToWindow::Lost { frame } => {
                 self.flow.lost(viewer, frame, now);
                 self.ask_if_needed(now);
@@ -1297,6 +1301,14 @@ impl Live {
         self.dirty = true;
     }
 
+    fn send_bitrate(&mut self) {
+        self.retry_bitrate = self.capturing == Feed::Current
+            && !self.engine.try_command(ToEngine::Bitrate {
+                window: self.id,
+                bitrate: self.flow.bitrate(),
+            });
+    }
+
     fn update_capture(&mut self) {
         let format = stream::choose(
             self.engine.encodable(),
@@ -1319,6 +1331,7 @@ impl Live {
                 return;
             }
             self.capturing = Feed::for_tab(video);
+            self.retry_bitrate = false;
             self.format = format;
             if video.is_some() {
                 self.flow.keyframe_asked(Instant::now());
@@ -2913,13 +2926,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn controller_rate_cuts_reach_the_browser_without_a_tick() {
+        let mut live = live();
+        let (engine, mut commands) = Engine::idle_with_commands();
+        live.engine = engine;
+        live.handle(open_tab(5)).await;
+        let _phone = watching(&mut live, "phone").await;
+        let _tablet = watching(&mut live, "tablet").await;
+        live.tick();
+        while commands.try_recv().is_ok() {}
+        for (viewer, bitrate) in [
+            ("phone", 6_000_000),
+            ("tablet", 500_000),
+            ("phone", 2_000_000),
+            ("phone", 2_000_000),
+            ("phone", 4_000_000),
+        ] {
+            live.message(viewer, ToWindow::Rate { bitrate });
+        }
+        let mut rates = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let ToEngine::Bitrate { bitrate, .. } = command {
+                rates.push(bitrate);
+            }
+        }
+        assert_eq!(rates, [6_000_000, 2_000_000]);
+        while live.engine.try_command(ToEngine::Still { window: 1 }) {}
+        for bitrate in [1_500_000, 1_000_000] {
+            live.message("phone", ToWindow::Rate { bitrate });
+        }
+        while commands.try_recv().is_ok() {}
+        live.tick();
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::Bitrate {
+                bitrate: 1_000_000,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test]
     async fn choosing_a_watched_tab_again_preserves_the_decoder_and_transport_feedback() {
         let mut live = live();
         live.handle(open_tab(5)).await;
         let mut phone = watching(&mut live, "phone").await;
         live.handle(key_frame()).await;
         assert_eq!(pictures(&mut phone), [(1, KEY)]);
-        live.flow.rate("phone", 1_000_000);
+        live.message("phone", ToWindow::Rate { bitrate: 1_000_000 });
         look(&mut live, "phone", view(800, 600)).await;
         live.handle(video_frame(FrameKind::Delta)).await;
         assert_eq!(pictures(&mut phone), [(2, 0)]);

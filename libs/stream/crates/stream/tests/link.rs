@@ -175,7 +175,7 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
     let mut flow = Flow::new();
     flow.seat(VIEWER, true, false, start);
-    flow.rate(VIEWER, transported);
+    flow.rate(VIEWER, transported, Some(VIEWER), start);
     flow.keyframe_asked(start);
     let mut encoder = Encoder {
         repair: Some(Ask::Keyframe),

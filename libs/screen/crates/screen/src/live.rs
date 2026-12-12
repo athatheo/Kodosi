@@ -536,7 +536,14 @@ impl Live {
                 }
             }
             ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
-            ToScreen::Rate { bitrate } => self.flow.rate(viewer, bitrate),
+            ToScreen::Rate { bitrate } => {
+                if let Some(bitrate) = self
+                    .flow
+                    .rate(viewer, bitrate, self.control.as_deref(), now)
+                {
+                    self.say(ToHelper::Bitrate { bitrate });
+                }
+            }
             ToScreen::Lost { frame } => {
                 self.flow.lost(viewer, frame, now);
                 self.ask_if_needed(now);
@@ -1342,7 +1349,7 @@ mod tests {
                 .unwrap();
         }
 
-        async fn next<T>(&mut self, wanted: impl Fn(ToHelper) -> Option<T>) -> T {
+        async fn next<T>(&mut self, mut wanted: impl FnMut(ToHelper) -> Option<T>) -> T {
             loop {
                 let heard = link::read::<ToHelper>(&mut self.helper).await.unwrap();
                 if let Some(Message::Said(said)) = heard
@@ -1427,6 +1434,38 @@ mod tests {
         computer
             .next(|said| matches!(said, ToHelper::Quit).then_some(()))
             .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn controller_rate_cuts_reach_screen_capture_without_a_tick() {
+        let mut computer = Computer::start().await;
+        computer
+            .watch("phone", view(390, 844, 3.0), vec![HEVC], true)
+            .await;
+        computer.capture().await;
+        for bitrate in [6_000_000, 2_000_000] {
+            computer.say("phone", ToScreen::Rate { bitrate }).await;
+        }
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: "done".to_owned(),
+                },
+            )
+            .await;
+        let mut rates = Vec::new();
+        computer
+            .next(|said| match said {
+                ToHelper::Bitrate { bitrate } => {
+                    rates.push(bitrate);
+                    None
+                }
+                ToHelper::Clipboard { .. } => Some(()),
+                _ => None,
+            })
+            .await;
+        assert_eq!(rates, [6_000_000, 2_000_000]);
     }
 
     #[tokio::test(start_paused = true)]

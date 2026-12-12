@@ -366,6 +366,7 @@ impl Flow {
                 FIRST_BITRATE
             };
             self.cut_at = None;
+            self.steered_at = None;
         }
         self.seats
             .insert(viewer.to_owned(), Seat::new(anchors, local, now));
@@ -600,10 +601,23 @@ impl Flow {
         self.ask(now, queued)
     }
 
-    pub fn rate(&mut self, viewer: &str, bitrate: u64) {
-        if let Some(seat) = self.seats.get_mut(viewer) {
-            seat.transported = (bitrate > 0).then(|| u32::try_from(bitrate).unwrap_or(u32::MAX));
+    // Waiting for the next steering pass after a bandwidth drop can
+    // queue seconds of video. Cut immediately for the controller only.
+    // Increases and shared estimates stay on the normal schedule.
+    pub fn rate(
+        &mut self,
+        viewer: &str,
+        bitrate: u64,
+        control: Option<&str>,
+        now: Instant,
+    ) -> Option<u32> {
+        let seat = self.seats.get_mut(viewer)?;
+        seat.transported = (bitrate > 0).then(|| u32::try_from(bitrate).unwrap_or(u32::MAX));
+        let rate = seat.transported?;
+        if seat.local || control != Some(viewer) || rate >= self.bitrate {
+            return None;
         }
+        self.set_bitrate(rate, now)
     }
 
     pub fn keyframe_asked(&mut self, now: Instant) {
@@ -728,6 +742,9 @@ impl Flow {
 
     pub fn steer(&mut self, control: Option<&str>, now: Instant) -> Option<u32> {
         self.expire(now);
+        if self.is_empty() {
+            return None;
+        }
         // The person sending input should not wait out an observer's
         // backoff. The shared keyframe limit still applies.
         if let Some(seat) = control.and_then(|viewer| self.seats.get_mut(viewer)) {
@@ -784,6 +801,10 @@ impl Flow {
         if let Some(transported) = transported {
             bitrate = bitrate.min(transported);
         }
+        self.set_bitrate(bitrate, now)
+    }
+
+    fn set_bitrate(&mut self, bitrate: u32, now: Instant) -> Option<u32> {
         let bitrate = bitrate.clamp(LOWEST_BITRATE, HIGHEST_BITRATE);
         if bitrate < self.bitrate {
             self.cut_at = Some(now);
@@ -1062,7 +1083,7 @@ mod tests {
             flow.seat(viewer, false, false, now);
         }
         flow.seat("local", false, true, now);
-        flow.rate("transport", 1_000_000);
+        assert_eq!(flow.rate("transport", 1_000_000, None, now), None);
         flow.frame(1, FrameKind::Key, None, 50_000, now, none);
         flow.ack("answered", 1, after(now, 100));
         flow.frame(2, FrameKind::Delta, None, 300_000, after(now, 150), none);
@@ -1087,12 +1108,37 @@ mod tests {
     }
 
     #[test]
+    fn transport_cuts_do_not_bypass_limits_or_speed_up_recovery() {
+        let now = Instant::now();
+        let mut flow = Flow::new();
+        assert_eq!(flow.steer(None, now), None);
+        let control = Some("remote");
+        flow.seat("remote", false, false, now);
+        assert_eq!(flow.steer(control, now), None);
+        let cut = after(now, 5);
+        assert_eq!(flow.rate("remote", 1, control, cut), Some(LOWEST_BITRATE));
+        assert_eq!(flow.rate("remote", 1, control, cut), None);
+        assert_eq!(flow.rate("remote", u64::MAX, control, cut), None);
+        assert_eq!(flow.steer(control, cut), None);
+        assert_eq!(flow.bitrate(), LOWEST_BITRATE);
+        assert_eq!(
+            flow.steer(control, now + STEER_EVERY),
+            Some(HIGHEST_BITRATE)
+        );
+        flow.leave("remote");
+        flow.seat("mac", true, true, now + STEER_EVERY);
+        assert_eq!(flow.rate("mac", 1, Some("mac"), now + STEER_EVERY), None);
+        assert_eq!(flow.bitrate(), HIGHEST_BITRATE);
+    }
+
+    #[test]
     fn a_slow_observer_does_not_set_the_active_controllers_transport_rate() {
         let now = Instant::now();
         let mut flow = flow_with(&["controller", "observer"], now);
-        flow.rate("controller", 20_000_000);
-        flow.rate("observer", 750_000);
-        assert_eq!(flow.steer(Some("controller"), now), Some(20_000_000));
+        let control = Some("controller");
+        assert_eq!(flow.rate("controller", 20_000_000, control, now), None);
+        assert_eq!(flow.rate("observer", 750_000, control, now), None);
+        assert_eq!(flow.steer(control, now), Some(20_000_000));
         assert_eq!(
             flow.steer(Some("observer"), now + STEER_EVERY),
             Some(750_000)
