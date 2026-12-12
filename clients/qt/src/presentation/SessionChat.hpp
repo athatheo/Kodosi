@@ -159,7 +159,6 @@ private:
         QJsonArray peers;
 
         QJsonObject* lastItem(const QString& id);
-        QString appendText(const QString& id, const QString& more);
     };
     struct Prose {
         ProseReading reading;
@@ -171,8 +170,9 @@ private:
     };
     struct Written {
         qsizetype line = 0;
-        bool answer = false;
-        QString pending = {};
+        bool prose = false;
+        qsizetype entry = -1;
+        bool pending = false;
     };
     struct Picture {
         QString file;
@@ -204,7 +204,7 @@ private:
 
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
-    [[nodiscard]] bool grow(const QJsonArray& changes);
+    [[nodiscard]] bool grows(const QJsonArray& changes) const;
     void flushText();
     [[nodiscard]] bool addFilesOf(const QMimeData& mime);
     void prepare(Waiting waiting);

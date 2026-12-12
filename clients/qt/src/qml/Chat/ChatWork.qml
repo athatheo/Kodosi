@@ -19,7 +19,7 @@ Column {
     readonly property bool filesOpen: chat.opened.indexOf(line.id + ".files") >= 0
     readonly property var reasoning: line.reasoning || []
     readonly property var changedFiles: line.changedFiles || []
-    readonly property var railEntries: line.railEntries || line.steps || []
+    readonly property var railEntries: line.railEntries || []
     readonly property bool hasChips: (line.failedCount || 0) > 0 || reasoning.length > 0 || changedFiles.length > 0 || (line.helpersCount || 0) > 0
     readonly property bool showRail: !hasChips || railOpen
 

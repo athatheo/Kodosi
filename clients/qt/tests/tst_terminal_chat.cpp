@@ -385,13 +385,54 @@ private slots:
             {"change":"toolText","id":"p","text":"β"}
         ]}})");
         const auto rows = open.chat->lines();
-        const auto steps = line(rows, QStringLiteral("work")).value(QStringLiteral("steps")).toList();
+        const auto steps = line(rows, QStringLiteral("work")).value(QStringLiteral("railEntries")).toList();
         QCOMPARE(steps.size(), 1);
         const auto detail = steps.first().toMap().value(QStringLiteral("detail")).toMap();
         QCOMPARE(detail.value(QStringLiteral("output")).toString(), QStringLiteral("🙂a\n…\n🧑β"));
         QCOMPARE(detail.value(QStringLiteral("command")).toString(), QStringLiteral("list"));
         QVERIFY(detail.value(QStringLiteral("background")).toBool());
         QCOMPARE(line(rows, QStringLiteral("plan")).value(QStringLiteral("text")).toString(), QStringLiteral("αβ"));
+    }
+
+    void hiddenStreamsReopenLikeAFreshSnapshotAndKeepTheChosenStepOpen()
+    {
+        OpenChat open;
+        const auto show = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        const auto tools = [](const QString& first, const QString& second, const QString& plan) {
+            const auto command = [](const QString& id, const QString& output) {
+                const QJsonObject detail { { QStringLiteral("kind"), QStringLiteral("command") },
+                    { QStringLiteral("command"), id }, { QStringLiteral("output"), output } };
+                const QJsonObject tool { { QStringLiteral("name"), id }, { QStringLiteral("kind"), QStringLiteral("command") },
+                    { QStringLiteral("state"), QStringLiteral("running") }, { QStringLiteral("detail"), detail } };
+                return item(id, { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("tool"), tool } });
+            };
+            const QJsonObject detail { { QStringLiteral("kind"), QStringLiteral("plan") }, { QStringLiteral("text"), plan } };
+            const QJsonObject tool { { QStringLiteral("name"), QStringLiteral("plan") }, { QStringLiteral("kind"), QStringLiteral("plan") },
+                { QStringLiteral("state"), QStringLiteral("running") }, { QStringLiteral("detail"), detail } };
+            return QJsonArray { command(QStringLiteral("a"), first), command(QStringLiteral("b"), second),
+                item(QStringLiteral("p"), { { QStringLiteral("kind"), QStringLiteral("tool") }, { QStringLiteral("tool"), tool } }) };
+        };
+        const auto working = QStringLiteral("working");
+        show(snapshot(1, working, tools({}, QStringLiteral("two"), {})));
+        show(R"({"update":{"revision":2,"changes":[{"change":"toolText","id":"p","text":"Start"}]}})");
+        auto* prose = open.chat->prose(QStringLiteral("p"));
+        QVERIFY(prose);
+        open.chat->ensureOpen(QStringLiteral("b"));
+        open.chat->watch(false);
+        open.chat->unwatch();
+        const auto before = open.chat->lines();
+        show(R"({"update":{"revision":3,"changes":[{"change":"toolText","id":"b","text":"!"},
+            {"change":"toolText","id":"p","text":" here"},{"change":"toolText","id":"a","text":"one"}]}})");
+        show(R"({"update":{"revision":4,"changes":[{"change":"toolText","id":"b","text":"!"}]}})");
+        QCOMPARE(open.chat->lines(), before);
+        open.chat->watch();
+        open.chat->unwatch(false);
+        QCOMPARE(open.chat->prose(QStringLiteral("p")), prose);
+        QVERIFY(open.chat->opened().contains(QStringLiteral("b")));
+        const auto streamed = open.chat->lines();
+        QVERIFY(streamed != before);
+        show(snapshot(4, working, tools(QStringLiteral("one"), QStringLiteral("two!!"), QStringLiteral("Start here"))));
+        QCOMPARE(open.chat->lines(), streamed);
     }
 
     void childStateUpdatesDoNotChangeTheOutcomeOfTheCallThatStartedIt()
@@ -418,7 +459,7 @@ private slots:
         replace(2, second, QStringLiteral("failed"));
         QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("failed"));
         QCOMPARE(work().value(QStringLiteral("firstFailed")).toString(), second);
-        QCOMPARE(work().value(QStringLiteral("steps")).toList().last().toMap().value(QStringLiteral("state")).toString(), QStringLiteral("done"));
+        QCOMPARE(work().value(QStringLiteral("railEntries")).toList().last().toMap().value(QStringLiteral("state")).toString(), QStringLiteral("done"));
         replace(3, first, QStringLiteral("asking"));
         QCOMPARE(work().value(QStringLiteral("indicator")).toString(), QStringLiteral("question"));
         replace(4, first, QStringLiteral("done"));
