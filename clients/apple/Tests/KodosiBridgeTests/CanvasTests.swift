@@ -306,6 +306,34 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(settled.flatMap { $0.matches("second") }.map(\.target) == ["c"])
 }
 
+@Test func `public replies remain visible between commands`() throws {
+    let items = try JSONDecoder().decode([ChatItem].self, from: Data(#"""
+    [
+        {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+        {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
+        {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+        {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
+        {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
+    ]
+    """#.utf8))
+    let live = ChatRow.rows(Array(items.prefix(5)), live: true)
+    let closed = ChatRow.rows(items, live: false)
+    let order = ["intro", "work.first", "middle", "work.third"]
+    #expect(live.map(\.id) == order)
+    #expect(closed.map(\.id) == order + ["final"])
+    #expect(Array(closed.prefix(4)) == live)
+    #expect(live.first?.kind == .answer(text: "I can help with that.", live: false, end: nil))
+    #expect(closed.last?.kind == .answer(text: "Both checks are complete.", live: false, end: .init(ms: 42000)))
+    #expect(closed.flatMap { $0.matches("sample") } == [ChatFindHit(row: "middle", target: "middle")])
+    var stop = items[6]
+    stop.body = .turn(.stopped, ms: 1200)
+    let interrupted = ChatRow.rows(Array(items.prefix(2)) + [stop], live: false)
+    #expect(interrupted.map(\.id) == ["intro", "work.first", "foot.intro"])
+    #expect(interrupted.last?.kind == .end(.init(how: .stopped), words: "I can help with that."))
+}
+
 @Test func `settled turn folds reasoning and tools into one trail above the answer without swallowing failures into canvas files`() throws {
     func chatItem(_ id: String, _ at: UInt64, _ body: [String: JSONValue]) -> JSONValue {
         .object(["id": .string(id), "at": .uint(at), "body": .object(body)])

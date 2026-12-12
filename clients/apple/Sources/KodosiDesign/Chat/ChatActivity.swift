@@ -160,7 +160,7 @@ extension ChatRow {
                         return ChatFindHit(row: id, target: item.id, matchesLabel: label)
                     }
                     return tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
-                case let .reasoning(text, live), let .text(text, live):
+                case let .reasoning(text, live):
                     return (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
                 default:
                     return nil

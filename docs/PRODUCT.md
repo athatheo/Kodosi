@@ -27,9 +27,10 @@ read without opening it; the mark shows on all your devices until you open it on
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
 When the provider sends readable thinking, it opens in a bounded scrollable panel while the agent
-works and folds when the turn ends unless you toggled it. Once a turn finishes, its thinking, tool
-steps and earlier commentary fold into one quiet line above the answer, marking any reported
-question or failure even when the call that started a helper succeeded. Opening that line shows
+works and folds when the turn ends unless you toggled it. Each public reply stays in the
+conversation where the agent wrote it, including updates between commands. Consecutive steps
+and completed thinking share a quiet line that marks any reported question or failure even
+when the call that started a helper succeeded. Opening that line shows
 aggregated outcomes—including a filterable file list when many files changed—and a borderless step
 rail with each step's reported arguments, results, errors and helper activity. A file shown on the
 session's canvas has its own row with the Kodosi mark and an open arrow without absorbing earlier

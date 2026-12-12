@@ -189,7 +189,7 @@ internal fun coalesceRail(items: List<ChatItem>, folder: String? = null): List<T
             }
         } else {
             flush()
-            if (body is ChatBody.Reasoning) continue
+            if (tool == null) continue
             add(TrailRailEntry.Item(item))
         }
     }
@@ -260,7 +260,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
         tools.count { (it.detail as? ChatToolDetail.Question)?.answers?.isNotEmpty() == true }
     }
     val helpersCount = remember(tools) { tools.count { it.kind == ChatToolKind.AGENT } }
-    val stepCount = if (tools.isEmpty()) railEntries.size else tools.size
+    val stepCount = tools.size
     val summary = when {
         asking -> stringResource(R.string.sign_question)
 
@@ -807,15 +807,6 @@ private fun ChatStepLine(item: ChatItem, hold: () -> Unit, showAttention: Boolea
                 }
                 Unfolding(open) { StepDetail(item.id, tool, Modifier.padding(bottom = 8.dp)) }
             }
-        }
-
-        is ChatBody.Text -> SelectionContainer {
-            Text(
-                body.text,
-                style = KodosiType.footnote,
-                color = colors.inkMuted,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
         }
 
         else -> Unit

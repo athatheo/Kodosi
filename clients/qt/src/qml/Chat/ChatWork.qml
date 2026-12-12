@@ -430,7 +430,7 @@ Column {
                     spacing: 4
                     PlainLabel {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.railOpen ? qsTr("Hide steps") : qsTr("All %n steps", "", root.line.stepsCount || root.railEntries.length)
+                        text: root.railOpen ? qsTr("Hide steps") : qsTr("All %n steps", "", root.line.stepsCount)
                         color: root.look.inkFaint
                         font.pixelSize: KodosiTheme.fontCaption
                     }
@@ -512,8 +512,7 @@ Column {
                         id: entryLoader
                         required property var modelData
                         width: railColumn.width
-                        sourceComponent: modelData.kind === "fileBatch" ? batchComponent
-                            : modelData.kind === "commentary" ? commentaryComponent : stepComponent
+                        sourceComponent: modelData.kind === "fileBatch" ? batchComponent : stepComponent
 
                         Component {
                             id: stepComponent
@@ -525,18 +524,6 @@ Column {
                                 onHeld: root.held()
                                 onLinkActivated: link => root.linkActivated(link)
                                 onPictureOpened: name => root.pictureOpened(name)
-                            }
-                        }
-                        Component {
-                            id: commentaryComponent
-                            KReadOnlyText {
-                                width: entryLoader.width
-                                topPadding: 3
-                                bottomPadding: 3
-                                text: entryLoader.modelData.text || ""
-                                color: root.look.inkMuted
-                                font.pixelSize: KodosiTheme.fontFootnote
-                                selectionColor: root.look.accent
                             }
                         }
                         Component {

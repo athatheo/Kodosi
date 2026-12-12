@@ -488,6 +488,43 @@ private slots:
         QVERIFY(!open.chat->canWrite());
     }
 
+    void publicRepliesRemainVisibleBetweenCommands()
+    {
+        OpenChat open;
+        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
+        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
+            {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+            {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+            {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+            {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
+            {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}
+        ]}})");
+        const auto check = [&open] {
+            const auto lines = open.chat->lines();
+            QVERIFY(lines.size() >= 4);
+            QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("I can help with that."));
+            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+            QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("The first sample is ready."));
+            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("stepsCount")).toInt(), 2);
+            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
+            QVERIFY(!lines.at(0).toMap().value(QStringLiteral("ends")).toBool());
+            QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
+        };
+        check();
+        frame(R"({"update":{"revision":2,"changes":[
+            {"change":"item","item":{"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}}},
+            {"change":"item","item":{"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}},
+            {"change":"state","state":"idle"}
+        ]}})");
+        check();
+        const auto lines = open.chat->lines();
+        QCOMPARE(lines.size(), 5);
+        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
+        QVERIFY(lines.at(4).toMap().value(QStringLiteral("ends")).toBool());
+        QVERIFY(!lines.at(4).toMap().value(QStringLiteral("worked")).toString().isEmpty());
+    }
+
     void reasoningDeltasAndResultsKeepTheirPlaceAcrossAReplacement()
     {
         OpenChat open;

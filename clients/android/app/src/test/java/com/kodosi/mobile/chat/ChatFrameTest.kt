@@ -500,6 +500,39 @@ class ChatFrameTest {
     }
 
     @Test
+    fun publicRepliesRemainVisibleBetweenCommands() {
+        val items = RuntimeJson.decodeFromString<ChatFrame>(
+            """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[
+                {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
+                {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+                {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+                {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
+                {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
+                {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
+                {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
+            ]}}"""
+        ).snapshot!!.items
+        val live = ChatRow.rows(items.take(5), live = true)
+        val closed = ChatRow.rows(items, live = false)
+        val order = listOf("intro", "work.first", "middle", "work.third")
+        assertEquals(order, live.map { it.id })
+        assertEquals(order + "final", closed.map { it.id })
+        assertEquals(live, closed.take(4))
+        assertEquals(ChatRow.Kind.Answer("I can help with that.", false), live.first().kind)
+        assertEquals(
+            ChatRow.Kind.Answer("Both checks are complete.", false, ChatRow.End(ms = 42000)),
+            closed.last().kind
+        )
+        val stop = items.last().copy(body = ChatBody.Turn(TurnEnd.STOPPED, 1200))
+        val interrupted = ChatRow.rows(items.take(2) + stop, live = false)
+        assertEquals(listOf("intro", "work.first", "foot.intro"), interrupted.map { it.id })
+        assertEquals(
+            ChatRow.Kind.Ended(ChatRow.End(TurnEnd.STOPPED), "I can help with that."),
+            interrupted.last().kind
+        )
+    }
+
+    @Test
     fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[

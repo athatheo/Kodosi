@@ -158,10 +158,9 @@ enum TrailRailEntry: Identifiable, Equatable {
                 }
             } else {
                 flush()
-                if case .reasoning = item.body {
-                    continue
+                if case .tool = item.body {
+                    result.append(.item(item))
                 }
-                result.append(.item(item))
             }
         }
         flush()
@@ -222,7 +221,7 @@ struct ChatWork: View {
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1)
                     } else {
-                        Text(verbatim: Self.headerSummary(steps: tools.isEmpty ? railEntries.count : tools.count, decisions: decisions))
+                        Text(verbatim: Self.headerSummary(steps: tools.count, decisions: decisions))
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1)
                     }
@@ -310,7 +309,7 @@ struct ChatWork: View {
                                 } label: {
                                     HStack(spacing: 4) {
                                         Text(railOpen ? String(localized: "Hide steps", bundle: .module)
-                                            : String(localized: "All \(tools.isEmpty ? railEntries.count : tools.count) steps", bundle: .module))
+                                            : String(localized: "All \(tools.count) steps", bundle: .module))
                                             .appTextStyle(.caption)
                                         Image(icon: .disclosure).font(mac: 7.5, ios: .caption2, weight: .bold)
                                             .rotationEffect(.degrees(railOpen ? 90 : 0))
@@ -723,11 +722,6 @@ struct ChatStepLine: View {
                     open = true
                 }
             }
-        case let .text(text, _):
-            Text(verbatim: text)
-                .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                .textSelection(.enabled)
-                .padding(.vertical, 4).padding(.leading, 4)
         default:
             EmptyView()
         }

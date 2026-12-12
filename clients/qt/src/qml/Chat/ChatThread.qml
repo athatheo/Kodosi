@@ -39,9 +39,7 @@ Item {
                 }
             }
             for (const entry of line.railEntries || []) {
-                if (entry.kind === "commentary" && has(entry.text)) {
-                    hits.push(entry.id)
-                } else if (entry.kind === "fileBatch") {
+                if (entry.kind === "fileBatch") {
                     for (const f of entry.files || []) {
                         if (has(f.path) || (f.lines || []).some(d => has(d.text))) {
                             hits.push(entry.id + ":" + (f.id || f.path || ""))

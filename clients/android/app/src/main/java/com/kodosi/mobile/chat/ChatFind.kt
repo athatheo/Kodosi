@@ -108,8 +108,6 @@ internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = 
 
                 is ChatBody.Reasoning -> if (body.text.has(body.live)) ChatFindHit(index, item.id) else null
 
-                is ChatBody.Text -> if (body.text.has(body.live)) ChatFindHit(index, item.id) else null
-
                 else -> null
             }
         }
