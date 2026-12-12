@@ -99,6 +99,7 @@
     <string name="settings">Ρυθμίσεις</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Σημειώσεις</string>
+    <string name="notes_export_failed">Δεν ήταν δυνατή η αποθήκευση του αρχείου. Δοκίμασε άλλη τοποθεσία.</string>
     <string name="machines">Υπολογιστές</string>
     <string name="next_to_sessions">Δίπλα στις Συνεδρίες</string>
     <string name="bar_no_place">Κανένα</string>

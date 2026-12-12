@@ -3021,8 +3021,7 @@ svg {
   display: flex;
   align-items: center;
   max-inline-size: calc(100% - 1rem);
-  overflow-x: auto;
-  scrollbar-width: none;
+  gap: 0.125rem;
   margin-block-start: 0.5rem;
   padding: 0.1875rem;
   border: 1px solid transparent;
@@ -3048,6 +3047,17 @@ svg {
   display: flex;
   align-items: center;
   gap: 0.125rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  border-radius: inherit;
+  padding: 0.1875rem;
+  margin: -0.1875rem;
+}
+
+.tools-body > *,
+.tools > .tool {
+  flex: none;
 }
 
 .tools.is-collapsed {

@@ -99,6 +99,7 @@
     <string name="settings">Réglages</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notes</string>
+    <string name="notes_export_failed">Impossible d’enregistrer le fichier. Essayez un autre emplacement.</string>
     <string name="machines">Machines</string>
     <string name="next_to_sessions">À côté de Sessions</string>
     <string name="bar_no_place">Aucun</string>

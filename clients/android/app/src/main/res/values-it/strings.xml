@@ -99,6 +99,7 @@
     <string name="settings">Impostazioni</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Note</string>
+    <string name="notes_export_failed">Impossibile salvare il file. Prova un’altra posizione.</string>
     <string name="machines">Computer</string>
     <string name="next_to_sessions">Accanto a Sessioni</string>
     <string name="bar_no_place">Nessuno</string>

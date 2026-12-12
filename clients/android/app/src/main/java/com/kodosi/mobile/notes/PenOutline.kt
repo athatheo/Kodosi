@@ -4,10 +4,22 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 
 // Mirrors the stroke geometry of notes/views/kit/src/ink.ts and shapes.ts so wet ink matches the page.
 
 internal data class PenPoint(val x: Double, val y: Double, val p: Double)
+
+// Pack one completed stroke for the page without a Formatter per sample.
+// Coordinates are in CSS pixels and pressure is normalized to [0, 1].
+internal fun strokeSamples(points: List<PenPoint>, scale: Float): String = buildString(points.size * 18) {
+    for (point in points) {
+        if (isNotEmpty()) append(',')
+        append((point.x / scale * 10).roundToLong() / 10.0).append(',')
+        append((point.y / scale * 10).roundToLong() / 10.0).append(',')
+        append((point.p * 1000).roundToLong() / 1000.0)
+    }
+}
 
 internal interface OutlineSink {
     fun moveTo(x: Double, y: Double)

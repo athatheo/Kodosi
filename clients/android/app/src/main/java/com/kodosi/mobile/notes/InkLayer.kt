@@ -66,11 +66,14 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         page.layer = this
+        updatePrediction()
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(rest)
-        BooxPen.stop(this, web)
+        stopFastPen()
+        hovering = false
+        predictor = null
+        main.removeCallbacksAndMessages(null)
         if (page.layer === this) page.layer = null
         (gesture as? Pen)?.let { shapes?.cancelShape(it.shape) }
         gesture = null
@@ -78,6 +81,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         outbox.clear()
         shapes?.removeCompletedShapes(wet.values.toSet())
         wet.clear()
+        dried = count
         super.onDetachedFromWindow()
     }
 
@@ -92,7 +96,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
             if (ink != null) shapes()
             if (ink != null && hovering && within(ink, event.x, event.y)) {
                 panelDraws(ink)
-            } else if (BooxPen.drawing) {
+            } else if (BooxPen.drawsFor(this)) {
                 removeCallbacks(rest)
                 postDelayed(rest, LEAVE_MILLIS)
             }
@@ -102,11 +106,31 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) handBack()
+        if (!hasWindowFocus) {
+            hovering = false
+            handBack()
+        }
+    }
+
+    fun updatePrediction() {
+        // Predicted strokes can leave ghosts on e-paper.
+        predictor = if (shapes != null && !page.paper) MotionEventPredictor.newInstance(this) else null
+    }
+
+    fun stopFastPen() {
+        removeCallbacks(rest)
+        resting = false
+        BooxPen.stop(this, web)
     }
 
     fun inked() {
-        if (page.ink == null) handBack()
+        val ink = page.ink
+        if (ink == null) {
+            hovering = false
+            handBack()
+        } else if (BooxPen.drawsFor(this)) {
+            panelDraws(ink)
+        }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -150,7 +174,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
 
     private fun panelDraws(ink: InkState) {
         removeCallbacks(rest)
-        if (!page.booxFastPen || !BooxPen.available) return
+        if (!page.booxFastPen || !BooxPen.available || !hasWindowFocus()) return
         val pixels = { area: RectF ->
             Rect(
                 (area.left * ink.scale).toInt(),
@@ -162,6 +186,8 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         val width = (ink.width * ink.unit * ink.scale).toFloat()
         if (BooxPen.draw(this, ink.areas.map(pixels), ink.holes.map(pixels), width, ink.color)) {
             postDelayed(rest, IDLE_MILLIS)
+        } else {
+            handBack()
         }
     }
 
@@ -221,7 +247,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
                     requestUnbufferedDispatch(event)
                     pen.unbuffered = true
                 }
-                if (BooxPen.drawing) {
+                if (BooxPen.drawsFor(this)) {
                     removeCallbacks(rest)
                     postDelayed(rest, IDLE_MILLIS)
                 }
@@ -269,9 +295,8 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         )
         addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         view.eagerInit()
-        // On e-paper, a wrong prediction stays on the screen as a ghost.
-        if (!page.paper) predictor = MotionEventPredictor.newInstance(this)
         shapes = view
+        updatePrediction()
     }
 
     private fun completed(stroke: PenStroke) {

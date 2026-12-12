@@ -93,7 +93,10 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
       restyle(theme);
       sheet.pen?.update();
     },
-    rescale,
+    rescale: (scale) => {
+      rescale(scale);
+      sheet.onResize();
+    },
     setTargets: (targets) => sheet.setTargets(targets),
     pen: {
       down: (x, y) => sheet.pen?.down(x, y),

@@ -99,6 +99,7 @@
     <string name="settings">설정</string>
     <string name="dosi">Dosi</string>
     <string name="notes">노트</string>
+    <string name="notes_export_failed">파일을 저장하지 못했습니다. 다른 위치에 저장해 보세요.</string>
     <string name="machines">컴퓨터</string>
     <string name="next_to_sessions">세션 옆</string>
     <string name="bar_no_place">없음</string>

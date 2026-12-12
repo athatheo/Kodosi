@@ -66,7 +66,6 @@ import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
 import java.time.LocalDate
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -149,11 +148,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val pending = page.consumePendingSave()
         if (uri != null && pending != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(pending.second) }
-                }
-            }
+            model.notes.export(uri, pending) { model.notify(it) }
         }
     }
 
@@ -191,7 +186,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
         page.onPickFile = { pickFiles.launch(arrayOf("*/*")) }
         page.onImportMarkdown = { importDocs.launch(arrayOf("text/markdown", "text/plain", "*/*")) }
         page.onSaveFile = { name, bytes ->
-            page.stageSave(name, bytes)
+            page.stageSave(bytes)
             saveDoc.launch(name)
         }
         onDispose { page.leave() }
@@ -434,6 +429,19 @@ internal class NotesPages(
         send(opened, fields("type" to "add", "day" to LocalDate.now().toString(), "text" to words).toString())
     }
 
+    // The system picker can outlive this composition. Finish an accepted
+    // export in the app scope even when the notebook is put away.
+    fun export(uri: Uri, bytes: ByteArray, failed: (String) -> Unit) {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }.isSuccess
+            }
+            if (!saved) failed(context.getString(R.string.notes_export_failed))
+        }
+    }
+
     fun renewAfterLoss() = pages.toList().forEach(NotesPage::renew)
 
     fun reset() = turn(null)
@@ -465,20 +473,30 @@ internal class NotesPage(
     private var shown = false
     private var leaving: Job? = null
     private var targetsJson: String = "[]"
-    private var pendingSave: Pair<String, ByteArray>? = null
+    private var pendingSave: ByteArray? = null
 
-    fun stageSave(name: String, bytes: ByteArray) {
-        pendingSave = name to bytes
+    fun stageSave(bytes: ByteArray) {
+        pendingSave = bytes
     }
 
-    fun consumePendingSave(): Pair<String, ByteArray>? = pendingSave.also { pendingSave = null }
+    fun consumePendingSave(): ByteArray? = pendingSave.also { pendingSave = null }
 
     val stylus = InputDevice.getDeviceIds().any {
         InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_STYLUS) ==
             true
     }
     var paper = false
+        set(value) {
+            if (field == value) return
+            field = value
+            layer?.updatePrediction()
+        }
     var booxFastPen = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) layer?.stopFastPen()
+        }
 
     var ink: InkState? = null
         private set
@@ -545,7 +563,7 @@ internal class NotesPage(
             "left" -> if (leaving != null) close()
 
             "ink" -> {
-                ink = message.string("data")?.let(InkState::of)
+                ink = if (shown) message.string("data")?.let(InkState::of) else null
                 layer?.inked()
             }
 
@@ -553,9 +571,12 @@ internal class NotesPage(
         }
     }
 
-    override fun unloaded() {
+    private fun clearInk() {
         ink = null
+        layer?.inked()
     }
+
+    override fun unloaded() = clearInk()
 
     fun setTargets(json: String) {
         if (json == targetsJson) return
@@ -622,16 +643,14 @@ internal class NotesPage(
         web.evaluateJavascript(script, null)
     }
 
-    fun penDown(x: Float, y: Float) = call("pen.down(${text(x)}, ${text(y)})")
+    fun penDown(x: Float, y: Float) = call("pen.down($x, $y)")
 
     fun penUp(number: Int, points: List<PenPoint>, straight: Boolean, scale: Float) {
-        val flat = points.joinToString(",") { "${text(it.x / scale)},${text(it.y / scale)},${text(it.p, 3)}" }
+        val flat = strokeSamples(points, scale)
         call("pen.up($number, [$flat], $straight)")
     }
 
     fun penCancel() = call("pen.cancel()")
-
-    private fun text(value: Number, places: Int = 1) = "%.${places}f".format(Locale.ROOT, value.toDouble())
 
     override fun booted() {
         call("setTargets(JSON.parse(${JsonPrimitive(targetsJson)}))")
@@ -653,6 +672,7 @@ internal class NotesPage(
     fun hide() {
         if (!shown) return
         shown = false
+        clearInk()
         call("hide()")
     }
 

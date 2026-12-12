@@ -107,6 +107,7 @@
     <string name="settings">Settings</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notes</string>
+    <string name="notes_export_failed">The file could not be saved. Try a different location.</string>
     <string name="machines">Machines</string>
     <string name="next_to_sessions">Next to Sessions</string>
     <string name="bar_no_place">None</string>

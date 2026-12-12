@@ -35,16 +35,13 @@ public final class MyNotes {
     public func raise() {
         guard !raised else { return }
         raised = true
-        if held {
-            page?.show()
-        }
     }
 
     public func lower() {
         guard raised else { return }
         raised = false
         lowered = .now
-        page?.hide()
+        page?.watch(false)
     }
 
     public func release() {
@@ -112,9 +109,6 @@ public final class MyNotes {
             page = entered
         }
         held = true
-        if raised {
-            entered.show()
-        }
         return entered
     }
 

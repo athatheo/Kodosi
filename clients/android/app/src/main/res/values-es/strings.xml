@@ -99,6 +99,7 @@
     <string name="settings">Ajustes</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notas</string>
+    <string name="notes_export_failed">No se pudo guardar el archivo. Prueba con otra ubicación.</string>
     <string name="machines">Equipos</string>
     <string name="next_to_sessions">Junto a Sesiones</string>
     <string name="bar_no_place">Ninguno</string>

@@ -226,20 +226,12 @@ final class NotesPage {
         ask(.deliver(frame))
     }
 
-    func show() {
-        guard !pause.watched else { return }
-        pause.watch(true)
-        ask(.show)
-    }
-
-    func hide() {
-        guard pause.watched else { return }
-        pause.watch(false)
-        ask(.hide)
-    }
-
+    /// Visibility drives both WebKit recovery and the notebook subscription.
+    /// Hiding the sheet flushes pending drafts even if the scene disappears first.
     func watch(_ watched: Bool) {
+        guard pause.watched != watched else { return }
         pause.watch(watched)
+        ask(watched ? .show : .hide)
     }
 
     func reopen() {

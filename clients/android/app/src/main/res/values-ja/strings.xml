@@ -99,6 +99,7 @@
     <string name="settings">設定</string>
     <string name="dosi">Dosi</string>
     <string name="notes">ノート</string>
+    <string name="notes_export_failed">ファイルを保存できませんでした。別の保存先をお試しください。</string>
     <string name="machines">マシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>

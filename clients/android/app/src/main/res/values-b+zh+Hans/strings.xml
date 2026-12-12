@@ -99,6 +99,7 @@
     <string name="settings">设置</string>
     <string name="dosi">Dosi</string>
     <string name="notes">笔记</string>
+    <string name="notes_export_failed">无法保存文件。请尝试其他位置。</string>
     <string name="machines">电脑</string>
     <string name="next_to_sessions">会话旁边</string>
     <string name="bar_no_place">无</string>

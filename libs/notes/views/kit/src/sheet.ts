@@ -69,11 +69,16 @@ const LOWERS_AFTER = 320;
 const LATE_AFTER = 2500;
 const SIDEBAR_REFRESH = 120;
 const TURNS_FOR = 160;
-const NARROW_AT = 680;
 const TURN: KeyframeAnimationOptions = {
   duration: TURNS_FOR,
   easing: "cubic-bezier(.23, 1, .32, 1)",
 };
+
+function narrowLayout(): boolean {
+  // Leave the editor room for its header and controls at large text sizes.
+  const em = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return window.innerWidth < Math.max(680, 37 * em);
+}
 
 function held(reach: Reach | undefined): string {
   switch (reach) {
@@ -130,7 +135,7 @@ export class Sheet {
   private late = false;
   private sidebarCollapsed = false;
   private userCollapsedSidebar = false;
-  private wasNarrow = false;
+  private narrow = narrowLayout();
   private formatOpen = false;
   private drawMode = false;
   private stylusSeen = false;
@@ -149,8 +154,7 @@ export class Sheet {
 
   constructor(host: Host, post: (message: ToNotes) => void) {
     this.host = host;
-    this.wasNarrow = window.innerWidth < NARROW_AT;
-    this.sidebarCollapsed = this.wasNarrow;
+    this.sidebarCollapsed = this.narrow;
 
     this.book = new Book(post, {
       listed: () => this.listed(),
@@ -350,6 +354,7 @@ export class Sheet {
       this.today = today;
     }
     this.book.open(this.today);
+    this.pen?.resume();
     this.shell.inert = false;
     document.documentElement.dataset.shown = "";
     this.wantsFocus = this.fine.matches;
@@ -576,7 +581,7 @@ export class Sheet {
     } else if (this.formatOpen) {
       event.preventDefault();
       this.setFormatOpen(false);
-    } else if (this.isNarrow() && !this.sidebarCollapsed) {
+    } else if (this.narrow && !this.sidebarCollapsed) {
       event.preventDefault();
       this.setSidebarCollapsed(true);
     } else if (this.host.close) {
@@ -585,14 +590,10 @@ export class Sheet {
     }
   }
 
-  private isNarrow(): boolean {
-    return window.innerWidth < NARROW_AT;
-  }
-
-  private onResize(): void {
-    const narrow = this.isNarrow();
-    if (narrow !== this.wasNarrow) {
-      this.wasNarrow = narrow;
+  onResize(): void {
+    const narrow = narrowLayout();
+    if (narrow !== this.narrow) {
+      this.narrow = narrow;
       this.sidebarCollapsed = narrow ? true : this.userCollapsedSidebar;
       this.shell.dataset.resizing = "true";
       requestAnimationFrame(() => {
@@ -600,10 +601,11 @@ export class Sheet {
       });
     }
     this.syncLayout();
+    this.pen?.update();
   }
 
   private syncLayout(): void {
-    const narrow = this.isNarrow();
+    const narrow = this.narrow;
     this.shell.dataset.narrow = String(narrow);
     this.shell.dataset.sidebar = this.sidebarCollapsed ? "closed" : "open";
     this.sidebar.root.inert = this.sidebarCollapsed;
@@ -614,7 +616,7 @@ export class Sheet {
 
   private setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarCollapsed = collapsed;
-    if (!this.isNarrow()) this.userCollapsedSidebar = collapsed;
+    if (!this.narrow) this.userCollapsedSidebar = collapsed;
     this.syncLayout();
     this.pen?.update();
   }
@@ -888,7 +890,7 @@ export class Sheet {
 
   private selectLeaf(leaf: string, focus: boolean): void {
     if (leaf === this.activeLeaf) {
-      if (this.isNarrow() && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
+      if (this.narrow && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
       return;
     }
     const left = this.activeLeaf;
@@ -904,7 +906,7 @@ export class Sheet {
     }
     this.sweep(left);
     this.wantsFocus = focus;
-    if (this.isNarrow()) this.setSidebarCollapsed(true);
+    if (this.narrow) this.setSidebarCollapsed(true);
     this.draw();
   }
 

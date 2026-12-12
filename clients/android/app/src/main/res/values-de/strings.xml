@@ -99,6 +99,7 @@
     <string name="settings">Einstellungen</string>
     <string name="dosi">Dosi</string>
     <string name="notes">Notizen</string>
+    <string name="notes_export_failed">Die Datei konnte nicht gesichert werden. Versuche einen anderen Speicherort.</string>
     <string name="machines">Rechner</string>
     <string name="next_to_sessions">Neben Sessions</string>
     <string name="bar_no_place">Ohne</string>
