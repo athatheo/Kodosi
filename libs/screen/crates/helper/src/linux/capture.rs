@@ -1,7 +1,7 @@
 use std::{
     cell::RefCell,
-    collections::HashMap,
-    os::fd::{BorrowedFd, OwnedFd},
+    collections::{HashMap, hash_map::Entry},
+    os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd},
     ptr::NonNull,
     rc::Rc,
     sync::Arc,
@@ -229,21 +229,19 @@ impl Shown {
                     drawing.borrow().failed(&problem);
                 }
             })
-            .param_changed(|_, drawing, id, param| {
-                if id == ParamType::Format.as_raw()
-                    && let Some(param) = param
-                {
-                    drawing.borrow_mut().negotiated(param);
+            .param_changed(|stream, drawing, id, param| {
+                if id == ParamType::Format.as_raw() {
+                    drawing.borrow_mut().negotiated(stream, param);
                 }
             })
             .remove_buffer(|_, drawing, buffer| drawing.borrow_mut().removed(buffer))
             .process(|stream, drawing| {
                 let copies = drawing.try_borrow_mut().is_ok_and(|mut drawing| {
                     drawing.take(stream);
-                    drawing.wants_copies()
+                    drawing.take_copy_request()
                 });
                 if copies {
-                    copy(stream);
+                    request_copies(stream, drawing);
                 }
             })
             .register()
@@ -284,29 +282,30 @@ impl Shown {
         let copies = {
             let mut drawing = self.drawing.borrow_mut();
             change(&mut drawing);
-            drawing.wants_copies()
+            drawing.take_copy_request()
         };
         if copies {
-            copy(&self.stream);
+            request_copies(&self.stream, &self.drawing);
         }
     }
 }
 
-fn copy(stream: &pw::stream::Stream) {
-    let Some(format) = format(None) else {
+fn request_copies(stream: &pw::stream::Stream, drawing: &RefCell<Drawing>) {
+    // Updating parameters can synchronously call back into the drawing.
+    let bytes = format(None);
+    if let Some(param) = bytes.as_deref().and_then(Pod::from_bytes)
+        && stream.update_params(&mut [param]).is_ok()
+    {
         return;
-    };
-    if let Some(format) = Pod::from_bytes(&format) {
-        drop(stream.update_params(&mut [format]));
     }
+    drawing
+        .borrow()
+        .failed("PipeWire could not switch to shared memory");
 }
 
 impl Drop for Shown {
     fn drop(&mut self) {
-        if let Some(held) = self.drawing.borrow_mut().held.take() {
-            // SAFETY: `held` was dequeued from this stream and has not been queued back.
-            unsafe { self.stream.queue_raw_buffer(held.as_ptr()) };
-        }
+        self.drawing.borrow_mut().release(&self.stream);
         drop(self.stream.disconnect());
     }
 }
@@ -319,6 +318,20 @@ struct Format {
     linear: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transfer {
+    Import,
+    RequestCopies,
+    Copies,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Plane {
+    fd: RawFd,
+    offset: u32,
+    pitch: u32,
+}
+
 struct Drawing {
     wanted: Wanted,
     frames: Arc<Frames>,
@@ -327,9 +340,8 @@ struct Drawing {
     first: Option<(u32, u32)>,
     scale: f64,
     held: Option<NonNull<pw_sys::pw_buffer>>,
-    imported: HashMap<NonNull<pw_sys::pw_buffer>, Imported>,
-    unimportable: bool,
-    wants_copies: bool,
+    imported: HashMap<NonNull<pw_sys::pw_buffer>, (Plane, Imported)>,
+    transfer: Transfer,
     resizer: Resizer,
     scaled: Vec<u8>,
     fresh: bool,
@@ -352,8 +364,7 @@ impl Drawing {
             scale: 1.0,
             held: None,
             imported: HashMap::new(),
-            unimportable: false,
-            wants_copies: false,
+            transfer: Transfer::Import,
             resizer: Resizer::new(),
             scaled: Vec::new(),
             fresh: true,
@@ -383,11 +394,30 @@ impl Drawing {
         self.draw(1.0);
     }
 
-    fn wants_copies(&mut self) -> bool {
-        std::mem::take(&mut self.wants_copies)
+    fn take_copy_request(&mut self) -> bool {
+        if self.transfer != Transfer::RequestCopies {
+            return false;
+        }
+        self.transfer = Transfer::Copies;
+        true
     }
 
-    fn negotiated(&mut self, param: &Pod) {
+    fn release(&mut self, stream: &pw::stream::Stream) {
+        if let Some(held) = self.held.take() {
+            // SAFETY: this buffer is still dequeued from this stream.
+            unsafe { stream.queue_raw_buffer(held.as_ptr()) };
+        }
+    }
+
+    fn negotiated(&mut self, stream: &pw::stream::Stream, param: Option<&Pod>) {
+        // A redraw can arrive between negotiation and the first new frame.
+        // Both the held pixels and borrowed GPU surfaces use the old layout.
+        self.release(stream);
+        self.imported.clear();
+        self.format = None;
+        let Some(param) = param else {
+            return;
+        };
         let mut info = VideoInfoRaw::new();
         if info.parse(param).is_err() {
             return;
@@ -401,6 +431,9 @@ impl Drawing {
             }
         };
         let size = info.size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
         self.format = Some(Format {
             width: size.width,
             height: size.height,
@@ -444,7 +477,10 @@ impl Drawing {
             // SAFETY: `buffer` is dequeued, and `lent` is not used after `buffer` is queued back.
             let lent = unsafe { Lent::of(buffer) };
             self.pointer.look(&lent, scale, self.wanted.origin);
-            if lent.shows_video() {
+            if self
+                .format
+                .is_some_and(|format| lent.video(format).is_some())
+            {
                 changed = (changed + lent.changed(self.format)).min(1.0);
                 if let Some(older) = newest.replace(buffer) {
                     // SAFETY: `older` was dequeued from `stream` and has not been queued back.
@@ -458,10 +494,8 @@ impl Drawing {
         let Some(newest) = newest else {
             return;
         };
-        if let Some(earlier) = self.held.replace(newest) {
-            // SAFETY: `earlier` was dequeued from `stream` and has not been queued back.
-            unsafe { stream.queue_raw_buffer(earlier.as_ptr()) };
-        }
+        self.release(stream);
+        self.held = Some(newest);
         self.draw(changed);
     }
 
@@ -481,75 +515,69 @@ impl Drawing {
         }
         // SAFETY: `held` stays dequeued while `lent` is in use.
         let lent = unsafe { Lent::of(held) };
-        if let Some(buffer) = lent.dmabuf(format) {
-            if !self.unimportable {
-                let changed = if std::mem::take(&mut self.fresh) {
-                    1.0
-                } else {
-                    changed
-                };
-                self.unimportable = !self.draw_imported(held, &buffer, changed);
-                if self.unimportable {
-                    self.imported.clear();
-                    self.wants_copies = true;
-                }
-            }
-            return;
-        }
-        let Some((pixels, stride)) = lent.pixels(format) else {
+        let Some(video) = lent.video(format) else {
             return;
         };
-        let changed = if std::mem::take(&mut self.fresh) {
+        let changed = if std::mem::take(&mut self.fresh) || matches!(video, Image::Black) {
             1.0
         } else {
             changed
         };
-        let (width, height) = (
-            usize::try_from(format.width).unwrap_or_default(),
-            usize::try_from(format.height).unwrap_or_default(),
-        );
         let (crop, region) = self.crop(format);
         let target = (self.wanted.width, self.wanted.height);
-        if region.is_none() && target == (format.width, format.height) && stride == width * 4 {
-            if !format.red_first {
-                self.frames.encode(
-                    Picture::Pixels {
-                        bgra: pixels,
-                        width,
-                        height,
-                    },
-                    None,
-                    changed,
-                );
+        let (width, height) = (target.0 as usize, target.1 as usize);
+        let bgra = match video {
+            Image::Dma(buffer)
+                if self.transfer == Transfer::Import
+                    && self.draw_imported(held, &buffer, crop, region, changed) =>
+            {
                 return;
             }
-            self.scaled.clear();
-            self.scaled.extend_from_slice(&pixels[..width * height * 4]);
-        } else {
-            let Ok(row) = u32::try_from(stride / 4) else {
-                return;
-            };
-            if !frames::scale(
-                pixels,
-                (row, format.height),
-                crop,
-                target,
-                &mut self.resizer,
-                &mut self.scaled,
-            ) {
+            Image::Dma(_) | Image::NeedsCopy => {
+                if self.transfer == Transfer::Import {
+                    self.imported.clear();
+                    self.transfer = Transfer::RequestCopies;
+                }
                 return;
             }
-        }
-        if format.red_first {
-            for pixel in self.scaled.as_chunks_mut::<4>().0 {
-                pixel.swap(0, 2);
+            Image::Black => {
+                self.scaled.clear();
+                self.scaled.resize(width * height * 4, 0);
+                &self.scaled[..]
             }
-        }
+            Image::Pixels(pixels, row) => {
+                let direct =
+                    region.is_none() && target == (format.width, format.height) && row == target.0;
+                if direct && !format.red_first {
+                    pixels
+                } else {
+                    if direct {
+                        self.scaled.clear();
+                        self.scaled.extend_from_slice(pixels);
+                    } else if !frames::scale(
+                        pixels,
+                        (row, format.height),
+                        crop,
+                        target,
+                        &mut self.resizer,
+                        &mut self.scaled,
+                    ) {
+                        return;
+                    }
+                    if format.red_first {
+                        for pixel in self.scaled.as_chunks_mut::<4>().0 {
+                            pixel.swap(0, 2);
+                        }
+                    }
+                    &self.scaled[..]
+                }
+            }
+        };
         self.frames.encode(
             Picture::Pixels {
-                bgra: &self.scaled,
-                width: usize::try_from(target.0).unwrap_or_default(),
-                height: usize::try_from(target.1).unwrap_or_default(),
+                bgra,
+                width,
+                height,
             },
             region,
             changed,
@@ -560,27 +588,31 @@ impl Drawing {
         &mut self,
         held: NonNull<pw_sys::pw_buffer>,
         buffer: &Dmabuf<'_>,
+        crop: Crop,
+        region: Option<Region>,
         changed: f64,
     ) -> bool {
-        let Some(format) = self.format else {
-            return false;
+        // A producer can change the plane within a recycled PipeWire buffer.
+        let plane = Plane {
+            fd: buffer.fd.as_raw_fd(),
+            offset: buffer.offset,
+            pitch: buffer.pitch,
         };
-        if !self.imported.contains_key(&held) {
-            let Some(imported) = self.frames.import(buffer) else {
-                return false;
-            };
-            self.imported.insert(held, imported);
-        }
-        let Some(imported) = self.imported.get(&held) else {
-            return false;
+        let imported = match self.imported.entry(held) {
+            Entry::Occupied(entry) if entry.get().0 == plane => entry.into_mut(),
+            entry => {
+                let Some(imported) = self.frames.import(buffer) else {
+                    return false;
+                };
+                entry.insert_entry((plane, imported)).into_mut()
+            }
         };
-        let (crop, region) = self.crop(format);
         let size = (
             usize::try_from(self.wanted.width).unwrap_or_default(),
             usize::try_from(self.wanted.height).unwrap_or_default(),
         );
         self.frames
-            .encode_imported(imported, crop, size, region, changed)
+            .encode_imported(&imported.1, crop, size, region, changed)
     }
 
     fn crop(&self, format: Format) -> (Crop, Option<Region>) {
@@ -590,6 +622,13 @@ impl Drawing {
             (f64::from(format.width), f64::from(format.height)),
         )
     }
+}
+
+enum Image<'a> {
+    Black,
+    Dma(Dmabuf<'a>),
+    NeedsCopy,
+    Pixels(&'a [u8], u32),
 }
 
 struct Lent<'b> {
@@ -614,12 +653,6 @@ impl Lent<'_> {
         Some(unsafe { &*self.buffer.datas })
     }
 
-    fn chunk(&self) -> Option<&spa_sys::spa_chunk> {
-        let data = self.data()?;
-        // SAFETY: `chunk` is null or points to a chunk that lives as long as the buffer.
-        unsafe { data.chunk.as_ref() }
-    }
-
     fn meta(&self, kind: u32) -> Option<(NonNull<u8>, usize)> {
         let buffer = std::ptr::from_ref(self.buffer).cast_mut();
         // SAFETY: the buffer is valid, and the lookup only reads it.
@@ -628,60 +661,74 @@ impl Lent<'_> {
         Some((data, usize::try_from(meta.size).ok()?))
     }
 
-    fn shows_video(&self) -> bool {
-        let corrupted = self
+    fn video(&self, format: Format) -> Option<Image<'_>> {
+        let flags = self
             .meta(spa_sys::SPA_META_Header)
             .filter(|(_, size)| *size >= size_of::<spa_sys::spa_meta_header>())
-            .is_some_and(|(header, _)| {
+            .map_or(0, |(header, _)| {
                 // SAFETY: the metadata holds a header.
-                let header = unsafe { read::<spa_sys::spa_meta_header>(header, 0) };
-                header.flags & spa_sys::SPA_META_HEADER_FLAG_CORRUPTED != 0
+                unsafe { read::<spa_sys::spa_meta_header>(header, 0) }.flags
             });
-        !corrupted
-            && self.chunk().is_some_and(|chunk| {
-                chunk.size > 0 && chunk.flags & spa_sys::SPA_CHUNK_FLAG_CORRUPTED.cast_signed() == 0
-            })
-    }
-
-    fn dmabuf(&self, format: Format) -> Option<Dmabuf<'_>> {
         let data = self.data()?;
-        if data.type_ != spa_sys::SPA_DATA_DmaBuf || !format.linear {
-            return None;
-        }
-        let chunk = self.chunk()?;
-        let fd = i32::try_from(data.fd).ok().filter(|fd| *fd >= 0)?;
-        Some(Dmabuf {
-            // SAFETY: the stream keeps the buffer's descriptor open while the buffer is dequeued.
-            fd: unsafe { BorrowedFd::borrow_raw(fd) },
-            width: format.width,
-            height: format.height,
-            offset: chunk.offset,
-            pitch: u32::try_from(chunk.stride).ok()?,
-            modifier: LINEAR,
-            red_first: format.red_first,
-        })
-    }
-
-    fn pixels(&self, format: Format) -> Option<(&[u8], usize)> {
-        let data = self.data()?;
-        let chunk = self.chunk()?;
-        let width = usize::try_from(format.width).ok()?;
-        let height = usize::try_from(format.height).ok()?;
-        let stride = match usize::try_from(chunk.stride) {
-            Ok(stride) if stride >= width * 4 => stride,
-            _ => width * 4,
-        };
-        let offset = usize::try_from(chunk.offset).ok()?;
-        let length = stride.checked_mul(height)?;
-        if data.data.is_null()
-            || offset.checked_add(length)? > usize::try_from(data.maxsize).ok()?
+        // SAFETY: the descriptor lives for the duration of the dequeued buffer.
+        let chunk = unsafe { data.chunk.as_ref() }?;
+        if flags & spa_sys::SPA_META_HEADER_FLAG_CORRUPTED != 0
+            || chunk.flags & spa_sys::SPA_CHUNK_FLAG_CORRUPTED.cast_signed() != 0
         {
             return None;
         }
-        // SAFETY: the stream mapped `maxsize` bytes at `data`, and `offset + length` fits in them.
-        let pixels =
-            unsafe { std::slice::from_raw_parts(data.data.cast::<u8>().add(offset), length) };
-        Some((pixels, stride))
+        if flags & spa_sys::SPA_META_HEADER_FLAG_GAP != 0
+            || chunk.flags & spa_sys::SPA_CHUNK_FLAG_EMPTY.cast_signed() != 0
+        {
+            return Some(Image::Black);
+        }
+        // PipeWire permits both byte counts to be zero for DMA-BUF. Only
+        // import a known layout. Never interpret a tiled plane as mapped BGRA.
+        if data.type_ == spa_sys::SPA_DATA_DmaBuf {
+            let pitch = u32::try_from(chunk.stride).unwrap_or_default();
+            let Ok(fd) = i32::try_from(data.fd) else {
+                return Some(Image::NeedsCopy);
+            };
+            if !format.linear || fd < 0 || pitch < format.width.saturating_mul(4) {
+                return Some(Image::NeedsCopy);
+            }
+            return Some(Image::Dma(Dmabuf {
+                // SAFETY: the stream keeps this descriptor open until the buffer is returned.
+                fd: unsafe { BorrowedFd::borrow_raw(fd) },
+                width: format.width,
+                height: format.height,
+                offset: chunk.offset,
+                pitch,
+                modifier: LINEAR,
+                red_first: format.red_first,
+            }));
+        }
+        if !matches!(
+            data.type_,
+            spa_sys::SPA_DATA_MemFd | spa_sys::SPA_DATA_MemPtr
+        ) || data.data.is_null()
+        {
+            return None;
+        }
+        let row = format.width.checked_mul(4)?;
+        let stride = match chunk.stride {
+            0 => row,
+            stride => u32::try_from(stride).ok()?,
+        };
+        let length = stride.checked_mul(format.height)?;
+        let offset = chunk.offset.checked_rem(data.maxsize)?;
+        if stride < row
+            || !stride.is_multiple_of(4)
+            || length > chunk.size
+            || length > data.maxsize - offset
+        {
+            return None;
+        }
+        // SAFETY: the full image is within both the valid chunk and the mapping.
+        let pixels = unsafe {
+            std::slice::from_raw_parts(data.data.cast::<u8>().add(offset as usize), length as usize)
+        };
+        Some(Image::Pixels(pixels, stride / 4))
     }
 
     fn changed(&self, format: Option<Format>) -> f64 {
@@ -1054,6 +1101,125 @@ fn serialize(object: Object) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FRAME: Format = Format {
+        width: 2,
+        height: 2,
+        red_first: false,
+        linear: true,
+    };
+
+    fn with_plane(kind: u32, mut chunk: spa_sys::spa_chunk, check: impl FnOnce(Lent<'_>)) {
+        let file = std::fs::File::open("/dev/null").unwrap();
+        let mut bytes = [0_u8; 32];
+        let mut data = spa_sys::spa_data {
+            type_: kind,
+            flags: 0,
+            fd: i64::from(file.as_raw_fd()),
+            mapoffset: 0,
+            maxsize: if kind == spa_sys::SPA_DATA_DmaBuf {
+                0
+            } else {
+                32
+            },
+            data: bytes.as_mut_ptr().cast(),
+            chunk: &raw mut chunk,
+        };
+        let buffer = spa_sys::spa_buffer {
+            n_metas: 0,
+            n_datas: 1,
+            metas: std::ptr::null_mut(),
+            datas: &raw mut data,
+        };
+        check(Lent { buffer: &buffer });
+    }
+
+    #[test]
+    fn a_gpu_frame_does_not_have_to_advertise_a_byte_count() {
+        let chunk = spa_sys::spa_chunk {
+            offset: 0,
+            size: 0,
+            stride: 8,
+            flags: 0,
+        };
+        with_plane(spa_sys::SPA_DATA_DmaBuf, chunk, |lent| {
+            assert!(matches!(lent.video(FRAME), Some(Image::Dma(_))))
+        });
+        with_plane(spa_sys::SPA_DATA_MemFd, chunk, |lent| {
+            assert!(lent.video(FRAME).is_none())
+        });
+    }
+
+    #[test]
+    fn a_short_plane_must_not_fill_the_picture_from_old_bytes() {
+        let chunk = spa_sys::spa_chunk {
+            offset: 0,
+            size: 8,
+            stride: 8,
+            flags: 0,
+        };
+        with_plane(spa_sys::SPA_DATA_MemFd, chunk, |lent| {
+            assert!(lent.video(FRAME).is_none())
+        });
+    }
+
+    #[test]
+    fn cursor_updates_and_neutral_frames_do_not_replay_old_pixels() {
+        let chunk = spa_sys::spa_chunk {
+            offset: 0,
+            size: 16,
+            stride: 8,
+            flags: 0,
+        };
+        for kind in [spa_sys::SPA_DATA_MemFd, spa_sys::SPA_DATA_DmaBuf] {
+            let flags = spa_sys::SPA_CHUNK_FLAG_CORRUPTED.cast_signed();
+            with_plane(kind, spa_sys::spa_chunk { flags, ..chunk }, |lent| {
+                assert!(lent.video(FRAME).is_none())
+            });
+            let flags = spa_sys::SPA_CHUNK_FLAG_EMPTY.cast_signed();
+            with_plane(kind, spa_sys::spa_chunk { flags, ..chunk }, |lent| {
+                assert!(matches!(lent.video(FRAME), Some(Image::Black)))
+            });
+        }
+        with_plane(spa_sys::SPA_DATA_DmaBuf, chunk, |lent| {
+            assert!(matches!(
+                lent.video(Format {
+                    linear: false,
+                    ..FRAME
+                }),
+                Some(Image::NeedsCopy)
+            ));
+        });
+    }
+
+    #[test]
+    fn a_mapped_picture_must_fit_at_its_offset_with_valid_rows() {
+        for (offset, stride, size, valid) in [
+            (0, 8, 16, true),
+            (16, 8, 16, true),
+            (17, 8, 16, false),
+            (33, 0, 16, true),
+            (0, -8, 16, false),
+            (0, 4, 16, false),
+            (0, 9, 18, false),
+            (0, 12, 24, true),
+            (0, 12, 16, false),
+        ] {
+            let chunk = spa_sys::spa_chunk {
+                offset,
+                size,
+                stride,
+                flags: 0,
+            };
+            with_plane(spa_sys::SPA_DATA_MemPtr, chunk, |lent| {
+                assert_eq!(
+                    matches!(lent.video(FRAME), Some(Image::Pixels(_, _))),
+                    valid,
+                    "{chunk:?}"
+                );
+            });
+        }
+    }
 
     fn negotiated(modifier: Option<Value>) -> Vec<u8> {
         let mut object = spa::pod::object!(
