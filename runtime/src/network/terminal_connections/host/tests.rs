@@ -285,6 +285,56 @@ async fn an_interrupt_does_not_wait_for_the_host_to_prepare_a_recovery_snapshot(
         Ok(HostRequest::Control { control: TerminalControl::Input { bytes }, .. }) if bytes == b"\x03"));
 }
 
+#[tokio::test]
+async fn a_browser_opened_during_a_route_change_offers_only_the_current_media_flow_once() {
+    let lanes = super::super::peers::tests::local_lanes().await;
+    for direct in [true, false] {
+        let (requests, mut commands) = mpsc::channel(4);
+        let (mut viewer, _output, mut stream) = stream_pair(&requests).await;
+        stream.live = true;
+        let (route, link) = watch::channel(lanes.host.media());
+        stream.link = link;
+        if direct {
+            // A new link became available before the open was handled.
+            stream.link.mark_changed();
+        }
+        let pipe = Uuid::now_v7();
+        stream
+            .received(Frame::PipeOpen {
+                pipe,
+                key: crate::canvas::BROWSER_PIPE.into(),
+                name: "Ada".into(),
+            })
+            .await
+            .unwrap();
+        let (_input, _frames) = answer_pipe(&mut commands).await;
+        if !direct {
+            // The direct link failed after opening, before its offer was sent.
+            assert!(matches!(
+                stream.pipes.queued.front(),
+                Some(Frame::MediaOffer { .. })
+            ));
+            route.send(None).unwrap();
+        }
+        let mut serving = std::pin::pin!(stream.serve());
+        assert!(futures_util::poll!(&mut serving).is_pending());
+        let mut offers = 0;
+        while let std::task::Poll::Ready(frame) =
+            futures_util::poll!(std::pin::pin!(viewer.receive()))
+        {
+            match frame.unwrap().unwrap().0 {
+                Frame::MediaOffer { pipe: id, .. } => {
+                    assert_eq!(id, pipe);
+                    offers += 1;
+                }
+                Frame::Heartbeat { .. } => {}
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(offers, usize::from(direct));
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_busy_canvas_allows_a_due_terminal_snapshot_to_drain() {
     for live in [false, true] {

@@ -749,6 +749,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             tokio::select! {
                 biased;
                 () = self.controller.authorization.cancelled() => return Ok(()),
+                Ok(()) = self.link.changed() => self.pipes.relink(self.link.borrow_and_update().as_ref()),
                 Some((offset, accepted)) = self.inputs.next(), if !self.inputs.is_empty() => {
                     if !accepted {
                         return Err(Error::Text(text!("The terminal did not accept input from this connection.")));
@@ -819,7 +820,6 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                 }
                 () = self.pipes.read(), if self.pipes.listening() => {}
-                Ok(()) = self.link.changed() => self.pipes.relink(self.link.borrow_and_update().as_ref()),
                 () = async { tokio::time::sleep_until(snapshot.unwrap_or_else(tokio::time::Instant::now)).await }, if snapshot.is_some() => {}
             }
         }
@@ -843,7 +843,8 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn send_ready(&mut self, remaining: &mut usize) -> Result<Option<End>> {
-        while *remaining > 0 {
+        // Rebuild media offers before sending anything queued for the old route.
+        while *remaining > 0 && !self.link.has_changed().unwrap_or(false) {
             if self
                 .snapshot_at()
                 .is_some_and(|at| at <= tokio::time::Instant::now())
@@ -1219,14 +1220,18 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                 }));
             }
-            Frame::PipeOpen { pipe, key, name } => self.pipes.open(
-                pipe,
-                key,
-                name,
-                self.controller.connection,
-                self.requests,
-                self.link.borrow().as_ref(),
-            ),
+            Frame::PipeOpen { pipe, key, name } => {
+                // A pending route change will link every open pipe together.
+                let media = self.link.borrow();
+                self.pipes.open(
+                    pipe,
+                    key,
+                    name,
+                    self.controller.connection,
+                    self.requests,
+                    media.as_ref().filter(|_| !media.has_changed()),
+                );
+            }
             Frame::PipeData { pipe, more, part } => self.pipes.accept(pipe, more, part)?,
             Frame::PipeClose { pipe } => self.pipes.close(pipe),
             frame @ Frame::PathOffer { .. } => self.finder.heard(frame),
