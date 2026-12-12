@@ -479,13 +479,14 @@ internal class VideoDecoder(
         try {
             if (key) {
                 again = null
-                val stream = type.pictureSize(bytes)?.let { Stream(type, it) }
-                if (stream != null && stream != configured) {
+                val size = type.pictureSize(bytes) ?: return false
+                val stream = Stream(type, size)
+                if (stream != configured) {
                     reset()
                     start = Keyframe(bytes.copied(), stream)
                     create(stream)
                 }
-            } else if (waiting) {
+            } else if (waiting || configured?.codec != type) {
                 return false
             }
             val current = checkNotNull(codec)

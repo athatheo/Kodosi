@@ -14,6 +14,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +69,18 @@ class VideoDecoderTest {
             }
         }
         assertEquals(listOf(SOFTWARE_H264), asked.toList())
+    }
+
+    @Test
+    fun aBrokenReplacementAndDeltasFromAnotherCodecRequestRecovery() {
+        VideoDecoder(reader.surface, {}, rendered = {}, refused = {}, lost = {}).use { decoder ->
+            val size = IntSize(160, 96)
+            assertEquals(size, stream(decoder, SMALLER, size))
+            val truncated = frame(SMALLER).apply { limit(24) }
+            assertFalse(decoder.frame(truncated, key = true, VideoCodec.H264))
+            assertFalse(decoder.frame(frame(HEVC), key = false, VideoCodec.HEVC))
+            assertEquals(size, stream(decoder, SMALLER, size))
+        }
     }
 
     @Test

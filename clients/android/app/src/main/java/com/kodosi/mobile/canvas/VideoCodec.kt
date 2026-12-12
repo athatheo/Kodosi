@@ -4,7 +4,6 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import androidx.compose.ui.unit.IntSize
 import com.kodosi.mobile.runtime.fields
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlinx.serialization.json.JsonObject
 
@@ -12,23 +11,40 @@ internal enum class VideoCodec(val wire: Int, val mime: String) {
     H264(0, MediaFormat.MIMETYPE_VIDEO_AVC),
     HEVC(1, MediaFormat.MIMETYPE_VIDEO_HEVC);
 
+    // Kodosi sends a self-contained keyframe. Stop at its first slice so a
+    // large picture does not have to be scanned or copied to read the format.
     fun pictureSize(frame: ByteBuffer): IntSize? {
-        var index = frame.position() + 3
+        val hevc = this == HEVC
+        val sps = if (hevc) HEVC_SEQUENCE else H264_SEQUENCE
+        val pps = if (hevc) HEVC_PICTURE else H264_PICTURE
+        var hasVideoSet = !hevc
+        var hasPictureSet = false
+        var size: IntSize? = null
+        var index = frame.headerFrom(frame.position())
         while (index < frame.limit()) {
-            if (frame[index - 1] == 1.toByte() && frame[index - 2] == 0.toByte() && frame[index - 3] == 0.toByte()) {
-                val header = frame[index].toInt()
-                val size = when {
-                    this == H264 && (header and 0x1f) == H264_SEQUENCE ->
-                        runCatching { Bits(payload(frame, index + 1)).h264Size() }
+            val header = frame[index].toInt()
+            val unit = if (hevc) (header shr 1) and 0x3f else header and 0x1f
+            val from = index + if (hevc) 2 else 1
+            if (from >= frame.limit()) return null
+            val slice = if (hevc) unit < 32 else unit == 1 || unit == 5
+            if (slice) return size?.takeIf { hasVideoSet && hasPictureSet }
+            val next = frame.headerFrom(from)
+            if (next == frame.limit()) return null
+            var end = next - 3
+            while (end > from && frame[end - 1] == 0.toByte()) end--
+            if (end <= from) return null
+            when (unit) {
+                HEVC_VIDEO -> hasVideoSet = true
 
-                    this == HEVC && ((header shr 1) and 0x3f) == HEVC_SEQUENCE ->
-                        runCatching { Bits(payload(frame, index + 2)).hevcSize() }
+                pps -> hasPictureSet = true
 
-                    else -> null
+                sps -> {
+                    val bits = Bits(frame, from, end)
+                    size = runCatching { if (hevc) bits.hevcSize() else bits.h264Size() }
+                        .getOrNull()?.takeIf { it.width > 0 && it.height > 0 } ?: return null
                 }
-                if (size != null) return size.getOrNull()?.takeIf { it.width > 0 && it.height > 0 }
             }
-            index++
+            index = next
         }
         return null
     }
@@ -51,21 +67,23 @@ internal enum class VideoCodec(val wire: Int, val mime: String) {
 }
 
 private const val H264_SEQUENCE = 7
+private const val H264_PICTURE = 8
+private const val HEVC_VIDEO = 32
 private const val HEVC_SEQUENCE = 33
+private const val HEVC_PICTURE = 34
 private const val GENERAL_PROFILE_TIER_LEVEL = 96
 private const val SUB_LAYER_PROFILE = 88
 private val profilesWithChromaFormat = setOf(100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)
 
-private fun payload(frame: ByteBuffer, from: Int): ByteArray {
-    val payload = ByteArrayOutputStream()
-    var zeros = 0
-    for (index in from until frame.limit()) {
-        val byte = frame[index].toInt() and 0xff
-        if (zeros >= 2 && byte < 3) break
-        if (zeros < 2 || byte != 3) payload.write(byte)
-        zeros = if (byte == 0) zeros + 1 else 0
+private fun ByteBuffer.headerFrom(from: Int): Int {
+    var at = from + 2
+    while (at < limit()) {
+        if (get(at) == 1.toByte() && get(at - 1) == 0.toByte() && get(at - 2) == 0.toByte()) {
+            return at + 1
+        }
+        at++
     }
-    return payload.toByteArray()
+    return limit()
 }
 
 private fun Bits.h264Size(): IntSize {
@@ -115,11 +133,14 @@ private fun Bits.hevcSize(): IntSize {
     val subLayers = bits(3)
     flag()
     skip(GENERAL_PROFILE_TIER_LEVEL)
-    val present = List(subLayers) { flag() to flag() }
-    if (subLayers > 0) skip(2 * (8 - subLayers))
-    for ((profile, level) in present) {
-        if (profile) skip(SUB_LAYER_PROFILE)
-        if (level) skip(8)
+    if (subLayers > 0) {
+        // Two presence bits per sublayer, padded to eight pairs.
+        val flags = bits(16)
+        repeat(subLayers) { index ->
+            val pair = flags shr (14 - 2 * index)
+            if (pair and 2 != 0) skip(SUB_LAYER_PROFILE)
+            if (pair and 1 != 0) skip(8)
+        }
     }
     ue()
     val chroma = ue()
@@ -141,15 +162,36 @@ private fun Bits.skipScalingList(size: Int) {
     }
 }
 
-private class Bits(private val bytes: ByteArray) {
-    private var position = 0
+private class Bits(private val bytes: ByteBuffer, private var at: Int, private val end: Int) {
+    private var zeros = 0
+    private var current = 0
+    private var left = 0
+
+    private fun nextByte(): Int {
+        require(at < end)
+        var byte = bytes[at++].toInt() and 0xff
+        if (zeros == 2 && byte == 3) {
+            // Skip the emulation prevention byte in the encoded parameter set.
+            require(at < end)
+            byte = bytes[at++].toInt() and 0xff
+            zeros = 0
+        }
+        zeros = if (byte == 0) zeros + 1 else 0
+        return byte
+    }
 
     fun bits(count: Int): Int {
         var value = 0
-        repeat(count) {
-            val bit = (bytes[position shr 3].toInt() shr (7 - (position and 7))) and 1
-            value = (value shl 1) or bit
-            position++
+        var remaining = count
+        while (remaining > 0) {
+            if (left == 0) {
+                current = nextByte()
+                left = 8
+            }
+            val take = minOf(remaining, left)
+            left -= take
+            remaining -= take
+            value = (value shl take) or ((current shr left) and ((1 shl take) - 1))
         }
         return value
     }
@@ -165,6 +207,6 @@ private class Bits(private val bytes: ByteArray) {
     fun se(): Int = ue().let { if (it % 2 == 1) (it + 1) / 2 else -(it / 2) }
 
     fun skip(count: Int) {
-        position += count
+        bits(count)
     }
 }
