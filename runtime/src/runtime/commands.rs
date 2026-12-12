@@ -632,6 +632,12 @@ impl Runtime {
     #[cfg(feature = "host")]
     fn provider(&mut self, command: &Command) -> Result<()> {
         self.job_capacity()?;
+        if matches!(
+            command,
+            Command::InstallAgent { .. } | Command::UpdateAgent { .. }
+        ) {
+            self.postpone_restart();
+        }
         let launcher = Arc::clone(&self.launcher);
         let command = command.clone();
         if let Command::ChooseAgent { change, .. } = &command {
@@ -1541,6 +1547,7 @@ impl Runtime {
         let services = self.services.clone();
         let room = self.links.room(id, folder.clone());
         let look = self.look.watch();
+        self.postpone_restart();
         self.creating.insert(id, command.clone());
         self.spawn(async move {
             let result = create_session(
@@ -2056,6 +2063,12 @@ impl Runtime {
             #[cfg(feature = "host")]
             Completion::Provider { command, result } if current => match result {
                 Ok(value) => {
+                    if matches!(
+                        command,
+                        Command::InstallAgent { .. } | Command::UpdateAgent { .. }
+                    ) {
+                        self.follow_installs();
+                    }
                     self.learn_agents(&command, &value);
                     self.emit(json!({"type":"provider.result", "requestId":command.request_id(), "operation":command.operation(), "result":value}));
                 }

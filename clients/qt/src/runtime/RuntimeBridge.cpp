@@ -102,7 +102,7 @@ void RuntimeBridge::startAsync(std::function<void(Result)> completion)
     const auto generation = ++m_nextGeneration;
     m_activeGeneration.store(generation, std::memory_order_release);
     std::thread([context = m_callbacks, generation, completion = std::move(completion)]() mutable {
-        const kodosi_callbacks_t callbacks { &RuntimeBridge::event, &RuntimeBridge::terminalData,
+        const kodosi_callbacks_t callbacks { &RuntimeBridge::runtimeEvent, &RuntimeBridge::terminalData,
             &RuntimeBridge::terminalControl, &RuntimeBridge::terminalConnectResult, &RuntimeBridge::terminalCheckpoint,
             &RuntimeBridge::videoFrame, &RuntimeBridge::videoMessage, &RuntimeBridge::videoStale,
             &RuntimeBridge::videoSound };
@@ -444,7 +444,7 @@ RuntimeBridge* RuntimeBridge::resolve(void* userdata) noexcept
 {
     return static_cast<CallbackContext*>(userdata)->bridge;
 }
-void RuntimeBridge::event(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept
+void RuntimeBridge::runtimeEvent(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept
 {
     std::lock_guard lock(static_cast<CallbackContext*>(userdata)->mutex);
     if (auto* bridge = resolve(userdata))

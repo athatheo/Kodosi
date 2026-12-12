@@ -1,4 +1,5 @@
 #include "app/ApplicationLifecycleModel.hpp"
+#include "platform/Presence.hpp"
 
 #include <QTest>
 
@@ -10,9 +11,50 @@ class ApplicationLifecycleModelTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void quietRestartChecksTheDesktopWhenThePackageArrives();
+    void activeInputBeatsAnOldIdleReport();
     void anOutdatedHostRestartsOnlyWhenItRunsInTheBackground();
     void anOutdatedHostThatComesBackIsRestartedOnlyOnce();
 };
+
+void ApplicationLifecycleModelTest::quietRestartChecksTheDesktopWhenThePackageArrives()
+{
+    kodosi::RuntimeBridge runtime;
+    bool quiet = false;
+    kodosi::ApplicationLifecycleModel model(
+        runtime, [](auto complete) { complete(kodosi::RuntimeBridge::Result {}); }, [](bool) {});
+    model.setQuietRestartCheck([&] { return quiet; });
+    model.beginInitialStart();
+    QTRY_COMPARE(model.state(), kodosi::ApplicationLifecycleModel::State::Ready);
+    model.applyRestart(true, 0);
+    model.setUpdateInstalled();
+    QVERIFY(!model.restartRequested());
+    model.setUpdatesAutomatically(false);
+    quiet = true;
+    model.applyRestart(true, 0);
+    QVERIFY(!model.restartRequested());
+    model.applyRestart(false, 1);
+    model.setUpdatesAutomatically(true);
+    QVERIFY(!model.restartRequested());
+    model.applyRestart(true, 0);
+    QVERIFY(model.restartsQuietly());
+}
+
+void ApplicationLifecycleModelTest::activeInputBeatsAnOldIdleReport()
+{
+    using namespace std::chrono_literals;
+    kodosi::PresenceFacts facts { .active = true,
+        .system = kodosi::PresenceSource::Input { .quiet = true, .readAgainIn = std::nullopt },
+        .kodosiInputAge = 1s };
+    auto now = kodosi::decidePresence(facts, 60s);
+    QCOMPARE(now.state, kodosi::Presence::Kodosi);
+    QCOMPARE(now.next, 59s);
+    facts.kodosiInputAge = 60s;
+    QCOMPARE(kodosi::decidePresence(facts, 60s).state, kodosi::Presence::Idle);
+    facts.kodosiInputAge = 0ms;
+    facts.away = true;
+    QCOMPARE(kodosi::decidePresence(facts, 60s).state, kodosi::Presence::Away);
+}
 
 void ApplicationLifecycleModelTest::anOutdatedHostRestartsOnlyWhenItRunsInTheBackground()
 {

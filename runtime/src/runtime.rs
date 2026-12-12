@@ -2085,6 +2085,8 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.follow_agents(&entries);
         #[cfg(feature = "host")]
+        self.sessions_changed_for_restart();
+        #[cfg(feature = "host")]
         self.tell_peers(&entries);
         #[cfg(feature = "host")]
         self.note_details(&self.session_details());
@@ -2160,8 +2162,13 @@ impl Runtime {
         }
     }
 
-    fn leave(&mut self) {
-        if !self.attention.left() {
+    fn person_changed(&mut self) {
+        let Some(present) = self.attention.person_changed() else {
+            return;
+        };
+        if present {
+            #[cfg(feature = "host")]
+            self.postpone_restart();
             return;
         }
         let now = tokio::time::Instant::now();
@@ -2194,7 +2201,7 @@ impl Runtime {
         if let Some(presence) = self.attention.changed_presence() {
             self.network.inner.link.present(presence);
         }
-        self.leave();
+        self.person_changed();
         let watched = self.watched();
         let now = tokio::time::Instant::now();
         let ended = self.attention.look(&watched);
@@ -2934,6 +2941,9 @@ impl Runtime {
             })
             .collect();
         self.restore.save(live);
+        if !self.restore.ready_for_update() {
+            self.postpone_restart();
+        }
     }
 
     #[cfg(feature = "host")]
@@ -3898,7 +3908,7 @@ impl Runtime {
             match serde_json::from_value::<crate::network::Elsewhere>(event.event) {
                 Ok(elsewhere) if heard => {
                     self.attention.hear_elsewhere(elsewhere);
-                    self.leave();
+                    self.person_changed();
                 }
                 Ok(_) => self.attention.lose_elsewhere(),
                 Err(error) => tracing::warn!(%error, "a presence notice was unreadable"),

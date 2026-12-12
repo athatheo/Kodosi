@@ -34,8 +34,9 @@ private final class UpdateDriver: AppUpdateDriver {
         ready?(true) { [weak self] in self?.installs += 1 }
     }
 
-    func started() -> AppUpdater {
-        let updater = AppUpdater(driver: self, info: ["SUFeedURL": "https://example.com", "SUPublicEDKey": "test"])
+    func started(locallyQuiet: @escaping () -> Bool = { true }) -> AppUpdater {
+        let updater = AppUpdater(driver: self, info: ["SUFeedURL": "https://example.com", "SUPublicEDKey": "test"],
+                                 locallyQuiet: locallyQuiet)
         updater.start()
         return updater
     }
@@ -77,4 +78,45 @@ private final class UpdateDriver: AppUpdateDriver {
     #expect(updater.waiting && !updater.restarting && driver.installs == 1)
     updater.restart()
     #expect(!updater.restartingQuietly && driver.installs == 2)
+}
+
+@MainActor
+@Test func `local input vetoes an outdated quiet report before install and termination`() {
+    @MainActor
+    final class Input {
+        var age = 90.0
+        var canSend = false
+        var retry: (@MainActor () -> Void)?
+    }
+    let input = Input()
+    let source = PresenceSource(
+        isActive: { true },
+        secondsSinceInput: { input.age },
+        after: { _, action in
+            input.retry = action
+            return {}
+        },
+        nextInput: { _ in {} },
+    )
+    let presence = PresenceReporter(source: source) { _ in input.canSend }
+    let driver = UpdateDriver()
+    let updater = driver.started { presence.quietForRestart }
+    updater.quiet = true
+    presence.connected(awaySeconds: 60)
+    #expect(!presence.quietForRestart)
+    input.canSend = true
+    input.retry?()
+    #expect(presence.quietForRestart)
+    input.age = 0
+    driver.stage()
+    #expect(driver.installs == 0 && updater.waiting)
+    updater.quiet = false
+    input.age = 90
+    updater.quiet = true
+    #expect(driver.installs == 1)
+    input.age = 0
+    #expect(!updater.canFinishQuietRestart(stops: 0, listening: false, working: false))
+    presence.disconnected()
+    input.age = 90
+    #expect(!presence.quietForRestart)
 }

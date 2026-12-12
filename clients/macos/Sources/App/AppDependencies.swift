@@ -128,7 +128,6 @@ final class AppDependencies {
          updateDriver: any AppUpdateDriver = NoopUpdateDriver(),
          listenDriver: any CallListenDriver = NoopListenDriver(), dosiDictation: ChatTalk = ChatTalk())
     {
-        updater = AppUpdater(driver: updateDriver)
         sessionNotifications = SessionNotifications(driver: notificationDriver)
         self.storageBootstrap = storageBootstrap
         let settings = DesktopSettings(defaults: defaults)
@@ -138,6 +137,7 @@ final class AppDependencies {
         presence = PresenceReporter(source: presenceSource) { [commands] state in
             CommandSink.didAcceptSynchronously(commands.send("app.presence", ["state": .string(state.rawValue)]))
         }
+        updater = AppUpdater(driver: updateDriver) { [presence] in presence.quietForRestart }
         let inbox = RuntimeEventInbox()
         self.inbox = inbox
         let runtime = RuntimeHandle(inbox: inbox)

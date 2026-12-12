@@ -450,7 +450,11 @@ impl Runtime {
                 self.dosi_live
                     .send_if_modified(|told| std::mem::replace(told, version) != version);
             }
-            self.power.dosi_works(self.dosi.works());
+            let working = self.dosi.works();
+            if working {
+                self.postpone_restart();
+            }
+            self.power.dosi_works(working);
         }
         #[cfg(feature = "host")]
         for typing in out.typing {

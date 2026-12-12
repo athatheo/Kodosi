@@ -59,11 +59,13 @@ final class AppUpdater {
 
     @ObservationIgnored private var install: (() -> Void)?
     @ObservationIgnored private let driver: any AppUpdateDriver
+    @ObservationIgnored private let locallyQuiet: () -> Bool
 
-    init(driver: any AppUpdateDriver = NoopUpdateDriver(), info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
+    init(driver: any AppUpdateDriver, info: [String: Any] = Bundle.main.infoDictionary ?? [:], locallyQuiet: @escaping () -> Bool) {
         configured = (info["SUFeedURL"] as? String)?.hasPrefix("https://") == true
             && (info["SUPublicEDKey"] as? String)?.isEmpty == false
         self.driver = driver
+        self.locallyQuiet = locallyQuiet
         driver.setHandlers(
             willInstallOnQuit: { [weak self] critical, install in
                 self?.willInstallOnQuit(critical: critical, install: install)
@@ -109,7 +111,7 @@ final class AppUpdater {
     }
 
     func canFinishQuietRestart(stops: Int, listening: Bool, working: Bool) -> Bool {
-        automatic && quiet && stops == 0 && !listening && !working
+        automatic && quiet && stops == 0 && !listening && !working && locallyQuiet()
     }
 
     /// A cancelled app quit keeps Sparkle's pending install available. A
@@ -122,7 +124,7 @@ final class AppUpdater {
     }
 
     private func restartIfQuiet() {
-        guard canAct, automatic, quiet, waiting else { return }
+        guard canAct, automatic, quiet, waiting, locallyQuiet() else { return }
         restartingQuietly = true
         restart()
     }

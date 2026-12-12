@@ -305,10 +305,9 @@ impl Attention {
             || self.elsewhere.here
     }
 
-    pub(super) fn left(&mut self) -> bool {
+    pub(super) fn person_changed(&mut self) -> Option<bool> {
         let present = self.person_present();
-        let was = std::mem::replace(&mut self.present, present);
-        was && !present
+        (std::mem::replace(&mut self.present, present) != present).then_some(present)
     }
 
     pub(super) fn hear_elsewhere(&mut self, elsewhere: Elsewhere) {

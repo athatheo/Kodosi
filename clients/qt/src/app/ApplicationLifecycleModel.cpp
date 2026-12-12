@@ -115,6 +115,11 @@ void ApplicationLifecycleModel::setUpdateInstalled()
     restartIfQuiet();
 }
 
+void ApplicationLifecycleModel::setQuietRestartCheck(std::function<bool()> check)
+{
+    m_locallyQuiet = std::move(check);
+}
+
 void ApplicationLifecycleModel::applyRestart(bool quiet, int stops)
 {
     m_restartQuiet = quiet && stops == 0;
@@ -137,7 +142,8 @@ void ApplicationLifecycleModel::restartIfQuiet()
 {
     if (!m_updatesAutomatically || !m_updateInstalled || !m_restartQuiet || m_state != State::Ready || m_restartRequested || m_stopping)
         return;
-    requestRestart(true);
+    if (m_locallyQuiet && m_locallyQuiet())
+        requestRestart(true);
 }
 
 void ApplicationLifecycleModel::offerRestart(const QString& launched, const QString& running)

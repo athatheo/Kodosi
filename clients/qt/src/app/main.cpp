@@ -249,6 +249,7 @@ int main(int argc, char* argv[])
         [&] { lifecycle.setUpdatesAutomatically(desktopSettings.updatesAutomatically()); });
     kodosi::SystemPresenceSource presenceSource;
     kodosi::PresenceReporter presence(runtime, presenceSource);
+    lifecycle.setQuietRestartCheck([&presence] { return presence.quietForRestart(); });
     presence.setActive(QGuiApplication::applicationState() == Qt::ApplicationActive);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &presence,
         [&](Qt::ApplicationState state) { presence.setActive(state == Qt::ApplicationActive); });
@@ -301,6 +302,7 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&runtime, &kodosi::RuntimeBridge::runningChanged, &app, [&](bool running) {
         if (!running) {
+            presence.disconnected();
             workspace.reset();
             canvas.reset();
             documents.closeAll();

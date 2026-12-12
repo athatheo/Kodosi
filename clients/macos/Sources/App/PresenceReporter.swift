@@ -52,6 +52,13 @@ final class PresenceReporter {
         update()
     }
 
+    /// Input can arrive after the host sent its quiet snapshot but before
+    /// the app handles an update or receives the termination request.
+    var quietForRestart: Bool {
+        guard let awaySeconds, reported == .idle || reported == .away else { return false }
+        return !absences.isEmpty || source.secondsSinceInput() >= awaySeconds
+    }
+
     func update() {
         guard let awaySeconds else { return }
         let sinceInput = source.secondsSinceInput()
@@ -64,8 +71,11 @@ final class PresenceReporter {
         case .away:
             wait(nil)
         }
-        if presence != reported, send(presence) {
+        guard presence != reported else { return }
+        if send(presence) {
             reported = presence
+        } else {
+            wait(source.after(1) { [weak self] in self?.update() })
         }
     }
 

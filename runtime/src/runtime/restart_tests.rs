@@ -48,3 +48,58 @@ fn a_restored_agent_only_continues_automatically_when_ready_in_time() {
         }
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn returning_even_between_ticks_revokes_the_cached_restart_and_needs_a_full_quiet_period() {
+    use crate::{network::BackendEvent, protocol::Presence};
+    use tokio_util::sync::CancellationToken;
+
+    let (mut runtime, _root) = super::super::tests::registry_fixture();
+    let client = Uuid::now_v7();
+    let lifetime = CancellationToken::new();
+    let quiet = |runtime: &Runtime| runtime.cached_events["system.restart"]["quiet"] == true;
+    let elsewhere = |runtime: &mut Runtime, here| {
+        runtime.network_event(BackendEvent {
+            generation: runtime.network.generation(),
+            user_id: None,
+            event: json!({"type":"network.presence","heard":true,"kodosi":false,"here":here}),
+        })
+    };
+    runtime.tell_restart();
+    for remote in [false, true] {
+        tokio::time::advance(QUIET_FOR).await;
+        runtime.tell_restart();
+        assert!(quiet(&runtime));
+        for here in [true, false] {
+            if remote {
+                elsewhere(&mut runtime, here);
+            } else {
+                let presence = if here {
+                    Presence::Kodosi
+                } else {
+                    Presence::Idle
+                };
+                runtime
+                    .attention
+                    .present(client, presence, lifetime.clone());
+                runtime.attend();
+            }
+            assert!(!quiet(&runtime));
+        }
+        runtime.tell_restart();
+        assert!(!quiet(&runtime));
+        tokio::time::advance(QUIET_FOR - Duration::from_millis(1)).await;
+        runtime.tell_restart();
+        assert!(!quiet(&runtime));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn switching_accounts_does_not_inherit_a_quiet_period() {
+    let (mut runtime, _root) = super::super::tests::registry_fixture();
+    runtime.tell_restart();
+    tokio::time::advance(QUIET_FOR).await;
+    runtime.restart.retell();
+    runtime.tell_restart();
+    assert_eq!(runtime.cached_events["system.restart"]["quiet"], false);
+}

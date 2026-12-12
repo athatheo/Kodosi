@@ -61,6 +61,8 @@ public:
 
     void apply(const QJsonObject& event);
     void setActive(bool active);
+    void disconnected();
+    [[nodiscard]] bool quietForRestart() const;
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -74,6 +76,7 @@ private:
     std::optional<Presence> m_reported;
     bool m_active = false;
 
+    [[nodiscard]] PresenceDecision decision() const;
     void decide();
 };
 

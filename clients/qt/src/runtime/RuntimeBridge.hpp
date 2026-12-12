@@ -200,7 +200,7 @@ private:
     void catchUp(std::uint64_t generation);
     void deliverEvent(const QByteArray& payload);
     static RuntimeBridge* resolve(void* userdata) noexcept;
-    static void event(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept;
+    static void runtimeEvent(const std::uint8_t* json, std::uintptr_t length, void* userdata) noexcept;
     static void terminalData(const char*, const char*, std::uint64_t, std::uint64_t, const std::uint8_t*,
         std::uintptr_t, void*) noexcept;
     static void terminalControl(
