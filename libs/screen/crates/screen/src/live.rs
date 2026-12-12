@@ -155,7 +155,6 @@ struct Seat {
     watching: bool,
     look: Option<Region>,
     has_sources: bool,
-    pressed: Pressed,
 }
 
 #[derive(Default)]
@@ -167,7 +166,13 @@ struct Pressed {
 }
 
 impl Pressed {
-    fn note(&mut self, input: &Input) {
+    fn idle(&self) -> bool {
+        self.button == MouseButton::None && self.keys.is_empty()
+    }
+
+    // Reject unmatched releases even if the device has regained control since
+    // the press (for example, after a source change).
+    fn accept(&mut self, input: &Input) -> bool {
         match input {
             Input::Mouse {
                 action,
@@ -177,12 +182,20 @@ impl Pressed {
                 clicks,
                 ..
             } => {
-                self.at = (*x, *y);
                 match action {
                     MouseAction::Press => (self.button, self.clicks) = (*button, *clicks),
+                    MouseAction::Release
+                        if *button != self.button || self.button == MouseButton::None =>
+                    {
+                        return false;
+                    }
                     MouseAction::Release => self.button = MouseButton::None,
+                    MouseAction::Move if *button != MouseButton::None && *button != self.button => {
+                        return false;
+                    }
                     MouseAction::Move | MouseAction::Wheel => {}
                 }
+                self.at = (*x, *y);
             }
             Input::Key {
                 action,
@@ -191,13 +204,18 @@ impl Pressed {
                 key_code,
                 ..
             } => {
-                self.keys.retain(|(_, held, _)| held != code);
+                if let Some(index) = self.keys.iter().position(|(_, held, _)| held == code) {
+                    self.keys.remove(index);
+                } else if *action == KeyAction::Up {
+                    return false;
+                }
                 if *action == KeyAction::Down {
                     self.keys.push((key.clone(), code.clone(), *key_code));
                 }
             }
             Input::Text { .. } => {}
         }
+        true
     }
 
     fn released(self) -> impl Iterator<Item = Input> {
@@ -280,6 +298,7 @@ pub(crate) struct Live {
     copied: Option<String>,
     shapes: link::CursorCache<Shape>,
     control: Option<String>,
+    pressed: Pressed,
     capture: Option<Capture>,
     generation: u64,
     capture_failed_at: Option<Instant>,
@@ -292,28 +311,28 @@ pub(crate) struct Live {
     access_waiters: Vec<oneshot::Sender<Access>>,
 }
 
-fn hover(message: &ToHelper) -> bool {
+fn hover(input: &Input) -> bool {
     matches!(
-        message,
-        ToHelper::Input {
-            input: Input::Mouse {
-                action: MouseAction::Move,
-                button: MouseButton::None,
-                modifiers: 0,
-                ..
-            }
+        input,
+        Input::Mouse {
+            action: MouseAction::Move,
+            button: MouseButton::None,
+            modifiers: 0,
+            ..
         }
     )
 }
 
 async fn write_commands(mut writer: Writing, mut commands: mpsc::Receiver<ToHelper>) {
+    let hovering =
+        |command: &ToHelper| matches!(command, ToHelper::Input { input } if hover(input));
     let mut pressed = false;
     while let Some(mut command) = commands.recv().await {
         // Only skip adjacent unsent hover positions. Preserve drag paths,
         // modifier transitions, wheel deltas and the last position before a click.
-        while !pressed && hover(&command) {
+        while !pressed && hovering(&command) {
             let Ok(next) = commands.try_recv() else { break };
-            if !hover(&next) && writer.write_all(&link::json(&command)).await.is_err() {
+            if !hovering(&next) && writer.write_all(&link::json(&command)).await.is_err() {
                 return;
             }
             command = next;
@@ -368,6 +387,7 @@ impl Live {
             copied: None,
             shapes: link::CursorCache::default(),
             control: None,
+            pressed: Pressed::default(),
             capture: None,
             generation: 0,
             capture_failed_at: None,
@@ -410,9 +430,8 @@ impl Live {
                 break;
             }
         }
-        for seat in std::mem::take(&mut self.seats).into_values() {
-            self.let_go(seat.pressed);
-        }
+        self.seats.clear();
+        self.release_inputs();
         self.say(ToHelper::Quit);
         self.flush().await;
         drop(self.helper);
@@ -443,11 +462,9 @@ impl Live {
                         watching: false,
                         look: None,
                         has_sources: false,
-                        pressed: Pressed::default(),
                     },
                 );
                 if let Some(replaced) = replaced {
-                    self.let_go(replaced.pressed);
                     self.flow.leave(&replaced.viewer.id);
                     self.changed_watchers();
                 }
@@ -470,9 +487,8 @@ impl Live {
                     .seats
                     .get(&viewer)
                     .is_some_and(|left| left.number == seat)
-                    && let Some(left) = self.seats.remove(&viewer)
                 {
-                    self.let_go(left.pressed);
+                    self.seats.remove(&viewer);
                     self.flow.leave(&viewer);
                     self.changed_watchers();
                 }
@@ -548,8 +564,10 @@ impl Live {
                 if opened {
                     self.raise_pace(now);
                 }
-                if opened || self.control.is_none() {
-                    self.control = Some(viewer.to_owned());
+                // Opening a second view should not interrupt a gesture. Its first
+                // deliberate action can still take over immediately.
+                if self.control.is_none() || (opened && self.pressed.idle()) {
+                    self.take_control(viewer);
                 }
                 if start_video {
                     self.changed_watchers();
@@ -588,8 +606,7 @@ impl Live {
                 if !self.access.input || !self.available() {
                     return;
                 }
-                self.raise_pace(now);
-                self.input(viewer, input);
+                self.input(viewer, input, now);
             }
             ToScreen::Show { source } => {
                 if self.sources.size(source).is_some() {
@@ -618,7 +635,15 @@ impl Live {
         }
     }
 
-    fn input(&mut self, viewer: &str, input: Input) {
+    fn input(&mut self, viewer: &str, input: Input, now: Instant) {
+        let Some(seat) = self.seats.get(viewer).filter(|seat| seat.watching) else {
+            return;
+        };
+        let input = if cfg!(target_os = "macos") || !seat.command_key {
+            input
+        } else {
+            command_as_control(input)
+        };
         let acts = !matches!(
             input,
             Input::Mouse {
@@ -630,17 +655,18 @@ impl Live {
             }
         );
         if acts {
-            self.take_control(viewer);
-        }
-        let Some(seat) = self.seats.get_mut(viewer) else {
+            if self.take_control(viewer) {
+                self.update_capture();
+            }
+        } else if self.control.as_deref() != Some(viewer) && !(self.pressed.idle() && hover(&input))
+        {
+            // A second device may hover, but must not steer the controller's drag.
             return;
-        };
-        let input = if cfg!(target_os = "macos") || !seat.command_key {
-            input
-        } else {
-            command_as_control(input)
-        };
-        seat.pressed.note(&input);
+        }
+        if !self.pressed.accept(&input) {
+            return;
+        }
+        self.raise_pace(now);
         self.say(ToHelper::Input { input });
     }
 
@@ -662,18 +688,16 @@ impl Live {
         }
     }
 
-    fn let_go(&mut self, pressed: Pressed) {
-        for input in pressed.released() {
-            self.say(ToHelper::Input { input });
+    fn take_control(&mut self, viewer: &str) -> bool {
+        if self.control.as_deref() == Some(viewer)
+            || !self.seats.get(viewer).is_some_and(|seat| seat.watching)
+        {
+            return false;
         }
-    }
-
-    fn take_control(&mut self, viewer: &str) {
-        if self.control.as_deref() != Some(viewer) && self.seats.contains_key(viewer) {
-            self.control = Some(viewer.to_owned());
-            self.update_capture();
-            self.dirty = true;
-        }
+        self.release_inputs();
+        self.control = Some(viewer.to_owned());
+        self.dirty = true;
+        true
     }
 
     fn hear(&mut self, message: Message<FromHelper>) -> bool {
@@ -792,9 +816,7 @@ impl Live {
         let hopeless = self.flow.hopeless(now);
         if !hopeless.is_empty() {
             for viewer in hopeless {
-                if let Some(gone) = self.seats.remove(&viewer) {
-                    self.let_go(gone.pressed);
-                }
+                self.seats.remove(&viewer);
             }
             self.changed_watchers();
         }
@@ -821,11 +843,9 @@ impl Live {
     }
 
     fn release_inputs(&mut self) {
-        for seat in self.seats.values_mut() {
-            let held = std::mem::take(&mut seat.pressed);
-            self.pending
-                .extend(held.released().map(|input| ToHelper::Input { input }));
-        }
+        let held = std::mem::take(&mut self.pressed);
+        self.pending
+            .extend(held.released().map(|input| ToHelper::Input { input }));
     }
 
     fn stop_video(&mut self) {
@@ -923,10 +943,12 @@ impl Live {
             .as_ref()
             .is_none_or(|control| !self.seats.get(control).is_some_and(|seat| seat.watching))
         {
+            self.release_inputs();
             self.control = self
                 .seats
                 .iter()
-                .find(|(_, seat)| seat.watching)
+                .filter(|(_, seat)| seat.watching)
+                .min_by_key(|(_, seat)| seat.number)
                 .map(|(viewer, _)| viewer.clone());
         }
         let mut names: Vec<String> = self
@@ -2138,10 +2160,10 @@ mod tests {
                     text: None,
                     modifiers: 0,
                 };
-                pressed.note(&event(KeyAction::Down));
-                pressed.note(&event(KeyAction::Down));
+                pressed.accept(&event(KeyAction::Down));
+                pressed.accept(&event(KeyAction::Down));
                 if lifted & (1 << index) != 0 {
-                    pressed.note(&event(KeyAction::Up));
+                    pressed.accept(&event(KeyAction::Up));
                 } else {
                     expected.push(event(KeyAction::Up));
                 }
@@ -2234,6 +2256,153 @@ mod tests {
             assert_eq!(expected, &actual);
         }
         assert!(link::read::<ToHelper>(&mut helper).await.unwrap().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn opening_another_view_keeps_the_chord_until_its_controller_leaves() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        let key = |action| Input::Key {
+            action,
+            key: "Shift".into(),
+            code: "ShiftLeft".into(),
+            text: None,
+            key_code: 16,
+            modifiers: 0,
+        };
+        computer
+            .say(
+                "phone",
+                ToScreen::Input {
+                    input: key(KeyAction::Down),
+                },
+            )
+            .await;
+        computer.watch("tablet", size, vec![HEVC], true).await;
+        let marker = "same controller".to_owned();
+        computer
+            .say(
+                "phone",
+                ToScreen::Clipboard {
+                    text: marker.clone(),
+                },
+            )
+            .await;
+        computer.leave("phone").await;
+        computer
+            .say(
+                "tablet",
+                ToScreen::Input {
+                    input: key(KeyAction::Up),
+                },
+            )
+            .await;
+        let done = Input::Text {
+            text: "done".into(),
+        };
+        computer
+            .say(
+                "tablet",
+                ToScreen::Input {
+                    input: done.clone(),
+                },
+            )
+            .await;
+        let take = |said| match said {
+            ToHelper::Input { .. } | ToHelper::Clipboard { .. } => Some(said),
+            _ => None,
+        };
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Input {
+                input: key(KeyAction::Down)
+            }
+        );
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Clipboard { text: marker }
+        );
+        assert_eq!(
+            computer.next(take).await,
+            ToHelper::Input {
+                input: key(KeyAction::Up)
+            }
+        );
+        assert_eq!(computer.next(take).await, ToHelper::Input { input: done });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn control_handoff_ends_the_old_drag_before_input_and_discards_late_releases() {
+        let mut computer = Computer::start().await;
+        let size = view(400, 800, 2.0);
+        computer.watch("phone", size, vec![HEVC], true).await;
+        computer.generation().await;
+        computer.watch("tablet", size, vec![HEVC], false).await;
+        let key = |action| Input::Key {
+            action,
+            key: "Shift".into(),
+            code: "ShiftLeft".into(),
+            text: None,
+            key_code: 16,
+            modifiers: 0,
+        };
+        let mouse = |action, button, x| Input::Mouse {
+            action,
+            button,
+            x,
+            y: 20.,
+            clicks: 1,
+            delta_x: 0.,
+            delta_y: 0.,
+            modifiers: 0,
+        };
+        let left = MouseButton::Left;
+        let end = Input::Text {
+            text: "done".into(),
+        };
+        for (id, input) in [
+            ("phone", key(KeyAction::Down)),
+            ("phone", mouse(MouseAction::Press, left, 11.)),
+            ("tablet", mouse(MouseAction::Move, MouseButton::None, 99.)),
+            ("tablet", key(KeyAction::Down)),
+            ("tablet", mouse(MouseAction::Press, left, 22.)),
+            ("phone", mouse(MouseAction::Move, left, 50.)),
+            ("phone", mouse(MouseAction::Release, left, 50.)),
+            ("phone", key(KeyAction::Up)),
+            ("tablet", mouse(MouseAction::Release, left, 23.)),
+            ("tablet", key(KeyAction::Up)),
+            ("tablet", end.clone()),
+        ] {
+            computer.say(id, ToScreen::Input { input }).await;
+        }
+        let mut played = Vec::new();
+        loop {
+            let input = computer
+                .next(|said| match said {
+                    ToHelper::Input { input } => Some(input),
+                    _ => None,
+                })
+                .await;
+            if input == end {
+                break;
+            }
+            played.push(input);
+        }
+        assert_eq!(
+            played,
+            [
+                key(KeyAction::Down),
+                mouse(MouseAction::Press, left, 11.),
+                mouse(MouseAction::Release, left, 11.),
+                key(KeyAction::Up),
+                key(KeyAction::Down),
+                mouse(MouseAction::Press, left, 22.),
+                mouse(MouseAction::Release, left, 23.),
+                key(KeyAction::Up),
+            ]
+        );
     }
 
     #[tokio::test]
