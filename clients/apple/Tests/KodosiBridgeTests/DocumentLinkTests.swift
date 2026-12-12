@@ -187,3 +187,35 @@ func `a rejected part retires the whole pipe before another edit can complete th
     #expect(log.take("document.open") == nil)
     #expect(log.take("document.send") == nil)
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func `a close during registration leaves a watched chat able to reopen`(acknowledged: Bool) async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let chat = store.chat("session")
+    let watching = Task { await chat.watch() }
+    defer { watching.cancel() }
+    let opening = try await log.next("document.open")
+    let pipe = try #require(opening["pipe"] as? String)
+    let reply = try documentEvent("document.result", ["operation": "document.open", "requestId": #require(opening["requestId"])])
+    if acknowledged {
+        _ = commands.receive(reply)
+    }
+    try store.receive(documentEvent("document.closed", ["pipe": pipe]))
+    try #require(chat.canReopen && !chat.linked)
+    chat.reopenIfNeeded()
+    if !acknowledged {
+        _ = commands.receive(reply)
+    }
+    let fresh = try await opened(log.next("document.open"), on: commands, in: store)
+    #expect(fresh != pipe)
+    try store.receive(documentEvent("document.closed", ["pipe": pipe]))
+    chat.receive(Data(#"{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}"#.utf8))
+    #expect(chat.linked && !chat.canReopen)
+    #expect(log.take("document.open") == nil)
+}

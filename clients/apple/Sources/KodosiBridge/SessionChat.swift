@@ -141,11 +141,17 @@ public final class SessionChat {
 
     private func detach() {
         watchers -= 1
-        guard watchers == 0 else { return }
+        if watchers == 0 {
+            closeLink()
+        }
+    }
+
+    private func closeLink() {
         openTask?.cancel()
         openTask = nil
         link?.close()
         link = nil
+        awaitsSnapshot = true
         linked = false
     }
 
@@ -158,7 +164,6 @@ public final class SessionChat {
     }
 
     private func startOpen() {
-        openTask?.cancel()
         failure = nil
         let link = store.chatLink(of: session)
         self.link = link
@@ -191,7 +196,7 @@ public final class SessionChat {
     }
 
     private func hear(_ news: DocumentLink.News, on link: DocumentLink?) {
-        guard self.link === link else { return }
+        guard let link, self.link === link else { return }
         switch news {
         case .open:
             linked = false
@@ -200,8 +205,7 @@ public final class SessionChat {
             linked = false
             failure = reason
         case .closed:
-            self.link = nil
-            linked = false
+            closeLink()
             failure = RuntimeError.unavailable.localizedDescription
         }
     }
@@ -532,14 +536,8 @@ public final class SessionChat {
     }
 
     private func renew() {
-        openTask?.cancel()
-        openTask = nil
-        link?.close()
-        link = nil
-        awaitsSnapshot = true
-        linked = false
-        guard watchers > 0 else { return }
-        startOpen()
+        closeLink()
+        reopenIfNeeded()
     }
 }
 
