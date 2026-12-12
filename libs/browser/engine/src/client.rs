@@ -1,4 +1,4 @@
-use std::os::raw::c_int;
+use std::{os::raw::c_int, rc::Rc};
 
 use cef::*;
 use shared_browser::{Dialog, DialogKind};
@@ -20,7 +20,7 @@ const ICON_PIXELS: u32 = 32;
 #[cfg(target_os = "macos")]
 type CursorHandle = *mut u8;
 
-pub(crate) fn new(origin: Origin, shared: Shared) -> Client {
+pub(crate) fn new(origin: Origin, shared: Rc<Shared>) -> Client {
     let blocker = matches!(origin, Origin::Tab { .. }).then(filters::blocker);
     ClientBuilder::new(
         RenderHandlerBuilder::new(shared),
@@ -130,7 +130,7 @@ wrap_client! {
 
 wrap_render_handler! {
     struct RenderHandlerBuilder {
-        shared: Shared,
+        shared: Rc<Shared>,
     }
 
     impl RenderHandler {
@@ -172,7 +172,9 @@ wrap_render_handler! {
             let (Some(tab), Ok(width), Ok(height)) = (id_of(browser), usize::try_from(width), usize::try_from(height)) else {
                 return;
             };
-            if type_ != PaintElementType::VIEW || buffer.is_null() {
+            if type_ != PaintElementType::VIEW || buffer.is_null()
+                || !self.shared.takes(tab, width, height, Painting::Memory)
+            {
                 return;
             }
             let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
@@ -193,9 +195,7 @@ wrap_render_handler! {
                 layer.draw_pixels(pixels, width, height, size);
             }
             let mut capture = self.shared.capture.borrow_mut();
-            if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
-                && capture.takes(width, height, Painting::Memory)
-            {
+            if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
                 let changed = changed(dirty_rects, &self.shared);
                 let picture = Picture::Pixels { bgra: pixels, width, height };
                 #[cfg(target_os = "macos")]
@@ -225,14 +225,15 @@ wrap_render_handler! {
                     return;
                 };
                 let (width, height) = (surface.width(), surface.height());
+                if !self.shared.takes(tab, width, height, Painting::Surface) {
+                    return;
+                }
                 let mut layer = self.shared.layer.borrow_mut();
                 let local = layer.as_mut()
                     .filter(|layer| layer.tab == Some(tab))
                     .and_then(|layer| layer.draw_surface(surface, self.shared.size.get()));
                 let mut capture = self.shared.capture.borrow_mut();
-                if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab)
-                    && capture.takes(width, height, Painting::Surface)
-                {
+                if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
                     let changed = changed(dirty_rects, &self.shared);
                     // Only our local copy may outlive the callback. With no copy the encoder
                     // must finish reading the original surface before returning.

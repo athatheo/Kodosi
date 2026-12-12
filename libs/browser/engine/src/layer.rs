@@ -413,9 +413,7 @@ impl Layer {
     fn place(&self, surface: &Surface, size: Size) {
         let scale = f64::from(size.scale);
         let (width, height) = (f64::from(size.width), f64::from(size.height));
-        let pixels = |count: usize| u32::try_from(count).map_or(f64::MAX, f64::from);
-        let drawn_at_size = (pixels(surface.width) - width * scale).abs() < 1.0
-            && (pixels(surface.height) - height * scale).abs() < 1.0;
+        let drawn_at_size = crate::engine::drawn_at(size, surface.width, surface.height);
         transaction(|| {
             // SAFETY: `self.root` and `surface` are valid; the gravities are QuartzCore constants.
             unsafe {
