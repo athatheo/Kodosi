@@ -31,7 +31,16 @@ fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     };
     let slack = Pace::Acting.frame_time() / 2;
     let frame = last + pace.frame_time();
-    (now + slack >= frame).ok_or(frame + slack)
+    if now + slack >= frame {
+        return Ok(());
+    }
+    // During interaction an isolated update should go out at the next
+    // frame boundary. At 30 Hz, allow the newer of two 60 Hz captures
+    // to replace the pending picture even if the second arrives late.
+    Err(match pace {
+        Pace::Acting => frame,
+        Pace::Watching => frame + slack,
+    })
 }
 
 pub trait Output: Send + Sync + 'static {
@@ -262,5 +271,30 @@ impl Encoder {
             #[cfg(not(target_os = "macos"))]
             Backend::Pixels { encoder, .. } => encoder.set_format(format),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_isolated_update_during_interaction_wakes_at_the_next_frame_boundary() {
+        let last = Instant::now();
+        let frame = Pace::Acting.frame_time();
+        let early = last + Duration::from_millis(3);
+        assert_eq!(due(Pace::Acting, Some(last), early), Err(last + frame));
+        assert!(due(Pace::Acting, Some(last), last + frame).is_ok());
+        assert!(due(Pace::Acting, Some(last), last + Duration::from_secs(3)).is_ok());
+    }
+
+    #[test]
+    fn a_watcher_can_replace_the_first_of_two_captures_until_the_second_arrives() {
+        let last = Instant::now();
+        let first = last + Pace::Acting.frame_time();
+        let second = last + Pace::Watching.frame_time() + Duration::from_millis(3);
+        assert!(matches!(due(Pace::Watching, Some(last), first), Err(wake) if wake > second));
+        assert!(due(Pace::Watching, Some(last), second).is_ok());
+        assert!(due(Pace::Acting, Some(last), first).is_ok());
     }
 }
