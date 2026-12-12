@@ -586,7 +586,7 @@ impl Copilot {
         let ask = text(event, "ask");
         let request = &event["request"];
         let call = text(request, "toolCallId");
-        if ask.is_empty() || call.is_empty() {
+        if !chat.can_ask(ask) || call.is_empty() {
             return;
         }
         let given = change(text(request, "diff"), text(request, "fileName"));
@@ -658,7 +658,7 @@ impl Copilot {
         let Some((questions, fields)) = form_of(&event["form"]) else {
             return;
         };
-        if ask.is_empty() {
+        if !chat.can_ask(ask) {
             return;
         }
         let (call, item) = self
@@ -719,7 +719,7 @@ impl Copilot {
         let shown = Some(text(plan, "planContent"))
             .filter(|shown| !shown.trim().is_empty())
             .unwrap_or_else(|| text(plan, "summary"));
-        if ask.is_empty() || shown.trim().is_empty() {
+        if !chat.can_ask(ask) || shown.trim().is_empty() {
             return;
         }
         let shown = start_of(shown, MOST_TEXT).to_owned();

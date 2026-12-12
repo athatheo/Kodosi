@@ -292,12 +292,17 @@ impl Chat {
             .map(|open| open.id.as_str())
     }
 
+    // A displayed question may already have a person answering it and a
+    // provider waiting. Leave excess requests to the provider's fallback.
+    pub(super) fn can_ask(&self, id: &str) -> bool {
+        !id.is_empty()
+            && (self.asks.len() < MOST_ASKS || self.asks.iter().any(|open| open.id == id))
+    }
+
     pub(super) fn ask(&mut self, mut ask: ChatAsk) {
+        debug_assert!(self.can_ask(&ask.id));
         let id = std::mem::replace(&mut ask.id, uuid::Uuid::now_v7().to_string());
         self.asks.retain(|open| open.id != id);
-        if self.asks.len() >= MOST_ASKS {
-            self.asks.remove(0);
-        }
         self.asks.push(OpenAsk { id, shown: ask });
         self.tell_asks();
     }

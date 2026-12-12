@@ -968,8 +968,11 @@ impl Codex {
         else {
             return;
         };
-        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         let ask = format!("plan:{item}");
+        if !chat.can_ask(&ask) {
+            return;
+        }
+        chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         chat.ask(ChatAsk {
             id: ask.clone(),
             item: Some(item.clone()),
@@ -1044,22 +1047,26 @@ impl Codex {
     }
 
     fn request(&mut self, chat: &mut Chat, event: &Value) {
-        let params = event.get("p").unwrap_or(&Value::Null);
-        let kind = match text(event, "m") {
-            "item/commandExecution/requestApproval" => AskKind::Command,
-            "item/fileChange/requestApproval" => AskKind::Change,
-            "item/tool/requestUserInput" => return self.question(chat, event),
-            _ => return,
-        };
-        let (Some(ask), Some(item)) = (
-            event.get("id").and_then(ask_name),
-            self.items.get(text(params, "itemId")).cloned(),
-        ) else {
+        let Some(ask) = event
+            .get("id")
+            .and_then(ask_name)
+            .filter(|id| chat.can_ask(id))
+        else {
             return;
         };
+        let params = event.get("p").unwrap_or(&Value::Null);
         if !self.is_ours(params) {
             return;
         }
+        let kind = match text(event, "m") {
+            "item/commandExecution/requestApproval" => AskKind::Command,
+            "item/fileChange/requestApproval" => AskKind::Change,
+            "item/tool/requestUserInput" => return self.question(chat, ask, event, params),
+            _ => return,
+        };
+        let Some(item) = self.items.get(text(params, "itemId")).cloned() else {
+            return;
+        };
         chat.change_tool(&item, |tool| tool.state = ToolState::Asking);
         let Some(tool) = chat.tool(&item).cloned() else {
             return;
@@ -1102,16 +1109,11 @@ impl Codex {
         );
     }
 
-    fn question(&mut self, chat: &mut Chat, event: &Value) {
-        let params = event.get("p").unwrap_or(&Value::Null);
-        let Some(ask) = event.get("id").and_then(ask_name) else {
-            return;
-        };
+    fn question(&mut self, chat: &mut Chat, ask: String, event: &Value, params: &Value) {
         let given = list(params, "questions")
             .take(MOST_QUESTIONS)
             .collect::<Vec<_>>();
-        if !self.is_ours(params)
-            || given.is_empty()
+        if given.is_empty()
             || given
                 .iter()
                 .any(|question| question.get("isSecret").and_then(Value::as_bool) == Some(true))

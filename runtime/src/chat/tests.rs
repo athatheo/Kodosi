@@ -1636,6 +1636,46 @@ async fn a_replacement_connection_to_the_same_agent_takes_only_the_unremoved_mes
     );
 }
 
+#[test]
+fn full_approval_lists_keep_the_first_question_and_leave_excess_requests_to_the_provider() {
+    let (antigravity, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
+    let (copilot, _) = split_at(copilot!("always"), "\"k\":\"ask\"");
+    let (codex, _) = split_at(codex!("session"), "\"k\":\"request\"");
+    for (mut play, record, key) in [
+        (Play::default(), record!("always"), "ask"),
+        (Play::copilot(&copilot, &[]), copilot!("always"), "ask"),
+        (Play::codex(&[&codex], &[]), codex!("session"), "id"),
+        (
+            Play::antigravity(&antigravity, &[]),
+            antigravity!("allow"),
+            "id",
+        ),
+    ] {
+        let mut request = events(record)
+            .into_iter()
+            .find(|event| matches!(event["k"].as_str(), Some("ask" | "request")))
+            .unwrap();
+        for n in 0..MOST_ASKS {
+            request[key] = json!(n.to_string());
+            play.take(&request);
+        }
+        assert_eq!(play.view.asks.len(), MOST_ASKS, "{}", play.agent.name());
+        let before = play.view.asks.clone();
+        request[key] = json!("overflow");
+        play.take(&request);
+        assert!(play.view.asks == before, "{}", play.agent.name());
+        let first = play.chat.provider_ask(&before[0].id).unwrap().to_owned();
+        let decision = play
+            .agent
+            .decision(&first, &ChatAnswer::Allow, None)
+            .unwrap();
+        assert!(play.agent.answered(&mut play.chat, &first, &decision));
+        play.take(&request);
+        assert_eq!(play.view.asks.len(), MOST_ASKS);
+        assert_ne!(play.view.asks.last().unwrap().id, before.last().unwrap().id);
+    }
+}
+
 async fn wait_for_ask(
     chat: &ChatHandle,
     link: &str,

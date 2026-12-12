@@ -618,7 +618,11 @@ impl Antigravity {
     }
 
     fn request(&mut self, chat: &mut Chat, event: &Value) {
-        let Some(ask) = event.get("id").and_then(ask_name) else {
+        let Some(ask) = event
+            .get("id")
+            .and_then(ask_name)
+            .filter(|id| chat.can_ask(id))
+        else {
             return;
         };
         let params = event.get("p").unwrap_or(&Value::Null);

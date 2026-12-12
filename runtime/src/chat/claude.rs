@@ -825,7 +825,7 @@ impl Claude {
 
     fn ask(&mut self, chat: &mut Chat, event: &Value) {
         let (id, name) = (text(event, "ask"), text(event, "tool"));
-        if id.is_empty() {
+        if !chat.can_ask(id) {
             return;
         }
         let input = event.get("input").cloned().unwrap_or(Value::Null);
