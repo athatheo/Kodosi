@@ -949,24 +949,30 @@ impl Codex {
                 );
                 None
             }
-            ("commandExecution" | "fileChange", None) => described(item, places).map(|mut tool| {
+            ("commandExecution" | "fileChange", known) if done || known.is_none() => {
+                let previous = known.as_deref().and_then(|id| chat.tool(id));
+                // Keep streamed command output. A completed edit can replace the proposal.
+                let mut tool = if kind == "fileChange" {
+                    let Some(file) = change(item, places).or_else(|| previous.cloned()) else {
+                        return;
+                    };
+                    file
+                } else {
+                    previous.cloned().unwrap_or_else(|| command(item, places))
+                };
                 end(&mut tool, item);
-                chat.push(
-                    at,
-                    ChatBody::Tool {
-                        tool: Box::new(tool),
-                    },
-                )
-            }),
-            ("commandExecution" | "fileChange", Some(shown)) if done => {
-                chat.change_tool(&shown, |tool| {
-                    let stopped = tool.state == ToolState::Stopped;
-                    end(tool, item);
-                    if stopped {
-                        tool.state = ToolState::Stopped;
-                    }
-                });
-                None
+                if previous.is_some_and(|old| old.state == ToolState::Stopped) {
+                    tool.state = ToolState::Stopped;
+                }
+                let body = ChatBody::Tool {
+                    tool: Box::new(tool),
+                };
+                if let Some(shown) = known {
+                    chat.put(&shown, body);
+                    None
+                } else {
+                    Some(chat.push(at, body))
+                }
             }
             (kind, None) => other(kind, item, places).map(|mut tool| {
                 let (looked_at, for_person) = pictures_of(kind, item);
@@ -1863,14 +1869,6 @@ fn mcp_call(item: &Value) -> ToolDetail {
     detail
 }
 
-fn described(item: &Value, places: &Places) -> Option<ChatTool> {
-    match text(item, "type") {
-        "commandExecution" => Some(command(item, places)),
-        "fileChange" => change(item, places),
-        _ => None,
-    }
-}
-
 fn command(item: &Value, places: &Places) -> ChatTool {
     let actions = list(item, "commandActions").collect::<Vec<_>>();
     let asked = actions
@@ -1924,18 +1922,19 @@ fn command(item: &Value, places: &Places) -> ChatTool {
 }
 
 fn change(item: &Value, places: &Places) -> Option<ChatTool> {
-    let changes = list(item, "changes").collect::<Vec<_>>();
+    let changes = item.get("changes")?.as_array()?;
+    let changes = &changes[..changes.len().min(diff::MOST_FILES)];
     let first = changes.first()?;
     let files = changes
         .iter()
         .map(|change| {
             let given = text(change, "diff");
             let diff_change = match text(&change["kind"], "type") {
-                "add" if !given.contains("@@") => diff::written(given),
-                "delete" if !given.contains("@@") => diff::between(given, ""),
+                "add" => diff::written(given),
+                "delete" => diff::between(given, ""),
                 _ => diff::hunks(given),
             };
-            diff_change.file(text(change, "path").to_owned())
+            diff_change.file(text(change, "path"))
         })
         .collect::<Vec<_>>();
     let detail = diff::detail_many(files)?;

@@ -3,33 +3,74 @@ use super::{
 };
 
 const MOST_PAIRS: usize = 250_000;
+const CONTEXT: usize = 3;
 const MOST_LINE: usize = 400;
-const MOST_FILES: usize = 64;
+pub(super) const MOST_FILES: usize = 64;
 const MOST_MULTI_LINES: usize = 640;
 
+#[derive(Default)]
 pub(super) struct Change {
     pub(super) added: u32,
     pub(super) removed: u32,
     pub(super) lines: Vec<ChangeLine>,
 }
 
+// Compare only the changed region and three lines of context on either side.
+// The common byte runs may end inside a character. Slice only at a newline.
+fn around_edit<'a>(old: &'a str, new: &'a str) -> (&'a str, &'a str) {
+    let head = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let start = old.as_bytes()[..head]
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, b)| **b == b'\n')
+        .nth(CONTEXT)
+        .map_or(0, |(i, _)| i + 1);
+    let (old, new) = (&old[start..], &new[start..]);
+    let tail = old
+        .bytes()
+        .rev()
+        .zip(new.bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let trim = old.as_bytes()[old.len() - tail..]
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == b'\n')
+        .nth(CONTEXT)
+        .map_or(0, |(i, _)| tail - i - 1);
+    (&old[..old.len() - trim], &new[..new.len() - trim])
+}
+
+fn line_count(text: &str) -> usize {
+    text.as_bytes().iter().filter(|&&b| b == b'\n').count()
+        + usize::from(!text.is_empty() && !text.ends_with('\n'))
+}
+
 pub(super) fn between(old: &str, new: &str) -> Change {
-    let before = old.lines().collect::<Vec<_>>();
-    let after = new.lines().collect::<Vec<_>>();
-    let mut change = Change {
-        added: 0,
-        removed: 0,
-        lines: Vec::new(),
-    };
-    if before.len().saturating_mul(after.len()) > MOST_PAIRS {
-        for line in before {
+    let mut change = Change::default();
+    let (old, new) = around_edit(old, new);
+    let removed = line_count(old);
+    let added = line_count(new);
+    if removed == 0 || added == 0 || removed.saturating_mul(added) > MOST_PAIRS {
+        // Keep both sides visible even when the whole file was replaced.
+        let show_removed = MOST_LINES - added.min(MOST_LINES / 2);
+        for line in old.lines().take(show_removed) {
             change.push(ChangeSign::Removed, line);
         }
-        for line in after {
+        for line in new.lines().take(MOST_LINES - change.lines.len()) {
             change.push(ChangeSign::Added, line);
         }
+        change.removed = u32::try_from(removed).unwrap_or(u32::MAX);
+        change.added = u32::try_from(added).unwrap_or(u32::MAX);
         return change;
     }
+    let before = old.lines().collect::<Vec<_>>();
+    let after = new.lines().collect::<Vec<_>>();
     let width = after.len() + 1;
     let mut common = vec![0_u32; (before.len() + 1) * width];
     for row in (0..before.len()).rev() {
@@ -66,24 +107,24 @@ pub(super) fn written(text: &str) -> Change {
 }
 
 pub(super) fn hunks(diff: &str) -> Change {
-    let mut change = Change {
-        added: 0,
-        removed: 0,
-        lines: Vec::new(),
-    };
+    let mut change = Change::default();
     for line in diff.lines() {
-        let sign = match line.as_bytes().first() {
-            Some(b'+') => ChangeSign::Added,
-            Some(b'-') => ChangeSign::Removed,
-            Some(b' ') => ChangeSign::Same,
-            _ => continue,
-        };
-        change.push(sign, &line[1..]);
+        change.hunk_line(line);
     }
     change
 }
 
 impl Change {
+    pub(super) fn hunk_line(&mut self, line: &str) {
+        let sign = match line.as_bytes().first() {
+            Some(b'+') => ChangeSign::Added,
+            Some(b'-') => ChangeSign::Removed,
+            Some(b' ') => ChangeSign::Same,
+            _ => return,
+        };
+        self.push(sign, &line[1..]);
+    }
+
     fn push(&mut self, sign: ChangeSign, line: &str) {
         match sign {
             ChangeSign::Added => self.added = self.added.saturating_add(1),
@@ -108,9 +149,9 @@ impl Change {
         }
     }
 
-    pub(super) fn file(self, path: String) -> FileChange {
+    pub(super) fn file(self, path: &str) -> FileChange {
         FileChange {
-            path: start_of(&path, MOST_TARGET).to_owned(),
+            path: start_of(path, MOST_TARGET).to_owned(),
             added: self.added,
             removed: self.removed,
             lines: self.lines,
@@ -126,11 +167,10 @@ impl Change {
     }
 }
 
-pub(super) fn detail_many(files: Vec<FileChange>) -> Option<ToolDetail> {
-    let mut iter = files.into_iter().take(MOST_FILES);
-    let first = iter.next()?;
-    let rest: Vec<FileChange> = iter.collect();
-    if rest.is_empty() {
+pub(super) fn detail_many(mut files: Vec<FileChange>) -> Option<ToolDetail> {
+    let count = files.len();
+    if count <= 1 {
+        let first = files.pop()?;
         return Some(ToolDetail::Change {
             path: first.path,
             added: first.added,
@@ -139,28 +179,24 @@ pub(super) fn detail_many(files: Vec<FileChange>) -> Option<ToolDetail> {
             files: Vec::new(),
         });
     }
-    let mut all = Vec::with_capacity(1 + rest.len());
-    all.push(first);
-    all.extend(rest);
-    let per_file_cap = (MOST_MULTI_LINES / all.len()).clamp(16, MOST_LINES);
     let mut budget = MOST_MULTI_LINES;
     let mut added = 0_u32;
     let mut removed = 0_u32;
     let mut lines = Vec::new();
-    for file in &mut all {
+    for (index, file) in files.iter_mut().enumerate() {
         added = added.saturating_add(file.added);
         removed = removed.saturating_add(file.removed);
-        let keep = file.lines.len().min(per_file_cap).min(budget);
-        file.lines.truncate(keep);
-        budget = budget.saturating_sub(keep);
+        // Even the last file gets a preview. Pass unused lines on to the rest.
+        file.lines.truncate(budget / (count - index));
+        budget -= file.lines.len();
         let room = MOST_LINES.saturating_sub(lines.len());
         lines.extend(file.lines.iter().take(room).cloned());
     }
     Some(ToolDetail::Change {
-        path: all[0].path.clone(),
+        path: files[0].path.clone(),
         added,
         removed,
         lines,
-        files: all,
+        files,
     })
 }

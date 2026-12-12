@@ -1356,6 +1356,129 @@ fn calls<'a>(play: &'a Play, method: &str) -> Vec<&'a Value> {
 }
 
 #[test]
+fn codex_treats_new_and_deleted_files_as_text_even_when_they_contain_patch_markers() {
+    let mut play = Play::codex(&[], &[]);
+    let content = "@@ example @@\r\n+keep\r\n-keep\r\nplain\r\n";
+    let changes = json!([
+        {"kind":{"type":"add"},"path":"new","diff":content},
+        {"kind":{"type":"delete"},"path":"old","diff":content}
+    ]);
+    let update = json!({"id":"files","type":"fileChange","changes":changes,"status":"completed"});
+    codex_note(&mut play, "item/completed", json!({"item":update}));
+    let Some(ToolDetail::Change {
+        files,
+        added,
+        removed,
+        ..
+    }) = &play.tools()[0].detail
+    else {
+        panic!("missing file preview");
+    };
+    assert_eq!((*added, *removed), (4, 4));
+    for (file, sign) in files.iter().zip([ChangeSign::Added, ChangeSign::Removed]) {
+        assert_eq!(
+            file.lines,
+            content.lines().map(|s| line(sign, s)).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn chat_previews_show_the_actual_edit_inside_a_long_file() {
+    let before = "same line\r\n".repeat(10_000);
+    let after = "end\n".repeat(10_000);
+    let change = diff::between(
+        &format!("{before}old\n{after}"),
+        &format!("{before}new\n{after}"),
+    );
+    assert_eq!((change.added, change.removed), (1, 1));
+    assert!(change.lines.contains(&line(ChangeSign::Removed, "old")));
+    assert!(change.lines.contains(&line(ChangeSign::Added, "new")));
+    let large = "new line\n".repeat(100_000);
+    let all = diff::written(&large);
+    assert_eq!(
+        (all.added, all.removed, all.lines.len()),
+        (100_000, 0, MOST_LINES)
+    );
+    let erased = diff::between(&large, "");
+    assert_eq!(
+        (erased.added, erased.removed, erased.lines.len()),
+        (0, 100_000, MOST_LINES)
+    );
+}
+
+#[test]
+fn codex_replaces_the_proposed_change_with_the_actual_file() {
+    let mut play = Play::codex(&[], &[]);
+    let change = |content: &str, status: &str| {
+        json!({"item":{
+            "id":"edit", "type":"fileChange", "status":status,
+            "changes":[{"path":"example.txt","kind":{"type":"add"},"diff":content}]
+        }})
+    };
+    codex_note(&mut play, "item/started", change("draft", "inProgress"));
+    let row = play.view.items.last().unwrap().id.clone();
+    codex_note(
+        &mut play,
+        "item/completed",
+        change("saved\ncontents\n", "completed"),
+    );
+    assert_eq!(play.view.items.last().unwrap().id, row);
+    assert_eq!(play.tools().len(), 1);
+    let tool = play.tools()[0];
+    assert_eq!(tool.state, ToolState::Done);
+    assert!(
+        matches!(&tool.detail,Some(ToolDetail::Change{added:2, lines,..}) if lines[0].text=="saved")
+    );
+}
+
+#[test]
+fn every_file_in_a_large_codex_change_gets_some_preview_budget() {
+    let mut play = Play::codex(&[], &[]);
+    let changes = (0..100)
+        .map(|i| {
+            json!({"path":format!("{i}.txt"), "kind":{"type":"add"},
+        "diff": "abc\n".repeat(100)})
+        })
+        .collect::<Vec<_>>();
+    let item = json!({"id":"batch","type":"fileChange","changes":changes,"status":"completed"});
+    codex_note(&mut play, "item/completed", json!({"item":item}));
+    let Some(ToolDetail::Change { files, .. }) = &play.tools()[0].detail else {
+        panic!("missing file preview");
+    };
+    assert_eq!(files.len(), 64);
+    assert!(
+        files
+            .iter()
+            .all(|file| file.added == 100 && file.lines.len() == 10)
+    );
+}
+
+#[test]
+fn chat_previews_keep_utf8_boundaries_line_endings_and_both_sides_of_a_rewrite() {
+    for (left, right) in [("é", "è"), ("é", "ĩ"), ("💨", "💧"), ("", "🙂")] {
+        let before = format!("{}{}\r\n{}", "same\n".repeat(12), left, "tail\n".repeat(21));
+        let after = format!(
+            "{}{}\r\n{}",
+            "same\n".repeat(12),
+            right,
+            "tail\n".repeat(21)
+        );
+        let change = diff::between(&before, &after);
+        assert_eq!((change.added, change.removed), (1, 1));
+        assert!(change.lines.contains(&line(ChangeSign::Removed, left)));
+        assert!(change.lines.contains(&line(ChangeSign::Added, right)));
+    }
+    let large = diff::between(&"α\n".repeat(5000), &"β\n".repeat(5100));
+    assert_eq!(
+        (large.added, large.removed, large.lines.len()),
+        (5100, 5000, MOST_LINES)
+    );
+    assert_eq!(large.lines[0].sign, ChangeSign::Removed);
+    assert_eq!(large.lines.last().unwrap().sign, ChangeSign::Added);
+}
+
+#[test]
 fn a_change_of_a_file_by_codex_shows_its_lines_and_is_allowed_once_or_for_the_session() {
     let play = Play::codex(&[codex!("first"), codex!("edit")], &[ChatAnswer::Allow]);
 

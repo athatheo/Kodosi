@@ -1399,57 +1399,46 @@ fn is_picture(attached: &Value) -> bool {
 
 fn change(given: &str, path: &str) -> Option<ToolDetail> {
     let mut files = Vec::new();
-    let mut current_path: Option<String> = None;
-    let mut current_hunks = String::new();
+    let mut current_path = None;
+    let mut current = diff::Change::default();
     let mut in_hunk = false;
-    let flush = |files: &mut Vec<super::FileChange>,
-                 named: &mut Option<String>,
-                 hunks: &mut String,
-                 fallback: &str| {
-        if !hunks.is_empty() {
-            let file_path = named
-                .take()
-                .filter(|p| !p.is_empty())
-                .or_else(|| (!fallback.is_empty()).then(|| fallback.to_owned()))
-                .unwrap_or_default();
-            files.push(diff::hunks(hunks).file(file_path));
-            hunks.clear();
-        } else {
-            named.take();
-        }
-    };
     for line in given.lines() {
         if let Some(rest) = line.strip_prefix("diff --git ") {
-            flush(&mut files, &mut current_path, &mut current_hunks, path);
-            in_hunk = false;
-            if let Some((_, b)) = rest.split_once(" b")
-                && b.starts_with('/')
-            {
-                current_path = Some(b.to_owned());
+            if !current.lines.is_empty() {
+                files.push(std::mem::take(&mut current).file(current_path.unwrap_or(path)));
+                if files.len() == diff::MOST_FILES {
+                    break;
+                }
             }
+            in_hunk = false;
+            current_path = rest
+                .split_once(" b")
+                .map(|(_, b)| b)
+                .filter(|b| b.starts_with('/'));
         } else if line.starts_with("@@") {
             in_hunk = true;
         } else if in_hunk {
-            current_hunks.push_str(line);
-            current_hunks.push('\n');
+            current.hunk_line(line);
         } else if let Some(file) = line.strip_prefix("+++ b")
             && file.starts_with('/')
         {
-            current_path = Some(file.to_owned());
+            current_path = Some(file);
         } else if let Some(file) = line.strip_prefix("+++ ")
             && file != "/dev/null"
         {
-            current_path = Some(file.to_owned());
+            current_path = Some(file);
         } else if let Some(file) = line.strip_prefix("--- a")
             && file.starts_with('/')
             && current_path.is_none()
         {
-            current_path = Some(file.to_owned());
+            current_path = Some(file);
         }
     }
-    flush(&mut files, &mut current_path, &mut current_hunks, path);
+    if !current.lines.is_empty() {
+        files.push(current.file(current_path.unwrap_or(path)));
+    }
     if files.len() == 1 && !path.is_empty() {
-        files[0].path = path.to_owned();
+        files[0].path = start_of(path, MOST_TARGET).to_owned();
     }
     diff::detail_many(files)
 }
