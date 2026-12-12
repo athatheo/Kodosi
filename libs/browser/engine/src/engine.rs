@@ -413,16 +413,64 @@ impl Focus {
         self.revision
     }
 
-    fn select(&mut self, tab: i64) -> bool {
+    fn select(&mut self, tab: i64) -> TabChange {
         self.request();
-        self.active.replace(tab) != Some(tab)
+        if self.active == Some(tab) {
+            return TabChange::default();
+        }
+        self.switch_to(tab)
     }
 
-    fn created(&mut self, tab: i64, requested: Option<u64>) {
+    fn created(&mut self, tab: i64, requested: Option<u64>) -> TabChange {
         if self.active.is_none() || requested == Some(self.revision) {
-            self.active = Some(tab);
+            self.switch_to(tab)
+        } else {
+            TabChange {
+                hide: Some(tab),
+                show: None,
+            }
         }
     }
+
+    fn switch_to(&mut self, tab: i64) -> TabChange {
+        TabChange {
+            hide: self.active.replace(tab),
+            show: Some(tab),
+        }
+    }
+}
+
+// Run CEF calls after releasing the engine borrow. Blur the outgoing tab
+// before focusing its replacement, leaving unrelated tabs and windows alone.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct TabChange {
+    hide: Option<i64>,
+    show: Option<i64>,
+}
+
+impl TabChange {
+    fn apply(self) {
+        if let Some(tab) = self.hide
+            && let Some(host) = tab_host(tab)
+        {
+            host.set_focus(0);
+            host.was_hidden(1);
+        }
+        if let Some(tab) = self.show {
+            show_tab(tab);
+        }
+    }
+}
+
+fn show_tab(tab: i64) {
+    if let Some(host) = tab_host(tab) {
+        host.was_hidden(0);
+        host.set_focus(1);
+    }
+}
+
+fn tab_host(tab: i64) -> Option<BrowserHost> {
+    with(|engine| engine.browser_of(tab)).flatten()?.host()
 }
 
 struct Window {
@@ -628,7 +676,8 @@ impl Engine {
         ))
     }
 
-    pub(crate) fn created(&mut self, browser: &Browser, origin: Origin) -> Option<c_int> {
+    fn created(&mut self, browser: &Browser, origin: Origin) -> Option<(c_int, TabChange)> {
+        let mut change = TabChange::default();
         let id = i64::from(browser.identifier());
         let quitting = self.quitting;
         let kept = match origin {
@@ -640,7 +689,7 @@ impl Engine {
             } => {
                 let kept = match self.windows.get_mut(&window) {
                     Some(known) if !known.closing && !quitting => {
-                        known.focus.created(id, focus);
+                        change = known.focus.created(id, focus);
                         true
                     }
                     _ => false,
@@ -677,7 +726,7 @@ impl Engine {
                 }
             }
         };
-        kept.then(|| self.message_id())
+        kept.then(|| (self.message_id(), change))
     }
 
     pub(crate) fn observing(&mut self, browser: i64, registration: Option<Registration>) {
@@ -716,7 +765,7 @@ impl Engine {
                 self.pages.remove(&page);
             }
             return Closed {
-                window: None,
+                show: None,
                 end: self.ended(),
             };
         };
@@ -738,11 +787,15 @@ impl Engine {
                 .map(|(id, _)| *id)
         });
         let mut gone = false;
-        let mut shown = None;
+        let mut changed = false;
+        let mut show = None;
         if let Some(window) = self.windows.get_mut(&tab.window) {
             if window.focus.active == Some(browser) {
                 window.focus.active = next;
-                shown = Some(tab.window);
+                changed = true;
+                if !window.closing {
+                    show = next;
+                }
             }
             let capturing = window
                 .shared
@@ -759,13 +812,13 @@ impl Engine {
         if gone {
             self.windows.remove(&tab.window);
         }
-        if shown.is_some() {
+        if changed {
             self.report();
         } else {
             self.report_soon();
         }
         Closed {
-            window: shown.filter(|_| !gone),
+            show,
             end: self.ended(),
         }
     }
@@ -900,10 +953,12 @@ impl Engine {
         }
     }
 
-    pub(crate) fn navigation_started(&mut self, browser: i64) {
-        if self.tabs.contains_key(&browser) {
-            self.report_soon();
-        }
+    pub(crate) fn navigation_started(&mut self, browser: i64) -> Option<bool> {
+        let tab = self.tabs.get(&browser)?;
+        let window = self.windows.get(&tab.window)?;
+        let active = !window.closing && window.focus.active == Some(browser);
+        self.report_soon();
+        Some(active)
     }
 
     pub(crate) fn shape(&mut self, browser: i64, shape: &str) {
@@ -964,22 +1019,10 @@ impl Engine {
         self.frames.insert(handle, (browser, frame));
         handle
     }
-
-    fn shown(&self, window: i64) -> Vec<(Browser, bool)> {
-        let active = self
-            .windows
-            .get(&window)
-            .and_then(|window| window.focus.active);
-        self.tabs
-            .iter()
-            .filter(|(_, tab)| tab.window == window)
-            .map(|(id, tab)| (tab.browser.clone(), Some(*id) == active))
-            .collect()
-    }
 }
 
 struct Closed {
-    window: Option<i64>,
+    show: Option<i64>,
     end: bool,
 }
 
@@ -1261,17 +1304,18 @@ fn still(window: i64) {
 fn still(_window: i64) {}
 
 fn activate(tab: i64) {
-    let shown = with(|engine| {
+    let change = with(|engine| {
         let window = engine.tabs.get(&tab)?.window;
-        if engine.windows.get_mut(&window)?.focus.select(tab) {
+        let change = engine.windows.get_mut(&window)?.focus.select(tab);
+        if change.show.is_some() {
             // Selection controls both input routing and the next capture.
             engine.report();
         }
-        Some(engine.shown(window))
-    })
-    .flatten()
-    .unwrap_or_default();
-    show(shown);
+        Some(change)
+    });
+    if let Some(change) = change.flatten() {
+        change.apply();
+    }
 }
 
 fn new_tab(window: i64, address: &str, ask: Option<i64>) {
@@ -1434,14 +1478,6 @@ pub(crate) fn browser_settings() -> BrowserSettings {
     }
 }
 
-fn show(tabs: Vec<(Browser, bool)>) {
-    for (browser, shown) in tabs {
-        if let Some(host) = browser.host() {
-            host.was_hidden(c_int::from(!shown));
-        }
-    }
-}
-
 fn close(browser: Option<Browser>) {
     if let Some(host) = browser.and_then(|browser| browser.host()) {
         host.close_browser(1);
@@ -1452,13 +1488,13 @@ pub(crate) fn after_created(browser: &mut Browser, origin: Origin) {
     let Some(message) = with(|engine| engine.created(browser, origin)) else {
         return;
     };
-    let Some(message) = message else {
+    let Some((message, change)) = message else {
         close(Some(browser.clone()));
         return;
     };
     let id = i64::from(browser.identifier());
     if let Origin::Tab { window, .. } = origin {
-        show(with(|engine| engine.shown(window)).unwrap_or_default());
+        change.apply();
         // Creation precedes the first watch. Starting at the background rate
         // can leave the viewer waiting a full interval for its own layout.
         if with(|engine| {
@@ -1495,8 +1531,8 @@ pub(crate) fn before_close(browser: &Browser) {
     let Some(closed) = with(|engine| engine.closed(id)) else {
         return;
     };
-    if let Some(window) = closed.window {
-        show(with(|engine| engine.shown(window)).unwrap_or_default());
+    if let Some(tab) = closed.show {
+        show_tab(tab);
     }
     if closed.end {
         quit_message_loop();
@@ -1574,21 +1610,44 @@ mod tests {
     #[test]
     fn late_tabs_and_background_popups_cannot_take_focus_from_a_newer_choice() {
         let mut focus = Focus::default();
-        focus.created(1, None);
+        use super::TabChange;
+        let hide = |id| TabChange {
+            hide: Some(id),
+            show: None,
+        };
+        assert_eq!(
+            focus.created(1, None),
+            TabChange {
+                hide: None,
+                show: Some(1)
+            }
+        );
         let early = focus.request();
         let latest = focus.request();
-        focus.created(2, None);
-        focus.created(3, Some(early));
+        assert_eq!(focus.created(2, None), hide(2));
+        assert_eq!(focus.created(3, Some(early)), hide(3));
         assert_eq!(focus.active, Some(1));
-        focus.created(4, Some(latest));
+        assert_eq!(
+            focus.created(4, Some(latest)),
+            TabChange {
+                hide: Some(1),
+                show: Some(4)
+            }
+        );
         assert_eq!(focus.active, Some(4));
         let late = focus.request();
-        assert!(focus.select(1));
-        focus.created(5, Some(late));
+        assert_eq!(
+            focus.select(1),
+            TabChange {
+                hide: Some(4),
+                show: Some(1)
+            }
+        );
+        assert_eq!(focus.created(5, Some(late)), hide(5));
         assert_eq!(focus.active, Some(1));
         let pending = focus.request();
-        assert!(!focus.select(1));
-        focus.created(6, Some(pending));
+        assert_eq!(focus.select(1), TabChange::default());
+        assert_eq!(focus.created(6, Some(pending)), hide(6));
         assert_eq!(focus.active, Some(1));
     }
 

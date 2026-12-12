@@ -415,6 +415,13 @@ impl Engine {
             self.close_page(page, Some(&target)).await;
             return Err(Error::Engine("the page did not attach".to_owned()));
         };
+        // Only the standalone document renderer needs permanent focus. In a
+        // browser tab this would keep hidden pages visible and animating.
+        self.devtools.send(
+            "Emulation.setFocusEmulationEnabled",
+            &json!({ "enabled": true }),
+            Some(&session),
+        );
         DropGuard::dismiss(opening);
         let (sender, events) = mpsc::unbounded_channel();
         self.routes().pages.insert(session.clone(), sender);
@@ -567,10 +574,6 @@ impl Engine {
             ("Page.enable", json!({})),
             (
                 "Page.setInterceptFileChooserDialog",
-                json!({ "enabled": true }),
-            ),
-            (
-                "Emulation.setFocusEmulationEnabled",
                 json!({ "enabled": true }),
             ),
             // Windowless CEF 158 opens an invisible WebAuthn modal that locks page input; suppress its UI.
@@ -1010,6 +1013,34 @@ mod tests {
         assert_eq!(tabs.len(), 1);
         assert_eq!(tabs[0].id, 20);
         assert!(engine.routes().pending_tabs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn permanent_focus_is_reserved_for_the_standalone_renderer() {
+        let (engine, mut commands, mut messages) = Engine::idle_with_queues();
+        for id in ["tab", "document"] {
+            engine.attached(&json!({ "sessionId": id, "targetInfo": { "targetId": id } }));
+        }
+        let (opened, ()) = tokio::join!(engine.open_page(640, 480), async {
+            let Some(ToEngine::OpenPage { page, .. }) = commands.recv().await else {
+                panic!("expected a new document page");
+            };
+            drop(engine.report(Report::Said(FromEngine::PageOpened {
+                page,
+                target: "document".into(),
+            })));
+        });
+        let document = opened.unwrap();
+        let mut focused = Vec::new();
+        while let Ok(message) = messages.try_recv() {
+            let request: Value = serde_json::from_str(&message).unwrap();
+            if request["method"] == "Emulation.setFocusEmulationEnabled"
+                && request["params"]["enabled"] == true
+            {
+                focused.push(request["sessionId"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(focused, [document.session]);
     }
 
     #[tokio::test]

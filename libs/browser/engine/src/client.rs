@@ -396,11 +396,17 @@ wrap_load_handler! {
             frame: Option<&mut Frame>,
             _transition_type: TransitionType,
         ) {
-            let (Some(tab), Some(frame)) = (id_of(browser), frame) else {
+            let (Some(browser), Some(frame)) = (browser, frame) else {
                 return;
             };
-            if frame.is_main() == 1 {
-                engine::with(|engine| engine.navigation_started(tab));
+            // Navigation can replace the focused widget, particularly in a
+            // popup. A late navigation in a background tab must stay blurred.
+            let tab = i64::from(browser.identifier());
+            if frame.is_main() == 1
+                && let Some(Some(active)) = engine::with(|engine| engine.navigation_started(tab))
+                && let Some(host) = browser.host()
+            {
+                host.set_focus(c_int::from(active));
             }
         }
     }
