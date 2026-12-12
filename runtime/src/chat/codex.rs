@@ -62,6 +62,13 @@ struct Child {
 }
 
 impl Child {
+    fn update(&mut self, state: ToolState) {
+        if state.is_open() && self.state != Some(state) {
+            self.text.clear();
+        }
+        self.state = Some(state);
+    }
+
     fn shown(&self, id: &str) -> Option<ChatChild> {
         Some(ChatChild {
             id: id.to_owned(),
@@ -834,6 +841,90 @@ impl Codex {
             .1
     }
 
+    // Newer Codex sessions can report the helper lifecycle without a
+    // collaboration call. Show the launch once and update its child in place.
+    fn activity(&mut self, chat: &mut Chat, item: &Value, at: u64) {
+        let id = text(item, "agentThreadId");
+        if id.is_empty() || id.len() > MOST_TARGET {
+            return;
+        }
+        let state = match text(item, "kind") {
+            "started" => ToolState::Running,
+            "completed" => ToolState::Done,
+            "interrupted" => ToolState::Stopped,
+            // "interacted" only means someone sent the agent a message.
+            _ => return,
+        };
+        let child = self.child(id);
+        let launch = state == ToolState::Running && child.state.is_none();
+        if child.name.is_empty() {
+            let path = text(item, "agentPath");
+            let name = path.strip_prefix("/root/").unwrap_or(path);
+            start_of(name, MOST_TARGET).clone_into(&mut child.name);
+        }
+        if let Some(model) = words(item, "model") {
+            child.model = model;
+        }
+        // Preserve a specific error or interruption on generic completion.
+        if state.is_open() || child.state.is_none_or(ToolState::is_open) {
+            child.update(state);
+        }
+        let Some(shown) = child.shown(id) else {
+            return;
+        };
+        if launch {
+            let tool = ChatTool {
+                name: "subAgentActivity".to_owned(),
+                kind: ToolKind::Agent,
+                state: ToolState::Done,
+                target: shown.name.clone(),
+                detail: Some(delegation(String::new(), vec![shown])),
+                pictures: Vec::new(),
+            };
+            let row = chat.push(
+                at,
+                ChatBody::Tool {
+                    tool: Box::new(tool),
+                },
+            );
+            remember(&mut self.items, chat, text(item, "id"), row);
+        } else {
+            refresh_children(chat, &[shown]);
+        }
+    }
+
+    // Older calls may arrive after live activity, or vice versa. Keep one
+    // bounded set of agents and update existing cards without adding steps.
+    fn restore_children(&mut self, chat: &mut Chat, prior: VecDeque<(String, Child)>) {
+        if self.children.is_empty() {
+            self.children = prior;
+            return;
+        }
+        let mut latest = Vec::new();
+        for (id, older) in prior.into_iter().rev() {
+            if let Some((_, current)) = self.children.iter_mut().find(|(known, _)| known == &id) {
+                if current.name.is_empty() {
+                    current.name = older.name;
+                }
+                if current.model.is_empty() {
+                    current.model = older.model;
+                }
+                if current.state.is_none() {
+                    current.state = older.state;
+                }
+                if current.state == older.state && current.text.is_empty() {
+                    current.text = older.text;
+                }
+                if let Some(shown) = current.shown(&id) {
+                    latest.push(shown);
+                }
+            } else if self.children.len() < MOST_THREADS {
+                self.children.push_front((id, older));
+            }
+        }
+        refresh_children(chat, &latest);
+    }
+
     fn collab(&mut self, chat: &mut Chat, item: &Value) -> ToolDetail {
         let states = &item["agentsStates"];
         let previous = self
@@ -869,14 +960,14 @@ impl Codex {
                 child.model = model;
             }
             let reported = &states[id];
-            child.state = match text(reported, "status") {
-                "pendingInit" => Some(ToolState::Preparing),
-                "running" => Some(ToolState::Running),
-                "completed" => Some(ToolState::Done),
-                "errored" | "notFound" => Some(ToolState::Failed),
-                "interrupted" | "shutdown" => Some(ToolState::Stopped),
-                _ => child.state,
-            };
+            match text(reported, "status") {
+                "pendingInit" => child.update(ToolState::Preparing),
+                "running" => child.update(ToolState::Running),
+                "completed" => child.update(ToolState::Done),
+                "errored" | "notFound" => child.update(ToolState::Failed),
+                "interrupted" | "shutdown" => child.update(ToolState::Stopped),
+                _ => {}
+            }
             if let Some(message) = reported
                 .get("message")
                 .and_then(Value::as_str)
@@ -892,13 +983,7 @@ impl Codex {
             }
         }
         refresh_children(chat, &children);
-        ToolDetail::Agent {
-            name: words(item, "tool").unwrap_or_default(),
-            steps: 0,
-            doing: None,
-            said: String::new(),
-            children,
-        }
+        delegation(words(item, "tool").unwrap_or_default(), children)
     }
 
     fn item(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
@@ -913,6 +998,12 @@ impl Codex {
         }
         if kind == "reasoning" {
             self.summary(chat, item, at, done);
+            return;
+        }
+        if kind == "subAgentActivity" {
+            if done && !self.items.contains_key(id) {
+                self.activity(chat, item, at);
+            }
             return;
         }
         let detail = match kind {
@@ -1149,7 +1240,18 @@ impl Codex {
                 (None, None)
             }
         };
-        let body = pictured(&said, by, pictures);
+        let mut body = pictured(&said, by, pictures);
+        // Keep the original for echo matching and attachment parsing. Text
+        // inside an answer is never a Kodosi handoff or file instruction.
+        if let ChatBody::Person { text: display, .. } = &mut body
+            && let Some(answer) = question_reply(&said)
+            && list(item, "content")
+                .filter(|part| !matches!(text(part, "type"), "skill" | "mention"))
+                .count()
+                == 1
+        {
+            *display = answer;
+        }
         Some(match queued {
             Some(id) => {
                 chat.read_queued(id.clone(), at, body);
@@ -1422,6 +1524,7 @@ impl Codex {
                 prior.last_ended = words(turn, "id");
             }
         });
+        self.restore_children(chat, prior.children);
         for (id, shown) in prior.items {
             remember(&mut self.items, chat, &id, shown);
         }
@@ -1727,6 +1830,43 @@ impl Agent for Codex {
     }
 }
 
+// Codex records answers to non-blocking questions as a structured user
+// message. Only transform an entire reply. Quoted examples remain literal.
+fn question_reply(said: &str) -> Option<String> {
+    let mut message = said.trim();
+    if message.starts_with("# Context from my IDE setup:\n") {
+        message = message
+            .rsplit_once("\n## My request for Codex:\n")?
+            .1
+            .trim();
+    }
+    let json = message
+        .strip_prefix("<send_user_message_question_reply>")?
+        .strip_suffix("</send_user_message_question_reply>")?;
+    if json.len() > MOST_TEXT {
+        return None;
+    }
+    let value: Value = serde_json::from_str(json).ok()?;
+    let replies = value
+        .as_array()
+        .map_or(std::slice::from_ref(&value), Vec::as_slice);
+    let mut display = String::new();
+    for reply in replies {
+        let question = reply["question"].as_str()?;
+        let answer = reply["answer"].as_str()?;
+        if text(reply, "questionItemId").is_empty() || question.is_empty() {
+            return None;
+        }
+        if !display.is_empty() {
+            display.push_str("\n\n");
+        }
+        display.push_str(question);
+        display.push('\n');
+        display.push_str(answer);
+    }
+    (!display.is_empty()).then_some(display)
+}
+
 fn input(text: &str, pictures: &[String]) -> Value {
     let words = (!text.is_empty() || pictures.is_empty())
         .then(|| json!({"type": "text", "text": text, "text_elements": []}));
@@ -1820,7 +1960,20 @@ fn state_of(item: &Value) -> ToolState {
     }
 }
 
+fn delegation(name: String, children: Vec<ChatChild>) -> ToolDetail {
+    ToolDetail::Agent {
+        name,
+        steps: 0,
+        doing: None,
+        said: String::new(),
+        children,
+    }
+}
+
 fn refresh_children(chat: &mut Chat, latest: &[ChatChild]) {
+    if latest.is_empty() {
+        return;
+    }
     let rows = chat
         .items()
         .iter()

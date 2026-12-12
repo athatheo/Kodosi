@@ -366,6 +366,7 @@ Column {
                 spacing: 4
 
                 Row {
+                    visible: root.detail.steps > 0 || !(root.detail.children || []).length
                     spacing: 6
 
                     PlainLabel {
