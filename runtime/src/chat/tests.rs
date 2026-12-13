@@ -1077,6 +1077,85 @@ fn codex_recovers_replies_between_live_commands_without_reordering_them() {
 }
 
 #[test]
+fn codex_recovers_the_new_turn_when_the_previous_one_is_already_visible() {
+    let mut play = Play::codex(&[], &[]);
+    let answer = |id, text| json!({"id":id,"type":"agentMessage","text":text});
+    let first = json!({"id":"first","status":"completed","items":[answer("one","First.")]});
+    codex_note(&mut play, "turn/completed", json!({"turn":first}));
+    let end = play.view.items.last().unwrap().id.clone();
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"second"}}));
+    let tool = json!({"id":"cmd","type":"commandExecution","command":"ls","status":"inProgress"});
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"second","item":tool}),
+    );
+    let history = json!({"k":"reply","tag":format!("history:{}", play.chat.destination()),"r":{"data":[
+        {"id":"second","status":"inProgress","items":[answer("comment","Checking."),tool,answer("live","Two ")]},
+        first
+    ]}});
+    play.take(&history);
+    play.take(&history);
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"turnId":"second","itemId":"live","delta":"files."}),
+    );
+    assert_eq!(play.answers(), ["First.", "Checking.", "Two files."]);
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.view.items[1].id, end);
+    assert_eq!(play.tools().len(), 1);
+    assert_eq!(play.tools()[0].state, ToolState::Running);
+}
+
+#[test]
+fn codex_replaying_an_overlapping_review_worker_does_not_steal_the_review_turn() {
+    let mut play = Play::codex(&[], &[]);
+    let prompt =
+        json!({"id":"ask","type":"userMessage","content":[{"type":"text","text":"Review"}]});
+    let enter = json!({"id":"enter","type":"enteredReviewMode","review":"Check the patch."});
+    let result = json!({"id":"res","type":"agentMessage","text":"Looks good."});
+    let worker =
+        json!({"id":"worker","rootTurnId":"review","status":"interrupted","items":[prompt]});
+    let review = json!({"id":"review","status":"completed","items":[enter, result]});
+    let later = json!({"id":"later","status":"completed","items":[
+        {"id":"two","type":"agentMessage","text":"Follow-up."}
+    ]});
+    let tag = format!("history:{}", play.chat.destination());
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[review, worker]}}));
+    codex_note(&mut play, "turn/completed", json!({"turn":later}));
+    // Replaying a page containing the completed review pair plus the later turn
+    // must keep one Turn(Done) per completed turn without duplicating the review end.
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[later, review, worker]}}));
+    assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
+    assert_eq!(play.answers(), ["Looks good.", "Follow-up."]);
+}
+
+#[test]
+fn codex_can_finish_a_fragment_from_the_first_history_page() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+    let delta = |text| json!({"turnId":"work","itemId":"reply","delta":text});
+    codex_note(&mut play, "item/agentMessage/delta", delta("files."));
+    let row = play.view.items[0].id.clone();
+    let history = |text| {
+        json!({"k":"reply","tag":format!("history:{}", play.chat.destination()),"r":{"data":[
+            {"id":"work","status":"inProgress","items":[
+                {"id":"reply","type":"agentMessage","text":text,"completedAtMs":123}
+            ]}
+        ]}})
+    };
+    let done = history("Two files.");
+    let stale = history("Older.");
+    play.take(&done);
+    play.take(&stale);
+    codex_note(&mut play, "item/agentMessage/delta", delta("files."));
+    assert_eq!(play.answers(), ["Two files."]);
+    assert_eq!(play.view.items[0].id, row);
+    assert_eq!(play.view.state, ChatState::Working);
+}
+
+#[test]
 fn codex_joining_in_a_reply_receives_the_rest_and_the_completed_commands_in_order() {
     let mut play = Play::codex(&[], &[]);
     let tag = format!("history:{}", play.chat.destination());
