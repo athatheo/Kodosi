@@ -273,6 +273,7 @@ impl Session {
             self.events.clone(),
             Event::Failed,
             || Event::Redraw,
+            Encoder::new,
         );
         self.frames = Some(Arc::clone(&frames));
         let started = Capture::start(

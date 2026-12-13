@@ -294,6 +294,7 @@ impl Session {
                 self.events.clone(),
                 Event::Failed,
                 || Event::Redraw,
+                Encoder::with_imports,
             );
             self.frames = Some(Arc::clone(&frames));
             frames

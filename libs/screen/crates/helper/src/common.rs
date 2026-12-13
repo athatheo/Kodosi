@@ -138,6 +138,7 @@ impl Frames {
         events: mpsc::UnboundedSender<E>,
         failed: fn(u64, String) -> E,
         #[cfg(target_os = "linux")] redraw: fn() -> E,
+        #[cfg(target_os = "linux")] make: fn(Settings, Arc<dyn Output>) -> Encoder,
     ) -> Arc<Self> {
         let output: Arc<dyn Output> = Arc::new(Pictures {
             generation,
@@ -147,12 +148,11 @@ impl Frames {
             #[cfg(target_os = "linux")]
             redraw,
         });
-        #[cfg(target_os = "linux")]
-        let encoder = Encoder::with_imports(settings, output);
-        #[cfg(windows)]
-        let encoder = Encoder::new(settings, output);
+        #[cfg(not(target_os = "linux"))]
+        let make = Encoder::new;
         #[cfg(target_os = "macos")]
-        let encoder = Encoder::new(settings, Arc::clone(&output));
+        let saved = Arc::clone(&output);
+        let encoder = make(settings, output);
         Arc::new(Self {
             generation,
             encoding: Mutex::new(Encoding {
@@ -164,7 +164,7 @@ impl Frames {
                 fresh: true,
             }),
             #[cfg(target_os = "macos")]
-            output,
+            output: saved,
         })
     }
 
