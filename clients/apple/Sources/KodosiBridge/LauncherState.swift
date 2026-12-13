@@ -176,36 +176,28 @@ public final class LauncherState {
     }
 
     public func installAgent(_ agent: String) async {
-        localTaskErrors.removeValue(forKey: agent)
-        rebuildTasks()
-        do {
-            let reply = try await commands.request("provider.installAgent", fields(["agent": .string(agent)]))
-            let answer: AgentTasksReply = try reply.value("result")
-            if adoptTasks(answer) {
-                await refresh(force: true)
-                await checkUpdates(force: true)
-            }
-        } catch {
-            if !Self.isBenignCancellation(error) {
-                localTaskErrors[agent] = AgentTask(agent: agent, kind: .install, status: .failed, message: error.localizedDescription)
-                rebuildTasks()
-            }
-        }
+        await startTask(.install, agent: agent)
     }
 
     public func updateAgent(_ agent: String) async {
+        await startTask(.update, agent: agent)
+    }
+
+    private func startTask(_ kind: AgentTaskKind, agent: String) async {
         localTaskErrors.removeValue(forKey: agent)
         rebuildTasks()
+        let revision = tasksRevision
         do {
-            let reply = try await commands.request("provider.updateAgent", fields(["agent": .string(agent)]))
+            let operation = kind == .install ? "provider.installAgent" : "provider.updateAgent"
+            let reply = try await commands.request(operation, fields(["agent": .string(agent)]))
             let answer: AgentTasksReply = try reply.value("result")
-            if adoptTasks(answer) {
+            if adoptTasks(answer, requestedAt: revision) {
                 await refresh(force: true)
                 await checkUpdates(force: true)
             }
         } catch {
             if !Self.isBenignCancellation(error) {
-                localTaskErrors[agent] = AgentTask(agent: agent, kind: .update, status: .failed, message: error.localizedDescription)
+                localTaskErrors[agent] = AgentTask(agent: agent, kind: kind, status: .failed, message: error.localizedDescription)
                 rebuildTasks()
             }
         }
@@ -222,13 +214,14 @@ public final class LauncherState {
         while !Task.isCancelled {
             do {
                 var extra: [String: JSONValue] = [:]
-                if !first, let rev = tasksRevision {
+                let revision = tasksRevision
+                if !first, let rev = revision {
                     extra["after"] = .uint(rev)
                 }
                 first = false
                 let reply = try await commands.request("provider.agentTasks", fields(extra))
                 let answer: AgentTasksReply = try reply.value("result")
-                let finished = adoptTasks(answer)
+                let finished = adoptTasks(answer, requestedAt: revision)
                 if finished {
                     await refresh(force: true)
                     await checkUpdates(force: true)
@@ -244,8 +237,10 @@ public final class LauncherState {
     }
 
     @discardableResult
-    private func adoptTasks(_ reply: AgentTasksReply) -> Bool {
-        if let current = tasksRevision, reply.revision < current, !(reply.revision == 0 && reply.tasks.isEmpty) {
+    private func adoptTasks(_ reply: AgentTasksReply, requestedAt revision: UInt64?) -> Bool {
+        // The host counts from zero on each start. A lower snapshot is authoritative
+        // only if no other reply advanced or restarted the watch in the meantime.
+        if let current = tasksRevision, revision != current, reply.revision < current || (revision ?? 0) > current {
             return false
         }
         let previouslyRunning = Set(serverTasks.values.filter { $0.status == .running }.map(\.agent))

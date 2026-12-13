@@ -1,4 +1,5 @@
 #include "SessionFixture.hpp"
+#include "presentation/AgentLauncherModel.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
 #include "presentation/Link.hpp"
@@ -77,6 +78,36 @@ QJsonObject accountEvent(const QString& userId, int epoch)
 class WorkspaceTest final : public QObject {
     Q_OBJECT
 private slots:
+    void aLatePollCannotEraseAnUpdateButAFreshPollCanDiscoverARestart()
+    {
+        Commands commands;
+        kodosi::AgentLauncherModel launcher(commands);
+        const auto reply = [&](const QJsonObject& request, int revision, const QString& agent) {
+            QJsonArray tasks;
+            if (!agent.isEmpty())
+                tasks.append(QJsonObject { { QStringLiteral("agent"), agent }, { QStringLiteral("kind"), QStringLiteral("update") },
+                    { QStringLiteral("status"), QStringLiteral("running") } });
+            launcher.apply({ { QStringLiteral("type"), QStringLiteral("provider.result") },
+                { QStringLiteral("requestId"), request.value(QStringLiteral("requestId")) },
+                { QStringLiteral("result"), QJsonObject { { QStringLiteral("revision"), revision }, { QStringLiteral("tasks"), tasks } } } });
+        };
+        launcher.watchTasks(true);
+        const auto initial = commands.values.last();
+        launcher.updateAgent(QStringLiteral("codex"));
+        reply(commands.values.last(), 8, QStringLiteral("codex"));
+        reply(initial, 0, {});
+        QCOMPARE(launcher.tasks().keys(), QStringList { QStringLiteral("codex") });
+        QCOMPARE(commands.values.last().value(QStringLiteral("after")).toInt(), 8);
+        const auto next = commands.values.last();
+        launcher.installAgent(QStringLiteral("copilot"));
+        const auto late = commands.values.last();
+        reply(next, 1, QStringLiteral("claude"));
+        QCOMPARE(launcher.tasks().keys(), QStringList { QStringLiteral("claude") });
+        QCOMPARE(commands.values.last().value(QStringLiteral("after")).toInt(), 1);
+        reply(late, 9, QStringLiteral("copilot"));
+        QCOMPARE(launcher.tasks().keys(), QStringList { QStringLiteral("claude") });
+    }
+
     void aFullStageRefusesALinkedTerminalAndDisconnectsOneThatWasOnItsWay()
     {
         Fixture f;

@@ -536,11 +536,13 @@ void AgentLauncherModel::scheduleTaskPoll()
     });
 }
 
-bool AgentLauncherModel::adoptTasks(const QJsonObject& result)
+bool AgentLauncherModel::adoptTasks(const QJsonObject& result, qint64 requestedAt)
 {
     const auto rev = result.value(QStringLiteral("revision")).toInteger(-1);
     const auto entries = result.value(QStringLiteral("tasks")).toArray();
-    if (m_tasksRevision >= 0 && rev >= 0 && rev < m_tasksRevision && !(rev == 0 && entries.isEmpty()))
+    // Only a request made at the current revision can discover a restarted
+    // host. Drop delayed snapshots from before the latest change or restart.
+    if (requestedAt != m_tasksRevision && (rev < m_tasksRevision || requestedAt > m_tasksRevision))
         return false;
     QStringList previouslyRunning;
     for (auto it = m_serverTasks.cbegin(); it != m_serverTasks.cend(); ++it) {
@@ -811,14 +813,14 @@ void AgentLauncherModel::apply(const QJsonObject& event)
                     { QStringLiteral("status"), QStringLiteral("failed") },
                     { QStringLiteral("message"), event.value(QStringLiteral("message")).toString() } });
             rebuildTasks();
-        } else if (adoptTasks(result)) {
+        } else if (adoptTasks(result, pending.taskRevision)) {
             refresh(true);
             checkUpdates(true);
         }
         break;
     case Request::Tasks:
         if (!failed) {
-            if (adoptTasks(result)) {
+            if (adoptTasks(result, pending.taskRevision)) {
                 refresh(true);
                 checkUpdates(true);
             }
@@ -886,7 +888,7 @@ QString AgentLauncherModel::send(Request request, const QString& agent, QJsonObj
         return {};
     }
     const auto modelIntent = values.value(QStringLiteral("ask")).toBool() ? ModelIntent::Explicit : ModelIntent::Passive;
-    m_pending.insert(requestId, { request, values.value(QStringLiteral("type")).toString(), agent, m_changes, browse, modelIntent });
+    m_pending.insert(requestId, { request, values.value(QStringLiteral("type")).toString(), agent, m_changes, m_tasksRevision, browse, modelIntent });
     return requestId;
 }
 

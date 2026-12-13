@@ -110,6 +110,7 @@ private:
         QString operation;
         QString agent;
         int asOf;
+        qint64 taskRevision;
         bool browse = false;
         ModelIntent modelIntent = ModelIntent::Passive;
     };
@@ -146,7 +147,7 @@ private:
     QString send(Request request, const QString& agent, QJsonObject values, bool browse = false);
     void change(const QJsonObject& change);
     void adopt(const QJsonObject& choice, int asOf);
-    bool adoptTasks(const QJsonObject& result);
+    bool adoptTasks(const QJsonObject& result, qint64 requestedAt);
     void rebuildTasks();
     void pollTasks(bool initial);
     void scheduleTaskPoll();
