@@ -19,7 +19,7 @@ public:
     bool busy() const;
     QString errorMessage() const { return m_error; }
     Q_INVOKABLE bool requestDirectory(const QString& purpose, const QString& initialDirectory = {});
-    Q_INVOKABLE void cancelDirectory();
+    Q_INVOKABLE void cancelDirectory(const QString& purpose);
     Q_INVOKABLE bool requestFiles(const QString& purpose);
     Q_INVOKABLE bool requestDosiFiles();
     Q_INVOKABLE bool requestPageFiles(const QString& sessionId, const QString& chooser, bool several);
@@ -45,14 +45,17 @@ signals:
     void noteFilesPicked(bool markdown, QList<QUrl> files);
 
 private:
+    using Selection = std::function<void(const QList<QUrl>&)>;
     QPointer<QFileDialog> m_dialog;
+    QString m_directoryPurpose;
     QPointer<QWindow> m_window;
     QPointer<QWindow> m_notesWindow;
     UrlOpener m_opener;
     QString m_error;
     void fail(QString error);
-    bool pickFiles(const QString& title, bool several, std::function<void(const QList<QUrl>&)> done, const QStringList& kinds = {},
-        QWindow* over = nullptr);
+    QFileDialog* beginDialog(const QString& title, const QString& directoryPurpose = {});
+    void present(QFileDialog* dialog, QWindow* over, Selection done);
+    bool pickFiles(const QString& title, bool several, Selection done, const QStringList& kinds = {}, QWindow* over = nullptr);
     void save(const QString& name, const QByteArray& content, QWindow* over);
 };
 }

@@ -30,7 +30,7 @@ KPopover {
     y: parent ? (parent.height - height) / 2 : 0
 
     onClosed: {
-        Models.DesktopFiles.cancelDirectory();
+        Models.DesktopFiles.cancelDirectory("history");
         Models.ConversationHistory.reset();
     }
 

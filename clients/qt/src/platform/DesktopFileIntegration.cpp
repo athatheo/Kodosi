@@ -59,45 +59,60 @@ QString DesktopFileIntegration::canonicalLocalPath(const QString& path, bool dir
         return {};
     return canonical;
 }
-bool DesktopFileIntegration::requestDirectory(const QString& purpose, const QString& initial)
+QFileDialog* DesktopFileIntegration::beginDialog(const QString& title, const QString& directoryPurpose)
 {
     if (m_dialog) {
-        fail(tr("A folder picker is already open."));
-        return false;
+        fail(directoryPurpose.isEmpty() ? tr("A file dialog is already open.") : tr("A folder picker is already open."));
+        return nullptr;
     }
-    if (purpose.isEmpty() || purpose.size() > 128)
-        return false;
-    clearError();
     auto* dialog = new QFileDialog;
     m_dialog = dialog;
-    dialog->setWindowTitle(tr("Choose a folder"));
-    dialog->setAccessibleName(dialog->windowTitle());
-    dialog->setFileMode(QFileDialog::Directory);
-    dialog->setOption(QFileDialog::ShowDirsOnly, true);
+    m_directoryPurpose = directoryPurpose;
+    clearError();
+    dialog->setWindowTitle(title);
+    dialog->setAccessibleName(title);
     dialog->setSupportedSchemes({ QStringLiteral("file") });
     dialog->setWindowModality(Qt::ApplicationModal);
-    const auto path = canonicalLocalPath(initial, true);
-    dialog->setDirectory(path.isEmpty() ? QDir::homePath() : path);
-    connect(dialog, &QDialog::finished, this, [this, dialog, purpose](int result) {
-        m_dialog.clear();
-        emit busyChanged();
-        if (result == QDialog::Accepted) {
-            const auto urls = dialog->selectedUrls();
-            const auto selected = urls.size() == 1 && urls.first().isLocalFile()
-                ? canonicalLocalPath(urls.first().toLocalFile(), true)
-                : QString {};
-            if (selected.isEmpty())
-                fail(tr("Choose a readable local folder."));
-            else
-                emit directoryPicked(purpose, selected);
-        }
+    return dialog;
+}
+void DesktopFileIntegration::present(QFileDialog* dialog, QWindow* over, Selection done)
+{
+    connect(dialog, &QDialog::finished, this, [this, dialog, done = std::move(done)](int result) {
+        const auto urls = result == QDialog::Accepted ? dialog->selectedUrls() : QList<QUrl> {};
         dialog->deleteLater();
+        m_dialog.clear();
+        m_directoryPurpose.clear();
+        emit busyChanged();
+        done(urls);
     });
     dialog->setAttribute(Qt::WA_NativeWindow);
-    if (dialog->windowHandle() && m_window)
-        dialog->windowHandle()->setTransientParent(m_window);
+    if (dialog->windowHandle() && over)
+        dialog->windowHandle()->setTransientParent(over);
     dialog->show();
     emit busyChanged();
+}
+bool DesktopFileIntegration::requestDirectory(const QString& purpose, const QString& initial)
+{
+    if (purpose.isEmpty() || purpose.size() > 128)
+        return false;
+    auto* dialog = beginDialog(tr("Choose a folder"), purpose);
+    if (!dialog)
+        return false;
+    dialog->setFileMode(QFileDialog::Directory);
+    dialog->setOption(QFileDialog::ShowDirsOnly, true);
+    const auto path = canonicalLocalPath(initial, true);
+    dialog->setDirectory(path.isEmpty() ? QDir::homePath() : path);
+    present(dialog, m_window, [this, purpose](const QList<QUrl>& urls) {
+        if (urls.isEmpty())
+            return;
+        const auto selected = urls.size() == 1 && urls.first().isLocalFile()
+            ? canonicalLocalPath(urls.first().toLocalFile(), true)
+            : QString {};
+        if (selected.isEmpty())
+            fail(tr("Choose a readable local folder."));
+        else
+            emit directoryPicked(purpose, selected);
+    });
     return true;
 }
 bool DesktopFileIntegration::requestFiles(const QString& purpose)
@@ -127,40 +142,22 @@ bool DesktopFileIntegration::requestNoteFiles(const bool markdown)
         markdown ? QStringList { QStringLiteral("text/markdown"), QStringLiteral("text/plain") } : QStringList {}, m_notesWindow);
 }
 
-bool DesktopFileIntegration::pickFiles(const QString& title, const bool several, std::function<void(const QList<QUrl>&)> done,
+bool DesktopFileIntegration::pickFiles(const QString& title, const bool several, Selection done,
     const QStringList& kinds, QWindow* over)
 {
-    if (m_dialog) {
-        fail(tr("A file dialog is already open."));
+    auto* dialog = beginDialog(title);
+    if (!dialog)
         return false;
-    }
-    clearError();
-    auto* dialog = new QFileDialog;
-    m_dialog = dialog;
-    dialog->setWindowTitle(title);
-    dialog->setAccessibleName(title);
     dialog->setFileMode(several ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
     if (!kinds.isEmpty())
         dialog->setMimeTypeFilters(kinds);
-    dialog->setSupportedSchemes({ QStringLiteral("file") });
-    dialog->setWindowModality(Qt::ApplicationModal);
     dialog->setDirectory(QDir::homePath());
-    connect(dialog, &QDialog::finished, this, [this, dialog, done = std::move(done)](int result) {
-        m_dialog.clear();
-        emit busyChanged();
-        done(result == QDialog::Accepted ? dialog->selectedUrls() : QList<QUrl> {});
-        dialog->deleteLater();
-    });
-    dialog->setAttribute(Qt::WA_NativeWindow);
-    if (auto* parent = over ? over : m_window.data(); dialog->windowHandle() && parent)
-        dialog->windowHandle()->setTransientParent(parent);
-    dialog->show();
-    emit busyChanged();
+    present(dialog, over ? over : m_window.data(), std::move(done));
     return true;
 }
-void DesktopFileIntegration::cancelDirectory()
+void DesktopFileIntegration::cancelDirectory(const QString& purpose)
 {
-    if (m_dialog)
+    if (m_dialog && !purpose.isEmpty() && purpose == m_directoryPurpose)
         m_dialog->reject();
 }
 bool DesktopFileIntegration::openPath(const QString& path)
@@ -232,37 +229,20 @@ void DesktopFileIntegration::saveEncodedCopy(const QString& name, const QString&
 }
 void DesktopFileIntegration::save(const QString& name, const QByteArray& content, QWindow* over)
 {
-    if (m_dialog) {
-        fail(tr("A file dialog is already open."));
+    auto* dialog = beginDialog(tr("Save a copy"));
+    if (!dialog)
         return;
-    }
-    clearError();
-    auto* dialog = new QFileDialog;
-    m_dialog = dialog;
-    dialog->setWindowTitle(tr("Save a copy"));
-    dialog->setAccessibleName(dialog->windowTitle());
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->setFileMode(QFileDialog::AnyFile);
-    dialog->setSupportedSchemes({ QStringLiteral("file") });
-    dialog->setWindowModality(Qt::ApplicationModal);
     dialog->setDirectory(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     dialog->selectFile(QFileInfo(name).fileName());
-    connect(dialog, &QDialog::finished, this, [this, dialog, content](int result) {
-        m_dialog.clear();
-        emit busyChanged();
-        const auto urls = dialog->selectedUrls();
-        if (result == QDialog::Accepted && urls.size() == 1 && urls.first().isLocalFile()) {
-            QSaveFile file(urls.first().toLocalFile());
-            if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit())
-                fail(tr("Kodosi could not save the copy."));
-        }
-        dialog->deleteLater();
+    present(dialog, over, [this, content](const QList<QUrl>& urls) {
+        if (urls.size() != 1 || !urls.first().isLocalFile())
+            return;
+        QSaveFile file(urls.first().toLocalFile());
+        if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit())
+            fail(tr("Kodosi could not save the copy."));
     });
-    dialog->setAttribute(Qt::WA_NativeWindow);
-    if (dialog->windowHandle() && over)
-        dialog->windowHandle()->setTransientParent(over);
-    dialog->show();
-    emit busyChanged();
 }
 void DesktopFileIntegration::copyText(const QString& text)
 {
