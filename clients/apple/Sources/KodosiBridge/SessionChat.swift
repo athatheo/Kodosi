@@ -456,6 +456,10 @@ public final class SessionChat {
                 return
             }
             for change in update.changes {
+                if case let .insert(index, _) = change, !(0 ... kept.count).contains(index) {
+                    renew()
+                    return
+                }
                 apply(change)
             }
             revision = update.revision
@@ -542,7 +546,6 @@ public final class SessionChat {
     private func apply(_ change: ChatChange) {
         switch change {
         case let .insert(index, items):
-            guard (0 ... kept.count).contains(index) else { return }
             withMutation(keyPath: \.items) { kept.insert(contentsOf: items, at: index) }
             for item in items {
                 writings[item.id] = writing(for: item)
