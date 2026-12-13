@@ -51,54 +51,113 @@ public struct SessionComputerGroup: Identifiable, Sendable {
         folders.flatMap(\.sessions)
     }
 
-    private static func key(of session: RuntimeSession) -> String {
-        session.kind == .local ? "local" : session.hostDeviceId ?? session.ownerUserId ?? session.id
+    fileprivate var rank: Int {
+        computer == nil ? 0 : owner == nil ? 1 : 2
+    }
+}
+
+public struct SessionListing: Sendable {
+    public let pinned: [RuntimeSession]
+    public let computers: [SessionComputerGroup]
+
+    public var sessions: [RuntimeSession] {
+        var result = pinned
+        for computer in computers {
+            for folder in computer.folders {
+                result.append(contentsOf: folder.sessions)
+            }
+        }
+        return result
     }
 
-    public static func groups(
+    public init(
         _ sessions: [RuntimeSession],
-        pinned: Set<String> = [],
+        pins: [String] = [],
         folderOrder: [String] = [],
         hostLabel: (RuntimeSession) -> String = \.hostLabel,
-    ) -> [Self] {
-        let computers = Dictionary(grouping: sessions, by: key)
-        let folderRank = Dictionary(folderOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let friendsComputers = Dictionary(grouping: computers.values.compactMap(\.first).filter { $0.kind != .local && !$0.isOwner }) {
-            $0.ownerUserId ?? $0.ownerName ?? ""
+    ) {
+        // Keep indices until we know where each session will be displayed.
+        let hosts = Dictionary(grouping: sessions.indices) { index in
+            let session = sessions[index]
+            return session.kind == .local ? "local" : session.hostDeviceId ?? session.ownerUserId ?? session.id
         }
-        return computers.compactMap { key, sessions in
-            let first = sessions[0]
+        var shared: [String: Int] = [:]
+        for indices in hosts.values {
+            let first = sessions[indices[0]]
+            if first.kind != .local, !first.isOwner {
+                shared[first.ownerUserId ?? first.ownerName ?? "", default: 0] += 1
+            }
+        }
+
+        let pinOrder = Self.positions(pins)
+        var found = [Int?](repeating: nil, count: pins.count)
+
+        func rows(_ members: [Int]) -> ([RuntimeSession], RuntimeSession?) {
+            var newest: Int?
+            var shown: [RuntimeSession] = []
+            shown.reserveCapacity(members.count)
+            for index in members {
+                let session = sessions[index]
+                // A pinned agent still sets the default for "New session here".
+                if session.program != nil, newest.map({ sessions[$0].id < session.id }) ?? true {
+                    newest = index
+                }
+                if let pin = pinOrder[session.id] {
+                    found[pin] = index
+                } else {
+                    shown.append(session)
+                }
+            }
+            return (shown, newest.map { sessions[$0] })
+        }
+
+        let rank = Self.positions(folderOrder)
+        func order(_ folder: SessionFolderGroup) -> (Int, Int, String) {
+            (folder.directory == nil ? 1 : 0, rank[folder.id] ?? Int.max, folder.directory ?? "")
+        }
+
+        var groups: [SessionComputerGroup] = []
+        groups.reserveCapacity(hosts.count)
+        for (key, indices) in hosts {
+            let first = sessions[indices[0]]
             let remote = first.kind != .local
             let owner = remote && !first.isOwner
                 ? SessionFolderGroup.Owner(name: first.ownerName ?? String(localized: "Shared", bundle: .module), userId: first.ownerUserId)
                 : nil
             let computer = remote ? hostLabel(first) : nil
-            let title: String = if let owner {
-                (friendsComputers[first.ownerUserId ?? first.ownerName ?? ""]?.count ?? 0) > 1 || computer != first.hostLabel
-                    ? "\(owner.name) · \(computer ?? "")" : owner.name
-            } else {
-                computer ?? String(localized: "This Mac", bundle: .module)
-            }
-            let folders = Dictionary(grouping: sessions) { $0.groupDir ?? "" }.compactMap { directory, sessions in
-                let shown = sessions.filter { !pinned.contains($0.id) }
-                return shown.isEmpty ? nil : SessionFolderGroup(
+            let directories = Dictionary(grouping: indices) { sessions[$0].groupDir ?? "" }
+            var folders: [SessionFolderGroup] = []
+            folders.reserveCapacity(directories.count)
+            for (directory, members) in directories {
+                let (shown, newest) = rows(members)
+                guard !shown.isEmpty else { continue }
+                folders.append(SessionFolderGroup(
                     id: "\(key):\(directory)", directory: directory.isEmpty ? nil : directory, computer: computer,
                     computerId: remote ? first.hostDeviceId : nil, owner: owner, sessions: shown,
-                    newestAgentTerminal: sessions.filter { $0.program != nil }.max { $0.id < $1.id },
-                )
-            }.sorted {
-                ($0.directory == nil ? 1 : 0, folderRank[$0.id] ?? Int.max, $0.directory ?? "")
-                    < ($1.directory == nil ? 1 : 0, folderRank[$1.id] ?? Int.max, $1.directory ?? "")
+                    newestAgentTerminal: newest,
+                ))
             }
-            return folders.isEmpty ? nil : Self(id: key, computer: computer, owner: owner, title: title, folders: folders)
-        }.sorted { first, second in
+            guard !folders.isEmpty else { continue }
+            folders.sort { order($0) < order($1) }
+            let title: String
+            if let owner, let computer {
+                let multiple = shared[first.ownerUserId ?? first.ownerName ?? "", default: 0] > 1
+                title = multiple || computer != first.hostLabel ? "\(owner.name) · \(computer)" : owner.name
+            } else {
+                title = computer ?? String(localized: "This Mac", bundle: .module)
+            }
+            groups.append(SessionComputerGroup(id: key, computer: computer, owner: owner, title: title, folders: folders))
+        }
+        groups.sort { first, second in
             guard first.rank == second.rank else { return first.rank < second.rank }
             let order = first.title.localizedCaseInsensitiveCompare(second.title)
             return order == .orderedSame ? first.id < second.id : order == .orderedAscending
         }
+        pinned = found.compactMap { index in index.map { sessions[$0] } }
+        computers = groups
     }
 
-    private var rank: Int {
-        computer == nil ? 0 : owner == nil ? 1 : 2
+    private static func positions(_ ids: [String]) -> [String: Int] {
+        Dictionary(ids.enumerated().lazy.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
