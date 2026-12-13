@@ -136,15 +136,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if terminating {
             return .terminateLater
         }
+        dependencies.updater.terminationRequested()
         let stopsHost = !dependencies.hostForeground
         let local = dependencies.sessions.count(where: { $0.kind == .local })
         let restarting = dependencies.updater.restarting
         let stops = dependencies.restartStops
         let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
         if dependencies.updater.restartingQuietly {
-            guard dependencies.updater.canFinishQuietRestart(
-                stops: stops, listening: listening, working: dependencies.dosi.workingHere,
-            ) else {
+            guard dependencies.updater.canRestartQuietly else {
                 dependencies.updater.restartCancelled()
                 return .terminateCancel
             }
@@ -302,6 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         dependencies.settings.keepRunningChosen = true
         if !keeps {
             quitChosen = true
+            defer { quitChosen = false }
             NSApp.terminate(nil)
         }
     }

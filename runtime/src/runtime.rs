@@ -838,6 +838,7 @@ enum Completion {
     #[cfg(feature = "host")]
     WentOn {
         id: Uuid,
+        token: CancellationToken,
         result: Result<()>,
     },
     #[cfg(feature = "host")]
@@ -954,7 +955,8 @@ enum Completion {
     },
     OwnNetwork {
         own: crate::wake::OwnNetwork,
-        connects: Option<u64>,
+        connects: u64,
+        number: u64,
     },
     WakeFinished {
         device: String,
@@ -1220,12 +1222,19 @@ impl TerminalTarget {
         text: String,
         message: bool,
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send>> {
-        let typed = self.write(Bytes::from(text), message);
         let target = self.clone();
+        Self::type_with(text, move |bytes| target.write(bytes, message))
+    }
+
+    fn type_with<F: Future<Output = Result<()>> + Send + 'static>(
+        text: String,
+        write: impl Fn(Bytes) -> F + Send + 'static,
+    ) -> Pin<Box<dyn Future<Output = Result<()>> + Send>> {
+        let typed = write(Bytes::from(text));
         Box::pin(async move {
             typed.await?;
             tokio::time::sleep(ENTER_PAUSE).await;
-            match target.write(Bytes::from_static(b"\r"), message).await {
+            match write(Bytes::from_static(b"\r")).await {
                 Err(error) if waits_for_a_person(&error) => {
                     tracing::debug!(%error, "the typed text waits for Enter");
                     Ok(())

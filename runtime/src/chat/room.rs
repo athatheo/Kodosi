@@ -44,6 +44,7 @@ const MOST_TAKEN: usize = 64;
 const MOST_RETIRED_LINKS: usize = 16;
 
 pub(super) enum Job {
+    AwaitResume(tokio_util::sync::DropGuard),
     Attach {
         person: ChatPerson,
         reply: oneshot::Sender<PipeEnds>,
@@ -165,6 +166,7 @@ impl ChatHandle {
             viewers: HashMap::new(),
             made: 0,
             taken: VecDeque::new(),
+            resume: None,
         };
         room.know_peers();
         tokio::spawn(room.run());
@@ -173,6 +175,12 @@ impl ChatHandle {
             linked: linking,
             plan: planning,
         }
+    }
+
+    pub(crate) fn await_resume(&self, guard: tokio_util::sync::DropGuard) -> crate::Result<()> {
+        self.jobs
+            .try_send(Job::AwaitResume(guard))
+            .map_err(|_| crate::Error::Busy)
     }
 
     pub(super) fn jobs(&self) -> mpsc::WeakSender<Job> {
@@ -289,6 +297,7 @@ struct Room {
     viewers: HashMap<u64, Viewer>,
     made: u64,
     taken: VecDeque<String>,
+    resume: Option<tokio_util::sync::DropGuard>,
 }
 
 impl Room {
@@ -364,6 +373,7 @@ impl Room {
 
     async fn handle(&mut self, job: Job) {
         match job {
+            Job::AwaitResume(guard) => self.resume = Some(guard),
             Job::Attach { person, reply } => self.attach(person, reply),
             Job::Request {
                 viewer,
@@ -650,7 +660,17 @@ impl Room {
             {
                 return;
             }
-            _ => self.act(viewer, request),
+            _ => {
+                if matches!(
+                    request,
+                    ChatRequest::Answer { .. }
+                        | ChatRequest::Stop { .. }
+                        | ChatRequest::HandOff { .. }
+                ) {
+                    self.resume = None;
+                }
+                self.act(viewer, request);
+            }
         }
     }
 
@@ -716,6 +736,7 @@ impl Room {
         let peers = self.peers();
         let message = Message::naming(inline_text, &peers).with_files(&files);
         let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
+        self.resume = None;
         if let Some(agent) = &mut self.agent {
             if !agent.takes(text) {
                 self.chat.in_terminal(&id);

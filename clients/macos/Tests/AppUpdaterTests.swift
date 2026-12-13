@@ -4,16 +4,18 @@ import Testing
 @MainActor
 private final class UpdateDriver: AppUpdateDriver {
     var ready: ((Bool, @escaping () -> Void) -> Void)?
+    var willInstall: (() -> Void)?
     var abort: (() -> Void)?
     var checks = 0
     var installs = 0
 
     func setHandlers(
         willInstallOnQuit: @escaping @MainActor (Bool, @escaping () -> Void) -> Void,
-        willInstall _: @escaping @MainActor () -> Void,
+        willInstall: @escaping @MainActor () -> Void,
         aborted: @escaping @MainActor () -> Void,
     ) {
         ready = willInstallOnQuit
+        self.willInstall = willInstall
         abort = aborted
     }
 
@@ -59,6 +61,19 @@ private final class UpdateDriver: AppUpdateDriver {
 }
 
 @MainActor
+@Test func `a Sparkle retry after a cancelled quit still preserves sessions for update`() {
+    let driver = UpdateDriver()
+    let updater = driver.started()
+    updater.restart()
+    driver.willInstall?()
+    updater.terminationRequested()
+    updater.restartCancelled()
+    #expect(updater.restarting)
+    driver.abort?()
+    #expect(!updater.restarting && updater.canAct)
+}
+
+@MainActor
 @Test func `quiet update checks again when termination arrives`() {
     let driver = UpdateDriver()
     let updater = driver.started()
@@ -66,12 +81,10 @@ private final class UpdateDriver: AppUpdateDriver {
     #expect(driver.installs == 0)
     updater.quiet = true
     #expect(driver.installs == 1 && updater.restartingQuietly)
-    #expect(updater.canFinishQuietRestart(stops: 0, listening: false, working: false))
-    #expect(!updater.canFinishQuietRestart(stops: 1, listening: false, working: false))
-    #expect(!updater.canFinishQuietRestart(stops: 0, listening: true, working: false))
-    #expect(!updater.canFinishQuietRestart(stops: 0, listening: false, working: true))
+    #expect(updater.canRestartQuietly)
+    updater.terminationRequested()
     updater.quiet = false
-    #expect(!updater.canFinishQuietRestart(stops: 0, listening: false, working: false))
+    #expect(!updater.canRestartQuietly)
     updater.restartCancelled()
     updater.automatic = false
     updater.quiet = true
@@ -115,7 +128,7 @@ private final class UpdateDriver: AppUpdateDriver {
     updater.quiet = true
     #expect(driver.installs == 1)
     input.age = 0
-    #expect(!updater.canFinishQuietRestart(stops: 0, listening: false, working: false))
+    #expect(!updater.canRestartQuietly)
     presence.disconnected()
     input.age = 90
     #expect(!presence.quietForRestart)

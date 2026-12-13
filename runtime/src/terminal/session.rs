@@ -75,6 +75,8 @@ enum Request {
         write: PendingWrite,
         message: bool,
     },
+    AwaitResume(tokio_util::sync::DropGuard),
+    Resume(PendingWrite),
     Read {
         history: bool,
         reply: oneshot::Sender<Result<String>>,
@@ -234,6 +236,7 @@ impl TerminalSession {
             resize_owner: None,
             requested: HashMap::new(),
             typed_at: None,
+            resume: None,
             size,
             cell,
             sequence: 0,
@@ -321,11 +324,24 @@ impl TerminalSession {
         connection: Uuid,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.write_for(bytes, None, move |write| Request::Input {
+            connection,
+            write,
+        })
+    }
+
+    fn write_for<F: FnOnce(PendingWrite) -> Request>(
+        &self,
+        bytes: Bytes,
+        authorization: Option<CancellationToken>,
+        command: F,
+    ) -> impl Future<Output = Result<()>> + Send + use<F> {
         let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Input { connection, write })
-        });
+        let admission =
+            PendingWrite::new(bytes, &self.input_budget, authorization).and_then(|mut write| {
+                write.completion = Some(InputCompletion::Local(reply));
+                self.send(command(write))
+            });
         await_reply(admission, response)
     }
 
@@ -338,27 +354,32 @@ impl TerminalSession {
         &self,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
-        let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Send {
-                write,
-                message: false,
-            })
-        });
-        await_reply(admission, response)
+        self.write_for(bytes, None, |write| Request::Send {
+            write,
+            message: false,
+        })
     }
 
     pub(crate) fn message(&self, bytes: Bytes) -> impl Future<Output = Result<()>> + Send + use<> {
-        let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Send {
-                write,
-                message: true,
-            })
-        });
-        await_reply(admission, response)
+        self.write_for(bytes, None, |write| Request::Send {
+            write,
+            message: true,
+        })
+    }
+
+    pub(crate) fn await_resume(&self) -> Result<CancellationToken> {
+        let token = CancellationToken::new();
+        self.chat.await_resume(token.clone().drop_guard())?;
+        self.send(Request::AwaitResume(token.clone().drop_guard()))?;
+        Ok(token)
+    }
+
+    pub(crate) fn resume_input(
+        &self,
+        bytes: Bytes,
+        token: CancellationToken,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.write_for(bytes, Some(token), Request::Resume)
     }
 
     pub(crate) fn read(
@@ -755,6 +776,9 @@ struct LocalActor {
     resize_owner: Option<ResizeOwner>,
     requested: HashMap<Controller, RequestedSize>,
     typed_at: Option<tokio::time::Instant>,
+    // Only armed during a restored agent's startup. Taking it also cancels
+    // any queued continuation, including Enter after the paste delay.
+    resume: Option<tokio_util::sync::DropGuard>,
     size: TerminalSize,
     cell: CellPixels,
     sequence: u64,
@@ -1055,6 +1079,7 @@ impl LocalActor {
     }
 
     fn type_keys(&mut self, write: PendingWrite) {
+        self.resume = None;
         self.typed_at = Some(tokio::time::Instant::now());
         self.set_stopped(false);
         match &mut self.start {
@@ -1478,6 +1503,13 @@ impl LocalActor {
                 })
                 .is_ok()
         {
+            if self
+                .program
+                .as_deref()
+                .is_some_and(crate::agents::is_agent_name)
+            {
+                self.resume = None;
+            }
             self.program = program;
             self.account = None;
             self.agent.settings = None;
@@ -1513,6 +1545,7 @@ impl LocalActor {
         {
             self.status_program = None;
             self.status.program_exited();
+            self.resume = None;
             self.set_stopped(false);
         }
         if self.pty.foreground_is_child()
@@ -1663,6 +1696,7 @@ impl LocalActor {
             return;
         }
         self.set_stopped(false);
+        self.resume = None;
         self.queue.push_back(write);
     }
 
@@ -1759,6 +1793,23 @@ impl LocalActor {
                     .await;
             }
             Request::Send { write, message } => self.accept_command_input(write, message),
+            Request::AwaitResume(guard) => {
+                if self.typed_at.is_none() {
+                    self.resume = Some(guard);
+                }
+            }
+            Request::Resume(mut write) => {
+                if !write.is_cancelled()
+                    && self.takes_message().is_ok()
+                    && self.status.summary().is_some_and(|status| {
+                        matches!(status.state, ProgramState::Idle | ProgramState::Done)
+                    })
+                {
+                    self.queue.push_back(write);
+                } else if let Some(reply) = write.completion.take() {
+                    reply.send(Err(Error::Stale));
+                }
+            }
             Request::Read { history, reply } => {
                 if !reply.is_closed() {
                     drop(reply.send(self.emulator.text(history).await));
@@ -1808,6 +1859,7 @@ impl LocalActor {
             }
             Request::Interrupt(reply) => {
                 if !reply.is_closed() {
+                    self.resume = None;
                     drop(
                         reply.send(
                             self.pty
@@ -1824,6 +1876,7 @@ impl LocalActor {
                     Err(Error::Refused(text!("This session runs a program.")))
                 };
                 if result.is_ok() {
+                    self.resume = None;
                     self.typed_line = Some(TypedLine::now());
                 }
                 drop(reply.send(result));

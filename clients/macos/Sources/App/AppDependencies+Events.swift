@@ -208,8 +208,9 @@ extension AppDependencies {
         }
         if event.type == "system.restart" {
             let stops: Int = try event.value("stops")
+            let quiet: Bool = try event.value("quiet")
             restartStops = stops
-            updater.quiet = try event.value("quiet")
+            updater.quiet = quiet && stops == 0
             return
         }
         guard event.type == "system.ready" else { return }

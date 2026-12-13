@@ -32,6 +32,14 @@ struct Known {
     unreported: Option<WakeTest>,
 }
 
+impl Known {
+    // When either side cannot identify its router, compare the two
+    // public addresses before trusting a matching private subnet.
+    fn needs_public_address(&self) -> bool {
+        self.details.public.is_some() && self.details.links.iter().any(|link| link.router.is_none())
+    }
+}
+
 #[derive(Default)]
 struct Ask {
     asking: Option<u64>,
@@ -67,7 +75,8 @@ pub(super) struct Wakes {
     failed: HashMap<String, FailedWake>,
     own: OwnNetwork,
     own_read: Option<u64>,
-    reading_own: bool,
+    reading_own: Option<u64>,
+    refresh_own: Option<Instant>,
     published: Option<Value>,
 }
 
@@ -89,7 +98,8 @@ impl Wakes {
             failed: HashMap::new(),
             own: OwnNetwork::default(),
             own_read: None,
-            reading_own: false,
+            reading_own: None,
+            refresh_own: None,
             published: None,
         }
     }
@@ -105,9 +115,15 @@ impl Wakes {
         self.saver.saved().await;
     }
 
+    pub(super) fn network_changed(&mut self) {
+        self.own_read = None;
+        self.reading_own = None;
+        self.refresh_own = None;
+    }
+
     pub(super) fn forget_account(&mut self) {
         self.asks.clear();
-        self.own_read = None;
+        self.network_changed();
         self.hosts.send_replace(Hosts::default());
         self.busy.clear();
         self.failed.clear();
@@ -509,7 +525,13 @@ impl Runtime {
                     known.details != fresh.details || known.unreported != fresh.unreported
                 });
                 if changed {
+                    let first_missing_router = fresh.needs_public_address()
+                        && !known.values().any(Known::needs_public_address);
                     known.insert(device, fresh);
+                    if first_missing_router {
+                        self.wakes.network_changed();
+                        self.read_own();
+                    }
                     self.wakes.save();
                     self.publish_power();
                 }
@@ -538,34 +560,50 @@ impl Runtime {
     fn read_own(&mut self) {
         let connects = self.network.inner.link.connects();
         if !self.online
-            || self.wakes.reading_own
-            || self.wakes.own_read == Some(connects)
+            || self.wakes.reading_own.is_some()
+            || (self.wakes.own_read == Some(connects)
+                && self
+                    .wakes
+                    .refresh_own
+                    .is_some_and(|next| next > Instant::now()))
             || self.jobs.len() >= MAX_JOBS
         {
             return;
         }
-        self.wakes.reading_own = true;
+        let missing_router = self
+            .scope
+            .user
+            .as_ref()
+            .and_then(|user| self.wakes.accounts.get(user))
+            .is_some_and(|known| known.values().any(Known::needs_public_address));
+        self.wakes.asked += 1;
+        let number = self.wakes.asked;
+        self.wakes.reading_own = Some(number);
         let network = self.network.clone();
         self.spawn(async move {
             Completion::OwnNetwork {
                 own: OwnNetwork::read(&network, |cards| {
-                    cards.iter().any(|card| card.router.is_none())
+                    !cards.is_empty()
+                        && (missing_router || cards.iter().any(|card| card.router.is_none()))
                 })
                 .await,
-                connects: Some(connects),
+                connects,
+                number,
             }
         });
     }
 
-    pub(super) fn own_network_read(&mut self, own: OwnNetwork, connects: Option<u64>) {
-        if let Some(connects) = connects {
-            self.wakes.reading_own = false;
-            if connects != self.network.inner.link.connects() {
-                self.read_own();
-                return;
-            }
-            self.wakes.own_read = Some(connects);
+    pub(super) fn own_network_read(&mut self, own: OwnNetwork, connects: u64, number: u64) {
+        if self.wakes.reading_own != Some(number) {
+            return;
         }
+        self.wakes.reading_own = None;
+        if connects != self.network.inner.link.connects() {
+            self.read_own();
+            return;
+        }
+        self.wakes.own_read = Some(connects);
+        self.wakes.refresh_own = Some(Instant::now() + REFRESH);
         self.wakes.own = own;
         self.publish_power();
     }
@@ -815,7 +853,6 @@ impl Runtime {
     pub(super) fn wake_read(&mut self, command: &Command, own: OwnNetwork) {
         let details = own.details(self.power.keeps_awake(), self.power.tested().cloned());
         self.emit(result_with(command, "wake", details));
-        self.own_network_read(own, None);
     }
 
     pub(super) fn signal_wake(&mut self, command: &Command, sleeper: &WakeDetails) -> Result<()> {
