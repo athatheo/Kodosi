@@ -195,7 +195,8 @@ private class GrowingProse(private val folder: String?, private val shown: List<
     private var drawn = 0
     private var rewritten = 0
 
-    fun read(text: String, rewritten: Int): List<ProseBlock> {
+    fun read(version: ChatWriting.Version): List<ProseBlock> {
+        val (text, rewritten) = version
         if (rewritten != this.rewritten || text.length < taken) {
             this.rewritten = rewritten
             blocks = emptyList()
@@ -205,12 +206,13 @@ private class GrowingProse(private val folder: String?, private val shown: List<
             drawn = 0
         }
         if (text.length == taken) return blocks
-        unread += text.substring(taken).encodeToByteArray()
+        val more = text.encodeToByteArray(startIndex = taken)
+        unread = if (unread.isEmpty()) more else unread + more
         taken = text.length
         val written = ProseBlock.written(unread, folder, shown, drawn) ?: return blocks
         blocks = blocks.subList(0, settled) + written.blocks
         settled += written.settled
-        unread = unread.copyOfRange(written.from, unread.size)
+        if (written.from > 0) unread = unread.copyOfRange(written.from, unread.size)
         drawn = written.drawn
         return blocks
     }
@@ -319,10 +321,13 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
     val paper = KodosiTheme.colors.paper
     val blocks = if (writing != null) {
         val growing = remember(writing, folder, shown) { GrowingProse(folder, shown) }
-        val grownText = if (paper) stepped(writing) else writing.text
-        val current = growing.read(grownText, writing.rewritten)
-        LaunchedEffect(grownText, folder, shown, live) {
-            if (!live) ProseBlocks.remember(grownText, folder, shown, current)
+        // A rewrite and its words must reach the reader on the same refresh.
+        val version = if (paper && live) stepped(writing) else writing.version
+        val current = growing.read(version)
+        if (!live) {
+            LaunchedEffect(version, folder, shown) {
+                ProseBlocks.remember(version.text, folder, shown, current)
+            }
         }
         current
     } else {
@@ -345,10 +350,10 @@ private fun stepped(text: String): String {
 }
 
 @Composable
-internal fun stepped(writing: ChatWriting): String = stepped(writing) { writing.text }
+internal fun stepped(writing: ChatWriting): ChatWriting.Version = stepped(writing) { writing.version }
 
 @Composable
-private fun stepped(source: Any, read: () -> String): String {
+private fun <T> stepped(source: Any, read: () -> T): T {
     var shown by remember(source) { mutableStateOf(Snapshot.withoutReadObservation(read)) }
     LaunchedEffect(source) {
         // E-paper only needs the newest text at each refresh. Sleep until an edit when idle.

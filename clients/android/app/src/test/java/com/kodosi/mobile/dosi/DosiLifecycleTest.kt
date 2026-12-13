@@ -7,6 +7,7 @@ import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +21,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class DosiLifecycleTest {
+    @Test
+    fun aLiveCorrectionCanShortenAnAnswerWithoutRollingBackAnotherRow() = runTest {
+        val dosi = DosiStore(SentCommands().sink, backgroundScope)
+        fun item(id: String, text: String) =
+            """{"id":"$id","turn":"t","body":{"kind":"text","text":"$text","live":true}}"""
+
+        fun say(id: String, text: String) = dosi.receive(event("dosi.item", """"item":${item(id, text)}"""))
+
+        say("a", "One")
+        say("a", "One more")
+        say("b", "Two")
+        assertEquals("One more", dosi.writing("a")?.text)
+        say("a", "One")
+        assertEquals("One", dosi.writing("a")?.text)
+        say("b", "Two more")
+        val snapshot = """{"state":"working","shared":true,"items":[${item("a", "One")},${item("b", "Tw")}]}"""
+        dosi.receive(event("dosi.snapshot", """"dosi":$snapshot"""))
+        assertEquals("Tw", dosi.writing("b")?.text)
+    }
+
     @Test
     fun aShortcutSurvivesColdStartupAndWaitingForKeysButCannotCrossAnAccount() {
         val app = AppModel(RuntimeEnvironment.getApplication())
