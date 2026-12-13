@@ -483,6 +483,8 @@
 "{sentence} {next}": "{sentence}{next}",
 "“{device}” is my device.": "“{device}”是我的设备。",
 "Could not reach the download server for {agent}.": "无法连接 {agent} 的下载服务器。",
+"Check the install script settings for {agent} in {tool}, then try again.": "请在 {tool} 中检查 {agent} 的安装脚本设置，然后重试。",
+"pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 可能会撤销对其他脚本的授权。请更新 pnpm，然后重试。",
 "Install {tool} on this computer first.": "请先在这台电脑上安装 {tool}。",
 "Installing {agent} took too long.": "安装 {agent} 用时过长。",
 "This computer did not allow changing {agent}.": "这台电脑不允许更改 {agent}。",

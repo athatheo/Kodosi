@@ -1,3 +1,5 @@
+mod setup;
+
 use std::{
     cmp::Ordering,
     collections::HashMap,
@@ -40,12 +42,12 @@ const NAMES_A_FAILURE: [&str; 7] = [
 struct Answer {
     by: Program,
     at: Instant,
-    text: Option<String>,
+    text: String,
 }
 
 struct Newest {
     at: Instant,
-    copilot: Option<CopilotSource>,
+    source: UpdateSource,
     installed: Option<String>,
     version: Option<String>,
 }
@@ -205,6 +207,7 @@ struct CommandSpec {
     args: Vec<OsString>,
     env: Vec<(&'static str, String)>,
     typed: String,
+    setup: Option<(InstallRoute, &'static str)>,
 }
 
 impl CommandSpec {
@@ -213,6 +216,7 @@ impl CommandSpec {
             program: program.into(),
             args: args.iter().map(OsString::from).collect(),
             env: Vec::new(),
+            setup: None,
             typed: std::iter::once(name)
                 .chain(args.iter().copied())
                 .collect::<Vec<_>>()
@@ -225,6 +229,18 @@ impl CommandSpec {
         self
     }
 
+    async fn prepare(&mut self, facts: &Facts, agent: Agent) -> Result<(), Text> {
+        if let Some((route, name)) = self.setup
+            && let Some(option) =
+                setup::option(route, Path::new(&self.program), name, facts, agent).await?
+        {
+            self.typed.push(' ');
+            self.typed.push_str(&option);
+            self.args.push(option.into());
+        }
+        Ok(())
+    }
+
     #[cfg(unix)]
     fn with_env(mut self, key: &'static str, value: String) -> Self {
         self.env.push((key, value));
@@ -234,13 +250,14 @@ impl CommandSpec {
 
 fn node_package_spec(
     route: InstallRoute,
-    package: &str,
+    name: &'static str,
+    tag: &str,
     facts: &Facts,
 ) -> Result<CommandSpec, Text> {
-    let (bin, args): (&str, Vec<&str>) = match route {
-        InstallRoute::Pnpm => ("pnpm", vec!["add", "-g", package]),
-        InstallRoute::Bun => ("bun", vec!["add", "-g", package]),
-        _ => ("npm", vec!["install", "-g", package]),
+    let (bin, verb) = match route {
+        InstallRoute::Pnpm => ("pnpm", "add"),
+        InstallRoute::Bun => ("bun", "add"),
+        _ => ("npm", "install"),
     };
     let program = if cfg!(windows) {
         facts
@@ -250,7 +267,14 @@ fn node_package_spec(
         facts.executable(bin)
     }
     .ok_or_else(|| text!("Install {tool} on this computer first.", tool = bin))?;
-    Ok(CommandSpec::new(bin, program, &args))
+    let mut spec = CommandSpec::new(bin, program, &[verb, "-g", &format!("{name}@{tag}")]);
+    if matches!(
+        name,
+        "@anthropic-ai/claude-code" | "opencode-ai" | "@opencode/cli"
+    ) {
+        spec.setup = Some((route, name));
+    }
+    Ok(spec)
 }
 
 fn brew_spec(facts: &Facts, args: &[&str]) -> Result<CommandSpec, Text> {
@@ -261,7 +285,11 @@ fn brew_spec(facts: &Facts, args: &[&str]) -> Result<CommandSpec, Text> {
 }
 
 fn install_spec(agent: Agent, home: &Path, facts: &Facts) -> Result<CommandSpec, Text> {
-    Ok(installer(agent, home, facts)?.typed_as(accounts::install(agent)))
+    let spec = installer(agent, home, facts)?;
+    if spec.setup.is_some() {
+        return Ok(spec);
+    }
+    Ok(spec.typed_as(accounts::install(agent)))
 }
 
 fn installer(agent: Agent, home: &Path, facts: &Facts) -> Result<CommandSpec, Text> {
@@ -286,7 +314,9 @@ fn installer(agent: Agent, home: &Path, facts: &Facts) -> Result<CommandSpec, Te
                     ],
                 ))
             }
-            Agent::Opencode => node_package_spec(InstallRoute::Npm, "@opencode/cli", facts),
+            Agent::Opencode => {
+                node_package_spec(InstallRoute::Npm, "@opencode/cli", "latest", facts)
+            }
             Agent::Claude | Agent::Codex | Agent::Cursor | Agent::Antigravity => {
                 let shell = facts
                     .executable("pwsh")
@@ -336,31 +366,29 @@ fn update_spec(
     installed: Option<&str>,
 ) -> Result<CommandSpec, Text> {
     let route = detect_route(executable);
-    match agent {
-        Agent::Claude => match route {
+    match UpdateSource::for_agent(agent, route, home, installed) {
+        UpdateSource::Claude(tag) => match route {
             InstallRoute::HomebrewCask => brew_spec(facts, &["upgrade", "--cask", "claude-code"]),
             InstallRoute::HomebrewFormula => brew_spec(facts, &["upgrade", "claude-code"]),
             InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
-                node_package_spec(route, "@anthropic-ai/claude-code@latest", facts)
+                node_package_spec(route, "@anthropic-ai/claude-code", tag, facts)
             }
             InstallRoute::Native | InstallRoute::Winget => {
                 Ok(CommandSpec::new(agent.program(), executable, &["update"]))
             }
         },
-        Agent::Codex => match route {
+        UpdateSource::Codex => match route {
             InstallRoute::HomebrewCask => brew_spec(facts, &["upgrade", "--cask", "codex"]),
             InstallRoute::HomebrewFormula => brew_spec(facts, &["upgrade", "codex"]),
             InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
-                node_package_spec(route, "@openai/codex@latest", facts)
+                node_package_spec(route, "@openai/codex", "latest", facts)
             }
             InstallRoute::Native | InstallRoute::Winget => {
                 Ok(CommandSpec::new(agent.program(), executable, &["update"]))
             }
         },
-        Agent::Copilot => match copilot_source(route, home, installed) {
-            CopilotSource::Package(tag) => {
-                node_package_spec(route, &format!("@github/copilot@{tag}"), facts)
-            }
+        UpdateSource::Copilot(source) => match source {
+            CopilotSource::Package(tag) => node_package_spec(route, "@github/copilot", tag, facts),
             _ if route == InstallRoute::Winget => {
                 let winget = facts.executable("winget").ok_or_else(|| {
                     text!("Install {tool} on this computer first.", tool = "winget")
@@ -381,19 +409,14 @@ fn update_spec(
             // Copilot self-updates into its own cache even on Homebrew Cask installs.
             _ => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
         },
-        Agent::Antigravity => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
-        Agent::Cursor => install_spec(Agent::Cursor, home, facts),
-        Agent::Opencode => match route {
+        UpdateSource::Antigravity => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
+        UpdateSource::Cursor => install_spec(Agent::Cursor, home, facts),
+        UpdateSource::Opencode(package) => match route {
             InstallRoute::HomebrewCask | InstallRoute::HomebrewFormula => {
                 brew_spec(facts, &["upgrade", "opencode"])
             }
             InstallRoute::Npm | InstallRoute::Pnpm | InstallRoute::Bun => {
-                let package = if major_of(installed) == Some(1) {
-                    "opencode-ai@latest"
-                } else {
-                    "@opencode/cli@latest"
-                };
-                node_package_spec(route, package, facts)
+                node_package_spec(route, package, "latest", facts)
             }
             InstallRoute::Native | InstallRoute::Winget => {
                 Ok(CommandSpec::new(agent.program(), executable, &["upgrade"]))
@@ -408,7 +431,7 @@ async fn read_body(response: reqwest::Response) -> Option<String> {
     }
     let mut stream = response;
     let mut bytes = Vec::new();
-    while let Ok(Some(chunk)) = stream.chunk().await {
+    while let Some(chunk) = stream.chunk().await.ok()? {
         if bytes.len().saturating_add(chunk.len()) > MAX_HTTP_BYTES {
             return None;
         }
@@ -418,10 +441,42 @@ async fn read_body(response: reqwest::Response) -> Option<String> {
 }
 
 async fn newest_tag(web: &Client, releases: &str) -> Option<String> {
-    let newest = web.head(releases).send().await.ok()?;
+    let newest = web
+        .head(releases)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
     let mut parts = newest.url().path_segments()?.rev();
     let tag = parts.next()?;
     (parts.next() == Some("tag")).then(|| tag.to_owned())
+}
+
+// A check, its cache entry and the command that applies it must agree on the
+// release channel, including a change made outside Kodosi.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum UpdateSource {
+    Claude(&'static str),
+    Codex,
+    Copilot(CopilotSource),
+    Antigravity,
+    Cursor,
+    Opencode(&'static str),
+}
+
+impl UpdateSource {
+    fn for_agent(agent: Agent, route: InstallRoute, home: &Path, installed: Option<&str>) -> Self {
+        match agent {
+            Agent::Claude => Self::Claude(claude_channel(home)),
+            Agent::Codex => Self::Codex,
+            Agent::Copilot => Self::Copilot(copilot_source(route, home, installed)),
+            Agent::Antigravity => Self::Antigravity,
+            Agent::Cursor => Self::Cursor,
+            Agent::Opencode if major_of(installed) == Some(1) => Self::Opencode("opencode-ai"),
+            Agent::Opencode => Self::Opencode("@opencode/cli"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -572,26 +627,23 @@ async fn npm_version(web: &Client, agent: Agent, package: &str, tag: &str) -> Op
 
 async fn read_newest(
     web: &Client,
-    home: &Path,
-    agent: Agent,
+    source: UpdateSource,
     installed: Option<&str>,
-    copilot: Option<CopilotSource>,
 ) -> Option<String> {
-    match agent {
-        Agent::Claude => {
-            let url = format!(
-                "https://downloads.claude.ai/claude-code-releases/{}",
-                claude_channel(home)
-            );
+    match source {
+        UpdateSource::Claude(tag) => {
+            let url = format!("https://downloads.claude.ai/claude-code-releases/{tag}");
             let body = read_body(web.get(url).send().await.ok()?).await?;
             parse_version(Agent::Claude, &body)
         }
-        Agent::Codex => {
+        UpdateSource::Codex => {
             let tag = newest_tag(web, "https://github.com/openai/codex/releases/latest").await?;
             parse_version(Agent::Codex, &tag)
         }
-        Agent::Copilot => match copilot? {
-            CopilotSource::Package(tag) => npm_version(web, agent, "@github/copilot", tag).await,
+        UpdateSource::Copilot(source) => match source {
+            CopilotSource::Package(tag) => {
+                npm_version(web, Agent::Copilot, "@github/copilot", tag).await
+            }
             CopilotSource::Prerelease => {
                 let body = read_body(
                     web.get("https://github.com/github/copilot-cli/releases.atom")
@@ -608,7 +660,7 @@ async fn read_newest(
                 parse_version(Agent::Copilot, &tag)
             }
         },
-        Agent::Antigravity => {
+        UpdateSource::Antigravity => {
             let platform = antigravity_platform()?;
             let url = format!(
                 "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
@@ -617,35 +669,28 @@ async fn read_newest(
             let json: serde_json::Value = serde_json::from_str(&body).ok()?;
             parse_version(Agent::Antigravity, json.get("version")?.as_str()?)
         }
-        Agent::Cursor => {
+        UpdateSource::Cursor => {
             let body = read_body(web.get("https://cursor.com/install").send().await.ok()?).await?;
             find_cursor_stamp(&body)
         }
-        Agent::Opencode => {
-            let package = if major_of(installed) == Some(1) {
-                "opencode-ai"
-            } else {
-                "@opencode/cli"
-            };
-            tokio::time::timeout(HTTP_TIMEOUT, async {
-                let listed = tokio::time::timeout(
-                    Duration::from_secs(4),
-                    npm_version(web, agent, package, "latest"),
-                )
-                .await
-                .ok()
-                .flatten();
-                if listed.is_some() {
-                    return listed;
-                }
-                let tag = newest_tag(web, "https://github.com/anomalyco/opencode/releases/latest")
-                    .await?;
-                parse_version(Agent::Opencode, &tag)
-            })
+        UpdateSource::Opencode(package) => tokio::time::timeout(HTTP_TIMEOUT, async {
+            let listed = tokio::time::timeout(
+                Duration::from_secs(4),
+                npm_version(web, Agent::Opencode, package, "latest"),
+            )
             .await
             .ok()
-            .flatten()
-        }
+            .flatten();
+            if listed.is_some() {
+                return listed;
+            }
+            let tag =
+                newest_tag(web, "https://github.com/anomalyco/opencode/releases/latest").await?;
+            parse_version(Agent::Opencode, &tag)
+        })
+        .await
+        .ok()
+        .flatten(),
     }
 }
 
@@ -758,9 +803,12 @@ impl AgentManager {
             && answer.by == by
             && (agent != Agent::Copilot || answer.at.elapsed() < COPILOT_VERSION_LIFE)
         {
-            return answer.text.clone();
+            return Some(answer.text.clone());
         }
-        let text = models::run(facts, Some(&found), &[argument]).await;
+        let text = models::run(facts, Some(&found), &[argument]).await?;
+        if text.trim().is_empty() {
+            return None;
+        }
         self.answers().insert(
             (agent, argument),
             Answer {
@@ -769,7 +817,7 @@ impl AgentManager {
                 text: text.clone(),
             },
         );
-        text
+        Some(text)
     }
 
     pub(super) async fn installed_version(
@@ -791,27 +839,26 @@ impl AgentManager {
         program: Option<&Path>,
         asked: bool,
     ) -> Option<String> {
-        let copilot = (agent == Agent::Copilot).then(|| {
-            copilot_source(
-                program.map_or(InstallRoute::Native, detect_route),
-                home,
-                installed,
-            )
-        });
+        let source = UpdateSource::for_agent(
+            agent,
+            program.map_or(InstallRoute::Native, detect_route),
+            home,
+            installed,
+        );
         if !asked
             && let Some(newest) = self.known_newest().get(&agent)
             && newest.at.elapsed() < NEWEST_LIFE
             && newest.installed.as_deref() == installed
-            && newest.copilot == copilot
+            && newest.source == source
         {
             return newest.version.clone();
         }
-        let version = read_newest(self.web()?, home, agent, installed, copilot).await;
+        let version = read_newest(self.web()?, source, installed).await;
         self.known_newest().insert(
             agent,
             Newest {
                 at: Instant::now(),
-                copilot,
+                source,
                 installed: installed.map(str::to_owned),
                 version: version.clone(),
             },
@@ -875,7 +922,7 @@ impl AgentManager {
             let resolved = store.tasks.get(&update.agent).is_some_and(|task| {
                 task.status == AgentTaskStatus::Failed
                     && match task.kind {
-                        AgentTaskKind::Install => *installed,
+                        AgentTaskKind::Install => *installed && update.installed_version.is_some(),
                         AgentTaskKind::Update => {
                             update.installed_version.is_some()
                                 && update.latest_version.is_some()
@@ -926,8 +973,12 @@ impl AgentManager {
         let launcher = Arc::clone(launcher);
         tokio::spawn(async move {
             let outcome = match manager.run(&home, &shell, agent, kind).await {
-                Ok(()) => manager.settle(&launcher, &home, agent, kind).await,
-                failed => failed,
+                Ok(command) => {
+                    manager
+                        .settle(&launcher, &home, &shell, agent, kind, command)
+                        .await
+                }
+                Err(failure) => Err(failure),
             };
             manager.finish(agent, kind, outcome.err());
         });
@@ -938,25 +989,30 @@ impl AgentManager {
         &self,
         launcher: &Launcher,
         home: &Path,
+        shell: &Path,
         agent: Agent,
         kind: AgentTaskKind,
+        command: String,
     ) -> Result<(), Failure> {
         self.answers().retain(|(of, _), _| *of != agent);
-        match launcher.catalog().await {
-            Ok(catalog)
-                if kind == AgentTaskKind::Install
-                    && !catalog
-                        .agents
-                        .iter()
-                        .any(|info| info.agent == agent && info.installed) =>
-            {
-                Err(Failure {
-                    message: installed_not_on_path_note(agent, home),
-                    typed: Some(accounts::install(agent).to_owned()),
-                })
-            }
-            _ => Ok(()),
+        let facts = super::shell::facts(shell, true).await;
+        // Package managers can exit successfully after installing a placeholder
+        // executable. Confirm that the program on the refreshed PATH starts.
+        let version = self.answer(home, &facts, agent, "--version").await;
+        drop(launcher.refresh_catalog_from_facts(&facts).await);
+        if version.is_some() {
+            return Ok(());
         }
+        let message =
+            if kind == AgentTaskKind::Install && facts.executable(agent.program()).is_none() {
+                installed_not_on_path_note(agent, home)
+            } else {
+                failure_text(agent, kind)
+            };
+        Err(Failure {
+            message,
+            typed: Some(command),
+        })
     }
 
     fn finish(&self, agent: Agent, kind: AgentTaskKind, failure: Option<Failure>) {
@@ -988,9 +1044,9 @@ impl AgentManager {
         shell: &Path,
         agent: Agent,
         kind: AgentTaskKind,
-    ) -> Result<(), Failure> {
+    ) -> Result<String, Failure> {
         let facts = super::shell::facts(shell, true).await;
-        let spec = match kind {
+        let mut spec = match kind {
             AgentTaskKind::Install => install_spec(agent, home, &facts)?,
             AgentTaskKind::Update => {
                 let program = facts.executable(agent.program()).ok_or_else(|| {
@@ -1003,6 +1059,7 @@ impl AgentManager {
                 update_spec(agent, home, &facts, &program, installed.as_deref())?
             }
         };
+        spec.prepare(&facts, agent).await?;
         let mut command = tokio::process::Command::new(&spec.program);
         command
             .args(&spec.args)
@@ -1054,10 +1111,7 @@ impl AgentManager {
             });
         };
         match status {
-            Ok(status) if status.success() => {
-                tracing::info!(agent = agent.name(), ?kind, "agent task succeeded");
-                Ok(())
-            }
+            Ok(status) if status.success() => Ok(spec.typed),
             Ok(status) => {
                 let err = String::from_utf8_lossy(&err);
                 let out = String::from_utf8_lossy(&out);
@@ -1137,6 +1191,9 @@ fn failure_text(agent: Agent, kind: AgentTaskKind) -> Text {
 }
 
 fn failure(agent: Agent, kind: AgentTaskKind, err: &str, out: &str, typed: String) -> Failure {
+    if err.contains("ESTRICTALLOWSCRIPTS") {
+        return setup::blocked("npm", agent).into();
+    }
     let all = format!("{err}\n{out}").to_ascii_lowercase();
     let words: Vec<&str> = all
         .split(|letter: char| !letter.is_ascii_alphanumeric())
@@ -1232,6 +1289,100 @@ fn shown(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_update_cannot_succeed_with_a_broken_launcher() {
+        let home = tempfile::tempdir().unwrap();
+        let root = kodosi_os::fs::canonicalize(home.path()).unwrap();
+        let bin = root.join("node_modules");
+        std::fs::create_dir(&bin).unwrap();
+        let shell = root.join("sh");
+        let write = kodosi_os::process::write_program;
+        write(
+            &shell,
+            &format!(
+                "#!/bin/sh\nprintf '\\036kodosi-agents\\npath\\t%s\\n\\036end\\n' '{}'\n",
+                bin.display()
+            ),
+        )
+        .unwrap();
+        for agent in Agent::ALL {
+            write(&bin.join(agent.program()), "#!/bin/sh\necho 1.0.0\n").unwrap();
+        }
+        // Like a package with its postinstall skipped, the new file exists but cannot start.
+        write(
+            &bin.join("npm"),
+            r#"#!/bin/sh
+if [ "$1" = config ]; then
+    printf 'ignore-scripts=false\nallow-scripts=\nstrict-allow-scripts=false\n'
+    exit 0
+fi
+printf '%s' "$*" > invocation
+if [ -f retry ]; then
+    printf '#!/bin/sh\necho 2.0.0\n' > node_modules/claude
+else
+    printf '#!/bin/sh\nexit 126\n' > node_modules/claude
+fi
+"#,
+        )
+        .unwrap();
+        let launcher = Arc::new(Launcher::load(&root, &root, &shell));
+        for expected in [AgentTaskStatus::Failed, AgentTaskStatus::Done] {
+            let mut state = launcher.update_agent(Agent::Claude);
+            while state.tasks[0].status == AgentTaskStatus::Running {
+                state = launcher.agent_tasks(Some(state.revision)).await;
+            }
+            assert_eq!(state.tasks[0].status, expected);
+            let args = std::fs::read_to_string(root.join("invocation")).unwrap();
+            assert_eq!(
+                args,
+                "install -g @anthropic-ai/claude-code@latest --allow-scripts=@anthropic-ai/claude-code"
+            );
+            if expected == AgentTaskStatus::Failed {
+                assert_eq!(
+                    state.tasks[0].command.as_deref(),
+                    Some(format!("npm {args}").as_str())
+                );
+                std::fs::write(root.join("retry"), b"").unwrap();
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn packaged_claude_keeps_the_channel_checked_in_machines() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let config = root.join(".claude");
+        std::fs::create_dir(&config).unwrap();
+        std::fs::write(
+            config.join("settings.json"),
+            r#"{"autoUpdatesChannel":"stable"}"#,
+        )
+        .unwrap();
+        let facts = Facts {
+            path: Some(root.as_os_str().to_owned()),
+            ..Facts::default()
+        };
+        for (bin, dir) in [("npm", "node_modules"), ("pnpm", ".pnpm"), ("bun", ".bun")] {
+            std::os::unix::fs::symlink(std::env::current_exe().unwrap(), root.join(bin)).unwrap();
+            let spec = update_spec(
+                Agent::Claude,
+                root,
+                &facts,
+                &root.join(dir).join("claude"),
+                Some("2.1.311"),
+            )
+            .unwrap();
+            assert!(
+                spec.args
+                    .contains(&OsString::from("@anthropic-ai/claude-code@stable")),
+                "{}",
+                spec.typed
+            );
+        }
+    }
 
     #[cfg(unix)]
     #[test]

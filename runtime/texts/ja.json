@@ -483,6 +483,8 @@
 "{sentence} {next}": "{sentence}{next}",
 "“{device}” is my device.": "「{device}」は自分のデバイスです。",
 "Could not reach the download server for {agent}.": "{agent} のダウンロードサーバーに接続できませんでした。",
+"Check the install script settings for {agent} in {tool}, then try again.": "{tool} で {agent} のインストールスクリプトの設定を確認してから、もう一度お試しください。",
+"pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 では、ほかのスクリプトの承認が取り消されるおそれがあります。pnpm を更新してから、もう一度お試しください。",
 "Install {tool} on this computer first.": "先にこのコンピューターに {tool} をインストールしてください。",
 "Installing {agent} took too long.": "{agent} のインストールに時間がかかりすぎました。",
 "This computer did not allow changing {agent}.": "このコンピューターは {agent} の変更を許可しませんでした。",
