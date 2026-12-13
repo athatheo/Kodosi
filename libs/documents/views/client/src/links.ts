@@ -1,3 +1,5 @@
+import type { EditorView } from "@tiptap/pm/view";
+
 const IN_PAGE = new Set(["javascript:", "data:", "blob:", "vbscript:", "about:"]);
 
 export function followLink(address: string): void {
@@ -21,4 +23,14 @@ export function opensLink(
   touch = globalThis.matchMedia?.("(pointer: coarse)").matches === true,
 ): boolean {
   return !editing || touch || keys.metaKey || keys.ctrlKey;
+}
+
+export function clickedLink(view: EditorView, event: MouseEvent) {
+  if (!opensLink(event, view.editable) || !(event.target instanceof Element)) return;
+  const link = event.target.closest("a[data-link]");
+  if (!link || !view.dom.contains(link)) return;
+  // At the first glyph the caret can belong to the preceding text or link.
+  // Read the mark on the text inside the anchor that was actually clicked.
+  const start = view.posAtDOM(link, 0, 1);
+  return view.state.doc.nodeAt(start)?.marks.find((mark) => mark.type.name === "link");
 }

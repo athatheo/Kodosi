@@ -4,6 +4,7 @@ import {
   areaOf,
   batchOf,
   type Client,
+  clickedLink,
   colorOf,
   type Editor,
   followLink,
@@ -625,12 +626,8 @@ class PptxEditor implements Editor, Pictures {
           this.client.pull();
         }
       },
-      handleClick: (view, position, event) => {
-        if (!opensLink(event, true)) return false;
-        const link = view.state.doc
-          .resolve(position)
-          .marks()
-          .find((mark) => mark.type.name === "link");
+      handleClick: (view, _position, event) => {
+        const link = clickedLink(view, event);
         if (!link) return false;
         this.follow(link.attrs as Link);
         return true;
