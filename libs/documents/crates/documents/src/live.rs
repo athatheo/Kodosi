@@ -4,6 +4,7 @@ use document::{Document, Effect, Format, Input, Restored, Rev, Seq, Unreadable};
 
 pub trait Live: Send {
     fn step(&mut self, input: Input) -> Vec<Effect>;
+    fn save(&mut self, file: &[u8]) -> Vec<Effect>;
     fn rev(&self) -> Rev;
     fn saved_rev(&self) -> Rev;
     fn needs_seal(&self) -> bool;
@@ -14,6 +15,10 @@ pub trait Live: Send {
 impl<F: Format> Live for Document<F> {
     fn step(&mut self, input: Input) -> Vec<Effect> {
         Self::step(self, input)
+    }
+
+    fn save(&mut self, file: &[u8]) -> Vec<Effect> {
+        Self::save(self, file)
     }
 
     fn rev(&self) -> Rev {

@@ -37,7 +37,7 @@ pub(crate) struct Found {
 
 pub(crate) struct Journal {
     folder: PathBuf,
-    records: Option<std::fs::File>,
+    records: std::fs::File,
     bytes: u64,
 }
 
@@ -151,7 +151,7 @@ impl Journal {
         }
         Ok(Self {
             folder: folder.to_owned(),
-            records: Some(file),
+            records: file,
             bytes: whole,
         })
     }
@@ -162,9 +162,7 @@ impl Journal {
         record.push(kind);
         record.extend_from_slice(&length.to_be_bytes());
         record.extend_from_slice(body);
-        if let Some(records) = &mut self.records {
-            records.write_all(&record)?;
-        }
+        self.records.write_all(&record)?;
         self.bytes += record.len() as u64;
         Ok(())
     }
@@ -174,9 +172,7 @@ impl Journal {
     }
 
     pub(crate) fn sync(&self) -> io::Result<()> {
-        self.records
-            .as_ref()
-            .map_or(Ok(()), std::fs::File::sync_data)
+        self.records.sync_data()
     }
 
     pub(crate) fn saved(&mut self, rev: Rev, hash: &Hash) -> io::Result<()> {
@@ -190,8 +186,8 @@ impl Journal {
         self.bytes
     }
 
-    pub(crate) fn remove(&mut self) {
-        self.records = None;
+    pub(crate) fn remove(self) {
+        drop(self.records);
         if let Err(problem) = discard(&self.folder) {
             tracing::warn!(%problem, "a journal did not go away completely");
         }

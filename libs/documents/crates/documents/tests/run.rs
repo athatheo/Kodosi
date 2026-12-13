@@ -474,6 +474,25 @@ async fn a_file_made_again_after_its_removal_opens_with_the_edits_that_waited() 
 }
 
 #[tokio::test]
+async fn an_unedited_document_needs_no_log_and_a_failed_first_write_is_never_confirmed()
+-> TestResult {
+    let rig = rig()?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    assert!(!rig.state.exists());
+    // The document was readable, but storage became unavailable before the edit.
+    std::fs::write(&rig.state, b"occupied")?;
+    change(&ana, 1, 0, "a1", "pending").await?;
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Closed {
+            reason: ClosedReason::Failed
+        }
+    ));
+    assert_eq!(std::fs::read(&rig.file)?, b"{}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn removing_an_unedited_file_from_disk_leaves_no_journal() -> TestResult {
     let rig = rig()?;
     let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
@@ -552,14 +571,30 @@ async fn cancelling_an_open_does_not_let_shutdown_miss_its_journal() -> TestResu
     };
     let documents = Documents::new(
         &rig.state,
-        Formats::default().with("notes", Box::new(paused)),
+        Formats::default()
+            .with("notes", Box::new(paused))
+            .with("other", format::<Notes>()),
     );
     let opener = documents.clone();
-    let mut opening = tokio::spawn(async move { opener.open(&rig.file, viewer("ana")).await });
+    let file = rig.file.clone();
+    let mut opening = tokio::spawn(async move { opener.open(&file, viewer("ana")).await });
     let resume = tokio::select! {
         _ = &mut opening => return Err("the opener did not pause".into()),
         paused = waiting.recv() => paused.ok_or("missing open")?,
     };
+    // File removal waits for this one parser, without queuing a global
+    // writer ahead of every unrelated open.
+    let other = rig.state.with_extension("other");
+    std::fs::write(&other, b"{}")?;
+    let mut removing = Box::pin(documents.close_for_removal(&rig.file));
+    let mut unrelated = std::pin::pin!(documents.open(&other, viewer("bea")));
+    let second = tokio::select! {
+        biased;
+        () = &mut removing => return Err("removal skipped a pending writer".into()),
+        opened = tokio::time::timeout(Duration::from_secs(10), &mut unrelated) => opened??,
+    };
+    drop(second);
+    drop(removing);
     opening.abort();
     assert!(opening.await.is_err_and(|error| error.is_cancelled()));
 
@@ -571,11 +606,7 @@ async fn cancelling_an_open_does_not_let_shutdown_miss_its_journal() -> TestResu
     }
     resume.send(())?;
     close.await;
-    assert!(
-        !std::fs::read_dir(&rig.state)?
-            .flatten()
-            .any(|entry| entry.path().join("records").is_file())
-    );
+    assert!(!rig.state.exists());
     Ok(())
 }
 

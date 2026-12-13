@@ -82,6 +82,14 @@ class Measure {
   }
 
   natural(y: number): number {
+    // Adjacent ranges can share a line, including the line on either
+    // side of an inline page break. Never charge a later gap twice.
+    while (this.next > 0) {
+      const previous = this.holes[this.next - 1];
+      if (!previous || previous.top < y) break;
+      this.passed -= previous.height;
+      this.next -= 1;
+    }
     for (let hole = this.holes[this.next]; hole && hole.top < y; hole = this.holes[this.next]) {
       this.passed += hole.height;
       this.next += 1;
@@ -133,22 +141,38 @@ function linesOf(
     const range = document.createRange();
     range.selectNodeContents(element);
     let at = offset;
-    const addLines = (last: boolean) => {
+    const addLines = (last: boolean, mark?: Element) => {
       const rects = textLines(range, holes);
-      if (!rects.length) rects.push(box);
-      for (const [line, rect] of rects.entries()) {
+      if (!rects.length && at === offset && last) rects.push(box);
+      const count = Math.max(1, rects.length);
+      for (let line = 0; line < count; line++) {
         const first = at === offset && line === 0;
+        const rect = rects[line];
+        // A leading or consecutive break can have no line box. Measure
+        // only up to its own spacer, never through the rest of the paragraph.
+        const previous = lines.at(-1);
+        const top = rect
+          ? measure.natural(rect.top)
+          : !first && previous
+            ? previous.bottom
+            : measure.natural(box.top);
+        const gap = !rect ? mark?.nextElementSibling : null;
+        const bottom = rect
+          ? measure.natural(rect.bottom)
+          : gap?.classList.contains("page-break")
+            ? measure.natural(gap.getBoundingClientRect().top)
+            : top;
         lines.push({
           ...common,
-          top: measure.natural(rect.top),
-          bottom: measure.natural(rect.bottom),
+          top,
+          bottom,
           left,
           first,
-          last: last && line === rects.length - 1,
+          last: last && line === count - 1,
           forced: forceNext || (first && rules.startsPage(block)),
           kind: first ? "block" : "line",
           position: line === 0 ? at : Math.max(at, offset + 1),
-          ...(line === 0 ? {} : { point: { left: rect.left + 1, top: rect.top + 1 } }),
+          ...(line && rect ? { point: { left: rect.left + 1, top: rect.top + 1 } } : {}),
         });
         forceNext = false;
       }
@@ -159,7 +183,7 @@ function linesOf(
       const after = view.posAtDOM(mark, 0) + 1;
       const last = after === offset + 1 + block.content.size;
       if (!last) range.setEndAfter(mark);
-      addLines(last);
+      addLines(last, mark);
       forceNext = true;
       if (last) return;
       at = after;
