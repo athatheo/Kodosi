@@ -22,7 +22,6 @@ import com.kodosi.mobile.runtime.TalkRuntime
 import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
 import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -261,29 +260,5 @@ internal class DosiTalk(
             Log.w(TAG, "A talk with Dosi stopped, as it did not get ready in time.")
             fail(TalkNote.FAILED)
         }
-    }
-}
-
-private object TalkModels {
-    private const val PACKED = "talk"
-    private const val PIN = "TalkModels.lock"
-
-    @Synchronized
-    fun folder(context: Context): File {
-        val root = File(context.noBackupFilesDir, "talk-models")
-        val pin = context.assets.open("$PACKED/$PIN").use { it.readBytes() }
-        val digest = MessageDigest.getInstance("SHA-256").digest(pin).take(8).joinToString("") { "%02x".format(it) }
-        val folder = File(root, digest)
-        if (folder.isDirectory) return folder
-        root.deleteRecursively()
-        val partial = File(root, "$digest.partial")
-        check(partial.mkdirs())
-        for (name in context.assets.list(PACKED).orEmpty()) {
-            context.assets.open("$PACKED/$name").use { packed ->
-                File(partial, name).outputStream().use(packed::copyTo)
-            }
-        }
-        check(partial.renameTo(folder))
-        return folder
     }
 }
