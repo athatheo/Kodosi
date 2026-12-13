@@ -96,7 +96,7 @@ pub(crate) struct Peers {
 
 struct Bound {
     endpoint: noq::Endpoint,
-    socket: Demux,
+    socket: Arc<Demux>,
     client: noq::ClientConfig,
 }
 
@@ -701,7 +701,7 @@ impl Peers {
         let endpoint = noq::Endpoint::new_with_abstract_socket(
             config,
             server,
-            Box::new(socket.clone()),
+            Box::new(socket.receiver()),
             Arc::new(TokioRuntime),
         )
         .map_err(|_| Error::Closed)?;
@@ -1226,10 +1226,6 @@ fn usable(theirs: &[SocketAddr], networks: &[Network], dual: bool) -> Vec<(Socke
     usable
 }
 
-/// STUN answers lack the QUIC fixed bit, and QUIC bit greasing is off, so QUIC does not see them.
-#[derive(Clone, Debug)]
-struct Demux(Arc<Shared>);
-
 struct StunRequest<'a> {
     socket: &'a Demux,
     id: [u8; 12],
@@ -1237,54 +1233,63 @@ struct StunRequest<'a> {
 
 impl Drop for StunRequest<'_> {
     fn drop(&mut self) {
-        if let Ok(mut asked) = self.socket.0.asked.lock() {
+        if let Ok(mut asked) = self.socket.asked.lock() {
             asked.remove(&self.id);
         }
     }
 }
 
 #[derive(Debug)]
-struct Shared {
+struct Demux {
     io: tokio::net::UdpSocket,
     state: UdpSocketState,
     dual: bool,
     asked: Locked<HashMap<[u8; 12], oneshot::Sender<SocketAddr>>>,
     relays: Locked<relay::Routes>,
     bound_notify: Notify,
-    leftover: Locked<Option<relay::Leftover>>,
     broken: AtomicBool,
     resets: AtomicU32,
     refusal_told: AtomicBool,
 }
 
 impl Demux {
-    fn new(socket: std::net::UdpSocket) -> io::Result<Self> {
-        Ok(Self(Arc::new(Shared {
+    fn new(socket: std::net::UdpSocket) -> io::Result<Arc<Self>> {
+        Ok(Arc::new(Self {
             dual: socket.local_addr()?.is_ipv6(),
             state: UdpSocketState::new((&socket).into())?,
             io: tokio::net::UdpSocket::from_std(socket)?,
             asked: Locked::new(HashMap::new()),
             relays: Locked::new(relay::Routes::default()),
             bound_notify: Notify::new(),
-            leftover: Locked::new(None),
             broken: AtomicBool::new(false),
             resets: AtomicU32::new(0),
             refusal_told: AtomicBool::new(false),
-        })))
+        }))
+    }
+
+    fn receiver(self: &Arc<Self>) -> Receiver {
+        Receiver {
+            socket: Arc::clone(self),
+            pending: Vec::new(),
+        }
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.io.local_addr()
     }
 
     fn broken(&self) -> bool {
-        self.0.broken.load(Ordering::Acquire)
+        self.broken.load(Ordering::Acquire)
     }
 
     fn send_to(&self, destination: SocketAddr, contents: &[u8]) -> io::Result<()> {
         let destination = match destination {
-            SocketAddr::V4(address) if self.0.dual => {
+            SocketAddr::V4(address) if self.dual => {
                 SocketAddr::new(IpAddr::V6(address.ip().to_ipv6_mapped()), address.port())
             }
             destination => destination,
         };
-        self.0.try_send(&Transmit {
+        self.try_send(&Transmit {
             destination,
             ecn: None,
             contents,
@@ -1298,12 +1303,12 @@ impl Demux {
             let mut id = [0; 12];
             aws_lc_rs::rand::fill(&mut id).ok()?;
             let (sender, answer) = oneshot::channel();
-            self.0.asked.lock().ok()?.insert(id, sender);
+            self.asked.lock().ok()?.insert(id, sender);
             let pending = StunRequest { socket: self, id };
             if let Err(error) = self.send_to(server, &stun_request(id)) {
                 drop(pending);
                 if error.kind() == io::ErrorKind::WouldBlock {
-                    if tokio::time::timeout(STUN_WAIT, self.0.io.writable())
+                    if tokio::time::timeout(STUN_WAIT, self.io.writable())
                         .await
                         .is_err()
                     {
@@ -1329,38 +1334,26 @@ impl Demux {
         None
     }
 
-    fn relayed(&self, buffer: &mut [u8], details: &mut RecvMeta) -> bool {
-        let Ok(mut routes) = self.0.relays.lock() else {
-            return false;
-        };
-        let (handed, leftover, newly_bound) =
-            routes.unwrap(&mut buffer[..details.len], details.addr, details.stride);
-        drop(routes);
+    fn relayed(&self, packet: &mut [u8], details: &mut RecvMeta) -> Option<usize> {
+        let (handed, consumed, newly_bound) =
+            self.relays
+                .lock()
+                .ok()?
+                .unwrap(packet, details.addr, details.stride);
         if newly_bound {
-            self.0.bound_notify.notify_waiters();
+            self.bound_notify.notify_waiters();
         }
-        if let Some(leftover) = leftover
-            && let Ok(mut kept) = self.0.leftover.lock()
-        {
-            *kept = Some(leftover);
-        }
-        let Some((stand_in, length, stride)) = handed else {
-            return false;
-        };
+        let (stand_in, length, stride) = handed?;
         details.addr = stand_in;
         details.len = length;
         details.stride = stride;
         details.ecn = None;
-        true
+        Some(consumed)
     }
 
-    fn absorbed(&self, datagram: &[u8]) -> bool {
-        if datagram.first().is_none_or(|first| first & 0x40 != 0) {
-            return false;
-        }
+    fn accept_stun(&self, datagram: &[u8]) {
         if let Some((id, address)) = stun_answer(datagram)
             && let Some(asked) = self
-                .0
                 .asked
                 .lock()
                 .ok()
@@ -1368,11 +1361,8 @@ impl Demux {
         {
             let _sent = asked.send(address);
         }
-        true
     }
-}
 
-impl Shared {
     fn try_send(&self, transmit: &Transmit<'_>) -> io::Result<()> {
         let sent = self.send_as_routed(transmit);
         if let Err(error) = &sent
@@ -1387,18 +1377,19 @@ impl Shared {
     }
 
     fn send_as_routed(&self, transmit: &Transmit<'_>) -> io::Result<()> {
-        let relayed = self
-            .relays
-            .lock()
-            .ok()
-            .and_then(|routes| routes.wrap(transmit.destination));
-        let Some((server, header)) = relayed else {
-            if relay::is_stand_in(transmit.destination) {
-                return Ok(());
-            }
+        if !relay::is_stand_in(transmit.destination) {
             return self.io.try_io(Interest::WRITABLE, || {
                 self.state.try_send((&self.io).into(), transmit)
             });
+        }
+        let Some((server, header)) = self
+            .relays
+            .lock()
+            .ok()
+            .and_then(|routes| routes.wrap(transmit.destination))
+        else {
+            // The allocation closed while a send was in flight.
+            return Ok(());
         };
         let packet = relay::wrapped(header, transmit.contents, transmit.segment_size);
         let destination = match server {
@@ -1420,10 +1411,62 @@ impl Shared {
     }
 }
 
-impl AsyncUdpSocket for Demux {
+/// Only the endpoint reads the socket. Senders never need to lock its receive queue.
+#[derive(Debug)]
+struct Receiver {
+    socket: Arc<Demux>,
+    pending: Vec<(RecvMeta, Vec<u8>)>,
+}
+
+impl Receiver {
+    fn forward(&mut self, bufs: &mut [io::IoSliceMut<'_>], meta: &mut [RecvMeta]) -> usize {
+        let mut kept = 0;
+        for i in 0..meta.len() {
+            let original = meta[i];
+            let packet = &mut bufs[i][..original.len];
+            let mut split = false;
+            if matches!(packet.first(), Some(&(relay::DATA | relay::BOUND))) {
+                let Some(consumed) = self.socket.relayed(packet, &mut meta[i]) else {
+                    continue;
+                };
+                // A single GRO buffer can contain several relay allocations. Finish
+                // its tail before later packets, bounded by this one socket read.
+                if consumed < original.len {
+                    for j in (i + 1..meta.len()).rev() {
+                        self.pending
+                            .push((meta[j], bufs[j][..meta[j].len].to_vec()));
+                    }
+                    let mut tail = original;
+                    tail.len -= consumed;
+                    self.pending
+                        .push((tail, bufs[i][consumed..original.len].to_vec()));
+                    split = true;
+                }
+            } else if original.len == original.stride
+                && packet.first().is_none_or(|first| first & 0x40 == 0)
+            {
+                // STUN responses lack the QUIC fixed bit. Bit greasing is disabled.
+                self.socket.accept_stun(packet);
+                continue;
+            }
+            // Move buffer descriptors, never the direct datagrams, past control traffic.
+            if kept != i {
+                bufs.swap(kept, i);
+                meta.swap(kept, i);
+            }
+            kept += 1;
+            if split {
+                break;
+            }
+        }
+        kept
+    }
+}
+
+impl AsyncUdpSocket for Receiver {
     fn create_sender(&self) -> Pin<Box<dyn UdpSender>> {
         Box::pin(Sender {
-            shared: Arc::clone(&self.0),
+            socket: Arc::clone(&self.socket),
             writable: None,
         })
     }
@@ -1434,47 +1477,36 @@ impl AsyncUdpSocket for Demux {
         bufs: &mut [io::IoSliceMut<'_>],
         meta: &mut [RecvMeta],
     ) -> Poll<io::Result<usize>> {
-        let (Some(buffer), Some(details)) = (bufs.first_mut(), meta.first_mut()) else {
+        let limit = bufs.len().min(meta.len());
+        if limit == 0 {
             return Poll::Ready(Ok(0));
-        };
-        let shared = &self.0;
+        }
         loop {
-            let leftover = shared
-                .leftover
-                .lock()
-                .ok()
-                .and_then(|mut leftover| leftover.take())
-                .and_then(|leftover| leftover.into_buffer(buffer));
-            if let Some((from, length, stride)) = leftover {
-                (details.addr, details.len, details.stride) = (from, length, stride);
-                if self.relayed(buffer, details) {
-                    return Poll::Ready(Ok(1));
-                }
-                continue;
-            }
-            ready!(shared.io.poll_recv_ready(cx))?;
-            let read = shared.io.try_io(Interest::READABLE, || {
-                shared.state.recv(
-                    (&shared.io).into(),
-                    std::slice::from_mut(buffer),
-                    std::slice::from_mut(details),
-                )
-            });
+            let shared = &self.socket;
+            let read = if let Some((details, packet)) = self.pending.pop() {
+                let Some(dest) = bufs[0].get_mut(..details.len) else {
+                    continue;
+                };
+                dest.copy_from_slice(&packet);
+                meta[0] = details;
+                Ok(1)
+            } else {
+                ready!(shared.io.poll_recv_ready(cx))?;
+                shared.io.try_io(Interest::READABLE, || {
+                    shared
+                        .state
+                        .recv((&shared.io).into(), &mut bufs[..limit], &mut meta[..limit])
+                })
+            };
             match read {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Ok(0) => return Poll::Ready(Ok(0)),
-                Ok(_) => {
+                Ok(count) => {
                     shared.resets.store(0, Ordering::Relaxed);
-                    if matches!(buffer.first(), Some(&(relay::DATA | relay::BOUND))) {
-                        if self.relayed(buffer, details) {
-                            return Poll::Ready(Ok(1));
-                        }
-                        continue;
+                    let kept = self.forward(&mut bufs[..count], &mut meta[..count]);
+                    if kept > 0 {
+                        return Poll::Ready(Ok(kept));
                     }
-                    if details.len == details.stride && self.absorbed(&buffer[..details.len]) {
-                        continue;
-                    }
-                    return Poll::Ready(Ok(1));
                 }
                 // noq retries at once on ConnectionReset and closes the endpoint on other errors.
                 Err(error) if error.kind() == io::ErrorKind::ConnectionReset => {
@@ -1493,21 +1525,21 @@ impl AsyncUdpSocket for Demux {
     }
 
     fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.0.io.local_addr()
+        self.socket.local_addr()
     }
 
     fn max_receive_segments(&self) -> NonZeroUsize {
-        self.0.state.gro_segments()
+        self.socket.state.gro_segments()
     }
 
     fn may_fragment(&self) -> bool {
-        self.0.state.may_fragment()
+        self.socket.state.may_fragment()
     }
 }
 
 /// Tokio wakes only the last task that polled a socket's readiness directly.
 struct Sender {
-    shared: Arc<Shared>,
+    socket: Arc<Demux>,
     writable: Option<Pin<Box<dyn Future<Output = io::Result<()>> + Send + Sync>>>,
 }
 
@@ -1530,9 +1562,9 @@ impl UdpSender for Sender {
                 this.writable = None;
                 ready?;
             }
-            match this.shared.try_send(transmit) {
+            match this.socket.try_send(transmit) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    let shared = Arc::clone(&this.shared);
+                    let shared = Arc::clone(&this.socket);
                     this.writable = Some(Box::pin(async move { shared.io.writable().await }));
                 }
                 Err(_) | Ok(()) => return Poll::Ready(Ok(())),
@@ -1541,7 +1573,7 @@ impl UdpSender for Sender {
     }
 
     fn max_transmit_segments(&self) -> NonZeroUsize {
-        self.shared.state.max_gso_segments()
+        self.socket.state.max_gso_segments()
     }
 }
 
