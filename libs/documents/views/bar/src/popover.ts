@@ -25,25 +25,33 @@ function place(box: HTMLElement, anchor: HTMLElement, align: "start" | "end" | "
 
 let tip: HTMLElement | undefined;
 let tipTimer = 0;
-let tipClosed = 0;
+let tipClosed = -Infinity;
 
 function hideTip(): void {
   clearTimeout(tipTimer);
-  if (!tip) return;
-  tip.remove();
-  tip = undefined;
-  tipClosed = performance.now();
+  tipTimer = 0;
+  if (tip) {
+    tip.remove();
+    tip = undefined;
+    tipClosed = performance.now();
+  }
+  stopIfIdle();
 }
 
 export function giveTip(element: HTMLElement, label: string, shortcut?: string): void {
   element.ariaLabel = label;
-  element.addEventListener("pointerenter", () => {
-    if (element.dataset.open === "true") return;
-    clearTimeout(tipTimer);
-    const warm = tip !== undefined || performance.now() - tipClosed < TIP_WARM;
+  element.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "touch" || element.ariaExpanded === "true") return;
+    hideTip();
+    listen();
+    const warm = performance.now() - tipClosed < TIP_WARM;
     tipTimer = window.setTimeout(
       () => {
-        tip?.remove();
+        tipTimer = 0;
+        if (!element.isConnected || !element.getClientRects().length) {
+          stopIfIdle();
+          return;
+        }
         tip = document.createElement("div");
         tip.className = "bar-tip";
         tip.dataset.instant = String(warm);
@@ -56,7 +64,6 @@ export function giveTip(element: HTMLElement, label: string, shortcut?: string):
     );
   });
   element.addEventListener("pointerleave", hideTip);
-  element.addEventListener("pointerdown", hideTip);
 }
 
 interface Open {
@@ -67,13 +74,18 @@ interface Open {
 const opened: Open[] = [];
 let listening: AbortController | undefined;
 
+function stopIfIdle(): void {
+  if (opened.length || tipTimer || tip) return;
+  listening?.abort();
+  listening = undefined;
+}
+
 function closeTop(): void {
   const top = opened.pop();
   if (!top) return;
   top.box.remove();
-  delete top.anchor.dataset.open;
   top.anchor.ariaExpanded = "false";
-  if (opened.length === 0) listening?.abort();
+  hideTip();
 }
 
 function closeOver(node: Node | null): void {
@@ -84,22 +96,27 @@ function closeOver(node: Node | null): void {
 }
 
 export function closePopover(): void {
+  hideTip();
   while (opened.length > 0) closeTop();
 }
 
-const outside = (event: PointerEvent) => closeOver(event.target as Node);
+const outside = (event: PointerEvent) => {
+  hideTip();
+  closeOver(event.target as Node);
+};
 
 const escape = (event: KeyboardEvent) => {
+  if (event.key !== "Escape") return;
+  hideTip();
   const top = opened.at(-1);
-  if (event.key !== "Escape" || !top) return;
+  if (!top) return;
   event.preventDefault();
   event.stopPropagation();
-  const focused = top.box.contains(document.activeElement);
-  closeTop();
-  if (focused) top.anchor.focus();
+  closeFrom(top.anchor);
 };
 
 function listen(): void {
+  if (listening) return;
   listening = new AbortController();
   const signal = listening.signal;
   document.addEventListener("pointerdown", outside, { capture: true, signal });
@@ -123,16 +140,17 @@ export function openPopover(
   });
   viewOf(anchor).append(box);
   place(box, anchor, options.align ?? "start");
-  anchor.dataset.open = "true";
   anchor.ariaExpanded = "true";
-  if (opened.length === 0) listen();
+  listen();
   opened.push({ box, anchor });
 }
 
 export function closeFrom(anchor: HTMLElement): void {
   const at = opened.findIndex((open) => open.anchor === anchor);
   if (at < 0) return;
+  const focused = opened.some(({ box }, i) => i >= at && box.contains(document.activeElement));
   while (opened.length > at) closeTop();
+  if (focused) anchor.focus({ preventScroll: true });
 }
 
 export type MenuEntry =
@@ -148,9 +166,40 @@ export type MenuEntry =
   | { heading: string }
   | "separator";
 
-export function menuOf(entries: readonly MenuEntry[], done: () => void): HTMLElement {
+export function attachMenu(
+  button: HTMLButtonElement,
+  entries: () => readonly MenuEntry[],
+  align: "start" | "end" = "start",
+): void {
+  button.ariaHasPopup = "menu";
+  button.ariaExpanded = "false";
+  const open = (focus?: "current" | "first" | "last") => {
+    const { list, items } = menuOf(entries(), () => closeFrom(button));
+    list.ariaLabel = button.ariaLabel;
+    openPopover(button, list, { kind: "menu", align });
+    if (!focus) return;
+    const selected = focus === "current" && items.find((item) => item.ariaChecked === "true");
+    const target = selected || (focus === "last" ? items.at(-1) : items[0]);
+    (target ?? list).focus();
+  };
+  button.addEventListener("click", (event) => {
+    if (button.ariaExpanded === "true") closeFrom(button);
+    else open(event.detail === 0 ? "current" : undefined);
+  });
+  button.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (button.ariaExpanded === "true") closeFrom(button);
+    open(event.key === "ArrowUp" ? "last" : "first");
+  });
+}
+
+function menuOf(entries: readonly MenuEntry[], done: () => void) {
   const list = document.createElement("div");
   list.role = "menu";
+  list.tabIndex = -1;
+  const items: HTMLButtonElement[] = [];
   const icons = entries.some((entry) => typeof entry === "object" && "icon" in entry);
   for (const entry of entries) {
     if (entry === "separator") {
@@ -166,9 +215,11 @@ export function menuOf(entries: readonly MenuEntry[], done: () => void): HTMLEle
     const item = list.appendChild(document.createElement("button"));
     item.type = "button";
     item.className = "bar-menu-item";
+    item.tabIndex = -1;
     item.role = entry.checked === undefined ? "menuitem" : "menuitemradio";
     if (entry.checked !== undefined) item.ariaChecked = String(entry.checked);
     item.disabled = entry.disabled ?? false;
+    if (!item.disabled) items.push(item);
     if (icons) {
       const icon = item.appendChild(document.createElement("span"));
       icon.className = "bar-menu-icon";
@@ -194,20 +245,24 @@ export function menuOf(entries: readonly MenuEntry[], done: () => void): HTMLEle
     });
   }
   list.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (event.key === "Tab") {
+      done();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const items = [...list.querySelectorAll<HTMLButtonElement>(".bar-menu-item:not(:disabled)")];
+    event.stopPropagation();
+    if (!items.length) return;
     const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    items[(at + step + items.length) % items.length]?.focus();
+    if (event.key === "Home") items[0]?.focus();
+    else if (event.key === "End") items.at(-1)?.focus();
+    else if (event.key === "ArrowUp") items.at(at <= 0 ? -1 : at - 1)?.focus();
+    else items[(at + 1) % items.length]?.focus();
   });
-  return list;
+  return { list, items };
 }
 
 export function focusFirst(content: HTMLElement): void {
-  content
-    .querySelector<HTMLElement>(
-      "[aria-checked='true'], .bar-menu-item:not(:disabled), input, button",
-    )
-    ?.focus();
+  const selected = content.querySelector<HTMLElement>("[aria-checked='true']:enabled");
+  (selected ?? content.querySelector<HTMLElement>("input:enabled, button:enabled"))?.focus();
 }
