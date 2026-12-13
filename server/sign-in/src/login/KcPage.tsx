@@ -10,9 +10,9 @@ import { DeviceCode, Grant } from "./pages/device";
 import { NewEmail, Register, ReviewProfile, Welcome } from "./pages/join";
 import { Email, MailCode } from "./pages/mail";
 import { DeleteAccount, Expired, Failure, Info, RemoveWay, SignOut } from "./pages/notices";
-import { NewPasskey, Passkey, PasskeyAtName, PasskeyFailed } from "./pages/passkey";
+import { NewPasskey, Passkey, PasskeyFailed } from "./pages/passkey";
 import { ResetPassword, UpdatePassword } from "./pages/password";
-import { Login, LoginPassword, LoginUsername } from "./pages/sign-in";
+import { Login, LoginPassword, LoginUsername, PasskeyAtName } from "./pages/sign-in";
 import { Terms } from "./pages/terms";
 
 const Other = lazy(() => import("./pages/other"));

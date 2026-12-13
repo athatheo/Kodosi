@@ -1,4 +1,5 @@
 import { useScript as usePasskeyFill } from "keycloakify/login/pages/Login.useScript";
+import { useScript as usePasskeyAtName } from "keycloakify/login/pages/LoginPasskeysConditionalAuthenticate.useScript";
 import { useScript as usePasskeyFillAtPassword } from "keycloakify/login/pages/LoginPassword.useScript";
 import { useScript as usePasskeyFillAtName } from "keycloakify/login/pages/LoginUsername.useScript";
 import { FingerprintPattern } from "lucide-react";
@@ -117,14 +118,28 @@ export function LoginPassword(props: Page<"login-password.ftl">) {
   return <SignIn {...props} />;
 }
 
+export function PasskeyAtName(props: Page<"login-passkeys-conditional-authenticate.ftl">) {
+  usePasskeyAtName({ authButtonId: PASSKEY_BUTTON, ...props });
+  return <SignIn {...props} />;
+}
+
 function SignIn({
   kcContext,
   i18n,
-}: Page<"login.ftl" | "login-username.ftl" | "login-password.ftl">) {
+}: Page<
+  | "login.ftl"
+  | "login-username.ftl"
+  | "login-password.ftl"
+  | "login-passkeys-conditional-authenticate.ftl"
+>) {
   const { messagesPerField, url } = kcContext;
   const { msgStr } = i18n;
   const name = kcContext.pageId === "login-password.ftl" ? undefined : kcContext;
-  const password = kcContext.pageId === "login-username.ftl" ? undefined : kcContext;
+  const options = name?.pageId === "login-passkeys-conditional-authenticate.ftl" ? undefined : name;
+  const password =
+    kcContext.pageId === "login.ftl" || kcContext.pageId === "login-password.ftl"
+      ? kcContext
+      : undefined;
   const showName = name && !name.usernameHidden;
   const fields: [string, ...string[]] = !name
     ? ["password"]
@@ -132,7 +147,9 @@ function SignIn({
       ? ["username", "password"]
       : ["username"];
   const wrong = messagesPerField.existsError(...fields);
-  const passkey = kcContext.enableWebAuthnConditionalUI === true;
+  const passkey =
+    kcContext.pageId === "login-passkeys-conditional-authenticate.ftl" ||
+    kcContext.enableWebAuthnConditionalUI === true;
   const note = passkey ? passkeyProblem(kcContext, i18n) : undefined;
   const client = kcContext.client as typeof kcContext.client | undefined;
   const app = client?.attributes["oauth2.device.authorization.grant.enabled"] === "true";
@@ -154,10 +171,12 @@ function SignIn({
           }
           passkey={passkey}
           problem={note}
-          providers={name?.social?.providers}
+          providers={options?.social?.providers}
           register={
-            name?.realm.password && name.realm.registrationAllowed && !name.registrationDisabled
-              ? name.url.registrationUrl
+            options?.realm.password &&
+            options.realm.registrationAllowed &&
+            !options.registrationDisabled
+              ? options.url.registrationUrl
               : undefined
           }
         />
@@ -175,7 +194,7 @@ function SignIn({
             <TextRow
               id="username"
               name="username"
-              label={nameLabel(i18n, name.realm)}
+              label={options ? nameLabel(i18n, options.realm) : msgStr("kdsUsernameOrEmail")}
               defaultValue={name.login.username ?? ""}
               autoFocus={!password || !name.login.username}
               autoComplete={passkey ? "username webauthn" : "username"}
@@ -213,12 +232,12 @@ function SignIn({
               </button>
             </div>
           )}
-          {showName && name.realm.rememberMe && (
+          {showName && options?.realm.rememberMe && (
             <SwitchRow
               id="rememberMe"
               name="rememberMe"
               label={msgStr("kdsKeepSignedIn")}
-              defaultChecked={!!name.login.rememberMe}
+              defaultChecked={!!options.login.rememberMe}
             />
           )}
           {kcContext.pageId === "login.ftl" && (
