@@ -136,6 +136,9 @@ fn listen(
     heard: &Arc<dyn Fn(Heard) + Send + Sync>,
 ) -> TractResult<()> {
     let (voice, turn) = load(models)?;
+    // Keep the small speech detector's workspace for every 32 ms chunk.
+    // Release the larger turn model's workspace between questions.
+    let mut voice = voice.spawn()?;
     let turn_generation = Arc::new(AtomicU64::new(0));
     let judge_slot = Arc::new((Mutex::new(JudgeSlot::default()), Condvar::new()));
     let judge_thread = std::thread::Builder::new()
@@ -202,15 +205,13 @@ fn listen(
                 }
                 Sound::Samples(samples) => pending.extend(samples),
             }
-            while pending.len() >= CHUNK {
+            let (chunks, _) = pending.as_chunks::<CHUNK>();
+            for samples in chunks {
                 input.copy_within(CHUNK.., 0);
-                for (slot, sample) in input[CONTEXT..].iter_mut().zip(pending.drain(..CHUNK)) {
-                    *slot = sample;
-                    if recent.len() == mel::SAMPLES {
-                        recent.pop_front();
-                    }
-                    recent.push_back(sample);
-                }
+                input[CONTEXT..].copy_from_slice(samples);
+                let expired = (recent.len() + CHUNK).saturating_sub(mel::SAMPLES);
+                recent.drain(..expired);
+                recent.extend(samples);
                 if words > 0 {
                     words = (words + CHUNK).min(mel::SAMPLES);
                 }
@@ -254,6 +255,8 @@ fn listen(
                     }
                 }
             }
+            // Keep only the partial chunk for the next microphone callback.
+            pending.drain(..chunks.len() * CHUNK);
         }
         Ok(())
     })();
