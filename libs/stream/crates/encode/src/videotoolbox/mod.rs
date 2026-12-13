@@ -97,6 +97,15 @@ fn converter_for(slot: &mut Option<Converter>) -> Result<&mut Converter, String>
     Ok(slot.insert(Converter::new()?))
 }
 
+/// Probe the codecs and compile the BGRA converter before the first paint.
+/// Optional. A failed preparation is retried when a converter is created.
+pub fn prepare_bgra() {
+    objc2::rc::autoreleasepool(|_| {
+        drop(encodable());
+        Converter::prepare();
+    });
+}
+
 pub(crate) fn encodable() -> Vec<Codec> {
     static CODECS: OnceLock<Vec<Codec>> = OnceLock::new();
     CODECS

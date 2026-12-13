@@ -4,6 +4,8 @@ use std::{
 };
 
 pub use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
+#[cfg(target_os = "macos")]
+pub use videotoolbox::prepare_bgra;
 
 #[cfg(not(target_os = "macos"))]
 mod openh264;
