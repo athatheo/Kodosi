@@ -46,15 +46,16 @@ pub enum OpenError {
 #[error("The document closed.")]
 pub struct Closed;
 
+type Slot = Arc<tokio::sync::Mutex<Option<mpsc::Sender<Command>>>>;
+
 struct Shared {
     state: PathBuf,
     formats: Formats,
     memory: Arc<Memory>,
-    open: Mutex<HashMap<PathBuf, mpsc::Sender<Command>>>,
+    open: Mutex<HashMap<PathBuf, Slot>>,
     // Joining an existing document need not wait on a different file's parser.
     // Shutdown waits for all joins, including paths still being resolved.
-    lifecycle: tokio::sync::RwLock<()>,
-    starting: Arc<tokio::sync::Mutex<()>>,
+    lifecycle: Arc<tokio::sync::RwLock<()>>,
     next_pipe: AtomicU64,
 }
 
@@ -74,16 +75,39 @@ impl Documents {
                 state,
                 formats,
                 open: Mutex::default(),
-                lifecycle: tokio::sync::RwLock::default(),
-                starting: Arc::default(),
+                lifecycle: Arc::default(),
                 next_pipe: AtomicU64::new(1),
             }),
         }
     }
 
     pub async fn open(&self, path: &Path, viewer: Viewer) -> Result<Pipe, OpenError> {
-        let _joining = self.shared.lifecycle.read().await;
-        let commands = self.task_of(real_path(path).await?).await?;
+        let joining = Arc::clone(&self.shared.lifecycle).read_owned().await;
+        let path = real_path(path).await?;
+        let format = self
+            .shared
+            .formats
+            .of(&path)
+            .ok_or(OpenError::UnknownKind)?;
+        let mut slot = self.slot(&path)?.lock_owned().await;
+        let (_joining, slot) = if slot.as_ref().is_some_and(|task| !task.is_closed()) {
+            (joining, slot)
+        } else {
+            let folder = self.shared.state.join(name_of(&path));
+            let memory = Arc::clone(&self.shared.memory);
+            // Parsing can outlive the opener. Keep this path reserved and
+            // shutdown waiting until the writer is visible to both.
+            tokio::task::spawn_blocking(move || {
+                *slot = Some(task::start(path, folder, format, memory)?);
+                Ok::<_, OpenError>((joining, slot))
+            })
+            .await
+            .map_err(io::Error::other)??
+        };
+        let commands = slot
+            .as_ref()
+            .ok_or_else(|| io::Error::other("the document closed"))?
+            .clone();
         let pipe = self.shared.next_pipe.fetch_add(1, Ordering::Relaxed);
         let (outgoing, incoming) = mpsc::unbounded_channel();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -104,44 +128,29 @@ impl Documents {
         })
     }
 
-    async fn task_of(&self, path: PathBuf) -> Result<mpsc::Sender<Command>, OpenError> {
-        if let Some(commands) = self.running(&path) {
-            return Ok(commands);
+    fn slot(&self, path: &Path) -> Result<Slot, OpenError> {
+        let mut open = self.lock();
+        if let Some(slot) = open.get(path) {
+            return Ok(Arc::clone(slot));
         }
-        let starting = Arc::clone(&self.shared.starting).lock_owned().await;
-        if let Some(commands) = self.running(&path) {
-            return Ok(commands);
-        }
-        if self.lock().len() >= MOST_OPEN {
+        // Count pending parsers toward the same open-document limit. A
+        // caller on its way to lock a slot already holds a strong reference.
+        open.retain(|_, slot| {
+            Arc::get_mut(slot).is_none_or(|slot| {
+                slot.get_mut()
+                    .as_ref()
+                    .is_some_and(|task| !task.is_closed())
+            })
+        });
+        if open.len() >= MOST_OPEN {
             return Err(OpenError::TooMany(MOST_OPEN));
         }
-        let format = self
-            .shared
-            .formats
-            .of(&path)
-            .ok_or(OpenError::UnknownKind)?;
-        let documents = self.clone();
-        tokio::task::spawn_blocking(move || {
-            // Parsing and journal recovery can outlive a cancelled caller.
-            // Keep the guard until the one writer for this path is registered.
-            let _starting = starting;
-            let folder = documents.shared.state.join(name_of(&path));
-            let memory = Arc::clone(&documents.shared.memory);
-            let commands = task::start(path.clone(), folder, format, memory)?;
-            documents.lock().insert(path, commands.clone());
-            Ok(commands)
-        })
-        .await
-        .map_err(io::Error::other)?
+        let slot = Slot::default();
+        open.insert(path.to_owned(), Arc::clone(&slot));
+        Ok(slot)
     }
 
-    fn running(&self, path: &Path) -> Option<mpsc::Sender<Command>> {
-        let mut open = self.lock();
-        open.retain(|_, commands| !commands.is_closed());
-        open.get(path).cloned()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, mpsc::Sender<Command>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Slot>> {
         self.shared
             .open
             .lock()
@@ -150,22 +159,26 @@ impl Documents {
 
     pub async fn close(&self) {
         let _closing = self.shared.lifecycle.write().await;
-        let _starting = self.shared.starting.lock().await;
         let open = std::mem::take(&mut *self.lock());
-        for commands in open.into_values() {
-            finish(commands, ClosedReason::Failed).await;
+        for slot in open.into_values() {
+            if let Some(commands) = slot.lock().await.take() {
+                finish(commands, ClosedReason::Failed).await;
+            }
         }
     }
 
     pub async fn close_for_removal(&self, path: &Path) {
-        let _closing = self.shared.lifecycle.write().await;
+        let _closing = self.shared.lifecycle.read().await;
         let Ok(path) = real_path(path).await else {
             return;
         };
-        let _starting = self.shared.starting.lock().await;
-        let open = self.lock().remove(&path);
-        if let Some(commands) = open {
-            finish(commands, ClosedReason::Removed).await;
+        let existing = self.lock().get(&path).cloned();
+        if let Some(slot) = existing {
+            let mut entry = slot.lock().await;
+            if let Some(commands) = entry.as_ref() {
+                finish(commands.clone(), ClosedReason::Removed).await;
+                *entry = None;
+            }
         }
     }
 }

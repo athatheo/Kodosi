@@ -35,9 +35,6 @@ pub enum Input {
         file: Vec<u8>,
         writer: String,
     },
-    Save {
-        file: Vec<u8>,
-    },
     Saved {
         rev: Rev,
     },
@@ -229,7 +226,6 @@ impl<F: Format> Document<F> {
             Input::Message { pipe, frame } => self.message(pipe, &frame),
             Input::Left { pipe } => self.left(pipe),
             Input::FileChanged { file, writer } => self.file_changed(&file, &writer),
-            Input::Save { file } => self.save(&file),
             Input::Saved { rev } => self.saved(rev),
             Input::SaveWaits => self.save_waits(),
             Input::Rebased { file, epoch } => self.rebased(file, epoch),
@@ -636,7 +632,7 @@ impl<F: Format> Document<F> {
         nearest.map(|(_, changes)| changes)
     }
 
-    fn save(&mut self, file: &[u8]) -> Vec<Effect> {
+    pub fn save(&mut self, file: &[u8]) -> Vec<Effect> {
         if self.rev == self.saved_rev {
             return Vec::new();
         }

@@ -780,9 +780,7 @@ impl World {
     }
 
     fn save(&mut self) {
-        let effects = self.document.step(Input::Save {
-            file: self.disk.clone(),
-        });
+        let effects = self.document.save(&self.disk);
         self.run_effects(effects);
     }
 

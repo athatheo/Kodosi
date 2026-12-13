@@ -18,7 +18,7 @@ export interface Pipe {
 interface Connection {
   pipe: Pipe;
   incoming: Promise<void>;
-  encodingChange: boolean;
+  sending: { encodingChange: boolean };
 }
 
 export interface Person {
@@ -67,7 +67,7 @@ export class Client {
 
   attach(pipe: Pipe): void {
     this.detach();
-    const connection = { pipe, incoming: Promise.resolve(), encodingChange: false };
+    const connection = { pipe, incoming: Promise.resolve(), sending: { encodingChange: false } };
     this.connection = connection;
     this.joining = true;
     pipe.onMessage((frame) => {
@@ -109,11 +109,12 @@ export class Client {
   private async send(message: ToDocument): Promise<void> {
     const connection = this.connection;
     if (!connection) return;
+    const { sending } = connection;
     const change = message.type === "change";
-    if (change) connection.encodingChange = true;
+    if (change) sending.encodingChange = true;
     try {
       const frame = await encodeMessage(message);
-      if (this.connection !== connection) return;
+      if (this.connection?.sending !== sending) return;
       if (change) {
         this.waitingSeq = message.seq;
         this.lastSeq = message.seq;
@@ -122,7 +123,7 @@ export class Client {
     } catch (error) {
       console.error(error);
     } finally {
-      if (change) connection.encodingChange = false;
+      if (change) sending.encodingChange = false;
     }
   }
 
@@ -248,6 +249,9 @@ export class Client {
 
   private outOfStep(): void {
     this.cancelPlace();
+    // Reload keeps the same incoming pipe. A slow gzip must not mark a
+    // change as sent or release a newer batch on the replacement snapshot.
+    if (this.connection) this.connection.sending = { encodingChange: false };
     this.joining = true;
     this.epoch = 0;
     this.rev = 0;
@@ -264,7 +268,7 @@ export class Client {
       this.joining ||
       this.waitingSeq !== null ||
       !this.connection ||
-      this.connection.encodingChange
+      this.connection.sending.encodingChange
     )
       return;
     const body = this.editor?.batch();
