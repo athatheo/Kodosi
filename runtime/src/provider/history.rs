@@ -61,20 +61,33 @@ pub(super) fn copilot(
         })
         .transpose()
         .map_err(|_| "History changed; reload the list")?;
-    let mut statement = transaction
-        .prepare(
-            "SELECT id, cwd, substr(summary, 1, 1024), substr(created_at, 1, 128), substr(updated_at, 1, 128)
+
+    // Keep summaries out of the sort. A page can be tiny even when the index
+    // has thousands of long titles and references to deleted transcripts.
+    let without_rowid = transaction
+        .query_row(
+            "SELECT wr FROM pragma_table_list('sessions') WHERE schema = 'main'",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|error| error.to_string())?;
+    // Row IDs stay within this snapshot. Fall back to the session ID when
+    // the table has no row IDs.
+    let key = if without_rowid { "id" } else { "_rowid_" };
+    let mut candidates = transaction
+        .prepare(&format!(
+            "SELECT id, {key}
              FROM sessions
              WHERE (?1 IS NULL OR cwd = ?1)
-               AND length(CAST(cwd AS BLOB)) BETWEEN 1 AND 4096
-               AND length(CAST(id AS BLOB)) = 36
+               AND octet_length(cwd) BETWEEN 1 AND 4096
+               AND octet_length(id) = 36
                AND (?2 IS NULL OR COALESCE(updated_at, created_at, '') < ?2
                     OR (COALESCE(updated_at, created_at, '') = ?2 AND id > ?3))
              ORDER BY COALESCE(updated_at, created_at, '') DESC, id ASC
-             LIMIT ?4",
-        )
+             LIMIT ?4"
+        ))
         .map_err(|error| format!("Could not query Copilot conversations: {error}"))?;
-    let rows = statement
+    let rows = candidates
         .query_map(
             rusqlite::params![
                 directory,
@@ -82,39 +95,48 @@ pub(super) fn copilot(
                 cursor,
                 storage::MAX_DIRECTORY_ENTRIES as i64 + 1
             ],
-            |row| {
-                Ok(ConversationRef {
-                    provider: Provider::Copilot,
-                    native_conversation_id: row.get(0)?,
-                    working_directory: row.get(1)?,
-                    title: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                })
-            },
+            |row| row.try_into(),
         )
         .map_err(|error| error.to_string())?;
+    let mut details = transaction
+        .prepare(&format!(
+            "SELECT cwd, substr(summary, 1, 1024), substr(created_at, 1, 128), substr(updated_at, 1, 128)
+             FROM sessions WHERE {key} = ?1 AND id = ?2 AND (?3 IS NULL OR cwd = ?3)"
+        ))
+        .map_err(|error| error.to_string())?;
 
-    // The provider can retain rows for removed transcripts. Look ahead only
-    // to the next readable one, so a full page doesn't imply an empty next page.
+    // Only a readable transcript counts as lookahead for the next page.
     let mut page = Page::new(budget);
     for (index, row) in rows.enumerate() {
         if index >= storage::MAX_DIRECTORY_ENTRIES {
             return Err("Copilot conversation index exceeds its entry limit".into());
         }
-        let mut item = row.map_err(|error| error.to_string())?;
-        let id = &item.native_conversation_id;
-        if storage::validate_conversation_id(id).is_err()
-            || kodosi_os::fs::open_dir_beneath(&transcripts, id)
+        let (id, key): (String, rusqlite::types::Value) = row.map_err(|error| error.to_string())?;
+        if storage::validate_conversation_id(&id).is_err()
+            || kodosi_os::fs::open_dir_beneath(&transcripts, &id)
                 .and_then(|session| kodosi_os::fs::open_file_beneath(&session, "events.jsonl"))
                 .is_err()
         {
             continue;
         }
+        if page.len() == limit {
+            return Ok(page.more(Provider::Copilot));
+        }
+        let (working_directory, title, created_at, updated_at) = details
+            .query_row(rusqlite::params![key, id, directory], |row| row.try_into())
+            .map_err(|error| error.to_string())?;
+        let mut item = ConversationRef {
+            provider: Provider::Copilot,
+            native_conversation_id: id,
+            working_directory,
+            title,
+            created_at,
+            updated_at,
+        };
         if let Some(title) = &mut item.title {
             title.truncate(title.floor_char_boundary(1024));
         }
-        if page.len() == limit || !page.add(item)? {
+        if !page.add(item)? {
             return Ok(page.more(Provider::Copilot));
         }
     }
