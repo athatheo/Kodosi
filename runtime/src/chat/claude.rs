@@ -359,15 +359,21 @@ impl Claude {
                     continue;
                 }
                 let mut tool = described(name, input, &Places::of(chat));
-                let failed = used.get("isError").and_then(Value::as_bool) == Some(true);
-                tool.state = if failed {
-                    ToolState::Failed
-                } else {
-                    ToolState::Done
-                };
-                if failed && matches!(tool.detail, Some(ToolDetail::Mcp { .. })) {
+                let pending = text(used, "pending");
+                if !pending.is_empty() {
+                    // A result can arrive just after the history snapshot.
+                    self.add_tool(chat, pending, tool, 0);
+                    continue;
+                }
+                if used["isError"] == true {
+                    tool.state = if used["interrupted"] == true {
+                        ToolState::Stopped
+                    } else {
+                        ToolState::Failed
+                    };
                     fail(&mut tool, text(used, "text"));
                 } else {
+                    tool.state = ToolState::Done;
                     finish(&mut tool, text(used, "text"));
                 }
                 tool.pictures = list(used, "pictures")

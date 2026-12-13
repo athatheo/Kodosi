@@ -196,6 +196,10 @@ function earlier(rows) {
   const out = []
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || (!row.text && !(row.toolUses && row.toolUses.length))) continue
+    // Claude repairs an interrupted call with an error and a synthetic reply.
+    // Keep those same words when they are part of an ordinary conversation.
+    if (row.role === 'assistant' && row.text === 'No response requested.' && !row.toolUses?.length
+      && out.at(-1)?.toolUses.some(use => use.interrupted)) continue
     const left = { pictures: MOST_ROW_PICTURES }
     out.push({
       role: row.role,
@@ -206,6 +210,8 @@ function earlier(rows) {
         input: toolInput(use.tool, use.input),
         text: brief(use.text),
         isError: use.isError === true,
+        interrupted: use.isError && typeof use.text === 'string' && use.text.startsWith('[Tool call interrupted:'),
+        pending: use.text === undefined && use.result === undefined && !use.isError ? use.tool_use_id : undefined,
         pictures: resultPictures(use.result, left),
         sources: use.tool === 'WebSearch' ? searchSources(use.result) : undefined,
       })),

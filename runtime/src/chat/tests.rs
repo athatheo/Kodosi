@@ -568,6 +568,28 @@ fn claude_restores_markup_prompts_without_exposing_provider_messages() {
 }
 
 #[test]
+fn claude_restores_tool_outcomes_and_finishes_a_pending_read_in_place() {
+    let mut play = Play::default();
+    play.take(
+        &json!({"k":"history","rows":[{"role":"assistant","toolUses":[
+            {"tool":"Read","input":{"file_path":"old"},"isError":true,"text":"File missing"},
+            {"tool":"Read","input":{"file_path":"new"},"pending":"read"}
+        ]}]}),
+    );
+    let tools = play.tools();
+    assert_eq!(tools[0].state, ToolState::Failed);
+    assert!(
+        matches!(&tools[0].detail, Some(ToolDetail::Output { text }) if text == "File missing")
+    );
+    assert!(tools[1].state.is_open());
+    play.take(&json!({"k":"row","door":"tool-result","content":[
+        {"type":"tool_result","tool_use_id":"read","content":[{"type":"text","text":"ok"}]}
+    ]}));
+    assert_eq!(play.tools().len(), 2);
+    assert_eq!(play.tools()[1].state, ToolState::Done);
+}
+
+#[test]
 fn claude_returns_pending_messages_when_rewinding_the_same_session() {
     let mut play = Play::new(Box::new(Claude::default()));
     play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
