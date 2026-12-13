@@ -179,7 +179,7 @@ public final class ScreenFeed {
     }
 
     public func send(_ input: ViewerInput) {
-        channel.post(ToScreen.input(input))
+        channel.post(ToScreen.input(input), motion: input.isMotion)
         if !input.isPlainMove {
             sendSize()
         }

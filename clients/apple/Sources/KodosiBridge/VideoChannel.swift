@@ -87,13 +87,14 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
 
     private let state = Mutex(State())
 
+    @MainActor private var stopping = false
     @MainActor private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     @MainActor
     func start(_ link: DocumentLink) async -> AsyncStream<Heard>? {
         // A replacement view can start watching before the old view's
         // cancelled task has unwound. Keep one connection per feed.
-        while !Task.isCancelled, state.withLock({ $0.playback != nil }) {
+        while !Task.isCancelled, stopping || state.withLock({ $0.playback != nil }) {
             let id = UUID()
             let (end, release) = AsyncStream<Void>.makeStream()
             waiting[id] = release
@@ -143,7 +144,22 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         guard let playback else { return }
         playback.teller.finish()
         playback.link.close()
-        playback.samples.withLock { _ in display?.stop() }
+        guard let display else {
+            stopped()
+            return
+        }
+        // Wait for the last in-flight sample off the main thread. Only hand
+        // the surface to a replacement after the previous decoder is gone.
+        stopping = true
+        Task.detached(priority: .userInitiated) { [self] in
+            playback.samples.withLock { _ in display.stop() }
+            await stopped()
+        }
+    }
+
+    @MainActor
+    private func stopped() {
+        stopping = false
         for release in waiting.values {
             release.finish()
         }
@@ -194,9 +210,9 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         }
     }
 
-    func post(_ message: some Encodable) {
+    func post(_ message: some Encodable, motion: Bool = false) {
         guard let body = try? JSONEncoder().encode(message) else { return }
-        state.withLock { $0.playback }?.link.send(Data([0]) + body)
+        state.withLock { $0.playback }?.link.send(Data([0]) + body, motion: motion)
     }
 
     private func frame(_ frame: VideoFrame, on playback: Playback) -> Bool {
