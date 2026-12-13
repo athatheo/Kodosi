@@ -92,15 +92,17 @@ public struct VideoPlacement: Equatable, Sendable {
                        y: (view.height - look.height * fit) / 2 + (point.y - look.minY) * fit)
     }
 
-    public func trackpadPoint(from pointer: CGPoint?, by delta: CGPoint, in view: CGSize) -> CGPoint? {
+    func trackpadPoint(from pointer: CGPoint?, by delta: CGPoint, in view: CGSize, panning: Bool) -> CGPoint? {
         let scale = fit(in: view)
-        let visible = look.intersection(CGRect(origin: .zero, size: source))
+        let desktop = CGRect(origin: .zero, size: source)
+        let visible = look.intersection(desktop)
         guard scale > 0, !visible.isEmpty else { return nil }
         let start = pointer.flatMap { visible.contains($0) ? $0 : nil } ?? CGPoint(x: visible.midX, y: visible.midY)
         // Reserve the last half pixel so a trip through view coordinates cannot
         // round up to the exclusive far edge.
-        return CGPoint(x: min(max(start.x + delta.x / scale, visible.minX), max(visible.minX, visible.maxX - 0.5)),
-                       y: min(max(start.y + delta.y / scale, visible.minY), max(visible.minY, visible.maxY - 0.5)))
+        let bounds = panning ? desktop : visible
+        return CGPoint(x: min(max(start.x + delta.x / scale, bounds.minX), max(bounds.minX, bounds.maxX - 0.5)),
+                       y: min(max(start.y + delta.y / scale, bounds.minY), max(bounds.minY, bounds.maxY - 0.5)))
     }
 
     public func viewRect(_ rect: CGRect, in view: CGSize) -> CGRect {
@@ -147,6 +149,23 @@ struct VideoZoom {
         let fit = min(view.width / before.source.width, view.height / before.source.height) * next
         center = CGPoint(x: held.x - (anchor.x - view.width / 2) / fit, y: held.y - (anchor.y - view.height / 2) / fit)
         return true
+    }
+
+    /// Follow the edge the finger approaches. Keep the other axis still.
+    func following(_ point: CGPoint, by delta: CGPoint, from before: VideoPlacement) -> VideoZoom? {
+        let look = before.look
+        let margin = min(look.width, look.height) / 20
+        func shift(_ position: CGFloat, _ movement: CGFloat, _ low: CGFloat, _ high: CGFloat, _ end: CGFloat) -> CGFloat {
+            if movement < 0 { return max(-low, min(0, position - margin - low)) }
+            if movement > 0 { return max(0, min(end - high, position + margin - high)) }
+            return 0
+        }
+        let dx = shift(point.x, delta.x, look.minX, look.maxX, before.source.width)
+        let dy = shift(point.y, delta.y, look.minY, look.maxY, before.source.height)
+        guard dx != 0 || dy != 0 else { return nil }
+        var moved = self
+        moved.center = CGPoint(x: look.midX + dx, y: look.midY + dy)
+        return moved
     }
 
     mutating func pan(by distance: CGSize, in view: CGSize, from before: VideoPlacement) {

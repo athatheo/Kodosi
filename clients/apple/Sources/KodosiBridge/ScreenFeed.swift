@@ -139,6 +139,7 @@ public final class ScreenFeed {
         channel.stop()
         settling?.cancel()
         looking?.cancel()
+        looking = nil
         lookSent = nil
         aiming = nil
         joined = false
@@ -246,6 +247,22 @@ public final class ScreenFeed {
         return framing.placement(of: size, in: view)
     }
 
+    public func trackpadPoint(by delta: CGPoint, in view: CGSize) -> CGPoint? {
+        guard let before = placement(in: view) else { return nil }
+        let start = aiming ?? pointer.map { CGPoint(x: $0.x, y: $0.y) }
+        let panning = control && zoom > 1
+        guard let point = before.trackpadPoint(from: start, by: delta, in: view, panning: panning) else { return nil }
+        if delta != .zero {
+            aiming = point
+            if panning, let moved = framing.following(point, by: delta, from: before) {
+                framing = moved
+                sendLook()
+                return placement(in: view)?.viewPoint(point, in: view)
+            }
+        }
+        return before.viewPoint(point, in: view)
+    }
+
     public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {
         guard let before = placement(in: view) else { return }
         let most = max(1, Self.closest / min(view.width / size.width, view.height / size.height))
@@ -305,16 +322,20 @@ public final class ScreenFeed {
         }
         let look = zoom > 1 ? placement(in: viewSize)?.look : nil
         guard claim || look != sentLook else { return }
-        looking?.cancel()
         let now = ContinuousClock.now
         if !claim, let lookSent, now - lookSent < Self.lookEvery {
+            // One wakeup sends the latest view, even through a continuous drag.
+            guard looking == nil else { return }
             looking = Task { [weak self] in
                 try? await Task.sleep(until: lookSent + Self.lookEvery)
                 guard !Task.isCancelled else { return }
+                self?.looking = nil
                 self?.sendLook()
             }
             return
         }
+        looking?.cancel()
+        looking = nil
         sentLook = look
         lookSent = now
         channel.post(ToScreen.look(look, of: source, claim: claim))
@@ -381,6 +402,7 @@ public final class ScreenFeed {
             control = message.control
             if !control {
                 looking?.cancel()
+                looking = nil
                 aiming = nil
             }
         }

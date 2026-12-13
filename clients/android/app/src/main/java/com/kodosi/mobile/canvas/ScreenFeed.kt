@@ -32,7 +32,13 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         Offset((sourceWidth - look.width) / 2 - look.x, (sourceHeight - look.height) / 2 - look.y) *
             fit(viewWidth, viewHeight)
 
-    fun trackpadPoint(pointer: Offset?, delta: Offset, viewWidth: Float, viewHeight: Float): Offset? {
+    internal fun trackpadPoint(
+        pointer: Offset?,
+        delta: Offset,
+        viewWidth: Float,
+        viewHeight: Float,
+        panning: Boolean
+    ): Offset? {
         val scale = fit(viewWidth, viewHeight)
         val left = maxOf(look.x, 0f)
         val top = maxOf(look.y, 0f)
@@ -41,9 +47,13 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         if (scale <= 0 || left >= right || top >= bottom) return null
         val start = pointer?.takeIf { it.x in left..<right && it.y in top..<bottom }
             ?: Offset((left + right) / 2, (top + bottom) / 2)
+
+        // Leave half a pixel inside the far edge for rounding on the trip through view coordinates.
+        fun limit(value: Float, low: Float, high: Float, extent: Float): Float =
+            if (panning) value.coerceIn(0f, maxOf(0f, extent - 0.5f)) else value.coerceIn(low, maxOf(low, high - 0.5f))
         return Offset(
-            (start.x + delta.x / scale).coerceIn(left, maxOf(left, right - 0.5f)),
-            (start.y + delta.y / scale).coerceIn(top, maxOf(top, bottom - 0.5f))
+            limit(start.x + delta.x / scale, left, right, sourceWidth),
+            limit(start.y + delta.y / scale, top, bottom, sourceHeight)
         )
     }
 
@@ -87,6 +97,22 @@ internal data class VideoZoom(val scale: Float = 1f, private val center: Offset 
             height,
             FrameRegion((center.x - w / 2).coerceIn(0f, width - w), (center.y - h / 2).coerceIn(0f, height - h), w, h)
         )
+    }
+
+    // Only follow the edge the finger is moving towards. Taps and movement
+    // parallel to the edge leave the view still on that axis.
+    fun following(point: Offset, delta: Offset, before: Placement): VideoZoom {
+        val look = before.look
+        val margin = minOf(look.width, look.height) / 20
+        fun shift(position: Float, movement: Float, low: Float, high: Float, end: Float): Float = when {
+            movement < 0 -> maxOf(-low, minOf(0f, position - margin - low))
+            movement > 0 -> maxOf(0f, minOf(end - high, position + margin - high))
+            else -> 0f
+        }
+        val dx = shift(point.x, delta.x, look.x, look.x + look.width, before.sourceWidth)
+        val dy = shift(point.y, delta.y, look.y, look.y + look.height, before.sourceHeight)
+        if (dx == 0f && dy == 0f) return this
+        return VideoZoom(scale, Offset(look.x + look.width / 2 + dx, look.y + look.height / 2 + dy))
     }
 
     fun moved(
@@ -178,6 +204,24 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         return zoom.value.placement(size.width, size.height, viewWidth, viewHeight)
     }
 
+    internal fun trackpadPoint(delta: Offset, viewWidth: Float, viewHeight: Float): Offset? {
+        val before = placement(viewWidth, viewHeight) ?: return null
+        val start = aiming.value ?: pointer.value?.let { Offset(it.x, it.y) }
+        val panning = control.value && zoom.value.scale > 1f
+        val point = before.trackpadPoint(start, delta, viewWidth, viewHeight, panning) ?: return null
+        if (delta != Offset.Zero) aiming.value = point
+        if (panning && delta != Offset.Zero) {
+            val next = zoom.value.following(point, delta, before)
+            if (next != zoom.value) {
+                zoom.value = next
+                view = Size(viewWidth, viewHeight)
+                execute { sendLook() }
+                return placement(viewWidth, viewHeight)?.viewPoint(point, viewWidth, viewHeight)
+            }
+        }
+        return before.viewPoint(point, viewWidth, viewHeight)
+    }
+
     internal fun move(from: Offset, to: Offset, factor: Float, viewWidth: Float, viewHeight: Float) {
         val before = placement(viewWidth, viewHeight) ?: return
         val most = maxOf(1f, CLOSEST / minOf(viewWidth / before.sourceWidth, viewHeight / before.sourceHeight))
@@ -226,15 +270,19 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             framing.placement(it.width, it.height, view.width, view.height)?.look
         }
         if (!claim && look == sentLook) return
-        looking?.cancel()
         val wait = lookSent?.let { LOOK_MS.milliseconds - it.elapsedNow() }
         if (!claim && wait != null && wait.isPositive()) {
+            // One wakeup sends the latest view, even through a continuous drag.
+            if (looking != null) return
             looking = work.launch {
                 delay(wait)
+                looking = null
                 sendLook()
             }
             return
         }
+        looking?.cancel()
+        looking = null
         sentLook = look
         lookSent = time.markNow()
         post(fields("type" to "look", "source" to source.json, "region" to look?.json, "claim" to claim))
@@ -287,6 +335,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         control.value = message.flag("control")
         if (controlled && !control.value) {
             looking?.cancel()
+            looking = null
             aiming.value = null
         } else if (!controlled && control.value) {
             sendLook()

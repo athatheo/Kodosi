@@ -198,12 +198,18 @@ func `a rejected part retires the whole pipe before another edit can complete th
     #expect(look["type"] as? String == "look")
     #expect(look["claim"] as? Bool == true)
     #expect(feed.control)
+    let location = try #require(feed.trackpadPoint(by: CGPoint(x: 800, y: 0), in: feed.viewSize))
+    let moved = try #require(feed.placement(in: feed.viewSize))
+    #expect(moved.look.minX > 0)
+    #expect(moved.sourcePoint(location, in: feed.viewSize) == feed.aiming)
     await publish(false, x: 3)
+    #expect(feed.aiming == nil)
+    _ = feed.trackpadPoint(by: CGPoint(x: -1000, y: 0), in: feed.viewSize)
     #expect(!feed.control)
     #expect(feed.placement(in: feed.viewSize)?.look.size == feed.viewSize)
     await publish(true, x: 4)
     #expect(feed.control)
-    #expect(feed.placement(in: feed.viewSize)?.look.width == 320)
+    #expect(feed.placement(in: feed.viewSize) == moved)
 }
 
 @MainActor
