@@ -1,5 +1,6 @@
 import { say } from "@documents/words";
 import { ChevronDown, Eye, type IconNode, createElement as icon, Minus, Plus } from "lucide";
+import { composingKey, keys } from "./keyboard";
 import {
   attachMenu,
   closeFrom,
@@ -10,16 +11,6 @@ import {
   openPopover,
   viewOf,
 } from "./popover";
-
-const APPLE = /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-export function keys(key: string, { shift = false } = {}): string {
-  return APPLE ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
-}
-
-export function commandKey(event: KeyboardEvent): boolean {
-  return !event.altKey && (APPLE ? event.metaKey : event.ctrlKey);
-}
 
 type Room = "wide" | "mid" | "narrow" | "tiny";
 
@@ -450,6 +441,7 @@ export function sizeGridOf(options: {
   }
   grid.addEventListener("pointerleave", () => light(0, 0));
   grid.addEventListener("keydown", (event) => {
+    if (composingKey(event)) return;
     const at = cells.indexOf(document.activeElement as HTMLButtonElement);
     const column = at % options.columns;
     const steps: Record<string, number> = {
@@ -474,7 +466,7 @@ export function fieldOf(label: string, value: string, take: (text: string) => vo
   field.value = value;
   field.spellcheck = false;
   field.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || composingKey(event)) return;
     event.preventDefault();
     const text = field.value.trim();
     if (text) take(text);

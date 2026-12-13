@@ -1,4 +1,4 @@
-import { Bar, gap, type Key, keyOf, keys, readOnly, rule } from "@documents/bar";
+import { Bar, composingKey, gap, type Key, keyOf, keys, readOnly, rule } from "@documents/bar";
 import {
   type Area,
   areaOf,
@@ -153,7 +153,7 @@ class PptxEditor implements Editor, Pictures {
   }
 
   private key(event: KeyboardEvent): void {
-    if (!this.canEdit || this.textView) return;
+    if (!this.canEdit || this.textView || composingKey(event)) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "z") {
       event.preventDefault();
       this.undoLast();

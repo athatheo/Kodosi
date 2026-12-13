@@ -1,5 +1,6 @@
 import { say } from "@documents/words";
-import { commandKey, keys, type ZoomPart, zoomOf } from "./parts";
+import { commandKey, keys } from "./keyboard";
+import { type ZoomPart, zoomOf } from "./parts";
 
 export type Fitting = "width" | "page";
 

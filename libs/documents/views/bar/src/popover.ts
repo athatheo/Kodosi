@@ -1,4 +1,5 @@
 import { Check, createElement, type IconNode } from "lucide";
+import { composingKey } from "./keyboard";
 
 const TIP_DELAY = 450;
 const TIP_WARM = 600;
@@ -106,7 +107,7 @@ const outside = (event: PointerEvent) => {
 };
 
 const escape = (event: KeyboardEvent) => {
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || composingKey(event)) return;
   hideTip();
   const top = opened.at(-1);
   if (!top) return;
@@ -187,6 +188,7 @@ export function attachMenu(
     else open(event.detail === 0 ? "current" : undefined);
   });
   button.addEventListener("keydown", (event) => {
+    if (composingKey(event)) return;
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     event.stopPropagation();
@@ -245,6 +247,7 @@ function menuOf(entries: readonly MenuEntry[], done: () => void) {
     });
   }
   list.addEventListener("keydown", (event) => {
+    if (composingKey(event)) return;
     if (event.key === "Tab") {
       done();
       return;
