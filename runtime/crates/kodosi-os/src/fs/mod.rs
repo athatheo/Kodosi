@@ -42,14 +42,26 @@ pub(crate) fn create_user_only_dir(path: &Path) -> io::Result<()> {
 }
 
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_private_file(path, bytes, true)
+    write_private_file(path, bytes, Publish::Replace)
 }
 
 pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_private_file(path, bytes, false)
+    write_private_file(path, bytes, Publish::Create)
 }
 
-fn write_private_file(path: &Path, bytes: &[u8], replaces: bool) -> io::Result<()> {
+/// Replace an outgoing queue before dispatch. On Apple platforms only this
+/// checkpoint uses an ordered write followed by a single full directory sync.
+pub fn write_private_queue(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_private_file(path, bytes, Publish::Queue)
+}
+
+enum Publish {
+    Create,
+    Replace,
+    Queue,
+}
+
+fn write_private_file(path: &Path, bytes: &[u8], mode: Publish) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("private storage path has no parent"))?;
@@ -57,25 +69,23 @@ fn write_private_file(path: &Path, bytes: &[u8], replaces: bool) -> io::Result<(
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     imp::restrict_file(temporary.as_file())?;
     temporary.write_all(bytes)?;
-    publish(temporary, path, parent, replaces)
+    publish(temporary, path, parent, mode)
 }
 
 fn publish(
     temporary: tempfile::NamedTempFile,
     path: &Path,
     parent: &Path,
-    replaces: bool,
+    mode: Publish,
 ) -> io::Result<()> {
-    // On Apple platforms the final directory sync flushes the ordered file
-    // writes and the name change on this volume before we report success.
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    imp::order_before_rename(temporary.as_file())?;
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    temporary.as_file().sync_all()?;
-    if replaces {
-        temporary.persist(path)
-    } else {
-        temporary.persist_noclobber(path)
+    match mode {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        Publish::Queue => imp::order_before_rename(temporary.as_file())?,
+        _ => temporary.as_file().sync_all()?,
+    }
+    match mode {
+        Publish::Create => temporary.persist_noclobber(path),
+        Publish::Replace | Publish::Queue => temporary.persist(path),
     }
     .map_err(|error| error.error)?;
     imp::sync_dir(parent)
@@ -92,7 +102,7 @@ pub fn replace_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> 
             .as_file()
             .set_permissions(metadata.permissions())?;
     }
-    publish(temporary, path, parent, true)
+    publish(temporary, path, parent, Publish::Replace)
 }
 
 pub fn open_private(path: &Path) -> io::Result<File> {
