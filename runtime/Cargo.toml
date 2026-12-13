@@ -106,7 +106,7 @@ semver = { version = "1.0.28", optional = true }
 serde = { workspace = true, features = ["derive"] }
 socket2 = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
-serde_yaml = { version = "0.9.34", optional = true }
+serde_yaml = { package = "yaml_serde", version = "0.10.7", optional = true }
 specta = { workspace = true, features = ["derive", "serde_json"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
 stream = { workspace = true }
