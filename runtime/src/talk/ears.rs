@@ -3,12 +3,12 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
-        mpsc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
 
+use tokio::sync::mpsc;
 use tract_onnx::prelude::*;
 
 use super::mel::{self, Mel};
@@ -41,29 +41,45 @@ pub(crate) enum Heard {
     Failed(String),
 }
 
-enum Sound {
-    Samples(Vec<f32>),
-    NewWords,
+struct Sound {
+    new_words: bool,
+    samples: Vec<f32>,
 }
 
 #[derive(Clone)]
 pub(crate) struct Microphone {
-    sound: mpsc::SyncSender<Sound>,
+    sound: mpsc::Sender<Sound>,
+    new_words: Arc<AtomicBool>,
 }
 
 impl Microphone {
     pub(crate) fn hear(&self, samples: &[f32]) {
-        drop(self.sound.try_send(Sound::Samples(samples.to_vec())));
+        let Ok(slot) = self.sound.try_reserve() else {
+            return;
+        };
+        slot.send(Sound {
+            new_words: self.new_words.swap(false, Ordering::AcqRel),
+            samples: samples.to_vec(),
+        });
     }
 }
 
 pub(super) struct Ears {
-    sound: mpsc::SyncSender<Sound>,
+    microphone: Microphone,
 }
 
 impl Ears {
+    fn channel() -> (Self, mpsc::Receiver<Sound>) {
+        let (sound, waiting) = mpsc::channel(WAITING);
+        let microphone = Microphone {
+            sound,
+            new_words: Arc::default(),
+        };
+        (Self { microphone }, waiting)
+    }
+
     pub(super) fn start(models: &Path, heard: impl Fn(Heard) + Send + Sync + 'static) -> Self {
-        let (sound, waiting) = mpsc::sync_channel(WAITING);
+        let (ears, mut waiting) = Self::channel();
         let models = models.to_owned();
         let heard: Arc<dyn Fn(Heard) + Send + Sync> = Arc::new(heard);
         let thread = std::thread::Builder::new()
@@ -71,7 +87,7 @@ impl Ears {
             .spawn({
                 let heard = Arc::clone(&heard);
                 move || {
-                    if let Err(error) = listen(&models, &waiting, &heard) {
+                    if let Err(error) = listen(&models, &mut waiting, &heard) {
                         heard(Heard::Failed(format!("{error:#}")));
                     }
                 }
@@ -79,17 +95,18 @@ impl Ears {
         if let Err(error) = thread {
             heard(Heard::Failed(error.to_string()));
         }
-        Self { sound }
+        ears
     }
 
     pub(super) fn microphone(&self) -> Microphone {
-        Microphone {
-            sound: self.sound.clone(),
-        }
+        self.microphone.clone()
     }
 
     pub(super) fn new_words(&self) {
-        drop(self.sound.try_send(Sound::NewWords));
+        // Wake a quiet listener immediately. If the queue is full the next
+        // accepted samples will carry the boundary instead.
+        self.microphone.new_words.store(true, Ordering::Release);
+        self.microphone.hear(&[]);
     }
 }
 
@@ -132,7 +149,7 @@ struct JudgeSlot {
 
 fn listen(
     models: &Path,
-    waiting: &mpsc::Receiver<Sound>,
+    waiting: &mut mpsc::Receiver<Sound>,
     heard: &Arc<dyn Fn(Heard) + Send + Sync>,
 ) -> TractResult<()> {
     let (voice, turn) = load(models)?;
@@ -196,15 +213,13 @@ fn listen(
     let (mut speaks, mut run) = (false, 0_u32);
     let mut quiet: Option<u32> = None;
     let outcome: TractResult<()> = (|| {
-        while let Ok(sound) = waiting.recv() {
-            match sound {
-                Sound::NewWords => {
-                    words = if speaks { voiced } else { 0 };
-                    quiet = None;
-                    turn_generation.fetch_add(1, Ordering::AcqRel);
-                }
-                Sound::Samples(samples) => pending.extend(samples),
+        while let Some(sound) = waiting.blocking_recv() {
+            if sound.new_words {
+                words = if speaks { voiced } else { 0 };
+                quiet = None;
+                turn_generation.fetch_add(1, Ordering::AcqRel);
             }
+            pending.extend(sound.samples);
             let (chunks, _) = pending.as_chunks::<CHUNK>();
             for samples in chunks {
                 input.copy_within(CHUNK.., 0);
@@ -269,4 +284,43 @@ fn listen(
         wake.notify_one();
     }
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_microphone_queue_keeps_the_boundary_before_the_next_accepted_samples() {
+        let (ears, mut waiting) = Ears::channel();
+        let microphone = ears.microphone();
+        for _ in 0..WAITING {
+            microphone.hear(&[0.25]);
+        }
+        ears.new_words();
+        microphone.hear(&[0.5]);
+        for _ in 0..WAITING {
+            let sound = waiting.try_recv().unwrap();
+            assert!(!sound.new_words);
+            assert_eq!(sound.samples, [0.25]);
+        }
+        microphone.hear(&[0.75]);
+        microphone.hear(&[1.0]);
+        let first = waiting.try_recv().unwrap();
+        assert!(first.new_words);
+        assert_eq!(first.samples, [0.75]);
+        assert!(!waiting.try_recv().unwrap().new_words);
+        assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn an_idle_microphone_reports_the_boundary_without_waiting_for_more_audio() {
+        let (ears, mut waiting) = Ears::channel();
+        ears.new_words();
+        let sound = waiting.try_recv().unwrap();
+        assert!(sound.new_words);
+        assert!(sound.samples.is_empty());
+        ears.microphone().hear(&[0.5]);
+        assert!(!waiting.try_recv().unwrap().new_words);
+    }
 }
