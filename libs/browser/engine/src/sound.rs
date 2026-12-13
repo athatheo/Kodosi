@@ -104,6 +104,19 @@ impl Output {
         }
     }
 
+    // CEF asks once when playback becomes audible. A viewer may turn sound
+    // on later, or already be listening while the display is being replaced.
+    // The packet callback still needs a live route before it reads samples.
+    pub(crate) fn prepare(&self, tab: i64, displayed: bool) -> bool {
+        displayed
+            || self
+                .route
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .is_some_and(|route| route.tab == tab)
+    }
+
     pub(crate) fn handler(&self) -> AudioHandler {
         Capture::new(self.route.clone(), Arc::default())
     }
@@ -127,7 +140,7 @@ wrap_audio_handler! {
         fn audio_parameters(&self, browser: Option<&mut Browser>, params: Option<&mut AudioParameters>) -> c_int {
             let Some(params) = params else { return 0 };
             let Some(id) = browser.map(|b| i64::from(b.identifier())) else { return 0 };
-            if !self.route.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|route| route.tab == id) {
+            if !crate::engine::with(|engine| engine.prepare_sound(id)).unwrap_or(false) {
                 return 0;
             }
             params.sample_rate = RATE as c_int;
@@ -177,5 +190,31 @@ wrap_audio_handler! {
         fn on_audio_stream_error(&self, _browser: Option<&mut Browser>, _problem: Option<&CefString>) {
             self.stereo.store(false, Ordering::Release);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preparing_a_visible_tab_never_subscribes_or_revives_a_listener() {
+        let sound = Output::default();
+        let (sender, _receiver) = mpsc::channel(1);
+        sound.retire();
+        let visit = sound.selection();
+
+        assert!(sound.prepare(1, true));
+        assert!(!sound.prepare(1, false));
+        sound.listen(7, 1, visit, Some(8), &sender);
+        assert!(sound.prepare(1, false));
+        assert!(!sound.prepare(2, false));
+        sound.listen(7, 1, visit, None, &sender);
+        assert!(!sound.prepare(1, false));
+
+        sound.retire();
+        sound.listen(7, 2, visit, Some(9), &sender);
+        assert!(sound.prepare(2, true));
+        assert!(!sound.prepare(2, false));
     }
 }

@@ -616,6 +616,20 @@ impl Engine {
         self.tabs.get(&tab).map(|tab| tab.browser.clone())
     }
 
+    pub(crate) fn prepare_sound(&self, tab: i64) -> bool {
+        self.tabs
+            .get(&tab)
+            .and_then(|tab| self.windows.get(&tab.window))
+            .is_some_and(|window| {
+                !window.closing
+                    && window.focus.active == Some(tab)
+                    && window
+                        .shared
+                        .sound
+                        .prepare(tab, window.shared.displays(tab))
+            })
+    }
+
     fn report_soon(&mut self) {
         let Some(wait) = self.reports.request(Instant::now()) else {
             return;
