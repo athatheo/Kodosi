@@ -17,8 +17,10 @@ import {
 import type { Changed, ClosedReason, Peer } from "@documents/contract";
 import {
   HeaderMoveRenderController,
+  type IRender,
   IRenderManagerService,
   SheetInterceptorService,
+  sheetContentViewportKeys,
   UniverSheetsCorePreset,
 } from "@univerjs/preset-sheets-core";
 import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
@@ -63,6 +65,7 @@ import {
 } from "./change";
 import { SheetControl } from "./control";
 import { fromUniver, toUniver, type UniverStyle } from "./look";
+import { visibleMark } from "./marks";
 import "./xlsx.css";
 
 interface UniverCell {
@@ -116,8 +119,9 @@ interface Ordered {
 }
 
 interface Marked {
+  mark: HTMLElement | undefined;
   peer: Peer;
-  place: Place | null;
+  place: Place;
   rev: number;
 }
 
@@ -415,7 +419,9 @@ class XlsxEditor implements Editor, Pictures {
   private interceptor: SheetInterceptorService | undefined;
   private undo: IUndoRedoService | undefined;
   private control: SheetControl | undefined;
-  private marked: readonly Marked[] = [];
+  private marked = new Map<string, Marked>();
+  private render: IRender | undefined;
+  private pendingMarks = 0;
   private remote = false;
   private fileLooks = 0;
   private rev = 0;
@@ -446,6 +452,7 @@ class XlsxEditor implements Editor, Pictures {
     );
     this.marks = holder.appendChild(document.createElement("div"));
     this.marks.className = "xlsx-marks";
+    new ResizeObserver(() => this.requestMarks()).observe(holder);
     new MutationObserver(() => this.univer?.univerAPI.toggleDarkMode(this.dark())).observe(root, {
       attributeFilter: ["data-scheme", "data-dark-pages"],
     });
@@ -485,7 +492,12 @@ class XlsxEditor implements Editor, Pictures {
     this.univer = made;
     this.editing = null;
     this.held = [];
-    this.marked = [];
+    this.marks.replaceChildren();
+    this.marked.clear();
+    this.here = null;
+    this.placeWaits = false;
+    this.rev = 0;
+    this.render = undefined;
     this.fileLooks = snapshot.looks.length;
     this.links = snapshot.sheets.flatMap(linksOf);
     this.canEdit = person.canEdit;
@@ -507,13 +519,18 @@ class XlsxEditor implements Editor, Pictures {
     });
     this.commands.onCommandExecuted((info) => {
       if (info.id === SET_SELECTIONS) this.placed(info.params as Selections);
-      else if (info.id === SET_SCROLL || info.id === SET_ACTIVE_SHEET) this.drawMarks();
-      this.bar.update();
+      else if (info.id === SET_SCROLL || info.id === SET_ACTIVE_SHEET) this.requestMarks();
+      if (info.id !== SET_SCROLL) this.bar.update();
     });
     made.univerAPI.addEvent(made.univerAPI.Event.LifeCycleChanged, ({ stage }) => {
       if (stage !== LifecycleStages.Rendered) return;
-      keepLinesInPlace(injector.get(IRenderManagerService));
-      this.drawMarks();
+      const renders = injector.get(IRenderManagerService);
+      keepLinesInPlace(renders);
+      this.render = renders.getRenderUnitById(WORKBOOK) ?? undefined;
+      this.requestMarks();
+    });
+    made.univerAPI.addEvent(made.univerAPI.Event.SheetZoomChanged, () => {
+      this.requestMarks();
     });
     made.univerAPI.addEvent(made.univerAPI.Event.CellClicked, ({ worksheet, row, column }) => {
       const link = linkAt(this.links, worksheet.getSheetId(), row, column);
@@ -1097,65 +1114,96 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   private moveMarks(change: Change, rev: number): void {
-    this.marked = this.marked.map((marked) =>
-      marked.place && marked.rev < rev
-        ? { ...marked, place: movePlace(marked.place, change) }
-        : marked,
-    );
-    this.drawMarks();
+    if (movesLines(change)) {
+      for (const marked of this.marked.values()) {
+        if (marked.rev < rev) marked.place = movePlace(marked.place, change);
+      }
+    }
+    this.requestMarks();
   }
 
   peers(peers: readonly Peer[]): void {
-    this.marked = peers.map(
-      (peer) =>
-        this.marked.find((marked) => marked.peer === peer) ?? {
-          peer,
-          place: peer.place
-            ? this.outbox
-                .unanswered()
-                .reduce((moved, change) => movePlace(moved, change), peer.place as Place)
-            : null,
-          rev: this.rev,
-        },
-    );
+    const next = new Map<string, Marked>();
+    for (const peer of peers) {
+      const at = peer.place as Place | null;
+      if (at?.row === undefined) continue;
+      const known = this.marked.get(peer.id);
+      if (known?.peer === peer) {
+        next.set(peer.id, known);
+        continue;
+      }
+      const place = this.outbox.unanswered().reduce(movePlace, at);
+      const reuse =
+        known?.peer.name === peer.name &&
+        known.peer.person === peer.person &&
+        !!known.place.editing === !!place.editing;
+      next.set(peer.id, { peer, place, rev: this.rev, mark: reuse ? known.mark : undefined });
+    }
+    for (const [id, known] of this.marked) {
+      if (known.mark && !next.get(id)?.mark) known.mark.remove();
+    }
+    this.marked = next;
     this.status.peers(peers);
-    this.drawMarks();
+    this.requestMarks();
+  }
+
+  private requestMarks(): void {
+    if (!this.marked.size || this.pendingMarks) return;
+    this.pendingMarks = requestAnimationFrame(() => {
+      this.pendingMarks = 0;
+      this.drawMarks();
+    });
   }
 
   private drawMarks(): void {
-    this.marks.replaceChildren();
-    const api = this.univer?.univerAPI;
-    if (!api || api.getCurrentLifecycleStage() < LifecycleStages.Rendered) return;
-    const sheet = api.getActiveWorkbook()?.getActiveSheet();
-    const grid = [...this.canvas.querySelectorAll("canvas")]
-      .map((canvas) => canvas.getBoundingClientRect())
-      .sort((left, right) => right.height - left.height)[0];
-    if (!sheet || !grid) return;
+    const render = this.render;
+    if (!render || !this.marked.size) return;
+    const sheet = this.univer?.univerAPI.getActiveWorkbook()?.getActiveSheet();
+    if (!sheet) return;
+    const panes = sheetContentViewportKeys.flatMap((key) => {
+      const pane = render.scene.getViewport(key);
+      return pane?.isActive ? [pane] : [];
+    });
+    const grid = render.engine.getCanvasElement().getBoundingClientRect();
     const frame = this.marks.getBoundingClientRect();
-    const scroll = sheet.getScrollState();
-    const start = sheet
-      .getRange(scroll.sheetViewStartRow, scroll.sheetViewStartColumn)
-      .getCellRect();
-    const home = sheet.getRange(0, 0).getCellRect();
-    const shiftX = grid.left - frame.left - (start.left - home.left + scroll.offsetX);
-    const shiftY = grid.top - frame.top - (start.top - home.top + scroll.offsetY);
-    for (const { peer, place } of this.marked) {
-      if (place?.sheet !== sheet.getSheetId() || place.row === undefined) continue;
-      const first = sheet.getRange(place.row, place.column ?? 0).getCellRect();
-      const last = sheet
-        .getRange(place.endRow ?? place.row, place.endColumn ?? place.column ?? 0)
-        .getCellRect();
-      const mark = this.marks.appendChild(document.createElement("div"));
-      mark.className = "xlsx-mark";
-      mark.style.borderColor = colorOf(peer.person);
-      mark.style.left = `${first.left + shiftX}px`;
-      mark.style.top = `${first.top + shiftY}px`;
-      mark.style.width = `${last.right - first.left}px`;
-      mark.style.height = `${last.bottom - first.top}px`;
-      const name = mark.appendChild(document.createElement("span"));
-      if (place.editing) name.append(createElement(Pencil, { class: "xlsx-editing" }));
-      name.append(peer.name);
-      name.style.background = colorOf(peer.person);
+    const zoom = sheet.getZoom();
+    for (const marked of this.marked.values()) {
+      const { peer, place } = marked;
+      let box = null;
+      if (place.sheet === sheet.getSheetId() && place.row !== undefined) {
+        const first = sheet.getRange(place.row, place.column ?? 0).getCellRect();
+        const last =
+          place.endRow === undefined && place.endColumn === undefined
+            ? first
+            : sheet
+                .getRange(place.endRow ?? place.row, place.endColumn ?? place.column ?? 0)
+                .getCellRect();
+        box = visibleMark(
+          { left: first.left, top: first.top, right: last.right, bottom: last.bottom },
+          panes,
+          zoom,
+        );
+      }
+      if (!box) {
+        marked.mark?.remove();
+        marked.mark = undefined;
+        continue;
+      }
+      if (!marked.mark) {
+        const mark = this.marks.appendChild(document.createElement("div"));
+        mark.className = "xlsx-mark";
+        mark.style.borderColor = colorOf(peer.person);
+        const name = mark.appendChild(document.createElement("span"));
+        if (place.editing) name.append(createElement(Pencil, { class: "xlsx-editing" }));
+        name.append(peer.name);
+        name.style.background = mark.style.borderColor;
+        marked.mark = mark;
+      }
+      const { style } = marked.mark;
+      style.left = `${box.left + grid.left - frame.left}px`;
+      style.top = `${box.top + grid.top - frame.top}px`;
+      style.width = `${box.right - box.left}px`;
+      style.height = `${box.bottom - box.top}px`;
     }
   }
 

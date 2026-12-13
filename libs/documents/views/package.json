@@ -36,7 +36,7 @@
   },
   "scripts": {
     "build": "tsc && vite build",
-    "test": "bun test client docx peers plain pptx",
+    "test": "bun test client docx peers plain pptx xlsx",
     "format": "biome check --write .",
     "format:check": "biome check ."
   },

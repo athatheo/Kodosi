@@ -32,7 +32,10 @@
   position: absolute;
   bottom: 100%;
   left: -2px;
+  max-width: min(14em, 30vw);
+  overflow: hidden;
   padding: 0 4px;
+  text-overflow: ellipsis;
   color: #ffffff;
   font-size: 10px;
   line-height: 14px;
