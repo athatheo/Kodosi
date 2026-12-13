@@ -63,13 +63,16 @@ fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
 
-pub(crate) async fn start(
+pub(crate) fn start(
     path: PathBuf,
     folder: PathBuf,
     format: Arc<dyn Opener>,
     memory: Arc<Memory>,
 ) -> Result<mpsc::Sender<Command>, OpenError> {
-    let (file, stamp) = disk::read(&path).await?;
+    let (file, stamp) = disk::read_file(&path).map_err(|error| match error.kind() {
+        io::ErrorKind::FileTooLarge => OpenError::TooLarge,
+        _ => OpenError::Io(error),
+    })?;
     let (document, journal, journaled, remembered) =
         match open_or_restore(&path, &folder, &file, format.as_ref(), &memory) {
             Ok(opened) => opened,
