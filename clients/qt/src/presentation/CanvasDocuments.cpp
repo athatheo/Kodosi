@@ -1,6 +1,8 @@
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/SessionCatalogModel.hpp"
 
+#include <kodosi_runtime.h>
+
 #include <QJsonDocument>
 #include <QSet>
 #include <QUuid>
@@ -52,15 +54,22 @@ PipeParts::Taken PipeParts::take(const QJsonObject& part)
     return { .broken = false, .frame = std::exchange(m_filling, {}) };
 }
 
-bool sendPipeFrame(CommandDispatcher& commands, const QString& pipe, const QString& frame)
+bool CanvasDocuments::transmit(const QString& pipe, const QString& frame, bool motion)
 {
+    const auto id = connection(pipe);
+    if (id.isEmpty())
+        return false;
     for (qsizetype at = 0; at < frame.size(); at += partLetters) {
         const QJsonObject fields { { QStringLiteral("type"), QStringLiteral("document.send") },
-            { QStringLiteral("requestId"), newId() }, { QStringLiteral("pipe"), pipe },
+            { QStringLiteral("requestId"), newId() }, { QStringLiteral("pipe"), id },
             { QStringLiteral("more"), at + partLetters < frame.size() },
             { QStringLiteral("data"), frame.mid(at, partLetters) } };
-        if (!commands.send(QJsonDocument(fields).toJson(QJsonDocument::Compact)))
+        if (const auto sent = m_commands.send(QJsonDocument(fields).toJson(QJsonDocument::Compact)); !sent) {
+            if (motion && at == 0 && frame.size() <= partLetters && sent.error().ffiResult == KODOSI_FFI_BUSY)
+                return false;
+            renew(pipe);
             return false;
+        }
     }
     return true;
 }
@@ -79,7 +88,7 @@ CanvasDocuments::CanvasDocuments(
 CanvasDocuments::~CanvasDocuments()
 {
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open)
-        unwatch(open.key(), *open);
+        unwatch(*open);
 }
 
 bool CanvasDocuments::command(const QString& type, QJsonObject fields, const QString& requestId)
@@ -110,48 +119,58 @@ QString CanvasDocuments::openPipe(const QString& sessionId, const QString& key, 
 {
     const auto pipe = newId();
     auto& open = *m_pipes.insert(pipe,
-        { .sessionId = sessionId, .key = key, .parts = {}, .video = std::move(video), .watched = false, .registered = false });
-    registerPipe(pipe, open);
-    if (open.registered)
+        { .sessionId = sessionId, .key = key, .parts = {}, .video = std::move(video), .watched = false, .connection = {} });
+    registerPipe(pipe, open, pipe);
+    if (!open.connection.isEmpty())
         return pipe;
     remove(pipe);
     return {};
 }
 
-void CanvasDocuments::registerPipe(const QString& pipe, Pipe& open)
+void CanvasDocuments::registerPipe(const QString& pipe, Pipe& open, const QString& id)
 {
     m_opening.removeIf([&pipe](QHash<QString, QString>::iterator asked) { return asked.value() == pipe; });
     const auto request = newId();
-    const QJsonObject fields { { QStringLiteral("sessionId"), open.sessionId }, { QStringLiteral("pipe"), pipe },
+    const QJsonObject fields { { QStringLiteral("sessionId"), open.sessionId }, { QStringLiteral("pipe"), id },
         { QStringLiteral("key"), open.key } };
     open.parts.close();
-    open.registered = command(QStringLiteral("document.open"), fields, request);
-    if (open.registered)
+    m_handles.remove(open.connection);
+    open.connection.clear();
+    if (command(QStringLiteral("document.open"), fields, request)) {
+        open.connection = id;
+        m_handles.insert(id, pipe);
         m_opening.insert(request, pipe);
+    }
+}
+
+QString CanvasDocuments::connection(const QString& pipe) const
+{
+    const auto found = m_pipes.constFind(pipe);
+    return found == m_pipes.cend() ? QString {} : found->connection;
 }
 
 bool CanvasDocuments::send(const QString& pipe, const QString& frame)
 {
-    if (!m_pipes.contains(pipe))
-        return false;
-    if (sendPipeFrame(m_commands, pipe, frame))
-        return true;
-    renew(pipe);
-    return false;
+    return transmit(pipe, frame, false);
+}
+
+void CanvasDocuments::sendVideo(const QString& pipe, const QByteArray& bytes, bool motion)
+{
+    transmit(pipe, QString::fromLatin1(bytes.toBase64()), motion);
 }
 
 void CanvasDocuments::close(const QString& pipe)
 {
-    if (!m_pipes.contains(pipe))
-        return;
+    const auto id = connection(pipe);
     remove(pipe);
-    command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), pipe } });
+    if (!id.isEmpty())
+        command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), id } });
 }
 
-void CanvasDocuments::unwatch(const QString& pipe, Pipe& open)
+void CanvasDocuments::unwatch(Pipe& open)
 {
     if (std::exchange(open.watched, false))
-        m_videos.unwatch(pipe);
+        m_videos.unwatch(open.connection);
 }
 
 void CanvasDocuments::remove(const QString& pipe)
@@ -159,7 +178,9 @@ void CanvasDocuments::remove(const QString& pipe)
     const auto found = m_pipes.find(pipe);
     if (found == m_pipes.end())
         return;
-    unwatch(pipe, *found);
+    unwatch(*found);
+    m_handles.remove(found->connection);
+    m_opening.removeIf([&pipe](QHash<QString, QString>::iterator asked) { return asked.value() == pipe; });
     m_pipes.erase(found);
 }
 
@@ -175,11 +196,11 @@ void CanvasDocuments::apply(const QJsonObject& event)
             remove(pipe);
             emit closed(pipe, event.value(QStringLiteral("message")).toString());
         } else if (found->video && !std::exchange(found->watched, true)) {
-            m_videos.watch(pipe, found->video);
+            m_videos.watch(found->connection, found->video);
         }
         return;
     }
-    const auto pipe = event.value(QStringLiteral("pipe")).toString();
+    const auto pipe = m_handles.value(event.value(QStringLiteral("pipe")).toString());
     const auto found = m_pipes.find(pipe);
     if (found == m_pipes.end())
         return;
@@ -210,11 +231,13 @@ void CanvasDocuments::apply(const QJsonObject& event)
 void CanvasDocuments::closeAll()
 {
     m_opening.clear();
+    m_handles.clear();
     const auto pipes = m_pipes.keys();
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
-        unwatch(open.key(), *open);
+        unwatch(*open);
         open->parts.close();
-        command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), open.key() } });
+        if (!open->connection.isEmpty())
+            command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), open->connection } });
     }
     m_pipes.clear();
     for (const auto& pipe : pipes)
@@ -224,32 +247,32 @@ void CanvasDocuments::closeAll()
 
 void CanvasDocuments::renewPipes()
 {
-    for (const auto& [pipe, open] : m_pipes.asKeyValueRange()) {
-        if (open.registered)
-            renew(pipe);
-    }
+    const auto pipes = m_pipes.keys();
+    for (const auto& pipe : pipes)
+        renew(pipe);
 }
 
 void CanvasDocuments::renew(const QString& pipe)
 {
     const auto found = m_pipes.find(pipe);
-    if (found == m_pipes.end())
+    if (found == m_pipes.end() || found->connection.isEmpty())
         return;
-    unwatch(pipe, *found);
-    command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), pipe } });
-    registerPipe(pipe, *found);
+    unwatch(*found);
+    command(QStringLiteral("document.close"), { { QStringLiteral("pipe"), found->connection } });
+    registerPipe(pipe, *found, newId());
+    emit lost(pipe, {});
 }
 
 void CanvasDocuments::observe()
 {
-    const bool waiting = std::ranges::any_of(m_pipes, [](const Pipe& open) { return !open.registered; });
+    const bool waiting = std::ranges::any_of(m_pipes, [](const Pipe& open) { return open.connection.isEmpty(); });
     if (!waiting)
         return;
     const auto owners = m_sessions.canvasOwners();
     const QSet<QString> listed(owners.cbegin(), owners.cend());
     for (auto open = m_pipes.begin(); open != m_pipes.end(); ++open) {
-        if (!open->registered && listed.contains(open->sessionId))
-            registerPipe(open.key(), *open);
+        if (open->connection.isEmpty() && listed.contains(open->sessionId))
+            registerPipe(open.key(), *open, newId());
     }
 }
 }

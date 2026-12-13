@@ -72,17 +72,22 @@ impl Pointing {
         if self.resting_at(at, now) || self.cursor.full() {
             return;
         }
-        let pointer = self
+        let bounds = self
             .source
             .and_then(sources::bounds)
-            .filter(|&bounds| sources::contains(bounds, at))
-            .and_then(|bounds| {
-                self.shape().map(|shape| Pointer {
-                    x: at.x - bounds.origin.x,
-                    y: at.y - bounds.origin.y,
-                    shape,
-                })
-            });
+            .filter(|&bounds| sources::contains(bounds, at));
+        let pointer = if let Some(bounds) = bounds {
+            // A temporary failure to publish the shape does not mean that
+            // the pointer left the capture. Keep it until the next tick.
+            let Some(shape) = self.shape() else { return };
+            Some(Pointer {
+                x: at.x - bounds.origin.x,
+                y: at.y - bounds.origin.y,
+                shape,
+            })
+        } else {
+            None
+        };
         self.report(at, pointer, now);
     }
 

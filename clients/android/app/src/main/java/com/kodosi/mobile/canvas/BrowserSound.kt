@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,7 +31,7 @@ internal class BrowserSound(
     private val start: () -> Output
 ) : AutoCloseable {
     interface Output : AutoCloseable {
-        fun write(pcm: ShortArray): Boolean
+        fun write(pcm: ShortArray, offset: Int): Int
     }
 
     private val started = CompletableDeferred<Unit>()
@@ -53,8 +54,7 @@ internal class BrowserSound(
                     start().use { output ->
                         var packet = first
                         while (true) {
-                            currentCoroutineContext().ensureActive()
-                            if (!output.write(packet)) {
+                            if (!output.play(packet)) {
                                 interrupted()
                                 return@launch
                             }
@@ -72,6 +72,25 @@ internal class BrowserSound(
         }
     }
 
+    // A nonblocking AudioTrack write reports samples accepted, not success.
+    // Give the tail one packet interval to drain before favoring fresher audio.
+    private suspend fun Output.play(packet: ShortArray): Boolean {
+        var offset = 0
+        var remaining = PACKET_MS
+        while (offset < packet.size) {
+            currentCoroutineContext().ensureActive()
+            val count = write(packet, offset)
+            if (count < 0) return false
+            if (count == 0) {
+                if (remaining <= 0) break
+                delay(2)
+                remaining -= 2
+            }
+            offset += count
+        }
+        return true
+    }
+
     fun receive(id: Int, pcm: ShortArray) {
         if (id == stream && pcm.size == SAMPLES && packets.trySend(pcm).isSuccess && waiting) started.complete(Unit)
     }
@@ -83,7 +102,8 @@ internal class BrowserSound(
 
     companion object {
         private const val RATE = 48_000
-        private const val FRAMES = RATE / 100
+        private const val PACKET_MS = 10
+        private const val FRAMES = RATE * PACKET_MS / 1000
         private const val SAMPLES = FRAMES * 2
 
         fun listen(stream: Int, scope: CoroutineScope, context: Context, interrupted: () -> Unit): BrowserSound {
@@ -145,7 +165,7 @@ internal class BrowserSound(
                 .build()
             try {
                 check(track.state == AudioTrack.STATE_INITIALIZED)
-                track.setBufferSizeInFrames(FRAMES * 6)
+                track.setBufferSizeInFrames(maxOf(FRAMES * 6, (minimum + 3) / 4))
                 track.setStartThresholdInFrames(FRAMES * 2)
                 check(audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 focused = true
@@ -156,7 +176,8 @@ internal class BrowserSound(
             }
         }
 
-        override fun write(pcm: ShortArray): Boolean = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING) >= 0
+        override fun write(pcm: ShortArray, offset: Int): Int =
+            track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
 
         override fun close() {
             try {

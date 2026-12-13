@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -95,6 +97,7 @@ class CanvasStoreTest {
 
     @Test
     fun afterTheAppFallsBehindAnOpenPipeAndAPipeWhoseAnswerWentMissingBothStartAgain() = runTest {
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
         val open = store.link("terminal", "browser")
         val opening = async(start = CoroutineStart.UNDISPATCHED) { open.open() }
         val first = sent.last("document.open").string("pipe")
@@ -109,18 +112,23 @@ class CanvasStoreTest {
 
         sent.sink.abandonPending()
         store.renewPipes()
+        store.receive(event("document.opened", """"pipe":"$second""""))
+        assertFalse(waiting.send(byteArrayOf(1)))
         runCurrent()
 
-        for (pipe in listOf(first, second)) {
-            assertEquals(
-                listOf("document.close", "document.open"),
-                sent.commands.filter { it.string("pipe") == pipe }.map { it.string("type") }
-            )
+        val registrations = sent.commands.filter { it.string("type") == "document.open" }
+        assertEquals(2, registrations.size)
+        for (next in registrations) {
+            val id = next.string("requestId")
+            assertEquals(CommandSink.Delivery.CALLER, sent.sink.receive(answer("document.result", id, "document.open")))
+            store.receive(event("document.opened", """"pipe":"${next.string("pipe")}""""))
         }
         val late = answer("document.result", unanswered, "document.open")
         assertEquals(CommandSink.Delivery.CALLER, sent.sink.receive(late))
-        sent.reply("document.open")
         registering.await()
+        for (pipe in listOf(first, second)) store.receive(event("document.closed", """"pipe":"$pipe""""))
+        assertTrue(open.send(byteArrayOf(2)))
+        assertTrue(waiting.send(byteArrayOf(3)))
     }
 
     private fun part(revision: Long, offset: Int, bytes: String, key: String = "file") {

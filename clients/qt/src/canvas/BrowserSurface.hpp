@@ -4,6 +4,9 @@
 
 #include <memory>
 
+class QQuickWindow;
+class QSGNode;
+
 namespace kodosi {
 // Read-only view of an anonymous mapping owned by the local browser engine.
 class BrowserSurface final {
@@ -13,7 +16,12 @@ public:
     BrowserSurface(const BrowserSurface&) = delete;
     BrowserSurface& operator=(const BrowserSurface&) = delete;
 
-    [[nodiscard]] QImage next();
+    // Keep the last confirmed picture across calls. An empty rectangle
+    // leaves it intact, including when a paint overtakes the copy.
+    [[nodiscard]] QRect read(QImage& picture);
+
+    // The render thread keeps its texture even when the live mapping closes.
+    static QSGNode* draw(QQuickWindow& window, QSGNode* previous, const QImage& picture, QRect changed, QRectF rect, qreal opacity);
 
 private:
     BrowserSurface() = default;

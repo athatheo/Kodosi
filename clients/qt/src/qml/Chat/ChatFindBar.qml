@@ -23,11 +23,11 @@ RowLayout {
     signal closed
 
     function scan(first: int, last: int, all: bool): void {
-        const rows = thread.values
         const hits = []
         for (let row = first; row <= last; ++row) {
-            for (const target of hitsOf(rows[row], needle))
-                hits.push({ row, target, id: rows[row].id })
+            const line = thread.value(row)
+            for (const target of hitsOf(line, needle))
+                hits.push({ row, target, id: line.id })
         }
         let end = matches.length
         while (!all && end > 0 && matches[end - 1].row > last)
@@ -53,7 +53,13 @@ RowLayout {
         const index = kept >= 0 ? kept : Math.max(0, Math.min(match, next.length - 1))
         results = { hits: next, index }
     }
+    property bool pendingRebuild: false
+    function scheduleRebuild(): void {
+        pendingRebuild = true
+        Qt.callLater(root.rebuild)
+    }
     function rebuild(): void {
+        pendingRebuild = false
         if (needle && thread)
             scan(0, thread.count - 1, true)
     }
@@ -66,11 +72,14 @@ RowLayout {
     onThreadChanged: restart()
     Connections {
         target: root.needle ? root.thread : null
-        function onDataChanged(first, last) { root.scan(first.row, last.row, false) }
-        function onRowsInserted() { Qt.callLater(root.rebuild) }
-        function onRowsRemoved() { Qt.callLater(root.rebuild) }
-        function onRowsMoved() { Qt.callLater(root.rebuild) }
-        function onModelReset() { Qt.callLater(root.rebuild) }
+        function onDataChanged(first, last) {
+            if (!root.pendingRebuild)
+                root.scan(first.row, last.row, false)
+        }
+        function onRowsInserted() { root.scheduleRebuild() }
+        function onRowsRemoved() { root.scheduleRebuild() }
+        function onRowsMoved() { root.scheduleRebuild() }
+        function onModelReset() { root.scheduleRebuild() }
     }
 
     function find(): void {

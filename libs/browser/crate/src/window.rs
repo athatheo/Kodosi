@@ -1603,9 +1603,21 @@ impl Live {
         // A Mac context lives with the window. A shared pixel mapping is
         // replaced on resize and released with its last local viewer.
         if self.layer == Layer::Missing
-            || (!cfg!(target_os = "macos")
-                && (self.layering != Feed::Current || revision <= self.layer_revision))
+            || (!cfg!(target_os = "macos") && self.layering != Feed::Current)
         {
+            return;
+        }
+        if !cfg!(target_os = "macos") && revision <= self.layer_revision {
+            // A repeat for the current mapping wakes only the local surface.
+            // One queued wake covers every paint up to the viewer's next read.
+            if revision == self.layer_revision && self.layer == Layer::Shows(context) {
+                for seat in self.seats.values().filter(|seat| seat.hosts_layer()) {
+                    if seat.mailbox.pictures.queued() == 0 {
+                        seat.mailbox
+                            .picture(Bytes::from_static(b"\0{\"paint\":true}"));
+                    }
+                }
+            }
             return;
         }
         self.layer_revision = revision;
@@ -3723,6 +3735,15 @@ mod tests {
         assert_eq!(newest(&mac).and_then(|state| state.layer), Some(7));
         assert_eq!(newest(&phone).and_then(|state| state.layer), None);
 
+        if !cfg!(target_os = "macos") {
+            live.show_layer(7, 1);
+            live.show_layer(7, 1);
+            let paint = mac.mailbox.next().unwrap();
+            assert_eq!(viewer::from_json(&paint), Some(json!({"paint": true})));
+            assert!(mac.mailbox.next().is_none());
+            assert!(phone.mailbox.next().is_none());
+        }
+
         live.handle(key_frame()).await;
         assert_eq!(pictures(&mut mac), Vec::<(u32, u8)>::new());
         assert_eq!(pictures(&mut phone), [(1, KEY)]);
@@ -3736,7 +3757,7 @@ mod tests {
         } else {
             assert_eq!((welcome.layer, welcome.layer_revision), (None, None));
             live.show_layer(7, 1);
-            assert!(newest(&again).is_none());
+            assert!(again.mailbox.next().is_none());
             live.show_layer(7, 2);
             let replacement = newest(&again).unwrap();
             assert_eq!(

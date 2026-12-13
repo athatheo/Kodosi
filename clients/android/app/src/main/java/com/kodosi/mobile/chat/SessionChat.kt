@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +44,7 @@ data class ChatView(
     val chat: ChatSnapshot? = null,
     val linked: Boolean = false,
     val failure: String? = null,
+    val canReopen: Boolean = false,
     val answers: Map<String, ChatAnswer> = emptyMap(),
     val unconfirmed: Map<String, ChatAnswer> = emptyMap()
 ) {
@@ -198,10 +198,7 @@ class SessionChat internal constructor(
         watchers++
         try {
             while (true) {
-                if (link == null) {
-                    connect()
-                    if (link == null) awaitCancellation()
-                }
+                if (link == null) connect()
                 val generation = openings.value
                 openings.first { it != generation && link == null && view.value.failure == null }
             }
@@ -232,8 +229,12 @@ class SessionChat internal constructor(
         view.update { it.copy(linked = false) }
     }
 
+    internal fun reopen() {
+        if (watchers > 0 && link == null && view.value.canReopen && scope.isActive) connect()
+    }
+
     private fun connect() {
-        view.update { it.copy(failure = null) }
+        view.update { it.copy(failure = null, canReopen = false) }
         val next = store.link(session, KEY)
         link = next
         next.onFrame = { if (link === next) receive(it) }
@@ -250,7 +251,11 @@ class SessionChat internal constructor(
                 DocumentLink.News.Closed -> {
                     val linked = view.value.linked
                     disconnect()
-                    if (linked) openings.update { it + 1 }
+                    if (linked) {
+                        openings.update { it + 1 }
+                    } else {
+                        view.update { it.copy(failure = it.failure ?: store.unavailable, canReopen = true) }
+                    }
                 }
             }
         }
@@ -264,7 +269,9 @@ class SessionChat internal constructor(
                 if (link !== next) return@launch
                 link = null
                 next.close()
-                view.update { it.copy(linked = false, failure = failure.message) }
+                view.update {
+                    it.copy(linked = false, failure = failure.message ?: store.unavailable, canReopen = true)
+                }
                 openings.update { it + 1 }
             }
         }

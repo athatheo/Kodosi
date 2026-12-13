@@ -312,7 +312,9 @@ impl Rate {
         self.reserved -= choice.expected;
         let bytes = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX));
         self.queued += bytes;
-        if bytes == 0.0 || choice.expected < LEARNS_FROM {
+        // A cheap translation can be followed by a complex redraw. A small
+        // prediction alone must not prevent that redraw from correcting it.
+        if bytes == 0.0 || choice.expected.max(bytes) < LEARNS_FROM {
             return;
         }
         let ratio = (bytes / choice.expected).clamp(MOST_CORRECTION.recip(), MOST_CORRECTION);
@@ -609,6 +611,24 @@ mod tests {
         assert!(FIRST_MOTION < full && full < small);
         assert_eq!(estimate(Pace::Watching, 40_000_000, 1.0), small);
         assert_eq!(estimate(Pace::Acting, 8_000_000, 1.0), full);
+    }
+
+    #[test]
+    fn an_expensive_redraw_after_cheap_motion_updates_the_small_viewport_estimate() {
+        let mut now = Instant::now();
+        let mut rate = Rate::new(6_000_000, Pace::Acting, now);
+        rate.changed_at = Some(now);
+        rate.motion = TRANSLATION;
+        let area = pixels(960, 540);
+        let mut quality = SHARP;
+        for _ in 0..24 {
+            now += FRAME;
+            if let Ok(choice) = rate.picture(1.0, false, area, now) {
+                quality = choice.quantizer;
+                rate.coded(choice, 40_000, now);
+            }
+        }
+        assert!(quality > SHARP);
     }
 
     #[test]

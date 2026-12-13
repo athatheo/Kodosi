@@ -9,9 +9,15 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 class DocumentLink(
     private val commands: CommandSink,
+    private val scope: CoroutineScope,
     val session: String,
     private val key: String,
     private val video: Watch? = null,
@@ -34,7 +40,7 @@ class DocumentLink(
     var pipe: String? = null
         private set
 
-    private var registering: String? = null
+    private var recovering: Job? = null
     private var next: Long? = null
     private var filling = ByteArrayOutputStream()
     var onFrame: (ByteArray) -> Unit = {}
@@ -42,28 +48,45 @@ class DocumentLink(
 
     suspend fun open() {
         detach()
+        register()
+    }
+
+    private suspend fun register() {
         val opening = UuidV7.generate()
         pipe = opening
-        next = null
-        filling.reset()
         try {
-            register(opening)
+            commands.request("document.open", fields("sessionId" to session, "pipe" to opening, "key" to key))
+            if (pipe == opening) video?.watch(opening)
+        } catch (_: LostAnswer) {
+            // App catch-up renews every link on its owner dispatcher, including
+            // this one. Retrying here too can race a second registration.
         } catch (failure: Exception) {
             if (pipe == opening) {
                 shut(opening)
-                pipe = null
+                throw failure
             }
-            throw failure
+            if (failure is CancellationException) throw failure
         }
     }
 
     fun renewAfterLoss() {
-        val pipe = pipe ?: return
-        if (pipe != registering) renew(pipe)
+        if (pipe == null) return
+        detach()
+        onNews(News.Lost(null))
+        recovering = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                register()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                onNews(News.Lost(failure.message))
+                onNews(News.Closed)
+            }
+        }
     }
 
     /** True only when the runtime accepted every part on this pipe. */
-    fun send(bytes: ByteArray): Boolean {
+    fun send(bytes: ByteArray, motion: Boolean = false): Boolean {
         val pipe = pipe ?: return false
         if (next == null || bytes.isEmpty()) return false
         var offset = 0
@@ -78,7 +101,8 @@ class DocumentLink(
                 )
             )
             if (result != Ffi.OK) {
-                renew(pipe)
+                if (result == Ffi.BUSY && motion && offset == 0 && end == bytes.size) return false
+                renewAfterLoss()
                 return false
             }
             offset = end
@@ -104,23 +128,24 @@ class DocumentLink(
 
             "document.closed" -> {
                 this.pipe = null
+                next = null
                 filling.reset()
                 video?.unwatch(pipe)
                 onNews(News.Closed)
             }
 
-            "document.frame" -> frame(pipe, event)
+            "document.frame" -> frame(event)
         }
     }
 
-    private fun frame(pipe: String, event: RuntimeEvent) {
+    private fun frame(event: RuntimeEvent) {
         val expected = next ?: return
         val data = event.string("data")?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
         val more = event.bool("more")
         if (event.payload.number("sequence") != expected || more == null || data == null ||
             filling.size().toLong() + data.size > MAX_FRAME_BYTES
         ) {
-            renew(pipe)
+            renewAfterLoss()
             return
         }
         next = expected + 1
@@ -132,47 +157,18 @@ class DocumentLink(
         }
     }
 
-    private suspend fun register(pipe: String) {
-        registering = pipe
-        try {
-            while (true) {
-                try {
-                    commands.request("document.open", fields("sessionId" to session, "pipe" to pipe, "key" to key))
-                    if (this.pipe == pipe) video?.watch(pipe)
-                    return
-                } catch (lost: LostAnswer) {
-                    if (this.pipe != pipe) throw lost
-                    shut(pipe)
-                }
-            }
-        } finally {
-            if (registering == pipe) registering = null
-        }
-    }
-
-    private fun renew(pipe: String) {
-        shut(pipe)
-        if (commands.send("document.open", fields("sessionId" to session, "pipe" to pipe, "key" to key)) != Ffi.OK) {
-            this.pipe = null
-            onNews(News.Closed)
-            return
-        }
-        video?.watch(pipe)
-    }
-
-    private fun shut(pipe: String) {
-        filling.reset()
-        next = null
-        video?.unwatch(pipe)
-        commands.send("document.close", fields("pipe" to pipe))
-    }
-
-    fun detach() {
-        val current = pipe ?: return
+    private fun shut(current: String) {
         pipe = null
+        next = null
         filling.reset()
         video?.unwatch(current)
         commands.send("document.close", fields("pipe" to current))
+    }
+
+    fun detach() {
+        pipe?.let(::shut)
+        recovering?.cancel()
+        recovering = null
     }
 
     fun close() {

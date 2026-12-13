@@ -31,8 +31,6 @@ private:
     qint64 m_next = -1;
 };
 
-[[nodiscard]] bool sendPipeFrame(CommandDispatcher& commands, const QString& pipe, const QString& frame);
-
 class CanvasDocuments final : public QObject {
     Q_OBJECT
 
@@ -45,6 +43,8 @@ public:
     [[nodiscard]] QString openVideo(const QString& sessionId, const QString& key, std::shared_ptr<VideoSink> sink);
     [[nodiscard]] CommandDispatcher& commands() const { return m_commands; }
     Q_INVOKABLE bool send(const QString& pipe, const QString& frame);
+    [[nodiscard]] QString connection(const QString& pipe) const;
+    void sendVideo(const QString& pipe, const QByteArray& bytes, bool motion);
     Q_INVOKABLE void close(const QString& pipe);
     void renew(const QString& pipe);
     void apply(const QJsonObject& event);
@@ -65,13 +65,14 @@ private:
         PipeParts parts;
         std::shared_ptr<VideoSink> video;
         bool watched = false;
-        bool registered = false;
+        QString connection;
     };
 
     QString openPipe(const QString& sessionId, const QString& key, std::shared_ptr<VideoSink> video);
     bool command(const QString& type, QJsonObject fields, const QString& requestId = {});
-    void registerPipe(const QString& pipe, Pipe& open);
-    void unwatch(const QString& pipe, Pipe& open);
+    void registerPipe(const QString& pipe, Pipe& open, const QString& id);
+    bool transmit(const QString& pipe, const QString& frame, bool motion);
+    void unwatch(Pipe& open);
     void remove(const QString& pipe);
     void observe();
 
@@ -79,6 +80,9 @@ private:
     VideoWatcher& m_videos;
     SessionCatalogModel& m_sessions;
     QHash<QString, Pipe> m_pipes;
+    // The UI keeps its handle through recovery. Runtime events are
+    // routed only from the current connection to that handle.
+    QHash<QString, QString> m_handles;
     QHash<QString, QString> m_opening;
 };
 }

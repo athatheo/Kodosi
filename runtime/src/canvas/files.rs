@@ -41,6 +41,15 @@ struct Seen {
     modified: Option<SystemTime>,
 }
 
+impl From<std::fs::Metadata> for Seen {
+    fn from(metadata: std::fs::Metadata) -> Self {
+        Self {
+            bytes: metadata.len(),
+            modified: metadata.modified().ok(),
+        }
+    }
+}
+
 struct Item {
     path: PathBuf,
     listed: CanvasItem,
@@ -229,10 +238,7 @@ impl Files {
                 .await
                 .ok()
                 .filter(std::fs::Metadata::is_file)
-                .map(|metadata| Seen {
-                    bytes: metadata.len(),
-                    modified: metadata.modified().ok(),
-                });
+                .map(Seen::from);
             match seen {
                 None if !item.listed.missing => {
                     item.listed.missing = true;
@@ -301,7 +307,7 @@ impl Files {
             .as_ref()
             .is_some_and(|snapshot| snapshot.key == key && snapshot.revision == revision);
         if item.listed.revision == revision && !fresh {
-            let (bytes, digest) = load(item.path.clone(), item.listed.name.clone()).await?;
+            let (bytes, digest, seen) = load(item.path.clone(), item.listed.name.clone()).await?;
             // Another reader can evict our snapshot before the metadata poll sees an edit.
             if item
                 .digest
@@ -309,6 +315,12 @@ impl Files {
                 .is_some_and(|previous| previous != &digest)
             {
                 item.revise(stamp.next());
+                item.listed.bytes = seen.bytes;
+                item.listed.view = super::view_of(&item.path).filter(|view| {
+                    *view != DocumentView::Text
+                        || (seen.bytes <= MOST_PAGE_SOURCE && FORMATS.opens(&item.path, &bytes))
+                });
+                item.seen = Some(seen);
             }
             item.digest = Some(digest);
             self.snapshot = Some(Snapshot {
@@ -391,10 +403,7 @@ async fn examine(path: PathBuf) -> Result<Examined, Text> {
         view: view_of(&path, metadata.len()).await,
         path,
         kind,
-        seen: Seen {
-            bytes: metadata.len(),
-            modified: metadata.modified().ok(),
-        },
+        seen: metadata.into(),
         loads,
     })
 }
@@ -411,7 +420,7 @@ async fn view_of(path: &Path, bytes: u64) -> Option<DocumentView> {
     FORMATS.opens(path, &file).then_some(view)
 }
 
-async fn load(path: PathBuf, name: String) -> Result<(Bytes, String), Text> {
+async fn load(path: PathBuf, name: String) -> Result<(Bytes, String, Seen), Text> {
     tokio::task::spawn_blocking(move || {
         let most = if page_source(&path) {
             MOST_PAGE_SOURCE
@@ -419,6 +428,11 @@ async fn load(path: PathBuf, name: String) -> Result<(Bytes, String), Text> {
             MOST_FILE_BYTES
         };
         let file = std::fs::File::open(&path)
+            .map_err(|_| text!("{name} could not be read.", name = &name))?;
+        // Sample the open handle before reading. A new file installed at
+        // the same path during this read still needs the next metadata poll.
+        let seen = file
+            .metadata()
             .map_err(|_| text!("{name} could not be read.", name = &name))?;
         let mut source = Vec::new();
         std::io::Read::read_to_end(&mut std::io::Read::take(file, most + 1), &mut source)
@@ -436,7 +450,7 @@ async fn load(path: PathBuf, name: String) -> Result<(Bytes, String), Text> {
             source
         };
         let digest = crate::hex::sha256_hex(&bytes);
-        Ok((Bytes::from(bytes), digest))
+        Ok((Bytes::from(bytes), digest, seen.into()))
     })
     .await
     .map_err(|_| text!("The canvas could not read the file."))?

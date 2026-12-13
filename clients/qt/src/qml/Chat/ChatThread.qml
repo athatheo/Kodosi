@@ -75,7 +75,7 @@ Item {
         return words.some(has) ? [line.id || ""] : []
     }
     function revealHit(rowIndex: int, target: string): void {
-        const line = root.chat.thread.values[rowIndex]
+        const line = root.chat.thread.value(rowIndex)
         if (!line)
             return
         if (line.kind === "work") {
@@ -121,7 +121,7 @@ Item {
             chat.reading = {}
             return
         }
-        const position = list.readingPosition(chat.thread.values)
+        const position = list.readingPosition()
         if (position)
             chat.reading = position
     }
@@ -140,8 +140,8 @@ Item {
             return
         list.forceLayout()
         const position = chat.reading
-        following = !position.id || !list.restorePosition(chat.thread.values, position.id, position.offset, index =>
-            root.shown && !root.following && !findBar.visible && root.chat.thread.values[index]?.id === position.id)
+        following = !position.id || !list.restorePosition(position.id, position.offset, index =>
+            root.shown && !root.following && !findBar.visible && root.chat.thread.value(index)?.id === position.id)
         if (following) {
             chat.reading = {}
             measure()

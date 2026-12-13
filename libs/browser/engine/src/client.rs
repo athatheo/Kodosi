@@ -178,9 +178,14 @@ wrap_render_handler! {
             let (Some(tab), Ok(width), Ok(height)) = (id_of(browser), usize::try_from(width), usize::try_from(height)) else {
                 return;
             };
-            if type_ != PaintElementType::VIEW || buffer.is_null()
-                || !self.shared.takes(tab, width, height, Painting::Memory)
-            {
+            if type_ != PaintElementType::VIEW {
+                return;
+            }
+            if buffer.is_null() || !self.shared.takes(tab, width, height, Painting::Memory) {
+                #[cfg(not(target_os = "macos"))]
+                if let Some(layer) = self.shared.layer.borrow_mut().as_mut().filter(|layer| layer.tab == Some(tab)) {
+                    layer.invalidate();
+                }
                 return;
             }
             let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
@@ -193,12 +198,11 @@ wrap_render_handler! {
             let pixels = unsafe { std::slice::from_raw_parts(buffer, length) };
             let mut layer = self.shared.layer.borrow_mut();
             let layer = layer.as_mut().filter(|layer| layer.tab == Some(tab));
-            let size = self.shared.size.get();
             #[cfg(target_os = "macos")]
-            let local = layer.and_then(|layer| layer.draw_pixels(pixels, width, height, size));
+            let local = layer.and_then(|layer| layer.draw_pixels(pixels, width, height, self.shared.size.get()));
             #[cfg(not(target_os = "macos"))]
             if let Some(layer) = layer {
-                layer.draw_pixels(pixels, width, height, size);
+                layer.draw_pixels(pixels, width, height, dirty_rows(dirty_rects, height));
             }
             let mut capture = self.shared.capture.borrow_mut();
             if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
@@ -251,6 +255,23 @@ wrap_render_handler! {
             let _ = (tab, info, dirty_rects);
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn dirty_rows(rects: Option<&[Rect]>, height: usize) -> std::ops::Range<usize> {
+    let mut rows = height..0;
+    for rect in rects.unwrap_or_default() {
+        let (Ok(top), Ok(count)) = (usize::try_from(rect.y), usize::try_from(rect.height)) else {
+            return 0..height;
+        };
+        let end = top.saturating_add(count);
+        if count == 0 || end > height {
+            return 0..height;
+        }
+        rows.start = rows.start.min(top);
+        rows.end = rows.end.max(end);
+    }
+    rows
 }
 
 fn changed(dirty_rects: Option<&[Rect]>, shared: &Shared) -> f64 {

@@ -20,6 +20,12 @@ QString KeyedListModel::keyOf(const QVariant& value) const
     return value.toMap().value(m_key).toString();
 }
 
+int KeyedListModel::indexOfKey(const QString& key) const
+{
+    const auto found = std::ranges::find_if(m_values, [&](const QVariant& value) { return keyOf(value) == key; });
+    return found == m_values.cend() ? -1 : static_cast<int>(found - m_values.cbegin());
+}
+
 void KeyedListModel::setValues(const QVariantList& next)
 {
     if (next == m_values)
