@@ -11,6 +11,7 @@ const BURST: Duration = Duration::from_millis(67);
 const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
 const MOVING_AREA: f64 = 1.0 / 8.0;
+const PREVIEW_PIXELS: f64 = 160.0 * 90.0;
 const LARGE_CHANGE: f64 = 0.5;
 const MOTION_QUALITY: u8 = 29;
 const BUSY_MOTION_QUALITY: u8 = 35;
@@ -123,16 +124,18 @@ impl Rate {
         Ok(choice)
     }
 
-    // A video can keep moving long after the last input. Allow an early
-    // picture when a substantial area changes and we can preserve detail
-    // with headroom for variation. Small updates keep the passive cadence.
+    // A video can keep moving long after the last input. A preview on a
+    // large desktop can be substantial even at a small share of the screen.
     fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
-        if changed < MOVING_AREA || !self.changed_within(now, MOTION) {
+        let moving_pixels = pixels * changed;
+        if (changed < MOVING_AREA && moving_pixels < PREVIEW_PIXELS)
+            || !self.changed_within(now, MOTION)
+        {
             return false;
         }
         self.drain(now);
         let budget = self.carried(Pace::Acting.frame_time());
-        let cost = pixels * changed * self.motion.max(SIMPLEST) * scale(SHARP);
+        let cost = moving_pixels * self.motion.max(SIMPLEST) * scale(SHARP);
         // Enter with spare capacity. Once motion is flowing, let single
         // frames use the full budget, but fall back as soon as it is exceeded.
         if self.queued + self.reserved > budget || cost > budget {
@@ -231,11 +234,13 @@ impl Rate {
             )
         };
         let target = room.min((burst - share).mul_add(fresh, share));
-        // A small moving area can keep the normal budget below the cost of
-        // even one step of refinement indefinitely. Borrow just that step
-        // from the unused sharpening budget if motion fits its own frame.
+        // A blinking caret can prevent idle passes forever. When even one
+        // step costs more than a pass, try it only on an empty queue with
+        // a cheap update. Reserve the full estimate until the encoder replies.
         let spare = self.carried(PASS) - pending;
-        let step = if moving && target < spare {
+        let preview = moving && fresh < MOVING_AREA;
+        let probe = preview && pending == 0.0;
+        let step = if moving && (target < spare || probe) {
             self.coarsest().map(|level| level - 1)
         } else {
             None
@@ -245,6 +250,14 @@ impl Rate {
         let fine = (share - pending / 4.0).max(share / 2.0);
         let quantizer = (SHARP..=COARSEST)
             .find(|&quantizer| {
+                // A cheap animation can cut directly to video. Leave room
+                // for a first picture of that area at the passive cadence.
+                if preview
+                    && self.pace == Pace::Watching
+                    && pixels * fresh * UNSEEN * scale(quantizer) > burst
+                {
+                    return false;
+                }
                 let (new, refined) = costs(quantizer);
                 let budget = if content == Content::LargeMotion && quantizer < motion_quality {
                     fine
@@ -252,7 +265,9 @@ impl Rate {
                     target
                 };
                 new + refined <= budget
-                    || (step == Some(quantizer) && new <= share && new + refined <= spare)
+                    || (step == Some(quantizer)
+                        && ((new <= share && new + refined <= spare)
+                            || (probe && new <= share / 4.0)))
             })
             .unwrap_or(COARSEST);
         let (new, refined) = costs(quantizer);
@@ -454,6 +469,32 @@ mod tests {
     }
 
     #[test]
+    fn a_blinking_indicator_cannot_hold_a_page_at_startup_quality() {
+        let start = Instant::now();
+        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
+        let first = rate.picture(1.0, true, PIXELS, start).unwrap();
+        let bytes = real(&[0.0; LEVELS], first.quantizer, 1.0, TEXT);
+        rate.coded(first, bytes, start);
+        rate.set_bitrate(1_000_000, start);
+        let mut now = start;
+        let indicator = pixels(16, 16) / PIXELS;
+        for _ in 0..6 * Pace::Watching.frame_rate() {
+            now += Pace::Watching.frame_time();
+            let before = rate.coded;
+            if let Ok(choice) = rate.picture(indicator, false, PIXELS, now) {
+                let bytes = real(&before, choice.quantizer, indicator, TEXT);
+                rate.coded(choice, bytes, now);
+            }
+        }
+        assert!(rate.sharp());
+        let preview = pixels(320, 180);
+        let cut = rate
+            .picture(preview / PIXELS, false, PIXELS, now + 2 * FRAME)
+            .unwrap();
+        assert!(preview * UNSEEN * scale(cut.quantizer) <= rate.carried(BURST));
+    }
+
+    #[test]
     fn a_small_video_can_sharpen_the_surrounding_text_only_with_spare_capacity() {
         let now = Instant::now();
         let pixels = pixels(1920, 1080);
@@ -531,6 +572,23 @@ mod tests {
         rate.set_bitrate(3_000_000, at);
         assert!(rate.picture(0.9, false, pixels, at + FRAME).is_err());
         assert!(rate.picture(0.9, false, pixels, at + 2 * FRAME).is_ok());
+    }
+
+    #[test]
+    fn watching_a_preview_on_a_large_canvas_keeps_up_while_capacity_allows() {
+        let start = Instant::now();
+        let canvas = pixels(1920, 1080);
+        let preview = pixels(160, 90) / canvas;
+        let indicator = pixels(16, 16) / canvas;
+        let mut rate = Rate::new(5_000_000, Pace::Watching, start);
+        for at in [start, start + FRAME] {
+            let choice = rate.picture(preview, false, canvas, at).unwrap();
+            rate.coded(choice, 800, at);
+        }
+        let at = start + 2 * FRAME;
+        assert!(rate.picture(indicator, false, canvas, at).is_err());
+        rate.set_bitrate(250_000, at);
+        assert!(rate.picture(preview, false, canvas, at).is_err());
     }
 
     #[test]
