@@ -195,7 +195,7 @@ struct Actor<R> {
     held: bool,
     closing: Option<tokio::time::Instant>,
     next: u64,
-    unacknowledged: VecDeque<(u64, Vec<u8>)>,
+    unacknowledged: VecDeque<(u64, Bytes)>,
     unacknowledged_bytes: usize,
     // The tail still to resend on a new path. No new records enter until it drains.
     replay: usize,
@@ -239,10 +239,9 @@ impl<R: Transport> Actor<R> {
                     None => self.lane_lost = true,
                 },
                 () = std::future::ready(()), if !self.held && self.replay > 0 => {
-                    let (sequence, payload) = &self.unacknowledged[self.unacknowledged.len() - self.replay];
-                    let message = data(*sequence, self.delivered, payload);
+                    let index = self.unacknowledged.len() - self.replay;
                     self.replay -= 1;
-                    self.send_record(message).await?;
+                    self.send_record(index).await?;
                 }
                 payload = self.outgoing.recv(), if !self.held && self.replay == 0 && self.closing.is_none() => match payload {
                     Some(payload) => self.send(payload).await?,
@@ -367,17 +366,18 @@ impl<R: Transport> Actor<R> {
         if self.unacknowledged_bytes > UNACKNOWLEDGED_BYTES {
             return Err(Error::Closed);
         }
-        let message = data(sequence, self.delivered, &payload);
-        self.unacknowledged.push_back((sequence, payload));
-        self.send_record(message).await
+        let index = self.unacknowledged.len();
+        self.unacknowledged.push_back((sequence, payload.into()));
+        self.send_record(index).await
     }
 
     // Keep processing input during backpressure, including when reconnecting.
-    async fn send_record(&mut self, message: Vec<u8>) -> Result<()> {
+    async fn send_record(&mut self, index: usize) -> Result<()> {
+        let (sequence, payload) = &self.unacknowledged[index];
         self.told = self.delivered;
         self.ack_at = None;
         if self.sending == Carrier::Relay {
-            let mut pending = Some(message);
+            let mut pending = Some(data(*sequence, self.delivered, payload));
             let sending = self.relay.send(&mut pending);
             tokio::pin!(sending);
             loop {
@@ -405,7 +405,9 @@ impl<R: Transport> Actor<R> {
         // while receiving, and reset the lane if it exceeds the stall budget.
         let mut resume = None;
         let result = {
-            let sending = tokio::time::timeout(STALL, lane.writer.write(message));
+            let header = data_header(*sequence, self.delivered);
+            let sending =
+                tokio::time::timeout(STALL, lane.writer.write_parts(&header, payload.clone()));
             tokio::pin!(sending);
             loop {
                 tokio::select! {
@@ -589,11 +591,16 @@ fn broken() -> Error {
     invalid("The route of the terminal channel is broken.")
 }
 
+fn data_header(sequence: u64, acknowledged: u64) -> [u8; DATA_HEADER] {
+    let mut header = [DATA; DATA_HEADER];
+    header[1..9].copy_from_slice(&sequence.to_be_bytes());
+    header[9..].copy_from_slice(&acknowledged.to_be_bytes());
+    header
+}
+
 fn data(sequence: u64, acknowledged: u64, payload: &[u8]) -> Vec<u8> {
     let mut message = Vec::with_capacity(DATA_HEADER + payload.len());
-    message.push(DATA);
-    message.extend_from_slice(&sequence.to_be_bytes());
-    message.extend_from_slice(&acknowledged.to_be_bytes());
+    message.extend_from_slice(&data_header(sequence, acknowledged));
     message.extend_from_slice(payload);
     message
 }

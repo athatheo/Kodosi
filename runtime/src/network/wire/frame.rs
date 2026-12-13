@@ -14,7 +14,9 @@ use crate::{
     text::Text,
 };
 
-pub(crate) const FRAME_LIMIT: usize = 1024 * 1024;
+// A maximum-size paste still needs its offset, heartbeat and padding.
+const INPUT_PREFIX: usize = size_of::<u64>() + size_of::<u32>();
+const FRAME_LIMIT: usize = padded(HEADER + INPUT_PREFIX + super::TERMINAL_INPUT_MAX_BYTES);
 pub(crate) const KEYFRAME_PART: usize = 32 * 1024;
 pub(crate) const PIPE_PART: usize = 32 * 1024;
 pub(crate) const MOST_DIRECT_ADDRESSES: usize = 16;
@@ -376,13 +378,15 @@ impl Frame {
                 }
             }
             11 => {
-                if body.len() <= 12 || body.len() > 12 + super::TERMINAL_INPUT_MAX_BYTES {
+                if body.len() <= INPUT_PREFIX
+                    || body.len() > INPUT_PREFIX + super::TERMINAL_INPUT_MAX_BYTES
+                {
                     return Err(invalid("Terminal input frame is invalid."));
                 }
                 Self::Input {
                     offset: read64(body, 0),
                     heartbeat: read32(body, 8),
-                    bytes: Bytes::copy_from_slice(&body[12..]),
+                    bytes: Bytes::copy_from_slice(&body[INPUT_PREFIX..]),
                 }
             }
             12 => {
@@ -606,12 +610,12 @@ fn decode_output(body: &[u8]) -> Result<Frame> {
     })
 }
 
-pub(crate) fn padded(length: usize) -> usize {
+pub(crate) const fn padded(length: usize) -> usize {
     let mask = padding_mask(length);
     (length + mask) & !mask
 }
 
-fn padding_mask(length: usize) -> usize {
+const fn padding_mask(length: usize) -> usize {
     if length <= 1024 {
         return 63;
     }
@@ -694,6 +698,20 @@ mod tests {
             assert_eq!(start, first_sequence);
             assert_eq!(actual, chunks);
         }
+    }
+
+    #[test]
+    fn a_maximum_paste_fits_with_its_header_and_padding() {
+        let limit = crate::terminal::TERMINAL_INPUT_MAX_BYTES;
+        let paste = |n| Frame::Input {
+            offset: 0,
+            heartbeat: 4,
+            bytes: Bytes::from(vec![b'x'; n]),
+        };
+        assert!(
+            matches!(round_trip(&paste(limit)), Frame::Input { bytes, .. } if bytes.len() == limit)
+        );
+        assert!(paste(limit + 1).encode().is_err());
     }
 
     #[test]
