@@ -1,18 +1,17 @@
-use std::{mem::MaybeUninit, os::raw::c_int, time::Instant};
+use std::{os::raw::c_int, time::Instant};
 
 use bytes::Bytes;
 use openh264::{
     OpenH264API,
     encoder::{
         BitRate, Encoder as H264, EncoderConfig, FrameRate, FrameType, QpRange, RateControlMode,
-        UsageType,
+        UsageType, VuiConfig,
     },
     formats::YUVSlices,
 };
 use openh264_sys2::{
     ENCODER_OPTION, ENCODER_OPTION_BITRATE, ENCODER_OPTION_FRAME_RATE, ENCODER_OPTION_MAX_BITRATE,
-    ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, LAYER_NUM, SBitrateInfo, SEncParamExt, SPATIAL_LAYER_0,
-    SPATIAL_LAYER_ALL, cmResultSuccess,
+    LAYER_NUM, SBitrateInfo, SPATIAL_LAYER_0, SPATIAL_LAYER_ALL, cmResultSuccess,
 };
 use stream::{Codec, Encoded, FrameKind, Region};
 
@@ -22,9 +21,6 @@ use crate::{
     refine::{Cleanup, Convergence, PASS_EVERY, STILL, frame_budget},
     retry_after,
 };
-
-const BT709: u8 = 1;
-const UNSPECIFIED_FORMAT: u8 = 5;
 
 struct Planes {
     luma: Vec<u8>,
@@ -97,45 +93,20 @@ fn start(width: usize, height: usize, bitrate: u32) -> Option<Running> {
         .bitrate(BitRate::from_bps(bitrate))
         .max_frame_rate(FrameRate::from_hz(hertz(FRAME_RATE)))
         .usage_type(UsageType::ScreenContentRealTime)
+        .adaptive_quantization(false)
+        .background_detection(false)
+        // Match Planes::read in the first sequence header and after a resize.
+        .vui(VuiConfig::bt709())
         .rate_control_mode(RateControlMode::Bitrate)
         // OpenH264's screen-content mode turns a min QP of 0 into 26..35, capping text near 43 dB.
         .qp(QpRange::new(12, 40))
         .skip_frames(true);
-    let mut encoder = H264::with_api_config(OpenH264API::from_source(), config).ok()?;
-    describe_colours(&mut encoder);
+    let encoder = H264::with_api_config(OpenH264API::from_source(), config).ok()?;
     Some(Running {
         encoder,
         planes: Planes::new(width, height),
         pace: Pace::Acting,
     })
-}
-
-fn describe_colours(encoder: &mut H264) -> bool {
-    // SAFETY: `SEncParamExt` is a plain C struct for which all zeroes is a valid value.
-    let mut params: SEncParamExt = unsafe { MaybeUninit::zeroed().assume_init() };
-    // SAFETY: both options take an `SEncParamExt`, which lives for the calls.
-    unsafe {
-        let api = encoder.raw_api();
-        if api.get_option(
-            ENCODER_OPTION_SVC_ENCODE_PARAM_EXT,
-            (&raw mut params).cast(),
-        ) != cmResultSuccess
-        {
-            return false;
-        }
-        let layer = &mut params.sSpatialLayers[0];
-        layer.bVideoSignalTypePresent = true;
-        layer.uiVideoFormat = UNSPECIFIED_FORMAT;
-        layer.bFullRange = false;
-        layer.bColorDescriptionPresent = true;
-        layer.uiColorPrimaries = BT709;
-        layer.uiTransferCharacteristics = BT709;
-        layer.uiColorMatrix = BT709;
-        api.set_option(
-            ENCODER_OPTION_SVC_ENCODE_PARAM_EXT,
-            (&raw mut params).cast(),
-        ) == cmResultSuccess
-    }
 }
 
 fn set_bitrate(encoder: &mut H264, from: u32, to: u32) -> bool {
@@ -399,7 +370,9 @@ impl Worker<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::Planes;
+    use openh264_sys2::{ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, SEncParamExt, cmResultSuccess};
+
+    use super::{Planes, start};
 
     fn converted(blue: u8, green: u8, red: u8) -> (u8, u8, u8) {
         let mut planes = Planes::new(2, 2);
@@ -414,5 +387,26 @@ mod tests {
         assert_eq!(converted(0, 0, 255), (63, 102, 240));
         assert_eq!(converted(0, 255, 0), (173, 42, 26));
         assert_eq!(converted(255, 0, 0), (32, 240, 118));
+    }
+
+    #[test]
+    fn the_first_picture_signals_the_same_limited_range_bt709_as_the_pixels() {
+        let mut running = start(320, 180, 2_000_000).unwrap();
+        running.encoder.encode(&running.planes.slices()).unwrap();
+        let mut params = SEncParamExt::default();
+        // SAFETY: The encoder is initialized and the option writes one SEncParamExt.
+        let result = unsafe {
+            running.encoder.raw_api().get_option(
+                ENCODER_OPTION_SVC_ENCODE_PARAM_EXT,
+                (&raw mut params).cast(),
+            )
+        };
+        assert_eq!(result, cmResultSuccess);
+        let layer = &params.sSpatialLayers[0];
+        assert!(layer.bVideoSignalTypePresent && layer.bColorDescriptionPresent);
+        assert!(!layer.bFullRange);
+        assert_eq!(layer.uiColorPrimaries, 1);
+        assert_eq!(layer.uiTransferCharacteristics, 1);
+        assert_eq!(layer.uiColorMatrix, 1);
     }
 }
