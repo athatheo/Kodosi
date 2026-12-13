@@ -395,14 +395,13 @@ pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
                 })
                 .map(|sheet| sheet_json(sheet, range.as_deref()))
                 .collect();
-            if worked_out {
-                json!({ "sheets": sheets })
-            } else {
-                json!({
-                    "sheets": sheets,
-                    "problem": "The formulas could not be worked out in time, so their values are left out.",
-                })
+            let mut answer = json!({ "sheets": sheets, "date1904": model.dates_from_1904 });
+            if !worked_out {
+                answer["problem"] = json!(
+                    "The formulas could not be worked out in time, so their values are left out."
+                );
             }
+            answer
         }
         Query::Check => {
             let Some(calculation) = calculation else {

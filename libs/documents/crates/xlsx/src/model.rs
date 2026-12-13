@@ -299,7 +299,7 @@ impl Model {
 
     pub(crate) fn snapshot(&self) -> serde_json::Value {
         let sheets: Vec<serde_json::Value> = self.sheets.iter().map(Sheet::snapshot).collect();
-        json!({ "sheets": sheets, "looks": self.looks })
+        json!({ "sheets": sheets, "looks": self.looks, "date1904": self.dates_from_1904 })
     }
 }
 

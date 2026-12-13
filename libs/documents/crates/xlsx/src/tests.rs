@@ -99,6 +99,48 @@ fn no_edit_means_the_same_bytes() {
 }
 
 #[test]
+fn the_editor_and_queries_use_the_workbooks_dates_after_saving() {
+    // Both serials represent July 5, 2011 in their respective workbooks.
+    for (property, serial, date1904) in [
+        ("", 40729.0, false),
+        (r#"<workbookPr date1904="1"/>"#, 39267.0, true),
+    ] {
+        let file = xlsx_file_with(
+            &SHEET.replace(" x14ac:custom=\"kept\"", ""),
+            &WORKBOOK.replace("<sheets>", &format!("{property}<sheets>")),
+            STYLES,
+        );
+        let mut model = read(&file);
+        ops(
+            &mut model,
+            vec![
+                set("A1", Value::Number(serial)),
+                set_formula("C1", "YEAR(A1)"),
+                set_formula("D1", "DATE(2011,7,5)"),
+            ],
+        )
+        .unwrap();
+        let again = read(&saved(&model, &file));
+        let snapshot = Xlsx::snapshot(&again).0;
+        assert_eq!(snapshot["date1904"], date1904);
+        let first = &snapshot["sheets"][0]["cells"]["0"];
+        assert_eq!(first["0"]["value"], serial);
+        assert_eq!(first["2"]["value"], 2011.0);
+        assert_eq!(first["3"]["value"], serial);
+        let answer = Xlsx::query(
+            &again,
+            Query::Read {
+                sheet: None,
+                range: Some("C1".to_owned()),
+            },
+        )
+        .0;
+        assert_eq!(answer["date1904"], date1904);
+        assert_eq!(answer["sheets"][0]["cells"][0]["value"], 2011.0);
+    }
+}
+
+#[test]
 fn an_edit_changes_one_cell_and_the_results_that_follow_it() {
     let file = xlsx_file();
     let mut model = read(&file);

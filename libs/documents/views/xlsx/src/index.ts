@@ -26,6 +26,7 @@ import {
 import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
 import {
   createUniver,
+  DateSystem,
   ICommandService,
   IUndoRedoService,
   LifecycleStages,
@@ -322,6 +323,7 @@ function workbookData(snapshot: Snapshot) {
     name: WORKBOOK,
     appVersion: "1",
     locale: LocaleType.EN_US,
+    dateSystem: snapshot.date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
     sheetOrder: snapshot.sheets.map((sheet) => sheet.id),
     styles,
     sheets,

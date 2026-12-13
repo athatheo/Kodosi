@@ -112,6 +112,7 @@ export function moveLink(link: SheetLink, change: Change): SheetLink | null {
 export interface Snapshot {
   sheets: Sheet[];
   looks: Look[];
+  date1904: boolean;
 }
 
 export interface CellChange {
