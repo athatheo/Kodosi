@@ -311,6 +311,7 @@ impl Chat {
         let mut rows = chat.items;
         // Work back from the newest gap. Even a full transcript can be
         // missing a recent reply. Only newer rows take priority over it.
+        let mut cut = 0;
         for (boundary, index) in gaps.into_iter().rev().chain([(None, 0)]) {
             let newer = self.items.len() - index;
             if rows.is_empty() || newer >= MOST_ITEMS {
@@ -327,11 +328,12 @@ impl Chat {
                 self.insert_rows(index, rows.split_off(start.max(skip)));
             }
             if skip > start {
+                cut = index;
                 break;
             }
         }
         // Removing the old prefix earlier would shift the remaining indices.
-        self.trim();
+        self.trim_from(cut);
     }
 
     fn insert_rows(&mut self, index: usize, rows: Vec<ChatItem>) {
@@ -401,7 +403,17 @@ impl Chat {
     }
 
     fn trim(&mut self) {
-        let count = Self::outside_window(&self.items, MOST_ITEMS);
+        self.trim_from(0);
+    }
+
+    fn trim_from(&mut self, floor: usize) {
+        let skip = floor.max(self.items.len().saturating_sub(MOST_ITEMS));
+        let count = skip
+            + usize::from(
+                self.items
+                    .get(skip)
+                    .is_some_and(|row| matches!(row.body, ChatBody::Sources { .. })),
+            );
         if count == 0 {
             return;
         }

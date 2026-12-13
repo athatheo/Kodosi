@@ -2287,6 +2287,42 @@ fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
 }
 
 #[test]
+fn restore_history_trims_older_live_rows_when_a_gap_cutoff_skips_a_sources_row() {
+    let mut chat = state::Chat::default();
+    let live: Vec<String> = (0..MOST_ITEMS)
+        .map(|n| {
+            chat.push(
+                n as u64,
+                ChatBody::Text {
+                    text: format!("live-{n}"),
+                    live: false,
+                },
+            )
+        })
+        .collect();
+    chat.restore_history(|history| {
+        history.after(&live[0]);
+        let missed = history.chat.push(
+            1,
+            ChatBody::Text {
+                text: "missed".to_owned(),
+                live: false,
+            },
+        );
+        history.chat.set_sources(
+            &missed,
+            1,
+            vec![ChatSource {
+                label: "src".to_owned(),
+                url: "https://example.org".to_owned(),
+            }],
+        );
+    });
+    assert_eq!(chat.items().len(), MOST_ITEMS - 1);
+    assert_eq!(chat.items()[0].id, live[1]);
+}
+
+#[test]
 fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     let mut play = Play::copilot("", &[]);
     let mut send = |kind: &str, data: Value| {
