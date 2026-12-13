@@ -293,6 +293,7 @@ impl Session {
             frames.encode_as(settings);
             Arc::clone(frames)
         } else {
+            self.pointed = None;
             let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
             self.frames = Some(Arc::clone(&frames));
             frames
@@ -331,6 +332,7 @@ impl Session {
             linked.video.hide();
         }
         self.capture = None;
+        self.pointed = None;
         self.copied = None;
         self.frames = None;
         if let (Some(portal), Some(awake)) = (&self.portal, self.awake.take()) {
