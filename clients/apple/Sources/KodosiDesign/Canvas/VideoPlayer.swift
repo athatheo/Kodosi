@@ -37,7 +37,7 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
 
     func stop() {
         decoder.withLock { $0.stop() }
-        pictures.withLock { $0.newest = nil }
+        pictures.withLock { $0.stop() }
     }
 
     func seed(_ still: VideoStill?) {
@@ -81,13 +81,14 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     func resize(to size: CGSize, scale: CGFloat) {
         let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
         guard pixels.width > 0, pixels.height > 0 else { return }
+        if scale != layer.contentsScale { layer.contentsScale = scale }
+        if pixels != layer.drawableSize { layer.drawableSize = pixels }
+        let accepted = layer.drawableSize
         let changed = pictures.withLock { pictures in
-            defer { pictures.size = pixels }
-            return pictures.size != pixels
+            defer { pictures.size = accepted }
+            return pictures.size != accepted
         }
-        guard changed || scale != layer.contentsScale || pixels != layer.drawableSize else { return }
-        layer.contentsScale = scale
-        layer.drawableSize = pixels
+        guard changed else { return }
         redraw()
     }
 
@@ -99,22 +100,29 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     private func draw() {
         // Loading the pipeline or waiting for a drawable can take a frame.
         // Keep accepting newer pictures and placement changes in the meantime.
+        var resized = false
         if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
             let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-            let (picture, placement, resting) = pictures.withLock { ($0.take(for: target), $0.placement, $0.resting) }
+            let (picture, placement, resting) = pictures.withLock {
+                resized = $0.size != target
+                return ($0.take(for: target), $0.placement, $0.resting)
+            }
             if let picture {
                 gpu.draw(picture, placement, resting: resting, on: drawable)
                 return
             }
         }
-        if pictures.withLock({ $0.missed() }) {
-            drawing.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in self?.draw() }
+        if let attempt = pictures.withLock({ $0.missed() }) {
+            drawing.asyncAfter(deadline: .now() + .milliseconds(resized ? 0 : 16)) { [weak self] in
+                guard let self, pictures.withLock({ $0.retry(attempt) }) else { return }
+                draw()
+            }
         }
     }
 }
 
 struct VideoPictures {
-    private enum Draw { case idle, requested, retrying }
+    private enum Draw: Equatable { case idle, requested, waiting(UInt64), retrying }
 
     var newest: VideoStill?
     var shown: VideoStill?
@@ -123,22 +131,40 @@ struct VideoPictures {
     var resting = false
     private var draw = Draw.idle
 
-    mutating func request() -> Bool {
-        guard newest != nil || shown != nil else { return false }
-        defer { draw = .requested }
-        return draw == .idle
+    private var attempt: UInt64 = 0
+
+    mutating func stop() {
+        newest = nil
+        draw = .idle
     }
 
-    /// A static page may never send a second frame. Retry once per change
-    /// without keeping an invisible surface running.
-    mutating func missed() -> Bool {
-        draw = draw == .requested ? .retrying : .idle
-        return draw == .retrying
+    mutating func request() -> Bool {
+        guard size != nil, newest != nil || shown != nil else { return false }
+        defer { draw = .requested }
+        return draw != .requested && draw != .retrying
+    }
+
+    /// Only a static page has to wait for a missing drawable. New content
+    /// or a resize can start immediately and invalidate the delayed attempt.
+    mutating func missed() -> UInt64? {
+        guard draw == .requested else {
+            draw = .idle
+            return nil
+        }
+        attempt &+= 1
+        draw = .waiting(attempt)
+        return attempt
+    }
+
+    mutating func retry(_ attempt: UInt64) -> Bool {
+        guard draw == .waiting(attempt) else { return false }
+        draw = .retrying
+        return true
     }
 
     mutating func take(for target: CGSize) -> VideoStill? {
         // A resize during nextDrawable can leave us with the previous size.
-        guard size == nil || size == target, let picture = newest ?? shown else { return nil }
+        guard draw != .idle, size == target, let picture = newest ?? shown else { return nil }
         draw = .idle
         newest = nil
         shown = picture

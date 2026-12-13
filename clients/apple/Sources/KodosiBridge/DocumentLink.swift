@@ -22,7 +22,6 @@ public final class DocumentLink: Sendable {
         var next: UInt64?
         var onFrame: @Sendable (Data) -> Void = { _ in }
         var onNews: @Sendable (News) -> Void = { _ in }
-        var video = VideoCalls()
 
         /// A retired pipe can still have events in transit. Every new registration
         /// gets a fresh identity, including retries after a gap in the event stream.
@@ -51,6 +50,8 @@ public final class DocumentLink: Sendable {
     private let key: String
     private let videoPipes: VideoPipes?
     private let state = Mutex(State())
+    /// Video callbacks must not wait for outgoing multipart writes.
+    private let callbacks = Mutex(VideoCalls())
 
     init(commands: CommandSink, session: String, key: String, videoPipes: VideoPipes? = nil) {
         self.commands = commands
@@ -79,8 +80,8 @@ public final class DocumentLink: Sendable {
     }
 
     var video: VideoCalls {
-        get { state.withLock { $0.video } }
-        set { state.withLock { $0.video = newValue } }
+        get { callbacks.withLock { $0 } }
+        set { callbacks.withLock { $0 = newValue } }
     }
 
     func frame(_ frame: VideoFrame) -> Bool {
@@ -120,6 +121,11 @@ public final class DocumentLink: Sendable {
 
     @discardableResult
     public func send(_ frame: Data) -> Bool {
+        send(frame, motion: false)
+    }
+
+    @discardableResult
+    func send(_ frame: Data, motion: Bool) -> Bool {
         var broken: (String, String)?
         let sent = state.withLock { state in
             guard let pipe = state.pipe, state.next != nil else { return false }
@@ -131,6 +137,9 @@ public final class DocumentLink: Sendable {
                     "data": .string(frame[offset ..< end].base64EncodedString()),
                 ], for: account)
                 guard CommandSink.didAcceptSynchronously(result) else {
+                    if motion, offset == frame.startIndex, end == frame.endIndex, result == Int32(KODOSI_FFI_BUSY) {
+                        return false
+                    }
                     // The runtime may already hold a prefix. No later input can finish that frame.
                     broken = (pipe, state.prepare())
                     return false

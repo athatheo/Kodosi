@@ -37,6 +37,30 @@ func opened(_ command: [String: Any], on commands: CommandSink, in store: Canvas
 }
 
 @MainActor
+@Test func `a busy pointer move leaves the same pipe ready for button release`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let link = store.document(CanvasItem(key: "draft", name: "draft", kind: .document, view: .text, revision: 1, bytes: 4, changed: 1), in: "session")
+    defer { link.close() }
+    let opening = Task { try await link.open() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    try await opening.value
+    commands.transport = { _ in Int32(KODOSI_FFI_BUSY) }
+    #expect(!link.send(Data([1]), motion: true))
+    commands.transport = { data in
+        log.append(data)
+        return 0
+    }
+    #expect(link.send(Data([2])))
+    #expect(log.take("document.send")?["pipe"] as? String == pipe)
+    #expect(log.take("document.close") == nil)
+}
+
+@MainActor
 @Test(arguments: [1, 2, 3])
 func `a rejected part retires the whole pipe before another edit can complete the broken frame`(part: Int) async throws {
     let log = ProjectCommandLog()

@@ -50,11 +50,16 @@ extension RuntimeHandle: VideoWatching {
     }
 
     public func unwatch(_ pipe: String) {
-        video(pipe, "unwatch") { kodosi_video_unwatch($0, $1) }
+        // VideoPipes already removed this unique connection from callback routing.
+        // The native gate can wait for a decoder that's finishing a frame.
+        guard let generation = currentGeneration() else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            video(pipe, "unwatch", generation: generation) { kodosi_video_unwatch($0, $1) }
+        }
     }
 
-    private func video(_ pipe: String, _ act: String, _ call: (UnsafeMutableRawPointer, UnsafePointer<CChar>) -> Int32) {
-        guard let generation = currentGeneration() else { return }
+    private func video(_ pipe: String, _ act: String, generation: UInt64? = nil, _ call: (UnsafeMutableRawPointer, UnsafePointer<CChar>) -> Int32) {
+        guard let generation = generation ?? currentGeneration() else { return }
         let result = withHandle(matching: generation) { handle in
             pipe.withCString { call(handle, $0) }
         }

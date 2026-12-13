@@ -237,9 +237,18 @@ public final class BrowserFeed {
     }
 
     public func send(_ event: BrowserInput) {
-        channel.post(ToBrowserWindow.input(event))
-        if case let .viewer(input) = event, input.isPlainMove {
-            return
+        if case let .viewer(input) = event {
+            if showing == .resting {
+                // An existing gesture or key must still be allowed to end.
+                switch input {
+                case .mouse(.mouseReleased, _, _, _, _, _, _, _), .key(.keyUp, _, _, _, _, _): break
+                default: return
+                }
+            }
+            channel.post(ToBrowserWindow.input(event), motion: input.isMotion)
+            if input.isPlainMove { return }
+        } else {
+            channel.post(ToBrowserWindow.input(event))
         }
         touches += 1
         switch event {
