@@ -241,7 +241,6 @@ impl CommandSpec {
         Ok(())
     }
 
-    #[cfg(unix)]
     fn with_env(mut self, key: &'static str, value: String) -> Self {
         self.env.push((key, value));
         self
@@ -281,7 +280,12 @@ fn brew_spec(facts: &Facts, args: &[&str]) -> Result<CommandSpec, Text> {
     let brew = facts
         .executable("brew")
         .ok_or_else(|| text!("Install {tool} on this computer first.", tool = "Homebrew"))?;
-    Ok(CommandSpec::new("brew", brew, args))
+    // Refresh formula and cask metadata for this explicit upgrade without
+    // also upgrading Homebrew and every tap on the computer.
+    Ok(CommandSpec::new("brew", brew, args)
+        .with_env("HOMEBREW_NO_AUTO_UPDATE", "1".into())
+        .with_env("HOMEBREW_FORCE_API_AUTO_UPDATE", "1".into())
+        .with_env("HOMEBREW_API_AUTO_UPDATE_SECS", "0".into()))
 }
 
 fn install_spec(agent: Agent, home: &Path, facts: &Facts) -> Result<CommandSpec, Text> {
@@ -709,6 +713,11 @@ struct Failure {
     typed: Option<String>,
 }
 
+struct Completed {
+    command: String,
+    previous: Option<String>,
+}
+
 impl From<Text> for Failure {
     fn from(message: Text) -> Self {
         Self {
@@ -976,9 +985,9 @@ impl AgentManager {
         let launcher = Arc::clone(launcher);
         tokio::spawn(async move {
             let outcome = match manager.run(&home, &shell, agent, kind).await {
-                Ok(command) => {
+                Ok(completed) => {
                     manager
-                        .settle(&launcher, &home, &shell, agent, kind, command)
+                        .settle(&launcher, &home, &shell, agent, kind, completed)
                         .await
                 }
                 Err(failure) => Err(failure),
@@ -995,15 +1004,19 @@ impl AgentManager {
         shell: &Path,
         agent: Agent,
         kind: AgentTaskKind,
-        command: String,
+        completed: Completed,
     ) -> Result<(), Failure> {
         self.answers().retain(|(of, _), _| *of != agent);
         let facts = super::shell::facts(shell, true).await;
-        // Package managers can exit successfully after installing a placeholder
-        // executable. Confirm that the program on the refreshed PATH starts.
+        // A package manager can exit successfully with a placeholder or
+        // leave the old executable first on PATH.
         let version = self.answer(home, &facts, agent, "--version").await;
         drop(launcher.refresh_catalog_from_facts(&facts).await);
-        if version.is_some() {
+        if let Some(version) = version
+            && completed.previous.is_none_or(|previous| {
+                parse_version(agent, &version).is_some_and(|now| is_newer(agent, &previous, &now))
+            })
+        {
             return Ok(());
         }
         let message =
@@ -1014,7 +1027,7 @@ impl AgentManager {
             };
         Err(Failure {
             message,
-            typed: Some(command),
+            typed: Some(completed.command),
         })
     }
 
@@ -1047,10 +1060,10 @@ impl AgentManager {
         shell: &Path,
         agent: Agent,
         kind: AgentTaskKind,
-    ) -> Result<String, Failure> {
+    ) -> Result<Completed, Failure> {
         let facts = super::shell::facts(shell, true).await;
-        let mut spec = match kind {
-            AgentTaskKind::Install => install_spec(agent, home, &facts)?,
+        let (mut spec, previous) = match kind {
+            AgentTaskKind::Install => (install_spec(agent, home, &facts)?, None),
             AgentTaskKind::Update => {
                 let program = facts.executable(agent.program()).ok_or_else(|| {
                     text!(
@@ -1059,7 +1072,8 @@ impl AgentManager {
                     )
                 })?;
                 let installed = self.installed_version(home, &facts, agent).await;
-                update_spec(agent, home, &facts, &program, installed.as_deref())?
+                let spec = update_spec(agent, home, &facts, &program, installed.as_deref())?;
+                (spec, installed)
             }
         };
         spec.prepare(&facts, agent).await?;
@@ -1070,7 +1084,6 @@ impl AgentManager {
             .env("NO_COLOR", "1")
             .env("TERM", "dumb")
             .env("NONINTERACTIVE", "1")
-            .env("HOMEBREW_NO_AUTO_UPDATE", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1114,7 +1127,10 @@ impl AgentManager {
             });
         };
         match status {
-            Ok(status) if status.success() => Ok(spec.typed),
+            Ok(status) if status.success() => Ok(Completed {
+                command: spec.typed,
+                previous,
+            }),
             Ok(status) => {
                 let err = String::from_utf8_lossy(&err);
                 let out = String::from_utf8_lossy(&out);
@@ -1295,7 +1311,7 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn an_update_cannot_succeed_with_a_broken_launcher() {
+    async fn an_update_requires_a_working_launcher_and_a_newer_version() {
         let home = tempfile::tempdir().unwrap();
         let root = kodosi_os::fs::canonicalize(home.path()).unwrap();
         let bin = root.join("node_modules");
@@ -1322,7 +1338,9 @@ if [ "$1" = config ]; then
     exit 0
 fi
 printf '%s' "$*" > invocation
-if [ -f retry ]; then
+if [ ! -f attempted ]; then
+    : > attempted
+elif [ -f retry ]; then
     printf '#!/bin/sh\necho 2.0.0\n' > node_modules/claude
 else
     printf '#!/bin/sh\nif [ "$1" = --version ]; then printf x >> "$0.calls"; fi\nexit 126\n' > node_modules/claude
@@ -1331,7 +1349,14 @@ fi
         )
         .unwrap();
         let launcher = Arc::new(Launcher::load(&root, &root, &shell));
-        for expected in [AgentTaskStatus::Failed, AgentTaskStatus::Done] {
+        for (attempt, expected) in [
+            AgentTaskStatus::Failed,
+            AgentTaskStatus::Failed,
+            AgentTaskStatus::Done,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let mut state = launcher.update_agent(Agent::Claude);
             while state.tasks[0].status == AgentTaskStatus::Running {
                 state = launcher.agent_tasks(Some(state.revision)).await;
@@ -1347,6 +1372,8 @@ fi
                     state.tasks[0].command.as_deref(),
                     Some(format!("npm {args}").as_str())
                 );
+            }
+            if attempt == 1 {
                 assert_eq!(std::fs::read(bin.join("claude.calls")).unwrap(), b"x");
                 std::fs::write(root.join("retry"), b"").unwrap();
             }
