@@ -2497,7 +2497,11 @@
                         "additionalProperties": false,
                         "properties": {
                           "change": {
-                            "const": "prepend"
+                            "const": "insert"
+                          },
+                          "index": {
+                            "format": "u32",
+                            "type": "integer"
                           },
                           "items": {
                             "items": {
@@ -3449,6 +3453,7 @@
                         },
                         "required": [
                           "change",
+                          "index",
                           "items"
                         ],
                         "type": "object"
