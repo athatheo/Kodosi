@@ -327,10 +327,7 @@ impl Claude {
             }
             let words = text(row, "text");
             if text(row, "role") == "user" {
-                if !words.is_empty()
-                    && !words.starts_with('<')
-                    && !words.starts_with("[Request interrupted")
-                {
+                if crate::provider::claude_prompt(words) {
                     chat.push(0, person(words, None));
                 }
                 continue;

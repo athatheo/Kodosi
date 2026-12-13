@@ -74,8 +74,42 @@ fn claude_record(value: &Value, kind: &str, preview: &mut Preview) -> Result<(),
 }
 
 pub(super) fn claude_user_text(value: &Value) -> Option<String> {
+    if value["isMeta"] == true || value["isCompactSummary"] == true {
+        return None;
+    }
     let text = text_content(value.pointer("/message/content"));
-    (!text.trim_start().starts_with("<local-command")).then_some(text)
+    claude_prompt(&text).then_some(text)
+}
+
+// Claude records local commands and notifications as user rows. Session
+// history supplies only the joined text, without the live prompt origin.
+pub(crate) fn claude_prompt(text: &str) -> bool {
+    let text = text.trim_start();
+    if text.is_empty() || text.starts_with("[Request interrupted") {
+        return false;
+    }
+    let Some(rest) = text.strip_prefix('<') else {
+        return true;
+    };
+    let name = rest
+        .split(|c: char| c == '>' || c.is_ascii_whitespace())
+        .next()
+        .unwrap_or_default();
+    !name.starts_with("local-command")
+        && !matches!(
+            name,
+            "command-name"
+                | "command-message"
+                | "command-args"
+                | "bash-input"
+                | "bash-stdout"
+                | "bash-stderr"
+                | "task-notification"
+                | "teammate-message"
+                | "system-reminder"
+                | "ide_opened_file"
+                | "ide_selection"
+        )
 }
 
 fn copilot_record(

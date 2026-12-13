@@ -256,12 +256,17 @@ impl Codex {
                     self.follows = Follows::Yes;
                     if let Some(thread) = result.get("thread") {
                         describe(chat, thread);
+                        // Joining mid-turn does not replay turn/started.
+                        if text(&thread["status"], "type") == "active" && self.last_ended.is_none()
+                        {
+                            self.turn.get_or_insert_default();
+                        }
                     }
                     settings(chat, result);
                     self.saw_settings(result);
-                    if chat.items().is_empty() {
-                        self.request_history(chat, name);
-                    }
+                    // Live items can beat the resume reply. History only prepends
+                    // the missing prefix, stopping at the first known item.
+                    self.request_history(chat, name);
                 }
                 None => self.follows = Follows::No,
             },
@@ -584,6 +589,8 @@ impl Codex {
         let params = event.get("p").unwrap_or(&Value::Null);
         let method = text(event, "m");
         let ours = self.is_ours(params);
+        let turn_id = text(params, "turnId");
+        let current = self.accepts_turn(turn_id);
         match method {
             "thread/started" => {
                 if let Some(thread) = params.get("thread") {
@@ -657,8 +664,7 @@ impl Codex {
                 // Codex may include only the final answer in this list.
                 for item in list(turn, "items") {
                     match text(item, "type") {
-                        "reasoning" => self.summary(chat, item, at, true),
-                        "agentMessage" => self.message(chat, item, at, true),
+                        "reasoning" | "agentMessage" | "plan" => self.item(chat, item, at, true),
                         _ => {}
                     }
                 }
@@ -675,26 +681,28 @@ impl Codex {
                 self.offer_plan(chat, turn);
                 return closed;
             }
-            "turn/plan/updated" => chat.set_tasks(list(params, "plan").map(|step| ChatTask {
-                text: text(step, "step").to_owned(),
-                state: match text(step, "status") {
-                    "completed" => TaskState::Done,
-                    "inProgress" => TaskState::Working,
-                    _ => TaskState::Pending,
-                },
-            })),
+            "turn/plan/updated" if current => {
+                chat.set_tasks(list(params, "plan").map(|step| ChatTask {
+                    text: text(step, "step").to_owned(),
+                    state: match text(step, "status") {
+                        "completed" => TaskState::Done,
+                        "inProgress" => TaskState::Working,
+                        _ => TaskState::Pending,
+                    },
+                }))
+            }
             "item/started" | "item/completed"
                 if text(&params["item"], "type") == "exitedReviewMode" =>
             {
                 // On reconnect we may only have seen the worker in history.
                 // The following agentMessage is the user-facing result, including on cancellation.
                 if let Some(active) = &mut self.turn
-                    && active.root.as_deref() == Some(text(params, "turnId"))
+                    && active.root.as_deref() == Some(turn_id)
                 {
                     active.review = true;
                 }
             }
-            "item/started" if self.accepts_turn(text(params, "turnId")) => {
+            "item/started" if current => {
                 if let Some(turn) = words(params, "turnId") {
                     let active = self.turn.get_or_insert_default();
                     active.id = Some(turn);
@@ -704,16 +712,28 @@ impl Codex {
                 }
                 self.item(chat, &params["item"], at, false);
             }
-            "item/completed" => self.item(chat, &params["item"], at, true),
-            "item/reasoning/summaryTextDelta" => self.summary_delta(chat, params, at),
+            "item/completed" if text(&params["item"], "type") != "plan" || current => {
+                self.item(chat, &params["item"], at, true)
+            }
+            "item/reasoning/summaryTextDelta" if current => self.summary_delta(chat, params, at),
             "item/mcpToolCall/progress" => {
                 if let Some(id) = self.items.get(text(params, "itemId")) {
                     chat.mcp_progress(id, text(params, "message"));
                 }
             }
-            "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {
-                self.piece(chat, text(event, "m"), params, at);
+            // A command can keep running beyond its turn. Reply and plan text
+            // must stay with the active turn, even while a plan awaits approval.
+            "item/agentMessage/delta"
+                if current
+                    || self
+                        .turn
+                        .as_ref()
+                        .is_some_and(|turn| turn.finishes_review(turn_id)) =>
+            {
+                self.piece(chat, method, params, at)
             }
+            "item/plan/delta" if current => self.piece(chat, method, params, at),
+            "item/commandExecution/outputDelta" => self.piece(chat, method, params, at),
             "serverRequest/resolved" => {
                 let Some(ask) = ask_name(&params["requestId"]) else {
                     return Vec::new();
@@ -821,18 +841,17 @@ impl Codex {
                 chat.write(shown, more);
                 self.now = Some(ChatNow::Writing);
             }
-            ("item/agentMessage/delta", None)
-                if self.turn.as_ref().is_some_and(|turn| {
-                    turn.id
-                        .as_deref()
-                        .is_none_or(|active| active == text(params, "turnId"))
-                }) =>
-            {
+            ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
+            ("item/agentMessage/delta", None) if self.turn.is_some() => {
                 let shown = chat.push(at, answer(more, true));
                 remember(&mut self.items, chat, id, shown);
                 self.now = Some(ChatNow::Writing);
             }
-            ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
+            ("item/plan/delta", None) if self.turn.is_some() => {
+                let shown = chat.push(at, plan(more, false));
+                remember(&mut self.items, chat, id, shown.clone());
+                self.now = Some(ChatNow::Tool { item: shown });
+            }
             ("item/commandExecution/outputDelta", Some(item)) => {
                 chat.write_tool(item, ToolKind::Command, more)
             }
@@ -1103,19 +1122,9 @@ impl Codex {
                 self.compaction(chat, at, done);
                 None
             }
-            ("plan", None) => Some(chat.push(
-                at,
-                ChatBody::Tool {
-                    tool: Box::new(plan(item, done)),
-                },
-            )),
+            ("plan", None) => Some(chat.push(at, plan(text(item, "text"), done))),
             ("plan", Some(shown)) if done => {
-                chat.put(
-                    &shown,
-                    ChatBody::Tool {
-                        tool: Box::new(plan(item, true)),
-                    },
-                );
+                chat.put(&shown, plan(text(item, "text"), true));
                 None
             }
             ("commandExecution" | "fileChange", known) if done || known.is_none() => {
@@ -2198,20 +2207,22 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
     })
 }
 
-fn plan(item: &Value, done: bool) -> ChatTool {
-    ChatTool {
-        name: "plan".to_owned(),
-        kind: ToolKind::Plan,
-        state: if done {
-            ToolState::Done
-        } else {
-            ToolState::Running
-        },
-        target: String::new(),
-        detail: Some(ToolDetail::Plan {
-            text: start_of(text(item, "text"), MOST_TEXT).to_owned(),
+fn plan(words: &str, done: bool) -> ChatBody {
+    ChatBody::Tool {
+        tool: Box::new(ChatTool {
+            name: "plan".to_owned(),
+            kind: ToolKind::Plan,
+            state: if done {
+                ToolState::Done
+            } else {
+                ToolState::Running
+            },
+            target: String::new(),
+            detail: Some(ToolDetail::Plan {
+                text: start_of(words, MOST_TEXT).to_owned(),
+            }),
+            pictures: Vec::new(),
         }),
-        pictures: Vec::new(),
     }
 }
 

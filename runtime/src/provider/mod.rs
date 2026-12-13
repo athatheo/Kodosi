@@ -7,6 +7,8 @@ mod config;
 #[cfg(feature = "host")]
 mod decode;
 #[cfg(feature = "host")]
+pub(crate) use decode::claude_prompt;
+#[cfg(feature = "host")]
 mod history;
 #[cfg(feature = "host")]
 mod page;

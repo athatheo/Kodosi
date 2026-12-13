@@ -512,6 +512,31 @@ fn reconnecting_only_keeps_messages_for_the_same_conversation() {
 }
 
 #[test]
+fn claude_restores_markup_prompts_without_exposing_provider_messages() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    play.take(&json!({"k":"hello","agent":"claude","session":"same"}));
+    play.take(&json!({"k":"history","rows":[
+        {"role":"user","text":"<main>Example</main> Please explain this."},
+        {"role":"assistant","text":"A main element."},
+        {"role":"user","text":"<bash-input>pwd</bash-input>"},
+        {"role":"user","text":"<bash-stdout>local output</bash-stdout><bash-stderr></bash-stderr>"},
+        {"role":"user","text":"  <local-command-stdout>local output</local-command-stdout>"},
+        {"role":"user","text":"<task-notification>done</task-notification>"},
+        {"role":"user","text":"<teammate-message teammate_id='x'>done</teammate-message>"},
+        {"role":"user","text":"[Request interrupted by user]"},
+        {"role":"user","text":"<config port='80'/> Is this correct?"}
+    ]}));
+    assert_eq!(
+        play.people(),
+        [
+            "<main>Example</main> Please explain this.",
+            "<config port='80'/> Is this correct?"
+        ]
+    );
+    assert_eq!(play.answers(), ["A main element."]);
+}
+
+#[test]
 fn claude_returns_pending_messages_when_rewinding_the_same_session() {
     let mut play = Play::new(Box::new(Claude::default()));
     play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
@@ -884,6 +909,112 @@ fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order(
         play.take(&json!({"k":"reply","tag":call["tag"],"r":{"thread":thread}}));
     }
     assert_eq!(play.agent.conversation(), Some("current"));
+}
+
+#[test]
+fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    codex_note(
+        &mut play,
+        "thread/status/changed",
+        json!({"status":{"type":"active"}}),
+    );
+    assert!(
+        play.agent
+            .commands(&mut play.chat)
+            .iter()
+            .any(|call| call["m"] == "thread/resume")
+    );
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"work","item":{
+            "type":"commandExecution","id":"command","command":"cat README","status":"inProgress"
+        }}),
+    );
+    play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{}}));
+    let calls = play.agent.commands(&mut play.chat);
+    let page = calls
+        .iter()
+        .find(|call| call["m"] == "thread/turns/list")
+        .unwrap();
+    play.take(&json!({"k":"reply","tag":page["tag"],"r":{"data":[
+        {"id":"work","status":"inProgress","items":[
+            {"id":"a","type":"agentMessage","phase":"commentary","text":"I’ll check the manual."},
+            {"id":"command","type":"commandExecution","command":"cat README"}
+        ]}
+    ]}}));
+    assert_eq!(play.answers(), ["I’ll check the manual."]);
+    assert_eq!(play.tools().len(), 1);
+    assert_eq!(play.tools()[0].state, ToolState::Running);
+}
+
+#[test]
+fn codex_joining_mid_plan_keeps_one_proposal_and_only_approves_the_complete_text() {
+    for final_in_turn in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        let thread = play.agent.conversation().unwrap().to_owned();
+        play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{
+            "thread":{"status":{"type":"active"}},"collaborationMode":{"mode":"plan"}
+        }}));
+        assert_eq!(play.view.state, ChatState::Working);
+        let delta = |text| json!({"turnId":"now","itemId":"p","delta":text});
+        codex_note(&mut play, "item/plan/delta", delta("Check "));
+        codex_note(&mut play, "item/plan/delta", delta("files"));
+        assert_eq!(play.tools().len(), 1);
+        assert!(
+            matches!(&play.tools()[0].detail, Some(ToolDetail::Plan {text}) if text == "Check files")
+        );
+        assert!(play.view.asks.is_empty());
+        let shown = play.view.items[0].id.clone();
+        let final_plan = json!({"type":"plan","id":"p","text":"Check and test the files."});
+        let items = if final_in_turn {
+            vec![final_plan]
+        } else {
+            codex_note(
+                &mut play,
+                "item/completed",
+                json!({"turnId":"now","item":final_plan}),
+            );
+            Vec::new()
+        };
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"now","status":"completed","items":items}}),
+        );
+        assert_eq!(play.tools().len(), 1);
+        assert_eq!(play.view.items[0].id, shown);
+        assert!(
+            matches!(&play.view.asks[0].body, AskBody::Plan {text,..} if text == "Check and test the files.")
+        );
+        let finished = play.view.clone();
+        codex_note(&mut play, "item/plan/delta", delta("stale"));
+        codex_note(
+            &mut play,
+            "item/completed",
+            json!({"turnId":"now","item":{"type":"plan","id":"p","text":"stale"}}),
+        );
+        assert_eq!(play.view, finished);
+    }
+}
+
+#[test]
+fn codex_old_progress_cannot_replace_new_tasks_or_restart_thinking() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"new"}}));
+    let update = |id| json!({"turnId":id,"plan":[{"step":id,"status":"inProgress"}]});
+    codex_note(&mut play, "turn/plan/updated", update("new"));
+    assert_eq!(play.view.tasks[0].text, "new");
+    let current = play.view.clone();
+    codex_note(&mut play, "turn/plan/updated", update("old"));
+    codex_note(
+        &mut play,
+        "item/reasoning/summaryTextDelta",
+        json!({"turnId":"old","itemId":"r","delta":"Earlier."}),
+    );
+    assert_eq!(play.view, current);
 }
 
 #[test]

@@ -220,13 +220,9 @@ pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<Conversat
         }
         if prompt.is_none()
             && value["type"] == "user"
-            && value["isMeta"] != true
             && let Some(text) = decode::claude_user_text(&value)
         {
-            let words = text.trim_start();
-            if !words.starts_with("<command-name>") && !words.starts_with("<command-message>") {
-                prompt = claude_label(words);
-            }
+            prompt = claude_label(&text);
         }
     }
     Some(ConversationRef {
