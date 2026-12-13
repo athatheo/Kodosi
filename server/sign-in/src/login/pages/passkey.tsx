@@ -1,12 +1,10 @@
-import { useScript as usePasskeyAtName } from "keycloakify/login/pages/LoginPasskeysConditionalAuthenticate.useScript";
 import { useScript as usePasskey } from "keycloakify/login/pages/WebauthnAuthenticate.useScript";
 import { useScript as useNewPasskey } from "keycloakify/login/pages/WebauthnRegister.useScript";
 import { FingerprintPattern, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { buttonClass } from "../../parts/button";
-import { ActionRow, Go, SignOutOthers, TextRow } from "../../parts/rows";
-import { quietLink, Way } from "../../parts/text";
+import { ActionRow, SignOutOthers, TextRow } from "../../parts/rows";
+import { quietLink } from "../../parts/text";
 import { IconTile } from "../../parts/tile";
 import { Stage } from "../stage";
 import type { Page } from "./props";
@@ -59,66 +57,6 @@ export function Passkey({ kcContext, i18n }: Page<"webauthn-authenticate.ftl">) 
         action={url.loginAction}
         known={authenticators.authenticators.map((one) => one.credentialId)}
       />
-    </Stage>
-  );
-}
-
-export function PasskeyAtName({
-  kcContext,
-  i18n,
-}: Page<"login-passkeys-conditional-authenticate.ftl">) {
-  const { url, realm, login, usernameHidden, messagesPerField, authenticators } = kcContext;
-  const { msgStr } = i18n;
-  usePasskeyAtName({ authButtonId: PASSKEY_BUTTON, kcContext, i18n });
-  const wrong = messagesPerField.existsError("username");
-  return (
-    <Stage
-      kcContext={kcContext}
-      i18n={i18n}
-      title={msgStr("kdsSignIn")}
-      wrong={wrong}
-      problem={wrong ? messagesPerField.get("username") : undefined}
-      quiet={wrong}
-      below={
-        <Way id={PASSKEY_BUTTON} icon={<FingerprintPattern />}>
-          {msgStr("kdsPasskeySignIn")}
-        </Way>
-      }
-    >
-      <PasskeyForms
-        action={url.loginAction}
-        known={authenticators?.authenticators.map((one) => one.credentialId)}
-      />
-      {realm.password && (
-        <form id="kc-form-login" action={url.loginAction} method="post" noValidate>
-          {usernameHidden ? (
-            <div className="p-3">
-              <button
-                type="submit"
-                name="login"
-                id="kc-login"
-                className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
-              >
-                {msgStr("kdsContinue")}
-              </button>
-            </div>
-          ) : (
-            <TextRow
-              id="username"
-              name="username"
-              label={msgStr("kdsUsernameOrEmail")}
-              defaultValue={login.username ?? ""}
-              autoFocus
-              autoComplete="username webauthn"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              aria-invalid={wrong}
-              end={<Go label={msgStr("kdsContinue")} name="login" id="kc-login" />}
-            />
-          )}
-        </form>
-      )}
     </Stage>
   );
 }
