@@ -415,13 +415,7 @@ impl Chat {
     }
 
     fn trim_from(&mut self, floor: usize) {
-        let skip = floor.max(self.items.len().saturating_sub(MOST_ITEMS));
-        let count = skip
-            + usize::from(
-                self.items
-                    .get(skip)
-                    .is_some_and(|row| matches!(row.body, ChatBody::Sources { .. })),
-            );
+        let count = floor + Self::outside_window(&self.items[floor..], MOST_ITEMS);
         if count == 0 {
             return;
         }
