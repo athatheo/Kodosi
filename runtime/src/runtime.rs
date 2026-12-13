@@ -369,10 +369,15 @@ impl RuntimeHandle {
 
     pub async fn observe(&self) -> Result<Observation> {
         let (reply, response) = oneshot::channel();
-        self.send(Request::Observe {
-            consumer: self.consumer.id,
-            reply,
-        })?;
+        // A receiver rebuilding after lag must be able to get a snapshot
+        // even when producers have filled the ordinary command queue.
+        self.commands
+            .send(Request::Observe {
+                consumer: self.consumer.id,
+                reply,
+            })
+            .await
+            .map_err(|_| Error::Stopped)?;
         response.await.map_err(|_| Error::Stopped)?
     }
 
@@ -385,12 +390,15 @@ impl RuntimeHandle {
 
     pub async fn direct(&self) -> Result<mpsc::Receiver<Event>> {
         let (reply, response) = oneshot::channel();
-        self.send(Request::Direct {
-            consumer: self.consumer.id,
-            lifetime: self.consumer.lifetime.clone(),
-            origin: self.consumer.origin,
-            reply,
-        })?;
+        self.commands
+            .send(Request::Direct {
+                consumer: self.consumer.id,
+                lifetime: self.consumer.lifetime.clone(),
+                origin: self.consumer.origin,
+                reply,
+            })
+            .await
+            .map_err(|_| Error::Stopped)?;
         response.await.map_err(|_| Error::Stopped)
     }
 

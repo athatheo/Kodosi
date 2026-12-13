@@ -81,7 +81,7 @@ impl Pending {
                     biased;
                     () = state.cancel.cancelled() => return,
                     () = pending.changed.notified() => {},
-                    () = deadline => pending.expire(&state),
+                    () = deadline => pending.expire(&state, tokio::time::Instant::now()),
                 }
             }
         })
@@ -174,8 +174,7 @@ impl Pending {
             self.refuse(state, &request, entry.operation, message);
         }
     }
-    fn expire(&self, state: &State) {
-        let now = tokio::time::Instant::now();
+    fn expire(&self, state: &State, now: tokio::time::Instant) {
         let due: Vec<_> = lock(&self.requests)
             .extract_if(|_, entry| entry.deadline <= now)
             .collect();
@@ -191,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::{CancellationToken, Gate, KodosiCallbacks, Subscriptions, UserData, Uuid, c_void};
-    use std::time::Duration;
+    use tokio::time::Instant;
 
     unsafe extern "C" fn record(json: *const u8, length: usize, userdata: *mut c_void) {
         let events = unsafe { &*userdata.cast::<Mutex<Vec<Value>>>() };
@@ -221,41 +220,43 @@ mod tests {
         }
     }
 
+    fn submit(pending: &Pending, mut command: Value) -> Uuid {
+        let id = Uuid::now_v7();
+        command["requestId"] = json!(id);
+        command["accountUserId"] = Value::Null;
+        command["accountEpoch"] = json!(0);
+        let envelope = serde_json::from_value(command).unwrap();
+        assert_eq!(pending.submit(&envelope, || KODOSI_FFI_OK), KODOSI_FFI_OK);
+        id
+    }
+
     #[test]
-    fn each_request_hears_one_answer_in_the_current_account() {
+    fn a_lost_background_reply_finishes_once_even_if_the_original_arrives_late() {
         let events = Mutex::new(Vec::<Value>::new());
         let state = recording(&events);
         let pending = Pending::default();
-        let now = tokio::time::Instant::now();
-        for (request, operation, deadline) in [
-            ("asked", "friends.refresh", now + Duration::from_secs(1)),
-            ("waiting", "auth.login.start", now),
-        ] {
-            lock(&pending.requests).insert(
-                request.to_owned(),
-                Request {
-                    operation,
-                    deadline,
-                },
-            );
-        }
-        let answer = json!({"type":"friends.result","requestId":"asked","accountUserId":"me","accountEpoch":7});
-        pending.deliver(
-            &state,
-            json!({"type":"auth.ready","accountUserId":"me","accountEpoch":7,"userId":"me"}),
+        let asked = submit(&pending, json!({"type":"friends.refresh"}));
+        let waiting = submit(
+            &pending,
+            json!({"type":"app.lifecycle","state":"background"}),
         );
+        let answer = json!({"type":"friends.result","requestId":asked,"accountUserId":"me","accountEpoch":7});
         pending.deliver(&state, answer.clone());
         pending.deliver(&state, answer.clone());
-        pending.deliver(&state, json!({"type":"friends.result","requestId":"foreign","accountUserId":"me","accountEpoch":7}));
-        pending.expire(&state);
-        pending.deliver(&state, json!({"type":"auth.browser","requestId":"waiting","accountUserId":"me","accountEpoch":7}));
-        let heard = lock(&events).clone();
-        assert_eq!(heard.len(), 3, "{heard:?}");
-        assert_eq!(heard[1], answer);
+        pending.expire(
+            &state,
+            Instant::now() + kodosi_runtime::protocol::answer_time("app.lifecycle"),
+        );
+        pending.deliver(&state, json!({"type":"app.result","requestId":waiting,"operation":"app.lifecycle","accountUserId":"me","accountEpoch":7}));
         assert_eq!(
-            heard[2],
-            json!({"type":"auth.error","requestId":"waiting","operation":"auth.login.start",
-                "message":late().to_string(),"accountUserId":"me","accountEpoch":7})
+            *lock(&events),
+            [
+                answer,
+                json!({
+                    "type":"app.error","requestId":waiting,"operation":"app.lifecycle",
+                    "message":late().to_string(),"accountUserId":"me","accountEpoch":7
+                })
+            ]
         );
     }
 
@@ -264,20 +265,19 @@ mod tests {
         let events = Mutex::new(Vec::<Value>::new());
         let state = recording(&events);
         let pending = Pending::default();
-        let now = tokio::time::Instant::now();
-        for (request, operation) in [
-            ("share", "session.share"),
-            ("list", "friends.refresh"),
-            ("behind", "session.attachProject"),
-        ] {
-            lock(&pending.requests).insert(
-                request.to_owned(),
-                Request {
-                    operation,
-                    deadline: now,
-                },
-            );
-        }
+        let session = Uuid::now_v7();
+        let incarnation = Uuid::now_v7();
+        let share = submit(
+            &pending,
+            json!({"type":"session.share","sessionId":session,
+            "expectedRuntimeIncarnationId":incarnation,"userIds":[Uuid::now_v7()]}),
+        );
+        submit(&pending, json!({"type":"friends.refresh"}));
+        let behind = submit(
+            &pending,
+            json!({"type":"session.attachProject","sessionId":session,
+            "expectedRuntimeIncarnationId":incarnation,"projectId":null}),
+        );
         pending.deliver(
             &state,
             json!({"type":"sharing.approval","approvalId":Uuid::now_v7(),"operation":"session.share",
@@ -286,20 +286,28 @@ mod tests {
         );
         pending.deliver(
             &state,
-            json!({"type":"sharing.waiting","requestId":"behind","operation":"session.attachProject",
+            json!({"type":"sharing.waiting","requestId":behind,"operation":"session.attachProject",
                 "message":"Waiting for an earlier request to end.","accountUserId":"me","accountEpoch":7}),
         );
-        pending.expire(&state);
-        let mut waiting = lock(&pending.requests).keys().cloned().collect::<Vec<_>>();
-        waiting.sort();
-        assert_eq!(waiting, ["behind", "share"]);
+        pending.expire(
+            &state,
+            Instant::now() + kodosi_runtime::protocol::answer_time("friends.refresh"),
+        );
+        for request in [behind, share] {
+            pending.deliver(&state, json!({"type":"session.result","requestId":request,"accountUserId":"me","accountEpoch":7}));
+        }
         let heard = lock(&events).clone();
         assert_eq!(
             heard
                 .iter()
                 .map(|event| event["type"].as_str())
                 .collect::<Vec<_>>(),
-            [Some("sharing.approval"), Some("friends.error")],
+            [
+                Some("sharing.approval"),
+                Some("friends.error"),
+                Some("session.result"),
+                Some("session.result")
+            ],
             "the wait is not the app's to hear"
         );
     }
