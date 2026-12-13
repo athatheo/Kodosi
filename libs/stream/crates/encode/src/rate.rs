@@ -127,7 +127,7 @@ impl Rate {
     // picture when a substantial area changes and we can preserve detail
     // with headroom for variation. Small updates keep the passive cadence.
     fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
-        if changed < MOVING_AREA || !self.moving(now) {
+        if changed < MOVING_AREA || !self.changed_within(now, MOTION) {
             return false;
         }
         self.drain(now);
@@ -150,9 +150,9 @@ impl Rate {
             .is_some_and(|at| now.saturating_duration_since(at) < QUIET)
     }
 
-    fn moving(&self, now: Instant) -> bool {
+    fn changed_within(&self, now: Instant, span: Duration) -> bool {
         self.changed_at
-            .is_some_and(|at| now.saturating_duration_since(at) < MOTION)
+            .is_some_and(|at| now.saturating_duration_since(at) < span)
     }
 
     pub(crate) fn repair(
@@ -161,6 +161,19 @@ impl Rate {
         pixels: f64,
         now: Instant,
     ) -> Result<Choice, Instant> {
+        // During interaction a fresh paint can carry the refresh instead of
+        // sending the last picture twice. Allow a quarter frame of jitter.
+        // The deadline stays fixed even if more requests arrive.
+        if whole
+            && self.pace == Pace::Acting
+            && let Some(last) = self.pictured_at
+        {
+            let frame = self.pace.frame_time();
+            let deadline = last + frame + frame / 4;
+            if now < deadline {
+                return Err(deadline);
+            }
+        }
         self.choose(1.0, whole, pixels, now)
     }
 
@@ -180,10 +193,7 @@ impl Rate {
             return Err(self.after(share - room));
         }
         let fresh = if whole { 1.0 } else { changed.clamp(0.0, 1.0) };
-        let moving = !whole && self.moving(now);
-        if fresh > 0.0 {
-            self.changed_at = Some(now);
-        }
+        let moving = !whole && self.changed_within(now, MOTION);
         let (content, complexity, moved) = if moving {
             if self.pace == Pace::Acting && fresh >= LARGE_CHANGE {
                 // Hold the tighter budget across cheap translations between
@@ -195,11 +205,20 @@ impl Rate {
             } else {
                 (Content::Motion, self.motion.max(SIMPLEST), 1.0)
             }
-        } else if whole {
-            (Content::Detail, self.detail, 0.0)
         } else {
-            (Content::Detail, self.detail.max(UNSEEN), 1.0 - fresh)
+            // During interaction a new viewer can need a full picture.
+            // Cheap touchups on the moving page underestimate its cost.
+            let interactive = self.pace == Pace::Acting && self.changed_within(now, QUIET);
+            let detail = if whole && !interactive {
+                self.detail
+            } else {
+                self.detail.max(UNSEEN)
+            };
+            (Content::Detail, detail, 1.0 - fresh)
         };
+        if fresh > 0.0 {
+            self.changed_at = Some(now);
+        }
         let motion_quality = if self.busy(now) {
             BUSY_MOTION_QUALITY
         } else {
@@ -610,6 +629,40 @@ mod tests {
             rate.picture(1.0, false, pixels(1920, 1080), now + FRAME)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_refresh_can_use_the_next_paint_but_cannot_wait_for_it_indefinitely() {
+        let now = Instant::now();
+        let area = pixels(1280, 720);
+        for paints in [false, true] {
+            let mut rate = Rate::new(20_000_000, Pace::Acting, now);
+            let first = rate.picture(1.0, true, area, now).unwrap();
+            rate.coded(first, 2_000, now);
+            let deadline = rate.repair(true, area, now + FRAME / 2).unwrap_err();
+            assert!(deadline >= now + FRAME && deadline < now + 2 * FRAME);
+            if paints {
+                assert!(rate.picture(1.0, true, area, now + FRAME).is_ok());
+            } else {
+                assert_eq!(rate.repair(true, area, now + FRAME).unwrap_err(), deadline);
+                assert!(rate.repair(true, area, deadline).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_refresh_during_motion_cannot_cost_as_little_as_recent_touchups() {
+        let now = Instant::now();
+        let area = pixels(1920, 1080);
+        let mut rate = Rate::new(16_000_000, Pace::Acting, now);
+        rate.detail = SIMPLEST;
+        rate.changed_at = Some(now - FRAME);
+        let refresh = rate.repair(true, area, now).unwrap();
+        assert!(refresh.quantizer > SHARP);
+        assert!(area * UNSEEN * scale(refresh.quantizer) <= rate.carried(BURST));
+        rate.coded(refresh, 0, now);
+        let still = rate.repair(true, area, now + QUIET).unwrap();
+        assert_eq!(still.quantizer, SHARP);
     }
 
     #[test]
