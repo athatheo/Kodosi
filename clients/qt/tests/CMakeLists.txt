@@ -19,7 +19,7 @@ set_tests_properties(kodosi-runtime-tests PROPERTIES
 
 kodosi_test(kodosi-workspace-tests tst_workspace.cpp)
 kodosi_test(kodosi-canvas-model-tests tst_canvas_model.cpp)
-target_link_libraries(kodosi-canvas-model-tests PRIVATE kodosi-canvas-web)
+target_link_libraries(kodosi-canvas-model-tests PRIVATE kodosi-canvas-web Kodosi::RustRuntime)
 set(KODOSI_PICTURE_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/../../../runtime/src/terminal/fixtures")
 kodosi_test(kodosi-terminal-chat-tests tst_terminal_chat.cpp)
 target_link_libraries(kodosi-terminal-chat-tests PRIVATE Kodosi::RustRuntime)

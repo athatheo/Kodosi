@@ -181,7 +181,7 @@ private slots:
         };
 
         // A visible menu can open while the first catalog is still in flight.
-        const auto visible = connect(&launcher, &kodosi::AgentLauncherModel::usageSourcesChanged,
+        auto visible = connect(&launcher, &kodosi::AgentLauncherModel::usageSourcesChanged,
             &launcher, &kodosi::AgentLauncherModel::refreshUsage);
         launcher.refreshUsage();
         QVERIFY(commands.values.isEmpty());

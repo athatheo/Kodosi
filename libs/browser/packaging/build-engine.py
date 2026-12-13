@@ -109,9 +109,13 @@ def check() -> None:
     env = environment()
     run("cargo", "fmt", *manifest, "--", "--check", env=env)
     run("cargo", "clippy", "--locked", "--all-targets", *manifest, "--", "-D", "warnings", "-A", "clippy::unwrap_used", "-A", "clippy::expect_used", env=env)
+    cef = cef_folder()
+    if platform.system() == "Linux":
+        # The test executable runs outside the packaged folder containing libcef.so.
+        env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(cef), env.get("LD_LIBRARY_PATH"))))
     run("cargo", "test", "--locked", *manifest, env=env)
     with tempfile.TemporaryDirectory() as folder:
-        notices(cef_folder(), Path(folder) / "licenses")
+        notices(cef, Path(folder) / "licenses")
 
 
 def build(debug: bool) -> tuple[Path, Path]:
