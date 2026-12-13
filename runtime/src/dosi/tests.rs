@@ -411,6 +411,27 @@ fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
     });
     assert!(matches!(&chat.items().last().unwrap().body,
         DosiBody::Text { text, live: false } if text == &draft));
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = super::outbox::Outbox::open(dir.path().join("pending"));
+    let mut shared = super::shared::Shared::new(Uuid::now_v7(), "host".into(), Some(0), outbox);
+    let reply = super::DosiRecord::Item {
+        conversation: chat.id.clone(),
+        item: chat.items().last().unwrap().clone(),
+    };
+    assert_eq!(shared.push(reply.clone()).unwrap().as_ref(), Some(&reply));
+    for _ in 0..20 {
+        assert!(shared.push(reply.clone()).unwrap().is_none());
+    }
+    let mut saved = shared.written(1).settled.unwrap();
+    assert_eq!(saved, reply);
+    assert!(saved.shorten_reply());
+    for sequence in 2..=21 {
+        let record = shared.written(sequence).settled.unwrap();
+        if sequence == 21 {
+            assert_eq!(record, saved);
+        }
+    }
+    assert_eq!(shared.push(reply.clone()).unwrap(), Some(reply));
 }
 
 #[test]

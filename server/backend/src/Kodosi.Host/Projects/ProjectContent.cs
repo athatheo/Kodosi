@@ -13,6 +13,7 @@ public sealed partial class ProjectService
 {
     private const int MaximumKeyStateBytes = 3 * 1024 * 1024;
     internal const int MaximumItemBytes = 64 * 1024;
+    internal const int MaximumDosiMessageBytes = 768 * 1024;
     internal const int MaximumNoteBytes = 1024 * 1024;
     private const int KeyHistoryPageBytes = 4 * 1024 * 1024;
     private const int KeyHistoryPageStates = 256;
@@ -205,15 +206,24 @@ public sealed partial class ProjectService
         var device = signer is not null && signer.UserId == userId && signer.Id == request.DeviceId
             ? signer
             : await devices.RequireDeviceAsync(userId, request.DeviceId, ct);
-        var largeNote = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
-            && await db.Projects.AnyAsync(p => p.Id == id && p.Notes && p.OwnerUserId == userId, ct);
-        var limit = largeNote ? MaximumNoteBytes : MaximumItemBytes;
-        var body = Limits.Base64(request.Body, "Project content", limit, largeNote ? "note-unit" : null);
+        var ownerProject = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
+            ? await db.Projects.Where(p => p.Id == id && p.OwnerUserId == userId)
+                .Select(p => new { p.Notes, p.Dosi }).SingleOrDefaultAsync(ct)
+            : null;
+        var (limit, quota) = ownerProject switch
+        {
+            { Notes: true } => (MaximumNoteBytes, "note-unit"),
+            { Dosi: true } => (MaximumDosiMessageBytes, "dosi-message"),
+            _ => (MaximumItemBytes, null)
+        };
+        var body = Limits.Base64(request.Body, "Project content", limit, quota);
         var signature = Limits.Base64(request.Signature, "Content signature", IdentityWireFormat.MlDsa65SignatureLength);
         if (!SignatureVerifier.Verify(device.SigningPublicKey, Proofs.Tagged(DomainTags.ProjectContentV1, body), signature))
             throw ApiException.Forbidden("Invalid project content signature.");
         var content = ReadBody<ContentBody>(body);
         var kind = content.Kind;
+        if (ownerProject is { Dosi: true } && body.Length > MaximumItemBytes && kind != "message")
+            throw ApiException.Invalid("Project content is too large.");
         var keyVersion = content.KeyVersion;
         var version = content.Version;
         if (kind is not ("message" or "task" or "repository") || content.ProjectId != id
@@ -237,11 +247,18 @@ public sealed partial class ProjectService
             throw ApiException.Forbidden("You can delete only your own messages.");
         if (existing is null && kind != "message" && await db.ProjectItems.CountAsync(x => x.ProjectId == id && x.Kind == kind, ct) >= 4096)
             throw ApiException.Conflict("The project has reached its item limit.");
-        project.ContentBytes += (long)body.Length + signature.Length - (existing is null ? 0 : (long)existing.Body.Length + existing.Signature.Length);
+        var incoming = (long)body.Length + signature.Length;
         var planned = (await plans.LimitsAsync(db, project.OwnerUserId, ct)).ProjectBytes;
         long? own = project.Dosi ? DosiProjectBytes : project.Notes ? NotesProjectBytes : null;
-        if ((own is { } space ? Math.Min(planned ?? space, space) : planned) is { } most && project.ContentBytes > most)
-            await TrimHistoryAsync(project, itemId, most, ct);
+        var limitBytes = own is { } space ? Math.Min(planned ?? space, space) : planned;
+        // Even an empty history cannot fit this item. Avoid reading every
+        // older message before the client retries a smaller reply.
+        if (limitBytes is { } maximum && incoming > maximum)
+            throw ApiException.OverLimit("project-data", maximum, "This item is larger than the project's storage limit.");
+        var total = project.ContentBytes + incoming - (existing is null ? 0 : (long)existing.Body.Length + existing.Signature.Length);
+        if (limitBytes is { } most && total > most)
+            total -= await TrimHistoryAsync(project, itemId, total - most, most, ct);
+        project.ContentBytes = total;
         project.ContentSequence = checked(project.ContentSequence + 1);
         var item = existing ?? new ProjectItem { ProjectId = id, Id = itemId, Position = project.ContentSequence, CreatedAt = clock.GetUtcNow() };
         item.Kind = kind; item.Version = version; item.KeyVersion = keyVersion;
@@ -253,9 +270,8 @@ public sealed partial class ProjectService
         return ItemDto(item);
     }
 
-    private async Task TrimHistoryAsync(Project project, Guid keeping, long most, CancellationToken ct)
+    private async Task<long> TrimHistoryAsync(Project project, Guid keeping, long excess, long most, CancellationToken ct)
     {
-        var excess = project.ContentBytes - most;
         var removed = new List<Guid>();
         long freed = 0, after = 0;
         while (freed < excess)
@@ -271,8 +287,8 @@ public sealed partial class ProjectService
             }
         }
         await db.ProjectItems.Where(x => x.ProjectId == project.Id && removed.Contains(x.Id)).ExecuteDeleteAsync(ct);
-        project.ContentBytes -= freed;
         project.HistoryTrimmed = true;
+        return freed;
     }
 
     private static T ReadBody<T>(byte[] body) where T : class => JsonSerializer.Deserialize<T>(body, StrictJson.Options) ?? throw ApiException.Invalid("Invalid project data.");

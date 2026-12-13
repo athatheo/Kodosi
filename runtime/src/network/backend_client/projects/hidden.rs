@@ -248,12 +248,14 @@ impl BackendClient {
         project: Uuid,
         result: Result<T>,
     ) -> Result<T> {
+        // A quota refusal is also HTTP 403. It says nothing about access.
         if matches!(
             result,
             Err(Error::Backend {
-                status: 403 | 404,
+                status: 403,
+                limit: None,
                 ..
-            })
+            } | Error::Backend { status: 404, .. })
         ) {
             self.forget_project(project).await;
             let current = self

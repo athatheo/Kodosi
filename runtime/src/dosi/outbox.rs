@@ -6,6 +6,9 @@ use super::{DosiItem, DosiRecord, chat::MAX_WAITING};
 use crate::{Error, Result};
 
 const MAX_PENDING: usize = 512;
+// A disconnected host can keep producing replies. Bound the additional
+// text across the queue without displacing prompts or turn boundaries.
+const EXTRA_REPLY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BYTES: usize = 1024 * 1024;
 
 // Spoken turns belong to a live talk. Replaying them after a restart could run an
@@ -145,9 +148,16 @@ impl Outbox {
         result
     }
 
-    pub(super) fn push(&mut self, record: DosiRecord) -> Result<Option<DosiRecord>> {
+    pub(super) fn push(&mut self, mut record: DosiRecord) -> Result<Option<DosiRecord>> {
         if !self.room(1) {
             return Err(Error::Busy);
+        }
+        let extra = record.extra_reply_bytes();
+        if extra > 0 {
+            let queued: usize = self.pending.iter().map(DosiRecord::extra_reply_bytes).sum();
+            if queued + extra > EXTRA_REPLY_BYTES {
+                record.shorten_reply();
+            }
         }
         let save = durable(&record);
         self.pending.push_back(record);

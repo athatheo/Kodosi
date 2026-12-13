@@ -29,6 +29,7 @@ fn main() {
                     "PROJECT_ITEM_BYTES",
                     "usize",
                 ),
+                ("/dosi/messageBytes", "DOSI_MESSAGE_BYTES", "usize"),
                 ("/notes/itemBytes", "NOTE_ITEM_BYTES", "usize"),
                 (
                     "/projectContent/limits/people",

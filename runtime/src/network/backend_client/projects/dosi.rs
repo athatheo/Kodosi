@@ -53,7 +53,12 @@ impl ProjectCache {
             if item.user_id != credentials.user_id {
                 continue;
             }
-            match BackendClient::project_payload(cached, project, item) {
+            let limit = if item.kind == "message" {
+                crate::protocol::DOSI_MESSAGE_BYTES
+            } else {
+                crate::protocol::PROJECT_ITEM_BYTES
+            };
+            match BackendClient::read_project_payload(cached, project, item, limit) {
                 Ok(Payload::Dosi { record }) if item.kind == "message" => {
                     log.entries.push(DosiEntry {
                         sequence: item.sequence,
@@ -83,22 +88,27 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    pub(crate) async fn dosi_write(&self, record: &DosiRecord) -> Result<u64> {
+    pub(crate) async fn dosi_write(&self, record: DosiRecord) -> Result<u64> {
         let credentials = self.enrolled_credentials()?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
-        let payload = Payload::Dosi {
-            record: record.clone(),
-        };
-        let written = self
-            .project_write(
-                &credentials,
-                project,
-                Uuid::now_v7(),
-                "message",
-                0,
-                &payload,
-            )
+        let id = Uuid::now_v7();
+        let mut payload = Payload::Dosi { record };
+        let mut written = self
+            .project_write(&credentials, project, id, "message", 0, &payload)
             .await;
+        if let Err(Error::Backend {
+            status: 403,
+            limit: Some(limit),
+            ..
+        }) = &written
+            && matches!(limit.as_str(), "dosi-message" | "project-data")
+            && let Payload::Dosi { record } = &mut payload
+            && record.shorten_reply()
+        {
+            written = self
+                .project_write(&credentials, project, id, "message", 0, &payload)
+                .await;
+        }
         self.hidden_kept(&credentials, Hidden::Dosi, project, written)
             .await
     }
