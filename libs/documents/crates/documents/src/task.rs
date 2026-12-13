@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    OpenError,
+    OpenError, Worker,
     disk::{self, Stamp},
     journal::{self, Found, Journal},
     live::{Live, Opener},
@@ -41,12 +41,10 @@ pub(crate) enum Command {
         viewer: Viewer,
         outgoing: mpsc::UnboundedSender<Arc<[u8]>>,
         waiting: Arc<AtomicUsize>,
+        accepted: oneshot::Sender<()>,
     },
     Input(Input),
-    Close {
-        reason: ClosedReason,
-        done: oneshot::Sender<()>,
-    },
+    Close(ClosedReason),
 }
 
 struct Outgoing {
@@ -68,7 +66,7 @@ pub(crate) fn start(
     folder: PathBuf,
     format: Arc<dyn Opener>,
     memory: Arc<Memory>,
-) -> Result<mpsc::Sender<Command>, OpenError> {
+) -> Result<Worker, OpenError> {
     let (file, stamp) = disk::read_file(&path).map_err(|error| match error.kind() {
         io::ErrorKind::FileTooLarge => OpenError::TooLarge,
         _ => OpenError::Io(error),
@@ -103,8 +101,8 @@ pub(crate) fn start(
         memory,
         remembered,
     };
-    tokio::spawn(task.run(incoming));
-    Ok(commands)
+    let finished = tokio::spawn(task.run(incoming));
+    Ok(Worker { commands, finished })
 }
 
 fn open_or_restore(
@@ -283,6 +281,7 @@ impl Task {
                     viewer,
                     outgoing,
                     waiting,
+                    accepted,
                 } => {
                     self.close_at = None;
                     self.pipes.insert(
@@ -297,6 +296,7 @@ impl Task {
                         viewer,
                         recovery: matches!(self.journal, Log::Recovery),
                     }));
+                    let _joined = accepted.send(());
                 }
                 Command::Input(input) => {
                     if let Input::Left { pipe } = &input {
@@ -304,10 +304,9 @@ impl Task {
                     }
                     effects.extend(self.document.step(input));
                 }
-                Command::Close { reason, done } => {
+                Command::Close(reason) => {
                     self.run_effects(effects)?;
                     self.finish(reason)?;
-                    let _sent = done.send(());
                     return Ok(true);
                 }
             }
