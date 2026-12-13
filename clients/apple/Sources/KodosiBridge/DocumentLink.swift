@@ -20,16 +20,18 @@ public final class DocumentLink: Sendable {
         var pipe: String?
         var filling = Data()
         var next: UInt64?
-        var registering: String?
         var onFrame: @Sendable (Data) -> Void = { _ in }
         var onNews: @Sendable (News) -> Void = { _ in }
         var video = VideoCalls()
 
-        mutating func prepare(_ pipe: String) {
-            self.pipe = pipe
+        /// A retired pipe can still have events in transit. Every new registration
+        /// gets a fresh identity, including retries after a gap in the event stream.
+        mutating func prepare() -> String {
+            let opening = UUIDv7.generate()
+            pipe = opening
             filling = Data()
             next = nil
-            registering = pipe
+            return opening
         }
     }
 
@@ -101,10 +103,8 @@ public final class DocumentLink: Sendable {
 
     @MainActor
     public func open() async throws {
-        let opening = UUIDv7.generate()
-        let earlier = state.withLock { state in
-            defer { state.prepare(opening) }
-            return state.pipe
+        let (earlier, opening) = state.withLock { state in
+            (state.pipe, state.prepare())
         }
         if let earlier {
             retire(earlier)
@@ -112,9 +112,8 @@ public final class DocumentLink: Sendable {
         do {
             try await register(opening)
         } catch {
-            if forget(opening) {
-                retire(opening)
-            }
+            guard forget(opening) else { return }
+            retire(opening)
             throw error
         }
     }
@@ -133,9 +132,7 @@ public final class DocumentLink: Sendable {
                 ], for: account)
                 guard CommandSink.didAcceptSynchronously(result) else {
                     // The runtime may already hold a prefix. No later input can finish that frame.
-                    let replacement = UUIDv7.generate()
-                    state.prepare(replacement)
-                    broken = (pipe, replacement)
+                    broken = (pipe, state.prepare())
                     return false
                 }
                 offset = end
@@ -207,7 +204,6 @@ public final class DocumentLink: Sendable {
     }
 
     func renewAfterLoss() {
-        let pipe = state.withLock { $0.registering == $0.pipe ? nil : $0.pipe }
         if let pipe {
             renew(pipe)
         }
@@ -268,13 +264,6 @@ public final class DocumentLink: Sendable {
 
     @MainActor
     private func register(_ pipe: String) async throws {
-        defer {
-            state.withLock { state in
-                if state.registering == pipe {
-                    state.registering = nil
-                }
-            }
-        }
         var delays = Self.retryDelays.makeIterator()
         while self.pipe == pipe {
             guard account == commands.account else { throw RuntimeError.accountChanged }
@@ -286,8 +275,6 @@ public final class DocumentLink: Sendable {
                     videoPipes?.watch(pipe, by: self)
                 }
                 return
-            } catch RuntimeError.timedOut where self.pipe == pipe {
-                await retire(pipe)?.value
             } catch let error as RuntimeError where error == .rejected(Int32(KODOSI_FFI_BUSY)) || error == .unavailable {
                 guard let delay = delays.next() else { throw error }
                 try await Task.sleep(for: delay)
@@ -296,13 +283,11 @@ public final class DocumentLink: Sendable {
     }
 
     private func renew(_ pipe: String) {
-        let renews = state.withLock { state in
-            guard state.pipe == pipe else { return false }
-            state.prepare(pipe)
-            return true
+        let replacement = state.withLock { state in
+            state.pipe == pipe ? state.prepare() : nil
         }
-        if renews {
-            reopen(pipe, as: pipe)
+        if let replacement {
+            reopen(pipe, as: replacement)
         }
     }
 
@@ -310,9 +295,7 @@ public final class DocumentLink: Sendable {
         let closing = retire(old)
         Task { @MainActor [weak self] in
             guard let self, self.pipe == pipe else { return }
-            if old != pipe {
-                onNews(.lost(nil))
-            }
+            onNews(.lost(nil))
             await closing?.value
             guard self.pipe == pipe else { return }
             do {
