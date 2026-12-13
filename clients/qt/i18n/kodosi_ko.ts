@@ -502,6 +502,10 @@
         <translation>정확한 도메인(example.com)</translation>
     </message>
     <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>mail.example.com만 복사하면 example.com의 로그인 정보는 포함되지 않습니다.</translation>
+    </message>
+    <message>
         <source>All sites</source>
         <translation>모든 사이트</translation>
     </message>

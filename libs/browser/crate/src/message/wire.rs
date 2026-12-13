@@ -84,8 +84,7 @@ pub(crate) enum Act {
         text: Option<String>,
     },
     Files {
-        #[serde(default)]
-        chooser: Option<String>,
+        chooser: String,
         paths: Vec<String>,
     },
     Adblock {

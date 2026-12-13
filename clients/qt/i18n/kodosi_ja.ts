@@ -502,6 +502,10 @@
         <translation>正確なドメイン（example.com）</translation>
     </message>
     <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>mail.example.com だけをコピーすると、example.com のログイン情報は含まれません。</translation>
+    </message>
+    <message>
         <source>All sites</source>
         <translation>すべてのサイト</translation>
     </message>

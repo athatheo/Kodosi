@@ -503,6 +503,10 @@
         <translation>Ακριβής τομέας (example.com)</translation>
     </message>
     <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>Αν αντιγράψεις μόνο το mail.example.com, δεν περιλαμβάνονται οι συνδέσεις για το example.com.</translation>
+    </message>
+    <message>
         <source>All sites</source>
         <translation>Όλοι οι ιστότοποι</translation>
     </message>

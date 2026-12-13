@@ -305,6 +305,13 @@ ColumnLayout {
                 Accessible.id: objectName
                 Accessible.name: placeholderText
             }
+            PlainLabel {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 330
+                color: KodosiTheme.inkMuted
+                text: qsTr("Copying just mail.example.com excludes sign-ins for example.com.")
+                wrapMode: Text.WordWrap
+            }
             RowLayout {
                 PlainLabel {
                     id: scopeLabel
