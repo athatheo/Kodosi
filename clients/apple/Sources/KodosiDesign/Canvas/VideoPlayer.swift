@@ -252,7 +252,7 @@ private final class Decoded: Sendable {
     let picture = Mutex<CVReadOnlyPixelBuffer?>(nil)
 }
 
-private final class VideoGPU: @unchecked Sendable {
+final class VideoGPU: @unchecked Sendable {
     static let device = MTLCreateSystemDefaultDevice()
     static let shared = device.flatMap(VideoGPU.init)
 
