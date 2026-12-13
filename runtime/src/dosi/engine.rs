@@ -395,33 +395,38 @@ impl Engine {
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
 
-    fn unfinished(&self) -> Option<DosiLive> {
-        let conversation = self
-            .chat
+    fn unfinished(&self) -> Option<(&str, Vec<&DosiItem>)> {
+        self.chat
             .conversation()
-            .filter(|_| self.phase != Phase::Idle)?;
-        Some(DosiLive {
-            turn: conversation.turn()?.to_owned(),
-            items: conversation
-                .unfinished()
-                .into_iter()
-                .map(|item| DosiLiveItem { item, from: None })
-                .collect(),
-        })
+            .filter(|_| self.phase != Phase::Idle)?
+            .unfinished()
     }
 
-    pub(crate) fn live_version(&mut self) -> u64 {
-        let live = self.unfinished();
-        self.told.note(live.as_ref())
+    pub(crate) fn live_version(&self) -> u64 {
+        self.unfinished()
+            .map_or(0, |(turn, items)| live::version(turn, &items))
     }
 
     pub(crate) fn live_since(&mut self, after: Option<u64>) -> (u64, Option<DosiLive>) {
-        let live = self.unfinished();
-        let version = self.told.note(live.as_ref());
-        let news = live
-            .filter(|_| after != Some(version))
-            .map(|live| self.told.since(after, live));
-        (version, news)
+        let Some((turn, items)) = self.unfinished() else {
+            return (0, None);
+        };
+        let version = live::version(turn, &items);
+        if after == Some(version) {
+            return (version, None);
+        }
+        let live = DosiLive {
+            turn: turn.to_owned(),
+            items: items
+                .into_iter()
+                .map(|item| DosiLiveItem {
+                    item: item.clone(),
+                    from: None,
+                })
+                .collect(),
+        };
+        self.told.note(version, &live);
+        (version, Some(self.told.since(after, live)))
     }
 
     pub(crate) fn watched(&self) -> Option<(String, String)> {

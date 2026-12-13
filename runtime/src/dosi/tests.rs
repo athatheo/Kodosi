@@ -344,6 +344,36 @@ fn codex_items_become_tools_and_text_and_an_unfinished_turn_fails() {
 }
 
 #[test]
+fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
+    use super::{
+        DosiBody,
+        conversation::{Conversation, MAX_TEXT_BYTES},
+    };
+
+    let mut chat = Conversation::begun("chat".into());
+    chat.begin("turn".into(), None);
+    let start = "x".repeat(MAX_TEXT_BYTES - 1);
+    for part in [&start[..], "🙂", "a"] {
+        chat.apply(Event::TextDelta {
+            block: "one".into(),
+            text: part.into(),
+        });
+    }
+    let draft = match &chat.items().last().unwrap().body {
+        DosiBody::Text { text, .. } => text.clone(),
+        _ => panic!("expected a reply"),
+    };
+    assert!(draft.len() <= MAX_TEXT_BYTES);
+    assert!(draft.ends_with('…'));
+    chat.apply(Event::TextDone {
+        block: "one".into(),
+        text: format!("{start}🙂a"),
+    });
+    assert!(matches!(&chat.items().last().unwrap().body,
+        DosiBody::Text { text, live: false } if text == &draft));
+}
+
+#[test]
 fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort() {
     let dir = std::path::Path::new("/tmp/dosi");
     let choice = super::adapters::Choice {
@@ -408,15 +438,26 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(send_req["method"], "session.send");
     assert_eq!(send_req["params"]["prompt"], "Check api");
 
+    // A helper and an unselected model stream do not speak for Dosi.
+    for event in [
+        json!({"type":"assistant.message","agentId":"helper","data":{"messageId":"x","content":"helper"}}),
+        json!({"type":"session.idle","agentId":"helper","data":{}}),
+        json!({"type":"assistant.message_delta","data":{"messageId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
+        json!({"type":"assistant.reasoning_delta","data":{"reasoningId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
+    ] {
+        let line = json!({"method":"session.event","params":{"sessionId":"conv-cp","event":event}});
+        assert!(adapter.parse(&line.to_string()).is_empty());
+    }
+
     // Streaming reasoning, tool execution, permission auto-approval, text, and idle.
     let events = [
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"r-empty","content":""}}}}),
-        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning_delta","data":{"reasoningId":"r1","deltaContent":"Checking"}}}}),
-        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"r1","content":"Checking api"}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning_delta","data":{"reasoningId":"m1","deltaContent":"Checking"}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"m1","content":"Checking api"}}}}),
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"tool.execution_start","data":{"toolCallId":"t1","toolName":"bash","arguments":{"command":"kodosi show report.html"}}}}}),
         json!({"jsonrpc":"2.0","id":99,"method":"permission.request","params":{"kind":"shell"}}),
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":true,"result":{"content":"shown"}}}}}),
-        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.message_delta","data":{"messageId":"m1","deltaContent":"All "}}}}),
+        json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.message_delta","data":{"messageId":"m1","deltaContent":"All ","fusion":{"fusionId":"f","phaseId":"p","commitId":"chosen"}}}}}),
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.message","data":{"messageId":"m1","content":"All good."}}}}),
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"session.idle","data":{}}}}),
     ]
@@ -427,14 +468,14 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(
         events[0],
         Event::ReasoningDelta {
-            block: "r1".to_owned(),
+            block: "summary:m1".to_owned(),
             text: "Checking".to_owned()
         }
     );
     assert_eq!(
         events[1],
         Event::ReasoningDone {
-            block: "r1".to_owned(),
+            block: "summary:m1".to_owned(),
             text: "Checking api".to_owned()
         }
     );
@@ -458,14 +499,14 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(
         events[5],
         Event::TextDelta {
-            block: "m1".to_owned(),
+            block: "message:m1".to_owned(),
             text: "All ".to_owned()
         }
     );
     assert_eq!(
         events[6],
         Event::TextDone {
-            block: "m1".to_owned(),
+            block: "message:m1".to_owned(),
             text: "All good.".to_owned()
         }
     );

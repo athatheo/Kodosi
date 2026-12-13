@@ -555,7 +555,7 @@ impl Chat {
         let Some(changed) = live::take(&mut remote.unfinished, live) else {
             return false;
         };
-        for item in &changed {
+        for item in changed {
             out.item(item);
         }
         true
