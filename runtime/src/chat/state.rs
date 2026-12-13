@@ -22,6 +22,20 @@ impl ChatBody {
     fn affects_activity(&self) -> bool {
         matches!(self, Self::Tool { tool } if tool.kind == ToolKind::Agent || tool.in_background())
     }
+
+    fn streaming_text(&mut self, kind: ToolKind) -> Option<&mut String> {
+        let Self::Tool { tool } = self else {
+            return None;
+        };
+        if !tool.state.is_open() {
+            return None;
+        }
+        match (kind, &mut tool.detail) {
+            (ToolKind::Plan, Some(ToolDetail::Plan { text })) => Some(text),
+            (ToolKind::Command, Some(ToolDetail::Command { output, .. })) => Some(output),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -299,22 +313,23 @@ impl Chat {
         let History { chat, gaps, .. } = history;
         self.made = chat.made;
         let mut rows = chat.items;
-        rows.drain(..rows.len().saturating_sub(room));
+        let skip = Self::outside_window(&rows, room);
+        rows.drain(..skip);
         // Insert from the end so every index still names the original live row.
         for (boundary, index) in gaps.into_iter().rev() {
             let start = boundary
                 .and_then(|id| rows.iter().rposition(|item| item.id == id))
                 .map_or(0, |i| i + 1);
             if start < rows.len() {
-                self.insert_history(index, rows.split_off(start));
+                self.insert_rows(index, rows.split_off(start));
             }
         }
         if !rows.is_empty() {
-            self.insert_history(0, rows);
+            self.insert_rows(0, rows);
         }
     }
 
-    fn insert_history(&mut self, index: usize, rows: Vec<ChatItem>) {
+    fn insert_rows(&mut self, index: usize, rows: Vec<ChatItem>) {
         let items = rows
             .into_iter()
             .map(|mut item| {
@@ -335,15 +350,22 @@ impl Chat {
     }
 
     pub(super) fn set_sources(&mut self, parent: &str, at: u64, sources: Vec<ChatSource>) {
-        if sources.is_empty() || self.body(parent).is_none() {
+        if sources.is_empty() {
             return;
         }
+        let Some(index) = self.items.iter().rposition(|row| row.id == parent) else {
+            return;
+        };
         let id = Self::sources_id(parent);
         let body = ChatBody::Sources { sources };
-        if self.body(&id).is_some() {
-            self.put(&id, body);
-        } else {
+        if index + 1 == self.items.len() {
             self.push_named(id, at, body);
+        } else if self.items[index + 1].id == id {
+            self.put(&id, body);
+        } else if index > 0 || self.items.len() < MOST_ITEMS {
+            // Parallel replies and background tools can finish out of order.
+            self.insert_rows(index + 1, vec![ChatItem { id, at, body }]);
+            self.trim();
         }
     }
 
@@ -360,7 +382,21 @@ impl Chat {
         self.activity_dirty |= item.body.affects_activity();
         self.items.push(item.clone());
         self.changes.push(ChatChange::Item { item });
-        while self.items.len() > MOST_ITEMS {
+        self.trim();
+    }
+
+    // Keep a source list only while the preceding message or tool is visible.
+    fn outside_window(items: &[ChatItem], room: usize) -> usize {
+        let skip = items.len().saturating_sub(room);
+        skip + usize::from(
+            items
+                .get(skip)
+                .is_some_and(|row| matches!(row.body, ChatBody::Sources { .. })),
+        )
+    }
+
+    fn trim(&mut self) {
+        for _ in 0..Self::outside_window(&self.items, MOST_ITEMS) {
             let oldest = self.items.remove(0);
             self.activity_dirty |= oldest.body.affects_activity();
             self.forget(&oldest.id);
@@ -482,29 +518,24 @@ impl Chat {
     }
 
     pub(super) fn write_tool(&mut self, id: &str, kind: ToolKind, more: &str) {
+        if more.is_empty() {
+            return;
+        }
         let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
             return;
         };
-        let ChatBody::Tool { tool } = &mut item.body else {
+        let Some(preview) = item.body.streaming_text(kind) else {
             return;
         };
-        if more.is_empty() || !tool.state.is_open() {
-            return;
-        }
-        let (more, preview, limit, clip) = match (kind, &mut tool.detail) {
-            (ToolKind::Plan, Some(ToolDetail::Plan { text })) => {
-                let more = start_of(more, MOST_TEXT.saturating_sub(text.len()));
-                if more.is_empty() {
-                    return;
-                }
-                text.push_str(more);
-                (more, text, MOST_TEXT, None)
+        let (more, limit, clip) = if kind == ToolKind::Plan {
+            let more = start_of(more, MOST_TEXT.saturating_sub(preview.len()));
+            if more.is_empty() {
+                return;
             }
-            (ToolKind::Command, Some(ToolDetail::Command { output, .. })) => {
-                let clip = append_output(output, more);
-                (more, output, MOST_OUTPUT, clip)
-            }
-            _ => return,
+            preview.push_str(more);
+            (more, MOST_TEXT, None)
+        } else {
+            (more, MOST_OUTPUT, append_output(preview, more))
         };
 
         // A new row needs its whole body. Otherwise keep just one append and
@@ -514,8 +545,14 @@ impl Chat {
             ChatChange::ToolText { id: earlier, .. } => earlier == id,
             _ => false,
         });
-        if let Some(ChatChange::Item { item: row }) = pending {
-            row.clone_from(item);
+        if let Some(ChatChange::Item { item: row }) = pending
+            && let Some(text) = row.body.streaming_text(kind)
+        {
+            if clip.is_some() {
+                text.clone_from(preview);
+            } else {
+                text.push_str(more);
+            }
             return;
         }
         // The last cut subsumes earlier ones unless a multibyte boundary

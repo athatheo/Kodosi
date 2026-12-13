@@ -2255,14 +2255,22 @@ fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
     }
     let finish = |id, content| {
         json!({"k":"event","type":"assistant.message",
-        "data":{"messageId":id,"content":content}})
+        "data":{"messageId":id,"content":content,
+            "sources":[{"title":id,"url":format!("https://example.org/{id}")}]}})
     };
     play.take(&finish("two", "Second."));
     assert_eq!(play.answers(), ["one", "Second."]);
     assert_eq!(play.view.now, None);
     play.take(&finish("one", "First."));
+    play.take(&finish("one", "First."));
     assert_eq!(play.answers(), ["First.", "Second."]);
     assert_eq!(play.view.now, Some(ChatNow::Thinking));
+    let [_, first, _, second] = play.view.items.as_slice() else {
+        panic!("each reply keeps its own sources")
+    };
+    for (row, label) in [(first, "one"), (second, "two")] {
+        assert!(matches!(&row.body, ChatBody::Sources { sources } if sources[0].label == label));
+    }
 }
 
 #[test]
@@ -4683,12 +4691,12 @@ fn codex_tool_streams_keep_one_delta_each_and_a_final_result_wins() {
 fn streamed_previews_match_every_snapshot_across_unicode_cuts_and_large_bursts() {
     for batch in [1, 2, 7, 31] {
         let mut play = Play::codex(&[], &[]);
-        codex_note(
-            &mut play,
-            "item/started",
-            json!({"item":{"type":"commandExecution","id":"job","command":"list","status":"inProgress"}}),
-        );
-        let id = play.view.items.last().unwrap().id.clone();
+        let thread = play.agent.conversation().unwrap();
+        let start = json!({"k":"note","m":"item/started","p":{"threadId":thread,
+            "item":{"type":"commandExecution","id":"job","command":"list","status":"inProgress"}}});
+        // Output can arrive before the first frame with the new command.
+        play.agent.apply(&mut play.chat, &start);
+        let id = play.chat.items().last().unwrap().id.clone();
         let mut expected = String::new();
         let fragments = [
             "a".repeat(2453),
@@ -4711,7 +4719,9 @@ fn streamed_previews_match_every_snapshot_across_unicode_cuts_and_large_bursts()
         {
             expected = state::ends_of(&(expected + more), MOST_OUTPUT);
             play.chat.write_tool(&id, ToolKind::Command, more);
-            assert!(play.chat.only_grew());
+            if i >= batch {
+                assert!(play.chat.only_grew());
+            }
             assert!(
                 matches!(&play.chat.tool(&id).unwrap().detail,Some(ToolDetail::Command {output,..}) if output == &expected)
             );
