@@ -7,7 +7,19 @@ import os
 public final class LauncherState {
     private let commands: CommandSink
     public let computer: String?
-    public private(set) var catalog: AgentCatalog?
+    public private(set) var catalog: AgentCatalog? {
+        didSet {
+            let before = oldValue?.usageSources ?? [:]
+            let after = catalog?.usageSources ?? [:]
+            guard before != after else { return }
+            // An alias such as "default" can now point at another sign-in.
+            usage = usage.filter { after[$0.key] != nil && after[$0.key] == before[$0.key] }
+            usageRead = false
+            readingUsage = false
+            usageSourceID = after.isEmpty ? nil : UUID()
+        }
+    }
+
     public private(set) var choice = AgentChoice()
     public private(set) var models: [String: AgentModels] = [:]
     private var modelRequests: [String: Bool] = [:]
@@ -18,6 +30,7 @@ public final class LauncherState {
     public private(set) var places: FolderList?
     public private(set) var usage: [String: AccountUsage] = [:]
     public private(set) var usageRead = false
+    public private(set) var usageSourceID: UUID?
     public private(set) var updates: [String: AgentUpdateInfo] = [:]
     public private(set) var updatesChecked = false
     public private(set) var checkingUpdates = false
@@ -125,11 +138,12 @@ public final class LauncherState {
     }
 
     public func refreshUsage() async {
-        guard !readingUsage else { return }
+        guard !readingUsage, let source = usageSourceID else { return }
         readingUsage = true
-        defer { readingUsage = false }
+        defer { if source == usageSourceID { readingUsage = false } }
         do {
             let reply = try await commands.request("provider.usage", fields())
+            guard source == usageSourceID else { return }
             let answer: AgentUsageReply = try reply.value("result")
             let read = Dictionary(answer.accounts.map { (AccountUsage.key($0.agent, $0.account), $0) }) { first, _ in first }
             if read != usage {
@@ -361,5 +375,17 @@ public final class LauncherState {
     private func adopt(_ choice: AgentChoice, asOf change: Int) {
         guard change == changes, choice != self.choice else { return }
         self.choice = choice
+    }
+}
+
+private extension AgentCatalog {
+    var usageSources: [String: AgentAccount] {
+        var sources: [String: AgentAccount] = [:]
+        for info in agents where info.installed && info.reportsUsage {
+            for account in info.accounts {
+                sources[AccountUsage.key(info.agent, account.name)] = account
+            }
+        }
+        return sources
     }
 }

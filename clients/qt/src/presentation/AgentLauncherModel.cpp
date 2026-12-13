@@ -23,6 +23,21 @@ QString field(const QVariant& entry, const char* key)
     return entry.toMap().value(QLatin1StringView(key)).toString();
 }
 
+QVariantMap usageSources(const QVariantList& agents)
+{
+    QVariantMap sources;
+    for (const auto& value : agents) {
+        const auto info = value.toMap();
+        if (!info.value(QStringLiteral("installed")).toBool() || !info.value(QStringLiteral("reportsUsage")).toBool())
+            continue;
+        const auto agent = info.value(QStringLiteral("agent")).toString();
+        const auto accounts = info.value(QStringLiteral("accounts")).toList();
+        for (const auto& account : accounts)
+            sources.insert(agent + u'/' + field(account, "name"), account);
+    }
+    return sources;
+}
+
 QJsonValue nullable(const QString& value)
 {
     return value.isEmpty() ? QJsonValue() : QJsonValue(value);
@@ -704,6 +719,21 @@ void AgentLauncherModel::apply(const QJsonObject& event)
             adopt(result.value(QStringLiteral("choice")).toObject(), pending.asOf);
             auto agents = result.value(QStringLiteral("agents")).toArray().toVariantList();
             if (agents != m_agents) {
+                // An alias such as "default" can now point at another sign-in.
+                const auto before = usageSources(m_agents);
+                const auto after = usageSources(agents);
+                if (before != after) {
+                    const bool loading = loadingUsage();
+                    const auto dropped = m_pending.removeIf([](auto entry) { return entry->request == Request::Usage; });
+                    m_usage.removeIf([&](const auto& entry) {
+                        return !after.contains(entry.key()) || after.value(entry.key()) != before.value(entry.key());
+                    });
+                    m_usageRead = false;
+                    if (dropped && !after.isEmpty())
+                        refreshUsage();
+                    else if (loading)
+                        emit loadingUsageChanged();
+                }
                 m_agents = std::move(agents);
                 QStringList installed;
                 for (const auto& value : std::as_const(m_agents)) {

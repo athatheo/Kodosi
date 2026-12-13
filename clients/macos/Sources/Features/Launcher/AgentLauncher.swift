@@ -152,7 +152,7 @@ struct AgentLauncher: View {
                 try? await deps.projects.loadDetail(projectId)
             }
         }
-        .task(id: [computer ?? ""] + launcher.usageAccounts.map { AccountUsage.key($0.info.agent, $0.account.name) }) {
+        .task(id: launcher.usageSourceID) {
             await launcher.refreshUsage()
         }
         .task(id: "\(computer ?? "")|\(choice.agent ?? "")|\(info?.installed == true)") {

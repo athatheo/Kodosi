@@ -1,4 +1,5 @@
 #include "SessionFixture.hpp"
+#include "presentation/AgentLauncherModel.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
 #include "presentation/Link.hpp"
@@ -119,6 +120,56 @@ private slots:
         QVERIFY(!f.workspace.sessionActions().busy());
         QVERIFY(!f.workspace.account().signedIn());
     }
+    void aReplacementSignInDoesNotInheritUsageUnderTheSameAccountName()
+    {
+        Commands commands;
+        kodosi::AgentLauncherModel launcher(commands);
+        const auto reply = [&](const QJsonObject& request, const QJsonObject& result) {
+            launcher.apply({ { QStringLiteral("type"), QStringLiteral("provider.result") },
+                { QStringLiteral("requestId"), request.value(QStringLiteral("requestId")) },
+                { QStringLiteral("result"), result } });
+        };
+        const auto signIn = [&](const QString& identity) {
+            launcher.refresh(true);
+            const QJsonObject account { { QStringLiteral("name"), QStringLiteral("default") },
+                { QStringLiteral("identity"), identity } };
+            const QJsonObject work { { QStringLiteral("name"), QStringLiteral("work") },
+                { QStringLiteral("identity"), QStringLiteral("office") } };
+            const QJsonObject info { { QStringLiteral("agent"), QStringLiteral("codex") },
+                { QStringLiteral("installed"), true }, { QStringLiteral("reportsUsage"), true },
+                { QStringLiteral("accounts"), QJsonArray { account, work } } };
+            reply(commands.values.last(), { { QStringLiteral("agents"), QJsonArray { info } } });
+        };
+        const auto usage = [](int used) {
+            const QJsonObject limit { { QStringLiteral("minutes"), 300 }, { QStringLiteral("used"), used } };
+            const QJsonObject account { { QStringLiteral("agent"), QStringLiteral("codex") },
+                { QStringLiteral("account"), QStringLiteral("default") },
+                { QStringLiteral("limits"), QJsonArray { limit } } };
+            auto work = account;
+            work.insert(QStringLiteral("account"), QStringLiteral("work"));
+            return QJsonObject { { QStringLiteral("accounts"), QJsonArray { account, work } } };
+        };
+
+        signIn(QStringLiteral("one"));
+        launcher.refreshUsage();
+        reply(commands.values.last(), usage(75));
+        QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 75);
+
+        launcher.refreshUsage();
+        const auto stale = commands.values.last();
+        signIn(QStringLiteral("two"));
+        QCOMPARE(launcher.usage().keys(), QStringList { QStringLiteral("codex/work") });
+        QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 75);
+        launcher.refreshUsage();
+        const auto current = commands.values.last();
+        reply(stale, usage(79));
+        QCOMPARE(launcher.usage().keys(), QStringList { QStringLiteral("codex/work") });
+        QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 75);
+        QVERIFY(launcher.loadingUsage());
+        reply(current, usage(2));
+        QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 2);
+    }
+
     void aTerminalFollowsNoRestartOnAnotherComputerOfAnotherPersonOrAfterAClose()
     {
         Fixture f;
