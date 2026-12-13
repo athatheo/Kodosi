@@ -207,6 +207,7 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
     assert!(chat.read(&tool.id).is_none());
 }
 
+mod history;
 #[cfg(unix)]
 mod turns;
 
