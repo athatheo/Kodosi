@@ -9,8 +9,8 @@ import VideoToolbox
 final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     let layer: CAMetalLayer
     private let decoder = Mutex(VideoDecoder())
-    private let pictures = Mutex(Pictures())
-    private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive)
+    private let pictures = Mutex(VideoPictures())
+    private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive, autoreleaseFrequency: .workItem)
 
     init(layer: CAMetalLayer) {
         self.layer = layer
@@ -80,40 +80,69 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
 
     func resize(to size: CGSize, scale: CGFloat) {
         let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
-        guard pixels.width > 0, pixels.height > 0, pixels != layer.drawableSize else { return }
+        guard pixels.width > 0, pixels.height > 0 else { return }
+        let changed = pictures.withLock { pictures in
+            defer { pictures.size = pixels }
+            return pictures.size != pixels
+        }
+        guard changed || scale != layer.contentsScale || pixels != layer.drawableSize else { return }
         layer.contentsScale = scale
         layer.drawableSize = pixels
         redraw()
     }
 
     private func redraw() {
-        let waiting = pictures.withLock { pictures in
-            defer { pictures.drawing = true }
-            return pictures.drawing
+        guard pictures.withLock({ $0.request() }) else { return }
+        drawing.async { [self] in draw() }
+    }
+
+    private func draw() {
+        // Loading the pipeline or waiting for a drawable can take a frame.
+        // Keep accepting newer pictures and placement changes in the meantime.
+        if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
+            let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
+            let (picture, placement, resting) = pictures.withLock { ($0.take(for: target), $0.placement, $0.resting) }
+            if let picture {
+                gpu.draw(picture, placement, resting: resting, on: drawable)
+                return
+            }
         }
-        guard !waiting else { return }
-        drawing.async { [self] in
-            let (picture, placement, resting) = pictures.withLock { ($0.take(), $0.placement, $0.resting) }
-            guard let picture, let gpu = VideoGPU.shared else { return }
-            gpu.draw(picture, placement, resting: resting, on: layer)
+        if pictures.withLock({ $0.missed() }) {
+            drawing.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in self?.draw() }
         }
     }
 }
 
-private struct Pictures {
+struct VideoPictures {
+    private enum Draw { case idle, requested, retrying }
+
     var newest: VideoStill?
     var shown: VideoStill?
+    var size: CGSize?
     var placement: VideoPlacement?
     var resting = false
-    var drawing = false
+    private var draw = Draw.idle
 
-    mutating func take() -> VideoStill? {
-        drawing = false
-        if let newest {
-            shown = newest
-            self.newest = nil
-        }
-        return shown
+    mutating func request() -> Bool {
+        guard newest != nil || shown != nil else { return false }
+        defer { draw = .requested }
+        return draw == .idle
+    }
+
+    /// A static page may never send a second frame. Retry once per change
+    /// without keeping an invisible surface running.
+    mutating func missed() -> Bool {
+        draw = draw == .requested ? .retrying : .idle
+        return draw == .retrying
+    }
+
+    mutating func take(for target: CGSize) -> VideoStill? {
+        // A resize during nextDrawable can leave us with the previous size.
+        guard size == nil || size == target, let picture = newest ?? shown else { return nil }
+        draw = .idle
+        newest = nil
+        shown = picture
+        return picture
     }
 }
 
@@ -255,7 +284,7 @@ private final class VideoGPU: @unchecked Sendable {
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
-    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
+    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on drawable: any CAMetalDrawable) {
         let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
             picture.buffer.withUnsafeBuffer { buffer in
                 guard let luma = Self.texture(buffer, in: cache.cache, plane: 0, format: .r8Unorm),
@@ -266,7 +295,7 @@ private final class VideoGPU: @unchecked Sendable {
         }
         defer { textures.withLock { CVMetalTextureCacheFlush($0.cache, 0) } }
         guard let (luma, chroma) = planes,
-              let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer()
+              let commands = queue.makeCommandBuffer()
         else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
