@@ -3,9 +3,9 @@
     import Testing
 
     private final class Speaker: TalkSpeaker {
-        func sound(_ samples: UnsafeBufferPointer<Float>, of sentence: UInt64, wave: UInt64) {}
-        func ended(_ sentence: UInt64, wave: UInt64) {}
-        func hush(wave: UInt64) {}
+        func sound(_: UnsafeBufferPointer<Float>, of _: UInt64, wave _: UInt64) {}
+        func ended(_: UInt64, wave _: UInt64) {}
+        func hush(wave _: UInt64) {}
     }
 
     @Test @MainActor
