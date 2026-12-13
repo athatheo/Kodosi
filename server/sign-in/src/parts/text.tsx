@@ -1,4 +1,3 @@
-import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import { X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -8,29 +7,6 @@ import { Avatar } from "./person";
 
 export function plain(html: string): string {
   return new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
-}
-
-const LINK_SCHEMES = new Set(["http:", "https:", "mailto:"]);
-
-function schemeOf(href: string): string {
-  try {
-    return new URL(href, location.href).protocol;
-  } catch {
-    return "";
-  }
-}
-
-export function safeHtml(html: string): string {
-  const page = new DOMParser().parseFromString(kcSanitize(html), "text/html");
-  for (const link of page.querySelectorAll("a[href]")) {
-    if (!LINK_SCHEMES.has(schemeOf(link.getAttribute("href") ?? ""))) {
-      link.replaceWith(...link.childNodes);
-      continue;
-    }
-    link.setAttribute("target", "_blank");
-    link.setAttribute("rel", "noreferrer");
-  }
-  return page.body.innerHTML;
 }
 
 export const NOTE_ID = "page-note";
