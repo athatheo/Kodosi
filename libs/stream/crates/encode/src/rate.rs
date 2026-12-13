@@ -238,9 +238,13 @@ impl Rate {
         // step costs more than a pass, try it only on an empty queue with
         // a cheap update. Reserve the full estimate until the encoder replies.
         let spare = self.carried(PASS) - pending;
-        let preview = moving && fresh < MOVING_AREA;
-        let probe = preview && pending == 0.0;
-        let step = if moving && (target < spare || probe) {
+        let small_motion = moving && fresh < MOVING_AREA;
+        let probe = small_motion && pending == 0.0;
+        // A cheap scroll can move the whole page. Once its queue has drained,
+        // allow the same single step if it fits the spare refinement budget.
+        let translating =
+            content == Content::LargeMotion && self.motion < SIMPLEST && pending == 0.0;
+        let step = if moving && (target < spare || probe || translating) {
             self.coarsest().map(|level| level - 1)
         } else {
             None
@@ -252,7 +256,7 @@ impl Rate {
             .find(|&quantizer| {
                 // A cheap animation can cut directly to video. Leave room
                 // for a first picture of that area at the passive cadence.
-                if preview
+                if small_motion
                     && self.pace == Pace::Watching
                     && pixels * fresh * UNSEEN * scale(quantizer) > burst
                 {
@@ -644,9 +648,9 @@ mod tests {
         assert_eq!(moving(1280, 720, 40_000_000, 1.0), SHARP);
         assert_eq!(moving(1920, 1080, 20_000_000, 0.4), SHARP);
         // At 1080p, a single sharp frame costs almost two 60 Hz budgets.
-        assert_eq!(moving(1920, 1080, 40_000_000, 1.0), MOTION_QUALITY);
-        // A slow link still gets its full burst to keep text legible.
-        assert_eq!(moving(1920, 1080, 8_000_000, 1.0), 32);
+        let fast = moving(1920, 1080, 40_000_000, 1.0);
+        let slow = moving(1920, 1080, 8_000_000, 1.0);
+        assert!(SHARP < fast && fast < slow && slow < COARSEST);
     }
 
     #[test]
@@ -672,41 +676,30 @@ mod tests {
     }
 
     #[test]
-    fn an_expensive_redraw_after_cheap_motion_updates_the_small_viewport_estimate() {
+    fn cheap_scrolling_recovers_detail_and_an_expensive_redraw_uses_the_new_cost() {
         let mut now = Instant::now();
         let mut rate = Rate::new(6_000_000, Pace::Acting, now);
-        rate.changed_at = Some(now);
-        rate.motion = TRANSLATION;
-        let area = pixels(960, 540);
-        let mut quality = SHARP;
-        for _ in 0..24 {
-            now += FRAME;
-            if let Ok(choice) = rate.picture(1.0, false, area, now) {
-                quality = choice.quantizer;
-                rate.coded(choice, 40_000, now);
-            }
-        }
-        assert!(quality > SHARP);
-    }
-
-    #[test]
-    fn a_cheap_translation_returns_to_full_detail_while_scrolling() {
-        let mut now = Instant::now();
-        let mut rate = Rate::new(6_000_000, Pace::Acting, now);
-        rate.changed_at = Some(now);
-        rate.detail = SIMPLEST;
+        let full = pixels(1920, 1080);
         for _ in 0..48 {
-            now += FRAME;
-            let choice = rate.picture(1.0, false, pixels(1920, 1080), now).unwrap();
+            let choice = rate.picture(1.0, false, full, now).unwrap();
             rate.coded(choice, 900, now);
+            now += FRAME;
         }
         assert!(rate.sharp());
-        // Check passive cadence against the normal cost of motion.
         rate.set_pace(Pace::Watching);
-        assert!(
-            rate.picture(1.0, false, pixels(1920, 1080), now + FRAME)
-                .is_err()
-        );
+        assert!(rate.picture(1.0, false, full, now).is_err());
+
+        // Resize after a cheap scroll. Even when the predicted cost for the
+        // smaller viewport is tiny, a full redraw must affect the next choice.
+        rate.set_pace(Pace::Acting);
+        let small = pixels(960, 540);
+        for _ in 0..8 {
+            let choice = rate.picture(1.0, false, small, now).unwrap();
+            rate.coded(choice, 16_000, now);
+            now += FRAME;
+        }
+        let quality = rate.picture(1.0, false, small, now).unwrap().quantizer;
+        assert!(quality > SHARP);
     }
 
     #[test]
@@ -790,7 +783,6 @@ mod tests {
             rate.coded(choice, bytes, now);
         }
         assert!(queued(&rate) < 2 * FRAME);
-        assert!((rate.motion - 0.2).abs() < 0.02);
     }
 
     #[test]

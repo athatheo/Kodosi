@@ -192,7 +192,7 @@ impl Packer {
         }
         let frame = self.next;
         self.next = self.next.wrapping_add(1);
-        let room = datagram_bytes.saturating_sub(SHARD_HEADER) & !1;
+        let room = shard_capacity(datagram_bytes);
         let originals = message.len().div_ceil(room.max(2)).clamp(1, MOST_SHARDS);
         let ahead = self.waiting_bytes().saturating_add(link.ahead);
         let shard_bytes = part_bytes(message.len(), originals);
@@ -523,6 +523,10 @@ fn crossing(bytes: usize, pacing: u64) -> Duration {
 }
 
 /// `reed_solomon_simd` accepts only shards of an even number of bytes.
+fn shard_capacity(datagram_bytes: usize) -> usize {
+    datagram_bytes.saturating_sub(SHARD_HEADER) & !1
+}
+
 fn part_bytes(length: usize, originals: usize) -> usize {
     (length.div_ceil(originals.max(1)) + 1) & !1
 }
@@ -1200,7 +1204,7 @@ mod tests {
         let now = Instant::now();
         let header = message(1, 0, true).len();
         for count in 1..=6 {
-            let boundary = count * (DATAGRAM - SHARD_HEADER);
+            let boundary = count * shard_capacity(DATAGRAM);
             for length in boundary - 1..=boundary + 1 {
                 let sent = message(1, length - header, true);
                 let shards = pack(&mut Packer::new(7), &sent, now);
@@ -1213,6 +1217,9 @@ mod tests {
                         handed.extend(unpacker.shard(shard, now));
                     }
                     assert_eq!(handed, [sent.as_slice()], "length {length}, cut {cut}");
+                    if length <= shard_capacity(DATAGRAM) {
+                        assert_eq!(handed[0].as_ptr(), shards[0][SHARD_HEADER..].as_ptr());
+                    }
                 }
             }
         }
@@ -1243,17 +1250,6 @@ mod tests {
             assert_eq!(frame.as_ref(), sent);
             assert_eq!(frame.try_into_mut().unwrap().capacity(), sent.len());
         }
-    }
-
-    #[test]
-    fn a_one_packet_picture_reuses_the_received_payload() {
-        let now = Instant::now();
-        let sent = message(3, 512, false);
-        let datagram = pack(&mut Packer::new(1), &sent, now).pop().unwrap();
-        let mut receiver = Unpacker::new(1);
-        let pictures = receiver.shard(&datagram, now);
-        assert_eq!(pictures, [sent.as_slice()]);
-        assert_eq!(pictures[0].as_ptr(), datagram[SHARD_HEADER..].as_ptr());
     }
 
     #[test]
@@ -1353,7 +1349,7 @@ mod tests {
 
         let sent = message(2, 4000, false);
         let shards = pack(&mut packer, &sent, after(now, 46));
-        let originals = sent.len().div_ceil(DATAGRAM - SHARD_HEADER);
+        let originals = usize::from(Header::read(&shards[0]).unwrap().0.originals);
         assert!(
             shards.len() > originals,
             "the frame carries parity after a loss"
