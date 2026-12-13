@@ -30,7 +30,9 @@ mod picture;
 mod prose;
 mod stage;
 mod subscriptions;
-#[cfg(feature = "talk")]
+// Desktop links run the host in a separate process. Only the embedded viewer
+// owns a TalkLine, even when Cargo unifies both features in a workspace build.
+#[cfg(all(feature = "talk", not(feature = "host")))]
 mod talk;
 mod terminal_bridge;
 mod video;
@@ -41,7 +43,7 @@ pub use instance::kodosi_start;
 use callbacks::{CallbackScope, Gate, State, UserData, lock};
 use instance::{Instance, caught, code, failure, handles, instance, payload, text};
 use subscriptions::{SubscriptionState, Subscriptions};
-#[cfg(feature = "talk")]
+#[cfg(all(feature = "talk", not(feature = "host")))]
 pub use talk::*;
 pub use terminal_bridge::*;
 pub use video::{kodosi_video_restart, kodosi_video_unwatch, kodosi_video_watch};

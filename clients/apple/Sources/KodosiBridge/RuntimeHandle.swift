@@ -121,6 +121,9 @@ public final class RuntimeHandle: Sendable {
     public func stop(completion: @escaping @MainActor () -> Void = {}) {
         startGeneration &+= 1
         let snapshot = handleSlot.tombstone()
+        #if os(iOS)
+            talkPlayEnded()
+        #endif
         let pendingTerminalConnections = terminalSubscriptions.removeAll()
         for pending in pendingTerminalConnections {
             pending(false, String(localized: "Kodosi stopped before the session connected.", bundle: .module))

@@ -24,13 +24,16 @@
         static let talkMicrophoneRate = Double(KODOSI_TALK_MICROPHONE_RATE)
         static let talkVoiceRate = Double(KODOSI_TALK_VOICE_RATE)
 
+        @MainActor
         func talkPlay(through speaker: any TalkSpeaker) -> Bool {
-            talkSpeaker.current = speaker
             // The runtime calls only while it runs, and this object lives longer than its runtime.
             let userdata = Unmanaged.passUnretained(self).toOpaque()
-            return talk("play") { kodosi_talk_play($0, Self.onTalkSound, userdata) }
+            let registered = talk("play") { kodosi_talk_play($0, Self.onTalkSound, userdata) }
+            talkSpeaker.current = registered ? speaker : nil
+            return registered
         }
 
+        @MainActor
         func talkPlayEnded() {
             talkSpeaker.current = nil
         }

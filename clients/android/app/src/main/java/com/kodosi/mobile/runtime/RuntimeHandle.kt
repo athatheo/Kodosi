@@ -107,6 +107,7 @@ class RuntimeHandle(private val video: VideoSink) :
     fun stop() {
         val current = handle
         handle = 0
+        talkSpeaker = null
         links.clear()
         if (current != 0L) NativeRuntime.stop(current)
         events.close()

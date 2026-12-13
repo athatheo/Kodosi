@@ -125,6 +125,7 @@ jobs:
           cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
           cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins --tests -- -D warnings
           cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --bins --tests -- -D warnings
+          cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --all-features --lib --bins --tests -- -D warnings
       - if: github.event_name != 'pull_request' || needs.fast.outputs.contracts == 'true'
         run: cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests --no-fail-fast
       - if: github.event_name != 'pull_request'
