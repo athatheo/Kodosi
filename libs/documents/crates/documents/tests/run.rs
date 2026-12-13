@@ -457,15 +457,21 @@ async fn a_file_made_again_after_its_removal_opens_with_the_edits_that_waited() 
             reason: ClosedReason::Removed
         }
     ));
-    while ana.receive().await.is_some() {}
+    // Reopen as soon as removal is visible, while the old writer can
+    // still be releasing the journal and the earlier pipe.
     std::fs::write(&rig.file, r#"{"b1":"from script"}"#)?;
-    let (_ben, answer) = connect(&rig.documents, &rig.file, "ben").await?;
-    match answer {
-        ToClient::Joined {
-            catchup: Catchup::Snapshot { snapshot },
-            ..
-        } => assert_eq!(snapshot, json!({ "a1": "from ana", "b1": "from script" })),
-        other => panic!("{other:?}"),
+    let (ben, cat) = tokio::try_join!(
+        connect(&rig.documents, &rig.file, "ben"),
+        connect(&rig.documents, &rig.file, "cat"),
+    )?;
+    for (_, answer) in [ben, cat] {
+        match answer {
+            ToClient::Joined {
+                catchup: Catchup::Snapshot { snapshot },
+                ..
+            } => assert_eq!(snapshot, json!({ "a1": "from ana", "b1": "from script" })),
+            other => panic!("{other:?}"),
+        }
     }
     rig.documents.close().await;
     assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("from ana"));

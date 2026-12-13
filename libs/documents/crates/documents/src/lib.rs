@@ -46,7 +46,12 @@ pub enum OpenError {
 #[error("The document closed.")]
 pub struct Closed;
 
-type Slot = Arc<tokio::sync::Mutex<Option<mpsc::Sender<Command>>>>;
+struct Worker {
+    commands: mpsc::Sender<Command>,
+    finished: tokio::task::JoinHandle<()>,
+}
+
+type Slot = Arc<tokio::sync::Mutex<Option<Worker>>>;
 
 struct Shared {
     state: PathBuf,
@@ -90,42 +95,29 @@ impl Documents {
             .of(&path)
             .ok_or(OpenError::UnknownKind)?;
         let mut slot = self.slot(&path)?.lock_owned().await;
-        let (_joining, slot) = if slot.as_ref().is_some_and(|task| !task.is_closed()) {
-            (joining, slot)
-        } else {
-            let folder = self.shared.state.join(name_of(&path));
-            let memory = Arc::clone(&self.shared.memory);
-            // Parsing can outlive the opener. Keep this path reserved and
-            // shutdown waiting until the writer is visible to both.
-            tokio::task::spawn_blocking(move || {
-                *slot = Some(task::start(path, folder, format, memory)?);
-                Ok::<_, OpenError>((joining, slot))
-            })
-            .await
-            .map_err(io::Error::other)??
-        };
-        let commands = slot
-            .as_ref()
-            .ok_or_else(|| io::Error::other("the document closed"))?
-            .clone();
-        let pipe = self.shared.next_pipe.fetch_add(1, Ordering::Relaxed);
-        let (outgoing, incoming) = mpsc::unbounded_channel();
-        let waiting = Arc::new(AtomicUsize::new(0));
-        let connected = Command::Connect {
-            pipe,
-            viewer,
-            outgoing,
-            waiting: Arc::clone(&waiting),
-        };
-        if commands.send(connected).await.is_err() {
-            return Err(io::Error::other("the document closed").into());
+        let id = self.shared.next_pipe.fetch_add(1, Ordering::Relaxed);
+        if let Some(worker) = slot.as_mut() {
+            if let Some(pipe) = worker.connect(id, viewer.clone()).await {
+                return Ok(pipe);
+            }
+            // An idle timeout or removal won the race with Connect. Wait
+            // for the old writer to release this path before opening it again.
+            worker.join().await;
+            *slot = None;
         }
-        Ok(Pipe {
-            id: pipe,
-            commands,
-            incoming,
-            waiting,
+
+        let folder = self.shared.state.join(name_of(&path));
+        let memory = Arc::clone(&self.shared.memory);
+        // A cancelled opener must leave the writer visible to shutdown.
+        let (_joining, slot) = tokio::task::spawn_blocking(move || {
+            *slot = Some(task::start(path, folder, format, memory)?);
+            Ok::<_, OpenError>((joining, slot))
         })
+        .await
+        .map_err(io::Error::other)??;
+        let closed = || io::Error::other("the document closed");
+        let worker = slot.as_ref().ok_or_else(closed)?;
+        Ok(worker.connect(id, viewer).await.ok_or_else(closed)?)
     }
 
     fn slot(&self, path: &Path) -> Result<Slot, OpenError> {
@@ -139,7 +131,7 @@ impl Documents {
             Arc::get_mut(slot).is_none_or(|slot| {
                 slot.get_mut()
                     .as_ref()
-                    .is_some_and(|task| !task.is_closed())
+                    .is_some_and(|worker| !worker.finished.is_finished())
             })
         });
         if open.len() >= MOST_OPEN {
@@ -159,12 +151,11 @@ impl Documents {
 
     pub async fn close(&self) {
         let _closing = self.shared.lifecycle.write().await;
-        let open = std::mem::take(&mut *self.lock());
-        for slot in open.into_values() {
-            if let Some(commands) = slot.lock().await.take() {
-                finish(commands, ClosedReason::Failed).await;
-            }
+        let open = self.lock().values().cloned().collect::<Vec<_>>();
+        for slot in open {
+            finish(slot, ClosedReason::Failed).await;
         }
+        self.lock().clear();
     }
 
     pub async fn close_for_removal(&self, path: &Path) {
@@ -174,19 +165,50 @@ impl Documents {
         };
         let existing = self.lock().get(&path).cloned();
         if let Some(slot) = existing {
-            let mut entry = slot.lock().await;
-            if let Some(commands) = entry.as_ref() {
-                finish(commands.clone(), ClosedReason::Removed).await;
-                *entry = None;
-            }
+            finish(slot, ClosedReason::Removed).await;
         }
     }
 }
 
-async fn finish(commands: mpsc::Sender<Command>, reason: ClosedReason) {
-    let (done, finished) = tokio::sync::oneshot::channel();
-    if commands.send(Command::Close { reason, done }).await.is_ok() {
-        drop(finished.await);
+async fn finish(slot: Slot, reason: ClosedReason) {
+    let mut entry = slot.lock().await;
+    if let Some(worker) = entry.as_mut() {
+        let _sent = worker.commands.send(Command::Close(reason)).await;
+        worker.join().await;
+        *entry = None;
+    }
+}
+
+impl Worker {
+    async fn join(&mut self) {
+        if let Err(error) = (&mut self.finished).await {
+            tracing::warn!(%error, "the document worker stopped");
+        }
+    }
+
+    async fn connect(&self, id: PipeId, viewer: Viewer) -> Option<Pipe> {
+        let (outgoing, incoming) = mpsc::unbounded_channel();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let (accepted, connected) = tokio::sync::oneshot::channel();
+        self.commands
+            .send(Command::Connect {
+                pipe: id,
+                viewer,
+                outgoing,
+                waiting: Arc::clone(&waiting),
+                accepted,
+            })
+            .await
+            .ok()?;
+        // Build the pipe before waiting so cancellation queues Left too.
+        let pipe = Pipe {
+            id,
+            commands: self.commands.clone(),
+            incoming,
+            waiting,
+        };
+        connected.await.ok()?;
+        Some(pipe)
     }
 }
 
