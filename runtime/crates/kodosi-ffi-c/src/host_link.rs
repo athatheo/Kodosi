@@ -12,8 +12,9 @@ use kodosi_runtime::{
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, error::TrySendError};
 
+use super::pending::Pending;
 use super::{
-    Arc, Bytes, CommandEnvelope, Config, Duration, Error, HashMap, Instance, KODOSI_FFI_BUSY,
+    Arc, Bytes, CommandEnvelope, Config, Duration, Error, Instance, KODOSI_FFI_BUSY,
     KODOSI_FFI_DESER_FAILED, KODOSI_FFI_OK, KODOSI_FFI_PAYLOAD_TOO_LARGE,
     KODOSI_FFI_RUNTIME_STOPPED, KODOSI_FFI_SESSION_NOT_FOUND,
     KODOSI_FFI_TERMINAL_CHECKPOINT_REJECTED, KodosiStartFailure, Mutex, Ordering, State,
@@ -21,20 +22,14 @@ use super::{
 };
 
 const COMMAND_QUEUE: usize = 128;
-const MAX_PENDING: usize = 256;
 const TERMINAL_QUEUE: usize = 64;
 const VIDEO_QUEUE: usize = 4;
 const RECONNECT_FIRST: Duration = Duration::from_millis(250);
 const RECONNECT_LAST: Duration = Duration::from_secs(30);
-const SWEEP: Duration = Duration::from_secs(1);
 fn lost() -> Text {
     kodosi_runtime::text!(
         "The Kodosi host stopped before it answered, and Kodosi did not send the request again."
     )
-}
-
-fn late() -> Text {
-    kodosi_runtime::text!("No answer arrived in time, and Kodosi did not send the request again.")
 }
 
 pub(super) struct Link {
@@ -67,114 +62,6 @@ struct Unacknowledged {
     frames: VecDeque<usize>,
 }
 
-struct Request {
-    operation: &'static str,
-    deadline: tokio::time::Instant,
-}
-
-#[derive(Default)]
-struct Pending {
-    requests: Mutex<HashMap<String, Request>>,
-    scope: Mutex<(Option<String>, u64)>,
-}
-
-impl Pending {
-    fn scoped(&self, mut event: Value) -> Value {
-        let (user, epoch) = lock(&self.scope).clone();
-        event["accountUserId"] = json!(user);
-        event["accountEpoch"] = json!(epoch);
-        event
-    }
-    fn deliver(&self, state: &State, event: Value) {
-        match event.get("type").and_then(Value::as_str) {
-            Some("sharing.approval") => self.wait_for_the_owner(&event),
-            Some("sharing.waiting") => {
-                self.wait_behind(&event);
-                return;
-            }
-            _ => {}
-        }
-        if let Some(request) = event.get("requestId").and_then(Value::as_str) {
-            let kind = event
-                .get("type")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let mut requests = lock(&self.requests);
-            let waiting = if kodosi_runtime::protocol::is_final(kind) {
-                requests.remove(request).is_some()
-            } else {
-                requests.contains_key(request)
-            };
-            drop(requests);
-            if !waiting {
-                return;
-            }
-        }
-        if let Some(epoch) = event.get("accountEpoch").and_then(Value::as_u64) {
-            let user = event
-                .get("accountUserId")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            *lock(&self.scope) = (user, epoch);
-        }
-        state.event(event);
-    }
-    fn wait_for_the_owner(&self, question: &Value) {
-        let Some(operation) = question.get("operation").and_then(Value::as_str) else {
-            return;
-        };
-        let until = tokio::time::Instant::now()
-            + kodosi_runtime::protocol::APPROVAL_WAIT
-            + kodosi_runtime::protocol::answer_time(operation);
-        for request in lock(&self.requests)
-            .values_mut()
-            .filter(|request| request.operation == operation)
-        {
-            request.deadline = request.deadline.max(until);
-        }
-    }
-
-    fn wait_behind(&self, waiting: &Value) {
-        let Some(request) = waiting.get("requestId").and_then(Value::as_str) else {
-            return;
-        };
-        if let Some(entry) = lock(&self.requests).get_mut(request) {
-            entry.deadline = entry.deadline.max(
-                tokio::time::Instant::now()
-                    + kodosi_runtime::protocol::APPROVAL_WAIT
-                    + kodosi_runtime::protocol::answer_time(entry.operation),
-            );
-        }
-    }
-
-    fn refuse(&self, state: &State, request: &str, operation: &str, message: &Value) {
-        let area = operation.split('.').next().unwrap_or(operation);
-        state.event(self.scoped(json!({"type":format!("{area}.error"),
-            "requestId":request,"operation":operation,"message":message})));
-    }
-    fn fail(&self, state: &State, request: &str, message: &Value) {
-        let entry = lock(&self.requests).remove(request);
-        if let Some(entry) = entry {
-            self.refuse(state, request, entry.operation, message);
-        }
-    }
-    fn fail_all(&self, state: &State, message: &Value) {
-        let requests: Vec<_> = lock(&self.requests).drain().collect();
-        for (request, entry) in requests {
-            self.refuse(state, &request, entry.operation, message);
-        }
-    }
-    fn expire(&self, state: &State) {
-        let now = tokio::time::Instant::now();
-        let due: Vec<_> = lock(&self.requests)
-            .extract_if(|_, entry| entry.deadline <= now)
-            .collect();
-        for (request, entry) in due {
-            self.refuse(state, &request, entry.operation, &json!(late()));
-        }
-    }
-}
-
 impl Link {
     pub(super) async fn open(
         config: &Config,
@@ -202,38 +89,12 @@ impl Link {
     }
 
     pub(super) fn command(&self, value: Value, envelope: &CommandEnvelope) -> i32 {
-        let request = envelope.command.request_id().to_owned();
-        let operation = envelope.command.operation();
-        let answered = kodosi_runtime::protocol::answers(operation);
-        if answered {
-            let mut requests = lock(&self.pending.requests);
-            if requests.contains_key(&request) {
-                return KODOSI_FFI_DESER_FAILED;
-            }
-            if requests.len() >= MAX_PENDING {
-                return KODOSI_FFI_BUSY;
-            }
-            requests.insert(
-                request.clone(),
-                Request {
-                    operation,
-                    deadline: tokio::time::Instant::now()
-                        + kodosi_runtime::protocol::answer_time(operation),
-                },
-            );
-        }
-        match self.queue.try_send(value) {
-            Ok(()) => KODOSI_FFI_OK,
-            Err(error) => {
-                if answered {
-                    lock(&self.pending.requests).remove(&request);
-                }
-                match error {
-                    TrySendError::Full(_) => KODOSI_FFI_BUSY,
-                    TrySendError::Closed(_) => KODOSI_FFI_RUNTIME_STOPPED,
-                }
-            }
-        }
+        self.pending
+            .submit(envelope, || match self.queue.try_send(value) {
+                Ok(()) => KODOSI_FFI_OK,
+                Err(TrySendError::Full(_)) => KODOSI_FFI_BUSY,
+                Err(TrySendError::Closed(_)) => KODOSI_FFI_RUNTIME_STOPPED,
+            })
     }
 
     pub(super) fn connect_terminal(
@@ -327,26 +188,16 @@ impl Connected {
 
 impl Runner {
     pub(super) fn spawn(self, instance: &Instance) -> bool {
-        let pending = Arc::clone(&self.pending);
         let state = Arc::clone(&instance.state);
-        let swept = Arc::clone(&instance.state);
-        instance.spawn(async move {
-            let mut tick = tokio::time::interval(SWEEP);
-            loop {
+        self.pending.monitor(instance)
+            && instance.spawn(async move {
+                let cancel = state.cancel.clone();
                 tokio::select! {
                     biased;
-                    () = swept.cancel.cancelled() => return,
-                    _ = tick.tick() => pending.expire(&swept),
+                    () = cancel.cancelled() => {}
+                    () = self.run(&state) => {}
                 }
-            }
-        }) && instance.spawn(async move {
-            let cancel = state.cancel.clone();
-            tokio::select! {
-                biased;
-                () = cancel.cancelled() => {}
-                () = self.run(&state) => {}
-            }
-        })
+            })
     }
 
     async fn run(self, state: &State) {
@@ -695,119 +546,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::{CancellationToken, Gate, KodosiCallbacks, Subscriptions, UserData, c_void};
-
-    unsafe extern "C" fn record(json: *const u8, length: usize, userdata: *mut c_void) {
-        let events = unsafe { &*userdata.cast::<Mutex<Vec<Value>>>() };
-        let json = unsafe { std::slice::from_raw_parts(json, length) };
-        lock(events).push(serde_json::from_slice(json).unwrap());
-    }
-
-    fn recording(events: &Mutex<Vec<Value>>) -> State {
-        State {
-            callbacks: KodosiCallbacks {
-                on_event: Some(record),
-                on_terminal_data: None,
-                on_terminal_control: None,
-                on_terminal_connect_result: None,
-                on_terminal_checkpoint: None,
-                on_video_frame: None,
-                on_video_message: None,
-                on_video_stale: None,
-                on_video_sound: None,
-            },
-            userdata: UserData(std::ptr::from_ref(events).cast_mut().cast()),
-            gate: Gate::default(),
-            serial: Mutex::new(()),
-            cancel: CancellationToken::new(),
-            subscriptions: Mutex::new(Subscriptions::default()),
-            watches: Mutex::new(HashMap::new()),
-        }
-    }
-
-    #[test]
-    fn each_request_hears_one_answer_in_the_current_account() {
-        let events = Mutex::new(Vec::<Value>::new());
-        let state = recording(&events);
-        let pending = Pending::default();
-        let now = tokio::time::Instant::now();
-        for (request, operation, deadline) in [
-            ("asked", "friends.refresh", now + SWEEP),
-            ("waiting", "auth.login.start", now),
-        ] {
-            lock(&pending.requests).insert(
-                request.to_owned(),
-                Request {
-                    operation,
-                    deadline,
-                },
-            );
-        }
-        let answer = json!({"type":"friends.result","requestId":"asked","accountUserId":"me","accountEpoch":7});
-        pending.deliver(
-            &state,
-            json!({"type":"auth.ready","accountUserId":"me","accountEpoch":7,"userId":"me"}),
-        );
-        pending.deliver(&state, answer.clone());
-        pending.deliver(&state, answer.clone());
-        pending.deliver(&state, json!({"type":"friends.result","requestId":"foreign","accountUserId":"me","accountEpoch":7}));
-        pending.expire(&state);
-        pending.deliver(&state, json!({"type":"auth.browser","requestId":"waiting","accountUserId":"me","accountEpoch":7}));
-        let heard = lock(&events).clone();
-        assert_eq!(heard.len(), 3, "{heard:?}");
-        assert_eq!(heard[1], answer);
-        assert_eq!(
-            heard[2],
-            json!({"type":"auth.error","requestId":"waiting","operation":"auth.login.start",
-                "message":late().to_string(),"accountUserId":"me","accountEpoch":7})
-        );
-    }
-
-    #[test]
-    fn a_request_that_the_owner_has_to_allow_waits_as_long_as_the_question() {
-        let events = Mutex::new(Vec::<Value>::new());
-        let state = recording(&events);
-        let pending = Pending::default();
-        let now = tokio::time::Instant::now();
-        for (request, operation) in [
-            ("share", "session.share"),
-            ("list", "friends.refresh"),
-            ("behind", "session.attachProject"),
-        ] {
-            lock(&pending.requests).insert(
-                request.to_owned(),
-                Request {
-                    operation,
-                    deadline: now,
-                },
-            );
-        }
-        pending.deliver(
-            &state,
-            json!({"type":"sharing.approval","approvalId":Uuid::now_v7(),"operation":"session.share",
-                "title":"Share?","message":"Ben gets full control.","confirm":"Share","from":"app",
-                "accountUserId":"me","accountEpoch":7}),
-        );
-        pending.deliver(
-            &state,
-            json!({"type":"sharing.waiting","requestId":"behind","operation":"session.attachProject",
-                "message":"Waiting for an earlier request to end.","accountUserId":"me","accountEpoch":7}),
-        );
-        pending.expire(&state);
-        let mut waiting = lock(&pending.requests).keys().cloned().collect::<Vec<_>>();
-        waiting.sort();
-        assert_eq!(waiting, ["behind", "share"]);
-        let heard = lock(&events).clone();
-        assert_eq!(
-            heard
-                .iter()
-                .map(|event| event["type"].as_str())
-                .collect::<Vec<_>>(),
-            [Some("sharing.approval"), Some("friends.error")],
-            "the wait is not the app's to hear"
-        );
-    }
-
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_app_connects_to_the_host_as_the_app() {
         let storage = tempfile::tempdir().unwrap();

@@ -2,6 +2,7 @@ use kodosi_runtime::{Event, RuntimeHandle};
 use serde_json::Value;
 use tokio::sync::broadcast;
 
+use super::pending::Pending;
 use super::{
     Arc, Bytes, CommandEnvelope, Config, Error, Instance, KODOSI_FFI_OK,
     KODOSI_FFI_RUNTIME_STOPPED, KODOSI_FFI_TERMINAL_CHECKPOINT_REJECTED, KODOSI_START_FAILED,
@@ -11,6 +12,7 @@ use super::{
 
 pub(super) struct Link {
     runtime: RuntimeHandle,
+    pending: Arc<Pending>,
 }
 
 pub(super) struct Runner {
@@ -36,6 +38,7 @@ impl Link {
             start_failure(code, &super::words(error))
         };
         let link = Self {
+            pending: Arc::default(),
             runtime: kodosi_runtime::start(config.clone())
                 .await
                 .map_err(|error| failure(&error))?,
@@ -59,9 +62,11 @@ impl Link {
     }
 
     pub(super) fn command(&self, _value: Value, envelope: &CommandEnvelope) -> i32 {
-        self.runtime
-            .try_send(envelope.clone())
-            .map_or_else(|error| code(&error), |()| KODOSI_FFI_OK)
+        self.pending.submit(envelope, || {
+            self.runtime
+                .try_send(envelope.clone())
+                .map_or_else(|error| code(&error), |()| KODOSI_FFI_OK)
+        })
     }
 
     pub(super) fn connect_terminal(
@@ -168,26 +173,31 @@ impl Runner {
             initial,
             mut events,
         } = self;
-        instance.spawn(async move {
+        let pending = Arc::clone(&instance.link.pending);
+        pending.monitor(instance) && instance.spawn(async move {
+            let deliver = |event: &Event| {
+                if let Ok(value) = serde_json::to_value(event) {
+                    pending.deliver(&state, value);
+                }
+            };
             for event in &initial {
-                deliver(&state, event);
+                deliver(event);
             }
             let Ok(mut direct) = runtime.direct().await else {
                 return;
             };
             loop {
                 tokio::select! {
-                    biased;
                     () = state.cancel.cancelled() => break,
                     event = events.recv() => match event {
-                        Ok(event) if event.reaches(runtime.consumer()) => deliver(&state, &event),
+                        Ok(event) if event.reaches(runtime.consumer()) => deliver(&event),
                         Ok(_) => {}
                         Err(broadcast::error::RecvError::Lagged(skipped)) => {
                             tracing::warn!(skipped, "the app fell behind the runtime's events, so it starts again from a snapshot");
                             match runtime.observe().await {
                                 Ok((snapshot, receiver)) => {
                                     events = receiver;
-                                    for event in &snapshot { deliver(&state, event); }
+                                    for event in &snapshot { deliver(event); }
                                 }
                                 Err(_) => break,
                             }
@@ -195,18 +205,12 @@ impl Runner {
                         Err(broadcast::error::RecvError::Closed) => break,
                     },
                     event = direct.recv() => match event {
-                        Some(event) => deliver(&state, &event),
+                        Some(event) => deliver(&event),
                         None => break,
                     },
                 }
             }
         })
-    }
-}
-
-fn deliver(state: &State, event: &Event) {
-    if let Ok(value) = serde_json::to_value(event) {
-        state.event(value);
     }
 }
 
