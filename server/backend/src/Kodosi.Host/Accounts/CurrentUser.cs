@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using Kodosi.Data;
@@ -64,8 +65,13 @@ public sealed class CurrentUser(KodosiDbContext db, TimeProvider clock)
         }
     }
 
-    public static DateTimeOffset? SignedInAt(ClaimsPrincipal principal) =>
-        long.TryParse(principal.FindFirstValue("auth_time"), out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+    public static DateTimeOffset? SignedInAt(ClaimsPrincipal principal) => ClaimTime(principal, "auth_time");
+    internal static DateTimeOffset? ExpiresAt(ClaimsPrincipal principal) => ClaimTime(principal, "exp");
+
+    private static DateTimeOffset? ClaimTime(ClaimsPrincipal principal, string claim) =>
+        long.TryParse(principal.FindFirstValue(claim), CultureInfo.InvariantCulture, out var seconds)
+            && seconds >= DateTimeOffset.MinValue.ToUnixTimeSeconds() && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
 
     public static void RequireRecentSignIn(DateTimeOffset? signedInAt, DateTimeOffset now, string refusal)
     {

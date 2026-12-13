@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Kodosi.Accounts;
 using Kodosi.TerminalConnections;
 
@@ -29,8 +28,8 @@ internal static class DeviceEndpoints
         });
         api.MapPost("/me/connections/renew", (DeviceCaller caller, HttpContext context, ConnectionDirectory connections) =>
         {
-            if (!long.TryParse(context.User.FindFirstValue("exp"), out var expires)) return Results.Unauthorized();
-            connections.Renew(caller.User.Id, caller.Device.Id, DateTimeOffset.FromUnixTimeSeconds(expires));
+            if (CurrentUser.ExpiresAt(context.User) is not { } expires) return Results.Unauthorized();
+            connections.Renew(caller.User.Id, caller.Device.Id, expires);
             return Results.NoContent();
         });
         api.MapPost("/me/identity/reset", async (DeviceService.ResetRequest body, SignedIn me, HttpContext context, DeviceService devices, CancellationToken ct) =>

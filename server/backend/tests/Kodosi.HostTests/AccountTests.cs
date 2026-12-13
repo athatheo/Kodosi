@@ -22,6 +22,17 @@ public sealed class AccountTests(PostgresFixture postgres)
     };
 
     [Fact]
+    public void InvalidSignInTimesAreTreatedAsMissing()
+    {
+        foreach (var value in new[] { "unknown", "253402300800", "9223372036854775807", "-9223372036854775808" })
+        {
+            var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time", value), new Claim("exp", value)]));
+            Assert.Null(CurrentUser.SignedInAt(user));
+            Assert.Null(CurrentUser.ExpiresAt(user));
+        }
+    }
+
+    [Fact]
     public async Task NamesAndDeviceLabelsLoseTheInvisibleCharactersThatReorderOrHideLetters()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -12,9 +12,12 @@ internal sealed class DeviceConnection : IAsyncDisposable
     private const long QueueBytes = 2 * RelayQueueBytes;
     private const WebSocketCloseStatus ServiceRestart = (WebSocketCloseStatus)1012;
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(2);
+    // The largest finite delay supported by a .NET timer.
+    private const long MaxDelayMs = uint.MaxValue - 1;
     private readonly Channel<Outgoing> queue = Channel.CreateUnbounded<Outgoing>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource stopped = new();
-    private readonly CancellationTokenSource expired;
+    private readonly CancellationTokenSource expired = new();
+    private readonly ITimer expiryTimer;
     private readonly Lock expirySync = new();
     private readonly Lock stopSync = new();
     private readonly RelayBudget relays;
@@ -27,7 +30,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
     private long backlogSince;
     private int closing;
     private int stopping;
-    private bool expiryDisposed;
+    private bool expiryEnded;
     private bool stopDisposed;
 
     public DeviceConnection(WebSocket socket, Guid userId, string deviceId, RelayBudget relays, TimeProvider clock, bool hosts = false)
@@ -35,7 +38,8 @@ internal sealed class DeviceConnection : IAsyncDisposable
         Socket = socket; UserId = userId; DeviceId = deviceId; Hosts = hosts;
         this.relays = relays;
         this.clock = clock;
-        expired = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock);
+        expiryTimer = clock.CreateTimer(static state => ((DeviceConnection)state!).CheckExpiry(), this,
+            Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         heard = clock.GetTimestamp();
         writer = WriteAsync();
     }
@@ -60,11 +64,35 @@ internal sealed class DeviceConnection : IAsyncDisposable
     {
         lock (expirySync)
         {
-            if (expiryDisposed || Volatile.Read(ref stopping) != 0 || value <= expires) return;
+            if (expiryEnded || Volatile.Read(ref stopping) != 0 || value <= expires) return;
             expires = value;
-            var remaining = value - clock.GetUtcNow();
-            expired.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+            ScheduleExpiry(value - clock.GetUtcNow());
         }
+    }
+
+    private void ScheduleExpiry(TimeSpan remaining)
+    {
+        var delay = Math.Clamp((long)Math.Ceiling(remaining.TotalMilliseconds), 0, MaxDelayMs);
+        expiryTimer.Change(TimeSpan.FromMilliseconds(delay), Timeout.InfiniteTimeSpan);
+    }
+
+    private void CheckExpiry()
+    {
+        lock (expirySync)
+        {
+            if (expiryEnded || Volatile.Read(ref stopping) != 0) return;
+            // A renewal can arrive while the previous timer callback is queued.
+            var remaining = expires - clock.GetUtcNow();
+            if (remaining > TimeSpan.Zero)
+            {
+                ScheduleExpiry(remaining);
+                return;
+            }
+            expiryEnded = true;
+        }
+        // A cancellation callback can remove the socket from the directory
+        // that holds its own lock while renewing us.
+        expired.Cancel();
     }
 
     public bool Send(byte[] message)
@@ -169,11 +197,9 @@ internal sealed class DeviceConnection : IAsyncDisposable
     {
         Abort();
         await writer;
-        lock (expirySync)
-        {
-            expiryDisposed = true;
-            expired.Dispose();
-        }
+        lock (expirySync) expiryEnded = true;
+        await expiryTimer.DisposeAsync();
+        expired.Dispose();
         lock (stopSync)
         {
             stopDisposed = true;
