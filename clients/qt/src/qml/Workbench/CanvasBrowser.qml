@@ -41,7 +41,7 @@ Item {
         : adblockPaused ? qsTr("Paused on this site")
         : blockedCount > 0 ? qsTr("%n blocked", "", blockedCount)
         : qsTr("Nothing blocked")
-    readonly property string fileRequest: parts.chooser ? (parts.chooser.id || "legacy") : ""
+    readonly property string fileRequest: parts.chooser?.id ?? ""
     property string picking: ""
 
     signal asking(string words)

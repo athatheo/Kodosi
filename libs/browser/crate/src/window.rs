@@ -507,7 +507,6 @@ struct Seat {
     decoders: Vec<Decoder>,
     anchors: bool,
     still_since: Option<Instant>,
-    needs_chooser_id: bool,
     listener: Option<(u32, Instant)>,
 }
 
@@ -643,7 +642,7 @@ enum Navigation {
 struct Control {
     viewer: String,
     selection: Option<Selection>,
-    deadline: Instant,
+    deadline: tokio::time::Instant,
     navigation: Option<Navigation>,
 }
 
@@ -652,7 +651,7 @@ impl Control {
         Self {
             viewer: viewer.to_owned(),
             selection: None,
-            deadline: Instant::now(),
+            deadline: tokio::time::Instant::now(),
             navigation: None,
         }
     }
@@ -1027,7 +1026,6 @@ impl Live {
                         decoders: Vec::new(),
                         anchors: false,
                         still_since: None,
-                        needs_chooser_id: false,
                         listener: None,
                     },
                 );
@@ -1190,7 +1188,6 @@ impl Live {
                     && seat.number != waiting.seat
                 {
                     waiting.seat = seat.number;
-                    seat.needs_chooser_id = true;
                     true
                 } else {
                     false
@@ -1751,7 +1748,7 @@ impl Live {
         if let Some(control) = &mut self.control {
             control.navigation = None;
             control.selection = Some(selection);
-            control.deadline = Instant::now() + ATTACH_LIMIT;
+            control.deadline = tokio::time::Instant::now() + ATTACH_LIMIT;
             self.send_navigation();
         }
     }
@@ -1782,7 +1779,7 @@ impl Live {
         if control.navigation.is_none() || matches!(navigation, Navigation::Open(_)) {
             control.navigation = Some(navigation);
             if control.selection.is_none() {
-                control.deadline = Instant::now() + ATTACH_LIMIT;
+                control.deadline = tokio::time::Instant::now() + ATTACH_LIMIT;
             }
         }
         self.send_navigation();
@@ -1804,7 +1801,7 @@ impl Live {
         if control.selection.is_none() && control.navigation.is_none() {
             return;
         }
-        if Instant::now() >= control.deadline {
+        if tokio::time::Instant::now() >= control.deadline {
             self.cancel_navigation();
             return;
         }
@@ -1960,7 +1957,7 @@ impl Live {
             }
             Act::Choose { menu, choice } => self.choose(viewer, menu, choice),
             Act::Dialog { accept, text } => self.answer_dialog(accept, text),
-            Act::Files { chooser, paths } => self.give_files(viewer, chooser.as_deref(), &paths),
+            Act::Files { chooser, paths } => self.give_files(viewer, &chooser, &paths),
             Act::Adblock { enabled, site } => self.set_adblock(site, enabled),
         }
     }
@@ -2147,16 +2144,7 @@ impl Live {
     }
 
     fn dismiss_chooser(&mut self) {
-        if let Some(waiting) = self.chooser.take() {
-            // Older viewers do not echo a chooser ID. Once two requests
-            // can overlap, an untagged reply on that pipe is ambiguous.
-            if let Some(seat) = self
-                .seats
-                .values_mut()
-                .find(|seat| seat.number == waiting.seat)
-            {
-                seat.needs_chooser_id = true;
-            }
+        if self.chooser.take().is_some() {
             self.dirty = true;
         }
     }
@@ -2182,14 +2170,12 @@ impl Live {
         self.dirty = true;
     }
 
-    fn give_files(&mut self, viewer: &str, chooser: Option<&str>, keys: &[String]) {
+    fn give_files(&mut self, viewer: &str, chooser: &str, keys: &[String]) {
         let Some(waiting) = &self.chooser else { return };
         let Some(seat) = self.seats.get(viewer) else {
             return;
         };
-        if !self.in_control(viewer)
-            || waiting.seat != seat.number
-            || chooser.map_or(seat.needs_chooser_id, |id| id != waiting.chooser.id)
+        if !self.in_control(viewer) || waiting.seat != seat.number || chooser != waiting.chooser.id
         {
             return;
         }
@@ -2507,7 +2493,7 @@ mod tests {
         .await;
     }
 
-    async fn open_chooser(live: &mut Live, node: i64) {
+    async fn open_chooser(live: &mut Live, node: i64, several: bool) {
         live.engine
             .attached(&json!({"sessionId":"page","targetInfo":{"targetId":"tab"}}));
         live.tabs(
@@ -2526,7 +2512,7 @@ mod tests {
         live.handle(Event::Chooser {
             session: "page".to_owned(),
             node,
-            several: true,
+            several,
         })
         .await;
         live.publish();
@@ -2537,10 +2523,10 @@ mod tests {
         let mut live = live();
         let ana = watching(&mut live, "ana").await;
         let bob = watching(&mut live, "bob").await;
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         let first = serde_json::to_value(newest(&ana).unwrap().chooser.unwrap()).unwrap();
         assert!(newest(&bob).unwrap().chooser.is_none());
-        open_chooser(&mut live, 2).await;
+        open_chooser(&mut live, 2, true).await;
         let second = serde_json::to_value(newest(&ana).unwrap().chooser.unwrap()).unwrap();
         let cancel = |id: &serde_json::Value| json!({"kind": "files", "chooser": id, "paths": []});
         say(&mut live, "ana", cancel(&first["id"])).await;
@@ -2558,11 +2544,11 @@ mod tests {
         let mut live = live();
         let _ana = watching(&mut live, "ana").await;
         let bob = watching(&mut live, "bob").await;
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         press(&mut live, "bob").await;
         live.publish();
         assert!(newest(&bob).unwrap().chooser.is_none());
-        open_chooser(&mut live, 2).await;
+        open_chooser(&mut live, 2, true).await;
         let other = watching(&mut live, "bob").await;
         assert!(newest(&other).unwrap().chooser.is_none());
     }
@@ -2587,7 +2573,7 @@ mod tests {
         let mut live = live();
         let _ana = watching(&mut live, "ana").await;
         assert!(offer(&mut live, &a).await.is_none());
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         let key_a = offer(&mut live, &a).await.unwrap();
         let key_b = offer(&mut live, &b).await.unwrap();
         let waiting = live.chooser.as_ref().unwrap();
@@ -2597,20 +2583,34 @@ mod tests {
         assert_eq!(waiting.selected(&keys).unwrap(), [b.as_path(), a.as_path()]);
         assert!(waiting.selected(&[key_a.clone(), key_a.clone()]).is_none());
         assert!(waiting.selected(&[a.display().to_string()]).is_none());
-        live.chooser.as_mut().unwrap().chooser.several = false;
-        assert!(live.chooser.as_ref().unwrap().selected(&keys).is_none());
-        say(&mut live, "ana", json!({"kind":"files","paths":[key_a]})).await;
-        assert!(
-            live.chooser.is_none(),
-            "an older viewer can complete an unambiguous request"
-        );
+        let id = waiting.chooser.id.clone();
+        say(
+            &mut live,
+            "ana",
+            json!({"kind":"files", "chooser":id, "paths":keys}),
+        )
+        .await;
+        assert!(live.chooser.is_none());
 
-        open_chooser(&mut live, 2).await;
-        assert!(live.chooser.as_ref().unwrap().selected(&keys).is_none());
-        let old = offer(&mut live, &a).await.unwrap();
-        open_chooser(&mut live, 3).await;
+        open_chooser(&mut live, 2, false).await;
         let id = live.chooser.as_ref().unwrap().chooser.id.clone();
-        say(&mut live, "ana", json!({"kind":"files","paths":[]})).await;
+        let old = offer(&mut live, &a).await.unwrap();
+        let second = offer(&mut live, &b).await.unwrap();
+        say(
+            &mut live,
+            "ana",
+            json!({"kind":"files", "chooser":id, "paths":[old, second]}),
+        )
+        .await;
+        assert!(live.chooser.is_some());
+        open_chooser(&mut live, 3, true).await;
+        let id = live.chooser.as_ref().unwrap().chooser.id.clone();
+        assert!(
+            serde_json::from_value::<ToWindow>(
+                json!({"type":"input", "input":{"kind":"files","paths":[]}})
+            )
+            .is_err()
+        );
         say(
             &mut live,
             "ana",
@@ -2632,17 +2632,17 @@ mod tests {
     async fn file_chooser_expires_on_navigation_or_an_agent_taking_over() {
         let mut live = live();
         let _ana = watching(&mut live, "ana").await;
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         let mut next = live.reported.clone();
         next[0].address = "about:blank#new".to_owned();
         live.tabs(next, Some(1));
         assert!(live.chooser.is_none());
-        open_chooser(&mut live, 2).await;
+        open_chooser(&mut live, 2, true).await;
         live.driven(false);
         assert!(live.chooser.is_some());
         live.driven(true);
         assert!(live.chooser.is_none());
-        open_chooser(&mut live, 3).await;
+        open_chooser(&mut live, 3, true).await;
         assert!(live.chooser.is_none());
     }
 
@@ -2651,7 +2651,7 @@ mod tests {
         let mut live = live();
         let phone = watching_of(&mut live, "old", "ana").await;
         let other = watching(&mut live, "bob").await;
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         let id = newest(&phone).unwrap().chooser.unwrap().id;
         live.handle(Event::Leave {
             viewer: phone.viewer.clone(),
@@ -3177,7 +3177,7 @@ mod tests {
         let mut live = live();
         let ana = watching(&mut live, "ana").await;
         let bob = watching(&mut live, "bob").await;
-        open_chooser(&mut live, 1).await;
+        open_chooser(&mut live, 1, true).await;
         live.copy("notes");
         live.new_icons.insert("1".into(), "icon".into());
         live.publish();
@@ -3379,7 +3379,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_pending_switch_never_pastes_into_the_old_page_or_replays_after_timeout() {
         let mut live = live();
         let (engine, _commands, mut messages) = Engine::idle_with_queues();
@@ -3396,7 +3396,7 @@ mod tests {
         live.input("phone", paste());
         navigate(&mut live);
         assert!(messages.try_recv().is_err());
-        live.control.as_mut().unwrap().deadline = Instant::now();
+        tokio::time::advance(ATTACH_LIMIT).await;
         live.tabs(tabs, Some(2));
         live.tick();
         assert!(messages.try_recv().is_err());
