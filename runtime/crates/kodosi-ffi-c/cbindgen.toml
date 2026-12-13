@@ -3,8 +3,14 @@ pragma_once = true
 cpp_compat = true
 include_guard = "KODOSI_RUNTIME_H"
 documentation = false
+after_includes = """
+#if defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+#define KODOSI_VIEWER_TALK
+#endif
+"""
 
 [defines]
+"feature = talk" = "KODOSI_VIEWER_TALK"
 "target_os = android" = "__ANDROID__"
 "target_os = linux" = "__linux__"
 "target_os = windows" = "_WIN32"

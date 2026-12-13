@@ -51,26 +51,6 @@ impl Viewer {
         self.chat.watched()
     }
 
-    #[cfg(feature = "talk")]
-    pub(crate) fn conversation(&self) -> Option<String> {
-        self.chat.conversation().map(|open| open.id.clone())
-    }
-
-    #[cfg(feature = "talk")]
-    pub(crate) fn works_on(&self, turn: &str) -> bool {
-        self.chat.works_on(turn)
-    }
-
-    #[cfg(feature = "talk")]
-    pub(crate) fn awaits(&self, turn: &str) -> bool {
-        self.chat.awaits(turn)
-    }
-
-    #[cfg(feature = "talk")]
-    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
-        self.chat.take_back_turn(turn, out)
-    }
-
     #[cfg_attr(
         feature = "host",
         expect(dead_code, reason = "a computer runs the engine")
@@ -186,5 +166,24 @@ impl Viewer {
     )]
     pub(crate) fn page(&self, before: &str) -> DosiPage {
         self.chat.page(before)
+    }
+}
+
+#[cfg(all(feature = "talk", not(feature = "host")))]
+impl Viewer {
+    pub(crate) fn conversation(&self) -> Option<String> {
+        self.chat.conversation().map(|open| open.id.clone())
+    }
+
+    pub(crate) fn works_on(&self, turn: &str) -> bool {
+        self.chat.works_on(turn)
+    }
+
+    pub(crate) fn awaits(&self, turn: &str) -> bool {
+        self.chat.awaits(turn)
+    }
+
+    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+        self.chat.take_back_turn(turn, out)
     }
 }
