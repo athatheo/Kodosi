@@ -553,6 +553,13 @@ impl Flow {
                     // Remember a full pipe even if it drains before the next rate decision.
                     seat.pipe_full |= waiting >= QUEUED_MOST;
                     seat.fall(now);
+                    // When the pipe fills again right after a repair, another
+                    // anchor can cost everyone a keyframe. Back off for at most
+                    // one refresh interval while others are still moving.
+                    if seat.holds == Holds::Gap {
+                        seat.anchor_after =
+                            seat.key_after.map(|after| after.min(now + KEYFRAME_FLOOR));
+                    }
                 }
                 if kind == FrameKind::Key {
                     seat.holds = Holds::Nothing;
@@ -1251,6 +1258,44 @@ mod tests {
         send(&mut flow, 4, FrameKind::Delta, motion);
         flow.ack("controller", 4, motion);
         assert_eq!(flow.ask(motion + UNCHANGED_EVERY, none), Some(Ask::Recover));
+    }
+
+    fn overloaded_observer() -> (Flow, Instant) {
+        let start = Instant::now();
+        let mut flow = flow_with(&["controller", "observer"], start);
+        flow.frame(1, FrameKind::Key, Some(10), 100, start, none);
+        for viewer in ["controller", "observer"] {
+            flow.ack(viewer, 1, start);
+        }
+        let full = |viewer: &str| if viewer == "observer" { QUEUED_MOST } else { 0 };
+        let first = after(start, 20);
+        flow.frame(2, FrameKind::Delta, None, 100, first, full);
+        assert_eq!(flow.ask(first, none), Some(Ask::Recover));
+        let repair = after(start, 40);
+        send(&mut flow, 3, FrameKind::Anchor, repair);
+        flow.ack("observer", 3, repair);
+        flow.ack("controller", 3, repair);
+
+        // Its pipe filled again immediately after accepting the repair.
+        flow.frame(4, FrameKind::Delta, None, 100, after(start, 60), full);
+        (flow, first + ANCHOR_FLOOR)
+    }
+
+    #[test]
+    fn an_overloaded_observer_cannot_force_continuous_anchor_repairs() {
+        let (mut flow, moving) = overloaded_observer();
+        let next = send(&mut flow, 5, FrameKind::Delta, moving);
+        assert_eq!(next.to, ["controller"]);
+        assert_eq!(next.ask, None);
+        assert_eq!(flow.ask(moving + UNCHANGED_EVERY, none), Some(Ask::Recover));
+    }
+
+    #[test]
+    fn taking_control_releases_the_observers_anchor_backoff() {
+        let (mut flow, moving) = overloaded_observer();
+        send(&mut flow, 5, FrameKind::Delta, moving);
+        flow.steer(Some("observer"), moving);
+        assert_eq!(flow.ask(moving, none), Some(Ask::Recover));
     }
 
     #[test]
