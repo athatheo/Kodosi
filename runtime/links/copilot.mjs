@@ -2,7 +2,7 @@ import { joinSession } from '@microsoft/copilot-sdk/extension'
 import fs from 'node:fs'
 import http from 'node:http'
 
-import { MOST_BATCH, brief, display, nextBatch, optional } from './chat.mjs'
+import { MOST_BATCH, brief, display, mcpInput, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -27,6 +27,7 @@ const READ = {
   'assistant.reasoning': ['reasoningId', 'content'],
   'assistant.turn_start': ['turnId'],
   'assistant.turn_end': ['turnId'],
+  'assistant.idle': ['aborted'],
   'assistant.server_tool_progress': ['kind', 'outputIndex', 'status'],
   'assistant.service_tier_wait': ['turnId', 'discardedMessageIds', 'discardedReasoningIds'],
   'session.compaction_start': ['compactionAttemptId', 'trigger'],
@@ -151,11 +152,7 @@ function shaped(event, assets) {
     } else if (field === 'result' && event.type === 'permission.completed') {
       data.result = { kind: typeof raw.result?.kind === 'string' ? raw.result.kind : undefined }
     } else if (field === 'arguments' && (raw.mcpServerName || raw.mcpToolName || raw.mcpServerDisplayName)) {
-      data.arguments = {}
-      for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
-        const value = raw.arguments?.[key]
-        if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) data.arguments[key] = display(value, key === 'url' ? 2048 : 400)
-      }
+      data.arguments = mcpInput(raw.arguments)
     } else {
       data[field] = brief(raw[field])
     }
@@ -570,10 +567,10 @@ if (socket && sessionId) {
     }
     if (event && event.type === 'session.todos_changed' && !early) readTasks()
     if (event && event.type === 'session.session_limits_changed' && !early) readCredits()
-    if (event && event.type === 'session.idle') {
+    if (!event?.agentId && (event?.type === 'assistant.idle' || event?.type === 'session.idle')) {
       idle += 1
       steered.clear()
-      if (!early) {
+      if (!early && event.type === 'session.idle') {
         readQuota()
         readCredits()
       }

@@ -100,6 +100,18 @@ impl Activity {
 }
 
 impl ChatTool {
+    // A shell may keep producing output after the foreground answer. The
+    // provider decides when that can happen. A later turn does not own it.
+    fn end_turn(&mut self, commands_continue: bool) {
+        if let Some(ToolDetail::Command { background, .. }) = &mut self.detail {
+            *background = commands_continue && self.state == ToolState::Running;
+            if *background {
+                return;
+            }
+        }
+        self.state = ToolState::Stopped;
+    }
+
     pub(super) fn hosted(name: &str, kind: ToolKind, state: ToolState) -> Self {
         Self {
             name: start_of(name, MOST_TARGET).to_owned(),
@@ -157,6 +169,12 @@ pub(super) struct History<'a> {
 }
 
 impl History<'_> {
+    pub(super) fn before(&mut self, id: &str) {
+        if let Some(index) = self.live.iter().position(|item| item.id == id) {
+            self.gaps.push((None, index));
+        }
+    }
+
     pub(super) fn after(&mut self, id: &str) {
         let last = self.gaps.last().map_or(0, |(_, index)| *index);
         if let Some(offset) = self.live[last..].iter().position(|item| item.id == id) {
@@ -584,6 +602,30 @@ impl Chat {
         }
     }
 
+    // Complete each live row once. The provider knows which jobs outlive this turn.
+    pub(super) fn finish_open(
+        &mut self,
+        commands_continue: bool,
+        mut include: impl FnMut(&str, &ChatTool) -> bool,
+    ) {
+        for index in 0..self.items.len() {
+            let item = &mut self.items[index];
+            match &mut item.body {
+                ChatBody::Text { live, .. } | ChatBody::Reasoning { live, .. } if *live => {
+                    *live = false
+                }
+                ChatBody::Tool { tool } if tool.state.is_open() && include(&item.id, tool) => {
+                    self.activity_dirty |= tool.kind == ToolKind::Agent || tool.in_background();
+                    tool.end_turn(commands_continue);
+                    self.activity_dirty |= tool.in_background();
+                }
+                _ => continue,
+            }
+            let item = item.clone();
+            self.publish(item);
+        }
+    }
+
     pub(super) fn finish_text(&mut self, id: &str) {
         let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
             return;
@@ -633,6 +675,14 @@ impl Chat {
             self.activity = next;
         }
         &self.activity
+    }
+
+    // Claude reports its own count, which includes jobs outside the visible history.
+    pub(super) fn count_background_commands(&mut self) {
+        let background = self.activity().background;
+        if self.facts.background != background {
+            self.change_facts(|facts| facts.background = background);
+        }
     }
 
     pub(super) fn asks(&self) -> &[OpenAsk] {
