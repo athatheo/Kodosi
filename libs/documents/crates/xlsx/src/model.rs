@@ -211,6 +211,9 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     rename_all_fields = "camelCase"
 )]
 pub enum Change {
+    DateSystem {
+        date1904: bool,
+    },
     Cells {
         sheet: String,
         cells: Vec<CellChange>,

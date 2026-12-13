@@ -141,6 +141,33 @@ fn the_editor_and_queries_use_the_workbooks_dates_after_saving() {
 }
 
 #[test]
+fn only_an_outside_workbook_change_can_switch_the_calendar() {
+    let mut model = read(&xlsx_file());
+    let file = xlsx_file_with(
+        &SHEET.replace(" x14ac:custom=\"kept\"", " ht=\"20\""),
+        &WORKBOOK.replace("<sheets>", r#"<workbookPr date1904="true"/><sheets>"#),
+        STYLES,
+    );
+    let changes = Xlsx::compare(&model, &read(&file));
+    assert!(
+        Xlsx::sendable(&Change::Group {
+            changes: changes.clone()
+        })
+        .is_err()
+    );
+    for update in changes {
+        change(&mut model, update);
+    }
+    assert_eq!(Xlsx::snapshot(&model).0["date1904"], true);
+    ops(&mut model, vec![set_formula("C1", "DATE(2011,7,5)")]).unwrap();
+    let again = read(&saved(&model, &file));
+    assert_eq!(
+        Xlsx::snapshot(&again).0["sheets"][0]["cells"]["0"]["2"]["value"],
+        39267.0
+    );
+}
+
+#[test]
 fn an_edit_changes_one_cell_and_the_results_that_follow_it() {
     let file = xlsx_file();
     let mut model = read(&file);

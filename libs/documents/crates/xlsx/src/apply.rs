@@ -180,6 +180,7 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             within([frozen.left.saturating_add(frozen.columns)], false)?;
             sheet_with_cells(model, sheet)?.frozen = frozen;
         }
+        Change::DateSystem { date1904 } => model.dates_from_1904 = *date1904,
         Change::Group { changes } => {
             for change in changes {
                 apply_one(model, change)?;
@@ -314,6 +315,11 @@ fn moved_keys<Value: Clone>(lines: &BTreeMap<u32, Value>, shift: Shift) -> BTree
 
 pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
     let mut changes = Vec::new();
+    if from.dates_from_1904 != to.dates_from_1904 {
+        changes.push(Change::DateSystem {
+            date1904: to.dates_from_1904,
+        });
+    }
     for sheet in &to.sheets {
         let Some(old) = from.sheet(&sheet.id) else {
             changes.push(Change::AddSheet {

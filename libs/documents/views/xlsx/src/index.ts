@@ -431,6 +431,7 @@ class XlsxEditor implements Editor, Pictures {
   private here: Place | null = null;
   private placeWaits = false;
   private editing: EditedCell | null = null;
+  private datesChanged = false;
   private held: Ordered[] = [];
   private links: SheetLink[] = [];
   private canEdit = false;
@@ -494,6 +495,7 @@ class XlsxEditor implements Editor, Pictures {
     });
     this.univer = made;
     this.editing = null;
+    this.datesChanged = false;
     this.held = [];
     this.marks.replaceChildren();
     this.marked.clear();
@@ -781,7 +783,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   batch(): unknown | null {
-    return this.held.length > 0 ? null : batchOf(this.outbox.next());
+    return this.datesChanged || this.held.length > 0 ? null : batchOf(this.outbox.next());
   }
 
   private run(mutations: Mutation[]): void {
@@ -1061,11 +1063,20 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
+  // Univer sets the date system when it creates the workbook and formula
+  // worker. Finish the open cell first so its edit joins the outbox.
+  get needsSnapshot(): boolean {
+    return this.datesChanged && !this.editing;
+  }
+
   apply(changed: Changed, own: boolean): void {
+    const change = changed.body as Change | { kind: "dateSystem" };
     if (own) {
       this.outbox.answered();
       if (this.placeWaits) this.sendPlace();
-    } else this.receive({ rev: changed.rev, change: changed.body as Change });
+    } else if (change.kind === "dateSystem") {
+      this.datesChanged = true;
+    } else this.receive({ rev: changed.rev, change });
     this.rev = changed.rev;
   }
 

@@ -28,6 +28,14 @@ impl Format for Xlsx {
         Snapshot(model.snapshot())
     }
 
+    fn sendable(change: &Change) -> Result<(), String> {
+        match change {
+            Change::DateSystem { .. } => Err("The date system comes from the workbook.".to_owned()),
+            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
+            _ => Ok(()),
+        }
+    }
+
     fn apply(
         model: &mut Model,
         change: Change,

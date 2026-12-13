@@ -328,6 +328,32 @@ test("a reconnect that changes access reloads the editor before sending queued e
   }
 });
 
+test("a workbook setting can request a snapshot even on a read-only reconnect", async () => {
+  class Workbook extends OutboxEditor {
+    needsSnapshot = false;
+
+    override apply(): void {
+      this.needsSnapshot = true;
+    }
+  }
+  const editor = new Workbook();
+  const client = new Client();
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver(joined(0, 0, 7, false));
+  const next = new TestPipe();
+  client.attach(next);
+  await next.deliver({
+    ...joined(1, 0, 7, false),
+    catchup: {
+      kind: "missed",
+      changes: [{ client: "file", author: "File", rev: 1, seq: 0, body: { kind: "dateSystem" } }],
+    },
+  });
+  expect(next.sent.at(-1)).toMatchObject({ type: "join", epoch: 0 });
+});
+
 test("an unsent edit waits through a read-only recovery view", async () => {
   const editor = new OutboxEditor();
   const client = new Client();
