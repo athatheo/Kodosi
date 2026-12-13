@@ -648,10 +648,7 @@ impl Display {
         Ok(config)
     }
 
-    pub(super) fn alignment(&self, profile: c_int, entrypoint: c_int) -> (usize, usize) {
-        let Ok(config) = self.create_config(profile, entrypoint, &[]) else {
-            return (1, 1);
-        };
+    pub(super) fn alignment(&self, config: Id) -> (usize, usize) {
         let mut count: c_uint = 0;
         // SAFETY: without a list, libva only counts the attributes.
         let counted = unsafe {
@@ -675,7 +672,6 @@ impl Display {
                     &raw mut count,
                 )
             } == SUCCESS;
-        self.destroy_config(config);
         attributes
             .iter()
             .take(if listed { count as usize } else { 0 })

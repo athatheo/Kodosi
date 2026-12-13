@@ -7,7 +7,7 @@ mod va;
 
 use std::{
     ffi::c_int,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Instant,
 };
@@ -27,13 +27,80 @@ use crate::{
     retry_after,
 };
 
-struct Gpu {
-    node: PathBuf,
+// Check the same combination of features that the encoder will request.
+const ENCODING: [va::ConfigAttribute; 3] = [
+    va::ConfigAttribute {
+        kind: va::ATTRIBUTE_FORMAT,
+        value: va::FORMAT_YUV420,
+    },
+    va::ConfigAttribute {
+        kind: va::ATTRIBUTE_RATE_CONTROL,
+        value: va::CONSTANT_QUANTIZER,
+    },
+    va::ConfigAttribute {
+        kind: va::ATTRIBUTE_PACKED_HEADERS,
+        value: va::PACKED_SEQUENCE | va::PACKED_SLICE,
+    },
+];
+
+fn modes(
+    offered: Vec<c_int>,
+    mut attributes: impl FnMut(c_int) -> Option<[u32; ENCODING.len()]>,
+) -> impl Iterator<Item = c_int> {
+    // Low-power and standard encoders can expose different features on the same GPU.
+    [va::ENCODE_LOW_POWER, va::ENCODE]
+        .into_iter()
+        .filter(move |mode| offered.contains(mode))
+        .filter(move |&mode| {
+            attributes(mode).is_some_and(|values| {
+                values
+                    .into_iter()
+                    .zip(ENCODING)
+                    .all(|(value, required)| value & required.value == required.value)
+            })
+        })
+}
+
+fn probe<T>(
+    display: &Display,
+    profile: c_int,
+    inspect: impl Fn(c_int, va::Id) -> Option<T>,
+) -> Option<T> {
+    let attributes = |mode| display.attributes(profile, mode, ENCODING.map(|attr| attr.kind));
+    modes(display.entrypoints(profile), attributes).find_map(|mode| {
+        let config = display.create_config(profile, mode, &ENCODING).ok()?;
+        let result = inspect(mode, config);
+        display.destroy_config(config);
+        result
+    })
+}
+
+pub(crate) struct Gpu {
+    display: Arc<Display>,
     h264: c_int,
     hevc: Option<hevc::Capabilities>,
 }
 
 impl Gpu {
+    fn open(node: &Path) -> Option<Self> {
+        let display = Display::open(node)?;
+        if !display
+            .entrypoints(va::NO_PROFILE)
+            .contains(&va::VIDEO_PROCESSING)
+        {
+            return None;
+        }
+        let h264 = probe(&display, va::H264_HIGH, |mode, _| Some(mode))?;
+        let hevc = probe(&display, va::HEVC_MAIN, |mode, config| {
+            hevc::capabilities(&display, mode, config)
+        });
+        Some(Self {
+            display: Arc::new(display),
+            h264,
+            hevc,
+        })
+    }
+
     fn encodes(&self, codec: Codec) -> Codec {
         match codec {
             Codec::Hevc if self.hevc.is_some() => Codec::Hevc,
@@ -50,61 +117,47 @@ impl Gpu {
     }
 }
 
-fn gpu() -> Option<&'static Gpu> {
-    static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
-    GPU.get_or_init(|| {
-        let mut nodes: Vec<PathBuf> = std::fs::read_dir("/dev/dri")
-            .ok()?
-            .filter_map(|entry| Some(entry.ok()?.path()))
-            .filter(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("renderD"))
-            })
-            .collect();
-        nodes.sort();
-        nodes.into_iter().find_map(|node| {
-            let display = Display::open(&node)?;
-            let converts = display
-                .entrypoints(va::NO_PROFILE)
-                .contains(&va::VIDEO_PROCESSING);
-            let h264 = h264::entrypoint(&display).filter(|_| converts)?;
-            let hevc = hevc::capabilities(&display);
-            Some(Gpu { node, h264, hevc })
+pub(crate) fn open() -> Option<Gpu> {
+    let mut nodes: Vec<PathBuf> = std::fs::read_dir("/dev/dri")
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("renderD"))
+        })
+        .collect();
+    nodes.sort();
+    // A session can switch codecs without replacing its imported surfaces.
+    // Prefer one device that can do both, preserving node order for ties.
+    let mut devices = nodes.iter().filter_map(|node| Gpu::open(node));
+    let first = devices.next()?;
+    if first.hevc.is_some() {
+        return Some(first);
+    }
+    Some(devices.find(|gpu| gpu.hevc.is_some()).unwrap_or(first))
+}
+
+pub(crate) fn encodable() -> Option<&'static [Codec]> {
+    // The initial capability report and size limit must agree. Each live
+    // encoder probes the display it actually opens, even after a failed probe.
+    static CODECS: OnceLock<Option<&[Codec]>> = OnceLock::new();
+    *CODECS.get_or_init(|| {
+        Some(if open()?.hevc.is_some() {
+            &[Codec::H264, Codec::Hevc]
+        } else {
+            &[Codec::H264]
         })
     })
-    .as_ref()
 }
 
-pub(crate) fn encodable() -> Option<Vec<Codec>> {
-    let gpu = gpu()?;
-    let mut codecs = vec![Codec::H264];
-    if gpu.hevc.is_some() {
-        codecs.push(Codec::Hevc);
-    }
-    Some(codecs)
-}
-
-pub(crate) fn open() -> Option<Arc<Display>> {
-    gpu().and_then(|gpu| Display::open(&gpu.node)).map(Arc::new)
-}
-
-pub(crate) fn work(
-    display: Arc<Display>,
-    settings: Settings,
-    output: &dyn Output,
-    shared: &Shared,
-) -> bool {
-    let Some(gpu) = gpu() else {
-        return false;
-    };
+pub(crate) fn work(gpu: Gpu, settings: Settings, output: &dyn Output, shared: &Shared) -> bool {
     let now = Instant::now();
     let mut worker = Worker {
         output,
         shared,
-        gpu,
-        display,
         codec: gpu.encodes(settings.format.codec),
+        gpu,
         session: None,
         last: None,
         bitrate: settings.bitrate,
@@ -193,8 +246,7 @@ struct Job {
 struct Worker<'a> {
     output: &'a dyn Output,
     shared: &'a Shared,
-    gpu: &'static Gpu,
-    display: Arc<Display>,
+    gpu: Gpu,
     codec: Codec,
     session: Option<Session>,
     last: Option<Taken>,
@@ -299,7 +351,7 @@ impl Worker<'_> {
             .is_none_or(|session| (session.size(), session.codec()) != (size, self.codec));
         if stale {
             self.session = None;
-            self.session = Some(Session::start(&self.display, self.gpu, self.codec, size)?);
+            self.session = Some(Session::start(&self.gpu, self.codec, size)?);
         }
         let (Some(session), Some(last)) = (&mut self.session, &self.last) else {
             return Ok(());
@@ -337,5 +389,51 @@ impl Worker<'_> {
             self.retry_at = Some(Instant::now() + retry_after(self.refusals));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOTH: [c_int; 2] = [va::ENCODE, va::ENCODE_LOW_POWER];
+    const SUPPORTED: [u32; 3] = [
+        va::FORMAT_YUV420 | va::FORMAT_RGB32,
+        va::CONSTANT_QUANTIZER,
+        va::PACKED_SLICE | va::PACKED_SEQUENCE,
+    ];
+
+    #[test]
+    fn prefers_low_power_but_keeps_standard_encoding_for_later_checks() {
+        assert!(modes(BOTH.to_vec(), |_| Some(SUPPORTED)).eq(BOTH.into_iter().rev()));
+        let mut queried = Vec::new();
+        let selected = modes(vec![va::ENCODE, va::VIDEO_PROCESSING], |mode| {
+            queried.push(mode);
+            Some(SUPPORTED)
+        })
+        .next();
+        assert_eq!(selected, Some(va::ENCODE));
+        assert_eq!(queried, [va::ENCODE]);
+    }
+
+    #[test]
+    fn incomplete_low_power_support_does_not_hide_a_usable_standard_encoder() {
+        for missing in [
+            None,
+            Some([va::FORMAT_RGB32, SUPPORTED[1], SUPPORTED[2]]),
+            Some([SUPPORTED[0], va::NOT_SUPPORTED, SUPPORTED[2]]),
+            Some([SUPPORTED[0], SUPPORTED[1], va::PACKED_SEQUENCE]),
+            Some([SUPPORTED[0], SUPPORTED[1], va::PACKED_SLICE]),
+        ] {
+            let attributes = |mode| {
+                if mode == va::ENCODE {
+                    Some(SUPPORTED)
+                } else {
+                    missing
+                }
+            };
+            assert_eq!(modes(BOTH.to_vec(), attributes).next(), Some(va::ENCODE));
+            assert_eq!(modes(vec![va::ENCODE_LOW_POWER], attributes).next(), None);
+        }
     }
 }

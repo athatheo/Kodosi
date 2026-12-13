@@ -2,7 +2,6 @@ use std::ffi::c_int;
 
 use super::{
     bits::Bits,
-    h264::packs_headers,
     session::{Frame, PACKED_SETS, PACKED_SLICE, Shape, packed},
     va::{
         self, Display, Id, OUT_OF_RANGE, PictureHevc, PictureParametersHevc, SequenceHevc,
@@ -42,12 +41,11 @@ pub(super) struct Capabilities {
     alignment: (usize, usize),
 }
 
-pub(super) fn capabilities(display: &Display) -> Option<Capabilities> {
-    let offered = display.entrypoints(va::HEVC_MAIN);
-    let entrypoint = [va::ENCODE_LOW_POWER, va::ENCODE]
-        .into_iter()
-        .find(|entrypoint| offered.contains(entrypoint))
-        .filter(|entrypoint| packs_headers(display, va::HEVC_MAIN, *entrypoint))?;
+pub(super) fn capabilities(
+    display: &Display,
+    entrypoint: c_int,
+    config: Id,
+) -> Option<Capabilities> {
     let [prediction, features, blocks] = display.attributes(
         va::HEVC_MAIN,
         entrypoint,
@@ -65,7 +63,7 @@ pub(super) fn capabilities(display: &Display) -> Option<Capabilities> {
         features,
         blocks,
         both_lists: prediction != va::NOT_SUPPORTED && prediction & va::BOTH_LISTS != 0,
-        alignment: display.alignment(va::HEVC_MAIN, entrypoint),
+        alignment: display.alignment(config),
     })
 }
 
