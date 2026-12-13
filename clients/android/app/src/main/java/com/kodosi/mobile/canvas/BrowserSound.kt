@@ -143,8 +143,11 @@ internal class BrowserSound(
             .build()
         private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attributes)
-            .setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener { if (it < 0) interrupted() }
+            .setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    interrupted()
+                }
+            }
             .build()
         private val track: AudioTrack
         private var focused = false

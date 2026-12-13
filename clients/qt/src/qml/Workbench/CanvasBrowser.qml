@@ -1140,6 +1140,8 @@ Item {
                     }
                     const at = video.viewPoint(list.x, list.y);
                     popup(video, at ? at.x : video.width / 2, at ? at.y : video.height / 3);
+                    // The arrow keys start from the entry the page has chosen.
+                    currentIndex = (list.items || []).findIndex(item => item.chosen);
                 }
                 onClosed: {
                     if (list)

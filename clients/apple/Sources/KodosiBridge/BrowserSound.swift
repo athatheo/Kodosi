@@ -159,22 +159,34 @@ final class BrowserSound: @unchecked Sendable {
         private let node = AVAudioPlayerNode()
         private let format: AVAudioFormat
         private var primed = false
+        #if os(iOS)
+            private var audioBefore: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+        #endif
 
         init?() {
+            guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return nil }
+            self.format = format
             #if os(iOS)
                 // Never reconfigure an in-progress voice conversation.
-                let category = AVAudioSession.sharedInstance().category
-                guard category != .playAndRecord, category != .record else { return nil }
+                let session = AVAudioSession.sharedInstance()
+                guard session.category != .playAndRecord, session.category != .record else { return nil }
+                // The silent switch mutes the default category, and the
+                // person asked to hear this.
+                audioBefore = (session.category, session.mode, session.categoryOptions)
+                try? session.setCategory(.playback, mode: .default)
+                try? session.setActive(true)
             #endif
             let device = engine.outputNode.outputFormat(forBus: 0)
-            guard device.channelCount > 0, device.sampleRate > 0,
-                  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return nil }
-            self.format = format
+            guard device.channelCount > 0, device.sampleRate > 0 else {
+                stop()
+                return nil
+            }
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
             do {
                 try engine.start()
             } catch {
+                stop()
                 return nil
             }
         }
@@ -192,6 +204,18 @@ final class BrowserSound: @unchecked Sendable {
         func stop() {
             node.stop()
             engine.stop()
+            #if os(iOS)
+                // A voice conversation or the message reader may have taken
+                // the session since. Only undo what `init` set.
+                let session = AVAudioSession.sharedInstance()
+                if let (category, mode, options) = audioBefore,
+                   session.category == .playback, session.mode == .default, session.categoryOptions.isEmpty
+                {
+                    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                    try? session.setCategory(category, mode: mode, options: options)
+                }
+                audioBefore = nil
+            #endif
         }
     }
 

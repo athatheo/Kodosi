@@ -618,7 +618,9 @@ void StreamVideo::showPicture()
         if (moved)
             this->moved();
     }
-    if (stale)
+    // Beside a local picture the stream carries none, so its silence says
+    // nothing about what this view shows.
+    if (stale && !m_layer)
         m_live = !*stale;
     restate();
 }

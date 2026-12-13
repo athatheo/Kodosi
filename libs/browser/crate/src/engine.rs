@@ -292,14 +292,23 @@ impl Engine {
     }
 
     pub(crate) fn latest_tabs(&self, window: i64) -> Vec<EngineTab> {
-        let mut routes = self.routes();
-        routes.pending_tabs.remove(&window);
-        routes
-            .last_tabs
-            .iter()
-            .filter(|tab| tab.window == window)
-            .cloned()
-            .collect()
+        let (tabs, behind) = {
+            let mut routes = self.routes();
+            let behind = routes.pending_tabs.remove(&window) && routes.behind.contains(&window);
+            let tabs: Vec<EngineTab> = routes
+                .last_tabs
+                .iter()
+                .filter(|tab| tab.window == window)
+                .cloned()
+                .collect();
+            (tabs, behind)
+        };
+        // Pictures were dropped while this list waited, and the window may
+        // keep its tab. Only a key frame can follow that gap.
+        if behind {
+            self.command(ToEngine::Keyframe { window });
+        }
+        tabs
     }
 
     pub(crate) fn command(&self, command: ToEngine) {
@@ -648,6 +657,11 @@ impl Engine {
         let sender = {
             let mut routes = self.routes();
             if routes.pending_tabs.contains(&window) {
+                // A later delta would miss this picture. `latest_tabs` asks
+                // for the key frame once the window has read its tabs.
+                if !frame.still {
+                    routes.behind.insert(window);
+                }
                 return;
             }
             if frame.still {
@@ -1059,6 +1073,44 @@ mod tests {
         assert_eq!(tabs.len(), 1);
         assert_eq!(tabs[0].id, 20);
         assert!(engine.routes().pending_tabs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_picture_dropped_behind_a_waiting_tab_list_is_followed_by_a_key_frame() {
+        let (engine, mut commands) = Engine::idle_with_commands();
+        let (sender, mut events) = mpsc::channel(1);
+        sender.try_send(Event::Answered).unwrap();
+        engine.routes().windows.insert(1, sender);
+        drop(engine.report(Report::Said(FromEngine::Tabs { tabs: Vec::new() })));
+        let picture = |kind: FrameKind| {
+            Report::Frame(EncodedFrame {
+                window: 1,
+                still: false,
+                picture: stream::Encoded {
+                    codec: Codec::H264,
+                    kind,
+                    mark: None,
+                    region: None,
+                    data: bytes::Bytes::from_static(b"\0\0\0\x01picture"),
+                },
+            })
+        };
+        drop(engine.report(picture(FrameKind::Key)));
+        assert!(matches!(events.recv().await, Some(Event::Answered)));
+        assert!(matches!(events.recv().await, Some(Event::RefreshTabs)));
+        assert!(commands.try_recv().is_err());
+        drop(engine.latest_tabs(1));
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(ToEngine::Keyframe { window: 1 })
+        ));
+        drop(engine.report(picture(FrameKind::Delta)));
+        assert!(events.try_recv().is_err());
+        drop(engine.report(picture(FrameKind::Key)));
+        assert!(matches!(
+            events.try_recv(),
+            Ok(Event::Frame(sent)) if sent.picture.kind == FrameKind::Key
+        ));
     }
 
     #[tokio::test]

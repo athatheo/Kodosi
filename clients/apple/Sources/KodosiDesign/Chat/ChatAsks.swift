@@ -221,14 +221,14 @@ private struct ChatQuestions: View {
                     ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
                                 sent: sent != nil) { choose($0, in: index) }
                 } else if !direct {
-                    TextField("", text: Binding(
+                    TextField(text: Binding(
                         get: { picked[index]?.first ?? "" },
                         set: { chat.pick([$0], at: index, for: ask) },
-                    ))
-                    .textFieldStyle(WellTextFieldStyle())
-                    .disabled(sent != nil)
-                    .accessibilityLabel(Text(verbatim: question.question))
-                    .accessibilityIdentifier("chat.ask.field.\(index)")
+                    )) { EmptyView() }
+                        .textFieldStyle(WellTextFieldStyle())
+                        .disabled(sent != nil)
+                        .accessibilityLabel(Text(verbatim: question.question))
+                        .accessibilityIdentifier("chat.ask.field.\(index)")
                 }
             }
         }

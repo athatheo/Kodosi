@@ -310,7 +310,7 @@ class AppModel(
     }
 
     private fun networkChanged() {
-        if (phase.value != Phase.Ready || !awake) return
+        if (phase.value != Phase.Ready) return
         commands.perform("app.network")
     }
 

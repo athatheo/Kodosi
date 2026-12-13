@@ -181,6 +181,11 @@ private slots:
         commands.say(pipe,
             { { QStringLiteral("layerProcess"), getpid() }, { QStringLiteral("layer"), fd }, { QStringLiteral("layerRevision"), 19 } });
         QTRY_COMPARE(video.showing(), QStringLiteral("live"));
+        // No video comes beside the local picture, and a still page must
+        // not look disconnected for that.
+        commands.watched.value(pipe)->stale(true);
+        QCoreApplication::sendPostedEvents();
+        QCOMPARE(video.showing(), QStringLiteral("live"));
         // A busy page must not fill the queue for tab changes or clear the
         // selected tab while Qt is waiting for its next turn.
         const auto selection = QStringLiteral("selection");
