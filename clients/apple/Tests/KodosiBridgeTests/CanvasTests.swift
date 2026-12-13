@@ -336,6 +336,14 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(chat.items.map(\.id) == ["a", "b"])
     #expect(chat.writing("b") === writing)
     #expect(writing.text == "Here again")
+    chat.receive(Data(#"""
+    {"update":{"revision":3,"changes":[
+        {"change":"insert","index":4,"items":[]},
+        {"change":"text","id":"b","text":" wrong"}
+    ]}}
+    """#.utf8))
+    #expect(!chat.linked)
+    #expect(writing.text == "Here again")
 }
 
 @MainActor
