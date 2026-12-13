@@ -324,15 +324,15 @@ impl TerminalSession {
         connection: Uuid,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
-        self.write_for(bytes, None, |write| Request::Input { connection, write })
+        self.write_for(bytes, None, move |write| Request::Input { connection, write })
     }
 
-    fn write_for(
+    fn write_for<F: FnOnce(PendingWrite) -> Request>(
         &self,
         bytes: Bytes,
         authorization: Option<CancellationToken>,
-        command: impl FnOnce(PendingWrite) -> Request,
-    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        command: F,
+    ) -> impl Future<Output = Result<()>> + Send + use<F> {
         let (reply, response) = oneshot::channel();
         let admission =
             PendingWrite::new(bytes, &self.input_budget, authorization).and_then(|mut write| {
