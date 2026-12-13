@@ -35,8 +35,6 @@ use crate::{
 const COMMAND_CAPACITY: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
 const READ_BYTES: usize = MAX_RAW_BYTES;
-const NEXT_PIECE: Duration = Duration::from_millis(1);
-const REST_OF_WRITE: Duration = Duration::from_millis(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const START_PATIENCE: Duration = Duration::from_secs(3);
@@ -2363,7 +2361,7 @@ impl LocalActor {
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),
                     Ok(Transfer::Read(count)) => {
-                        let count = self.reader.read_rest(&mut buffer, count, NEXT_PIECE, REST_OF_WRITE).await;
+                        let count = self.reader.read_rest(&mut buffer, count).await;
                         if let Err(error) = self.apply_output(Bytes::copy_from_slice(&buffer[..count]), true).await { break error.text(); }
                         false
                     }

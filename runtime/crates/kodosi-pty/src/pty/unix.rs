@@ -81,14 +81,9 @@ impl PtyReader {
     // reader, bridge short refill gaps only after a full piece. Keep small
     // echoes immediate and never put a timer on the last full piece.
     #[cfg(target_os = "macos")]
-    pub async fn read_rest(
-        &mut self,
-        buf: &mut [u8],
-        mut filled: usize,
-        _next_piece: Duration,
-        whole_rest: Duration,
-    ) -> usize {
-        if filled < 1024 || filled >= buf.len() {
+    pub async fn read_rest(&mut self, buf: &mut [u8], mut filled: usize) -> usize {
+        const PIECE: usize = 1024;
+        if filled < PIECE || filled >= buf.len() {
             return filled;
         }
         let Ok(fd) = self.get_async_fd() else {
@@ -96,11 +91,14 @@ impl PtyReader {
         };
         let start = std::time::Instant::now();
         let mut retries = 0;
-        while filled < buf.len() && start.elapsed() < whole_rest {
+        while filled < buf.len() && start.elapsed() < super::REST_OF_WRITE {
             match rustix::io::read(fd.get_ref(), &mut buf[filled..]) {
                 Ok(0) => break,
                 Ok(n) => {
                     filled += n;
+                    if n < PIECE {
+                        break;
+                    }
                     retries = 0;
                 }
                 Err(rustix::io::Errno::AGAIN | rustix::io::Errno::INTR) if retries < 32 => {
@@ -908,30 +906,54 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_write_that_the_terminal_splits_is_read_whole() {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                let write = "dd if=/dev/zero bs=1800 count=1 2>/dev/null; exec /bin/cat";
-                let (mut pty, mut reader) = KodosiPty::spawn_program(
-                    Path::new("/bin/sh"),
-                    &["-c".to_owned(), write.to_owned()],
-                    None,
-                    24,
-                    80,
-                    &[],
-                    None,
-                )
-                .unwrap();
-                let mut buffer = [0; 4096];
-                let first = reader.read(&mut buffer).await.unwrap();
-                let wait = Duration::from_secs(5);
-                assert_eq!(reader.read_rest(&mut buffer, first, wait, wait).await, 1800);
-                end_by_force(&mut pty, &mut reader).await;
-            });
+    #[tokio::test]
+    async fn only_a_full_piece_gathers_the_queued_tail() {
+        use std::{io::Write, os::unix::net::UnixStream};
+
+        let (master, mut writer) = UnixStream::pair().unwrap();
+        let mut reader = PtyReader::new(master.into()).unwrap();
+        let mut buffer = [0; 8192];
+        let piece = if cfg!(target_os = "macos") {
+            1024
+        } else {
+            4095
+        };
+        writer.write_all(b"tail").unwrap();
+
+        assert_eq!(reader.read_rest(&mut buffer, piece - 1).await, piece - 1);
+        let end = reader.read_rest(&mut buffer, piece).await;
+        assert_eq!(&buffer[piece..end], b"tail");
+    }
+
+    #[tokio::test]
+    async fn split_output_reaches_the_terminal_in_order() {
+        let write = "dd if=/dev/zero bs=1800 count=1 2>/dev/null; printf done; exec /bin/cat";
+        let (mut pty, mut reader) = KodosiPty::spawn_program(
+            Path::new("/bin/sh"),
+            &["-c".to_owned(), write.to_owned()],
+            None,
+            24,
+            80,
+            &[],
+            None,
+        )
+        .unwrap();
+        // A busy writer may resume after the gather budget has expired.
+        let mut buffer = [0xff; 4096];
+        let mut end = 0;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while end < 1804 {
+                let batch = &mut buffer[end..];
+                let first = reader.read(batch).await.unwrap();
+                assert!(first > 0);
+                end += reader.read_rest(batch, first).await;
+            }
+        })
+        .await
+        .unwrap();
+        end_by_force(&mut pty, &mut reader).await;
+        assert_eq!(&buffer[..1800], &[0; 1800]);
+        assert_eq!(&buffer[1800..end], b"done");
     }
 
     #[test]
