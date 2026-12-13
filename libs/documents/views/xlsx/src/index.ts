@@ -466,6 +466,7 @@ class XlsxEditor implements Editor, Pictures {
       presets: [
         UniverSheetsCorePreset({
           container: this.canvas,
+          disableAutoFocus: true,
           workerURL: this.worker,
           toolbar: false,
           footer: false,
