@@ -723,7 +723,7 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn send(&mut self, frame: &Frame) -> Result<usize> {
-        let size = self.channel.queue(frame)?;
+        let size = self.channel.queue(frame.encode()?)?;
         while let Some(incoming) = self.channel.flush_or_receive().await? {
             self.received(incoming).await?;
         }
@@ -1177,7 +1177,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 let end = self.input_offset;
                 let response = self
                     .submit(TerminalControl::Input {
-                        bytes: bytes.to_vec(),
+                        bytes: bytes.into(),
                     })
                     .await?;
                 self.inputs.push_back(Box::pin(async move {

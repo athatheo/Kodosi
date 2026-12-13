@@ -459,19 +459,36 @@ export function sizeGridOf(options: {
   return panel;
 }
 
-export function fieldOf(label: string, value: string, take: (text: string) => void): HTMLElement {
+export function fieldPanel(
+  label: string,
+  value: string,
+  take: (text: string) => string | undefined,
+): HTMLElement {
   const field = document.createElement("input");
   field.className = "bar-field";
   field.ariaLabel = label;
   field.value = value;
+  field.enterKeyHint = "done";
   field.spellcheck = false;
+  const panel = panelOf([[label, field]]);
+  const note = document.createElement("div");
+  note.className = "bar-panel-note";
+  note.role = "alert";
+  panel.append(note);
+  field.addEventListener("input", () => {
+    field.ariaInvalid = null;
+    note.textContent = "";
+  });
   field.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || composingKey(event)) return;
     event.preventDefault();
-    const text = field.value.trim();
-    if (text) take(text);
+    const error = take(field.value.trim());
+    if (error) {
+      field.ariaInvalid = "true";
+      note.textContent = error;
+    }
   });
-  return field;
+  return panel;
 }
 
 export type PanelRow = readonly [name: string, control: HTMLElement];

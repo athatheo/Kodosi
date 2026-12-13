@@ -39,7 +39,7 @@ impl Format for Sheet {
         Snapshot(json!(model))
     }
 
-    fn sendable(change: &Change) -> Result<(), String> {
+    fn sendable(_model: &Model, change: &Change) -> Result<(), String> {
         match change {
             Change::Merged { .. } => Err("only the server merges".to_owned()),
             _ => Ok(()),

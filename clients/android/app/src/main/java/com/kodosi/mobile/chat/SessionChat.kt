@@ -513,9 +513,12 @@ class SessionChat internal constructor(
                 renew()
                 return
             }
+            if (grows(update)) {
+                revision = update.revision
+                return
+            }
+            val next = written(shown).applying(update) ?: return renew()
             revision = update.revision
-            if (grows(update)) return
-            val next = written(shown).applying(update)
             follow(next, shown)
             val previous = view.value
             if (shown.asks === next.asks && shown.destination == next.destination) {
@@ -584,10 +587,9 @@ class SessionChat internal constructor(
     }
 
     private fun renew() {
-        val current = link ?: return
         awaitsSnapshot = true
         view.update { it.copy(linked = false) }
-        current.renewAfterLoss()
+        link?.renewAfterLoss()
     }
 
     private fun ChatView.matching(replies: Map<String, ChatAnswer>, next: ChatSnapshot): Map<String, ChatAnswer> {
@@ -641,7 +643,7 @@ private fun ChatChange.Writing.appendTo(previous: String): String {
     return words.take(cut.head) + cut.separator + words.takeLast(cut.tail)
 }
 
-internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
+internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot? {
     val items = items.toMutableList()
     var destination = destination
     var asks = asks
@@ -656,7 +658,10 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     var now = now
     for (change in update.changes) {
         when (change) {
-            is ChatChange.Insert -> if (change.index in 0..items.size) items.addAll(change.index, change.items)
+            is ChatChange.Insert -> {
+                if (change.index !in 0..items.size) return null
+                items.addAll(change.index, change.items)
+            }
 
             is ChatChange.Item -> {
                 val index = items.indexOfLast { it.id == change.item.id }

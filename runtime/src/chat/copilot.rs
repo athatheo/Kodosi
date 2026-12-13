@@ -8,9 +8,9 @@ use super::{
     MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState,
     TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, reasoning, remember, retract, show_state, sources,
-        stop_except, stop_open, text, words, writing,
+        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, person,
+        pictured, plan_command, reasoning, remember, retract, show_state, sources, stop_open, text,
+        words, writing,
     },
     diff,
     form::Form,
@@ -96,6 +96,7 @@ impl Copilot {
     pub(super) const NAME: &'static str = "copilot";
 
     fn show(&self, chat: &mut Chat) {
+        chat.count_background_commands();
         let now = if self
             .turn
             .as_ref()
@@ -186,14 +187,14 @@ impl Copilot {
                 && text(earlier, "agent").is_empty()
                 && self.turn.is_some()
             {
-                self.end_turn(chat, at);
+                self.end_turn(chat, at, false);
             }
             self.event(chat, earlier, at);
         }
         if event.get("more").and_then(Value::as_bool) != Some(true) {
             self.restoring = false;
             let at = chat.items().last().map_or(0, |item| item.at);
-            self.end_turn(chat, at);
+            self.end_turn(chat, at, false);
         }
     }
 
@@ -351,11 +352,11 @@ impl Copilot {
                     },
                 );
             }
-            "session.idle" => {
+            idle @ ("assistant.idle" | "session.idle") => {
                 if let Some(turn) = &mut self.turn {
                     turn.stopped |= data["aborted"] == true;
                 }
-                return self.end_turn(chat, at);
+                return self.end_turn(chat, at, idle == "assistant.idle");
             }
             _ => {}
         }
@@ -702,8 +703,13 @@ impl Copilot {
                     *error = mcp_text(text(&data["error"], "message")).to_owned();
                     *ms = elapsed;
                 }
-                Some(ToolDetail::Command { output, .. }) if output.is_empty() => {
-                    *output = ends_of(shown, MOST_OUTPUT);
+                Some(ToolDetail::Command {
+                    output, background, ..
+                }) => {
+                    *background = false;
+                    if output.is_empty() {
+                        *output = ends_of(shown, MOST_OUTPUT);
+                    }
                 }
                 None if matches!(tool.kind, ToolKind::Edit | ToolKind::Write) => {
                     tool.detail = change(shown, "");
@@ -1015,19 +1021,23 @@ impl Copilot {
         chat.close_asks(|open| open.id == ask)
     }
 
-    fn end_turn(&mut self, chat: &mut Chat, at: u64) -> Vec<String> {
+    fn end_turn(&mut self, chat: &mut Chat, at: u64, assistant_idle: bool) -> Vec<String> {
         self.now = None;
         let Some(turn) = self.turn.take() else {
-            for item in open_items(chat) {
-                chat.finish_text(&item);
-            }
+            chat.finish_open(false, |_, tool| !assistant_idle && tool.in_background());
             return Vec::new();
         };
         self.helpers
             .retain(|_, helper| helper.background && !turn.stopped && !turn.failed);
-        stop_except(chat, |item| {
-            self.helpers.values().any(|helper| helper.item == item)
-        });
+        // The assistant can accept another prompt while an attached command
+        // is still producing output. Only session.idle includes that work.
+        chat.finish_open(
+            assistant_idle && !turn.stopped && !turn.failed,
+            |id, tool| {
+                (!assistant_idle || !tool.in_background())
+                    && !self.helpers.values().any(|helper| helper.item == id)
+            },
+        );
         // Withdrawing a queued message can itself end the turn. Wait for
         // the extension to say which messages it got back before retiring them.
         if !self.stopping {
@@ -1046,9 +1056,16 @@ impl Copilot {
                 ms: at.saturating_sub(turn.began),
             },
         );
-        self.asked.clear();
         self.named.clear();
-        chat.close_asks(|_| true)
+        let closed = chat.close_asks(|ask| {
+            self.asked
+                .get(&ask.id)
+                .is_none_or(|pending| self.helper_call(&pending.call).is_none())
+        });
+        for id in &closed {
+            self.asked.remove(id);
+        }
+        closed
     }
 
     fn retire_handed(&mut self, chat: &mut Chat) {

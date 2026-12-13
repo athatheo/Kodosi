@@ -28,12 +28,8 @@ impl Format for Xlsx {
         Snapshot(model.snapshot())
     }
 
-    fn sendable(change: &Change) -> Result<(), String> {
-        match change {
-            Change::DateSystem { .. } => Err("The date system comes from the workbook.".to_owned()),
-            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
-            _ => Ok(()),
-        }
+    fn sendable(model: &Model, change: &Change) -> Result<(), String> {
+        apply::submission(model, change)
     }
 
     fn apply(
@@ -61,15 +57,15 @@ impl Format for Xlsx {
         else {
             return None;
         };
-        let mut matches = model.sheets.iter().filter(|known| {
-            sheet
-                .as_ref()
-                .is_none_or(|id| &known.id == id || &known.name == id)
-        });
-        let sheet = matches.next()?;
-        if matches.next().is_some() {
-            return None;
-        }
+        let sheet = match sheet {
+            Some(name) => model.named(name)?,
+            None => {
+                let [only] = model.sheets.as_slice() else {
+                    return None;
+                };
+                only
+            }
+        };
         let [row, column, end_row, end_column] = formula::grid_range(range)?;
         Some(serde_json::json!({
             "sheet": sheet.id, "row": row, "column": column, "endRow": end_row, "endColumn": end_column,

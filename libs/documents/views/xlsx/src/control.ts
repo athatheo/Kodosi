@@ -25,7 +25,7 @@ export interface CellLook {
   merged: boolean;
 }
 
-interface SheetName {
+export interface SheetName {
   id: string;
   name: string;
   active: boolean;
@@ -244,13 +244,16 @@ export class SheetControl {
     if (sheet) workbook?.setActiveSheet(sheet);
   }
 
-  renameSheet(name: string): void {
-    this.sheet()?.setName(name);
+  renameSheet(target: SheetName, name: string): void {
+    const sheet = this.api.getActiveWorkbook()?.getSheetBySheetId(target.id);
+    if (sheet?.getSheetName() === target.name) sheet.setName(name);
   }
 
-  removeSheet(): void {
+  removeSheet(target: SheetName): void {
     const workbook = this.api.getActiveWorkbook();
-    const sheet = workbook?.getActiveSheet();
-    if (workbook && sheet && workbook.getNumSheets() > 1) workbook.deleteSheet(sheet);
+    const sheet = workbook?.getSheetBySheetId(target.id);
+    if (workbook && sheet?.getSheetName() === target.name && workbook.getNumSheets() > 1) {
+      workbook.deleteSheet(sheet);
+    }
   }
 }

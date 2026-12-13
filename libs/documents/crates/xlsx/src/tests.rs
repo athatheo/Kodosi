@@ -150,9 +150,12 @@ fn only_an_outside_workbook_change_can_switch_the_calendar() {
     );
     let changes = Xlsx::compare(&model, &read(&file));
     assert!(
-        Xlsx::sendable(&Change::Group {
-            changes: changes.clone()
-        })
+        Xlsx::sendable(
+            &model,
+            &Change::Group {
+                changes: changes.clone()
+            }
+        )
         .is_err()
     );
     for update in changes {
@@ -420,6 +423,177 @@ fn moved_rows_take_what_points_at_them() {
 }
 
 #[test]
+fn renames_are_unique_and_survive_a_save_and_an_external_swap() {
+    let workbook = WORKBOOK.replace(r#"name="Data""#, "name = 'D&#97;ta'")
+        .replace("</sheets>", r#"</sheets><definedNames><definedName name="Top">Data!$A$2:$A$3</definedName></definedNames>"#);
+    let sheet = SHEET
+        .replace(" x14ac:custom=\"kept\"", "")
+        .replace("A1+A2", "data!A1+'Data'!A2");
+    let file = xlsx_file_with(&sheet, &workbook, STYLES);
+    let mut model = read(&file);
+    ops(
+        &mut model,
+        vec![Op::AddSheet {
+            name: "Other".into(),
+        }],
+    )
+    .unwrap();
+    let before = model.clone();
+    let rename = |name: &str| Op::RenameSheet {
+        sheet: "Data".into(),
+        name: name.into(),
+    };
+    for name in [
+        "oTHER",
+        "  ",
+        "Bad/Name",
+        "'End",
+        "History",
+        "12345678901234567890123456789012",
+    ] {
+        assert!(ops(&mut model, vec![rename(name)]).is_err(), "{name}");
+        assert_eq!(model, before);
+    }
+    ops(&mut model, vec![rename("O'Neil & Co")]).unwrap();
+    let mut reopened = read(&saved(&model, &file));
+    assert_eq!(reopened.sheets[0].name, "O'Neil & Co");
+
+    assert_eq!(reopened.names[0].text, "'O''Neil & Co'!$A$2:$A$3");
+    assert_eq!(
+        reopened.sheets[0].cells[&(2, 0)].formula.as_deref(),
+        Some("'O''Neil & Co'!A1+'O''Neil & Co'!A2")
+    );
+    let mut swapped = reopened.clone();
+    let [first, second] = swapped.sheets.as_mut_slice() else {
+        unreachable!()
+    };
+    std::mem::swap(&mut first.name, &mut second.name);
+    swapped.names[0].text = "'Other'!$A$2:$A$3".into();
+    swapped.sheets[0].cells.get_mut(&(2, 0)).unwrap().formula =
+        Some("'Other'!A1+'Other'!A2".into());
+    for change in Xlsx::compare(&reopened, &swapped) {
+        Xlsx::apply(&mut reopened, change, &[], &mut Assets::default()).unwrap();
+    }
+    assert_eq!(reopened, swapped);
+}
+
+#[test]
+fn a_file_can_keep_sheet_names_that_new_edits_cannot_choose() {
+    let file = xlsx_file();
+    let mut open = read(&file);
+    let mut outside = open.clone();
+    let names = [
+        "History",
+        "data",
+        "A sheet longer than thirty-one characters",
+    ];
+    for name in names {
+        let added = Change::AddSheet {
+            id: (outside.sheets.len() + 1).to_string(),
+            name: name.into(),
+            index: None,
+            source: None,
+        };
+        assert!(Xlsx::sendable(&open, &added).is_err());
+        change(&mut outside, added);
+    }
+    let theirs = saved(&outside, &file);
+    // A different writer chooses its own part names. An edit after import
+    // has to land in that same part on the next save.
+    let rels = "xl/_rels/workbook.xml.rels";
+    let original = "xl/worksheets/sheetN2.xml";
+    let theirs = package::rewrite(
+        &theirs,
+        &std::collections::BTreeMap::from([
+            (
+                rels.into(),
+                Some(
+                    part(&theirs, rels)
+                        .replace("sheetN2.xml", "history.xml")
+                        .into_bytes(),
+                ),
+            ),
+            (
+                "xl/worksheets/history.xml".into(),
+                Some(part(&theirs, original).into_bytes()),
+            ),
+            (original.into(), None),
+        ]),
+    )
+    .unwrap();
+    for update in Xlsx::compare(&open, &read(&theirs)) {
+        change(&mut open, update);
+    }
+    let add = |name: &str| Op::AddSheet { name: name.into() };
+    let edit = Op::SetCell {
+        sheet: "History".into(),
+        cell: "A1".into(),
+        value: Some(Value::Number(42.0)),
+        formula: None,
+    };
+    ops(&mut open, vec![add("Notes"), edit]).unwrap();
+    let again = read(&saved(&open, &theirs));
+    let tabs: Vec<_> = again.sheets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(tabs, ["Data", names[0], names[1], names[2], "Notes"]);
+    assert_eq!(
+        again.sheets[1].cells[&(0, 0)].value,
+        Some(Value::Number(42.0))
+    );
+}
+
+#[test]
+fn a_new_sheet_cannot_inherit_references_to_a_deleted_sheet() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    let add = Op::AddSheet {
+        name: "Budget".into(),
+    };
+    ops(&mut model, vec![add.clone()]).unwrap();
+    ops(
+        &mut model,
+        vec![set_formula("C1", "SUM(Budget!A1:B2)+Budget!B3")],
+    )
+    .unwrap();
+    ops(
+        &mut model,
+        vec![Op::RemoveSheet {
+            sheet: "Budget".into(),
+        }],
+    )
+    .unwrap();
+    ops(&mut model, vec![add]).unwrap();
+    let again = read(&saved(&model, &file));
+    assert_eq!(
+        again.sheets[0].cells[&(0, 2)].formula.as_deref(),
+        Some("SUM(#REF!)+#REF!")
+    );
+}
+
+#[test]
+fn numeric_tab_names_select_the_same_sheet_for_reading_pointing_and_editing() {
+    let mut model = read(&xlsx_file());
+    ops(&mut model, vec![Op::AddSheet { name: "1".into() }]).unwrap();
+    let query = Query::Read {
+        sheet: Some("1".into()),
+        range: Some("A1".into()),
+    };
+    let place = Xlsx::query_place(&model, &query).unwrap();
+    assert_eq!(place["sheet"], model.sheets[1].id);
+    let answer = Xlsx::query(&model, query);
+    assert_eq!(answer.0["sheets"], json!([{"name":"1","cells":[]}]));
+    ops(
+        &mut model,
+        vec![Op::RenameSheet {
+            sheet: "1".into(),
+            name: "Notes".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(model.sheets[0].name, "Data");
+    assert_eq!(model.sheets[1].name, "Notes");
+}
+
+#[test]
 fn a_removed_sheet_leaves_no_part_behind() {
     let file = xlsx_file();
     let mut model = read(&file);
@@ -431,6 +605,8 @@ fn a_removed_sheet_leaves_no_part_behind() {
         Change::AddSheet {
             id: "added".to_owned(),
             name: "Added".to_owned(),
+            index: None,
+            source: None,
         },
     );
     let with_sheet = saved(&model, &file);
@@ -863,6 +1039,8 @@ fn replacing_a_sheet_does_not_revive_a_selection_on_it() {
             Change::AddSheet {
                 id: "old".into(),
                 name: "Restored".into(),
+                index: None,
+                source: None,
             },
         ],
     };

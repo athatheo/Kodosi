@@ -15,7 +15,7 @@ use super::{
     diff,
     mention::with_pictures,
     pictures,
-    state::{Chat, ends_of, start_of},
+    state::{Chat, ends_of, joined, start_of},
 };
 use crate::text::without_escapes;
 
@@ -393,15 +393,12 @@ impl Claude {
         let helper = text(event, "agent");
         let door = text(event, "door");
         let mut closed = Vec::new();
-        let mut pictures = list(event, "content")
-            .filter(|block| text(block, "type") == "image")
-            .map(|block| pictures::of(block).unwrap_or_default())
-            .collect::<Vec<_>>();
+        if door == "prompt" && helper.is_empty() {
+            self.prompt(chat, event, at);
+            return closed;
+        }
         for block in list(event, "content") {
             match (door, text(block, "type")) {
-                ("prompt", "text") if helper.is_empty() => {
-                    self.prompt(chat, event, block, std::mem::take(&mut pictures), at);
-                }
                 ("command", "text") if helper.is_empty() => {
                     self.command(chat, event, text(block, "text"), at);
                 }
@@ -418,19 +415,28 @@ impl Claude {
         closed
     }
 
-    fn prompt(
-        &mut self,
-        chat: &mut Chat,
-        event: &Value,
-        block: &Value,
-        pictures: Vec<ChatPicture>,
-        at: u64,
-    ) {
+    fn prompt(&mut self, chat: &mut Chat, event: &Value, at: u64) {
         let origin = event.get("origin").unwrap_or(&Value::Null);
         let from_chat = text(origin, "kind") == "plugin"
             && origin.get("asUser").and_then(Value::as_bool) == Some(true);
-        if from_chat || text(origin, "kind") == "composer" {
-            self.person_said(chat, text(block, "text"), from_chat, pictures, at);
+        if !from_chat && text(origin, "kind") != "composer" {
+            return;
+        }
+        // One composer submission can contain several text and image blocks.
+        // It consumes at most one queued message, even if Claude rewrote it.
+        let words = joined(
+            list(event, "content")
+                .filter(|block| text(block, "type") == "text")
+                .map(|block| text(block, "text")),
+            "\n",
+            MOST_TEXT,
+        );
+        let pictures = list(event, "content")
+            .filter(|block| text(block, "type") == "image")
+            .map(|block| pictures::of(block).unwrap_or_default())
+            .collect::<Vec<_>>();
+        if !words.is_empty() || !pictures.is_empty() {
+            self.person_said(chat, &words, from_chat, pictures, at);
         }
     }
 

@@ -23,12 +23,12 @@ impl Format for Pdf {
         Snapshot(model.snapshot())
     }
 
-    fn sendable(change: &Change) -> Result<(), String> {
+    fn sendable(_model: &Model, change: &Change) -> Result<(), String> {
         match change {
             Change::Worked { .. } | Change::Base { .. } => {
                 Err("Only the host can replace the PDF.".to_owned())
             }
-            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
+            Change::Group { changes } => changes.iter().try_for_each(|c| Self::sendable(_model, c)),
             _ => Ok(()),
         }
     }

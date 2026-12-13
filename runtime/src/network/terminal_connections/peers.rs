@@ -313,16 +313,28 @@ pub(super) enum Writer {
 
 impl Writer {
     pub(super) async fn write(&mut self, message: Vec<u8>) -> Result<()> {
+        self.write_parts(&[], message.into()).await
+    }
+
+    // QUIC can retain the same encrypted bytes as the reconnect queue.
+    // The acknowledgement in the prefix can change on a replay.
+    pub(super) async fn write_parts(&mut self, prefix: &[u8], payload: Bytes) -> Result<()> {
         match self {
             Self::Quic(send) => {
-                let length = u32::try_from(message.len()).map_err(|_| Error::Closed)?;
-                let header = Bytes::copy_from_slice(&length.to_be_bytes());
-                send.write_all_chunks(&mut [header, Bytes::from(message)])
+                let length =
+                    u32::try_from(prefix.len() + payload.len()).map_err(|_| Error::Closed)?;
+                let mut header = Vec::with_capacity(4 + prefix.len());
+                header.extend_from_slice(&length.to_be_bytes());
+                header.extend_from_slice(prefix);
+                send.write_all_chunks(&mut [header.into(), payload])
                     .await
                     .map_err(|_| Error::Closed)
             }
             #[cfg(test)]
-            Self::Memory(sender, _) => sender.send(message).await.map_err(|_| Error::Closed),
+            Self::Memory(sender, _) => sender
+                .send([prefix, &payload].concat())
+                .await
+                .map_err(|_| Error::Closed),
         }
     }
 }

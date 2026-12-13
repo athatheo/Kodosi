@@ -434,7 +434,7 @@ impl<F: Format> Document<F> {
                 return vec![refuse(pipe, seq, RefusedReason::Invalid, Some(detail))];
             }
         };
-        if let Err(detail) = F::sendable(&change) {
+        if let Err(detail) = F::sendable(&self.model, &change) {
             return vec![refuse(pipe, seq, RefusedReason::Invalid, Some(detail))];
         }
         if base > self.rev {

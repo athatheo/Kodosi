@@ -491,7 +491,7 @@ class ChatFrameTest {
                 {"change":"toolText","id":"p","text":"β"}
             ]}}"""
         ).update!!
-        val tools = snapshot.applying(update).items.map { (it.body as ChatBody.Tool).tool.detail }
+        val tools = requireNotNull(snapshot.applying(update)).items.map { (it.body as ChatBody.Tool).tool.detail }
         assertEquals(ChatToolDetail.Command("list", "🙂a\n…\n🧑β", background = true), tools[0])
         assertEquals(ChatToolDetail.Plan("αβ"), tools[1])
     }
@@ -570,6 +570,14 @@ class ChatFrameTest {
         assertEquals(listOf("a", "b"), chat.view.value.chat?.items?.map { it.id })
         assertTrue(chat.writing("b") === writing)
         assertEquals("Here again", writing.text)
+        chat.receive(
+            """{"update":{"revision":3,"changes":[
+                {"change":"insert","index":4,"items":[]},
+                {"change":"text","id":"b","text":" wrong"}
+            ]}}""".encodeToByteArray()
+        )
+        assertTrue(!chat.view.value.linked)
+        assertEquals("Here again", writing.text)
     }
 
     @Test
@@ -624,7 +632,7 @@ class ChatFrameTest {
                 {"change":"state","state":"idle"}
             ]}}"""
         ).update!!
-        val received = snapshot.applying(update)
+        val received = requireNotNull(snapshot.applying(update))
         val rows = ChatRow.rows(received.items, live = false)
         assertEquals(listOf("work.r", "a", "f", "s", "foot.a"), rows.map { it.id })
         val trail = rows[0].kind as ChatRow.Kind.Work

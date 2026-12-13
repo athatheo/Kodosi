@@ -34,6 +34,16 @@ export function display(value, limit = DISPLAY_WORDS) {
   return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
 }
 
+// Show the subject of an MCP call without sending arbitrary arguments to Chat.
+export function mcpInput(input) {
+  const out = {}
+  for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
+    const value = input?.[key]
+    if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) out[key] = display(value, key === 'url' ? 2048 : 400)
+  }
+  return out
+}
+
 // Tool payloads use shorter previews. Splitting either end of a surrogate
 // pair would make the entire batch unreadable by the host.
 export function brief(value, depth = 0) {
