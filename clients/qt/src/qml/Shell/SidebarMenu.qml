@@ -100,6 +100,15 @@ AbstractButton {
     }
     KFocusIndicator { active: root.visualFocus }
 
+    Connections {
+        target: Models.Launcher
+        enabled: menu.visible
+
+        function onUsageSourcesChanged() {
+            Models.Launcher.refreshUsage()
+        }
+    }
+
     KMenu {
         id: menu
 

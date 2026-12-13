@@ -326,7 +326,8 @@ ColumnLayout {
         if (menuKind.length > 0)
             closeMenu()
         root.launcher.refresh(false)
-        root.launcher.refreshUsage()
+        if (visible)
+            root.launcher.refreshUsage()
     }
     onUserIdChanged: projectId = ""
     onVisibleChanged: {
@@ -342,15 +343,15 @@ ColumnLayout {
         root.launcher.loadModels(agentId)
         promptInput.forceActiveFocus()
     }
-    onInfoChanged: {
-        root.launcher.loadModels(agentId)
-        if (visible)
-            root.launcher.refreshUsage()
-    }
+    onInfoChanged: root.launcher.loadModels(agentId)
 
     Connections {
         target: root.launcher
 
+        function onUsageSourcesChanged() {
+            if (root.visible)
+                root.launcher.refreshUsage()
+        }
         function onAccountAdded(agent: string, name: string) {
             root.closeMenu()
         }

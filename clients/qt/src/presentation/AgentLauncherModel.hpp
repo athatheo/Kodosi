@@ -96,6 +96,7 @@ signals:
     void plansChanged();
     void accountErrorChanged();
     void foldersChanged();
+    void usageSourcesChanged();
     void usageChanged();
     void loadingUsageChanged();
     void updatesChanged();
