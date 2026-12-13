@@ -16,6 +16,7 @@ import {
 } from "@documents/client";
 import type { Changed, Peer } from "@documents/contract";
 import {
+  DISABLE_AUTO_FOCUS_KEY,
   HeaderMoveRenderController,
   type IRender,
   IRenderManagerService,
@@ -28,6 +29,7 @@ import {
   createUniver,
   DateSystem,
   ICommandService,
+  IContextService,
   IUndoRedoService,
   LifecycleStages,
   LocaleType,
@@ -400,6 +402,7 @@ class XlsxEditor implements Editor, Pictures {
   private univer: ReturnType<typeof createUniver> | undefined;
   private worker: Worker | undefined;
   private commands: ICommandService | undefined;
+  private context: IContextService | undefined;
   private interceptor: SheetInterceptorService | undefined;
   private undo: IUndoRedoService | undefined;
   private control: SheetControl | undefined;
@@ -432,9 +435,16 @@ class XlsxEditor implements Editor, Pictures {
       "pointerdown",
       ({ metaKey, ctrlKey }) => {
         this.pressed = { metaKey, ctrlKey };
+        this.context?.setContextValue(DISABLE_AUTO_FOCUS_KEY, false);
       },
       { capture: true },
     );
+    // Keep Univer's hidden editor from taking focus back while a toolbar field is open.
+    root.addEventListener("focusin", (event) => {
+      if (event.target instanceof Node && !this.canvas.contains(event.target)) {
+        this.context?.setContextValue(DISABLE_AUTO_FOCUS_KEY, true);
+      }
+    });
     this.marks = holder.appendChild(document.createElement("div"));
     this.marks.className = "xlsx-marks";
     new ResizeObserver(() => this.requestMarks()).observe(holder);
@@ -491,6 +501,7 @@ class XlsxEditor implements Editor, Pictures {
     made.univerAPI.createWorkbook(workbookData(snapshot) as never);
     const injector = made.univer.__getInjector();
     this.commands = injector.get(ICommandService);
+    this.context = injector.get(IContextService);
     this.interceptor = injector.get(SheetInterceptorService);
     this.undo = injector.get(IUndoRedoService);
     this.control = new SheetControl(made.univerAPI, this.commands, this.undo);
