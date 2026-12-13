@@ -10,9 +10,9 @@ internal fun List<PenPoint>.endingAt(last: PenPoint): List<PenPoint> =
 internal class PenSamples(val spec: PenSpec, val pointer: Int) {
     private val points = ArrayList<PenPoint>()
 
-    fun record(event: MotionEvent) {
+    fun record(event: MotionEvent): Boolean {
         val index = event.findPointerIndex(pointer)
-        if (index < 0) return
+        if (index < 0) return false
         for (at in 0 until event.historySize) {
             add(
                 event.getHistoricalX(index, at),
@@ -21,6 +21,7 @@ internal class PenSamples(val spec: PenSpec, val pointer: Int) {
             )
         }
         add(event.getX(index), event.getY(index), event.getPressure(index))
+        return true
     }
 
     private fun add(x: Float, y: Float, pressure: Float) {

@@ -125,6 +125,7 @@ fn moved_carets_reach_returning_readers_without_echoing_unchanged_positions() {
     let mut document = Document::<Plain>::open(b"abc".to_vec(), 7, HashMap::new()).unwrap();
     let join = |document: &mut Document<Plain>, pipe, name: &str| {
         document.step(Input::Connected {
+            recovery: false,
             pipe,
             viewer: viewer(name),
         });
@@ -188,6 +189,7 @@ fn an_outside_write_merges_from_the_saved_state_that_its_writer_read() {
     let mut document =
         Document::<Plain>::open(original.as_bytes().to_vec(), 1, HashMap::new()).unwrap();
     document.step(Input::Connected {
+        recovery: false,
         pipe: 1,
         viewer: viewer("ana"),
     });

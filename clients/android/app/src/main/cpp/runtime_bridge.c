@@ -333,6 +333,9 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_start(JNIEn
         return 0;
     }
     receiver = (*env)->NewGlobalRef(env, callbacks);
+    if (receiver == NULL) {
+        return 0;
+    }
     kodosi_callbacks_t table = {
         .on_event = event_callback,
         .on_terminal_data = data_callback,

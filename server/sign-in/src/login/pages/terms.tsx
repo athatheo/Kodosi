@@ -1,14 +1,29 @@
+import { use, useMemo } from "react";
+
 import { buttonClass } from "../../parts/button";
 import { cn } from "../../parts/cn";
 import { rule } from "../../parts/rows";
-import { safeHtml } from "../../parts/text";
 import { Stage } from "../stage";
 import type { Page } from "./props";
+
+// A suspended render must see the same import on retry. Most pages never
+// display rich text and can open without the HTML sanitizer.
+let renderer: Promise<typeof import("../sanitize-terms")> | undefined;
+
+function loadTerms() {
+  renderer ??= import("../sanitize-terms");
+  return renderer;
+}
+
+export function useTerms(text: string) {
+  const module = text ? use(loadTerms()) : undefined;
+  return useMemo(() => module?.sanitizeTerms(text), [module, text]);
+}
 
 export function Terms({ kcContext, i18n }: Page<"terms.ftl">) {
   const { url } = kcContext;
   const { msgStr } = i18n;
-  const text = msgStr("termsText");
+  const terms = useTerms(msgStr("termsText").trim());
   return (
     <Stage
       kcContext={kcContext}
@@ -17,16 +32,16 @@ export function Terms({ kcContext, i18n }: Page<"terms.ftl">) {
       quiet={kcContext.message?.type === "warning"}
       wide
     >
-      {text.trim() && (
+      {terms?.html && (
         <div
           className="prose-terms max-h-[42vh] overflow-y-auto px-5 py-5 text-[14.5px]"
-          dangerouslySetInnerHTML={{ __html: safeHtml(text) }}
+          dangerouslySetInnerHTML={{ __html: terms.html }}
         />
       )}
       <form
         action={url.loginAction}
         method="post"
-        className={cn("flex justify-end gap-2 p-3", text.trim() && rule)}
+        className={cn("flex justify-end gap-2 p-3", terms?.html && rule)}
       >
         <button
           type="submit"

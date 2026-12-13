@@ -356,7 +356,7 @@ public sealed class ConnectionDirectory
         if (!pipes.TryGetValue(pipeId, out var pipe)) return 0;
         var to = pipe.Viewer == from ? pipe.Host : pipe.Host == from ? pipe.Viewer : null;
         if (to is null) return 0;
-        var (status, message) = to.Relay(frame.ToArray()) switch
+        var (status, message) = to.Relay(frame) switch
         {
             Relayed.Sent => (0, ""),
             Relayed.Busy => (503, "The Kodosi server is busy. Open the session again in a moment."),

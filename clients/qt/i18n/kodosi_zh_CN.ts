@@ -498,8 +498,8 @@
         <translation>复制登录状态</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>域名</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>完整域名（example.com）</translation>
     </message>
     <message>
         <source>All sites</source>

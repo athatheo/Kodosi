@@ -3,7 +3,7 @@ use std::sync::Arc;
 use stream::Region;
 
 use super::{
-    Gpu, gpu, h264,
+    Gpu,
     session::Shape,
     va::{
         self, ColourProperties, Display, Id, NO_ID, OUT_OF_RANGE, Pipeline, Rectangle, Status,
@@ -102,10 +102,10 @@ pub(crate) struct Importer {
 }
 
 impl Importer {
-    pub(crate) fn new(display: Arc<Display>) -> Self {
+    pub(crate) fn new(gpu: &Gpu) -> Self {
         Self {
-            display,
-            block: gpu().map_or((h264::BLOCK, h264::BLOCK), Gpu::block),
+            display: Arc::clone(&gpu.display),
+            block: gpu.block(),
             converter: None,
         }
     }

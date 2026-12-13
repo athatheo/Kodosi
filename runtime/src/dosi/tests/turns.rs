@@ -1765,11 +1765,15 @@ async fn local_soul_memory_and_skill_edits_sync_and_restart_idle_claude() {
     std::fs::remove_file(studio._root.path().join("arguments")).unwrap();
     studio.send("Third");
     studio.idle().await;
-    assert!(
-        studio
-            .file("arguments")
-            .contains("`skills/weekly-brief/SKILL.md`: Use for Friday summaries.")
-    );
+    let launch = studio.file("arguments");
+    assert!(launch.contains("`skills/weekly-brief/SKILL.md`: Use for Friday summaries."));
+
+    // Editing only the body leaves the provider prompt and the warm process intact.
+    let header = "---\nname: weekly-brief\ndescription: Use for Friday summaries.\n---\n";
+    std::fs::write(custom.join("SKILL.md"), format!("{header:<65535}€")).unwrap();
+    studio.send("Fourth");
+    studio.idle().await;
+    assert_eq!(studio.file("arguments"), launch);
 
     // Spoken turns receive the TTS voice instruction while typed turns do not.
     let mut voice_out = Output::default();

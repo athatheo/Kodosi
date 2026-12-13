@@ -3,8 +3,8 @@ import {
   type Area,
   areaOf,
   type Client,
+  clickedLink,
   followLink,
-  opensLink,
   type Person,
   type Pictures,
   type Sent,
@@ -12,7 +12,7 @@ import {
   settled,
   type Editor as ViewEditor,
 } from "@documents/client";
-import type { Changed, ClosedReason, Peer } from "@documents/contract";
+import type { Changed, Peer } from "@documents/contract";
 import { peersPlugin, showPeers, Waiting } from "@documents/peers";
 import { Editor, Extension } from "@tiptap/core";
 import { history, redo, undo } from "@tiptap/pm/history";
@@ -127,7 +127,7 @@ class DocxEditor implements ViewEditor, Pictures {
   private editor: Editor | undefined;
   private unloaded: EditorState | undefined;
   private readonly bar: DocxBar;
-  private readonly status: Status;
+  readonly status: Status;
   private readonly page = document.createElement("div");
   private readonly sheet = document.createElement("div");
   private readonly zoom: Zoom;
@@ -335,7 +335,6 @@ class DocxEditor implements ViewEditor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
-    if (!own) this.status.edited(changed.client);
     const editor = this.editor;
     if (!editor) return;
     const body = changed.body as { steps?: unknown[] };
@@ -359,19 +358,13 @@ class DocxEditor implements ViewEditor, Pictures {
   }
 
   peers(peers: readonly Peer[]): void {
-    this.status.peers(peers);
     const view = this.editor?.view;
     if (view) showPeers(view, peers);
   }
 
-  saved(_rev: number, waits: boolean): void {
-    this.status.saved(waits);
-  }
-
-  closed(reason: ClosedReason): void {
+  closed(): void {
     this.editor?.setEditable(false);
     if (this.editor) this.bar.show(this.editor, this.view, false);
-    this.status.closed(reason);
   }
 
   selection(): string {
@@ -384,12 +377,8 @@ class DocxEditor implements ViewEditor, Pictures {
 function followsLinks(): Plugin {
   return new Plugin({
     props: {
-      handleClick(view, position, event) {
-        if (!opensLink(event, view.editable)) return false;
-        const link = view.state.doc
-          .resolve(position)
-          .marks()
-          .find((mark) => mark.type.name === "link");
+      handleClick(view, _position, event) {
+        const link = clickedLink(view, event);
         if (!link) return false;
         followLink(link.attrs.href as string);
         return true;

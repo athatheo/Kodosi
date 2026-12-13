@@ -235,7 +235,7 @@ struct SidebarView: View {
                     }
                     .background(alignment: .leading) {
                         if collapsed {
-                            foldMarks(computer.folders.flatMap(\.sessions))
+                            foldMarks(computer.sessions)
                         }
                     }
                 }

@@ -44,6 +44,12 @@ export function strokeBox(stroke: Stroke): Box | undefined {
   return box;
 }
 
+export function lowest(strokes: readonly Stroke[]): number {
+  let bottom = 0;
+  for (const stroke of strokes) bottom = Math.max(bottom, strokeBox(stroke)?.bottom ?? 0);
+  return bottom;
+}
+
 export function meets(box: Box, other: Box, reach: number): boolean {
   return (
     box.left - reach <= other.right &&

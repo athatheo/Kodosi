@@ -116,7 +116,7 @@
   box-shadow: var(--quiet-face);
 }
 
-.bar-key[data-open="true"],
+.bar-key[aria-expanded="true"],
 .bar-key[aria-pressed="true"],
 .bar-toggle[aria-pressed="true"],
 .bar-thumb {
@@ -204,7 +204,7 @@
 }
 
 .document-bar .bar-zoom-size:hover,
-.document-bar .bar-zoom-size[data-open="true"] {
+.document-bar .bar-zoom-size[aria-expanded="true"] {
   background: var(--raised);
   box-shadow: var(--raised-rim), var(--resting);
 }
@@ -229,7 +229,7 @@
   box-shadow: var(--quiet-face);
 }
 
-:is(.document-bar, .bar-popover) .bar-picker[data-open="true"] {
+:is(.document-bar, .bar-popover) .bar-picker[aria-expanded="true"] {
   background: var(--raised);
   box-shadow: var(--raised-rim), var(--resting);
 }

@@ -71,7 +71,7 @@ version.workspace = true
 [features]
 default = ["host"]
 talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:fast_image_resize", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
@@ -87,6 +87,7 @@ tempfile = { workspace = true, optional = true }
 aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
+fast_image_resize = { version = "6.2.0", features = ["image"], optional = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 futures-util = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
@@ -105,7 +106,7 @@ semver = { version = "1.0.28", optional = true }
 serde = { workspace = true, features = ["derive"] }
 socket2 = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
-serde_yaml = { version = "0.9.34", optional = true }
+serde_yaml = { package = "yaml_serde", version = "0.10.7", optional = true }
 specta = { workspace = true, features = ["derive", "serde_json"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
 stream = { workspace = true }
@@ -122,7 +123,7 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-ptts = { version = "=0.8.4", features = ["hf"], optional = true }
+ptts = { version = "=0.8.5", features = ["hf"], optional = true }
 rustfft = { version = "6.4.1", optional = true }
 tract-onnx = { version = "=0.23.11", optional = true }
 xn = { version = "=0.2.15", optional = true }

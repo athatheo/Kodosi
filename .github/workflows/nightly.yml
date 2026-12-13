@@ -141,10 +141,20 @@ jobs:
     cache-mode: none
     steps:
       - *checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: server/sign-in/.node-version
+          package-manager-cache: false
       - run: |
           bun=$(python3 scripts/dev/bun.py)
-          (cd server/sign-in && "$bun" ci && "$bun" run lint && "$bun" run format:check && "$bun" run build)
-          server/sign-in/extension/maven.sh -q verify
+          cd server/sign-in
+          export PATH="${bun%/*}:$PWD/tools/maven:$PATH"
+          bun ci
+          bun run lint
+          bun run format:check
+          KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true bun run theme
+          test -s dist_keycloak/keycloak-theme-for-kc-all-other-versions.jar
+          extension/maven.sh -q verify
 
   tools:
     name: Build and release scripts

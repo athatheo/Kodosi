@@ -19,7 +19,7 @@ use tokio::{
 use crate::{
     OpenError,
     disk::{self, Stamp},
-    journal::{Found, Journal},
+    journal::{self, Found, Journal},
     live::{Live, Opener},
     memory::{self, Memory, Remembered},
     watch::{State, Watch},
@@ -63,13 +63,16 @@ fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
 
-pub(crate) async fn start(
+pub(crate) fn start(
     path: PathBuf,
     folder: PathBuf,
     format: Arc<dyn Opener>,
     memory: Arc<Memory>,
 ) -> Result<mpsc::Sender<Command>, OpenError> {
-    let (file, stamp) = disk::read(&path).await?;
+    let (file, stamp) = disk::read_file(&path).map_err(|error| match error.kind() {
+        io::ErrorKind::FileTooLarge => OpenError::TooLarge,
+        _ => OpenError::Io(error),
+    })?;
     let (document, journal, journaled, remembered) =
         match open_or_restore(&path, &folder, &file, format.as_ref(), &memory) {
             Ok(opened) => opened,
@@ -111,7 +114,8 @@ fn open_or_restore(
     format: &dyn Opener,
     memory: &Memory,
 ) -> Result<Opened, OpenError> {
-    if let Some(found) = Journal::find(folder, path).map_err(OpenError::Recovery)? {
+    let found = Journal::find(folder, path);
+    if let Ok(Some(found)) = found {
         let Found {
             original,
             restored,
@@ -131,9 +135,15 @@ fn open_or_restore(
         memory.forget(path)?;
         return Ok((document, Some(journal), journaled, HashMap::new()));
     }
-    let epoch = new_epoch()?;
     let remembered = memory.recall(path);
     let seqs = memory::seqs_of(&remembered);
+    if let Err(error) = found
+        && (error.kind() != io::ErrorKind::NotFound
+            || !journal::already_saved(folder, hash_of(disk), &seqs).unwrap_or(false))
+    {
+        return Err(OpenError::Recovery(error));
+    }
+    let epoch = new_epoch()?;
     let document = format.open(disk.to_vec(), epoch, seqs.clone())?;
     let journal = Journal::start(folder, path, disk, epoch, 0, seqs)?;
     memory.forget(path)?;
@@ -206,7 +216,7 @@ impl Task {
             match command {
                 Command::Connect {
                     pipe,
-                    mut viewer,
+                    viewer,
                     outgoing,
                     waiting,
                 } => {
@@ -218,8 +228,11 @@ impl Task {
                             waiting,
                         },
                     );
-                    viewer.can_edit &= self.journal.is_some();
-                    effects.extend(self.document.step(Input::Connected { pipe, viewer }));
+                    effects.extend(self.document.step(Input::Connected {
+                        pipe,
+                        viewer,
+                        recovery: self.journal.is_none(),
+                    }));
                 }
                 Command::Input(input) => {
                     if let Input::Left { pipe } = &input {

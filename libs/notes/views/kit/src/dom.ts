@@ -127,7 +127,59 @@ export type IconName = keyof typeof ICONS;
 
 const PAPER_FRAME_MILLIS = 100;
 
-export const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
+// A gesture owns one pointer. Dropping a preview never commits an edit, even
+// when the window disappears without a final pointer event.
+export function trackPointer(
+  element: Element,
+  down: PointerEvent,
+  move: (event: PointerEvent) => void,
+  clear: () => void,
+  finish: (up: PointerEvent | undefined) => void,
+): () => void {
+  const id = down.pointerId;
+  const listener = new AbortController();
+  const options = { signal: listener.signal };
+  const stop = () => {
+    if (listener.signal.aborted) return;
+    listener.abort();
+    try {
+      if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
+    } catch {
+      // The page may already be detached.
+    }
+    clear();
+  };
+  const end = (event?: PointerEvent) => {
+    if (event && event.pointerId !== id) return;
+    stop();
+    finish(event?.type === "pointerup" ? event : undefined);
+  };
+  try {
+    element.setPointerCapture(id);
+  } catch {
+    // The window still receives events if capture is unavailable.
+  }
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId === id) move(event);
+    },
+    options,
+  );
+  window.addEventListener("pointerup", end, options);
+  window.addEventListener("pointercancel", end, options);
+  window.addEventListener("lostpointercapture", end, options);
+  window.addEventListener("pagehide", () => end(), options);
+  window.addEventListener("blur", () => end(), options);
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) end();
+    },
+    options,
+  );
+  return stop;
+}
 
 export function soon(draw: () => void): () => void {
   if (document.documentElement.dataset.paper === "on") {

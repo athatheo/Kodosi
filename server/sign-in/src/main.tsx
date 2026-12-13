@@ -3,6 +3,8 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { loadWords, wordsOf } from "./account/words";
+import { Unavailable, Waiting } from "./frame/opening";
 import KcPage from "./login/KcPage";
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
@@ -16,10 +18,8 @@ if (kcContext?.themeType === "login") {
   );
 } else if (kcContext) {
   const AGAIN = "kodosi.again";
-  void Promise.all([
-    import("./account/KcPage"),
-    import("./account/words").then(({ loadWords }) => loadWords(kcContext.locale)),
-  ]).then(
+  root.render(<Waiting />);
+  void Promise.all([import("./account/KcPage"), loadWords(kcContext.locale)]).then(
     ([{ default: AccountPage }]) => {
       try {
         sessionStorage.removeItem(AGAIN);
@@ -32,17 +32,19 @@ if (kcContext?.themeType === "login") {
     },
     () => {
       try {
-        if (sessionStorage.getItem(AGAIN)) return;
-        sessionStorage.setItem(AGAIN, "1");
-        location.reload();
+        if (!sessionStorage.getItem(AGAIN)) {
+          sessionStorage.setItem(AGAIN, "1");
+          location.reload();
+          return;
+        }
       } catch {}
+      const { say } = wordsOf(kcContext);
+      root.render(<Unavailable problem={say("unreachable")} action={say("tryAgain")} />);
     },
   );
 } else if (import.meta.env.DEV) {
   void Promise.all([
     import("./dev/gallery"),
-    import("./account/words").then(({ loadWords }) =>
-      loadWords(new URLSearchParams(location.search).get("lang") ?? "en"),
-    ),
+    loadWords(new URLSearchParams(location.search).get("lang") ?? "en"),
   ]).then(([{ Gallery }]) => root.render(<Gallery />));
 }

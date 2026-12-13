@@ -1,6 +1,6 @@
 use std::{
     collections::VecDeque,
-    io::{Read as _, Write as _},
+    io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -20,7 +20,7 @@ const INSTRUCTIONS: &str = "instructions.md";
 #[cfg(feature = "host")]
 const MEMORY: &str = "memory.md";
 const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
-const COMPACT_BYTES: u64 = 4 * 1024 * 1024;
+const KEEP_LOG_BYTES: u64 = MAX_LOG_BYTES / 2;
 const MAX_MARKS: usize = 1024;
 const MAX_HELD_MARKS: usize = 4 * MAX_MARKS;
 const MAX_MARKS_BYTES: u64 = 256 * 1024;
@@ -244,6 +244,24 @@ pub(super) struct Store {
     root: PathBuf,
 }
 
+// Read from the end so the newest records survive even when the last append
+// crossed the limit. The extra byte recognizes a line starting exactly there.
+fn log_tail(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let start = len.saturating_sub(limit + 1);
+    if start > 0 {
+        file.seek(SeekFrom::Start(start))?;
+    }
+    let mut reader = BufReader::new(file.take(len - start));
+    if len > limit {
+        reader.skip_until(b'\n')?;
+    }
+    let mut bytes = Vec::with_capacity(len.min(limit) as usize);
+    reader.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 impl Store {
     pub(super) fn open(data_root: &Path) -> Self {
         let root = data_root.join("dosi");
@@ -312,15 +330,12 @@ impl Store {
     }
 
     pub(super) fn log(&self, book: Book) -> DosiLog {
-        let mut text = String::new();
-        let read = std::fs::File::open(self.path(book))
-            .and_then(|file| file.take(MAX_LOG_BYTES).read_to_string(&mut text));
-        if read.is_err() {
+        let Ok(bytes) = log_tail(&self.path(book), MAX_LOG_BYTES) else {
             return DosiLog::default();
-        }
-        let entries = text
-            .lines()
-            .filter_map(|line| serde_json::from_str::<DosiEntry>(line).ok())
+        };
+        let entries = bytes
+            .split_inclusive(|byte| *byte == b'\n')
+            .filter_map(|line| serde_json::from_slice::<DosiEntry>(line).ok())
             .collect::<Vec<_>>();
         DosiLog {
             sequence: entries.last().map_or(0, |entry| entry.sequence),
@@ -336,41 +351,49 @@ impl Store {
         let path = self.path(book);
         let mut bytes = Vec::new();
         for entry in entries {
-            if serde_json::to_writer(&mut bytes, entry).is_ok() {
-                bytes.push(b'\n');
+            if let Err(error) = serde_json::to_writer(&mut bytes, entry) {
+                tracing::warn!(%error, "Dosi's conversation was not saved");
+                return;
             }
+            bytes.push(b'\n');
         }
-        let appended =
-            kodosi_os::fs::append_private(&path).and_then(|mut file| file.write_all(&bytes));
-        if let Err(error) = appended {
-            tracing::warn!(%error, "Dosi's conversation was not saved");
-        }
-        if std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > COMPACT_BYTES) {
-            self.compact(book);
+        let appended = kodosi_os::fs::append_private(&path).and_then(|mut file| {
+            file.write_all(&bytes)?;
+            file.metadata()
+        });
+        let metadata = match appended {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                tracing::warn!(%error, "Dosi's conversation was not saved");
+                return;
+            }
+        };
+        if metadata.len() > MAX_LOG_BYTES
+            && let Err(error) = Self::compact(&path)
+        {
+            tracing::warn!(%error, "Dosi's conversation was not compacted");
         }
     }
 
-    fn compact(&self, book: Book) {
-        let log = self.log(book);
-        let start = log
-            .entries
-            .iter()
-            .rposition(|entry| matches!(entry.record, DosiRecord::Begin { .. }))
-            .unwrap_or(0)
-            .max(
-                log.entries
-                    .len()
-                    .saturating_sub(conversation::MAX_ITEMS * 2),
-            );
-        let mut bytes = Vec::new();
-        for entry in &log.entries[start..] {
-            if serde_json::to_writer(&mut bytes, entry).is_ok() {
-                bytes.push(b'\n');
+    fn compact(path: &Path) -> io::Result<()> {
+        let bytes = log_tail(path, KEEP_LOG_BYTES)?;
+        let mut kept = 0;
+        for line in bytes
+            .split_inclusive(|byte| *byte == b'\n')
+            .rev()
+            .take(conversation::MAX_ITEMS * 2)
+        {
+            kept += line.len();
+            if let Ok(entry) = serde_json::from_slice::<DosiEntry>(line)
+                && matches!(entry.record, DosiRecord::Begin { .. })
+            {
+                break;
             }
         }
-        if let Err(error) = kodosi_os::fs::write_private(&self.path(book), &bytes) {
-            tracing::warn!(%error, "Dosi's conversation was not compacted");
+        if kept == 0 {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
         }
+        kodosi_os::fs::write_private(path, &bytes[bytes.len() - kept..])
     }
 
     pub(super) fn clear(&self, book: Book) {

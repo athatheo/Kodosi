@@ -51,25 +51,27 @@ impl Stamp {
 // the path while we are reading, or grow it beyond the opening size limit.
 pub(crate) async fn read(path: &Path) -> io::Result<(Vec<u8>, Stamp)> {
     let path = path.to_owned();
-    tokio::task::spawn_blocking(move || {
-        let metadata = fs::symlink_metadata(&path)?;
-        if !metadata.is_file() || metadata.len() > MOST_FILE_BYTES {
-            return Err(io::Error::other(
-                "expected a document within the size limit",
-            ));
-        }
-        let stamp = Stamp::of(&metadata);
-        let file = File::open(path)?;
-        stamp.check(&file.metadata()?)?;
-        let mut bytes = Vec::with_capacity(metadata.len() as usize);
-        (&file).take(MOST_FILE_BYTES + 1).read_to_end(&mut bytes)?;
-        stamp.check(&file.metadata()?)?;
-        if bytes.len() as u64 != stamp.size {
-            return Err(io::Error::other("the document changed size during a read"));
-        }
-        Ok((bytes, stamp))
-    })
-    .await?
+    tokio::task::spawn_blocking(move || read_file(&path)).await?
+}
+
+pub(crate) fn read_file(path: &Path) -> io::Result<(Vec<u8>, Stamp)> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.len() > MOST_FILE_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    if !metadata.is_file() {
+        return Err(io::Error::other("expected a regular document file"));
+    }
+    let stamp = Stamp::of(&metadata);
+    let file = File::open(path)?;
+    stamp.check(&file.metadata()?)?;
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    (&file).take(MOST_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    stamp.check(&file.metadata()?)?;
+    if bytes.len() as u64 != stamp.size {
+        return Err(io::Error::other("the document changed size during a read"));
+    }
+    Ok((bytes, stamp))
 }
 
 pub(crate) async fn replace(

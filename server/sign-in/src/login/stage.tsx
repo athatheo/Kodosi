@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type SubmitEvent,
   type SyntheticEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -77,6 +78,7 @@ export function Stage({
   const { msgStr } = i18n;
   const shell = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const retryTimer = useRef(0);
   const [answered, setAnswered] = useState<string | null>(null);
   const cursor = useCursor({ busy: busy || !!waits });
   const name = tab ?? (typeof title === "string" ? title : msgStr("kdsSignIn"));
@@ -105,10 +107,17 @@ export function Stage({
   const [bannerAtStart] = useState(banner);
   useLayoutEffect(() => (bannerAtStart ? undefined : dropDrawn()), [bannerAtStart]);
 
+  const allowRetry = useCallback(() => {
+    window.clearTimeout(retryTimer.current);
+    retryTimer.current = 0;
+    setBusy(false);
+  }, []);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+
   useLayoutEffect(() => {
     const leave = () => handOver(shell.current, cursor.current?.box() ?? null, name);
     const back = (event: PageTransitionEvent) => {
-      if (event.persisted) setBusy(false);
+      if (event.persisted) allowRetry();
     };
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", back);
@@ -116,13 +125,7 @@ export function Stage({
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", back);
     };
-  }, [cursor, name]);
-
-  useEffect(() => {
-    if (!busy) return;
-    const timer = window.setTimeout(() => setBusy(false), 20_000);
-    return () => clearTimeout(timer);
-  }, [busy]);
+  }, [cursor, name, allowRetry]);
 
   useLayoutEffect(() => {
     const logo = document.getElementById("logo");
@@ -186,9 +189,16 @@ export function Stage({
   const typed = (event: SyntheticEvent) => {
     if (event.target instanceof HTMLInputElement && refusal) setAnswered(refusal);
   };
+  const blockRepeat = (event: SubmitEvent) => {
+    // Catch a second submit before React renders and before a form saves a new code.
+    if (!retryTimer.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   const submit = (event: SubmitEvent) => {
-    if (busy) event.preventDefault();
-    else if (!event.defaultPrevented) setBusy(true);
+    if (event.defaultPrevented) return;
+    retryTimer.current = window.setTimeout(allowRetry, 20_000);
+    setBusy(true);
   };
 
   return (
@@ -196,6 +206,7 @@ export function Stage({
       wide={wide}
       banner={banner}
       onInput={typed}
+      onSubmitCapture={blockRepeat}
       onSubmit={submit}
       foot={
         foot ?? (

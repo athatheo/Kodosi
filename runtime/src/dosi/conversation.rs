@@ -35,6 +35,13 @@ struct Entry {
     unsent: bool,
 }
 
+#[cfg(feature = "host")]
+struct Block {
+    item: String,
+    clipped: bool,
+    began: Option<Instant>,
+}
+
 pub(super) struct Conversation {
     pub id: String,
     pub started_at: i64,
@@ -45,13 +52,11 @@ pub(super) struct Conversation {
     #[cfg(feature = "host")]
     turn: Option<String>,
     #[cfg(feature = "host")]
-    blocks: HashMap<String, String>,
+    blocks: HashMap<String, Block>,
     #[cfg(feature = "host")]
     tools: HashMap<String, String>,
     #[cfg(feature = "host")]
     hidden: HashSet<String>,
-    #[cfg(feature = "host")]
-    thinking: HashMap<String, Instant>,
 }
 
 pub(super) fn now() -> i64 {
@@ -95,10 +100,25 @@ fn original_byte(text: &str, lowercase_byte: usize) -> usize {
 }
 
 pub(super) fn clip(text: &str, bytes: usize) -> String {
-    if text.len() <= bytes {
-        return text.to_owned();
+    let mut result = String::with_capacity(text.len().min(bytes));
+    append_clipped(&mut result, text, bytes);
+    result
+}
+
+fn append_clipped(current: &mut String, text: &str, bytes: usize) -> bool {
+    if current.len() + text.len() <= bytes {
+        current.push_str(text);
+        return false;
     }
-    format!("{}…", &text[..text.floor_char_boundary(bytes)])
+    let mark = if bytes >= '…'.len_utf8() { "…" } else { "" };
+    let end = bytes - mark.len();
+    if current.len() > end {
+        current.truncate(current.floor_char_boundary(end));
+    } else {
+        current.push_str(&text[..text.floor_char_boundary(end - current.len())]);
+    }
+    current.push_str(mark);
+    true
 }
 
 #[cfg(feature = "host")]
@@ -132,8 +152,6 @@ impl Conversation {
             tools: HashMap::new(),
             #[cfg(feature = "host")]
             hidden: HashSet::new(),
-            #[cfg(feature = "host")]
-            thinking: HashMap::new(),
         }
     }
 
@@ -270,7 +288,6 @@ impl Conversation {
         self.blocks.clear();
         self.tools.clear();
         self.hidden.clear();
-        self.thinking.clear();
         person.map(|(text, attachments)| {
             self.push(DosiBody::Person {
                 text: text.to_owned(),
@@ -416,31 +433,46 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    fn block(&mut self, block: &str, body: impl FnOnce() -> DosiBody) -> &mut DosiItem {
-        let known = self
-            .blocks
-            .get(block)
-            .and_then(|id| self.entries.iter().rposition(|entry| &entry.item.id == id));
+    fn block(
+        &mut self,
+        block: &str,
+        body: impl FnOnce() -> DosiBody,
+    ) -> Option<(&mut DosiItem, &mut Block)> {
+        let known = self.blocks.get(block).and_then(|known| {
+            self.entries
+                .iter()
+                .rposition(|entry| entry.item.id == known.item)
+        });
         let position = known.unwrap_or_else(|| {
-            let id = self.push(body()).id;
-            self.blocks.insert(block.to_owned(), id);
+            let item = self.push(body()).id;
+            self.blocks.insert(
+                block.to_owned(),
+                Block {
+                    item,
+                    clipped: false,
+                    began: None,
+                },
+            );
             self.entries.len() - 1
         });
-        &mut self.entries[position].item
+        Some((
+            &mut self.entries.get_mut(position)?.item,
+            self.blocks.get_mut(block)?,
+        ))
     }
 
     #[cfg(feature = "host")]
     pub(super) fn apply(&mut self, event: Event) -> Option<Applied> {
         match event {
             Event::TextDelta { block, text } => {
-                Some(Applied::Live(self.stream(&block, &text, false)))
+                self.stream(&block, &text, false).map(Applied::Live)
             }
             Event::ReasoningDelta { block, text } => {
-                Some(Applied::Live(self.stream(&block, &text, true)))
+                self.stream(&block, &text, true).map(Applied::Live)
             }
             Event::TextDone { block, text } => self.text_done(&block, &text).map(Applied::Item),
             Event::ReasoningDone { block, text } => {
-                Some(Applied::Item(self.reasoning_done(&block, &text)))
+                self.reasoning_done(&block, &text).map(Applied::Item)
             }
             Event::ToolStart { id, name, input } => {
                 self.tool_start(id, &name, &input).map(Applied::Item)
@@ -456,13 +488,11 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    fn stream(&mut self, block: &str, text: &str, reasoning: bool) -> String {
-        if reasoning {
-            self.thinking
-                .entry(block.to_owned())
-                .or_insert_with(Instant::now);
+    fn stream(&mut self, block: &str, text: &str, reasoning: bool) -> Option<String> {
+        if text.is_empty() {
+            return None;
         }
-        let item = self.block(block, || {
+        let (item, writing) = self.block(block, || {
             if reasoning {
                 DosiBody::Reasoning {
                     text: String::new(),
@@ -475,14 +505,18 @@ impl Conversation {
                     live: true,
                 }
             }
-        });
-        if let DosiBody::Text { text: current, .. } | DosiBody::Reasoning { text: current, .. } =
-            &mut item.body
-            && current.len() < MAX_TEXT_BYTES
-        {
-            current.push_str(text);
+        })?;
+        let current = super::live::growing_mut(&mut item.body)?;
+        if writing.clipped {
+            return None;
         }
-        item.id.clone()
+        if reasoning {
+            writing.began.get_or_insert_with(Instant::now);
+        }
+        // A cut inside a multibyte character can leave room. Later
+        // fragments must not fill that gap with unrelated text.
+        writing.clipped = append_clipped(current, text, MAX_TEXT_BYTES);
+        Some(item.id.clone())
     }
 
     #[cfg(feature = "host")]
@@ -490,10 +524,10 @@ impl Conversation {
         if text.trim().is_empty() && !self.blocks.contains_key(block) {
             return None;
         }
-        let item = self.block(block, || DosiBody::Text {
+        let (item, _) = self.block(block, || DosiBody::Text {
             text: String::new(),
             live: false,
-        });
+        })?;
         item.body = DosiBody::Text {
             text: clip(text, MAX_TEXT_BYTES),
             live: false,
@@ -502,16 +536,16 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    fn reasoning_done(&mut self, block: &str, text: &str) -> DosiItem {
-        let seconds = self
-            .thinking
-            .remove(block)
-            .map(|start| u32::try_from(start.elapsed().as_secs()).unwrap_or(u32::MAX));
-        let item = self.block(block, || DosiBody::Reasoning {
+    fn reasoning_done(&mut self, block: &str, text: &str) -> Option<DosiItem> {
+        let (item, writing) = self.block(block, || DosiBody::Reasoning {
             text: String::new(),
             live: false,
             seconds: None,
-        });
+        })?;
+        let seconds = writing
+            .began
+            .take()
+            .map(|start| u32::try_from(start.elapsed().as_secs()).unwrap_or(u32::MAX));
         let text = match &item.body {
             DosiBody::Reasoning { text: streamed, .. } if text.is_empty() => streamed.clone(),
             _ => clip(text, MAX_TEXT_BYTES),
@@ -521,7 +555,7 @@ impl Conversation {
             live: false,
             seconds,
         };
-        item.clone()
+        Some(item.clone())
     }
 
     #[cfg(feature = "host")]
@@ -571,22 +605,19 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn unfinished(&self) -> Vec<DosiItem> {
-        let Some(turn) = &self.turn else {
-            return Vec::new();
-        };
+    pub(super) fn unfinished(&self) -> Option<(&str, Vec<&DosiItem>)> {
+        let turn = self.turn()?;
         let mut items = self
             .entries
             .iter()
             .rev()
-            .filter(|entry| entry.mine && entry.item.turn == *turn)
+            .filter(|entry| entry.mine && entry.item.turn == turn)
             .map(|entry| &entry.item)
             .filter(|item| super::live::unfinished(&item.body))
             .take(super::live::MAX_LIVE_ITEMS)
-            .cloned()
             .collect::<Vec<_>>();
         items.reverse();
-        items
+        Some((turn, items))
     }
 
     #[cfg(feature = "host")]
@@ -670,36 +701,35 @@ impl Conversation {
     }
 
     pub(super) fn window(&self) -> (Vec<DosiItem>, bool) {
-        let mut bytes = 0;
-        let mut window = Vec::new();
-        for item in self.shown().map(|entry| &entry.item).rev() {
-            let size = size(item);
-            if window.len() == WINDOW_ITEMS || (!window.is_empty() && bytes + size > WINDOW_BYTES) {
-                break;
-            }
-            bytes += size;
-            window.push(item.clone());
-        }
-        let earlier = window.len() < self.shown().count();
-        window.reverse();
-        (window, earlier)
+        let page = history(self.shown().rev(), WINDOW_ITEMS);
+        (page.items, page.earlier)
     }
 
     pub(super) fn page(&self, before: &str) -> DosiPage {
-        let shown = self.shown().collect::<Vec<_>>();
-        let end = shown
-            .iter()
-            .position(|entry| entry.item.id == before)
-            .unwrap_or(0);
-        let start = end.saturating_sub(PAGE_ITEMS);
-        DosiPage {
-            items: shown[start..end]
-                .iter()
-                .map(|entry| entry.item.clone())
-                .collect(),
-            earlier: start > 0,
-        }
+        let older = self
+            .shown()
+            .rev()
+            .skip_while(|entry| entry.item.id != before)
+            .skip(1);
+        history(older, PAGE_ITEMS)
     }
+}
+
+fn history<'a>(newest_first: impl Iterator<Item = &'a Entry>, limit: usize) -> DosiPage {
+    let mut items = Vec::new();
+    let mut bytes = 0;
+    let mut earlier = false;
+    for entry in newest_first {
+        let size = size(&entry.item);
+        if items.len() == limit || (!items.is_empty() && bytes + size > WINDOW_BYTES) {
+            earlier = true;
+            break;
+        }
+        bytes += size;
+        items.push(entry.item.clone());
+    }
+    items.reverse();
+    DosiPage { items, earlier }
 }
 
 fn size(item: &DosiItem) -> usize {

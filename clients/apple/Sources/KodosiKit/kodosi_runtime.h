@@ -7,6 +7,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#if defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+#define KODOSI_VIEWER_TALK
+#endif
+
 
 #define KODOSI_FFI_ABI_VERSION 17
 
@@ -116,17 +120,29 @@
 
 #define KODOSI_MESSAGE_MAX_BYTES 33554432
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_MICROPHONE_RATE 16000
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_VOICE_RATE 24000
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_SOUND 0
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_SENTENCE_END 1
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_HUSH 2
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 #define KODOSI_TALK_HEAR_MAX_SAMPLES 16000
+#endif
 
 typedef struct kodosi_start_failure_t {
   int32_t code;
@@ -207,7 +223,9 @@ typedef struct kodosi_callbacks_t {
   kodosi_video_sound_cb_t on_video_sound;
 } kodosi_callbacks_t;
 
+#if defined(KODOSI_VIEWER_TALK)
 typedef void (*kodosi_talk_sound_cb_t)(uint64_t, int32_t, uint64_t, const float*, uintptr_t, void*);
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -324,10 +342,15 @@ int64_t kodosi_stage_step(const uint8_t *stage,
                           uintptr_t capacity)
 ;
 
+#if defined(KODOSI_VIEWER_TALK)
  int32_t kodosi_talk_play(void *handle, kodosi_talk_sound_cb_t callback, void *userdata) ;
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
  int32_t kodosi_talk_hear(void *handle, const float *samples, uintptr_t count) ;
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
 
 int32_t kodosi_talk_words(void *handle,
                           const uint8_t *done,
@@ -338,8 +361,11 @@ int32_t kodosi_talk_words(void *handle,
                           double to,
                           int32_t settled)
 ;
+#endif
 
+#if defined(KODOSI_VIEWER_TALK)
  int32_t kodosi_talk_sounded(void *handle, uint64_t sentence, int32_t ended) ;
+#endif
 
 
 int32_t kodosi_terminal_input(void *handle,

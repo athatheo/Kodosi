@@ -341,9 +341,12 @@ impl BrowserHost {
             .await
             .map_err(copy_problem)?;
         if sign_ins.is_empty() {
-            return Err(text!(
-                "No sign-ins could be copied. Check the site and browser you chose."
-            ));
+            return Err(match scope {
+                BrowserCopyScope::Site(_) => text!(
+                    "No sign-ins could be copied for this domain. A site like mail.example.com may use a sign-in saved for example.com."
+                ),
+                BrowserCopyScope::All => text!("No sign-ins could be copied from this browser."),
+            });
         }
         self.browsers(|_| {})
             .await?

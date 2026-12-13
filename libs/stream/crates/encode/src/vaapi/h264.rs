@@ -1,5 +1,3 @@
-use std::ffi::c_int;
-
 use super::{
     bits::Bits,
     session::{Frame, PACKED_SETS, PACKED_SLICE, Shape, packed},
@@ -31,33 +29,6 @@ const SLICE_I: u8 = 2;
 const SEQUENCE_FIELDS: u32 = 1 | (1 << 2) | (1 << 5) | ((LOG2_FRAME_NUMBERS - 4) << 6) | (2 << 10);
 const USABILITY_FIELDS: u32 = (1 << 2) | (15 << 3) | (15 << 8) | (1 << 15);
 const PICTURE_FIELDS: u32 = (1 << 1) | (1 << 3) | (1 << 8) | (1 << 9);
-
-pub(super) fn entrypoint(display: &Display) -> Option<c_int> {
-    let offered = display.entrypoints(va::H264_HIGH);
-    [va::ENCODE_LOW_POWER, va::ENCODE]
-        .into_iter()
-        .find(|entrypoint| offered.contains(entrypoint))
-        .filter(|entrypoint| packs_headers(display, va::H264_HIGH, *entrypoint))
-}
-
-pub(super) fn packs_headers(display: &Display, profile: c_int, entrypoint: c_int) -> bool {
-    let headers = va::PACKED_SEQUENCE | va::PACKED_SLICE;
-    display
-        .attributes(
-            profile,
-            entrypoint,
-            [
-                va::ATTRIBUTE_FORMAT,
-                va::ATTRIBUTE_RATE_CONTROL,
-                va::ATTRIBUTE_PACKED_HEADERS,
-            ],
-        )
-        .is_some_and(|[format, rate_control, packed]| {
-            format & va::FORMAT_YUV420 != 0
-                && rate_control & va::CONSTANT_QUANTIZER != 0
-                && packed & headers == headers
-        })
-}
 
 pub(super) struct Syntax {
     shape: Shape,

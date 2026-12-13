@@ -1,5 +1,6 @@
 import { type Area, Client, type Editor, type Pictures, type Pipe } from "@documents/client";
 import { say, useLanguage } from "@documents/words";
+import { base64Of, bytesOf } from "./base64";
 import "./base.css";
 import "./fonts.css";
 
@@ -74,14 +75,10 @@ function setTheme(element: HTMLElement, theme: Theme | undefined): void {
 }
 
 export function mount(element: HTMLElement, options: Options): View & Pictures {
-  const away = document.createElement("div");
-  away.className = "document-away";
-  const client = new Client(() => {
-    away.remove();
-    options.ready?.();
-  });
+  const client = new Client(options.ready);
   let editor: FileEditor | undefined;
-  let waitingPipe: Pipe | undefined;
+  // Before the editor loads, remember the last connection event, including a disconnect.
+  let waitingPipe: Pipe | null | undefined;
   element.classList.add("document-view");
   if (options.render) element.dataset.render = "";
   setTheme(element, options.theme);
@@ -92,21 +89,28 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
     .then((factory) => {
       editor = factory(element, client);
       client.use(editor);
-      if (waitingPipe) {
-        client.attach(waitingPipe);
-        waitingPipe = undefined;
-      }
-    }, console.error);
+      if (waitingPipe) client.attach(waitingPipe);
+      else if (waitingPipe === null) editor.status.away();
+      waitingPipe = undefined;
+    })
+    .catch((error) => {
+      console.error(error);
+      const notice = document.createElement("div");
+      notice.className = "document-closed";
+      notice.setAttribute("role", "status");
+      notice.textContent = say("The editor could not load. Close the file and open it again.");
+      element.replaceChildren(notice);
+      options.ready?.();
+    });
   return {
     attach(pipe) {
       if (editor) client.attach(pipe);
       else waitingPipe = pipe;
     },
     detach() {
-      waitingPipe = undefined;
       client.detach();
-      away.textContent = say("The computer with this file is offline. Your edits wait here.");
-      element.append(away);
+      if (editor) editor.status.away();
+      else waitingPipe = null;
     },
     selection: () => editor?.selection() ?? "",
     restyle: (theme) => setTheme(element, theme),
@@ -115,23 +119,6 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
     picture: (index: number): Promise<Area> =>
       editor?.picture(index) ?? Promise.reject(new Error("The file is not open.")),
   };
-}
-
-const BASE64_STEP = 0x8000;
-
-function base64Of(frame: Uint8Array): string {
-  let text = "";
-  for (let at = 0; at < frame.length; at += BASE64_STEP) {
-    text += String.fromCharCode(...frame.subarray(at, at + BASE64_STEP));
-  }
-  return btoa(text);
-}
-
-function bytesOf(data: string): Uint8Array {
-  const text = atob(data);
-  const bytes = new Uint8Array(text.length);
-  for (let at = 0; at < text.length; at++) bytes[at] = text.charCodeAt(at);
-  return bytes;
 }
 
 function hosted(options: Options, post: (frame: string) => void) {

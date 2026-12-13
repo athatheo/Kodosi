@@ -121,6 +121,7 @@ internal static class Wire
 internal sealed class MessageReader(WebSocket socket) : IDisposable
 {
     private const int Usual = 16 * 1024;
+    internal const int RelayBlockBytes = 64 * 1024;
     private byte[] buffer = ArrayPool<byte>.Shared.Rent(Usual);
 
     public int Length { get; private set; }
@@ -131,7 +132,10 @@ internal sealed class MessageReader(WebSocket socket) : IDisposable
 
     public async ValueTask<WebSocketMessageType?> ReadAsync(int maximum, CancellationToken ct)
     {
-        if (buffer.Length > Usual) Replace(ArrayPool<byte>.Shared.Rent(Usual), 0);
+        // Keep a larger receive buffer for a run of terminal data, then
+        // shrink on the next small message. Never retain an oversized frame.
+        if (buffer.Length > Usual && (Length <= Usual || buffer.Length > RelayBlockBytes))
+            Replace(ArrayPool<byte>.Shared.Rent(Usual), 0);
         Length = 0;
         WebSocketMessageType? type = null;
         while (true)

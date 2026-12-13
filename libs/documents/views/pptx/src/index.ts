@@ -1,9 +1,10 @@
-import { Bar, gap, type Key, keyOf, keys, readOnly, rule } from "@documents/bar";
+import { Bar, composingKey, gap, type Key, keyOf, keys, readOnly, rule } from "@documents/bar";
 import {
   type Area,
   areaOf,
   batchOf,
   type Client,
+  clickedLink,
   colorOf,
   type Editor,
   followLink,
@@ -15,7 +16,7 @@ import {
   Status,
   settled,
 } from "@documents/client";
-import type { Changed, ClosedReason, Peer } from "@documents/contract";
+import type { Changed, Peer } from "@documents/contract";
 import { history, redo, undo } from "@tiptap/pm/history";
 import { keymap } from "@tiptap/pm/keymap";
 import { Node as ProseNode } from "@tiptap/pm/model";
@@ -86,7 +87,7 @@ class PptxEditor implements Editor, Pictures {
   private readonly stageHolder: HTMLElement;
   private readonly stageRoot: HTMLDivElement;
   private readonly bar: Bar;
-  private readonly status: Status;
+  readonly status: Status;
   private undoKey: Key | undefined;
   private readonly outbox = new Outbox<Change>();
   private readonly clientKey = crypto.randomUUID();
@@ -153,7 +154,7 @@ class PptxEditor implements Editor, Pictures {
   }
 
   private key(event: KeyboardEvent): void {
-    if (!this.canEdit || this.textView) return;
+    if (!this.canEdit || this.textView || composingKey(event)) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "z") {
       event.preventDefault();
       this.undoLast();
@@ -625,12 +626,8 @@ class PptxEditor implements Editor, Pictures {
           this.client.pull();
         }
       },
-      handleClick: (view, position, event) => {
-        if (!opensLink(event, true)) return false;
-        const link = view.state.doc
-          .resolve(position)
-          .marks()
-          .find((mark) => mark.type.name === "link");
+      handleClick: (view, _position, event) => {
+        const link = clickedLink(view, event);
         if (!link) return false;
         this.follow(link.attrs as Link);
         return true;
@@ -920,7 +917,6 @@ class PptxEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
-    if (!own) this.status.edited(changed.client);
     if (own) {
       this.outbox.answered();
       this.takeBack(changed.body as Change);
@@ -936,23 +932,17 @@ class PptxEditor implements Editor, Pictures {
 
   peers(peers: readonly Peer[]): void {
     this.people = peers;
-    this.status.peers(peers);
     this.drawPresence();
     this.drawPeers();
   }
 
-  saved(_rev: number, waits: boolean): void {
-    this.status.saved(waits);
-  }
-
-  closed(reason: ClosedReason): void {
+  closed(): void {
     this.canEdit = false;
     this.closeText();
     this.holding = false;
     this.drawList();
     this.redraw();
     this.showBar();
-    this.status.closed(reason);
   }
 
   async pictures(): Promise<number> {

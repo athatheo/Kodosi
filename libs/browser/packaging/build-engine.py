@@ -28,7 +28,7 @@ ROOT = HERE.parents[2]
 ENGINE = ROOT / "libs/browser/engine"
 TOOLS = ROOT / ".tools/browser-engine"
 CEF_CACHE = ROOT / ".tools/cef"
-BUILD_TOOLS = ("ninja==1.13.2", "cmake==4.4.5")
+BUILD_TOOLS = ("ninja==1.13.2", "cmake==4.5.1")
 APP_ID = "com.kodosi.browser"
 PRODUCT = "Kodosi Browser"
 HELPERS = {

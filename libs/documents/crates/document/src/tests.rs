@@ -177,6 +177,7 @@ fn message_to(document: &mut Document<Sheet>, pipe: PipeId, frame: Vec<u8>) -> V
 
 fn connect(document: &mut Document<Sheet>, pipe: PipeId, name: &str) -> Vec<Effect> {
     document.step(Input::Connected {
+        recovery: false,
         pipe,
         viewer: viewer(name),
     });
@@ -196,6 +197,33 @@ fn messages_for(pipe: PipeId, effects: &[Effect]) -> Vec<ToClient> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn joining_during_a_delayed_save_reports_it_only_to_the_new_viewer() {
+    let mut document = opened();
+    connect(&mut document, 1, "a");
+    message_to(&mut document, 1, change_frame(1, 0, &set("k", "v")));
+    document.step(Input::SaveWaits);
+    let joined = connect(&mut document, 2, "b");
+    assert!(matches!(
+        &messages_for(2, &joined)[..],
+        [
+            ToClient::Joined { rev: 1, .. },
+            ToClient::Saved {
+                rev: 0,
+                waits: true
+            }
+        ]
+    ));
+    assert!(matches!(&messages_for(1, &joined)[..], [ToClient::Peer(_)]));
+    assert!(document.step(Input::SaveWaits).is_empty());
+    document.step(Input::Saved { rev: 1 });
+    let again = connect(&mut document, 3, "c");
+    assert!(matches!(
+        &messages_for(3, &again)[..],
+        [ToClient::Joined { .. }]
+    ));
 }
 
 #[test]
@@ -253,6 +281,7 @@ fn a_seal_survives_save_delays_replay_and_stale_edits_after_rebase() {
     .unwrap();
     assert!(restored.needs_seal());
     document.step(Input::Connected {
+        recovery: false,
         pipe: 3,
         viewer: viewer("late"),
     });
@@ -360,6 +389,7 @@ fn another_contract_number_cannot_join_and_learns_which_side_to_update() {
         (2, CONTRACT + 1, ClosedReason::HostOutdated),
     ] {
         document.step(Input::Connected {
+            recovery: false,
             pipe,
             viewer: viewer("ana"),
         });
@@ -689,6 +719,7 @@ impl World {
         self.views[view].pipe = Some(pipe);
         let client = self.views[view].client.clone();
         let effects = self.document.step(Input::Connected {
+            recovery: false,
             pipe,
             viewer: viewer(&client),
         });

@@ -59,7 +59,9 @@ fn open_records(folder: &Path) -> io::Result<std::fs::File> {
 }
 
 fn discard(folder: &Path) -> io::Result<()> {
-    for name in [META, RECORDS] {
+    // No log means the journal is retired. Leave both files intact if
+    // the log is locked, so a retry can still read the accepted edits.
+    for name in [RECORDS, META] {
         if let Err(problem) = std::fs::remove_file(folder.join(name))
             && problem.kind() != io::ErrorKind::NotFound
         {
@@ -110,7 +112,7 @@ impl Journal {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let original = std::fs::read(folder.join(ORIGINAL))?;
-        let bytes = read_log(folder)?;
+        let bytes = std::fs::read(folder.join(RECORDS))?;
         let mut records = Vec::new();
         let mut saved = Vec::new();
         let mut saved_hash = None;
@@ -197,31 +199,35 @@ impl Journal {
 }
 
 fn read_meta(folder: &Path) -> io::Result<Option<Meta>> {
+    // A log is created last and removed first. Metadata alone may hold
+    // older client sequences than the ones already saved on clean close.
+    let records = match std::fs::metadata(folder.join(RECORDS)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
     let bytes = match std::fs::read(folder.join(META)) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error),
+        Err(error) if records.len() == 0 && error.kind() == io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        result => result?,
     };
     match serde_json::from_slice(&bytes) {
         Ok(meta) => Ok(Some(meta)),
-        Err(error) => match std::fs::metadata(folder.join(RECORDS)) {
-            Ok(records) if records.len() == 0 => Ok(None),
-            Err(missing) if missing.kind() == io::ErrorKind::NotFound => Ok(None),
-            _ => Err(error.into()),
-        },
-    }
-}
-
-fn read_log(folder: &Path) -> io::Result<Vec<u8>> {
-    match std::fs::read(folder.join(RECORDS)) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        result => result,
+        Err(_) if records.len() == 0 => Ok(None),
+        Err(error) => Err(error.into()),
     }
 }
 
 enum Record<'a> {
     Change { rev: Rev, body: &'a [u8] },
     Saved { rev: Rev, hash: Hash },
+}
+
+fn next_record(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (&[kind, a, b, c, d], tail) = bytes.split_first_chunk::<HEADER>()?;
+    let length = u32::from_be_bytes([a, b, c, d]) as usize;
+    let (body, tail) = tail.split_at_checked(length)?;
+    Some((kind, body, tail))
 }
 
 // Only an incomplete tail can be left by an interrupted write.
@@ -234,11 +240,7 @@ fn scan(
     let mut rev = first;
     let mut saved = first;
     let invalid = io::ErrorKind::InvalidData;
-    while let Some((&[kind, a, b, c, d], tail)) = rest.split_first_chunk::<HEADER>() {
-        let length = u32::from_be_bytes([a, b, c, d]) as usize;
-        let Some((body, tail)) = tail.split_at_checked(length) else {
-            break;
-        };
+    while let Some((kind, body, tail)) = next_record(rest) {
         match kind {
             CHANGE => {
                 rev = rev.checked_add(1).ok_or(invalid)?;
@@ -268,6 +270,76 @@ struct ChangeHead {
     rev: Rev,
     client: String,
     seq: Seq,
+}
+
+struct Summary {
+    rev: Rev,
+    saved_rev: Rev,
+    saved_hash: Option<Hash>,
+    whole: usize,
+}
+
+fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::Result<Summary> {
+    let mut rev = first;
+    let mut saved_rev = first;
+    let mut saved_hash = None;
+    let whole = scan(bytes, first, |record| {
+        match record {
+            Record::Change {
+                rev: expected,
+                body,
+            } => {
+                let changed: ChangeHead = serde_json::from_slice(body)?;
+                if changed.rev != expected {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                rev = changed.rev;
+                if changed.seq > 0 {
+                    seqs.insert(changed.client, changed.seq);
+                }
+            }
+            Record::Saved { rev, hash } => {
+                saved_rev = rev;
+                saved_hash = Some(hash);
+            }
+        }
+        Ok(())
+    })?;
+    Ok(Summary {
+        rev,
+        saved_rev,
+        saved_hash,
+        whole,
+    })
+}
+
+// A close interrupted after deleting meta.json can leave a fully saved
+// log. Only retire it when both the file and the durable receipts agree.
+pub(crate) fn already_saved(
+    folder: &Path,
+    hash: Hash,
+    known: &HashMap<String, Seq>,
+) -> io::Result<bool> {
+    if folder.join(META).try_exists()? || !folder.join(ORIGINAL).is_file() {
+        return Ok(false);
+    }
+    let bytes = std::fs::read(folder.join(RECORDS))?;
+    let Some((CHANGE, body, _)) = next_record(&bytes) else {
+        return Ok(false);
+    };
+    let first: ChangeHead = serde_json::from_slice(body)?;
+    let Some(base) = first.rev.checked_sub(1) else {
+        return Ok(false);
+    };
+    let mut seqs = HashMap::new();
+    let summary = summarize(&bytes, base, &mut seqs)?;
+    Ok(summary.whole == bytes.len()
+        && summary.rev == summary.saved_rev
+        && summary.saved_hash == Some(hash)
+        && !seqs.is_empty()
+        && seqs
+            .iter()
+            .all(|(client, seq)| known.get(client) == Some(seq)))
 }
 
 enum Inspection {
@@ -329,38 +401,17 @@ fn inspect(folder: &Path, now: SystemTime) -> Inspection {
         Ok(None) => return Inspection::Discard,
         Err(_) => return Inspection::Keep,
     };
-    let Ok(bytes) = read_log(folder) else {
+    let Ok(bytes) = std::fs::read(folder.join(RECORDS)) else {
         return Inspection::Keep;
     };
     if !folder.join(ORIGINAL).is_file() {
         return Inspection::Keep;
     }
-    let mut rev = meta.first_rev;
-    let mut saved_rev = meta.first_rev;
     let mut seqs = meta.seqs;
-    let scanned = scan(&bytes, meta.first_rev, |record| {
-        match record {
-            Record::Change {
-                rev: expected,
-                body,
-            } => {
-                let changed: ChangeHead = serde_json::from_slice(body)?;
-                if changed.rev != expected {
-                    return Err(io::ErrorKind::InvalidData.into());
-                }
-                rev = changed.rev;
-                if changed.seq > 0 {
-                    seqs.insert(changed.client, changed.seq);
-                }
-            }
-            Record::Saved { rev, .. } => saved_rev = rev,
-        }
-        Ok(())
-    });
-    if scanned.is_err() {
+    let Ok(summary) = summarize(&bytes, meta.first_rev, &mut seqs) else {
         return Inspection::Keep;
-    }
-    if rev == saved_rev {
+    };
+    if summary.rev == summary.saved_rev {
         return Inspection::Clean {
             path: meta.path,
             seqs,
@@ -392,6 +443,29 @@ fn journal_modified(folder: &Path) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_cleanup_does_not_roll_back_acknowledgements() {
+        let root = tempfile::tempdir().unwrap();
+        let path = Path::new("/files/a.docx");
+        let folder = root.path().join("one");
+        let memory = Memory::new(root.path().to_owned());
+        let before = HashMap::from([("ana".to_owned(), 1)]);
+        let mut journal = Journal::start(&folder, path, b"file", 7, 0, before).unwrap();
+        journal
+            .append(br#"{"rev":1,"client":"ana","seq":2,"body":[]}"#)
+            .unwrap();
+        journal.saved(1, &[9; 32]).unwrap();
+        drop(journal);
+        let after = HashMap::from([("ana".to_owned(), 2)]);
+        memory
+            .keep(path, memory::remembered(&HashMap::new(), after.clone()))
+            .unwrap();
+
+        std::fs::remove_file(folder.join(RECORDS)).unwrap();
+        sweep(root.path(), &memory);
+        assert_eq!(memory::seqs_of(&memory.recall(path)), after);
+    }
 
     #[test]
     fn a_journal_comes_back_with_its_changes_and_saves() {

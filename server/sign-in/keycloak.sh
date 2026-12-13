@@ -9,7 +9,7 @@ network=$rig
 port=${KODOSI_SIGN_IN_KEYCLOAK_PORT:-8284}
 mailbox_port=${KODOSI_SIGN_IN_MAILBOX_PORT:-8285}
 maven=$(<tools/maven/image)
-mailpit=axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+mailpit=axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
 image=quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
 jar=dist_keycloak/keycloak-theme-for-kc-all-other-versions.jar
 check_jar=dev/turnstile/build/kodosi-turnstile-stand-in.jar
@@ -96,32 +96,52 @@ if [ "${1:-}" = check ]; then
   exit
 fi
 
-docker rm -f "$name" "$mailbox" >/dev/null 2>&1 || true
-docker network rm "$network" >/dev/null 2>&1 || true
-[ "${1:-}" = down ] && exit
+down() {
+  docker rm -f "$name" "$mailbox" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+}
+if [ "${1:-}" = down ]; then
+  down
+  exit
+fi
 
-[ -f "$jar" ] && [ -z "$(find src index.html -newer "$jar" -print -quit)" ] ||
+stale() {
+  local output=$1
+  shift
+  [ ! -f "$output" ] || [ -n "$(find "$@" tools/maven -newer "$output" -print -quit)" ]
+}
+
+if stale "$jar" src index.html package.json bun.lock ../../.bun-version .node-version \
+  tsconfig.json vite.config.ts tools/keycloak-account-ui; then
   PATH="$PWD/tools/maven:$PATH" KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true "$(python3 ../../scripts/dev/bun.py)" run theme
+fi
 
-[ -f "$code_jar" ] && [ -z "$(find extension/src extension/pom.xml -newer "$code_jar" -print -quit)" ] ||
+if stale "$code_jar" extension/src extension/pom.xml; then
   extension/maven.sh -q package
+fi
 
-if [ ! -f "$check_jar" ] || [ -n "$(find dev/turnstile/StandIn.java dev/turnstile/META-INF -newer "$check_jar" -print -quit)" ]; then
-  libraries=$(mktemp -d)
-  docker create --name "$rig-libraries" "$image" >/dev/null
-  docker cp "$rig-libraries:/opt/keycloak/lib/lib/main" "$libraries" >/dev/null
-  docker rm "$rig-libraries" >/dev/null
+build_stand_in() (
+  source_id=$(docker create "$image")
+  trap 'docker rm -f "$source_id" >/dev/null' EXIT
   mkdir -p "$(dirname "$check_jar")"
-  docker run --rm -v "$PWD/dev/turnstile:/src" -v "$libraries:/libraries:ro" \
-    "$maven" sh -c 'set -e; mkdir -p /tmp/classes
-      javac --release 21 -cp "/libraries/main/*" -d /tmp/classes /src/StandIn.java
+  # The Docker VM may not share the host's temporary directory.
+  docker cp "$source_id:/opt/keycloak/lib/lib/main" - |
+    docker run --rm -i -v "$PWD/dev/turnstile:/src" "$maven" sh -ec '
+      mkdir -p /tmp/classes
+      tar -xf - -C /tmp
+      javac --release 21 -cp "/tmp/main/*" -d /tmp/classes /src/StandIn.java
       cp -r /src/META-INF /tmp/classes/
       jar cf /src/build/kodosi-turnstile-stand-in.jar -C /tmp/classes .'
-  rm -rf "$libraries"
+)
+
+if stale "$check_jar" dev/turnstile/StandIn.java dev/turnstile/META-INF keycloak.sh; then
+  build_stand_in
 fi
 
 admin=$(openssl rand -hex 16)
+down
 docker network create "$network" >/dev/null
+trap down EXIT
 docker run -d --name "$mailbox" --network "$network" -p "127.0.0.1:$mailbox_port:8025" \
   "$mailpit" >/dev/null
 docker run -d --name "$name" --network "$network" -p "127.0.0.1:$port:8080" \
@@ -132,8 +152,20 @@ docker run -d --name "$name" --network "$network" -p "127.0.0.1:$port:8080" \
   -v "$PWD/$check_jar:/opt/keycloak/providers/kodosi-turnstile-stand-in.jar:ro" \
   "$image" start-dev "--spi-events-listener--email--include-events=$notes" >/dev/null
 
-printf 'Keycloak starts'
-until curl -fsS "http://127.0.0.1:$port/realms/master" >/dev/null 2>&1; do
+printf 'Starting Keycloak and Mailpit'
+deadline=$((SECONDS + 120))
+until curl --max-time 3 -fs "http://127.0.0.1:$port/realms/master" >/dev/null &&
+      curl --max-time 3 -fs "http://127.0.0.1:$mailbox_port/readyz" >/dev/null; do
+  for service in "$name" "$mailbox"; do
+    if [ "$(docker inspect --format '{{.State.Running}}' "$service")" != true ]; then
+      echo " $service stopped during startup." >&2
+      exit 1
+    fi
+  done
+  if (( SECONDS >= deadline )); then
+    echo " Timed out waiting for the sign-in services." >&2
+    exit 1
+  fi
   printf '.'
   sleep 2
 done
@@ -286,6 +318,7 @@ while IFS='|' read -r where username email first last password steps; do
   [ -z "$steps" ] || kc update "users/$id" -r "$where" -s "requiredActions=[$steps]"
 done <"$people"
 
+trap - EXIT
 echo "The account page: http://localhost:$port/realms/$realm/account"
 echo "A device sign-in: ./keycloak.sh code"
 echo "The mailbox:      http://localhost:$mailbox_port"

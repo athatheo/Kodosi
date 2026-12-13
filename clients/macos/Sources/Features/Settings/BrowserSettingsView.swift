@@ -284,7 +284,7 @@ private struct CopySignIns: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Copy sign-ins").fontWeight(.semibold)
                 Text(source).appTextStyle(.footnote)
-                TextField("Domain", text: $domain, prompt: Text(verbatim: "example.com"))
+                TextField("Exact domain (example.com)", text: $domain)
                     .textFieldStyle(.plain).padding(10).well(Radius.md)
                     .disabled(allSites)
                     .accessibilityIdentifier("settings.browser.domain")

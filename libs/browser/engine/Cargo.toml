@@ -15,7 +15,7 @@ name = "kodosi-browser-helper"
 path = "src/bin/helper.rs"
 
 [dependencies]
-adblock = { version = "=0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+adblock = { version = "=0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
 cef = { version = "=158.1.0", default-features = false }
 cef-dll-sys = "=158.1.0"

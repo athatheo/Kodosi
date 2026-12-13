@@ -76,6 +76,8 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
         using var staying = await app.EnrollAsync("staying");
         var deletedAt = DateTimeOffset.UtcNow.AddSeconds(-5);
         var keycloak = new FakeKeycloak();
+        keycloak.UserEvents.Add(new { id = "invalid", time = "unknown", type = "DELETE_ACCOUNT", userId = "staying" });
+        keycloak.AdminEvents.Add(new { id = "out-of-range", time = long.MaxValue, resourcePath = "users/staying" });
         keycloak.UserEvents.Add(new { id = "e1", time = deletedAt.ToUnixTimeMilliseconds(), type = "DELETE_ACCOUNT", userId = "leaving" });
         keycloak.AdminEvents.Add(new { id = "a1", time = deletedAt.ToUnixTimeMilliseconds(), operationType = "DELETE", resourceType = "USER", resourcePath = "users/removed-by-admin" });
         keycloak.AdminEvents.Add(new { id = "a2", time = deletedAt.ToUnixTimeMilliseconds(), operationType = "DELETE", resourceType = "USER", resourcePath = "users/staying/credentials/key" });

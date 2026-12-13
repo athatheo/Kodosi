@@ -32,6 +32,39 @@ function inboxOf(address: string | undefined) {
 
 const SENT_SHOWN_MS = 2600;
 
+function useResend(seconds: number, resent: boolean) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (seconds <= 0 && !resent) return;
+    const start = Date.now();
+    const steadyStart = performance.now();
+    const duration = Math.max(seconds * 1000, resent ? SENT_SHOWN_MS : 0);
+    let timer: number;
+    // The tab may sleep in the inbox. A clock correction must not extend the wait.
+    const refresh = () => {
+      window.clearTimeout(timer);
+      const passed = Math.max(performance.now() - steadyStart, Date.now() - start);
+      setElapsed(passed);
+      if (passed >= duration || document.hidden) return;
+      const next =
+        resent && passed < SENT_SHOWN_MS ? SENT_SHOWN_MS - passed : 1000 - (passed % 1000);
+      timer = window.setTimeout(refresh, Math.ceil(next));
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [seconds, resent]);
+  return {
+    wait: Math.max(0, seconds - Math.floor(elapsed / 1000)),
+    sent: resent && elapsed < SENT_SHOWN_MS,
+  };
+}
+
 export function Email({ kcContext, i18n }: Page<"kodosi-email.ftl">) {
   const { url, messagesPerField, kodosiFlow, kodosiEmail, kodosiBack } = kcContext;
   const { msgStr } = i18n;
@@ -85,18 +118,7 @@ export function MailCode({ kcContext, i18n }: Page<"kodosi-code.ftl">) {
   const wrong = messagesPerField.existsError("code");
   const form = "kodosi-code-form";
   const inbox = inboxOf(reset ? named : kodosiEmail);
-  const [wait, setWait] = useState(kcContext.kodosiWait);
-  const [sent, setSent] = useState(kcContext.kodosiResent);
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = window.setTimeout(() => setWait((now) => now - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
-  useEffect(() => {
-    if (!sent) return;
-    const timer = window.setTimeout(() => setSent(false), SENT_SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [sent]);
+  const { wait, sent } = useResend(kcContext.kodosiWait, kcContext.kodosiResent);
 
   const later = <span className="tabular-nums">{msgStr("kdsSendAgainIn", `${wait}`)}</span>;
   const resend = sent ? (

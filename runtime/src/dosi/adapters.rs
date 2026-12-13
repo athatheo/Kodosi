@@ -776,69 +776,64 @@ impl Copilot {
             return Vec::new();
         }
         let event = params.get("event").unwrap_or(&Value::Null);
-        if event
-            .get("agent")
-            .and_then(Value::as_str)
-            .is_some_and(|agent| !agent.is_empty())
-        {
+        if ["agentId", "agent"].iter().any(|key| {
+            event
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|id| !id.is_empty())
+        }) {
             return Vec::new();
         }
         let data = event.get("data").unwrap_or(&Value::Null);
-        let field = |key: &str| {
-            data.get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned()
-        };
-        match event.get("type").and_then(Value::as_str) {
-            Some("assistant.message_delta") => {
+        let kind = event.get("type").and_then(Value::as_str);
+        // Copilot can stream candidates from several models before it selects a reply.
+        if matches!(
+            kind,
+            Some("assistant.message_delta" | "assistant.reasoning_delta")
+        ) && let Some(fusion) = data.get("fusion").filter(|value| !value.is_null())
+            && fusion["commitId"].as_str().is_none_or(str::is_empty)
+        {
+            return Vec::new();
+        }
+        // The message and public summary ID spaces can overlap.
+        let field = |key: &str| data[key].as_str().unwrap_or_default();
+        match kind {
+            Some("assistant.message_delta" | "assistant.message") => {
                 let id = field("messageId");
-                let delta = field("deltaContent");
-                if id.is_empty() || delta.is_empty() {
-                    return Vec::new();
-                }
-                vec![Event::TextDelta {
-                    block: id,
-                    text: delta,
-                }]
-            }
-            Some("assistant.message") => {
-                let id = field("messageId");
-                let content = field("content");
+                let done = kind == Some("assistant.message");
+                let content = field(if done { "content" } else { "deltaContent" });
                 if id.is_empty() || content.is_empty() {
                     return Vec::new();
                 }
-                vec![Event::TextDone {
-                    block: id,
-                    text: content,
+                let block = format!("message:{id}");
+                let text = content.to_owned();
+                vec![if done {
+                    Event::TextDone { block, text }
+                } else {
+                    Event::TextDelta { block, text }
                 }]
             }
-            Some("assistant.reasoning_delta") => {
+            Some("assistant.reasoning_delta" | "assistant.reasoning") => {
                 let id = field("reasoningId");
-                let delta = field("deltaContent");
-                if id.is_empty() || delta.is_empty() {
-                    return Vec::new();
-                }
-                self.open_reasonings.insert(id.clone());
-                vec![Event::ReasoningDelta {
-                    block: id,
-                    text: delta,
-                }]
-            }
-            Some("assistant.reasoning") => {
-                let id = field("reasoningId");
-                let content = field("content");
-                let had = self.open_reasonings.remove(&id);
+                let done = kind == Some("assistant.reasoning");
+                let content = field(if done { "content" } else { "deltaContent" });
+                let had = done && self.open_reasonings.remove(id);
                 if id.is_empty() || (content.is_empty() && !had) {
                     return Vec::new();
                 }
-                vec![Event::ReasoningDone {
-                    block: id,
-                    text: content,
+                let block = format!("summary:{id}");
+                let text = content.to_owned();
+                vec![if done {
+                    Event::ReasoningDone { block, text }
+                } else {
+                    if !self.open_reasonings.contains(id) {
+                        self.open_reasonings.insert(id.to_owned());
+                    }
+                    Event::ReasoningDelta { block, text }
                 }]
             }
             Some("tool.execution_start") => {
-                let id = field("toolCallId");
+                let id = field("toolCallId").to_owned();
                 if id.is_empty() {
                     return Vec::new();
                 }
@@ -849,13 +844,13 @@ impl Copilot {
                         .unwrap_or_else(|| "mcp".to_owned());
                     format!("mcp__{server}__{mcp_tool}")
                 } else {
-                    field("toolName")
+                    field("toolName").to_owned()
                 };
                 let input = data.get("arguments").cloned().unwrap_or(Value::Null);
                 vec![Event::ToolStart { id, name, input }]
             }
             Some("tool.execution_complete") => {
-                let id = field("toolCallId");
+                let id = field("toolCallId").to_owned();
                 if id.is_empty() {
                     return Vec::new();
                 }

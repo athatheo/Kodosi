@@ -22,6 +22,40 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
+    public async Task AnAlreadyQueuedExpiryCannotCloseARenewedConnection()
+    {
+        var clock = new ManualClock();
+        var directory = new ConnectionDirectory(clock);
+        await using var connection = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "viewer", directory.Relays, clock);
+        var first = clock.GetUtcNow() + TimeSpan.FromSeconds(5);
+        connection.ExtendUntil(first);
+        // Both callbacks are ready in the same tick. The renewal runs first.
+        using var renewal = clock.CreateTimer(_ => connection.ExtendUntil(first + TimeSpan.FromSeconds(5)), null,
+            TimeSpan.FromSeconds(4), Timeout.InfiniteTimeSpan);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(connection.Expired.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task ALongConnectionExpiresAtItsRenewedDeadline()
+    {
+        var clock = new ManualClock();
+        var directory = new ConnectionDirectory(clock);
+        await using var connection = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "viewer", directory.Relays, clock);
+        var first = clock.GetUtcNow() + TimeSpan.FromDays(60);
+        connection.ExtendUntil(first);
+        clock.Advance(TimeSpan.FromDays(50));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        connection.ExtendUntil(first + TimeSpan.FromDays(1));
+        clock.Advance(TimeSpan.FromDays(10));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        clock.Advance(TimeSpan.FromDays(1));
+        Assert.True(connection.Expired.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task TheHostIsToldWhoConnectsAndOnlyTheTwoEndsOfAPipeCanUseIt()
     {
         var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
@@ -193,6 +227,27 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
+    public async Task PooledRelayBlocksStayChargedThroughTheWriteAndReleaseOnAbort()
+    {
+        const int cost = MessageReader.RelayBlockBytes + DeviceConnection.FrameOverhead;
+        var budget = new RelayBudget(2 * cost);
+        var socket = new StuckSocket();
+        var frame = new byte[MessageReader.RelayBlockBytes];
+        await using (var connection = Connection(socket, Guid.CreateVersion7(), "viewer", budget))
+        {
+            frame[0] = 1;
+            Assert.Equal(Relayed.Sent, connection.Relay(frame));
+            var sending = await socket.Sending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            frame[0] = 2;
+            Assert.Equal(Relayed.Sent, connection.Relay(frame));
+            Assert.Equal(Relayed.Busy, connection.Relay(frame));
+            Assert.Equal(1, sending[0]);
+            Assert.Equal(2 * cost, budget.Used);
+        }
+        Assert.Equal(0, budget.Used);
+    }
+
+    [Fact]
     public async Task APersonHoldsOnlyTheirShareOfTheRelayQueuesAndAFrameCountsTheMemoryThatItTakes()
     {
         var budget = new RelayBudget(4 * 1024 * 1024, 1024 * 1024);
@@ -200,8 +255,10 @@ public sealed class TerminalConnectionTests
         var phone = Connection(new FakeSocket(blockWrites: true), person, "phone", budget);
         await using var laptop = Connection(new FakeSocket(blockWrites: true), person, "laptop", budget);
         await using var other = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "other", budget);
+        // The reader reuses its source buffer. Count every queued copy.
+        var frame = new byte[17];
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        while (phone.Relay(new byte[17]) == Relayed.Sent) { }
+        while (phone.Relay(frame) == Relayed.Sent) { }
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Assert.InRange(budget.Used, allocated, 1024 * 1024);
         Assert.Equal(Relayed.Slow, laptop.Relay(new byte[17]));
@@ -351,8 +408,8 @@ public sealed class TerminalConnectionTests
 
     private sealed class StuckSocket : FakeSocket
     {
-        public TaskCompletionSource Sending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<ArraySegment<byte>> Sending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken ct)
-        { Sending.TrySetResult(); return Task.Delay(Timeout.Infinite, ct); }
+        { Sending.TrySetResult(buffer); return Task.Delay(Timeout.Infinite, ct); }
     }
 }

@@ -5,23 +5,9 @@ import UniformTypeIdentifiers
 
 private let rowSpacing: CGFloat = 2
 
-struct SidebarListing {
-    let pinned: [RuntimeSession]
-    let computers: [SessionComputerGroup]
-
-    init(_ sessions: [RuntimeSession], pins: [String], folderOrder: [String], labels: DeviceLabels) {
-        pinned = pins.compactMap { id in sessions.first { $0.id == id } }
-        computers = SessionComputerGroup.groups(sessions, pinned: Set(pins), folderOrder: folderOrder, hostLabel: labels.host)
-    }
-
-    var sessions: [RuntimeSession] {
-        pinned + computers.flatMap(\.sessions)
-    }
-}
-
 extension AppDependencies {
-    var sidebarListing: SidebarListing {
-        SidebarListing(listedSessions, pins: workbench.pinnedSessionIds, folderOrder: workbench.folderOrder, labels: deviceLabels)
+    var sidebarListing: SessionListing {
+        SessionListing(listedSessions, pins: workbench.pinnedSessionIds, folderOrder: workbench.folderOrder, hostLabel: deviceLabels.host)
     }
 }
 

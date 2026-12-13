@@ -498,8 +498,8 @@
         <translation>ログイン情報をコピー</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>ドメイン</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>正確なドメイン（example.com）</translation>
     </message>
     <message>
         <source>All sites</source>

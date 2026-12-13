@@ -240,6 +240,59 @@ async fn after_a_clean_close_a_client_learns_that_the_document_took_its_batch() 
     Ok(())
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_legacy_cleanup_allows_editing_only_after_a_verified_save() -> TestResult {
+    let rig = rig()?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    change(&ana, 1, 0, "a1", "kept").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { rev: 1, .. }
+    ));
+    let folder = std::fs::read_dir(&rig.state)?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.join("records").is_file())
+        .ok_or("missing journal")?;
+    let records = std::fs::read(folder.join("records"))?;
+    rig.documents.close().await;
+    // Old releases removed meta.json before the records and original.
+    std::fs::create_dir(&folder)?;
+    std::fs::write(folder.join("original"), b"{}")?;
+    std::fs::write(folder.join("records"), &records)?;
+    let saved = std::fs::read(&rig.file)?;
+
+    std::fs::write(&rig.file, b"{}")?;
+    let documents = Documents::new(&rig.state, formats());
+    let (_, answer) = connect(&documents, &rig.file, "ana").await?;
+    assert!(matches!(
+        answer,
+        ToClient::Joined {
+            can_edit: false,
+            ..
+        }
+    ));
+    documents.close().await;
+    assert_eq!(std::fs::read(folder.join("records"))?, records);
+
+    std::fs::write(&rig.file, saved)?;
+    let documents = Documents::new(&rig.state, formats());
+    let (_, answer) = connect(&documents, &rig.file, "ana").await?;
+    assert!(matches!(
+        answer,
+        ToClient::Joined {
+            can_edit: true,
+            recovery: false,
+            seq: Some(1),
+            ..
+        }
+    ));
+    documents.close().await;
+    assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("kept"));
+    Ok(())
+}
+
 fn a1_comes_back(state: &Path, file: &Path) -> TestResult {
     assert_eq!(file_value(file, "a1")?, None);
     let restarted = tokio::runtime::Runtime::new()?;
@@ -310,6 +363,7 @@ fn an_unreplayable_edit_leaves_the_saved_file_readable_and_the_history_untouched
                 answer,
                 ToClient::Joined {
                     can_edit: false,
+                    recovery: true,
                     rev: 0,
                     ..
                 }
@@ -438,6 +492,90 @@ async fn removing_an_unedited_file_from_disk_leaves_no_journal() -> TestResult {
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .collect();
     assert!(dirs.is_empty(), "leftover journals: {dirs:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_an_open_still_resolving_its_path() -> TestResult {
+    let rig = rig()?;
+    let (opened, ()) = tokio::join!(
+        biased;
+        rig.documents.open(&rig.file, viewer("ana")),
+        rig.documents.close(),
+    );
+    assert!(opened?.is_closed());
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancelling_an_open_does_not_let_shutdown_miss_its_journal() -> TestResult {
+    struct Paused {
+        entered: tokio::sync::mpsc::UnboundedSender<std::sync::mpsc::Sender<()>>,
+        executor: std::thread::ThreadId,
+    }
+
+    impl documents::Opener for Paused {
+        fn opens(&self, _: &[u8]) -> bool {
+            true
+        }
+
+        fn open(
+            &self,
+            file: Vec<u8>,
+            epoch: u64,
+            taken: std::collections::HashMap<String, document::Seq>,
+        ) -> Result<Box<dyn documents::Live>, Unreadable> {
+            let (resume, wait) = std::sync::mpsc::channel();
+            self.entered
+                .send(resume)
+                .map_err(|_| Unreadable("test stopped".into()))?;
+            assert_ne!(self.executor, std::thread::current().id());
+            wait.recv().map_err(|_| Unreadable("test stopped".into()))?;
+            format::<Notes>().open(file, epoch, taken)
+        }
+
+        fn restore(
+            &self,
+            _: Vec<u8>,
+            _: document::Restored,
+            _: &[Vec<u8>],
+        ) -> Result<Box<dyn documents::Live>, Unreadable> {
+            Err(Unreadable("unexpected restore".into()))
+        }
+    }
+
+    let rig = rig()?;
+    let (entered, mut waiting) = tokio::sync::mpsc::unbounded_channel();
+    let paused = Paused {
+        entered,
+        executor: std::thread::current().id(),
+    };
+    let documents = Documents::new(
+        &rig.state,
+        Formats::default().with("notes", Box::new(paused)),
+    );
+    let opener = documents.clone();
+    let mut opening = tokio::spawn(async move { opener.open(&rig.file, viewer("ana")).await });
+    let resume = tokio::select! {
+        _ = &mut opening => return Err("the opener did not pause".into()),
+        paused = waiting.recv() => paused.ok_or("missing open")?,
+    };
+    opening.abort();
+    assert!(opening.await.is_err_and(|error| error.is_cancelled()));
+
+    let mut close = std::pin::pin!(documents.close());
+    tokio::select! {
+        biased;
+        () = &mut close => return Err("shutdown skipped the opening file".into()),
+        () = std::future::ready(()) => {}
+    }
+    resume.send(())?;
+    close.await;
+    assert!(
+        !std::fs::read_dir(&rig.state)?
+            .flatten()
+            .any(|entry| entry.path().join("records").is_file())
+    );
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 package com.kodosi.mobile.notes
 
 import android.annotation.SuppressLint
-import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -83,6 +83,7 @@ internal object BooxPen {
 
     private var broken = false
     private var host = WeakReference<View>(null)
+    private var configured: InkState? = null
     private var regions = IntArray(0)
     private var holes = IntArray(0)
     private var width = Float.NaN
@@ -102,35 +103,40 @@ internal object BooxPen {
             .onFailure { Log.w(TAG, "BOOX could not change how the wet ink shows.", it) }
     }
 
-    fun draw(view: View, regions: List<Rect>, holes: List<Rect>, width: Float, color: Int): Boolean {
+    fun draw(view: View, ink: InkState): Boolean {
         val calls = calls?.takeUnless { broken } ?: return false
         // Fast pen is panel-wide. A second window must not take over
         // while the first is drawing, or reuse the first window's regions.
         val previous = host.get()
         if (previous !== view) {
             if (drawing && previous != null) return false
-            if (previous != null || drawing) release()
+            if (configured != null) release()
         }
+        if (drawing && configured === ink) return true
         if (!drawing && SystemClock.uptimeMillis() - handedBackAt < SETTLE_MILLIS) return false
-        if ((holes.isNotEmpty() && calls.regionExclude == null) || (regions.size > 1 && calls.regionMode == null)) {
+        if ((ink.holes.isNotEmpty() && calls.regionExclude == null) ||
+            (ink.areas.size > 1 && calls.regionMode == null)
+        ) {
             return false
         }
         guard(view) {
-            val limit = flat(regions)
-            val exclude = flat(holes)
-            if (!limit.contentEquals(this.regions)) {
-                calls.regionMode?.invoke(null, if (regions.size > 1) MULTI_REGION else SINGLE_REGION)
+            val limit = flat(ink.areas, ink.scale)
+            val exclude = flat(ink.holes, ink.scale)
+            if (!limit.contentEquals(regions)) {
+                calls.regionMode?.invoke(null, if (ink.areas.size > 1) MULTI_REGION else SINGLE_REGION)
                 calls.regionLimit.invoke(null, view, limit)
-                this.regions = limit
+                regions = limit
             }
-            if (!exclude.contentEquals(this.holes)) {
+            if (!exclude.contentEquals(holes)) {
                 calls.regionExclude?.invoke(null, view, exclude)
-                this.holes = exclude
+                holes = exclude
             }
-            if (width != this.width) calls.strokeWidth?.invoke(null, width)
-            if (color != this.color) calls.strokeColor?.invoke(null, color)
-            this.width = width
-            this.color = color
+            val pixels = (ink.width * ink.unit * ink.scale).toFloat()
+            if (pixels != width) calls.strokeWidth?.invoke(null, pixels)
+            if (ink.color != color) calls.strokeColor?.invoke(null, ink.color)
+            width = pixels
+            color = ink.color
+            configured = ink
             if (host.get() !== view) {
                 calls.strokeStyle?.invoke(null, PENCIL)
                 calls.penState.invoke(null, START)
@@ -177,18 +183,19 @@ internal object BooxPen {
             .onFailure { Log.w(TAG, "BOOX could not stop handwriting.", it) }
         drawing = false
         host.clear()
+        configured = null
         regions = IntArray(0)
         holes = IntArray(0)
         width = Float.NaN
         color = 0
     }
 
-    private fun flat(rects: List<Rect>) = IntArray(rects.size * 4).also { flat ->
+    private fun flat(rects: List<RectF>, scale: Float) = IntArray(rects.size * 4).also { flat ->
         rects.forEachIndexed { at, rect ->
-            flat[at * 4] = rect.left
-            flat[at * 4 + 1] = rect.top
-            flat[at * 4 + 2] = rect.right
-            flat[at * 4 + 3] = rect.bottom
+            flat[at * 4] = (rect.left * scale).toInt()
+            flat[at * 4 + 1] = (rect.top * scale).toInt()
+            flat[at * 4 + 2] = (rect.right * scale).toInt()
+            flat[at * 4 + 3] = (rect.bottom * scale).toInt()
         }
     }
 

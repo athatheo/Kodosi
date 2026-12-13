@@ -187,7 +187,6 @@ pub(crate) struct Engine {
     oversized_soul: bool,
     oversized_memory: bool,
     skills_text: Option<String>,
-    skills_hash: Option<String>,
     restart: bool,
     turn_ran_tool: bool,
     dirty: Vec<String>,
@@ -223,7 +222,6 @@ impl Engine {
             oversized_soul: false,
             oversized_memory: false,
             skills_text: None,
-            skills_hash: None,
             restart: false,
             turn_ran_tool: false,
             dirty: Vec::new(),
@@ -300,7 +298,6 @@ impl Engine {
         self.oversized_soul = false;
         self.oversized_memory = false;
         self.skills_text = None;
-        self.skills_hash = None;
         self.restart = false;
         self.turn_ran_tool = false;
     }
@@ -395,33 +392,38 @@ impl Engine {
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
 
-    fn unfinished(&self) -> Option<DosiLive> {
-        let conversation = self
-            .chat
+    fn unfinished(&self) -> Option<(&str, Vec<&DosiItem>)> {
+        self.chat
             .conversation()
-            .filter(|_| self.phase != Phase::Idle)?;
-        Some(DosiLive {
-            turn: conversation.turn()?.to_owned(),
-            items: conversation
-                .unfinished()
-                .into_iter()
-                .map(|item| DosiLiveItem { item, from: None })
-                .collect(),
-        })
+            .filter(|_| self.phase != Phase::Idle)?
+            .unfinished()
     }
 
-    pub(crate) fn live_version(&mut self) -> u64 {
-        let live = self.unfinished();
-        self.told.note(live.as_ref())
+    pub(crate) fn live_version(&self) -> u64 {
+        self.unfinished()
+            .map_or(0, |(turn, items)| live::version(turn, &items))
     }
 
     pub(crate) fn live_since(&mut self, after: Option<u64>) -> (u64, Option<DosiLive>) {
-        let live = self.unfinished();
-        let version = self.told.note(live.as_ref());
-        let news = live
-            .filter(|_| after != Some(version))
-            .map(|live| self.told.since(after, live));
-        (version, news)
+        let Some((turn, items)) = self.unfinished() else {
+            return (0, None);
+        };
+        let version = live::version(turn, &items);
+        if after == Some(version) {
+            return (version, None);
+        }
+        let live = DosiLive {
+            turn: turn.to_owned(),
+            items: items
+                .into_iter()
+                .map(|item| DosiLiveItem {
+                    item: item.clone(),
+                    from: None,
+                })
+                .collect(),
+        };
+        self.told.note(version, &live);
+        (version, Some(self.told.since(after, live)))
     }
 
     pub(crate) fn watched(&self) -> Option<(String, String)> {
@@ -482,9 +484,7 @@ impl Engine {
         let write_soul = (!self.oversized_soul).then_some(soul.as_str());
         let write_memory = (!self.oversized_memory).then_some(memory.as_str());
         folder::prepare(&self.folder, write_soul, write_memory)?;
-        let skills = folder::skills(&self.folder);
-        self.skills_hash = Some(crate::hex::sha256_hex(skills.as_bytes()));
-        self.skills_text = Some(skills);
+        self.skills_text = Some(folder::skills(&self.folder));
         let mut changed = false;
         if let Some(soul) = write_soul {
             let soul_hash = crate::hex::sha256_hex(soul.as_bytes());
@@ -603,11 +603,9 @@ impl Engine {
                 self.note_unusable_local_file(folder::MEMORY_FILE, false);
             }
         }
-        if let Some(known) = &self.skills_hash {
+        if let Some(known) = &self.skills_text {
             let skills = folder::skills(&self.folder);
-            let current = crate::hex::sha256_hex(skills.as_bytes());
-            if current != *known {
-                self.skills_hash = Some(current);
+            if skills != *known {
                 self.skills_text = Some(skills);
                 self.restart_process();
             }

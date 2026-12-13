@@ -15,9 +15,9 @@ struct SessionsHome: View {
     }
 
     var body: some View {
-        let sessions = SessionCatalog.matching(store.entries.filter { !$0.hidden }, query: query)
-        let computers = SessionComputerGroup.groups(sessions)
-        let online = model.account.computers.map(\.deviceId)
+        let sessions = SessionCatalog.matching(store.entries, query: query)
+        let computers = SessionListing(sessions).computers
+        let online = Set(model.account.computers.map(\.deviceId))
         let placeholder = Placeholder(isEmpty: sessions.isEmpty, listed: store.loaded && store.listed, searching: !query.isEmpty)
         List {
             ForEach(computers) { computer in

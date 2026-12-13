@@ -1,6 +1,7 @@
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 
-import { useI18n } from "./i18n";
+import { Opening } from "../frame/opening";
+import { type I18n, useI18n } from "./i18n";
 import type { KcContext } from "./KcContext";
 import { CheckPage } from "./pages/check";
 import { LinkAccount, ReplaceLink, Ways } from "./pages/choices";
@@ -18,6 +19,18 @@ const Other = lazy(() => import("./pages/other"));
 
 export default function KcPage({ kcContext }: { kcContext: KcContext }) {
   const { i18n } = useI18n({ kcContext });
+  return (
+    <Opening
+      problem={i18n.msgStr("kdsErrorTitle")}
+      action={i18n.msgStr("kdsBackToSignIn")}
+      href={kcContext.url.loginRestartFlowUrl || kcContext.url.loginUrl}
+    >
+      <Route kcContext={kcContext} i18n={i18n} />
+    </Opening>
+  );
+}
+
+function Route({ kcContext, i18n }: { kcContext: KcContext; i18n: I18n }) {
   switch (kcContext.pageId) {
     case "login.ftl":
       return <Login kcContext={kcContext} i18n={i18n} />;
@@ -85,10 +98,6 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
     case "terms.ftl":
       return <Terms kcContext={kcContext} i18n={i18n} />;
     default:
-      return (
-        <Suspense>
-          <Other kcContext={kcContext} i18n={i18n} />
-        </Suspense>
-      );
+      return <Other kcContext={kcContext} i18n={i18n} />;
   }
 }

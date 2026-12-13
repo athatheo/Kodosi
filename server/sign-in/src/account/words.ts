@@ -87,7 +87,8 @@ let table: Table = en;
 export async function loadWords(locale: string | undefined): Promise<void> {
   const tag = locale || "en";
   const load = TABLES[tag] ?? TABLES[tag.split("-")[0] ?? ""];
-  table = load ? (await load()).default : en;
+  // A missing language file should not prevent account access.
+  table = (await load?.().catch(() => undefined))?.default ?? en;
 }
 
 const PROBLEMS: Record<string, WordKey> = {

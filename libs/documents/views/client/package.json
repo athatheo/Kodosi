@@ -8,5 +8,8 @@
   "dependencies": {
     "@documents/contract": "workspace:*",
     "@documents/words": "workspace:*"
+  },
+  "devDependencies": {
+    "@tiptap/pm": "catalog:"
   }
 }

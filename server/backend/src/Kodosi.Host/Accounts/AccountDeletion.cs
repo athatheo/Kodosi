@@ -121,7 +121,8 @@ internal sealed class AccountDeletionFeed(
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         var value = answer.TryGetProperty("access_token", out var issued) && issued.ValueKind == JsonValueKind.String
             && issued.GetString() is { Length: > 0 } text ? text : throw new JsonException("The sign-in service gave no access token.");
-        var lifetime = answer.TryGetProperty("expires_in", out var seconds) && seconds.TryGetInt32(out var s) ? s : 60;
+        var lifetime = answer.TryGetProperty("expires_in", out var seconds) && seconds.ValueKind == JsonValueKind.Number
+            && seconds.TryGetInt32(out var s) && s > 0 ? s : 60;
         token = (value, Clock.GetUtcNow().AddSeconds(Math.Max(lifetime - 30, 5)));
         return value;
     }
@@ -131,5 +132,8 @@ internal sealed class AccountDeletionFeed(
             && value.GetString() is { Length: > 0 and <= 512 } text ? text : null;
 
     private static DateTimeOffset? Time(JsonElement item) =>
-        item.ValueKind == JsonValueKind.Object && item.TryGetProperty("time", out var value) && value.TryGetInt64(out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty("time", out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var ms)
+            && ms >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() && ms <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+            ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
 }

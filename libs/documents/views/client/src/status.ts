@@ -32,12 +32,15 @@ export class Status {
   private readonly people = document.createElement("div");
   private readonly root: HTMLElement;
   private readonly marks = new Map<string, { name: string; person: string; mark: HTMLElement }>();
+  private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly notice = document.createElement("div");
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.element.className = "document-status";
     this.state.className = "document-state";
     this.people.className = "document-peers";
+    this.notice.setAttribute("role", "status");
     this.element.append(this.state, this.people);
   }
 
@@ -66,7 +69,7 @@ export class Status {
 
   edited(id: string): void {
     const mark = this.marks.get(id)?.mark;
-    if (!mark || mark.getAnimations().length) return;
+    if (!mark || this.reducedMotion.matches || mark.getAnimations().length) return;
     mark.animate([{ outlineColor: mark.style.backgroundColor }, { outlineColor: "transparent" }], {
       duration: 1200,
       easing: "ease-out",
@@ -77,10 +80,36 @@ export class Status {
     this.state.textContent = waits ? say("Waiting to save") : say("Saved");
   }
 
+  joined(recovery: boolean): void {
+    if (recovery) {
+      this.showNotice(
+        "document-recovery",
+        say("Edits couldn’t be restored. You’re viewing the last saved version."),
+      );
+      return;
+    }
+    this.notice.remove();
+    this.state.textContent = "";
+  }
+
+  away(): void {
+    // A host closure is followed by a transport disconnect.
+    if (this.notice.classList.contains("document-closed") && this.notice.parentNode) return;
+    this.showNotice(
+      "document-away",
+      say("The computer with this file is offline. Your edits wait here."),
+    );
+  }
+
   closed(reason: ClosedReason): void {
-    const notice = this.root.appendChild(document.createElement("div"));
-    notice.className = "document-closed";
-    notice.textContent = closedText(reason);
+    this.showNotice("document-closed", closedText(reason));
+  }
+
+  private showNotice(kind: string, text: string): void {
+    this.state.textContent = "";
+    this.notice.className = kind;
+    this.notice.textContent = text;
+    this.root.append(this.notice);
   }
 
   kept(text: string): void {
