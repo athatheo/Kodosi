@@ -223,13 +223,18 @@ fn claude_history_names_the_conversation_not_local_command_output() {
         home.path(),
         &dir,
         1,
-        r#"{"type":"user","message":{"content":"<local-command-caveat>A local command ran.</local-command-caveat>"}}
+        r#"{"type":"user","message":{"content":"<bash-input>pwd</bash-input>"}}
+{"type":"user","message":{"content":"<bash-stdout>Local output</bash-stdout><bash-stderr></bash-stderr>"}}
+{"type":"user","message":{"content":"<local-command-caveat>A local command ran.</local-command-caveat>"}}
 {"type":"user","message":{"content":"<local-command-stdout>Private command output</local-command-stdout>"}}
 {"type":"user","message":{"content":"<command-name>/model</command-name>"}}
 {"type":"user","isMeta":true,"message":{"content":"Provider bookkeeping."}}
 {"type":"user","message":{"content":[{"type":"text","text":"Count the yellow pears."}]}}
 "#,
     );
+    let rows = decode::conversation(Provider::Claude, &fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].content, "Count the yellow pears.");
     let title = || {
         let mut file = fs::File::open(&path).unwrap();
         storage::claude_conversation(&mut file, &id(1))
