@@ -68,20 +68,20 @@ public final class TerminalInputQueue: Sendable {
 
         mutating func popFirst() -> Element? {
             guard count > 0 else { return nil }
-            let element = storage[head]
-            storage[head] = nil
+            let element = storage[head].take()
             head = (head + 1) % storage.count
             count -= 1
             return element
         }
 
-        mutating func mutateLast(_ body: (inout Element) -> Void) -> Bool {
+        mutating func updateLast(_ body: (inout Element) -> Bool) -> Bool {
             guard count > 0 else { return false }
             let index = (head + count - 1) % storage.count
-            guard var element = storage[index] else { return false }
-            body(&element)
+            // The slot must not retain another copy of a growing Data buffer.
+            guard var element = storage[index].take() else { return false }
+            let updated = body(&element)
             storage[index] = element
-            return true
+            return updated
         }
 
         private mutating func ensureCapacity() {
@@ -95,37 +95,47 @@ public final class TerminalInputQueue: Sendable {
         }
     }
 
-    private struct SessionQueue {
+    private struct Turn: Sendable {
+        let sessionId: String
+        let epoch: UInt64
+    }
+
+    /// Accessed only under the state mutex. A reference keeps the ring unique
+    /// when appending to an existing session in the dictionary.
+    private final class SessionQueue {
         let epoch: UInt64
         var chunks = Ring<Chunk>()
         var byteCount = 0
-        var inFlight = false
-        var retryBlocked = false
+
+        init(epoch: UInt64) {
+            self.epoch = epoch
+        }
     }
 
     private struct Candidate {
-        let sessionId: String
-        let epoch: UInt64
-        var chunk: Chunk
+        let turn: Turn
+        let chunk: Chunk
     }
 
     private struct State {
         var sessions: [String: SessionQueue] = [:]
-        var ready = Ring<String>()
-        var readyIds: Set<String> = []
+        // Each live session has one turn, either ready, sending or waiting to retry.
+        // An old turn cannot pick up a new session's input after cancellation.
+        var ready = Ring<Turn>()
         var totalBytes = 0
         var draining = false
         var nextEpoch: UInt64 = 0
 
-        mutating func scheduleReady(_ sessionId: String, session: inout SessionQueue) {
-            guard !session.inFlight,
-                  !session.retryBlocked,
-                  !session.chunks.isEmpty,
-                  readyIds.insert(sessionId).inserted
-            else {
-                return
-            }
-            ready.append(sessionId)
+        func session(for turn: Turn) -> SessionQueue? {
+            guard let session = sessions[turn.sessionId], session.epoch == turn.epoch else { return nil }
+            return session
+        }
+
+        mutating func schedule(_ turn: Turn) -> Bool {
+            ready.append(turn)
+            guard !draining else { return false }
+            draining = true
+            return true
         }
     }
 
@@ -174,14 +184,8 @@ public final class TerminalInputQueue: Sendable {
         var shouldStart = false
         var rejection: TerminalInputFailure?
         state.withLock { state in
-            var session: SessionQueue
-            if let existing = state.sessions[sessionId] {
-                session = existing
-            } else {
-                state.nextEpoch &+= 1
-                session = SessionQueue(epoch: state.nextEpoch)
-            }
-            if session.byteCount + data.count > perSessionBudget {
+            let existing = state.sessions[sessionId]
+            if (existing?.byteCount ?? 0) + data.count > perSessionBudget {
                 rejection = .budgetExceeded(perSession: true)
                 return
             }
@@ -190,13 +194,21 @@ public final class TerminalInputQueue: Sendable {
                 return
             }
 
-            var didCoalesce = false
-            _ = session.chunks.mutateLast { tail in
+            let session: SessionQueue
+            if let existing {
+                session = existing
+            } else {
+                state.nextEpoch &+= 1
+                session = SessionQueue(epoch: state.nextEpoch)
+                state.sessions[sessionId] = session
+                shouldStart = state.schedule(Turn(sessionId: sessionId, epoch: session.epoch))
+            }
+            let didCoalesce = session.chunks.updateLast { tail in
                 guard tail.coalescingToken == coalescingToken,
                       tail.data.count + data.count <= coalesceLimit
-                else { return }
+                else { return false }
                 tail.data.append(data)
-                didCoalesce = true
+                return true
             }
             if !didCoalesce {
                 session.chunks.append(Chunk(
@@ -208,14 +220,6 @@ public final class TerminalInputQueue: Sendable {
             }
             session.byteCount += data.count
             state.totalBytes += data.count
-            if !session.inFlight, !session.retryBlocked, state.readyIds.insert(sessionId).inserted {
-                state.ready.append(sessionId)
-            }
-            state.sessions[sessionId] = session
-            if !state.draining {
-                state.draining = true
-                shouldStart = true
-            }
         }
 
         if let rejection {
@@ -231,7 +235,6 @@ public final class TerminalInputQueue: Sendable {
         state.withLock { state in
             guard let session = state.sessions.removeValue(forKey: sessionId) else { return }
             state.totalBytes -= session.byteCount
-            state.readyIds.remove(sessionId)
         }
     }
 
@@ -254,18 +257,9 @@ public final class TerminalInputQueue: Sendable {
 
     private func takeCandidate() -> Candidate? {
         state.withLock { state in
-            while let sessionId = state.ready.popFirst() {
-                state.readyIds.remove(sessionId)
-                guard var session = state.sessions[sessionId],
-                      !session.inFlight,
-                      !session.retryBlocked,
-                      let chunk = session.chunks.popFirst()
-                else {
-                    continue
-                }
-                session.inFlight = true
-                state.sessions[sessionId] = session
-                return Candidate(sessionId: sessionId, epoch: session.epoch, chunk: chunk)
+            while let turn = state.ready.popFirst() {
+                guard let chunk = state.session(for: turn)?.chunks.popFirst() else { continue }
+                return Candidate(turn: turn, chunk: chunk)
             }
             state.draining = false
             return nil
@@ -273,64 +267,43 @@ public final class TerminalInputQueue: Sendable {
     }
 
     private func finish(_ candidate: Candidate, failure: TerminalInputFailure?) {
-        var shouldStart = false
-        state.withLock { state in
-            guard var session = state.sessions[candidate.sessionId],
-                  session.epoch == candidate.epoch
-            else { return }
-            session.inFlight = false
+        let accepted = state.withLock { state in
+            guard let session = state.session(for: candidate.turn) else { return false }
             session.byteCount -= candidate.chunk.data.count
             state.totalBytes -= candidate.chunk.data.count
-            if session.byteCount == 0, session.chunks.isEmpty {
-                state.sessions.removeValue(forKey: candidate.sessionId)
+            if session.chunks.isEmpty {
+                state.sessions.removeValue(forKey: candidate.turn.sessionId)
             } else {
-                state.scheduleReady(candidate.sessionId, session: &session)
-                state.sessions[candidate.sessionId] = session
+                state.ready.append(candidate.turn)
             }
-            if !state.draining, !state.readyIds.isEmpty {
-                state.draining = true
-                shouldStart = true
-            }
+            return true
         }
-        if let failure {
+        if accepted, let failure {
             candidate.chunk.onFailure(failure)
-        }
-        if shouldStart {
-            Task { await drain() }
         }
     }
 
     private func retry(_ candidate: Candidate) {
+        let turn = candidate.turn
         var retried = candidate.chunk
         let delay = busyDelays[min(retried.busyAttempt, busyDelays.count - 1)]
         retried.busyAttempt += 1
-        state.withLock { state in
-            guard var session = state.sessions[candidate.sessionId],
-                  session.epoch == candidate.epoch
-            else { return }
-            session.inFlight = false
-            session.retryBlocked = true
+        let queued = state.withLock { state in
+            guard let session = state.session(for: turn) else { return false }
             session.chunks.prepend(retried)
-            state.sessions[candidate.sessionId] = session
+            return true
         }
+        guard queued else { return }
         Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            self?.unblockRetry(sessionId: candidate.sessionId, epoch: candidate.epoch)
+            self?.unblockRetry(turn)
         }
     }
 
-    private func unblockRetry(sessionId: String, epoch: UInt64) {
-        var shouldStart = false
-        state.withLock { state in
-            guard var session = state.sessions[sessionId], session.epoch == epoch else { return }
-            session.retryBlocked = false
-            state.scheduleReady(sessionId, session: &session)
-            state.sessions[sessionId] = session
-            if !state.draining, state.readyIds.contains(sessionId) {
-                state.draining = true
-                shouldStart = true
-            }
+    private func unblockRetry(_ turn: Turn) {
+        let shouldStart = state.withLock { state in
+            state.session(for: turn) != nil && state.schedule(turn)
         }
         if shouldStart {
             Task { await drain() }
