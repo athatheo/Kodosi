@@ -38,6 +38,16 @@ struct SessionControllerTests {
         controller.disappear()
     }
 
+    @Test func `search excludes hidden sessions and finds a shared session by host or agent`() throws {
+        var hidden = sessionEntry("Studio", state: "working")
+        hidden["hidden"] = true
+        try deliver("sessions.snapshot", ["sessions": [hidden, sessionEntry("one", state: "working", owner: false)]])
+        for query in ["", " ONE ", "Maria", "studio", "claude"] {
+            #expect(SessionCatalog.matching(model.sessions.entries, query: query).map(\.id) == ["one"])
+        }
+        #expect(SessionCatalog.matching(model.sessions.entries, query: "missing").isEmpty)
+    }
+
     private func deliver(_ type: String, _ fields: [String: Any] = [:]) throws {
         var payload = fields
         payload["type"] = type

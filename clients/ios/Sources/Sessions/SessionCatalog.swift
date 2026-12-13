@@ -11,26 +11,29 @@ enum SessionCatalog {
         sessions.count { $0.isOwner && $0.needsUser && $0.attention }
     }
 
-    static func newSession(on computer: SessionComputerGroup, online: [String]) -> NewSessionRequest? {
+    static func newSession(on computer: SessionComputerGroup, online: Set<String>) -> NewSessionRequest? {
         guard computer.owner == nil, let id = computer.computerId, online.contains(id) else { return nil }
         return NewSessionRequest(computer: id)
     }
 
-    static func newSession(in folder: SessionFolderGroup, online: [String]) -> NewSessionRequest? {
+    static func newSession(in folder: SessionFolderGroup, online: Set<String>) -> NewSessionRequest? {
         guard folder.canStartTerminal, let id = folder.computerId, online.contains(id) else { return nil }
         return NewSessionRequest(computer: id, folder: folder.directory)
     }
 
     static func matching(_ sessions: [RuntimeSession], query: String) -> [RuntimeSession] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return sessions }
         return sessions.filter { session in
-            [
-                session.name, session.activity, session.hostLabel, session.ownerName, session.projectName,
-                session.folderName, session.repositoryName, session.agent.label,
-            ]
-            .compactMap(\.self)
-            .contains { $0.localizedStandardContains(query) }
+            guard !session.hidden else { return false }
+            return query.isEmpty
+                || session.name.localizedStandardContains(query)
+                || session.activity?.localizedStandardContains(query) == true
+                || session.hostLabel.localizedStandardContains(query)
+                || session.ownerName?.localizedStandardContains(query) == true
+                || session.projectName?.localizedStandardContains(query) == true
+                || session.folderName?.localizedStandardContains(query) == true
+                || session.repositoryName?.localizedStandardContains(query) == true
+                || session.agent.label.localizedStandardContains(query)
         }
     }
 }

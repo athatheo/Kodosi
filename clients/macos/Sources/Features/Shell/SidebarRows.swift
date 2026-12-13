@@ -261,7 +261,7 @@ struct SidebarComputerHeader: View {
                 FoldTriangle(collapsed: collapsed)
                 Spacer(minLength: 4)
                 if collapsed {
-                    SessionFoldMarks(sessions: group.folders.flatMap(\.sessions))
+                    SessionFoldMarks(sessions: group.sessions)
                 }
             }
             .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
