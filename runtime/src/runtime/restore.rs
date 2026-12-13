@@ -108,7 +108,7 @@ pub(super) struct Restore {
     pending: Vec<Saved>,
     pub starting: BTreeMap<Uuid, Saved>,
     requested: Vec<Saved>,
-    rejected: bool,
+    save_rejected: bool,
     saver: Saver,
 }
 
@@ -128,12 +128,12 @@ fn read_terminals(path: &Path) -> io::Result<Vec<Saved>> {
 impl Restore {
     pub(super) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
-        let (pending, can_prune, rejected) = match read_terminals(&file) {
-            Ok(saved) => (saved, true, false),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), false, false),
+        let (pending, can_prune) = match read_terminals(&file) {
+            Ok(saved) => (saved, true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), false),
             Err(error) => {
                 tracing::warn!(%error, "could not read the terminals that come back");
-                (Vec::new(), false, true)
+                (Vec::new(), false)
             }
         };
         let updating = data_root.join(UPDATING);
@@ -152,7 +152,9 @@ impl Restore {
             updated,
             can_prune,
             requested: pending.clone(),
-            rejected,
+            // A failed read prevents pruning. Leave that list untouched while
+            // idle. Only an unsaved change can hold up an update.
+            save_rejected: false,
             pending,
             starting: BTreeMap::new(),
             saver: Saver::file(file, "the terminals that come back"),
@@ -160,12 +162,12 @@ impl Restore {
     }
 
     pub(super) fn ready_for_update(&self) -> bool {
-        !self.rejected && self.saver.state() == SaveState::Saved
+        !self.save_rejected && self.saver.state() == SaveState::Saved
     }
 
     pub(super) async fn finish(&self, update: bool) {
         self.saver.saved().await;
-        if !self.rejected && self.saver.retry_failed() {
+        if !self.save_rejected && self.saver.retry_failed() {
             self.saver.saved().await;
         }
         if !update || !self.ready_for_update() || self.requested.is_empty() {
@@ -226,13 +228,13 @@ impl Restore {
             .chain(live)
             .collect::<Vec<_>>();
         if terminals == self.requested {
-            if !self.rejected {
+            if !self.save_rejected {
                 self.saver.retry_failed();
             }
             return;
         }
         self.requested = terminals;
-        self.rejected = true;
+        self.save_rejected = true;
         match serde_json::to_vec(&self.requested) {
             Ok(bytes) if bytes.len() > MOST_BYTES => {
                 tracing::warn!(
@@ -242,7 +244,7 @@ impl Restore {
             }
             Ok(bytes) => {
                 self.saver.save(bytes);
-                self.rejected = false;
+                self.save_rejected = false;
             }
             Err(error) => tracing::warn!(%error, "could not save the terminals that come back"),
         }
