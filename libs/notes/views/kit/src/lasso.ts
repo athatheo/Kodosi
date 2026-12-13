@@ -1,6 +1,6 @@
 import type { Ink } from "@notes/contract";
 import { say } from "@notes/words";
-import { ENDS, iconButton, soon } from "./dom";
+import { iconButton, soon, trackPointer } from "./dom";
 import { inDrawing, type Point, scaleOf } from "./ink";
 import { boundsOf, lassoed } from "./shapes";
 
@@ -44,32 +44,23 @@ export function loop(
     line.append(part);
   };
   const move = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
     const fresh = (event.getCoalescedEvents?.() ?? []).map(point);
     points.push(...(fresh.length ? fresh : [point(event)]));
     waiting ??= soon(draw);
   };
-  const stop = () => {
-    element.removeEventListener("pointermove", move);
-    for (const last of ENDS) element.removeEventListener(last, end);
+  const clear = () => {
     waiting?.();
     line.remove();
   };
-  const end = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
-    stop();
-    done(event.type === "pointerup" ? lassoed(ink.strokes, points).map((stroke) => stroke.id) : []);
-  };
-  element.setPointerCapture(down.pointerId);
-  element.addEventListener("pointermove", move);
-  for (const last of ENDS) element.addEventListener(last, end);
-  return () => {
-    stop();
-    if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
-  };
+  return trackPointer(element, down, move, clear, (up) => {
+    if (!up) return done([]);
+    points.push(point(up));
+    done(lassoed(ink.strokes, points).map((stroke) => stroke.id));
+  });
 }
 
 export class Chosen {
+  private endDrag: (() => void) | undefined;
   private readonly frame = document.createElementNS(SVG, "rect");
   private readonly remove = iconButton("unchoose", "trash", say("Remove"));
   private readonly paths: SVGPathElement[];
@@ -115,6 +106,7 @@ export class Chosen {
   }
 
   clear(): void {
+    this.endDrag?.();
     this.element.classList.remove("choosing");
     for (const path of this.paths) {
       path.classList.remove("chosen");
@@ -128,6 +120,7 @@ export class Chosen {
     if (!this.svg) return;
     down.preventDefault();
     down.stopPropagation();
+    if (this.endDrag) return;
     const { scale } = scaleOf(this.svg);
     const [x, y] = [down.clientX, down.clientY];
     let [dx, dy] = [0, 0];
@@ -139,26 +132,22 @@ export class Chosen {
       this.frame.setAttribute("transform", shift);
     };
     const move = (event: PointerEvent) => {
-      if (event.pointerId !== down.pointerId) return;
       [dx, dy] = [(event.clientX - x) * scale, (event.clientY - y) * scale];
       this.remove.hidden = true;
       waiting ??= soon(place);
     };
-    const end = (event: PointerEvent) => {
-      if (event.pointerId !== down.pointerId) return;
-      this.frame.removeEventListener("pointermove", move);
-      for (const last of ENDS) this.frame.removeEventListener(last, end);
+    const clear = () => {
       waiting?.();
-      if (event.type === "pointerup" && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
-        hooks.moved(dx, dy);
-        return;
-      }
+      this.endDrag = undefined;
       for (const path of this.paths) path.removeAttribute("transform");
       this.frame.removeAttribute("transform");
       this.remove.hidden = false;
     };
-    this.frame.setPointerCapture(down.pointerId);
-    this.frame.addEventListener("pointermove", move);
-    for (const last of ENDS) this.frame.addEventListener(last, end);
+    this.endDrag = trackPointer(this.frame, down, move, clear, (up) => {
+      if (!up) return;
+      dx = (up.clientX - x) * scale;
+      dy = (up.clientY - y) * scale;
+      if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) hooks.moved(dx, dy);
+    });
   }
 }

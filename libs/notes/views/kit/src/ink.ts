@@ -150,10 +150,6 @@ export function touches(points: readonly Point[], x: number, y: number, reach: n
   return points.some((point, index) => distance(at, points[index - 1] ?? point, point) <= reach);
 }
 
-export function lowest(ink: Ink): number {
-  return Math.max(0, ...ink.strokes.flatMap((stroke) => unpack(stroke).map((point) => point.y)));
-}
-
 /** Whether two sets of drawings are the same. A stroke never changes once it is drawn, so its ID stands for it. */
 export function sameInks(
   one: Readonly<Record<string, Ink>>,
@@ -231,10 +227,6 @@ export function redraw(svg: SVGSVGElement, ink: Ink): void {
     if (path !== next) group.insertBefore(path, next);
     previous.set(group, path);
   }
-}
-
-export function forget(svg: SVGSVGElement): void {
-  shown.delete(svg);
 }
 
 export function layer(svg: SVGSVGElement, tool: Tool | undefined): SVGGElement {

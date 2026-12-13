@@ -7,7 +7,6 @@ import { arrange, button, composingKey, iconButton, make } from "./dom";
 import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
   inDrawing,
-  lowest,
   type Nib,
   type Point,
   redraw,
@@ -43,7 +42,7 @@ import {
   words,
 } from "./lines";
 import { FIRST, type Mode, nibOf, type PaperKind, type ShapeKind } from "./pens";
-import { boundsOf, recolored, shifted } from "./shapes";
+import { boundsOf, lowest, recolored, shifted } from "./shapes";
 import { defaultTableLines, renderTableBlock } from "./table";
 import type { InlineFormat, InsertAction } from "./toolbar";
 
@@ -308,10 +307,16 @@ export class Editor {
   set writable(writable: boolean) {
     if (writable === this.editable) return;
     this.editable = writable;
-    if (!writable) this.unchoose();
+    if (!writable) this.chosen = undefined;
+    // Only text runs and drawing elements survive a render.
     for (const run of this.root.querySelectorAll<HTMLElement>(":scope > .text")) {
       run.contentEditable = String(writable);
     }
+    for (const button of this.root.querySelectorAll<HTMLElement>(".ink-grow")) {
+      button.hidden = !writable;
+    }
+    // End any pen gesture and refresh controls even if the page is unchanged.
+    this.render();
   }
 
   set label(name: string) {
@@ -1229,6 +1234,7 @@ export class Editor {
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", say("Drawing"));
       const growBtn = button("ink-grow", "+ " + say("More room"));
+      growBtn.hidden = !this.editable;
       growBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
       growBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2012,14 +2018,15 @@ export class Editor {
       : others.length < held.lines.length
         ? held.lines
         : [...held.lines, { kind: "ink", text: id } as const];
-    this.show(
-      canonicalPage(
-        lines,
-        ink.strokes.length ? { ...held.inks, [id]: ink } : held.inks,
-        held.files,
-      ),
-      true,
+    const merged = canonicalPage(
+      lines,
+      ink.strokes.length ? { ...held.inks, [id]: ink } : held.inks,
+      held.files,
     );
+    this.show(merged, true);
+    if (unchanged(held, merged, id)) return;
+    // Undo the gesture against the page we received while the pen was down.
+    this.remember({ page: held, caret: undefined });
     this.hooks.changed();
   }
 
@@ -2131,10 +2138,7 @@ export class Editor {
     if (!ink || !this.editable) return;
     const before = this.now();
     this.chosen = kept.length ? { id, strokes: new Set(kept) } : undefined;
-    const height = Math.max(
-      ink.height,
-      tall(lowest({ height: ink.height, strokes: [...strokes] })),
-    );
+    const height = Math.max(ink.height, tall(lowest(strokes)));
     this.drew(
       id,
       { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes: [...strokes] },
