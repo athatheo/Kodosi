@@ -211,6 +211,9 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     rename_all_fields = "camelCase"
 )]
 pub enum Change {
+    DateSystem {
+        date1904: bool,
+    },
     Cells {
         sheet: String,
         cells: Vec<CellChange>,
@@ -299,7 +302,7 @@ impl Model {
 
     pub(crate) fn snapshot(&self) -> serde_json::Value {
         let sheets: Vec<serde_json::Value> = self.sheets.iter().map(Sheet::snapshot).collect();
-        json!({ "sheets": sheets, "looks": self.looks })
+        json!({ "sheets": sheets, "looks": self.looks, "date1904": self.dates_from_1904 })
     }
 }
 

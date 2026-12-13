@@ -30,6 +30,7 @@ export interface Person {
 export type Sent = "none" | "taken" | "lost" | "refused" | "unknown";
 
 export interface Editor {
+  readonly needsSnapshot?: boolean;
   readonly status: Pick<Status, "away" | "closed" | "edited" | "joined" | "peers" | "saved">;
   load(snapshot: unknown, person: Person, sent: Sent): void;
   apply(changed: Changed, own: boolean): void;
@@ -263,14 +264,12 @@ export class Client {
   }
 
   pull(): void {
-    if (
-      !this.canEdit ||
-      this.joining ||
-      this.waitingSeq !== null ||
-      !this.connection ||
-      this.connection.sending.encodingChange
-    )
+    if (this.joining || !this.connection) return;
+    if (this.editor?.needsSnapshot) {
+      this.reload();
       return;
+    }
+    if (!this.canEdit || this.waitingSeq !== null || this.connection.sending.encodingChange) return;
     const body = this.editor?.batch();
     if (body === null || body === undefined) return;
     this.send({
