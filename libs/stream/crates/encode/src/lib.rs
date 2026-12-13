@@ -6,7 +6,7 @@ use std::{
 pub use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
 
 #[cfg(not(target_os = "macos"))]
-mod openh264;
+mod h264;
 #[cfg(not(target_os = "macos"))]
 mod pixels;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -18,6 +18,7 @@ mod vaapi;
 #[cfg(target_os = "macos")]
 mod videotoolbox;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const FRAME_RATE: u32 = Pace::Acting.frame_rate();
 const RETRY: Duration = Duration::from_millis(100);
 
@@ -156,7 +157,7 @@ impl Encoder {
                 {
                     return;
                 }
-                openh264::work(settings.bitrate, settings.pace, output.as_ref(), shared);
+                h264::work(settings.bitrate, settings.pace, output.as_ref(), shared);
             }),
             #[cfg(target_os = "linux")]
             importer,
