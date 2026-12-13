@@ -619,7 +619,7 @@ bool SessionChat::submit()
         m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("destination"), m_chat->destination },
-        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
+        { QStringLiteral("pipe"), m_documents->connection(m_pipe) }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
         { QStringLiteral("pictures"), QJsonArray::fromStringList(pictures) }, { QStringLiteral("files"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
         m_refusal = sent.error().message;
@@ -657,7 +657,7 @@ void SessionChat::deliverAlone()
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("destination"), m_chat->destination },
-        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
+        { QStringLiteral("pipe"), m_documents->connection(m_pipe) }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
         { QStringLiteral("text"), m_alone->words },
         { QStringLiteral("promptFor"), QJsonObject { { QStringLiteral("agent"), m_alone->agent },
                                              { QStringLiteral("incarnationId"), m_alone->incarnation } } } };
@@ -2170,7 +2170,7 @@ void SessionChats::abandonPending(const QString& reason)
 void SessionChats::pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done)
 {
     const auto* chat = m_chats.value(sessionId);
-    const auto pipe = chat ? chat->pipe() : QString {};
+    const auto pipe = chat ? m_documents.connection(chat->pipe()) : QString {};
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject asked { { QStringLiteral("type"), QStringLiteral("chat.picture") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("pipe"), pipe }, { QStringLiteral("name"), name }, { QStringLiteral("small"), smallCopy } };

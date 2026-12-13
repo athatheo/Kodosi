@@ -145,13 +145,36 @@ impl Encoder {
         return Self(Backend::VideoToolbox(videotoolbox::Encoder::new(
             settings, output,
         )));
-        #[cfg(target_os = "linux")]
-        let gpu = vaapi::open();
-        #[cfg(target_os = "linux")]
-        let importer = gpu.as_ref().map(vaapi::Importer::new);
         #[cfg(not(target_os = "macos"))]
-        return Self(Backend::Pixels {
+        Self::pixels(
+            settings,
+            output,
+            #[cfg(target_os = "linux")]
+            false,
+        )
+    }
+
+    /// PipeWire needs to know whether it can negotiate DMA-BUF before
+    /// capture starts. Pixel-only producers can leave setup to the worker.
+    #[cfg(target_os = "linux")]
+    pub fn with_imports(settings: Settings, output: Arc<dyn Output>) -> Self {
+        Self::pixels(settings, output, true)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn pixels(
+        settings: Settings,
+        output: Arc<dyn Output>,
+        #[cfg(target_os = "linux")] imports: bool,
+    ) -> Self {
+        #[cfg(target_os = "linux")]
+        let prepared = if imports { vaapi::open() } else { None };
+        #[cfg(target_os = "linux")]
+        let importer = prepared.as_deref().map(vaapi::Importer::new);
+        Self(Backend::Pixels {
             encoder: pixels::Encoder::start(move |shared| {
+                #[cfg(target_os = "linux")]
+                let gpu = if imports { prepared } else { vaapi::open() };
                 #[cfg(target_os = "linux")]
                 if let Some(gpu) = gpu
                     && vaapi::work(gpu, settings, output.as_ref(), shared)
@@ -162,7 +185,7 @@ impl Encoder {
             }),
             #[cfg(target_os = "linux")]
             importer,
-        });
+        })
     }
 
     #[cfg(target_os = "macos")]

@@ -104,19 +104,6 @@ impl Output {
         }
     }
 
-    // CEF asks once when playback becomes audible. A viewer may turn sound
-    // on later, or already be listening while the display is being replaced.
-    // The packet callback still needs a live route before it reads samples.
-    pub(crate) fn prepare(&self, tab: i64, displayed: bool) -> bool {
-        displayed
-            || self
-                .route
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_ref()
-                .is_some_and(|route| route.tab == tab)
-    }
-
     pub(crate) fn handler(&self) -> AudioHandler {
         Capture::new(self.route.clone(), Arc::default())
     }
@@ -198,23 +185,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preparing_a_visible_tab_never_subscribes_or_revives_a_listener() {
+    fn a_retired_selection_cannot_revive_a_listener() {
         let sound = Output::default();
         let (sender, _receiver) = mpsc::channel(1);
         sound.retire();
         let visit = sound.selection();
 
-        assert!(sound.prepare(1, true));
-        assert!(!sound.prepare(1, false));
         sound.listen(7, 1, visit, Some(8), &sender);
-        assert!(sound.prepare(1, false));
-        assert!(!sound.prepare(2, false));
-        sound.listen(7, 1, visit, None, &sender);
-        assert!(!sound.prepare(1, false));
-
+        assert!(sound.route.lock().unwrap().is_some());
         sound.retire();
         sound.listen(7, 2, visit, Some(9), &sender);
-        assert!(sound.prepare(2, true));
-        assert!(!sound.prepare(2, false));
+        assert!(sound.route.lock().unwrap().is_none());
+        sound.listen(7, 2, sound.selection(), Some(10), &sender);
+        sound.listen(7, 2, sound.selection(), None, &sender);
+        assert!(sound.route.lock().unwrap().is_none());
     }
 }

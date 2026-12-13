@@ -283,7 +283,22 @@ internal fun ChatDock(
                 ) {
                     StatusSign(StatusForm.FAILED, 11.dp)
                     Spacer(Modifier.width(7.dp))
-                    Text(failure, style = KodosiType.footnote, color = colors.inkMuted, maxLines = 3)
+                    Text(
+                        failure,
+                        Modifier.weight(1f),
+                        style = KodosiType.footnote,
+                        color = colors.inkMuted,
+                        maxLines = 3
+                    )
+                    if (view.canReopen) {
+                        Text(
+                            stringResource(R.string.try_again),
+                            Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = chat::reopen)
+                                .padding(horizontal = 8.dp).wrapContentHeight(),
+                            style = KodosiType.footnote,
+                            color = colors.ink
+                        )
+                    }
                 }
             }
             if (view.chat != null && view.state == ChatState.AWAY) {

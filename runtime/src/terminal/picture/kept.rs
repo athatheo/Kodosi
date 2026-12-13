@@ -1,5 +1,5 @@
 use std::{
-    io::{Cursor, Read as _},
+    io::{BufReader, Cursor, Read as _},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
@@ -17,7 +17,9 @@ const MOST_SESSION_BYTES: u64 = 128 * 1024 * 1024;
 const MOST_DECODED_BYTES: u64 = 192 * 1024 * 1024;
 const SMALL: &str = "small";
 
-static MAKING: Mutex<()> = Mutex::new(());
+// A decoded picture can be large. Allow two previews at once, keeping
+// requests for the same content on the same worker slot.
+static MAKING: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
 
 pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut decoder = ImageReader::new(Cursor::new(bytes))
@@ -109,20 +111,27 @@ fn unreadable(error: &image::ImageError) -> Error {
 
 fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result<PathBuf> {
     let small = folder.join(SMALL).join(name);
-    if used(&small) {
+    if small.is_file() {
         return Ok(small);
     }
-    let bytes = read(&original)?;
-    // Some clients cannot decode WebP, so even a small WebP picture gets a copy in another format.
-    let everywhere = super::PictureFormat::of(&bytes) != Some(super::PictureFormat::Webp);
-    if everywhere && size_of(&bytes).is_some_and(|(width, height)| width.max(height) <= side) {
+    // Read only the header on a multi-part original. Rotation does not
+    // change the longest side. Some clients need even small WebP converted.
+    let file = std::fs::File::open(&original).map_err(missing)?;
+    let header = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
+    if header.format() != Some(ImageFormat::WebP)
+        && header
+            .into_dimensions()
+            .is_ok_and(|(w, h)| w.max(h) <= side)
+    {
         return Ok(original);
     }
-    let _making = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
-    if used(&small) {
+    let content = name.trim_start_matches("picture-");
+    let slot = usize::from(content.bytes().next().unwrap_or_default()) % MAKING.len();
+    let _making = MAKING[slot].lock().unwrap_or_else(PoisonError::into_inner);
+    if small.is_file() {
         return Ok(small);
     }
-    let copy = small_copy(&bytes, side)?;
+    let copy = small_copy(&read(&original)?, side)?;
     kodosi_os::fs::create_private_dir(&folder.join(SMALL))?;
     kodosi_os::fs::write_private(&small, &copy)?;
     keep_within(folder, &small);
@@ -151,7 +160,7 @@ pub(crate) fn part(
         None => original,
     };
     if offset == 0 {
-        used(&file);
+        super::mark_used(&file);
     }
     let mut opened = std::fs::File::open(&file).map_err(missing)?;
     let total = opened.metadata()?.len();
@@ -175,10 +184,6 @@ fn missing(error: std::io::Error) -> Error {
         std::io::ErrorKind::NotFound => Error::NotFound,
         _ => Error::Io(error),
     }
-}
-
-fn used(file: &Path) -> bool {
-    super::mark_used(file)
 }
 
 pub(crate) fn keep_within(folder: &Path, kept: &Path) {

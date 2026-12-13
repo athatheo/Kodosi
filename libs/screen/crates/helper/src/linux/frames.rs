@@ -34,7 +34,7 @@ impl Frames {
         Arc::new(Self {
             generation,
             encoding: Mutex::new(Encoding {
-                encoder: Encoder::new(
+                encoder: Encoder::with_imports(
                     settings,
                     Arc::new(crate::common::Pictures {
                         generation,

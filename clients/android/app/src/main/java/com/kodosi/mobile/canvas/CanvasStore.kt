@@ -85,10 +85,12 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         links.toList().forEach(DocumentLink::renewAfterLoss)
     }
 
-    fun link(session: String, key: String): DocumentLink = DocumentLink(commands, session, key) {
+    fun link(session: String, key: String): DocumentLink = DocumentLink(commands, scope, session, key) {
         links.remove(it)
     }
         .also { links.add(it) }
+
+    internal val unavailable get() = words.unavailable
 
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session, scope) { unreadableChatFrame(it) } }

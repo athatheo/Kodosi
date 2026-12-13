@@ -15,17 +15,21 @@ ListView {
         function onModelReset() { list.resetting = false }
     }
 
-    function readingPosition(rows: var): var {
-        const index = Math.max(0, indexAt(1, contentY + spacing + 1))
-        const item = itemAtIndex(index)
-        if (!item || !rows[index])
-            return null
-        return { id: rows[index].id, offset: contentY - item.y }
+    function rowAt(index: int): var {
+        return thread ? thread.value(index) : model[index]
     }
 
-    function restorePosition(rows: var, anchor: string, offset: real, current: var): bool {
+    function readingPosition(): var {
+        const index = Math.max(0, indexAt(1, contentY + spacing + 1))
+        const item = itemAtIndex(index)
+        const row = item ? rowAt(index) : null
+        return row ? { id: row.id, offset: contentY - item.y } : null
+    }
+
+    function restorePosition(anchor: string, offset: real, current: var): bool {
         const first = indexAt(1, contentY + spacing + 1)
-        const index = first >= 0 && rows[first]?.id === anchor ? first : rows.findIndex(row => row.id === anchor)
+        const index = first >= 0 && rowAt(first)?.id === anchor ? first
+                    : thread ? thread.indexOfKey(anchor) : model.findIndex(row => row.id === anchor)
         if (index < 0)
             return false
         // Resizing usually leaves the row on screen. Avoid moving to its

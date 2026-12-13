@@ -87,6 +87,26 @@ class ChatFrameTest {
     }
 
     @Test
+    fun closingBeforeTheFirstSnapshotOffersOneRetryWithoutLosingTheDraft() = runTest {
+        val sent = SentCommands()
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+        val old = sent.last("document.open").string("pipe")
+        chat.draft.setTextAndPlaceCursorAtEnd("keep this")
+        store.receive(event("document.closed", """"pipe":"$old""""))
+        assertTrue(chat.view.value.canReopen)
+        chat.reopen()
+        chat.reopen()
+        val current = sent.last("document.open").string("pipe")
+        sent.reply("document.open")
+        store.receive(event("document.closed", """"pipe":"$old""""))
+        assertTrue(current != old && !chat.view.value.canReopen)
+        assertEquals(2, sent.types.count { it == "document.open" })
+        assertEquals("keep this", chat.draft.text.toString())
+    }
+
+    @Test
     fun aSendKeepsTheConversationAtSubmitEvenIfThePipeResetsBeforeDispatch() = runTest {
         val sent = SentCommands()
         val store = CanvasStore(sent.sink, TestWords, backgroundScope)

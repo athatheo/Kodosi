@@ -1,3 +1,5 @@
+#include <kodosi_runtime.h>
+
 #include "SessionFixture.hpp"
 #include "canvas/BrowserSound.hpp"
 #include "canvas/BrowserSurface.hpp"
@@ -40,10 +42,13 @@ void writeBrowserSurface(int fd)
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
 public:
     QList<QJsonObject> values;
+    bool busy = false;
     QHash<QString, std::shared_ptr<kodosi::VideoSink>> watched;
     Result send(QByteArrayView bytes) override
     {
         values.append(QJsonDocument::fromJson(bytes.toByteArray()).object());
+        if (busy)
+            return std::unexpected(kodosi::RuntimeFailure { KODOSI_FFI_BUSY, {}, {} });
         return {};
     }
     void watch(const QString& pipe, std::shared_ptr<kodosi::VideoSink> sink) override { watched.insert(pipe, std::move(sink)); }
@@ -369,10 +374,14 @@ private slots:
         const auto sent = commands.values.size();
         QCOMPARE(commands.values.at(sent - 2).value(QStringLiteral("type")).toString(), QStringLiteral("document.close"));
         QCOMPARE(commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("document.open"));
-        QCOMPARE(commands.values.last().value(QStringLiteral("pipe")).toString(), pipe);
         documents.apply(part(4, false, "on its way"));
+        const auto fresh = commands.answerOpen(documents);
         documents.apply(open);
-        documents.apply(part(0, false, "again"));
+        documents.apply(part(0, false, "stale"));
+        documents.apply({ { QStringLiteral("type"), QStringLiteral("document.closed") }, { QStringLiteral("pipe"), pipe } });
+        auto next = part(0, false, "again");
+        next.insert(QStringLiteral("pipe"), fresh);
+        documents.apply(next);
         QCOMPARE(received.size(), 2);
         QCOMPARE(received.last().at(1).toString(), QString::fromLatin1(QByteArray("again").toBase64()));
     }
@@ -416,13 +425,19 @@ private slots:
             { QStringLiteral("requestId"), earlier.value(QStringLiteral("requestId")) },
             { QStringLiteral("operation"), QStringLiteral("document.open") } });
         QVERIFY(commands.watched.isEmpty());
-        QCOMPARE(commands.answerOpen(documents), pipe);
-        QVERIFY(commands.watched.value(pipe) == decoder);
+        const auto fresh = commands.answerOpen(documents);
+        QVERIFY(commands.watched.value(fresh) == decoder);
 
         documents.renewPipes();
         QVERIFY(commands.watched.isEmpty());
-        commands.answerOpen(documents);
-        QVERIFY(commands.watched.value(pipe) == decoder);
+        const auto current = commands.answerOpen(documents);
+        QVERIFY(commands.watched.value(current) == decoder);
+        commands.busy = true;
+        documents.sendVideo(pipe, "move", true);
+        commands.busy = false;
+        documents.sendVideo(pipe, "release", false);
+        QCOMPARE(commands.watched.keys(), QStringList { current });
+        QCOMPARE(commands.last(QStringLiteral("document.send")).value(QStringLiteral("pipe")).toString(), current);
         documents.close(pipe);
         QVERIFY(commands.watched.isEmpty());
     }
@@ -447,14 +462,17 @@ private slots:
         const auto sent = commands.values.size();
         QCOMPARE(commands.values.at(sent - 2).value(QStringLiteral("type")).toString(), QStringLiteral("document.close"));
         QCOMPARE(commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("document.open"));
-        QCOMPARE(commands.values.last().value(QStringLiteral("pipe")).toString(), pipe);
         documents.apply({ { QStringLiteral("type"), QStringLiteral("document.error") }, { QStringLiteral("requestId"), registration },
             { QStringLiteral("operation"), QStringLiteral("document.open") } });
         QVERIFY(closed.isEmpty());
         documents.apply(frame("before"));
         QVERIFY(received.isEmpty());
+        const auto fresh = commands.answerOpen(documents);
         documents.apply(open);
-        documents.apply(frame("after"));
+        documents.apply(frame("late"));
+        auto next = frame("after");
+        next.insert(QStringLiteral("pipe"), fresh);
+        documents.apply(next);
         QCOMPARE(received.size(), 1);
         QCOMPARE(received.first().at(1).toString(), QString::fromLatin1(QByteArray("after").toBase64()));
     }

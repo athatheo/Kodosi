@@ -8,7 +8,7 @@ mod va;
 use std::{
     ffi::c_int,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
     time::Instant,
 };
 
@@ -117,7 +117,37 @@ impl Gpu {
     }
 }
 
-pub(crate) fn open() -> Option<Gpu> {
+struct Device {
+    node: Option<PathBuf>,
+    live: Weak<Gpu>,
+}
+
+pub(crate) fn open() -> Option<Arc<Gpu>> {
+    // Each encoder owns its contexts and surfaces. Share the display only
+    // while it is in use. On a cold reopen revalidate the preferred node
+    // and its capabilities, then rescan if the device has gone away.
+    static DEVICE: Mutex<Device> = Mutex::new(Device {
+        node: None,
+        live: Weak::new(),
+    });
+    let mut device = DEVICE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(gpu) = device.live.upgrade() {
+        return Some(gpu);
+    }
+    let gpu = match device.node.as_deref().and_then(Gpu::open) {
+        Some(gpu) => gpu,
+        None => {
+            let (node, gpu) = discover()?;
+            device.node = Some(node);
+            gpu
+        }
+    };
+    let gpu = Arc::new(gpu);
+    device.live = Arc::downgrade(&gpu);
+    Some(gpu)
+}
+
+fn discover() -> Option<(PathBuf, Gpu)> {
     let mut nodes: Vec<PathBuf> = std::fs::read_dir("/dev/dri")
         .ok()?
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -130,12 +160,14 @@ pub(crate) fn open() -> Option<Gpu> {
     nodes.sort();
     // A session can switch codecs without replacing its imported surfaces.
     // Prefer one device that can do both, preserving node order for ties.
-    let mut devices = nodes.iter().filter_map(|node| Gpu::open(node));
+    let mut devices = nodes
+        .into_iter()
+        .filter_map(|node| Gpu::open(&node).map(|gpu| (node, gpu)));
     let first = devices.next()?;
-    if first.hevc.is_some() {
+    if first.1.hevc.is_some() {
         return Some(first);
     }
-    Some(devices.find(|gpu| gpu.hevc.is_some()).unwrap_or(first))
+    Some(devices.find(|(_, gpu)| gpu.hevc.is_some()).unwrap_or(first))
 }
 
 pub(crate) fn encodable() -> Option<&'static [Codec]> {
@@ -151,7 +183,12 @@ pub(crate) fn encodable() -> Option<&'static [Codec]> {
     })
 }
 
-pub(crate) fn work(gpu: Gpu, settings: Settings, output: &dyn Output, shared: &Shared) -> bool {
+pub(crate) fn work(
+    gpu: Arc<Gpu>,
+    settings: Settings,
+    output: &dyn Output,
+    shared: &Shared,
+) -> bool {
     let now = Instant::now();
     let mut worker = Worker {
         output,
@@ -246,7 +283,7 @@ struct Job {
 struct Worker<'a> {
     output: &'a dyn Output,
     shared: &'a Shared,
-    gpu: Gpu,
+    gpu: Arc<Gpu>,
     codec: Codec,
     session: Option<Session>,
     last: Option<Taken>,

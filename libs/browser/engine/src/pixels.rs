@@ -2,12 +2,12 @@
 //! engine process owns the mapping. Remote viewers continue to use the encoder.
 use std::{
     io,
+    ops::Range,
     ptr::NonNull,
     sync::atomic::{AtomicU32, Ordering},
 };
 
 use shared_browser::link::FromEngine;
-use stream::Size;
 
 use crate::link::Link;
 
@@ -28,7 +28,26 @@ impl Layer {
         })
     }
 
-    pub(crate) fn draw_pixels(&mut self, pixels: &[u8], width: usize, height: usize, _size: Size) {
+    pub(crate) fn select(&mut self, tab: Option<i64>) {
+        if self.tab != tab {
+            self.invalidate();
+            self.tab = tab;
+        }
+    }
+
+    pub(crate) fn invalidate(&mut self) {
+        if let Some(surface) = &mut self.surface {
+            surface.previous = None;
+        }
+    }
+
+    pub(crate) fn draw_pixels(
+        &mut self,
+        pixels: &[u8],
+        width: usize,
+        height: usize,
+        rows: Range<usize>,
+    ) {
         let changed = self
             .surface
             .as_ref()
@@ -49,7 +68,7 @@ impl Layer {
             }
         }
         if let Some(surface) = self.surface.as_mut() {
-            surface.paint(pixels);
+            surface.paint(pixels, rows);
             if changed {
                 self.link.send(&FromEngine::Layer {
                     window: self.window,
@@ -83,6 +102,7 @@ struct Surface {
     mapping: Mapping,
     revision: u32,
     size: (usize, usize),
+    previous: Option<Range<usize>>,
 }
 
 impl Surface {
@@ -113,24 +133,38 @@ impl Surface {
             mapping,
             revision,
             size: (width, height),
+            previous: None,
         })
     }
 
-    fn paint(&mut self, pixels: &[u8]) {
+    fn paint(&mut self, pixels: &[u8], rows: Range<usize>) {
         let bytes = self.size.0 * self.size.1 * 4;
         assert_eq!(pixels.len(), bytes);
         // SAFETY: the header remains initialized and mapped for the lifetime of self.
         let header = unsafe { self.mapping.view.cast::<Header>().as_ref() };
         let generation = header.generation.load(Ordering::Relaxed).wrapping_add(1);
         let start = size_of::<Header>() + (generation as usize & 1) * bytes;
-        // SAFETY: CEF's separate buffer lives for this call. The inactive slot is
-        // exactly one picture long and the engine UI thread is its only writer.
+        // The inactive slot is two paints behind. Both slots must get a full
+        // picture after a resize, tab switch or skipped paint.
+        let height = self.size.1;
+        let changed = if self.previous.is_some() && rows.start < rows.end && rows.end <= height {
+            rows
+        } else {
+            0..height
+        };
+        let prior = self.previous.replace(changed.clone()).unwrap_or(0..height);
+        let stride = self.size.0 * 4;
+        let first = changed.start.min(prior.start) * stride;
+        let last = changed.end.max(prior.end) * stride;
+        let source = &pixels[first..last];
+        // SAFETY: the checked slice has the same offsets in the inactive
+        // slot. The CEF UI thread is its only writer.
         unsafe {
             self.mapping
                 .view
                 .as_ptr()
-                .add(start)
-                .copy_from_nonoverlapping(pixels.as_ptr(), bytes)
+                .add(start + first)
+                .copy_from_nonoverlapping(source.as_ptr(), source.len())
         };
         header.generation.store(generation, Ordering::Release);
     }
@@ -250,5 +284,33 @@ impl Drop for Mapping {
                 Value: self.view.as_ptr().cast(),
             })
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alternating_slots_include_changes_from_the_previous_paint() {
+        let mut surface = Surface::new(16, 32).unwrap();
+        let mut image = vec![0x41; 16 * 32 * 4];
+        for row in [1, 7, 4, 21, 6, 18, 20, 25] {
+            if row == 18 {
+                image.fill(0x22);
+                surface.previous = None;
+            }
+            image[row * 64] = u8::try_from(row).unwrap();
+            surface.paint(&image, row..row + 1);
+            // SAFETY: this test owns the mapping and checks the published slot before writing again.
+            let header = unsafe { surface.mapping.view.cast::<Header>().as_ref() };
+            let slot = header.generation.load(Ordering::Acquire) as usize & 1;
+            let offset = size_of::<Header>() + slot * image.len();
+            // SAFETY: each slot holds one complete image in the live mapping.
+            let displayed = unsafe {
+                std::slice::from_raw_parts(surface.mapping.view.as_ptr().add(offset), image.len())
+            };
+            assert_eq!(displayed, image);
+        }
     }
 }

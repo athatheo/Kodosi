@@ -76,7 +76,7 @@ protected:
     virtual void settled() { }
     virtual void moved() { }
 
-    void post(const QJsonObject& message);
+    void post(const QJsonObject& message, bool motion = false);
     void listen(std::shared_ptr<BrowserSound> sound);
     void join();
     void leave();

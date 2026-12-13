@@ -9,9 +9,19 @@ use super::{Result, invalid};
 #[cfg(feature = "host")]
 pub(super) fn pack_output(input: &[u8], output: &mut [u8]) -> Result<Option<usize>> {
     use libdeflater::{CompressionError, CompressionLvl, Compressor};
+    use std::cell::RefCell;
 
+    // Each call still produces an independent stream. Keep the large match
+    // tables on workers that handle output instead of allocating them per frame.
+    thread_local! {
+        static OUTPUT: RefCell<Option<Compressor>> = const { RefCell::new(None) };
+    }
     let level = CompressionLvl::new(4).map_err(|_| invalid("Invalid output compression level."))?;
-    match Compressor::new(level).deflate_compress(input, output) {
+    let result = OUTPUT.with_borrow_mut(|slot| {
+        slot.get_or_insert_with(|| Compressor::new(level))
+            .deflate_compress(input, output)
+    });
+    match result {
         Ok(size) => Ok(Some(size)),
         Err(CompressionError::InsufficientSpace) => Ok(None),
     }

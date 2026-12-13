@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QQuickWindow>
 #include <QSGImageNode>
+#include <QSGOpacityNode>
 #include <QThreadPool>
 #include <QTimer>
 
@@ -36,6 +37,22 @@ constexpr qsizetype mostTyped = 16 * 1024;
 constexpr int mostWaitingStates = 64;
 constexpr qsizetype mostWaitingStateBytes = 8 * 1024 * 1024;
 constexpr qsizetype mostKeptBytes = 64 * 1024 * 1024;
+
+// This node lives on the render thread. A resize or a transition to
+// resting changes its geometry or opacity without uploading the page again.
+class BrowserNode final : public QSGOpacityNode {
+public:
+    explicit BrowserNode(QSGImageNode* image)
+        : page(image)
+    {
+        page->setOwnsTexture(true);
+        page->setFiltering(QSGTexture::Linear);
+        appendChildNode(page);
+    }
+
+    QSGImageNode* const page;
+    qint64 picture = 0;
+};
 
 int viewerModifiers(int modifiers)
 {
@@ -697,16 +714,13 @@ void StreamVideo::setRest(qreal rest)
     emit restChanged();
 }
 
-void StreamVideo::post(const QJsonObject& message)
+void StreamVideo::post(const QJsonObject& message, bool motion)
 {
     if (!m_documents || m_pipe.isEmpty())
         return;
     QByteArray bytes(1, messageTag);
     bytes += QJsonDocument(message).toJson(QJsonDocument::Compact);
-    if (!sendPipeFrame(m_documents->commands(), m_pipe, QString::fromLatin1(bytes.toBase64()))) {
-        stopWatching();
-        m_documents->renew(m_pipe);
-    }
+    m_documents->sendVideo(m_pipe, bytes, motion);
 }
 
 QJsonObject StreamVideo::sizeMessage() const
@@ -720,12 +734,13 @@ void StreamVideo::input(const QJsonObject& event)
 {
     if (!takesInput())
         return;
-    post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } });
     const auto kind = event.value(QStringLiteral("kind")).toString();
+    const auto action = event.value(QStringLiteral("action")).toString();
+    const bool motion = kind == QStringLiteral("mouse") && (action == QStringLiteral("move") || action == QStringLiteral("wheel"));
+    post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } }, motion);
     if (kind == QStringLiteral("cancelInput")) {
         m_holding = false;
     } else if (kind == QStringLiteral("mouse")) {
-        const auto action = event.value(QStringLiteral("action")).toString();
         if (action == QStringLiteral("move") && event.value(QStringLiteral("button")).toString() == QStringLiteral("none"))
             return;
         if (action == QStringLiteral("press"))
@@ -841,23 +856,26 @@ QRectF StreamVideo::pictureRect() const
 QSGNode* StreamVideo::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {
     if (!m_pixels.isNull() && window()) {
-        auto* image = dynamic_cast<QSGImageNode*>(node);
-        if (!image) {
+        auto* browser = dynamic_cast<BrowserNode*>(node);
+        if (!browser) {
             delete node;
-            image = window()->createImageNode();
+            auto* image = window()->createImageNode();
             if (!image)
                 return nullptr;
-            image->setOwnsTexture(true);
-            image->setFiltering(QSGTexture::Linear);
+            browser = new BrowserNode(image);
         }
-        auto* texture = window()->createTextureFromImage(m_pixels);
-        if (!texture) {
-            delete image;
-            return nullptr;
+        if (browser->picture != m_pixels.cacheKey()) {
+            auto* texture = window()->createTextureFromImage(m_pixels);
+            if (!texture) {
+                delete browser;
+                return nullptr;
+            }
+            browser->page->setTexture(texture);
+            browser->picture = m_pixels.cacheKey();
         }
-        image->setTexture(texture);
-        image->setRect(pictureRect());
-        return image;
+        browser->page->setRect(pictureRect());
+        browser->setOpacity(1.0 - 0.5 * m_rest);
+        return browser;
     }
     auto* video = dynamic_cast<VideoNode*>(node);
     if (!video)

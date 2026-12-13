@@ -872,15 +872,17 @@ impl<'a, T: Transport> Stream<'a, T> {
             // a turn. An echo may already be in the publication queue before
             // the select loop has moved it into the terminal send queue.
             let canvas_turn = self.terminal_run >= SEND_BURST - 1;
-            if !terminal && self.live {
-                if !canvas_turn && !self.output.is_empty() {
-                    break;
-                }
-                self.pacer.idle();
+            if !terminal && self.live && !canvas_turn && !self.output.is_empty() {
+                break;
             }
             let canvas =
                 self.parts.is_empty() && (!terminal || canvas_turn) && self.pipes.pending();
             if !terminal && !canvas {
+                // Canvas frames share the terminal's window. Only end the
+                // delivery sample when both producers have actually run dry.
+                if self.live && self.output.is_empty() {
+                    self.pacer.idle();
+                }
                 break;
             }
             if !self.pacer.project() {
