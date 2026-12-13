@@ -46,16 +46,15 @@ pub enum OpenError {
 #[error("The document closed.")]
 pub struct Closed;
 
-struct Open {
-    commands: mpsc::Sender<Command>,
-}
-
 struct Shared {
     state: PathBuf,
     formats: Formats,
     memory: Arc<Memory>,
-    open: Mutex<HashMap<PathBuf, Open>>,
-    starting: tokio::sync::Mutex<()>,
+    open: Mutex<HashMap<PathBuf, mpsc::Sender<Command>>>,
+    // Joining an existing document need not wait on a different file's parser.
+    // Shutdown waits for all joins, including paths still being resolved.
+    lifecycle: tokio::sync::RwLock<()>,
+    starting: Arc<tokio::sync::Mutex<()>>,
     next_pipe: AtomicU64,
 }
 
@@ -75,15 +74,16 @@ impl Documents {
                 state,
                 formats,
                 open: Mutex::default(),
-                starting: tokio::sync::Mutex::default(),
+                lifecycle: tokio::sync::RwLock::default(),
+                starting: Arc::default(),
                 next_pipe: AtomicU64::new(1),
             }),
         }
     }
 
     pub async fn open(&self, path: &Path, viewer: Viewer) -> Result<Pipe, OpenError> {
-        let path = real_path(path)?;
-        let commands = self.task_of(&path).await?;
+        let _joining = self.shared.lifecycle.read().await;
+        let commands = self.task_of(real_path(path).await?).await?;
         let pipe = self.shared.next_pipe.fetch_add(1, Ordering::Relaxed);
         let (outgoing, incoming) = mpsc::unbounded_channel();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -104,39 +104,44 @@ impl Documents {
         })
     }
 
-    async fn task_of(&self, path: &Path) -> Result<mpsc::Sender<Command>, OpenError> {
-        if let Some(commands) = self.running(path) {
+    async fn task_of(&self, path: PathBuf) -> Result<mpsc::Sender<Command>, OpenError> {
+        if let Some(commands) = self.running(&path) {
             return Ok(commands);
         }
-        let _starting = self.shared.starting.lock().await;
-        if let Some(commands) = self.running(path) {
+        let starting = Arc::clone(&self.shared.starting).lock_owned().await;
+        if let Some(commands) = self.running(&path) {
             return Ok(commands);
         }
         if self.lock().len() >= MOST_OPEN {
             return Err(OpenError::TooMany(MOST_OPEN));
         }
-        let format = self.shared.formats.of(path).ok_or(OpenError::UnknownKind)?;
-        let size = tokio::fs::metadata(path).await?.len();
-        if size > MOST_FILE_BYTES {
-            return Err(OpenError::TooLarge);
-        }
-        let folder = self.shared.state.join(name_of(path));
-        let memory = Arc::clone(&self.shared.memory);
-        let commands = task::start(path.to_owned(), folder, format, memory).await?;
-        let open = Open {
-            commands: commands.clone(),
-        };
-        self.lock().insert(path.to_owned(), open);
-        Ok(commands)
+        let format = self
+            .shared
+            .formats
+            .of(&path)
+            .ok_or(OpenError::UnknownKind)?;
+        let documents = self.clone();
+        tokio::task::spawn_blocking(move || {
+            // Parsing and journal recovery can outlive a cancelled caller.
+            // Keep the guard until the one writer for this path is registered.
+            let _starting = starting;
+            let folder = documents.shared.state.join(name_of(&path));
+            let memory = Arc::clone(&documents.shared.memory);
+            let commands = task::start(path.clone(), folder, format, memory)?;
+            documents.lock().insert(path, commands.clone());
+            Ok(commands)
+        })
+        .await
+        .map_err(io::Error::other)?
     }
 
     fn running(&self, path: &Path) -> Option<mpsc::Sender<Command>> {
         let mut open = self.lock();
-        open.retain(|_, document| !document.commands.is_closed());
-        open.get(path).map(|document| document.commands.clone())
+        open.retain(|_, commands| !commands.is_closed());
+        open.get(path).cloned()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Open>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, mpsc::Sender<Command>>> {
         self.shared
             .open
             .lock()
@@ -144,17 +149,23 @@ impl Documents {
     }
 
     pub async fn close(&self) {
-        let open: Vec<_> = self.lock().drain().map(|(_, open)| open.commands).collect();
-        for commands in open {
+        let _closing = self.shared.lifecycle.write().await;
+        let _starting = self.shared.starting.lock().await;
+        let open = std::mem::take(&mut *self.lock());
+        for commands in open.into_values() {
             finish(commands, ClosedReason::Failed).await;
         }
     }
 
     pub async fn close_for_removal(&self, path: &Path) {
-        let Ok(path) = real_path(path) else { return };
+        let _closing = self.shared.lifecycle.write().await;
+        let Ok(path) = real_path(path).await else {
+            return;
+        };
+        let _starting = self.shared.starting.lock().await;
         let open = self.lock().remove(&path);
-        if let Some(open) = open {
-            finish(open.commands, ClosedReason::Removed).await;
+        if let Some(commands) = open {
+            finish(commands, ClosedReason::Removed).await;
         }
     }
 }
@@ -166,8 +177,8 @@ async fn finish(commands: mpsc::Sender<Command>, reason: ClosedReason) {
     }
 }
 
-pub fn real_path(path: &Path) -> io::Result<PathBuf> {
-    let real = std::fs::canonicalize(path)?;
+pub async fn real_path(path: &Path) -> io::Result<PathBuf> {
+    let real = tokio::fs::canonicalize(path).await?;
     #[cfg(windows)]
     if let Some(plain) = real
         .to_str()
