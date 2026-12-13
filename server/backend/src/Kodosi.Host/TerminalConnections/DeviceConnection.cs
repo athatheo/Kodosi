@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Threading.Channels;
@@ -98,31 +99,39 @@ internal sealed class DeviceConnection : IAsyncDisposable
     public bool Send(byte[] message)
     {
         if (!IsOpen) return false;
-        var cost = Cost(message);
+        var cost = Cost(message.Length);
         if (Interlocked.Add(ref queued, cost) <= QueueBytes && queue.Writer.TryWrite(new Outgoing(message, WebSocketMessageType.Text))) return true;
         Interlocked.Add(ref queued, -cost);
         Abort();
         return false;
     }
 
-    public Relayed Relay(byte[] frame)
+    public Relayed Relay(ReadOnlySpan<byte> frame)
     {
         if (!IsOpen) return Relayed.Slow;
-        var cost = Cost(frame);
-        if (Interlocked.Add(ref queued, cost) > RelayQueueBytes)
+        // Only full transport blocks have predictable reuse. Rounding a short
+        // final block up to the next pool bucket can halve the queue capacity.
+        var rented = frame.Length == MessageReader.RelayBlockBytes
+            ? ArrayPool<byte>.Shared.Rent(frame.Length) : null;
+        var admission = Reserve(Cost(rented?.Length ?? frame.Length));
+        if (admission != Relayed.Sent)
         {
-            Interlocked.Add(ref queued, -cost);
-            return Relayed.Slow;
+            if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
+            return admission;
         }
-        if (relays.TryTake(UserId, cost) is var taken and not Relayed.Sent)
-        {
-            Interlocked.Add(ref queued, -cost);
-            return taken;
-        }
-        var outgoing = new Outgoing(frame, WebSocketMessageType.Binary);
+
+        if (rented is not null) frame.CopyTo(rented);
+        var outgoing = new Outgoing(rented ?? frame.ToArray(), WebSocketMessageType.Binary, rented is not null);
         if (queue.Writer.TryWrite(outgoing)) return Relayed.Sent;
         Release(outgoing);
         return Relayed.Slow;
+    }
+
+    private Relayed Reserve(long cost)
+    {
+        var taken = Interlocked.Add(ref queued, cost) <= RelayQueueBytes ? relays.TryTake(UserId, cost) : Relayed.Slow;
+        if (taken != Relayed.Sent) Interlocked.Add(ref queued, -cost);
+        return taken;
     }
 
     public void Close()
@@ -141,13 +150,14 @@ internal sealed class DeviceConnection : IAsyncDisposable
         }
     }
 
-    private static long Cost(byte[] bytes) => bytes.Length + FrameOverhead;
+    private static long Cost(int length) => (long)length + FrameOverhead;
 
     private void Release(Outgoing item)
     {
-        var cost = Cost(item.Bytes);
+        var cost = Cost(item.Bytes.Length);
         Interlocked.Add(ref queued, -cost);
         if (item.Type == WebSocketMessageType.Binary) relays.Give(UserId, cost);
+        if (item.Pooled) ArrayPool<byte>.Shared.Return(item.Bytes);
     }
 
     private void NoteBacklog()
@@ -167,7 +177,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
                     {
                         if (Volatile.Read(ref closing) != 0) continue;
                         Volatile.Write(ref sendingSince, clock.GetTimestamp());
-                        await Socket.SendAsync(item.Bytes, item.Type, true, Stopped);
+                        await Socket.SendAsync(item.Message, item.Type, true, Stopped);
                     }
                     finally
                     {
@@ -208,7 +218,10 @@ internal sealed class DeviceConnection : IAsyncDisposable
         }
     }
 
-    private readonly record struct Outgoing(byte[] Bytes, WebSocketMessageType Type);
+    private readonly record struct Outgoing(byte[] Bytes, WebSocketMessageType Type, bool Pooled = false)
+    {
+        public ReadOnlyMemory<byte> Message => Pooled ? Bytes.AsMemory(0, MessageReader.RelayBlockBytes) : Bytes;
+    }
 }
 
 internal sealed record Pipe(Guid Id, Guid SessionId, DeviceConnection Viewer, DeviceConnection Host)

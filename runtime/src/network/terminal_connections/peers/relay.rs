@@ -101,13 +101,6 @@ pub(super) struct Routes {
     made: u32,
 }
 
-#[derive(Debug)]
-pub(super) struct Leftover {
-    data: Vec<u8>,
-    stride: usize,
-    from: SocketAddr,
-}
-
 enum Segment {
     Data(SocketAddr),
     Bound,
@@ -177,26 +170,23 @@ impl Routes {
         buffer: &mut [u8],
         from: SocketAddr,
         stride: usize,
-    ) -> (Option<(SocketAddr, usize, usize)>, Option<Leftover>, bool) {
+    ) -> (Option<(SocketAddr, usize, usize)>, usize, bool) {
         let from = plain(from);
-        if stride <= HEADER || !self.by_stand_in.values().any(|route| route.server == from) {
-            return (None, None, false);
+        if stride <= HEADER {
+            return (None, buffer.len(), false);
         }
-        let (mut run, mut written, mut leftover, mut newly_bound) = (None, 0, None, false);
+        let (mut run, mut written, mut newly_bound) = (None, 0, false);
+        let mut consumed = buffer.len();
         for start in (0..buffer.len()).step_by(stride) {
             let end = (start + stride).min(buffer.len());
-            match self.segment(&buffer[start..end]) {
+            match self.segment(&buffer[start..end], from) {
                 Segment::Data(stand_in) if run.is_none_or(|run| run == stand_in) => {
                     run = Some(stand_in);
                     buffer.copy_within(start + HEADER..end, written);
                     written += end - start - HEADER;
                 }
                 Segment::Data(_) => {
-                    leftover = Some(Leftover {
-                        data: buffer[start..].to_vec(),
-                        stride,
-                        from,
-                    });
+                    consumed = start;
                     break;
                 }
                 Segment::Bound => newly_bound = true,
@@ -205,12 +195,12 @@ impl Routes {
         }
         (
             run.map(|stand_in| (stand_in, written, stride - HEADER)),
-            leftover,
+            consumed,
             newly_bound,
         )
     }
 
-    fn segment(&mut self, segment: &[u8]) -> Segment {
+    fn segment(&mut self, segment: &[u8], from: SocketAddr) -> Segment {
         let Some(stand_in) = segment
             .get(1..HEADER)
             .and_then(|allocation| self.by_allocation.get(allocation))
@@ -218,30 +208,20 @@ impl Routes {
         else {
             return Segment::Other;
         };
+        let Some(route) = self.by_stand_in.get_mut(&stand_in) else {
+            return Segment::Other;
+        };
+        if route.server != from {
+            return Segment::Other;
+        }
         match segment[0] {
             DATA if segment.len() > HEADER => Segment::Data(stand_in),
-            BOUND if segment.len() == HEADER + 1 => {
-                if let Some(route) = self.by_stand_in.get_mut(&stand_in)
-                    && route.slot == segment[HEADER]
-                {
-                    let was_bound = route.bound;
-                    route.bound = true;
-                    if !was_bound {
-                        return Segment::Bound;
-                    }
-                }
-                Segment::Other
+            BOUND if segment[HEADER..] == [route.slot] && !route.bound => {
+                route.bound = true;
+                Segment::Bound
             }
             _ => Segment::Other,
         }
-    }
-}
-
-impl Leftover {
-    pub(super) fn into_buffer(self, buffer: &mut [u8]) -> Option<(SocketAddr, usize, usize)> {
-        let target = buffer.get_mut(..self.data.len())?;
-        target.copy_from_slice(&self.data);
-        Some((self.from, self.data.len(), self.stride))
     }
 }
 
@@ -438,7 +418,7 @@ impl Peers {
             .flatten()?;
         let until = tokio::time::Instant::now() + REBIND * 2;
         loop {
-            let notified = bound.socket.0.bound_notify.notified();
+            let notified = bound.socket.bound_notify.notified();
             if bound.socket.bound(stand_in)? {
                 return Some(stand_in);
             }
@@ -475,15 +455,15 @@ impl Peers {
 }
 
 impl Demux {
-    fn route(&self, grant: &Grant, server: SocketAddr) -> SocketAddr {
-        let Ok(mut routes) = self.0.relays.lock() else {
+    fn route(self: &Arc<Self>, grant: &Grant, server: SocketAddr) -> SocketAddr {
+        let Ok(mut routes) = self.relays.lock() else {
             return server;
         };
-        let (stand_in, new) = routes.add(grant, server, self.0.dual);
+        let (stand_in, new) = routes.add(grant, server, self.dual);
         drop(routes);
         if new {
             tokio::spawn(keep_bound(
-                Arc::downgrade(&self.0),
+                Arc::downgrade(self),
                 stand_in,
                 grant.clone(),
                 server,
@@ -493,8 +473,7 @@ impl Demux {
     }
 
     fn stand_in_of(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {
-        self.0
-            .relays
+        self.relays
             .lock()
             .ok()?
             .by_allocation
@@ -503,29 +482,25 @@ impl Demux {
     }
 
     fn forget_route(&self, allocation: [u8; ALLOCATION]) -> Option<SocketAddr> {
-        self.0.relays.lock().ok()?.remove(allocation)
+        self.relays.lock().ok()?.remove(allocation)
     }
 
     fn bound(&self, stand_in: SocketAddr) -> Option<bool> {
-        self.0.relays.lock().ok()?.bound(stand_in)
+        self.relays.lock().ok()?.bound(stand_in)
     }
 }
 
-async fn keep_bound(socket: Weak<Shared>, stand_in: SocketAddr, grant: Grant, server: SocketAddr) {
+async fn keep_bound(socket: Weak<Demux>, stand_in: SocketAddr, grant: Grant, server: SocketAddr) {
     let mut binds = 0_u32;
     loop {
         let Some(shared) = socket.upgrade() else {
             return;
         };
-        let Some(bound) = shared
-            .relays
-            .lock()
-            .ok()
-            .and_then(|routes| routes.bound(stand_in))
-        else {
+        let Some(bound) = shared.bound(stand_in) else {
             return;
         };
-        drop(Demux(shared).send_to(server, &grant.bind()));
+        drop(shared.send_to(server, &grant.bind()));
+        drop(shared);
         binds = binds.saturating_add(1);
         let quick = !bound && binds <= QUICK_BINDS;
         tokio::time::sleep(if quick { REBIND } else { KEEP_BOUND }).await;
@@ -569,28 +544,101 @@ mod tests {
             IpAddr::V6(Ipv4Addr::new(203, 0, 113, 5).to_ipv6_mapped()),
             3478,
         );
-        let (handed, leftover, _) = routes.unwrap(&mut batch, mapped, HEADER + 4);
+        let (handed, consumed, _) = routes.unwrap(&mut batch, mapped, HEADER + 4);
         assert_eq!(handed, Some((first, 8, 4)));
         assert_eq!(&batch[..8], b"aaaabbbb");
-        let leftover = leftover.unwrap();
-        let mut again = vec![0; 64];
-        let (from, length, stride) = leftover.into_buffer(&mut again).unwrap();
-        let (handed, leftover, _) = routes.unwrap(&mut again[..length], from, stride);
+        let again = &mut batch[consumed..];
+        let (handed, consumed, _) = routes.unwrap(again, mapped, HEADER + 4);
         assert_eq!(handed, Some((second, 4, 4)));
         assert_eq!(&again[..4], b"cccc");
-        let mut last = vec![0; 64];
-        let (from, length, stride) = leftover.unwrap().into_buffer(&mut last).unwrap();
+        let last = &mut again[consumed..];
         assert_eq!(
-            routes.unwrap(&mut last[..length], from, stride).0,
+            routes.unwrap(last, mapped, HEADER + 4).0,
             Some((first, 2, 4))
         );
         assert_eq!(&last[..2], b"dd");
+        routes.add(&grant(3, 0), "198.51.100.1:3478".parse().unwrap(), true);
         let (stranger, _, _) = routes.unwrap(
             &mut data(1, b"eeee"),
             "198.51.100.1:3478".parse().unwrap(),
             HEADER + 4,
         );
         assert_eq!(stranger, None);
+    }
+
+    #[tokio::test]
+    async fn control_traffic_and_coalesced_allocations_keep_the_batch_in_order() {
+        let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let mut receiver = Demux::new(socket).unwrap().receiver();
+        let server = "203.0.113.5:3478".parse().unwrap();
+        let direct = "192.0.2.10:4312".parse().unwrap();
+        let (first, second) = {
+            let mut routes = receiver.socket.relays.lock().unwrap();
+            (
+                routes.add(&grant(1, 0), server, false).0,
+                routes.add(&grant(2, 1), server, false).0,
+            )
+        };
+        let (reply, mut answer) = oneshot::channel();
+        receiver.socket.asked.lock().unwrap().insert([5; 12], reply);
+        let mut response = stun_request([5; 12]).to_vec();
+        response[0] = 1;
+        response[3] = 12;
+        response.extend([0, 32, 0, 8, 0, 1, 0x21, 0x13, 0x5e, 0x12, 0xa4, 0x43]);
+        let mut bound = data(1, &[0]);
+        bound[0] = BOUND;
+        let packets = [
+            (server, response),
+            (direct, b"@before".to_vec()),
+            (server, bound),
+            (
+                server,
+                [data(1, b"aaaa"), data(2, b"bbbb"), data(1, b"cc")].concat(),
+            ),
+            (direct, b"@after".to_vec()),
+        ];
+        let mut storage = [[0u8; 64]; 5];
+        let mut meta = [RecvMeta::default(); 5];
+        for (i, (addr, bytes)) in packets.iter().enumerate() {
+            storage[i][..bytes.len()].copy_from_slice(bytes);
+            meta[i].addr = *addr;
+            meta[i].len = bytes.len();
+            meta[i].stride = bytes.len();
+        }
+        meta[3].stride = HEADER + 4;
+        let mut bufs = storage.each_mut().map(|buf| io::IoSliceMut::new(buf));
+        let mut kept = receiver.forward(&mut bufs, &mut meta);
+        assert_eq!(answer.try_recv().unwrap(), "127.0.0.1:1".parse().unwrap());
+        assert_eq!(
+            receiver.socket.relays.lock().unwrap().bound(first),
+            Some(true)
+        );
+        let mut expected = [
+            (direct, b"@before".as_slice()),
+            (first, b"aaaa"),
+            (second, b"bbbb"),
+            (first, b"cc"),
+            (direct, b"@after"),
+        ]
+        .into_iter();
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        loop {
+            assert!(kept > 0);
+            for i in 0..kept {
+                assert_eq!(
+                    expected.next(),
+                    Some((meta[i].addr, &bufs[i][..meta[i].len]))
+                );
+            }
+            if expected.len() == 0 {
+                break;
+            }
+            let Poll::Ready(Ok(count)) = receiver.poll_recv(&mut cx, &mut bufs, &mut meta) else {
+                panic!("the relay lost a datagram");
+            };
+            kept = count;
+        }
     }
 
     #[test]

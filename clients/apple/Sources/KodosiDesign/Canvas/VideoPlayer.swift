@@ -9,8 +9,8 @@ import VideoToolbox
 final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     let layer: CAMetalLayer
     private let decoder = Mutex(VideoDecoder())
-    private let pictures = Mutex(Pictures())
-    private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive)
+    private let pictures = Mutex(VideoPictures())
+    private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive, autoreleaseFrequency: .workItem)
 
     init(layer: CAMetalLayer) {
         self.layer = layer
@@ -37,7 +37,7 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
 
     func stop() {
         decoder.withLock { $0.stop() }
-        pictures.withLock { $0.newest = nil }
+        pictures.withLock { $0.stop() }
     }
 
     func seed(_ still: VideoStill?) {
@@ -80,40 +80,95 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
 
     func resize(to size: CGSize, scale: CGFloat) {
         let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
-        guard pixels.width > 0, pixels.height > 0, pixels != layer.drawableSize else { return }
-        layer.contentsScale = scale
-        layer.drawableSize = pixels
+        guard pixels.width > 0, pixels.height > 0 else { return }
+        if scale != layer.contentsScale { layer.contentsScale = scale }
+        if pixels != layer.drawableSize { layer.drawableSize = pixels }
+        let accepted = layer.drawableSize
+        let changed = pictures.withLock { pictures in
+            defer { pictures.size = accepted }
+            return pictures.size != accepted
+        }
+        guard changed else { return }
         redraw()
     }
 
     private func redraw() {
-        let waiting = pictures.withLock { pictures in
-            defer { pictures.drawing = true }
-            return pictures.drawing
+        guard pictures.withLock({ $0.request() }) else { return }
+        drawing.async { [self] in draw() }
+    }
+
+    private func draw() {
+        // Loading the pipeline or waiting for a drawable can take a frame.
+        // Keep accepting newer pictures and placement changes in the meantime.
+        var resized = false
+        if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
+            let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
+            let (picture, placement, resting) = pictures.withLock {
+                resized = $0.size != target
+                return ($0.take(for: target), $0.placement, $0.resting)
+            }
+            if let picture {
+                gpu.draw(picture, placement, resting: resting, on: drawable)
+                return
+            }
         }
-        guard !waiting else { return }
-        drawing.async { [self] in
-            let (picture, placement, resting) = pictures.withLock { ($0.take(), $0.placement, $0.resting) }
-            guard let picture, let gpu = VideoGPU.shared else { return }
-            gpu.draw(picture, placement, resting: resting, on: layer)
+        if let attempt = pictures.withLock({ $0.missed() }) {
+            drawing.asyncAfter(deadline: .now() + .milliseconds(resized ? 0 : 16)) { [weak self] in
+                guard let self, pictures.withLock({ $0.retry(attempt) }) else { return }
+                draw()
+            }
         }
     }
 }
 
-private struct Pictures {
+struct VideoPictures {
+    private enum Draw: Equatable { case idle, requested, waiting(UInt64), retrying }
+
     var newest: VideoStill?
     var shown: VideoStill?
+    var size: CGSize?
     var placement: VideoPlacement?
     var resting = false
-    var drawing = false
+    private var draw = Draw.idle
 
-    mutating func take() -> VideoStill? {
-        drawing = false
-        if let newest {
-            shown = newest
-            self.newest = nil
+    private var attempt: UInt64 = 0
+
+    mutating func stop() {
+        newest = nil
+        draw = .idle
+    }
+
+    mutating func request() -> Bool {
+        guard size != nil, newest != nil || shown != nil else { return false }
+        defer { draw = .requested }
+        return draw != .requested && draw != .retrying
+    }
+
+    /// Only a static page has to wait for a missing drawable. New content
+    /// or a resize can start immediately and invalidate the delayed attempt.
+    mutating func missed() -> UInt64? {
+        guard draw == .requested else {
+            draw = .idle
+            return nil
         }
-        return shown
+        attempt &+= 1
+        draw = .waiting(attempt)
+        return attempt
+    }
+
+    mutating func retry(_ attempt: UInt64) -> Bool {
+        guard draw == .waiting(attempt) else { return false }
+        draw = .retrying
+        return true
+    }
+
+    mutating func take(for target: CGSize) -> VideoStill? {
+        // A resize during nextDrawable can leave us with the previous size.
+        guard draw != .idle, size == target, let picture = newest ?? shown else { return nil }
+        draw = .idle
+        newest = nil
+        shown = picture
+        return picture
     }
 }
 
@@ -197,7 +252,7 @@ private final class Decoded: Sendable {
     let picture = Mutex<CVReadOnlyPixelBuffer?>(nil)
 }
 
-private final class VideoGPU: @unchecked Sendable {
+final class VideoGPU: @unchecked Sendable {
     static let device = MTLCreateSystemDefaultDevice()
     static let shared = device.flatMap(VideoGPU.init)
 
@@ -217,15 +272,51 @@ private final class VideoGPU: @unchecked Sendable {
         return { float4(mix(rect.x, rect.z, at.x), mix(rect.y, rect.w, at.y), 0, 1), at };
     }
 
-    // BT.709 limited range, as every Kodosi encoder writes it. `look` is the brightness and the
-    // saturation, which dim a picture that rests.
+    // Video stores one color sample per four luma samples. On fine strokes,
+    // estimate how color follows brightness in this neighborhood. Fall back
+    // to the interpolated color where luma is flat or the picture is small.
+    float2 colorAt(texture2d<float> luma, texture2d<float> chroma, float2 at, float light, float strength) {
+        constexpr sampler smooth(filter::linear);
+        float2 size = float2(chroma.get_width(), chroma.get_height());
+        if (strength == 0.0) return chroma.sample(smooth, at).rg;
+
+        // Gather in Metal order from lower left around to upper left.
+        float2 grid = at * size - 0.5;
+        float2 center = (floor(grid) + 1.0) / size;
+        float4 u = chroma.gather(smooth, center);
+        float4 v = chroma.gather(smooth, center, int2(0), component::y);
+        if (all(u == u.x) && all(v == v.x)) return float2(u.x, v.x);
+
+        // Sampling luma at each chroma center averages its 2 by 2 block.
+        float2 halfStep = 0.5 / size;
+        float4 y = float4(luma.sample(smooth, center + float2(-halfStep.x, halfStep.y)).r,
+                          luma.sample(smooth, center + halfStep).r,
+                          luma.sample(smooth, center + float2(halfStep.x, -halfStep.y)).r,
+                          luma.sample(smooth, center - halfStep).r);
+        float2 f = fract(grid);
+        float4 weights = float4(1.0 - f.x, f.x, f.x, 1.0 - f.x)
+                       * float4(f.y, f.y, 1.0 - f.y, 1.0 - f.y);
+        float mean = dot(y, weights);
+        float4 delta = y - mean;
+        float4 weighted = delta * weights;
+        float2 color = float2(dot(u, weights), dot(v, weights));
+        float2 covariance = float2(dot(u, weighted), dot(v, weighted));
+        float variance = dot(delta, weighted);
+        // Suppress noise in flat areas and limit tint at unrelated edges.
+        float gain = (light - mean) / (variance + (16.0 * 16.0) / (255.0 * 255.0));
+        return color + strength * clamp(covariance * gain, -8.0 / 255.0, 8.0 / 255.0);
+    }
+
+    // BT.709 limited range. The first two components of `look` dim and desaturate
+    // a resting picture. The last controls color reconstruction at the display scale.
     fragment float4 colour(Corner in [[stage_in]],
                            texture2d<float> luma [[texture(0)]],
                            texture2d<float> chroma [[texture(1)]],
-                           constant float2 &look [[buffer(0)]]) {
+                           constant float3 &look [[buffer(0)]]) {
         constexpr sampler smooth(filter::linear);
-        float y = (luma.sample(smooth, in.at).r - 16.0 / 255.0) * (255.0 / 219.0);
-        float2 c = (chroma.sample(smooth, in.at).rg - 128.0 / 255.0) * (255.0 / 224.0);
+        float light = luma.sample(smooth, in.at).r;
+        float y = (light - 16.0 / 255.0) * (255.0 / 219.0);
+        float2 c = (colorAt(luma, chroma, in.at, light, look.z) - 128.0 / 255.0) * (255.0 / 224.0);
         float3 rgb = float3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x);
         float grey = dot(rgb, float3(0.2126, 0.7152, 0.0722));
         return float4(mix(float3(grey), rgb, look.y) * look.x, 1);
@@ -255,7 +346,7 @@ private final class VideoGPU: @unchecked Sendable {
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
-    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on layer: CAMetalLayer) {
+    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on drawable: any CAMetalDrawable) {
         let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
             picture.buffer.withUnsafeBuffer { buffer in
                 guard let luma = Self.texture(buffer, in: cache.cache, plane: 0, format: .r8Unorm),
@@ -266,7 +357,7 @@ private final class VideoGPU: @unchecked Sendable {
         }
         defer { textures.withLock { CVMetalTextureCacheFlush($0.cache, 0) } }
         guard let (luma, chroma) = planes,
-              let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer()
+              let commands = queue.makeCommandBuffer()
         else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -282,8 +373,12 @@ private final class VideoGPU: @unchecked Sendable {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(luma.texture), index: 0)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(chroma.texture), index: 1)
-        var look = resting ? Self.resting : SIMD2<Float>(1, 1)
-        encoder.setFragmentBytes(&look, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+        // Fade in the extra detail from three-quarter scale to native size.
+        let pixels = CGSize(picture.buffer.size)
+        let scale = min(rect.width / pixels.width, rect.height / pixels.height)
+        let strength = Float(min(1, max(0, 4 * scale - 3)))
+        var look = SIMD3(resting ? Self.resting : SIMD2<Float>(1, 1), strength)
+        encoder.setFragmentBytes(&look, length: MemoryLayout<SIMD3<Float>>.stride, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         commands.present(drawable)

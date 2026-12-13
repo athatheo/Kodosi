@@ -4235,13 +4235,19 @@ async fn an_unreadable_session_list_cannot_discard_the_files_and_screen_of_a_ses
         .keep_returning(root.path())
         .await;
     assert!(folder.is_dir());
-    std::fs::write(root.path().join("terminals.json"), b"[{").unwrap();
-    let host = restore::Restore::load(root.path());
+    let list = root.path().join("terminals.json");
+    std::fs::write(&list, b"[{").unwrap();
+    let mut host = restore::Restore::load(root.path());
     let screen = host.screen_file(id);
     std::fs::create_dir_all(screen.parent().unwrap()).unwrap();
     std::fs::write(&screen, b"work").unwrap();
     host.keep_returning(root.path()).await;
+    host.save(Vec::new());
+    assert!(host.ready_for_update());
+    host.finish(true).await;
     host.keep_screens(Vec::new());
+    assert_eq!(std::fs::read(&list).unwrap(), b"[{");
+    assert!(!root.path().join("updating.json").exists());
     assert!(folder.is_dir());
     assert!(screen.exists());
 }

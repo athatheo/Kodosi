@@ -1,5 +1,7 @@
 use tokio::time::{Duration, Instant};
 
+use super::judge::Ending;
+
 /// In 39 minutes of recorded speech, people went on after a longer silence once.
 const LONG_PAUSE: Duration = Duration::from_secs(2);
 const FINAL_WORDS: Duration = Duration::from_millis(400);
@@ -20,18 +22,23 @@ pub(super) enum Step {
     End,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy)]
+enum WaitingFor {
+    Model,
+    MoreSpeech,
+    Patience(Instant),
+    FinalWords(Instant),
+}
+
+#[derive(Debug, Default)]
 enum State {
     #[default]
     Quiet,
     Speaking,
     Stopped {
-        asked: bool,
         settled: bool,
-        finished: bool,
-        judged: bool,
-        held: bool,
-        until: Instant,
+        waiting: WaitingFor,
+        resume_by: Instant,
     },
 }
 
@@ -47,7 +54,12 @@ pub(super) struct Pause {
 impl Pause {
     pub(super) const fn due(&self) -> Option<Instant> {
         match self.state {
-            State::Stopped { until, .. } => Some(until),
+            State::Stopped {
+                waiting, resume_by, ..
+            } => Some(match waiting {
+                WaitingFor::Model | WaitingFor::MoreSpeech => resume_by,
+                WaitingFor::Patience(at) | WaitingFor::FinalWords(at) => at,
+            }),
             State::Quiet | State::Speaking => None,
         }
     }
@@ -61,12 +73,9 @@ impl Pause {
             return None;
         }
         self.state = State::Stopped {
-            asked: false,
             settled: false,
-            finished: false,
-            judged: false,
-            held: false,
-            until: now + LONG_PAUSE,
+            waiting: WaitingFor::Model,
+            resume_by: now + LONG_PAUSE,
         };
         Some(Step::Finish { last: false })
     }
@@ -85,125 +94,176 @@ impl Pause {
         self.sent_at = Some(now);
     }
 
-    pub(super) fn words(&mut self, whole: bool, now: Instant) -> Option<Step> {
-        match &mut self.state {
-            State::Quiet => {
-                self.state = State::Stopped {
-                    asked: false,
-                    settled: false,
-                    finished: false,
-                    judged: true,
-                    held: false,
-                    until: now + LONG_PAUSE,
-                };
-            }
-            State::Stopped {
-                asked,
-                settled,
-                finished: false,
-                until,
-                ..
-            } => {
-                // Words that go to Dosi unsettled come again later, for the same part of the sound.
-                if *settled {
-                    *asked = false;
-                }
-                *settled = false;
-                *until = now + LONG_PAUSE;
-            }
-            State::Speaking | State::Stopped { .. } => return None,
+    pub(super) fn words(&mut self, ending: impl FnOnce() -> Ending, now: Instant) -> Option<Step> {
+        if matches!(self.state, State::Quiet) {
+            // A transcript can arrive even when the voice detector missed the sound.
+            self.state = State::Stopped {
+                settled: false,
+                waiting: WaitingFor::MoreSpeech,
+                resume_by: now + LONG_PAUSE,
+            };
         }
-        whole.then(|| self.finish(Duration::ZERO, now)).flatten()
-    }
-
-    /// `whole` words are a command to the talk, which waits for nothing more.
-    pub(super) fn judged(&mut self, finished: bool, whole: bool, now: Instant) -> Option<Step> {
-        if let State::Stopped { judged, .. } = &mut self.state {
-            *judged = true;
-        }
-        let patience = if whole { Duration::ZERO } else { self.patience };
-        (finished || whole)
-            .then(|| self.finish(patience, now))
-            .flatten()
-    }
-
-    fn finish(&mut self, patience: Duration, now: Instant) -> Option<Step> {
         let State::Stopped {
-            asked,
             settled,
-            finished: finished @ false,
-            judged: true,
-            held,
-            until,
+            waiting,
+            resume_by,
         } = &mut self.state
         else {
             return None;
         };
-        if !patience.is_zero() {
-            // Android's recognizer is asked for its last words only after this time, as that ends
-            // its session.
-            *finished = true;
-            *held = true;
-            *until = now + patience;
-            return None;
+        let ending = ending();
+        match waiting {
+            WaitingFor::Patience(_) | WaitingFor::FinalWords(_) => {
+                // The recognizer can add a trailing "and" or comma after the model
+                // finishes. Give the speaker the rest of the original pause.
+                if ending != Ending::Unfinished || now >= *resume_by {
+                    return None;
+                }
+                *waiting = WaitingFor::MoreSpeech;
+            }
+            WaitingFor::Model | WaitingFor::MoreSpeech => *resume_by = now + LONG_PAUSE,
         }
+        // A revised partial can cancel the recognizer's finalization.
+        // Request final words again when this longer thought ends.
+        *settled = false;
+        if ending == Ending::Command && matches!(waiting, WaitingFor::MoreSpeech) {
+            return self.finish(now);
+        }
+        None
+    }
+
+    pub(super) fn judged(&mut self, finished: bool, ending: Ending, now: Instant) -> Option<Step> {
+        let State::Stopped {
+            waiting: waiting @ WaitingFor::Model,
+            ..
+        } = &mut self.state
+        else {
+            return None;
+        };
+        *waiting = match ending {
+            Ending::Command => return self.finish(now),
+            Ending::Undecided if finished => {
+                if self.patience.is_zero() {
+                    return self.finish(now);
+                }
+                // On Android requesting the last words closes the recognizer session.
+                WaitingFor::Patience(now + self.patience)
+            }
+            _ => WaitingFor::MoreSpeech,
+        };
+        None
+    }
+
+    fn finish(&mut self, now: Instant) -> Option<Step> {
+        let State::Stopped {
+            settled, waiting, ..
+        } = &mut self.state
+        else {
+            return None;
+        };
         if *settled {
             self.state = State::Quiet;
             return Some(Step::End);
         }
-        *finished = true;
-        *until = now + FINAL_WORDS;
-        (!std::mem::replace(asked, true)).then_some(Step::Finish { last: true })
+        *waiting = WaitingFor::FinalWords(now + FINAL_WORDS);
+        Some(Step::Finish { last: true })
     }
 
     pub(super) fn final_words(&mut self) -> Option<Step> {
         let State::Stopped {
-            settled,
-            finished,
-            held,
-            ..
+            settled, waiting, ..
         } = &mut self.state
         else {
             return None;
         };
-        *settled = true;
-        if !*finished || *held {
-            return None;
-        }
-        self.state = State::Quiet;
-        Some(Step::End)
-    }
-
-    pub(super) fn tick(&mut self, now: Instant) -> Option<Step> {
-        let State::Stopped {
-            asked,
-            settled,
-            finished,
-            held,
-            until,
-            ..
-        } = &mut self.state
-        else {
-            return None;
-        };
-        if now < *until {
-            return None;
-        }
-        *held = false;
-        if *asked || *settled {
+        if matches!(waiting, WaitingFor::FinalWords(_)) {
             self.state = State::Quiet;
             return Some(Step::End);
         }
-        *asked = true;
-        *finished = true;
-        *until = now + FINAL_WORDS;
-        Some(Step::Finish { last: true })
+        *settled = true;
+        None
+    }
+
+    pub(super) fn tick(&mut self, now: Instant) -> Option<Step> {
+        if now < self.due()? {
+            return None;
+        }
+        if matches!(
+            self.state,
+            State::Stopped {
+                waiting: WaitingFor::FinalWords(_),
+                ..
+            }
+        ) {
+            self.state = State::Quiet;
+            return Some(Step::End);
+        }
+        self.finish(now)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::talk::judge::ending;
+
+    #[test]
+    fn final_words_can_reopen_a_thought_after_the_model_finished_it() {
+        let now = Instant::now();
+        for words in ["Open the browser and", "Open the browser,"] {
+            let mut pause = Pause::default();
+            pause.voice(true, now);
+            pause.voice(false, now);
+            let partial = ending("Open the browser");
+            pause.words(|| partial, now);
+            assert_eq!(
+                pause.judged(true, partial, now),
+                Some(Step::Finish { last: true })
+            );
+            let remaining = now + LONG_PAUSE;
+            pause.words(|| ending(words), now + FINAL_WORDS / 2);
+            assert_eq!(pause.final_words(), None);
+            assert_eq!(pause.tick(now + FINAL_WORDS), None);
+            assert_eq!(pause.tick(remaining), Some(Step::End));
+            assert_eq!(pause.tick(remaining), None);
+        }
+    }
+
+    #[test]
+    fn a_reopened_partial_requests_the_new_final_words_before_ending() {
+        let now = Instant::now();
+        let mut pause = Pause::default();
+        pause.voice(true, now);
+        pause.voice(false, now);
+        assert_eq!(
+            pause.judged(true, Ending::Command, now),
+            Some(Step::Finish { last: true })
+        );
+        pause.words(|| Ending::Unfinished, now + FINAL_WORDS / 2);
+        assert_eq!(pause.tick(now + FINAL_WORDS), None);
+        assert_eq!(
+            pause.words(|| Ending::Command, now + FINAL_WORDS),
+            Some(Step::Finish { last: true })
+        );
+        assert_eq!(pause.final_words(), Some(Step::End));
+        assert_eq!(pause.tick(now + LONG_PAUSE), None);
+    }
+
+    #[test]
+    fn final_words_do_not_add_another_pause_when_the_speaker_already_waited() {
+        let mut pause = Pause::default();
+        let now = Instant::now();
+        pause.voice(true, now);
+        pause.voice(false, now);
+        let unfinished = ending("Show me the browser and");
+        pause.words(|| unfinished, now);
+        assert_eq!(pause.judged(true, unfinished, now), None);
+        let fallback = now + LONG_PAUSE;
+        assert_eq!(pause.tick(fallback), Some(Step::Finish { last: true }));
+        pause.words(|| unfinished, fallback);
+        assert_eq!(pause.final_words(), Some(Step::End));
+        assert_eq!(pause.final_words(), None);
+    }
 
     #[test]
     fn settled_words_wait_for_the_thought_and_resuming_cancels_the_old_deadline() {
@@ -215,18 +275,21 @@ mod tests {
             if settled_first {
                 assert_eq!(pause.final_words(), None);
             }
-            assert_eq!(pause.judged(false, false, now), None);
+            assert_eq!(pause.judged(false, Ending::Undecided, now), None);
             if !settled_first {
                 assert_eq!(pause.final_words(), None);
             }
-            let resumed = now + Duration::from_millis(1500);
+            let resumed = now + LONG_PAUSE * 3 / 4;
             assert_eq!(pause.tick(resumed), None);
             pause.voice(true, resumed);
-            let later = resumed + Duration::from_secs(1);
+            let later = resumed + LONG_PAUSE / 2;
             assert_eq!(pause.tick(later), None);
             pause.voice(false, later);
             assert_eq!(pause.final_words(), None);
-            assert_eq!(pause.judged(true, false, later), Some(Step::End));
+            assert_eq!(
+                pause.judged(true, Ending::Undecided, later),
+                Some(Step::End)
+            );
             assert!(pause.due().is_none());
         }
     }

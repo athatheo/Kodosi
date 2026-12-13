@@ -211,13 +211,15 @@ async fn interleaving_files_cannot_splice_different_versions_of_one_page() {
         CanvasAnswer::Part { .. }
     ));
     read(&mut files, b, 0).await;
-    std::fs::write(page, vec![b'b'; PART_BYTES + 1]).unwrap();
+    std::fs::write(page, vec![b'b'; PART_BYTES + 2]).unwrap();
     let CanvasAnswer::Stale { revision, .. } = read(&mut files, a, PART_BYTES as u64).await else {
         panic!("an edited page needs a fresh read");
     };
     assert!(revision > a.revision);
     let current = &files.items()[1];
     assert_eq!(current.revision, revision);
+    assert_eq!(current.bytes, (PART_BYTES + 2) as u64);
+    assert!(files.check(&stamp).await.changed.is_empty());
     let CanvasAnswer::Part { data, .. } = read(&mut files, current, 0).await else {
         panic!("expected the new page");
     };

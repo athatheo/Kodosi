@@ -619,7 +619,7 @@ bool SessionChat::submit()
         m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("destination"), m_chat->destination },
-        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
+        { QStringLiteral("pipe"), m_documents->connection(m_pipe) }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
         { QStringLiteral("pictures"), QJsonArray::fromStringList(pictures) }, { QStringLiteral("files"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
         m_refusal = sent.error().message;
@@ -657,7 +657,7 @@ void SessionChat::deliverAlone()
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("destination"), m_chat->destination },
-        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
+        { QStringLiteral("pipe"), m_documents->connection(m_pipe) }, { QStringLiteral("messageId"), QUuid::createUuidV7().toString(QUuid::WithoutBraces) },
         { QStringLiteral("text"), m_alone->words },
         { QStringLiteral("promptFor"), QJsonObject { { QStringLiteral("agent"), m_alone->agent },
                                              { QStringLiteral("incarnationId"), m_alone->incarnation } } } };
@@ -1107,18 +1107,17 @@ QJsonObject* SessionChat::Snapshot::lastItem(const QString& id)
 bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
 {
     const auto kind = change.value(QStringLiteral("change")).toString();
-    if (kind == QStringLiteral("prepend")) {
+    if (kind == QStringLiteral("insert")) {
+        const auto index = change.value(QStringLiteral("index")).toInt(-1);
         const auto items = change.value(QStringLiteral("items"));
-        if (!items.isArray())
+        if (index < 0 || index > chat.items.size() || !items.isArray())
             return false;
-        QList<QJsonObject> earlier;
-        for (const auto& item : items.toArray()) {
-            if (!knownItem(item))
-                return false;
-            earlier.append(item.toObject());
-        }
-        earlier.append(std::move(chat.items));
-        chat.items = std::move(earlier);
+        const auto rows = items.toArray();
+        if (!std::ranges::all_of(rows, knownItem))
+            return false;
+        auto out = chat.items.insert(index, rows.size(), QJsonObject {});
+        for (const auto& row : rows)
+            *out++ = row.toObject();
     } else if (kind == QStringLiteral("item")) {
         const auto item = change.value(QStringLiteral("item"));
         if (!knownItem(item))
@@ -1937,13 +1936,7 @@ void SessionChat::shape()
     }
     if (m_opened.removeIf([&expandable](const QString& id) { return !expandable.contains(id); }))
         emit openedChanged();
-    const auto now = text(m_chat->now, "kind");
-    const bool reporting = std::ranges::any_of(folded, [&now](const Row& row) {
-        return row.live && (row.kind == QStringLiteral("plan")
-            || (row.kind == QStringLiteral("answer") && (now.isEmpty() || now == QStringLiteral("writing")))
-            || (row.kind == QStringLiteral("reasoning") && (now.isEmpty() || now == QStringLiteral("thinking"))));
-    });
-    if (live && m_chat->asks.isEmpty() && !reporting)
+    if (!m_chat->now.isEmpty())
         lines.append(QVariantMap { { QStringLiteral("id"), QStringLiteral("now") }, { QStringLiteral("kind"), QStringLiteral("now") },
             { QStringLiteral("agents"), true }, { QStringLiteral("lead"), !agentBefore }, { QStringLiteral("at"), 0 },
             { QStringLiteral("words"), nowWords() } });
@@ -2170,7 +2163,7 @@ void SessionChats::abandonPending(const QString& reason)
 void SessionChats::pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done)
 {
     const auto* chat = m_chats.value(sessionId);
-    const auto pipe = chat ? chat->pipe() : QString {};
+    const auto pipe = chat ? m_documents.connection(chat->pipe()) : QString {};
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject asked { { QStringLiteral("type"), QStringLiteral("chat.picture") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("pipe"), pipe }, { QStringLiteral("name"), name }, { QStringLiteral("small"), smallCopy } };

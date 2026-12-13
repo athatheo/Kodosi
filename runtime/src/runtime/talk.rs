@@ -295,8 +295,12 @@ impl Runtime {
                     if self.dosi.works_on(&turn) {
                         self.dosi.stop(&mut out);
                         stopped = true;
-                    } else if let Some(text) = self.dosi.take_back_turn(&turn, &mut out) {
-                        taken_back.push(text);
+                    } else {
+                        match self.dosi.take_back_turn(&turn, &mut out) {
+                            Ok(Some(text)) => taken_back.push(text),
+                            Ok(None) => {}
+                            Err(error) => self.talk_show(Some(error.text())),
+                        }
                     }
                     self.dosi_output(out);
                 }

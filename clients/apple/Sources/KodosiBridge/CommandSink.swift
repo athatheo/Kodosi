@@ -4,7 +4,6 @@ import Synchronization
 
 @MainActor
 public final class CommandSink {
-    public typealias DispatchCompletion = @MainActor (Int32?) -> Void
     public typealias Transport = @Sendable (Data) -> Int32?
 
     public enum Delivery: Equatable, Sendable {
@@ -241,12 +240,7 @@ public final class CommandSink {
                                   requestId: UUIDv7.generate(), expectedRuntimeIncarnationId: expectedRuntimeIncarnationId))
     }
 
-    @discardableResult
-    public func sendTerminalResize(sessionId: String, identity: TerminalResizeIdentity,
-                                   completion: DispatchCompletion? = nil) -> Int32?
-    {
-        let result = send(TerminalCommand.resize(sessionId: sessionId, identity: identity))
-        completion?(result)
-        return result
+    public func sendTerminalResize(sessionId: String, identity: TerminalResizeIdentity) -> Int32? {
+        send(TerminalCommand.resize(sessionId: sessionId, identity: identity))
     }
 }

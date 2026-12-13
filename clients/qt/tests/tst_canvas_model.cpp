@@ -1,3 +1,5 @@
+#include <kodosi_runtime.h>
+
 #include "SessionFixture.hpp"
 #include "canvas/BrowserSound.hpp"
 #include "canvas/BrowserSurface.hpp"
@@ -27,13 +29,26 @@
 #endif
 
 namespace {
+#ifdef Q_OS_LINUX
+void writeBrowserSurface(int fd)
+{
+    // KBG3, one pixel in each slot. The second generation uses the first slot.
+    const quint32 data[] = { 0x3347424b, 0x00010001, 19, 2, 0x10000, 0x10000, 0xff457890, 0xffabcdef };
+    QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+    QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+}
+#endif
+
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
 public:
     QList<QJsonObject> values;
+    bool busy = false;
     QHash<QString, std::shared_ptr<kodosi::VideoSink>> watched;
     Result send(QByteArrayView bytes) override
     {
         values.append(QJsonDocument::fromJson(bytes.toByteArray()).object());
+        if (busy)
+            return std::unexpected(kodosi::RuntimeFailure { KODOSI_FFI_BUSY, {}, {} });
         return {};
     }
     void watch(const QString& pipe, std::shared_ptr<kodosi::VideoSink> sink) override { watched.insert(pipe, std::move(sink)); }
@@ -142,25 +157,100 @@ class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
 #ifdef Q_OS_LINUX
+    void aLocalBrowserCanShowItsFirstPictureBeforeTheFadeIn()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        writeBrowserSurface(fd);
+
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        sessions.apply(test::snapshot({ test::session(1) }));
+        kodosi::CanvasModel canvas(commands, sessions);
+        kodosi::CanvasDocuments documents(commands, commands, sessions);
+        kodosi::BrowserVideo video;
+        video.setDocuments(&documents);
+        video.setCanvas(&canvas);
+        video.setSessionId(test::id(1));
+        // CanvasBrowser fades the picture in only when the first frame arrives.
+        video.setVisible(false);
+        video.setActive(true);
+        const auto pipe = commands.answerOpen(documents);
+        QVERIFY(commands.told(QStringLiteral("watch")).value(QStringLiteral("layer")).toBool());
+        commands.say(pipe,
+            { { QStringLiteral("layerProcess"), getpid() }, { QStringLiteral("layer"), fd }, { QStringLiteral("layerRevision"), 19 } });
+        QTRY_COMPARE(video.showing(), QStringLiteral("live"));
+        // A busy page must not fill the queue for tab changes or clear the
+        // selected tab while Qt is waiting for its next turn.
+        const auto selection = QStringLiteral("selection");
+        commands.say(pipe, { { selection, 11 } });
+        QTRY_COMPARE(video.window().value(selection).toInt(), 11);
+        QSignalSpy changes(&video, &kodosi::BrowserVideo::windowChanged);
+        for (int paint = 0; paint < 100; ++paint)
+            commands.say(pipe, { { QStringLiteral("paint"), true } });
+        commands.say(pipe, { { selection, 12 } });
+        QTRY_COMPARE(video.window().value(selection).toInt(), 12);
+        QCOMPARE(changes.size(), 1);
+        video.setActive(false);
+        QVERIFY(commands.watched.isEmpty());
+        QCOMPARE(video.showing(), QStringLiteral("resting"));
+    }
+
     void aReusedBrowserDescriptorRequiresTheNewMappingRevision()
     {
         const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
         QVERIFY(fd >= 0);
         const auto cleanup = qScopeGuard([fd] { close(fd); });
-        // KBG2, one pixel in each slot. The second generation uses the first slot.
-        const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
-        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
-        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+        writeBrowserSurface(fd);
 
         const auto process = static_cast<quint32>(getpid());
         const auto descriptor = static_cast<quint32>(fd);
         QVERIFY(!kodosi::BrowserSurface::open(process, descriptor, 18));
         auto current = kodosi::BrowserSurface::open(process, descriptor, 19);
         QVERIFY(current);
-        const auto image = current->next();
+        QImage image;
+        QCOMPARE(current->read(image), QRect(0, 0, 1, 1));
         QCOMPARE(image.size(), QSize(1, 1));
         QCOMPARE(image.pixel(0, 0), QRgb(0xff457890));
-        QVERIFY(current->next().isNull());
+        QVERIFY(current->read(image).isEmpty());
+    }
+
+    void localBrowserPatchesOnePaintAndCatchesUpAfterMissingAnother()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        quint32 data[] = { 0x3347424b, 0x00040001, 19, 2, 0x40000, 0x30002,
+            0xff111111, 0xff222222, 0xff333333, 0xff444444, 0xff111111, 0xff222222, 0xff555555, 0xff444444 };
+        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+        auto surface = kodosi::BrowserSurface::open(getpid(), fd, 19);
+        QVERIFY(surface);
+        QImage image;
+        const auto page = QRect(0, 0, 1, 4);
+        QCOMPARE(surface->read(image), page);
+        const auto* first = image.constBits();
+        data[3] = 3;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), QRect(0, 2, 1, 1));
+        QVERIFY(image.constBits() == first);
+        QCOMPARE(image.pixel(0, 2), QRgb(0xff555555));
+
+        // Paint four also changed the first row. Paint five only reports row two.
+        data[3] = 5;
+        data[10] = 0xff667788;
+        data[12] = 0xff990011;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), page);
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff667788));
+        QCOMPARE(image.pixel(0, 2), QRgb(0xff990011));
+
+        data[3] = 6;
+        data[4] = 0xffff0002;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), page);
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff111111));
     }
 #endif
 
@@ -333,10 +423,14 @@ private slots:
         const auto sent = commands.values.size();
         QCOMPARE(commands.values.at(sent - 2).value(QStringLiteral("type")).toString(), QStringLiteral("document.close"));
         QCOMPARE(commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("document.open"));
-        QCOMPARE(commands.values.last().value(QStringLiteral("pipe")).toString(), pipe);
         documents.apply(part(4, false, "on its way"));
+        const auto fresh = commands.answerOpen(documents);
         documents.apply(open);
-        documents.apply(part(0, false, "again"));
+        documents.apply(part(0, false, "stale"));
+        documents.apply({ { QStringLiteral("type"), QStringLiteral("document.closed") }, { QStringLiteral("pipe"), pipe } });
+        auto next = part(0, false, "again");
+        next.insert(QStringLiteral("pipe"), fresh);
+        documents.apply(next);
         QCOMPARE(received.size(), 2);
         QCOMPARE(received.last().at(1).toString(), QString::fromLatin1(QByteArray("again").toBase64()));
     }
@@ -380,13 +474,19 @@ private slots:
             { QStringLiteral("requestId"), earlier.value(QStringLiteral("requestId")) },
             { QStringLiteral("operation"), QStringLiteral("document.open") } });
         QVERIFY(commands.watched.isEmpty());
-        QCOMPARE(commands.answerOpen(documents), pipe);
-        QVERIFY(commands.watched.value(pipe) == decoder);
+        const auto fresh = commands.answerOpen(documents);
+        QVERIFY(commands.watched.value(fresh) == decoder);
 
         documents.renewPipes();
         QVERIFY(commands.watched.isEmpty());
-        commands.answerOpen(documents);
-        QVERIFY(commands.watched.value(pipe) == decoder);
+        const auto current = commands.answerOpen(documents);
+        QVERIFY(commands.watched.value(current) == decoder);
+        commands.busy = true;
+        documents.sendVideo(pipe, "move", true);
+        commands.busy = false;
+        documents.sendVideo(pipe, "release", false);
+        QCOMPARE(commands.watched.keys(), QStringList { current });
+        QCOMPARE(commands.last(QStringLiteral("document.send")).value(QStringLiteral("pipe")).toString(), current);
         documents.close(pipe);
         QVERIFY(commands.watched.isEmpty());
     }
@@ -411,14 +511,17 @@ private slots:
         const auto sent = commands.values.size();
         QCOMPARE(commands.values.at(sent - 2).value(QStringLiteral("type")).toString(), QStringLiteral("document.close"));
         QCOMPARE(commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("document.open"));
-        QCOMPARE(commands.values.last().value(QStringLiteral("pipe")).toString(), pipe);
         documents.apply({ { QStringLiteral("type"), QStringLiteral("document.error") }, { QStringLiteral("requestId"), registration },
             { QStringLiteral("operation"), QStringLiteral("document.open") } });
         QVERIFY(closed.isEmpty());
         documents.apply(frame("before"));
         QVERIFY(received.isEmpty());
+        const auto fresh = commands.answerOpen(documents);
         documents.apply(open);
-        documents.apply(frame("after"));
+        documents.apply(frame("late"));
+        auto next = frame("after");
+        next.insert(QStringLiteral("pipe"), fresh);
+        documents.apply(next);
         QCOMPARE(received.size(), 1);
         QCOMPARE(received.first().at(1).toString(), QString::fromLatin1(QByteArray("after").toBase64()));
     }

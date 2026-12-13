@@ -550,6 +550,42 @@ fn a_conversation_that_a_job_of_the_background_runs_is_held_there_and_not_by_a_t
 }
 
 #[test]
+fn copilot_history_skips_unreadable_titles_of_removed_transcripts() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = workspace(home.path());
+    let root = home.path().join(".copilot");
+    let removed = copilot_transcript(home.path(), &directory, 1, true);
+    fs::remove_file(removed).unwrap();
+    copilot_transcript(home.path(), &directory, 2, true);
+    copilot_transcript(home.path(), home.path(), 3, true);
+    let db = Connection::open(root.join("session-store.db")).unwrap();
+    db.execute("UPDATE sessions SET summary = x'80' WHERE id = ?1", [id(1)])
+        .unwrap();
+    db.execute(
+        "UPDATE sessions SET summary = ?1 WHERE id = ?2",
+        ["字".repeat(1024), id(2)],
+    )
+    .unwrap();
+    let list =
+        || catalog::discover(&root, Provider::Copilot, &directory, None, Some(1), None).unwrap();
+    let first = list();
+    assert_eq!(first.items.len(), 1);
+    assert_eq!(first.items[0].native_conversation_id, id(2));
+    assert_eq!(first.items[0].title, Some("字".repeat(341)));
+    assert!(!first.has_more);
+    db.execute_batch(
+        "ALTER TABLE sessions RENAME TO original;
+         CREATE TABLE sessions(id TEXT PRIMARY KEY, cwd TEXT, summary TEXT, created_at TEXT, updated_at TEXT) WITHOUT ROWID;
+         INSERT INTO sessions SELECT * FROM original;",
+    )
+    .unwrap();
+    assert_eq!(list(), first);
+    let all = history::discover(&root, Provider::Copilot, None, Some(1), None).unwrap();
+    assert_eq!(all.items, first.items);
+    assert!(all.has_more);
+}
+
+#[test]
 fn copilot_history_and_folder_page_over_readable_sessions_in_the_same_order() {
     let home = tempfile::tempdir().unwrap();
     let directory = workspace(home.path());

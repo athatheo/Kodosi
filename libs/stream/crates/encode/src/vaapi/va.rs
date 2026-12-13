@@ -15,6 +15,8 @@ type Handle = *mut c_void;
 type Message = unsafe extern "C" fn(*mut c_void, *const c_char);
 
 const SUCCESS: Status = 0;
+const BAD_BITSTREAM: u32 = 0x8000;
+pub(super) const ENCODING_ERROR: Status = 0x18;
 pub(super) const OUT_OF_RANGE: Status = -1;
 pub(super) const NO_ID: Id = Id::MAX;
 
@@ -155,6 +157,7 @@ pub(super) struct Image {
 }
 
 #[repr(C)]
+#[derive(Default)]
 struct CodedSegment {
     size: u32,
     bit_offset: u32,
@@ -163,6 +166,31 @@ struct CodedSegment {
     data: *const u8,
     next: *const Self,
     padding: [u32; 4],
+}
+
+/// The linked segments and all non-null data pointers must stay valid for this call.
+unsafe fn coded_bytes(mut segment: *const CodedSegment) -> Result<Vec<u8>, Status> {
+    let mut data = Vec::new();
+    // SAFETY: the caller keeps the entire segment list mapped.
+    while let Some(current) = unsafe { segment.as_ref() } {
+        if current.status & BAD_BITSTREAM != 0 {
+            return Err(ENCODING_ERROR);
+        }
+        if current.size > 0 {
+            if current.data.is_null() {
+                return Err(ENCODING_ERROR);
+            }
+            // SAFETY: this mapped segment contains size bytes.
+            data.extend_from_slice(unsafe {
+                std::slice::from_raw_parts(current.data, current.size as usize)
+            });
+        }
+        segment = current.next;
+    }
+    if data.is_empty() {
+        return Err(ENCODING_ERROR);
+    }
+    Ok(data)
 }
 
 #[repr(C)]
@@ -900,26 +928,17 @@ impl Display {
         let mut data = ptr::null_mut();
         // SAFETY: the buffer belongs to this display.
         checked(unsafe { (self.library.map_buffer)(self.handle, buffer, &raw mut data) })?;
-        let result = use_data(data);
+        let result = (!data.is_null()).then(|| use_data(data));
         // SAFETY: the buffer was mapped above.
         checked(unsafe { (self.library.unmap_buffer)(self.handle, buffer) })?;
-        Ok(result)
+        result.ok_or(OUT_OF_RANGE)
     }
 
-    pub(super) fn read_coded(&self, buffer: Id, into: &mut Vec<u8>) -> Result<(), Status> {
+    pub(super) fn read_coded(&self, buffer: Id) -> Result<Vec<u8>, Status> {
         self.mapped(buffer, |data| {
-            let mut segment = data.cast::<CodedSegment>().cast_const();
-            // SAFETY: while mapped, the segments form a list, each pointing at `size` valid bytes.
-            while let Some(current) = unsafe { segment.as_ref() } {
-                if !current.data.is_null() {
-                    // SAFETY: while mapped, each segment points at `size` valid bytes.
-                    let bytes =
-                        unsafe { std::slice::from_raw_parts(current.data, current.size as usize) };
-                    into.extend_from_slice(bytes);
-                }
-                segment = current.next;
-            }
-        })
+            // SAFETY: the driver owns the segments and their bytes until unmap.
+            unsafe { coded_bytes(data.cast()) }
+        })?
     }
 
     pub(super) fn derive_image(&self, surface: Id) -> Result<Image, Status> {
@@ -1031,5 +1050,38 @@ impl Surface {
 impl Drop for Surface {
     fn drop(&mut self) {
         self.display.destroy_surfaces(&mut [self.id]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_segment_rejects_the_whole_picture() {
+        let mut last = CodedSegment {
+            data: b"tail".as_ptr(),
+            size: 4,
+            ..Default::default()
+        };
+        let mut first = CodedSegment {
+            data: b"head".as_ptr(),
+            size: 4,
+            status: 22,
+            ..Default::default()
+        };
+        let mut read = |tail: &CodedSegment| {
+            first.next = tail;
+            // SAFETY: both segments are live and reference static bytes.
+            unsafe { coded_bytes(&raw const first) }
+        };
+        assert_eq!(read(&last).as_deref(), Ok(&b"headtail"[..]));
+        last.status = BAD_BITSTREAM;
+        assert!(read(&last).is_err());
+        last.status = 0;
+        last.data = ptr::null();
+        assert!(read(&last).is_err());
+        // SAFETY: the empty segment has no data or successor.
+        assert!(unsafe { coded_bytes(&CodedSegment::default()) }.is_err());
     }
 }

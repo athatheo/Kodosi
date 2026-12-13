@@ -18,7 +18,7 @@ export interface Pipe {
 interface Connection {
   pipe: Pipe;
   incoming: Promise<void>;
-  encodingChange: boolean;
+  sending: { encodingChange: boolean };
 }
 
 export interface Person {
@@ -30,6 +30,7 @@ export interface Person {
 export type Sent = "none" | "taken" | "lost" | "refused" | "unknown";
 
 export interface Editor {
+  readonly needsSnapshot?: boolean;
   readonly status: Pick<Status, "away" | "closed" | "edited" | "joined" | "peers" | "saved">;
   load(snapshot: unknown, person: Person, sent: Sent): void;
   apply(changed: Changed, own: boolean): void;
@@ -67,7 +68,7 @@ export class Client {
 
   attach(pipe: Pipe): void {
     this.detach();
-    const connection = { pipe, incoming: Promise.resolve(), encodingChange: false };
+    const connection = { pipe, incoming: Promise.resolve(), sending: { encodingChange: false } };
     this.connection = connection;
     this.joining = true;
     pipe.onMessage((frame) => {
@@ -109,11 +110,12 @@ export class Client {
   private async send(message: ToDocument): Promise<void> {
     const connection = this.connection;
     if (!connection) return;
+    const { sending } = connection;
     const change = message.type === "change";
-    if (change) connection.encodingChange = true;
+    if (change) sending.encodingChange = true;
     try {
       const frame = await encodeMessage(message);
-      if (this.connection !== connection) return;
+      if (this.connection?.sending !== sending) return;
       if (change) {
         this.waitingSeq = message.seq;
         this.lastSeq = message.seq;
@@ -122,7 +124,7 @@ export class Client {
     } catch (error) {
       console.error(error);
     } finally {
-      if (change) connection.encodingChange = false;
+      if (change) sending.encodingChange = false;
     }
   }
 
@@ -145,6 +147,12 @@ export class Client {
     const editor = this.editor;
     switch (message.type) {
       case "joined": {
+        // A missed-edits reply skips load(), which configures the editor's
+        // tools and access. Reload only if those permissions changed.
+        if (message.catchup.kind === "missed" && message.canEdit !== this.canEdit) {
+          this.reload();
+          break;
+        }
         const sent = this.sentOf(message.seq);
         this.epoch = message.epoch;
         this.canEdit = message.canEdit;
@@ -169,7 +177,7 @@ export class Client {
         this.lastSeq = message.seq ?? 0;
         this.refused = false;
         this.joining = false;
-        editor?.status.joined();
+        editor?.status.joined(message.recovery);
         // A new pipe has no cursor. The host can map our last position from
         // its original revision through missed edits, but not a new snapshot.
         this.publishPlace();
@@ -242,6 +250,9 @@ export class Client {
 
   private outOfStep(): void {
     this.cancelPlace();
+    // Reload keeps the same incoming pipe. A slow gzip must not mark a
+    // change as sent or release a newer batch on the replacement snapshot.
+    if (this.connection) this.connection.sending = { encodingChange: false };
     this.joining = true;
     this.epoch = 0;
     this.rev = 0;
@@ -253,14 +264,12 @@ export class Client {
   }
 
   pull(): void {
-    if (
-      !this.canEdit ||
-      this.joining ||
-      this.waitingSeq !== null ||
-      !this.connection ||
-      this.connection.encodingChange
-    )
+    if (this.joining || !this.connection) return;
+    if (this.editor?.needsSnapshot) {
+      this.reload();
       return;
+    }
+    if (!this.canEdit || this.waitingSeq !== null || this.connection.sending.encodingChange) return;
     const body = this.editor?.batch();
     if (body === null || body === undefined) return;
     this.send({

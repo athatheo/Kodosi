@@ -6,19 +6,24 @@ enum ProjectTestFailure: Error {
 
 final class ProjectCommandLog: @unchecked Sendable {
     private let lock = NSLock()
+    private let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private var values: [[String: Any]] = []
 
     func append(_ data: Data) {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         lock.withLock { values.append(value) }
+        changes.continuation.yield()
     }
 
     func next(_ type: String) async throws -> [String: Any] {
-        for _ in 0 ..< 1000 {
-            if let found = take(type) {
-                return found
-            }
-            try await Task.sleep(for: .milliseconds(2))
+        if let found = take(type) { return found }
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(5))
+            changes.continuation.finish()
+        }
+        defer { timeout.cancel() }
+        for await _ in changes.stream {
+            if let found = take(type) { return found }
         }
         throw ProjectTestFailure.missing(type)
     }

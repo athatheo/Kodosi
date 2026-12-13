@@ -372,9 +372,10 @@ struct Reports {
 
 impl Reports {
     async fn tell(&mut self, mut event: Value) -> bool {
-        if let Some(folder) = self.pictures.clone()
+        if let Some(folder) = &self.pictures
             && super::codex::has_pictures(&event)
         {
+            let folder = folder.clone();
             event = tokio::task::spawn_blocking(move || {
                 super::codex::take_pictures(&mut event, &folder);
                 event
@@ -442,7 +443,7 @@ pub(super) async fn report<S>(
                 let Some(command) = command else {
                     break;
                 };
-                if say(&mut server, &calls.make(&command)).await.is_err() {
+                if say(&mut server, &calls.make(command)).await.is_err() {
                     break;
                 }
             }
@@ -469,7 +470,18 @@ where
         "id": 0,
         "params": {
             "clientInfo": {"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")},
-            "capabilities": {"experimentalApi": true},
+            "capabilities": {
+                "experimentalApi": true,
+                // Chat uses public summaries and per-file edits. Skip the raw
+                // provider stream, terminal input and repeated full turn diffs.
+                "optOutNotificationMethods": [
+                    "item/reasoning/textDelta",
+                    "rawResponseItem/completed",
+                    "rawResponse/completed",
+                    "item/commandExecution/terminalInteraction",
+                    "turn/diff/updated",
+                ],
+            },
         },
     });
     say(&mut server, &hello).await.ok()?;
@@ -494,7 +506,7 @@ struct Calls {
 }
 
 impl Calls {
-    fn make(&mut self, command: &Value) -> Value {
+    fn make(&mut self, mut command: Value) -> Value {
         self.made += 1;
         self.tags.insert(
             self.made,
@@ -502,7 +514,7 @@ impl Calls {
         );
         let mut call = json!({"method": command["m"], "id": self.made});
         if !command["p"].is_null() {
-            call["params"] = command["p"].clone();
+            call["params"] = command["p"].take();
         }
         call
     }
@@ -511,26 +523,27 @@ impl Calls {
         let Message::Text(text) = message else {
             return None;
         };
-        let message = serde_json::from_str::<Value>(text.as_str()).ok()?;
-        let params = message.get("params");
-        match (message.get("method"), message.get("id")) {
-            (Some(method), Some(id)) => Some((
-                json!({"k": "request", "id": id, "m": method, "p": params}),
-                Some(id.clone()),
-            )),
-            (Some(method), None) => Some((json!({"k": "note", "m": method, "p": params}), None)),
-            (None, Some(id)) => {
-                let tag = self.tags.remove(&id.as_u64()?)?;
-                let answer = json!({
-                    "k": "reply",
-                    "tag": tag,
-                    "r": message.get("result"),
-                    "e": message.get("error"),
-                });
-                Some((answer, None))
+        let Value::Object(mut message) = serde_json::from_str(text.as_str()).ok()? else {
+            return None;
+        };
+        // Move history pages and tool outputs into the event without copying
+        // the entire JSON tree on the socket reader.
+        let id = message.remove("id");
+        if let Some(method) = message.remove("method") {
+            let mut event = json!({"k": "note"});
+            if let Some(id) = &id {
+                event["k"] = "request".into();
+                event["id"] = id.clone();
             }
-            (None, None) => None,
+            event["m"] = method;
+            event["p"] = message.remove("params").unwrap_or_default();
+            return Some((event, id));
         }
+        let tag = self.tags.remove(&id?.as_u64()?)?;
+        let mut answer = json!({"k": "reply", "tag": tag});
+        answer["r"] = message.remove("result").unwrap_or_default();
+        answer["e"] = message.remove("error").unwrap_or_default();
+        Some((answer, None))
     }
 }
 

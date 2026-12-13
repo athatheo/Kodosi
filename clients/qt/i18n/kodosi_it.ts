@@ -499,8 +499,12 @@
         <translation>Copia accessi</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Dominio</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Dominio esatto (example.com)</translation>
+    </message>
+    <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>Se copi solo mail.example.com, gli accessi a example.com sono esclusi.</translation>
     </message>
     <message>
         <source>All sites</source>

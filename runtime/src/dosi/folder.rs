@@ -1,5 +1,5 @@
 use std::{
-    io::Read as _,
+    io::{BufRead as _, BufReader, Read as _},
     path::{Path, PathBuf},
 };
 
@@ -38,7 +38,7 @@ const READY_SKILLS: [(&str, &str); 10] = [
     ),
 ];
 const MAX_SKILLS: usize = 60;
-const MAX_SKILL_BYTES: u64 = 64 * 1024;
+const MAX_HEADER_BYTES: u64 = 64 * 1024;
 const MAX_DESCRIPTION_BYTES: usize = 240;
 /// Cap each user-authored section and the combined provider argv so built-in rules and limits stay
 /// intact within OS command-line limits (including Windows's 32 KiB CreateProcess cap).
@@ -78,53 +78,67 @@ fn inline_section(text: &str, file: &str) -> String {
     )
 }
 
-fn description(skill: &str) -> Option<String> {
+fn description(path: &Path) -> Option<String> {
     #[derive(serde::Deserialize)]
     struct FrontMatter {
         description: String,
     }
-    let (open, rest) = skill.split_once('\n')?;
-    if open.trim_end_matches('\r') != "---" {
+    let file = std::fs::File::open(path).ok()?;
+    // Read one extra byte so a truncated line cannot pass for a closing delimiter at EOF.
+    let mut reader = BufReader::with_capacity(1024, file).take(MAX_HEADER_BYTES + 1);
+    let mut header = String::new();
+    reader.read_line(&mut header).ok()?;
+    let first = header.trim_end_matches(['\r', '\n']);
+    if !matches!(first, "---" | "\u{feff}---") {
         return None;
     }
-    let mut end = 0;
-    for line in rest.split_inclusive('\n') {
-        if line.trim_end_matches(['\r', '\n']) == "---" {
-            let matter: FrontMatter = serde_yaml::from_str(&rest[..end]).ok()?;
-            let words = matter
-                .description
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            return (!words.is_empty()).then(|| clip(&words, MAX_DESCRIPTION_BYTES));
+    header.clear();
+    loop {
+        let start = header.len();
+        if reader.read_line(&mut header).ok()? == 0 || reader.limit() == 0 {
+            return None;
         }
-        end += line.len();
+        if header[start..].trim_end_matches(['\r', '\n']) == "---" {
+            header.truncate(start);
+            break;
+        }
     }
-    None
+    let matter: FrontMatter = serde_yaml::from_str(&header).ok()?;
+    let mut words = String::with_capacity(matter.description.len().min(MAX_DESCRIPTION_BYTES));
+    for word in matter.description.split_whitespace() {
+        if !words.is_empty() {
+            words.push(' ');
+        }
+        words.push_str(word);
+        if words.len() > MAX_DESCRIPTION_BYTES {
+            return Some(clip(&words, MAX_DESCRIPTION_BYTES));
+        }
+    }
+    (!words.is_empty()).then_some(words)
 }
 
 /// The skills in Dosi's folder that say what they are for, as a section of its instructions.
 pub(super) fn skills(folder: &Path) -> String {
-    let mut skills = std::fs::read_dir(folder.join("skills"))
+    let mut paths = std::fs::read_dir(folder.join("skills"))
         .into_iter()
         .flatten()
         .filter_map(|entry| {
             let name = entry.ok()?.file_name().into_string().ok()?;
-            let mut skill = String::new();
-            std::fs::File::open(folder.join("skills").join(&name).join("SKILL.md"))
-                .ok()?
-                .take(MAX_SKILL_BYTES)
-                .read_to_string(&mut skill)
-                .ok()?;
-            Some((description(&skill)?, name))
+            Some(format!("skills/{name}/SKILL.md"))
         })
-        .map(|(description, name)| format!("- `skills/{name}/SKILL.md`: {description}"))
+        .collect::<Vec<_>>();
+    paths.sort_unstable();
+    let skills = paths
+        .into_iter()
+        .filter_map(|path| {
+            let description = description(&folder.join(&path))?;
+            Some(format!("- `{path}`: {description}"))
+        })
+        .take(MAX_SKILLS)
         .collect::<Vec<_>>();
     if skills.is_empty() {
         return String::new();
     }
-    skills.sort();
-    skills.truncate(MAX_SKILLS);
     format!(
         "## Your skills\n\nEach skill is a guide for a recurring kind of work. When one fits, read its file first; what the user says now wins over a skill.\n\n{}",
         skills.join("\n")

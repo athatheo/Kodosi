@@ -35,7 +35,9 @@ impl Mel {
     /// The turn model wants the silence before a shorter sound, not after it.
     pub(super) fn picture(&self, sound: &[f32]) -> Vec<f32> {
         let sound = &sound[sound.len().saturating_sub(SAMPLES)..];
-        let mut wave = vec![0.0; SAMPLES - sound.len()];
+        let padding = SAMPLES - sound.len();
+        let mut wave = Vec::with_capacity(SAMPLES);
+        wave.resize(padding, 0.0);
         wave.extend_from_slice(sound);
         let mean = wave.iter().sum::<f32>() / SAMPLES as f32;
         let spread = wave
@@ -60,13 +62,17 @@ impl Mel {
         };
         let mut picture = vec![0.0; BANDS * FRAMES];
         let mut frame = vec![Complex32::default(); WINDOW];
+        let mut scratch = vec![Complex32::default(); self.fft.get_inplace_scratch_len()];
         let mut power = [0.0_f32; BINS];
         let mut loudest = f32::MIN;
-        for number in 0..FRAMES {
+        // Windows entirely in the padding are identical, even after normalization.
+        // Keep the last such window and every window that overlaps the sound.
+        let skip = padding.saturating_sub(half) / HOP;
+        for number in skip..FRAMES {
             for (index, (value, weight)) in frame.iter_mut().zip(&self.window).enumerate() {
                 *value = Complex32::new(at(number * HOP + index) * weight, 0.0);
             }
-            self.fft.process(&mut frame);
+            self.fft.process_with_scratch(&mut frame, &mut scratch);
             for (power, value) in power.iter_mut().zip(&frame) {
                 *power = value.norm_sqr();
             }
@@ -81,8 +87,12 @@ impl Mel {
                 picture[band * FRAMES + number] = loudness;
             }
         }
-        for loudness in &mut picture {
-            *loudness = (loudness.max(loudest - 8.0) + 4.0) / 4.0;
+        for band in picture.chunks_exact_mut(FRAMES) {
+            for loudness in &mut band[skip..] {
+                *loudness = (loudness.max(loudest - 8.0) + 4.0) / 4.0;
+            }
+            let silence = band[skip];
+            band[..skip].fill(silence);
         }
         picture
     }
@@ -136,6 +146,31 @@ fn bands() -> Vec<(usize, Vec<f32>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padding_matches_explicit_silence_even_where_the_first_window_overlaps_speech() {
+        let mel = Mel::new();
+        let mut wave = vec![0.0; SAMPLES];
+        let edge = WINDOW / 2 + HOP;
+        for padding in [
+            SAMPLES,
+            SAMPLES - 1,
+            SAMPLES - RATE,
+            edge + 1,
+            edge,
+            edge - 1,
+        ] {
+            if padding < SAMPLES {
+                wave[padding] = 0.75;
+            }
+            let short = mel.picture(&wave[padding..]);
+            let full = mel.picture(&wave);
+            assert!(
+                short == full,
+                "the picture changed at {padding} samples of silence"
+            );
+        }
+    }
 
     /// The numbers come from the feature extractor of the Whisper models for the same tone.
     #[test]

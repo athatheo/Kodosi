@@ -29,5 +29,8 @@ export default defineConfig({
     }),
   ],
   build: { license: { fileName: "licenses.md" } },
-  server: { port: Number(process.env.KODOSI_SIGN_IN_PORT ?? 3184) },
+  server: {
+    port: Number(process.env.KODOSI_SIGN_IN_PORT ?? 3184),
+    fs: { strict: "extended", allow: [] },
+  },
 });

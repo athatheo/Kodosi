@@ -499,8 +499,12 @@
         <translation>Αντιγραφή συνδέσεων</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Τομέας</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Ακριβής τομέας (example.com)</translation>
+    </message>
+    <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>Αν αντιγράψεις μόνο το mail.example.com, δεν περιλαμβάνονται οι συνδέσεις για το example.com.</translation>
     </message>
     <message>
         <source>All sites</source>

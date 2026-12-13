@@ -186,18 +186,26 @@ impl Talk {
             return Vec::new();
         }
         let heard = !words.done.trim().is_empty() || !words.pending.trim().is_empty();
+        // iOS acknowledges settlement separately, without a transcript or
+        // audio range. A timed result belongs entirely to its own utterance,
+        // including the final flag and any empty correction.
+        if settled && !heard && words.from == 0.0 && words.to == 0.0 {
+            let step = self.pause.final_words();
+            return self.step(step, now);
+        }
+        if !self.floor.takes(words.from, words.to) {
+            return Vec::new();
+        }
         if heard {
             self.active = now;
         }
-        let mut does = Vec::new();
-        let mut step = None;
-        if !heard || self.floor.takes(words.from, words.to) {
-            let actions = self.floor.words(words.done, words.pending, now);
-            does = self.act(actions, now);
-            if heard {
-                step = self.pause.words(self.floor.told(), now);
-            }
-        }
+        let actions = self.floor.words(words.done, words.pending, now);
+        let mut does = self.act(actions, now);
+        let mut step = if heard {
+            self.pause.words(|| self.floor.ending(), now)
+        } else {
+            None
+        };
         if settled {
             step = self.pause.final_words();
         }
@@ -254,8 +262,7 @@ impl Talk {
                 does
             }
             Message::Heard(ears::Heard::Finished(finished)) => {
-                let finished = finished && !self.floor.unfinished();
-                let step = self.pause.judged(finished, self.floor.told(), now);
+                let step = self.pause.judged(finished, self.floor.ending(), now);
                 self.step(step, now)
             }
             Message::Unsaid {
@@ -480,6 +487,60 @@ pub(crate) fn heard_note(heard: &Heard) -> String {
         ),
         (true, None) => "(The person stopped your last answer before they heard it.)".to_owned(),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_late_recognizer_result_cannot_finish_the_next_question() {
+    let root = tempfile::tempdir().unwrap();
+    let (messages, _inbox) = mpsc::unbounded_channel();
+    let mut talk = Talk::start(root.path(), std::sync::Arc::new(|_, _| {}), &messages);
+    let now = Instant::now();
+    let first = Words {
+        done: "What needs me",
+        pending: "",
+        from: 0.0,
+        to: 1.0,
+    };
+    talk.message(Message::Heard(ears::Heard::Voice(true)), now);
+    talk.message(Message::Heard(ears::Heard::Voice(false)), now);
+    talk.words(first, false, now);
+    let settled = Words {
+        done: "",
+        pending: "",
+        from: 0.0,
+        to: 0.0,
+    };
+    assert!(talk.words(settled, true, now).is_empty());
+    let sent = talk.message(Message::Heard(ears::Heard::Finished(true)), now);
+    assert!(sent.iter().any(|step| matches!(step, Do::Send { .. })));
+
+    let second = Words {
+        done: "",
+        pending: "Open the notes",
+        from: 1.1,
+        to: 2.0,
+    };
+    talk.message(Message::Heard(ears::Heard::Voice(true)), now);
+    talk.words(second, false, now);
+    talk.message(Message::Heard(ears::Heard::Voice(false)), now);
+    assert_eq!(
+        talk.message(Message::Heard(ears::Heard::Finished(true)), now),
+        [Do::Finish { last: true }]
+    );
+    assert!(talk.words(first, true, now).is_empty());
+    assert!(
+        talk.words(Words { done: "", ..first }, true, now)
+            .is_empty()
+    );
+    let corrected = Words {
+        done: "Open the project notes",
+        pending: "",
+        ..second
+    };
+    let sent = talk.words(corrected, true, now);
+    assert!(sent.iter().any(|step| matches!(step,
+        Do::Send { text, .. } if text == corrected.done)));
 }
 
 #[cfg(test)]

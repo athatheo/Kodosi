@@ -118,47 +118,40 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 }
 
 @MainActor
-@Test func `a document whose frames break takes its pipe again, and the parts on their way go nowhere`() async throws {
-    let commands = CommandSink()
-    var sent: [[String: JSONValue]] = []
-    commands.transport = { data in
-        MainActor.assumeIsolated {
-            if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data) {
-                sent.append(command)
-            }
-        }
+@Test func `a document whose frames break ignores delayed frames and close events from the old connection`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
         return 0
     }
     let store = CanvasStore(commands: commands)
     let link = store.document(canvasNotes, in: "01992e43-53db-7040-8e02-f6ebf4149b28")
-    nonisolated(unsafe) var news: [DocumentLink.News] = []
-    nonisolated(unsafe) var frames = 0
-    link.onNews = { news.append($0) }
-    link.onFrame = { _ in frames += 1 }
-    let opening = Task { try await link.open() }
-    while link.pipe == nil {
-        await Task.yield()
-    }
-    let pipe = try #require(link.pipe)
-    let frame = { (sequence: UInt64) in
+    defer { link.close() }
+    let frames = Mutex<[Data]>([])
+    link.onFrame = { frame in frames.withLock { $0.append(frame) } }
+    func frame(_ pipe: String, _ sequence: UInt64, _ text: String) throws {
         try store.receive(canvasEvent("document.frame", fields: [
-            "pipe": .string(pipe), "sequence": .uint(sequence), "more": .bool(false), "data": .string("AAAA"),
+            "pipe": .string(pipe), "sequence": .uint(sequence), "more": .bool(false),
+            "data": .string(Data(text.utf8).base64EncodedString()),
         ]))
     }
-    try store.receive(canvasEvent("document.opened", fields: ["pipe": .string(pipe)]))
-    try frame(0)
-    try frame(3)
-    try frame(4)
-    while sent.last?["type"] != .string("document.open") {
-        await Task.yield()
-    }
-    #expect(sent.suffix(2).map { $0["type"] } == [.string("document.close"), .string("document.open")])
-    #expect(sent.suffix(2).allSatisfy { $0["pipe"] == .string(pipe) })
-    try store.receive(canvasEvent("document.opened", fields: ["pipe": .string(pipe)]))
-    try frame(0)
-    #expect(news == [.open, .open] && frames == 2)
-    opening.cancel()
-    _ = await opening.result
+
+    let opening = Task { try await link.open() }
+    let old = try await opened(log.next("document.open"), on: commands, in: store)
+    try await opening.value
+    try frame(old, 0, "first")
+    try frame(old, 3, "gap")
+    try frame(old, 4, "later")
+    let fresh = try await opened(log.next("document.open"), on: commands, in: store)
+    #expect(log.take("document.close")?["pipe"] as? String == old)
+
+    try frame(old, 0, "stale snapshot")
+    try store.receive(canvasEvent("document.closed", fields: ["pipe": .string(old)]))
+    try frame(fresh, 0, "recovered")
+    let received = frames.withLock { $0.map { String(decoding: $0, as: UTF8.self) } }
+    #expect(received == ["first", "recovered"])
+    #expect(link.send(Data([7])))
+    #expect(log.take("document.send")?["pipe"] as? String == fresh)
 }
 
 @MainActor
@@ -336,7 +329,7 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     let writing = try #require(chat.writing("b"))
     chat.receive(Data(#"""
     {"update":{"revision":2,"changes":[
-        {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+        {"change":"insert","index":0,"items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
         {"change":"text","id":"b","text":" again"}
     ]}}
     """#.utf8))
@@ -345,30 +338,35 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(writing.text == "Here again")
 }
 
+@MainActor
 @Test func `public replies remain visible between commands`() throws {
-    let items = try JSONDecoder().decode([ChatItem].self, from: Data(#"""
-    [
-        {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
-        {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
-        {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
-        {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
-    ]
-    """#.utf8))
-    let live = ChatRow.rows(Array(items.prefix(5)), live: true)
-    let closed = ChatRow.rows(items, live: false)
+    let url = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../runtime/src/chat/fixtures/clients/replies.jsonl")
+    var frames = try Data(contentsOf: url).split(separator: 10).makeIterator()
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    func next() throws -> [ChatRow] {
+        let frame = frames.next()
+        try chat.receive(#require(frame))
+        return ChatRow.rows(chat.items, live: chat.working)
+    }
+    _ = try next()
+    #expect(chat.now == nil)
+    let live = try next()
+    #expect(chat.now == .retrying)
+    let closed = try next()
+    #expect(chat.now == nil)
+    #expect(try next() == closed)
     let order = ["intro", "work.first", "middle", "work.third"]
     #expect(live.map(\.id) == order)
     #expect(closed.map(\.id) == order + ["final"])
-    #expect(Array(closed.prefix(4)) == live)
+    #expect(live[2].kind == .answer(text: "The first sample is ready.", live: true, end: nil))
+    #expect(closed[2].kind == .answer(text: "The first sample is ready.", live: false, end: nil))
+    #expect(live.filter { $0.id != "middle" } == closed.prefix(4).filter { $0.id != "middle" })
     #expect(live.first?.kind == .answer(text: "I can help with that.", live: false, end: nil))
     #expect(closed.last?.kind == .answer(text: "Both checks are complete.", live: false, end: .init(ms: 42000)))
     #expect(closed.flatMap { $0.matches("sample") } == [ChatFindHit(row: "middle", target: "middle")])
-    var stop = items[6]
-    stop.body = .turn(.stopped, ms: 1200)
-    let interrupted = ChatRow.rows(Array(items.prefix(2)) + [stop], live: false)
+    let interrupted = try next()
     #expect(interrupted.map(\.id) == ["intro", "work.first", "foot.intro"])
     #expect(interrupted.last?.kind == .end(.init(how: .stopped), words: "I can help with that."))
 }
@@ -499,48 +497,45 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 
 @MainActor
 @Test func `after the app falls behind, an open pipe and a pipe whose answer went missing both start again`() async throws {
-    let commands = CommandSink()
-    var sent: [[String: JSONValue]] = []
-    commands.transport = { data in
-        MainActor.assumeIsolated {
-            if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data) {
-                sent.append(command)
-            }
-        }
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
         return 0
     }
     let store = CanvasStore(commands: commands)
     let open = store.document(canvasNotes, in: "01992e43-53db-7040-8e02-f6ebf4149b28")
-    let opening = Task { try await open.open() }
-    while sent.isEmpty {
-        await Task.yield()
-    }
-    let first = try #require(open.pipe)
-    try commands.receive(canvasEvent("document.result", fields: [
-        "requestId": #require(sent.last?["requestId"]), "operation": .string("document.open"),
-    ]))
-    try await opening.value
-    try store.receive(canvasEvent("document.opened", fields: ["pipe": .string(first)]))
     let waiting = store.document(canvasNotes, in: "01992e43-53db-7040-8e02-f6ebf4149b29")
-    let registering = Task { try await waiting.open() }
-    while sent.count < 2 {
-        await Task.yield()
+    defer {
+        open.close()
+        waiting.close()
     }
-    let second = try #require(waiting.pipe)
-    let unanswered = try #require(sent.last?["requestId"])
-    sent.removeAll()
+    let opening = Task { try await open.open() }
+    let first = try await opened(log.next("document.open"), on: commands, in: store)
+    try await opening.value
+    let registering = Task { try await waiting.open() }
+    let unanswered = try await log.next("document.open")
+    let second = try #require(unanswered["pipe"] as? String)
+
     commands.abandonPending()
     store.renewPipes()
-    while sent.count(where: { $0["type"] == .string("document.open") }) < 2 {
-        await Task.yield()
+    try store.receive(canvasEvent("document.opened", fields: ["pipe": .string(second)]))
+    #expect(!waiting.send(Data([1])))
+    let a = try await log.next("document.open")
+    let b = try await log.next("document.open")
+    let closed = [log.take("document.close"), log.take("document.close")].compactMap { $0?["pipe"] as? String }
+    #expect(Set(closed) == [first, second])
+    _ = try opened(a, on: commands, in: store)
+    _ = try opened(b, on: commands, in: store)
+    try await registering.value
+
+    _ = try opened(unanswered, on: commands, in: store)
+    for old in [first, second] {
+        try store.receive(canvasEvent("document.closed", fields: ["pipe": .string(old)]))
     }
-    for pipe in [first, second] {
-        #expect(sent.filter { $0["pipe"] == .string(pipe) }.map { $0["type"] } == [.string("document.close"), .string("document.open")])
-    }
-    let late = try canvasEvent("document.result", fields: ["requestId": unanswered, "operation": .string("document.open")])
-    #expect(commands.receive(late) == .caller)
-    registering.cancel()
-    _ = await registering.result
+    #expect(open.send(Data([2])))
+    #expect(waiting.send(Data([3])))
+    #expect(log.take("document.send")?["pipe"] as? String == open.pipe)
+    #expect(log.take("document.send")?["pipe"] as? String == waiting.pipe)
 }
 
 @MainActor

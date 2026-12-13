@@ -122,7 +122,7 @@ class VideoPipes(
                 runtime?.unwatchVideo(pipe)
             }
         }
-        return DocumentLink(commands, feed.session, key, watch) { links.remove(it) }
+        return DocumentLink(commands, work, feed.session, key, watch) { links.remove(it) }
             .also { link -> execute { links.add(link) } }
     }
 

@@ -382,7 +382,9 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
     internal var draft by mutableStateOf(DosiDraft(scope))
         private set
 
-    private class Growing(val writing: ChatWriting, val rest: DosiItem)
+    private class Growing(val writing: ChatWriting, val rest: DosiItem) {
+        var latest: DosiItem? = null
+    }
 
     private val growing = HashMap<String, Growing>()
 
@@ -393,8 +395,18 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
         val words = item.growingWords ?: return false
         val had = known.writing.text
         if (had.isEmpty() || !words.startsWith(had) || item.withoutWords() != known.rest) return false
+        known.latest = item
         known.writing.set(words)
         return true
+    }
+
+    // Token updates go straight to their row. Before publishing a structural
+    // change, bring the other rows up to date so corrections can shorten text.
+    private fun List<DosiItem>.current(extra: Int): ArrayList<DosiItem> {
+        val result = ArrayList<DosiItem>(size + extra)
+        if (growing.values.any { it.latest != null }) return mapTo(result) { growing[it.id]?.latest ?: it }
+        result.addAll(this)
+        return result
     }
 
     private fun follow(items: List<DosiItem>) {
@@ -404,7 +416,7 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
         for (item in live) {
             val words = item.growingWords ?: continue
             val writing = growing[item.id]?.writing ?: ChatWriting(words)
-            if (!writing.text.startsWith(words)) writing.set(words)
+            writing.set(words)
             growing[item.id] = Growing(writing, item.withoutWords())
         }
     }
@@ -435,13 +447,18 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
 
             "dosi.snapshot" -> {
                 val next = event.value<DosiSnapshot>("dosi")
+                val replaced = next.conversation?.string("id") != state.value.snapshot?.conversation?.string("id")
+                if (replaced) growing.clear()
                 state.update { previous ->
-                    val replaced = next.conversation?.string("id") != previous.snapshot?.conversation?.string("id")
                     val first = next.items.firstOrNull()?.id
                     val start = previous.items.indexOfFirst { it.id == first }
                     previous.copy(
                         snapshot = next,
-                        items = if (!replaced && start >= 0) previous.items.take(start) + next.items else next.items,
+                        items = if (!replaced && start > 0) {
+                            previous.items.subList(0, start).current(next.items.size).apply { addAll(next.items) }
+                        } else {
+                            next.items
+                        },
                         earlier = if (!replaced && start >= 0) previous.earlier else next.earlier,
                         seenTurn = if (previous.snapshot == null && next.state !in setOf("working", "stopping")) {
                             next.items.lastOrNull()?.turn
@@ -457,10 +474,10 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
                 val item = event.value<DosiItem>("item")
                 if (grows(item)) return
                 state.update {
-                    val index = it.items.indexOfLast { old -> old.id == item.id }
-                    it.copy(
-                        items = if (index < 0) it.items + item else it.items.toMutableList().apply { set(index, item) }
-                    )
+                    val items = it.items.current(1)
+                    val index = items.indexOfLast { old -> old.id == item.id }
+                    if (index < 0) items.add(item) else items[index] = item
+                    it.copy(items = items)
                 }
                 follow(state.value.items)
             }
@@ -518,10 +535,9 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
             com.kodosi.mobile.runtime.RuntimeJson.decodeFromJsonElement(DosiItem.serializer(), it)
         }
         state.update { old ->
+            val known = old.items.mapTo(HashSet()) { it.id }
             old.copy(
-                items = items.filter { item ->
-                    old.items.none { it.id == item.id }
-                } + old.items,
+                items = items.filter { known.add(it.id) } + old.items,
                 earlier = page.flag("earlier")
             )
         }

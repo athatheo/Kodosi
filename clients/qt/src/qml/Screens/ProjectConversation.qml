@@ -31,7 +31,7 @@ Item {
 
     function rememberPosition(): void {
         Models.Projects.setPresentation("followLatest", transcript.atYEnd);
-        const position = transcript.readingPosition(root.messages);
+        const position = transcript.readingPosition();
         if (position) {
             Models.Projects.setPresentation("chatAnchor", position.id);
             Models.Projects.setPresentation("chatOffset", position.offset);
@@ -177,7 +177,7 @@ Item {
                         if (following) {
                             transcript.positionViewAtEnd();
                         } else if (anchor) {
-                            transcript.restorePosition(root.messages, anchor, offset, index =>
+                            transcript.restorePosition(anchor, offset, index =>
                                 projectId === Models.Projects.selectedProjectId && root.messages[index]?.id === anchor);
                         }
                     });

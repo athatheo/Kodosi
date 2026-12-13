@@ -5,7 +5,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +43,7 @@ data class ChatView(
     val chat: ChatSnapshot? = null,
     val linked: Boolean = false,
     val failure: String? = null,
+    val canReopen: Boolean = false,
     val answers: Map<String, ChatAnswer> = emptyMap(),
     val unconfirmed: Map<String, ChatAnswer> = emptyMap()
 ) {
@@ -79,20 +78,20 @@ data class ChatView(
 
 @Stable
 class ChatWriting internal constructor(text: String) {
-    var text by mutableStateOf(text)
+    internal data class Version(val text: String, val rewritten: Int)
+
+    internal var version by mutableStateOf(Version(text, 0))
         private set
 
-    var rewritten by mutableIntStateOf(0)
-        private set
+    val text: String get() = version.text
 
     internal fun append(words: String) {
-        text += words
+        version = version.copy(text = text + words)
     }
 
     internal fun set(words: String) {
         if (words == text) return
-        if (!words.startsWith(text)) rewritten++
-        text = words
+        version = Version(words, if (words.startsWith(text)) version.rewritten else version.rewritten + 1)
     }
 }
 
@@ -198,10 +197,7 @@ class SessionChat internal constructor(
         watchers++
         try {
             while (true) {
-                if (link == null) {
-                    connect()
-                    if (link == null) awaitCancellation()
-                }
+                if (link == null) connect()
                 val generation = openings.value
                 openings.first { it != generation && link == null && view.value.failure == null }
             }
@@ -232,8 +228,12 @@ class SessionChat internal constructor(
         view.update { it.copy(linked = false) }
     }
 
+    internal fun reopen() {
+        if (watchers > 0 && link == null && view.value.canReopen && scope.isActive) connect()
+    }
+
     private fun connect() {
-        view.update { it.copy(failure = null) }
+        view.update { it.copy(failure = null, canReopen = false) }
         val next = store.link(session, KEY)
         link = next
         next.onFrame = { if (link === next) receive(it) }
@@ -250,7 +250,11 @@ class SessionChat internal constructor(
                 DocumentLink.News.Closed -> {
                     val linked = view.value.linked
                     disconnect()
-                    if (linked) openings.update { it + 1 }
+                    if (linked) {
+                        openings.update { it + 1 }
+                    } else {
+                        view.update { it.copy(failure = it.failure ?: store.unavailable, canReopen = true) }
+                    }
                 }
             }
         }
@@ -264,7 +268,9 @@ class SessionChat internal constructor(
                 if (link !== next) return@launch
                 link = null
                 next.close()
-                view.update { it.copy(linked = false, failure = failure.message) }
+                view.update {
+                    it.copy(linked = false, failure = failure.message ?: store.unavailable, canReopen = true)
+                }
                 openings.update { it + 1 }
             }
         }
@@ -650,7 +656,7 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     var now = now
     for (change in update.changes) {
         when (change) {
-            is ChatChange.Prepend -> items.addAll(0, change.items)
+            is ChatChange.Insert -> if (change.index in 0..items.size) items.addAll(change.index, change.items)
 
             is ChatChange.Item -> {
                 val index = items.indexOfLast { it.id == change.item.id }

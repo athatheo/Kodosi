@@ -15,8 +15,8 @@ use crate::{
     formula::{cell_name, column_name, parse_cell, parse_range, range_name},
     model::{Cell, Frozen, Look, Model, Sheet, Value},
     read::{
-        self, ANCHORS, STYLES_PART, WORKBOOK_PART, cell_of, formula_of, frozen_of,
-        hidden_columns_of, is_on, local, locals, merges_of, widths_of,
+        self, ANCHORS, STYLES_PART, WORKBOOK_PART, cell_of, column_styles_of, formula_of,
+        frozen_of, hidden_columns_of, is_on, local, locals, merges_of, widths_of,
     },
 };
 
@@ -431,13 +431,17 @@ fn rows_xml(sheet: &Sheet) -> String {
 }
 
 fn columns_edit(root: Xml<'_, '_>, data_start: usize, sheet: &Sheet) -> Option<Edit> {
-    if widths_of(root) == sheet.widths && hidden_columns_of(root) == sheet.hidden_columns {
+    if widths_of(root) == sheet.widths
+        && hidden_columns_of(root) == sheet.hidden_columns
+        && column_styles_of(root) == sheet.column_styles
+    {
         return None;
     }
     let lines: BTreeSet<u32> = sheet
         .widths
         .keys()
         .chain(sheet.column_looks.keys())
+        .chain(sheet.column_styles.keys())
         .chain(&sheet.hidden_columns)
         .copied()
         .collect();
@@ -450,6 +454,9 @@ fn columns_edit(root: Xml<'_, '_>, data_start: usize, sheet: &Sheet) -> Option<E
         }
         if let Some(look) = sheet.column_looks.get(&line) {
             let _ = write!(text, " {look}");
+        }
+        if let Some(style) = sheet.column_styles.get(&line) {
+            let _ = write!(text, r#" style="{style}""#);
         }
         if sheet.hidden_columns.contains(&line) {
             text.push_str(r#" hidden="1""#);

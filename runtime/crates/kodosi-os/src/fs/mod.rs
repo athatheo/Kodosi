@@ -57,6 +57,20 @@ fn write_private_file(path: &Path, bytes: &[u8], replaces: bool) -> io::Result<(
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     imp::restrict_file(temporary.as_file())?;
     temporary.write_all(bytes)?;
+    publish(temporary, path, parent, replaces)
+}
+
+fn publish(
+    temporary: tempfile::NamedTempFile,
+    path: &Path,
+    parent: &Path,
+    replaces: bool,
+) -> io::Result<()> {
+    // On Apple platforms the final directory sync flushes the ordered file
+    // writes and the name change on this volume before we report success.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    imp::order_before_rename(temporary.as_file())?;
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     temporary.as_file().sync_all()?;
     if replaces {
         temporary.persist(path)
@@ -78,9 +92,7 @@ pub fn replace_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> 
             .as_file()
             .set_permissions(metadata.permissions())?;
     }
-    temporary.as_file().sync_all()?;
-    temporary.persist(path).map_err(|error| error.error)?;
-    imp::sync_dir(parent)
+    publish(temporary, path, parent, true)
 }
 
 pub fn open_private(path: &Path) -> io::Result<File> {

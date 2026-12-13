@@ -23,6 +23,11 @@ public enum ViewerInput: Encodable, Equatable, Sendable {
     case key(KeyEvent, key: String, code: String, text: String? = nil, keyCode: Int = 0, modifiers: Modifiers = [])
     case text(String)
 
+    var isMotion: Bool {
+        guard case let .mouse(action, _, _, _, _, _, _, _) = self else { return false }
+        return action == .mouseMoved || action == .mouseWheel
+    }
+
     var isPlainMove: Bool {
         if case .mouse(.mouseMoved, _, _, .none, _, _, _, _) = self {
             return true

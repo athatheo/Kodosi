@@ -93,6 +93,22 @@ pub(super) fn restrict_file(file: &File) -> io::Result<()> {
     file.set_permissions(Permissions::from_mode(0o600))
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub(super) fn order_before_rename(file: &File) -> io::Result<()> {
+    use nix::{
+        errno::Errno,
+        fcntl::{FcntlArg::F_BARRIERFSYNC, fcntl},
+    };
+
+    // The barrier orders writes without draining the drive twice. Keep
+    // the full sync on volumes that do not implement write barriers.
+    match fcntl(file, F_BARRIERFSYNC) {
+        Ok(_) => Ok(()),
+        Err(Errno::EINVAL | Errno::ENOTSUP | Errno::EOPNOTSUPP | Errno::ENOTTY) => file.sync_all(),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub(super) fn sync_dir(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
 }

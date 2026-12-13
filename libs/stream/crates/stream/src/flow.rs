@@ -153,6 +153,13 @@ impl Seat {
         self.waiting <= WAITING_DRAINED && queued < QUEUED_MOST && !self.late(now)
     }
 
+    // A cached key can reach a late joiner after its mark has been
+    // committed. An anchor would supersede that decoder's only reference.
+    fn can_recover(&self) -> bool {
+        matches!(self.holds, Holds::Stream | Holds::Gap)
+            && !self.sent.iter().any(|sent| sent.kind == FrameKind::Key)
+    }
+
     fn fall(&mut self, now: Instant) {
         self.holds = Holds::after_a_miss(self.anchors);
         let quick = self
@@ -285,7 +292,7 @@ impl Seat {
             && self
                 .sent
                 .front()
-                .is_none_or(|first| now.duration_since(first.at) < QUEUE_LIMIT)
+                .is_none_or(|first| self.lateness(first, now) < QUEUE_LIMIT)
         {
             return None;
         }
@@ -468,6 +475,9 @@ impl Flow {
                 && send(viewer, *codec, message.clone())
             {
                 seat.send(*id, FrameKind::Key, *bytes, self.bitrate, now);
+                if let Some(marked) = self.marks.back_mut().filter(|frame| frame.id == *id) {
+                    marked.waiting.insert(viewer.clone());
+                }
             } else {
                 self.keyframe_asked(now);
                 return Some(Ask::Keyframe);
@@ -542,7 +552,7 @@ impl Flow {
                 // A full pipe must not keep the reference for everyone
                 // else waiting on a picture it cannot deliver yet.
                 FrameKind::Key => !seat.full(waiting),
-                FrameKind::Anchor => matches!(seat.holds, Holds::Stream | Holds::Gap) && !behind,
+                FrameKind::Anchor => seat.can_recover() && !behind,
                 FrameKind::Delta => seat.holds == Holds::Stream && !behind,
             };
             if takes {
@@ -685,7 +695,7 @@ impl Flow {
         self.catch_up_at = None;
     }
 
-    fn keyframe_due(&self, now: Instant) -> bool {
+    fn keyframe_due(&self, now: Instant, queued: &impl Fn(&str) -> usize) -> bool {
         let Some((at, state)) = &self.keyframe else {
             return true;
         };
@@ -693,18 +703,27 @@ impl Flow {
         if elapsed >= KEYFRAME_FLOOR {
             return true;
         }
-        // Only shorten the wait when a lone viewer lost the refresh on
-        // the datagram path. Keep the shared limit after repeated losses
-        // and while the encoder is still preparing the requested picture.
-        elapsed >= LOST_KEY_RETRY
-            && !matches!(state, Keyframe::Requested)
-            && self.seats.len() == 1
-            && self.seats.values().any(|seat| {
-                seat.holds == Holds::LostKey
-                    && !seat.local
-                    && seat.transported.is_some()
-                    && seat.falls < MOST_FALLS
-            })
+        if elapsed < LOST_KEY_RETRY || matches!(state, Keyframe::Requested) {
+            return false;
+        }
+        // Replace one lost datagram refresh early only when every other
+        // decoder got its reference and has room for another full picture.
+        let mut lost = false;
+        for (viewer, seat) in &self.seats {
+            match seat.holds {
+                Holds::LostKey
+                    if !lost
+                        && !seat.local
+                        && seat.transported.is_some()
+                        && seat.falls < MOST_FALLS =>
+                {
+                    lost = true
+                }
+                Holds::Stream if seat.can_recover() && seat.caught_up(queued(viewer), now) => {}
+                _ => return false,
+            }
+        }
+        lost
     }
 
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
@@ -713,7 +732,7 @@ impl Flow {
         // once without spending the rest of its backoff on a stale screen.
         let settled = self.catch_up_at.is_some_and(|at| now >= at);
         let costs_others = !settled && self.seats.values().any(|seat| seat.holds == Holds::Stream);
-        let wants_key = self.keyframe_due(now)
+        let wants_key = self.keyframe_due(now, &queued)
             && self
                 .seats
                 .iter()
@@ -727,6 +746,7 @@ impl Flow {
         let wants_anchor = anchors
             && self.seats.iter().any(|(viewer, seat)| {
                 seat.holds == Holds::Gap
+                    && seat.can_recover()
                     && (!costs_others || seat.anchor_after.is_none_or(|after| now >= after))
                     && seat.caught_up(queued(viewer), now)
             });
@@ -1094,10 +1114,11 @@ mod tests {
         assert_eq!(flow.ask(loss, none), Some(Ask::Keyframe));
         let refresh = after(loss, 30);
         send(&mut flow, 3, FrameKind::Key, refresh);
-        flow.lost("viewer", 3, after(refresh, 230));
-        assert_eq!(flow.ask(after(refresh, 240), none), None);
-        assert_eq!(flow.ask(after(refresh, 260), |_| QUEUED_MOST), None);
-        let retry = after(refresh, 270);
+        let retry = refresh + LOST_KEY_RETRY;
+        let before = retry - Duration::from_millis(1);
+        flow.lost("viewer", 3, before);
+        assert_eq!(flow.ask(before, none), None);
+        assert_eq!(flow.ask(retry, |_| QUEUED_MOST), None);
         assert_eq!(flow.ask(retry, none), Some(Ask::Keyframe));
         assert_eq!(flow.ask(after(retry, 350), none), None);
 
@@ -1110,7 +1131,28 @@ mod tests {
     }
 
     #[test]
-    fn early_key_retries_require_a_lost_key_and_an_exclusive_datagram_path() {
+    fn an_early_shared_retry_waits_for_the_other_decoder_to_drain() {
+        let now = Instant::now();
+        let retry = now + LOST_KEY_RETRY;
+        let mut flow = flow_with(&["phone", "watching"], now);
+        flow.rate("phone", 8_000_000, None, now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.lost("phone", 1, retry);
+        assert_eq!(flow.ask(retry, none), None);
+        flow.ack("watching", 1, retry);
+        assert_eq!(
+            flow.ask(retry, |viewer| if viewer == "watching" {
+                QUEUED_MOST
+            } else {
+                0
+            }),
+            None
+        );
+        assert_eq!(flow.ask(retry, none), Some(Ask::Keyframe));
+    }
+
+    #[test]
+    fn early_key_retries_require_one_lost_key_on_a_datagram_path() {
         let now = Instant::now();
         let later = after(now, 300);
         for (direct, shared, key) in [
@@ -1127,7 +1169,10 @@ mod tests {
                 flow.seat("watching", false, false, now);
             }
             send(&mut flow, 1, FrameKind::Key, now);
-            flow.ack("watching", 1, later);
+            if shared {
+                flow.rate("watching", 8_000_000, None, now);
+                flow.lost("watching", 1, later);
+            }
             if key {
                 flow.lost("viewer", 1, later);
             } else {
@@ -1502,6 +1547,40 @@ mod tests {
     }
 
     #[test]
+    fn a_cached_key_must_reach_a_joining_decoder_before_an_anchor_can_replace_it() {
+        let now = Instant::now();
+        for committed in [false, true] {
+            let mut flow = flow_with(&["controller"], now);
+            let mut key = picture(FrameKind::Key);
+            key.mark = Some(11);
+            flow.broadcast(1, key, now, none, |_, _, _| true);
+            if committed {
+                flow.ack("controller", 1, now);
+                assert_eq!(flow.held(), [11]);
+            }
+            flow.seat("phone", true, false, now);
+            flow.start(now, |_, _, _| true);
+            if committed {
+                assert_eq!(
+                    send(&mut flow, 2, FrameKind::Anchor, now).to,
+                    ["controller"]
+                );
+            } else {
+                flow.ack("controller", 1, now);
+                assert!(!flow.has_held());
+            }
+            flow.ack("phone", 1, after(now, 30));
+            if !committed {
+                assert_eq!(flow.held(), [11]);
+            }
+            assert_eq!(
+                send(&mut flow, 3, FrameKind::Anchor, after(now, 30)).to,
+                ["controller", "phone"]
+            );
+        }
+    }
+
+    #[test]
     fn a_fresh_key_is_shared_once_with_each_new_decoder_and_acknowledged_independently() {
         let now = Instant::now();
         let mut flow = flow_with(&["controller"], now);
@@ -1704,6 +1783,8 @@ mod tests {
         flow.ack("b", 2, now);
         assert_eq!(flow.held(), Vec::<u64>::new());
         assert_eq!(send(&mut flow, 3, FrameKind::Delta, now).to, ["b"]);
+        assert_eq!(flow.ask(now, none), None);
+        flow.ack("a", 1, now);
         assert_eq!(send(&mut flow, 4, FrameKind::Anchor, now).to, ["a", "b"]);
     }
 
@@ -1776,6 +1857,26 @@ mod tests {
             let rate = if pending { 2_040_000 } else { 6_400_000 };
             assert_eq!(flow.steer(Some("phone"), after(now, 210)), Some(rate));
         }
+    }
+
+    #[test]
+    fn a_normal_round_trip_after_a_stall_does_not_keep_the_delivery_ceiling() {
+        let now = Instant::now();
+        let mut flow = flow_with(&["phone"], now);
+        send(&mut flow, 1, FrameKind::Key, now);
+        flow.ack("phone", 1, after(now, 80));
+        send(&mut flow, 2, FrameKind::Delta, after(now, 100));
+        flow.ack("phone", 2, after(now, 180));
+
+        flow.frame(3, FrameKind::Delta, None, 60_000, after(now, 200), none);
+        flow.ack("phone", 3, after(now, 420));
+        send(&mut flow, 4, FrameKind::Delta, after(now, 430));
+        // The last update is still inside the measured 80 ms round trip.
+        // Respond to the earlier queue spike without treating it as ongoing.
+        assert_eq!(
+            flow.steer(Some("phone"), after(now, 490)),
+            Some(FIRST_BITRATE / 5 * 4)
+        );
     }
 
     #[test]

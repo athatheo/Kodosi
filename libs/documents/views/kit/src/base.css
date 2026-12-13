@@ -102,6 +102,7 @@ body {
 }
 
 .document-closed,
+.document-recovery,
 .document-away,
 .document-kept {
   padding: 8px 12px;

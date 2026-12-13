@@ -18,7 +18,8 @@ public:
     [[nodiscard]] QVariantList values() const { return m_values; }
     void setValues(const QVariantList& values);
     void setValuesFrom(qsizetype row, const QVariantList& values);
-    [[nodiscard]] QVariant value(qsizetype row) const { return m_values.value(row); }
+    Q_INVOKABLE [[nodiscard]] int indexOfKey(const QString& key) const;
+    Q_INVOKABLE [[nodiscard]] QVariant value(qsizetype row) const { return m_values.value(row); }
     void setValue(qsizetype row, const QVariant& value);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;

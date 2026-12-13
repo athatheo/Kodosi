@@ -25,6 +25,45 @@ fn a_skill_description_reaches_the_provider_as_one_line() {
 }
 
 #[test]
+fn a_skill_body_cannot_hide_its_description_at_the_read_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let skill = dir.path().join("skills/compare");
+    std::fs::create_dir_all(&skill).unwrap();
+    let header = "---\r\ndescription: Compare two files.\r\n---\r\n";
+    std::fs::write(skill.join("SKILL.md"), format!("{header:<65535}€")).unwrap();
+    assert!(
+        super::folder::skills(dir.path())
+            .ends_with("- `skills/compare/SKILL.md`: Compare two files.")
+    );
+}
+
+#[test]
+fn the_skill_limit_counts_only_complete_descriptions_in_prompt_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let skill = dir.path().join("skills").join(name);
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(skill.join("SKILL.md"), text).unwrap();
+    };
+    write("a", "---\ndescription: Incomplete\n");
+    write("b", "---\ndescription: '   '\n---\n");
+    let oversized = "---\ndescription: Oversized\n#";
+    write("c", &format!("{oversized:<65532}\n---extra"));
+    write("d", "\u{feff}---\ndescription: First\n---");
+    for index in (0..61).rev() {
+        write(&format!("task-{index:02}"), "---\ndescription: Next\n---");
+    }
+    let skills = super::folder::skills(dir.path());
+    let entries: Vec<_> = skills
+        .lines()
+        .filter(|line| line.starts_with("- "))
+        .collect();
+    assert_eq!(entries.len(), 60);
+    assert_eq!(entries[0], "- `skills/d/SKILL.md`: First");
+    assert_eq!(entries[59], "- `skills/task-58/SKILL.md`: Next");
+}
+
+#[test]
 fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_legacy_agents() {
     let dir = tempfile::tempdir().unwrap();
     let root = kodosi_os::fs::canonicalize(dir.path())
@@ -207,6 +246,7 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
     assert!(chat.read(&tool.id).is_none());
 }
 
+mod history;
 #[cfg(unix)]
 mod turns;
 
@@ -465,6 +505,7 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
         json!({"type":"session.idle","agentId":"helper","data":{}}),
         json!({"type":"assistant.message_delta","data":{"messageId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
         json!({"type":"assistant.reasoning_delta","data":{"reasoningId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
+        json!({"type":"assistant.reasoning","data":{"reasoningId":"x","content":"unused","fusion":{"fusionId":"f","phaseId":"p"}}}),
     ] {
         let line = json!({"method":"session.event","params":{"sessionId":"conv-cp","event":event}});
         assert!(adapter.parse(&line.to_string()).is_empty());

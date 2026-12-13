@@ -187,7 +187,6 @@ pub(crate) struct Engine {
     oversized_soul: bool,
     oversized_memory: bool,
     skills_text: Option<String>,
-    skills_hash: Option<String>,
     restart: bool,
     turn_ran_tool: bool,
     dirty: Vec<String>,
@@ -223,7 +222,6 @@ impl Engine {
             oversized_soul: false,
             oversized_memory: false,
             skills_text: None,
-            skills_hash: None,
             restart: false,
             turn_ran_tool: false,
             dirty: Vec::new(),
@@ -300,7 +298,6 @@ impl Engine {
         self.oversized_soul = false;
         self.oversized_memory = false;
         self.skills_text = None;
-        self.skills_hash = None;
         self.restart = false;
         self.turn_ran_tool = false;
     }
@@ -454,7 +451,11 @@ impl Engine {
     }
 
     #[cfg(feature = "talk")]
-    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+    pub(crate) fn take_back_turn(
+        &mut self,
+        turn: &str,
+        out: &mut Output,
+    ) -> Result<Option<String>> {
         self.chat.take_back_turn(turn, out)
     }
 
@@ -487,9 +488,7 @@ impl Engine {
         let write_soul = (!self.oversized_soul).then_some(soul.as_str());
         let write_memory = (!self.oversized_memory).then_some(memory.as_str());
         folder::prepare(&self.folder, write_soul, write_memory)?;
-        let skills = folder::skills(&self.folder);
-        self.skills_hash = Some(crate::hex::sha256_hex(skills.as_bytes()));
-        self.skills_text = Some(skills);
+        self.skills_text = Some(folder::skills(&self.folder));
         let mut changed = false;
         if let Some(soul) = write_soul {
             let soul_hash = crate::hex::sha256_hex(soul.as_bytes());
@@ -608,11 +607,9 @@ impl Engine {
                 self.note_unusable_local_file(folder::MEMORY_FILE, false);
             }
         }
-        if let Some(known) = &self.skills_hash {
+        if let Some(known) = &self.skills_text {
             let skills = folder::skills(&self.folder);
-            let current = crate::hex::sha256_hex(skills.as_bytes());
-            if current != *known {
-                self.skills_hash = Some(current);
+            if skills != *known {
                 self.skills_text = Some(skills);
                 self.restart_process();
             }
@@ -1648,8 +1645,7 @@ impl Engine {
             out.snapshot = true;
             return Ok(());
         }
-        let _ = self.chat.take_back(id, out);
-        Ok(())
+        self.chat.take_back(id, out)
     }
 
     pub(crate) fn answer(

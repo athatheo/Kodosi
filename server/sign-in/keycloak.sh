@@ -111,7 +111,8 @@ stale() {
   [ ! -f "$output" ] || [ -n "$(find "$@" tools/maven -newer "$output" -print -quit)" ]
 }
 
-if stale "$jar" src index.html package.json bun.lock vite.config.ts tools/keycloak-account-ui; then
+if stale "$jar" src index.html package.json bun.lock ../../.bun-version .node-version \
+  tsconfig.json vite.config.ts tools/keycloak-account-ui; then
   PATH="$PWD/tools/maven:$PATH" KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true "$(python3 ../../scripts/dev/bun.py)" run theme
 fi
 

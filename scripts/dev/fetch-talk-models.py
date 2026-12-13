@@ -97,10 +97,14 @@ def install(folder: Path, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--android-index", action="store_true", help="Include model lengths for Android's extracted copy")
     arguments = parser.parse_args()
     folder = fetch(pin())
     if arguments.output_dir:
         install(folder, arguments.output_dir)
+        if arguments.android_index:
+            sizes = "".join(f"{name}={(folder / name).stat().st_size}\n" for name, _, _ in FILES)
+            (arguments.output_dir / "TalkModels.sizes").write_text(sizes, encoding="ascii")
     print(arguments.output_dir or folder)
 
 

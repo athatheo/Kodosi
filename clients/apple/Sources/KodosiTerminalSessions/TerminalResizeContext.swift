@@ -1,74 +1,48 @@
 import Foundation
 import KodosiBridge
-import KodosiKit
 import KodosiTerminal
 import os
 
+@MainActor
 struct TerminalResizeContext {
     let sessionId: String
     let commandSink: CommandSink
     let lastResize: ResizeDeliveryState
-    let resizeAuthority: TerminalResizeAuthorityCell
     let token: TerminalConnectionToken
     let runtimeIncarnationId: String
     let surfaceGeneration: UInt64
 
     func deliver(_ viewport: TerminalViewport) -> Bool {
-        let cols = Int(viewport.columns)
-        let rows = Int(viewport.rows)
-        guard resizeAuthority.isAllowed,
-              token.isActive,
-              cols > 0, rows > 0,
-              let wireCols = UInt16(exactly: cols),
-              let wireRows = UInt16(exactly: rows),
-              let pixelGeometry = viewport.pixelGeometry
+        guard token.isActive, !runtimeIncarnationId.isEmpty,
+              viewport.columns > 0, viewport.rows > 0, let pixelGeometry = viewport.pixelGeometry
         else { return false }
-        let key = [
-            "\(cols)x\(rows)",
-            "\(pixelGeometry.width)x\(pixelGeometry.height)",
-            "\(pixelGeometry.cellWidth)x\(pixelGeometry.cellHeight)",
-            "surface:\(surfaceGeneration)",
-        ].joined(separator: ":")
-        guard !runtimeIncarnationId.isEmpty else { return false }
-        let measuredIdentity = TerminalResizeIdentity(
+        let identity = TerminalResizeIdentity(
             requestId: UUIDv7.generate(),
             expectedRuntimeIncarnationId: runtimeIncarnationId,
             subscriptionId: token.subscriptionId,
             subscriptionGeneration: token.subscriptionGeneration,
             surfaceGeneration: surfaceGeneration,
-            cols: wireCols,
-            rows: wireRows,
+            cols: viewport.columns,
+            rows: viewport.rows,
             widthPixels: pixelGeometry.width,
             heightPixels: pixelGeometry.height,
             cellWidthPixels: pixelGeometry.cellWidth,
             cellHeightPixels: pixelGeometry.cellHeight,
         )
-        guard let identity = lastResize.begin(measuredIdentity, key: key) else { return false }
+        guard lastResize.begin(identity) else { return false }
 
         let signposter = PerformanceSignposts.terminal
         let signpostID = signposter.makeSignpostID()
         let interval = signposter.beginInterval(
             "resize.deliver",
             id: signpostID,
-            "cols=\(wireCols) rows=\(wireRows)",
+            "cols=\(viewport.columns) rows=\(viewport.rows)",
         )
-        Task { @MainActor in
-            guard token.isActive, resizeAuthority.isAllowed else {
-                lastResize.reset()
-                signposter.endInterval("resize.deliver", interval, "queued=0")
-                return
-            }
-            commandSink.sendTerminalResize(sessionId: sessionId, identity: identity) { result in
-                let queued = result == Int32(KODOSI_FFI_OK)
-                lastResize.queued(identity, accepted: queued)
-                signposter.endInterval(
-                    "resize.deliver",
-                    interval,
-                    "queued=\(queued ? 1 : 0, privacy: .public)",
-                )
-            }
-        }
-        return true
+        let result = commandSink.sendTerminalResize(sessionId: sessionId, identity: identity)
+        let queued = CommandSink.didAcceptSynchronously(result)
+        if !queued { lastResize.reject(identity) }
+        signposter.endInterval("resize.deliver", interval, "queued=\(queued ? 1 : 0, privacy: .public)")
+        return queued
     }
 }
 

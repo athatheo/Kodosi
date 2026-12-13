@@ -559,10 +559,10 @@ fn encode_output(first_sequence: u64, chunks: &[Bytes]) -> Result<Vec<u8>> {
     // A smaller body is only useful when it also saves bytes after padding.
     #[cfg(feature = "host")]
     if size >= PACK_FROM {
-        let mut packed = vec![0; plain.len().min(FRAME_LIMIT)];
+        let limit = (plain.len() - 1) & !padding_mask(plain.len() - 1);
+        let mut packed = vec![0; limit.min(FRAME_LIMIT)];
         if let Some(used) =
             packing::pack_output(&plain[OUTPUT_HEADER..], &mut packed[OUTPUT_HEADER..])?
-            && padded(OUTPUT_HEADER + used) < padded(plain.len())
         {
             packed.truncate(OUTPUT_HEADER + used);
             packed[OUTPUT_HEADER - 1] = 1;
@@ -607,13 +607,17 @@ fn decode_output(body: &[u8]) -> Result<Frame> {
 }
 
 pub(crate) fn padded(length: usize) -> usize {
+    let mask = padding_mask(length);
+    (length + mask) & !mask
+}
+
+fn padding_mask(length: usize) -> usize {
     if length <= 1024 {
-        return length.div_ceil(64) * 64;
+        return 63;
     }
     let exponent = length.ilog2();
     let bits = exponent.bit_width();
-    let mask = (1usize << (exponent - bits)) - 1;
-    (length + mask) & !mask
+    (1usize << (exponent - bits)) - 1
 }
 
 fn u24(value: usize) -> Result<[u8; 3]> {

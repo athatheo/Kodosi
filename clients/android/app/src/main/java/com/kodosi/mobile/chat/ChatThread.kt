@@ -194,18 +194,6 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
     }
 }
 
-private fun showsNow(view: ChatView, rows: List<ChatRow>): Boolean {
-    if (view.state != ChatState.WORKING || view.asks.isNotEmpty()) return false
-    return rows.none { row ->
-        when (val kind = row.kind) {
-            is ChatRow.Kind.Answer -> kind.live && (view.now == null || view.now == ChatNow.Writing)
-            is ChatRow.Kind.Plan -> kind.live
-            is ChatRow.Kind.Reasoning -> kind.live && (view.now == null || view.now == ChatNow.Thinking)
-            else -> false
-        }
-    }
-}
-
 @Composable
 internal fun ChatThread(
     view: ChatView,
@@ -226,7 +214,7 @@ internal fun ChatThread(
     val starting = remember(view.queued) { view.queued.firstOrNull { it.starting } }
     val rows = remember(view.items, view.working, starting) { ChatRow.rows(view.items, view.working, starting) }
     val working = view.state == ChatState.WORKING
-    val now = showsNow(view, rows)
+    val now = view.now != null
     val entries = remember(rows, me, working, now) { entries(rows, me, working, now) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = entries.size)
     val following = rememberEndFollowing(list, entries.size)

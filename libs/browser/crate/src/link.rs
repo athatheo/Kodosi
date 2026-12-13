@@ -8,7 +8,7 @@ pub const AS_ROOT: i32 = 73;
 
 pub const MOST_ICON: usize = 12 * 1024;
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 const FRAME_HEADER: usize = 8 + 1 + 1 + 8;
 const KEY: u8 = 1;
@@ -210,7 +210,6 @@ pub enum FromEngine {
     Layer {
         window: i64,
         context: u32,
-        #[serde(default)]
         revision: u32,
     },
     NoLayer {

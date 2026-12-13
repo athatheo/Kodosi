@@ -701,36 +701,35 @@ impl Conversation {
     }
 
     pub(super) fn window(&self) -> (Vec<DosiItem>, bool) {
-        let mut bytes = 0;
-        let mut window = Vec::new();
-        for item in self.shown().map(|entry| &entry.item).rev() {
-            let size = size(item);
-            if window.len() == WINDOW_ITEMS || (!window.is_empty() && bytes + size > WINDOW_BYTES) {
-                break;
-            }
-            bytes += size;
-            window.push(item.clone());
-        }
-        let earlier = window.len() < self.shown().count();
-        window.reverse();
-        (window, earlier)
+        let page = history(self.shown().rev(), WINDOW_ITEMS);
+        (page.items, page.earlier)
     }
 
     pub(super) fn page(&self, before: &str) -> DosiPage {
-        let shown = self.shown().collect::<Vec<_>>();
-        let end = shown
-            .iter()
-            .position(|entry| entry.item.id == before)
-            .unwrap_or(0);
-        let start = end.saturating_sub(PAGE_ITEMS);
-        DosiPage {
-            items: shown[start..end]
-                .iter()
-                .map(|entry| entry.item.clone())
-                .collect(),
-            earlier: start > 0,
-        }
+        let older = self
+            .shown()
+            .rev()
+            .skip_while(|entry| entry.item.id != before)
+            .skip(1);
+        history(older, PAGE_ITEMS)
     }
+}
+
+fn history<'a>(newest_first: impl Iterator<Item = &'a Entry>, limit: usize) -> DosiPage {
+    let mut items = Vec::new();
+    let mut bytes = 0;
+    let mut earlier = false;
+    for entry in newest_first {
+        let size = size(&entry.item);
+        if items.len() == limit || (!items.is_empty() && bytes + size > WINDOW_BYTES) {
+            earlier = true;
+            break;
+        }
+        bytes += size;
+        items.push(entry.item.clone());
+    }
+    items.reverse();
+    DosiPage { items, earlier }
 }
 
 fn size(item: &DosiItem) -> usize {

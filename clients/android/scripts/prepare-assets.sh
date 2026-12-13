@@ -39,5 +39,6 @@ if [[ $profile == dist || ! -f $stamp || $(<"$stamp") != "$key" ]]; then
 fi
 
 if [[ $with_talk_models -eq 1 ]]; then
-    python3 "$kodosi_root/scripts/dev/fetch-talk-models.py" --output-dir "$kodosi_android_dir/app/build/talk-models/talk" >/dev/null
+    python3 "$kodosi_root/scripts/dev/fetch-talk-models.py" --android-index \
+        --output-dir "$kodosi_android_dir/app/build/talk-models/talk" >/dev/null
 fi

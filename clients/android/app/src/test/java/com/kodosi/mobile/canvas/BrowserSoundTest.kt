@@ -10,13 +10,39 @@ class BrowserSoundTest {
         val packets = mutableListOf<Int>()
         var closed = false
 
-        override fun write(pcm: ShortArray): Boolean {
-            packets.add(pcm.first().toInt())
-            return true
+        override fun write(pcm: ShortArray, offset: Int): Int {
+            packets.add(pcm[offset].toInt())
+            return pcm.size - offset
         }
 
         override fun close() {
             closed = true
+        }
+    }
+
+    @Test
+    fun partialPlaybackResumesAtTheFirstUnwrittenSample() = runTest {
+        val played = mutableListOf<Short>()
+        val speaker = object : BrowserSound.Output {
+            var blocked = true
+
+            override fun write(pcm: ShortArray, offset: Int): Int {
+                if (offset > 0 && blocked) {
+                    blocked = false
+                    return 0
+                }
+                val end = minOf(pcm.size, offset + 128)
+                for (index in offset until end) played += pcm[index]
+                return end - offset
+            }
+
+            override fun close() = Unit
+        }
+        BrowserSound(7, this, { error("unexpected interruption") }) { speaker }.use { listener ->
+            val packet = ShortArray(960) { it.toShort() }
+            listener.receive(7, packet)
+            testScheduler.advanceUntilIdle()
+            assertEquals(packet.toList(), played)
         }
     }
 

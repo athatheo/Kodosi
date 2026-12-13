@@ -24,6 +24,8 @@ interface Line {
   forced: boolean;
   kind: "block" | "line" | "row";
   position: number;
+  // Hit-test wrapped text only when a page actually starts on this line.
+  point?: { left: number; top: number };
 }
 
 interface PageBreak {
@@ -52,9 +54,7 @@ function outsideHoles(rect: DOMRect, holes: readonly Hole[]): boolean {
   return !holes.some((hole) => rect.top >= hole.top && rect.bottom <= hole.top + hole.height + 1);
 }
 
-function textLines(element: HTMLElement, holes: readonly Hole[]): DOMRect[] {
-  const range = document.createRange();
-  range.selectNodeContents(element);
+function textLines(range: Range, holes: readonly Hole[]): DOMRect[] {
   const lines: DOMRect[] = [];
   for (const rect of range.getClientRects()) {
     if (rect.height === 0 || !outsideHoles(rect, holes)) continue;
@@ -65,7 +65,7 @@ function textLines(element: HTMLElement, holes: readonly Hole[]): DOMRect[] {
       lines.push(DOMRect.fromRect(rect));
     }
   }
-  return lines.length > 0 ? lines : [element.getBoundingClientRect()];
+  return lines;
 }
 
 class Measure {
@@ -82,6 +82,14 @@ class Measure {
   }
 
   natural(y: number): number {
+    // Adjacent ranges can share a line, including the line on either
+    // side of an inline page break. Never charge a later gap twice.
+    while (this.next > 0) {
+      const previous = this.holes[this.next - 1];
+      if (!previous || previous.top < y) break;
+      this.passed -= previous.height;
+      this.next -= 1;
+    }
     for (let hole = this.holes[this.next]; hole && hole.top < y; hole = this.holes[this.next]) {
       this.passed += hole.height;
       this.next += 1;
@@ -106,9 +114,10 @@ function linesOf(
     const common = { block: index, keepNext: rules.keepNext(block) };
     const leftOf = (left: number) => (left - root.left) / zoom;
     if (element instanceof HTMLTableElement) {
+      const rows = rowsOf(element);
       let at = offset + 1;
       block.forEach((row, _rowOffset, rowIndex) => {
-        const rect = rowsOf(element)[rowIndex]?.getBoundingClientRect();
+        const rect = rows[rowIndex]?.getBoundingClientRect();
         if (rect) {
           lines.push({
             ...common,
@@ -127,33 +136,61 @@ function linesOf(
       });
       return;
     }
-    const pageBreaks = [...element.querySelectorAll("[data-page-break]")].map(
-      (mark) => mark.getBoundingClientRect().bottom,
-    );
-    const rects = textLines(element, holes);
-    for (const [line, rect] of rects.entries()) {
-      const first = line === 0;
-      lines.push({
-        ...common,
-        top: measure.natural(rect.top),
-        bottom: measure.natural(rect.bottom),
-        left: leftOf(element.getBoundingClientRect().left),
-        first,
-        last: line === rects.length - 1,
-        forced: first
-          ? forceNext || rules.startsPage(block)
-          : pageBreaks.some((bottom) => rect.top >= bottom - 1),
-        kind: first ? "block" : "line",
-        position: first ? offset : -1,
-      });
-      forceNext = false;
-      if (!first) {
-        const position = view.posAtCoords({ left: rect.left + 1, top: rect.top + 1 });
-        const line = lines.at(-1);
-        if (line) line.position = position?.pos ?? offset + 1;
+    const box = element.getBoundingClientRect();
+    const left = leftOf(box.left);
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    let at = offset;
+    const addLines = (last: boolean, mark?: Element) => {
+      const rects = textLines(range, holes);
+      if (!rects.length && at === offset && last) rects.push(box);
+      const count = Math.max(1, rects.length);
+      for (let line = 0; line < count; line++) {
+        const first = at === offset && line === 0;
+        const rect = rects[line];
+        // A leading or consecutive break can have no line box. Measure
+        // only up to its own spacer, never through the rest of the paragraph.
+        const previous = lines.at(-1);
+        const top = rect
+          ? measure.natural(rect.top)
+          : !first && previous
+            ? previous.bottom
+            : measure.natural(box.top);
+        const gap = !rect ? mark?.nextElementSibling : null;
+        const bottom = rect
+          ? measure.natural(rect.bottom)
+          : gap?.classList.contains("page-break")
+            ? measure.natural(gap.getBoundingClientRect().top)
+            : top;
+        lines.push({
+          ...common,
+          top,
+          bottom,
+          left,
+          first,
+          last: last && line === count - 1,
+          forced: forceNext || (first && rules.startsPage(block)),
+          kind: first ? "block" : "line",
+          position: line === 0 ? at : Math.max(at, offset + 1),
+          ...(line && rect ? { point: { left: rect.left + 1, top: rect.top + 1 } } : {}),
+        });
+        forceNext = false;
       }
+    };
+    // A DOCX run can end a page in the middle of a visual line. Its next
+    // character starts a page even when the text still fits on that line.
+    for (const mark of element.querySelectorAll("[data-page-break]")) {
+      const after = view.posAtDOM(mark, 0) + 1;
+      const last = after === offset + 1 + block.content.size;
+      if (!last) range.setEndAfter(mark);
+      addLines(last, mark);
+      forceNext = true;
+      if (last) return;
+      at = after;
+      range.selectNodeContents(element);
+      range.setStartAfter(mark);
     }
-    forceNext = pageBreaks.some((bottom) => (rects.at(-1)?.bottom ?? 0) <= bottom + 1);
+    addLines(true);
   });
   return lines;
 }
@@ -173,7 +210,12 @@ function settle(lines: readonly Line[], at: number, pageTop: number): number {
   return index > 0 && (lines[index]?.top ?? 0) > pageTop ? index : at;
 }
 
-function planBreaks(lines: readonly Line[], page: PageShape, zoomedTop: number): PageBreak[] {
+function planBreaks(
+  view: EditorView,
+  lines: readonly Line[],
+  page: PageShape,
+  zoomedTop: number,
+): PageBreak[] {
   const room = page.height - page.top - page.bottom;
   const breaks: PageBreak[] = [];
   let pageTop = zoomedTop;
@@ -189,7 +231,9 @@ function planBreaks(lines: readonly Line[], page: PageShape, zoomedTop: number):
     const blank = room - (end.bottom - pageTop) + page.bottom;
     breaks.push({
       kind: start.kind,
-      position: start.position,
+      position: start.point
+        ? (view.posAtCoords(start.point)?.pos ?? start.position)
+        : start.position,
       end: blank,
       height: blank + PAGE_GAP + page.top - (start.top - end.bottom),
       left: start.left,
@@ -235,27 +279,47 @@ function spaceOf(pageBreak: PageBreak, width: number): HTMLElement {
 }
 
 function decorationOf(pageBreak: PageBreak, width: number): Decoration {
-  const name = [pageBreak.kind, pageBreak.height.toFixed(1), pageBreak.end.toFixed(1)].join("-");
+  const name = [pageBreak.kind, pageBreak.height, pageBreak.end, pageBreak.left, width].join("-");
   return Decoration.widget(pageBreak.position, () => spaceOf(pageBreak, width), {
     key: name,
+    pageBreak,
+    width,
     side: -1,
     ignoreSelection: true,
     stopEvent: () => true,
   });
 }
 
-function sameBreaks(left: readonly PageBreak[], right: readonly PageBreak[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((one, index) => {
-      const other = right[index];
-      return (
-        other !== undefined &&
-        other.position === one.position &&
-        other.kind === one.kind &&
-        Math.abs(other.height - one.height) < SAME_PIXELS
-      );
-    })
+export function pageDecorations(
+  doc: ProseNode,
+  current: DecorationSet,
+  planned: readonly PageBreak[],
+  width: number,
+): DecorationSet {
+  // The editor maps or drops widgets on edits. Their original positions can be stale
+  // even when the measured page breaks haven't moved.
+  const placed = current.find();
+  const same =
+    placed.length === planned.length &&
+    placed
+      .sort((a, b) => a.from - b.from)
+      .every((widget, index) => {
+        const before: PageBreak = widget.spec.pageBreak;
+        const next = planned[index];
+        return (
+          next !== undefined &&
+          widget.from === next.position &&
+          before.kind === next.kind &&
+          Math.abs(widget.spec.width - width) < SAME_PIXELS &&
+          Math.abs(before.left - next.left) < SAME_PIXELS &&
+          Math.abs(before.end - next.end) < SAME_PIXELS &&
+          Math.abs(before.height - next.height) < SAME_PIXELS
+        );
+      });
+  if (same) return current;
+  return DecorationSet.create(
+    doc,
+    planned.map((pageBreak) => decorationOf(pageBreak, width)),
   );
 }
 
@@ -264,14 +328,13 @@ export function pages(
   rules: BlockRules,
   paged: () => boolean,
 ): Plugin<DecorationSet> {
-  let current: PageBreak[] = [];
   const layOut = (view: EditorView) => {
     if (view.isDestroyed) return;
     const root = view.dom;
+    const current = pagesKey.getState(view.state) ?? DecorationSet.empty;
     if (!paged()) {
       root.style.paddingBottom = "";
-      if (current.length === 0) return;
-      current = [];
+      if (current === DecorationSet.empty) return;
       view.dispatch(
         view.state.tr.setMeta(pagesKey, DecorationSet.empty).setMeta("addToHistory", false),
       );
@@ -282,14 +345,12 @@ export function pages(
       .map((space) => space.getBoundingClientRect())
       .map(({ top, height }) => ({ top, height }));
     const lines = linesOf(view, rules, holes, zoom);
-    const planned = planBreaks(lines, page, page.top);
+    const planned = planBreaks(view, lines, page, page.top);
     const tail = planned.pop();
-    if (tail) root.style.paddingBottom = `${Math.max(0, tail.height)}px`;
-    if (sameBreaks(planned, current)) return;
-    current = planned;
     const width = root.getBoundingClientRect().width / zoom;
-    const decorations = planned.map((pageBreak) => decorationOf(pageBreak, width));
-    const set = DecorationSet.create(view.state.doc, decorations);
+    if (tail) root.style.paddingBottom = `${Math.max(0, tail.height)}px`;
+    const set = pageDecorations(view.state.doc, current, planned, width);
+    if (set === current) return;
     view.dispatch(view.state.tr.setMeta(pagesKey, set).setMeta("addToHistory", false));
   };
   return new Plugin<DecorationSet>({

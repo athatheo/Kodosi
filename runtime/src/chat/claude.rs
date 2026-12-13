@@ -50,7 +50,7 @@ pub(super) struct Claude {
     held: bool,
     changing: Option<HashMap<String, String>>,
     linked: bool,
-    awaiting_session: bool,
+    awaiting_session: Option<&'static str>,
     conversation: String,
     model: Option<String>,
     ways: Ways,
@@ -202,7 +202,7 @@ impl Claude {
         };
         show_state(
             chat,
-            self.linked && !self.awaiting_session,
+            self.linked && self.awaiting_session.is_none(),
             self.compacting || self.turn.is_some(),
             now,
         );
@@ -254,8 +254,23 @@ impl Claude {
         let conversation = text(event, "session");
         let replaced = (!self.conversation.is_empty() && self.conversation != conversation)
             || event.get("rewound").and_then(Value::as_bool) == Some(true);
-        self.awaiting_session = false;
+        let switching = self.awaiting_session.take();
         let closed = if replaced {
+            // The session hook can finish before command.run resolves. A
+            // matching transition confirms just that slash command, even
+            // when its "did" arrives behind the new session's greeting.
+            if let Some(command) = switching
+                && !conversation.is_empty()
+                && let Some(handed) = self.handed.iter().find(|handed| {
+                    handed.text.split_whitespace().next() == Some(command)
+                        && chat
+                            .queued()
+                            .iter()
+                            .any(|queued| queued.id == handed.queued && !queued.literal)
+                })
+            {
+                chat.unqueue(&handed.queued);
+            }
             self.handed.clear();
             chat.return_pending();
             self.renew(chat)
@@ -1064,7 +1079,11 @@ impl Claude {
         if matches!(reason, "clear" | "resume") {
             // The hook remains connected until it reports the next session ID.
             let closed = self.renew(chat);
-            self.awaiting_session = true;
+            self.awaiting_session = Some(if reason == "clear" {
+                "/clear"
+            } else {
+                "/resume"
+            });
             return closed;
         }
         self.relinked(chat);
@@ -1427,7 +1446,7 @@ impl Agent for Claude {
     }
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
-        if !self.linked || self.awaiting_session || self.held {
+        if !self.linked || self.awaiting_session.is_some() || self.held {
             return Vec::new();
         }
         let mut commands = Vec::new();

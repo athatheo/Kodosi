@@ -12,10 +12,21 @@
     element.style.height = "100vh";
     const view = views.mount(element, { kind, theme: look() });
     dark.addEventListener("change", () => view.restyle(look()));
+    const headers = { "x-document-channel": String(frames.id) };
     let sent = Promise.resolve();
+    let connected = true;
     view.attach({
       send(frame) {
-        sent = sent.then(() => invoke("send", frame)).catch(console.error);
+        sent = sent.then(async () => {
+          if (!connected) return;
+          try {
+            await invoke("send", frame, { headers });
+          } catch (error) {
+            connected = false;
+            view.detach();
+            console.error(error);
+          }
+        });
       },
       onMessage(handler) {
         receive = handler;

@@ -300,10 +300,17 @@ ColumnLayout {
 
                 Layout.fillWidth: true
                 enabled: !allSites.checked
-                placeholderText: "example.com"
+                placeholderText: qsTr("Exact domain (example.com)")
                 objectName: "settings.browser.domain"
                 Accessible.id: objectName
-                Accessible.name: qsTr("Domain")
+                Accessible.name: placeholderText
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 330
+                color: KodosiTheme.inkMuted
+                text: qsTr("Copying just mail.example.com excludes sign-ins for example.com.")
+                wrapMode: Text.WordWrap
             }
             RowLayout {
                 PlainLabel {
