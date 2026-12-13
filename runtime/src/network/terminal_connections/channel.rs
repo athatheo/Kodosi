@@ -214,14 +214,17 @@ impl<T: Transport> Channel<T> {
     }
 
     pub(super) async fn send(&mut self, frame: &Frame) -> Result<usize> {
+        self.send_encoded(frame.encode()?).await
+    }
+
+    pub(super) async fn send_encoded(&mut self, encoded: Vec<u8>) -> Result<usize> {
         self.flush().await?;
-        let size = self.queue(frame)?;
+        let size = self.queue(encoded)?;
         self.flush().await?;
         Ok(size)
     }
 
-    pub(super) fn queue(&mut self, frame: &Frame) -> Result<usize> {
-        let encoded = frame.encode()?;
+    pub(super) fn queue(&mut self, encoded: Vec<u8>) -> Result<usize> {
         self.frames += 1;
         if self.frames >= KEY_FRAMES || self.keyed.elapsed() >= KEY_AGE {
             self.tls.refresh_traffic_keys().map_err(tls)?;

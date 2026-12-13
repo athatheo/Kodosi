@@ -122,8 +122,10 @@ impl Upload {
     }
 }
 
+type ControlReply = oneshot::Sender<Result<Value>>;
+
 struct Pending {
-    reply: oneshot::Sender<Result<Value>>,
+    reply: ControlReply,
     deadline: tokio::time::Instant,
     closes: bool,
 }
@@ -592,6 +594,27 @@ impl<T: Transport> Viewer<T> {
         Ok(())
     }
 
+    // A bad request only fails its caller. A transport error ends the link.
+    async fn send_request(
+        &mut self,
+        frame: Frame,
+        reply: ControlReply,
+    ) -> Result<Option<ControlReply>> {
+        let encoded = match frame.encode() {
+            Ok(encoded) => encoded,
+            Err(error) => {
+                drop(reply.send(Err(error)));
+                return Ok(None);
+            }
+        };
+        drop(frame);
+        if let Err(error) = self.channel.send_encoded(encoded).await {
+            drop(reply.send(Err(invalid(error.to_string()))));
+            return Err(error);
+        }
+        Ok(Some(reply))
+    }
+
     async fn request(&mut self, request: RemoteRequest) -> Result<()> {
         match request {
             RemoteRequest::Checkpoint => {
@@ -619,16 +642,10 @@ impl<T: Transport> Viewer<T> {
                     heartbeat: self.heartbeat,
                     bytes: bytes.into(),
                 };
-                if let Err(error) = frame.encode() {
-                    drop(reply.send(Err(error)));
-                    return Ok(());
+                if let Some(reply) = self.send_request(frame, reply).await? {
+                    self.input_sent += length;
+                    drop(reply.send(Ok(Value::Null)));
                 }
-                if let Err(error) = self.channel.send(&frame).await {
-                    drop(reply.send(Err(invalid(error.to_string()))));
-                    return Err(error);
-                }
-                self.input_sent += length;
-                drop(reply.send(Ok(Value::Null)));
             }
             RemoteRequest::File {
                 file,
@@ -657,14 +674,9 @@ impl<T: Transport> Viewer<T> {
                     request_id,
                     control,
                 };
-                match frame.encode() {
-                    Ok(_) => {}
-                    Err(error) => {
-                        drop(reply.send(Err(error)));
-                        return Ok(());
-                    }
-                }
-                self.channel.send(&frame).await?;
+                let Some(reply) = self.send_request(frame, reply).await? else {
+                    return Ok(());
+                };
                 self.pending.insert(
                     request_id,
                     Pending {
