@@ -26,6 +26,7 @@ mod instance;
 #[cfg_attr(not(feature = "host"), path = "viewer_link.rs")]
 mod link;
 mod links;
+mod pending;
 mod picture;
 mod prose;
 mod stage;
