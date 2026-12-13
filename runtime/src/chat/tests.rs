@@ -169,8 +169,9 @@ impl Play {
         self.view.revision = update.revision;
         for change in &update.changes {
             match change {
-                ChatChange::Prepend { items } => {
-                    self.view.items.splice(..0, items.iter().cloned());
+                ChatChange::Insert { index, items } => {
+                    let index = *index as usize;
+                    self.view.items.splice(index..index, items.iter().cloned());
                 }
                 ChatChange::Item { item } => {
                     match self.view.items.iter_mut().find(|known| known.id == item.id) {
@@ -964,7 +965,7 @@ fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order(
 }
 
 #[test]
-fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
+fn codex_recovers_replies_between_live_commands_without_reordering_them() {
     let mut play = Play::codex(&[], &[]);
     let thread = play.agent.conversation().unwrap().to_owned();
     codex_note(
@@ -978,28 +979,63 @@ fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
             .iter()
             .any(|call| call["m"] == "thread/resume")
     );
+    let question = json!({"id":"q","type":"userMessage","content":[{"type":"text","text":"Check the files."}]});
+    let command =
+        |id| json!({"id":id,"type":"commandExecution","command":id,"status":"inProgress"});
+    let update = |id, text| json!({"id":id,"type":"agentMessage","phase":"commentary","text":text});
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"now"}}));
+    for item in [question.clone(), command("first"), command("second")] {
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"turnId":"now","item":item}),
+        );
+    }
     codex_note(
         &mut play,
-        "item/started",
-        json!({"turnId":"work","item":{
-            "type":"commandExecution","id":"command","command":"cat README","status":"inProgress"
-        }}),
+        "item/agentMessage/delta",
+        json!({"turnId":"now","itemId":"final","delta":"Both "}),
     );
+    let ids = play
+        .view
+        .items
+        .iter()
+        .map(|item| item.id.clone())
+        .collect::<Vec<_>>();
     play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{}}));
     let calls = play.agent.commands(&mut play.chat);
-    let page = calls
+    let request = calls
         .iter()
         .find(|call| call["m"] == "thread/turns/list")
         .unwrap();
-    play.take(&json!({"k":"reply","tag":page["tag"],"r":{"data":[
-        {"id":"work","status":"inProgress","items":[
-            {"id":"a","type":"agentMessage","phase":"commentary","text":"I’ll check the manual."},
-            {"id":"command","type":"commandExecution","command":"cat README"}
-        ]}
-    ]}}));
-    assert_eq!(play.answers(), ["I’ll check the manual."]);
-    assert_eq!(play.tools().len(), 1);
-    assert_eq!(play.tools()[0].state, ToolState::Running);
+    let page = json!({"k":"reply","tag":request["tag"],"r":{"data":[
+        {"id":"now","status":"inProgress","items":[question, update("a","Checking."), command("second"),
+            command("first"), update("b","I found two."), update("final","Both files.")]},
+        {"id":"old","status":"completed","items":[update("earlier","Previous.")]}
+    ]}});
+    play.take(&page);
+    play.take(&page);
+    assert_eq!(
+        play.answers(),
+        ["Previous.", "Checking.", "I found two.", "Both "]
+    );
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.people(), ["Check the files."]);
+    assert_eq!(play.tools().len(), 2);
+    assert!(
+        play.tools()
+            .iter()
+            .all(|tool| tool.state == ToolState::Running)
+    );
+    for (id, index) in ids.iter().zip([2, 4, 5, 7]) {
+        assert_eq!(play.view.items[index].id, *id);
+    }
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"turnId":"now","item":update("final","Both files.")}),
+    );
+    assert_eq!(play.answers().last(), Some(&"Both files."));
 }
 
 #[test]

@@ -329,7 +329,7 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     let writing = try #require(chat.writing("b"))
     chat.receive(Data(#"""
     {"update":{"revision":2,"changes":[
-        {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+        {"change":"insert","index":0,"items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
         {"change":"text","id":"b","text":" again"}
     ]}}
     """#.utf8))

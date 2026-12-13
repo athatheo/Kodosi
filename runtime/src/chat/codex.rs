@@ -264,8 +264,7 @@ impl Codex {
                     }
                     settings(chat, result);
                     self.saw_settings(result);
-                    // Live items can beat the resume reply. History only prepends
-                    // the missing prefix, stopping at the first known item.
+                    // Live events may already have delivered part of this page.
                     self.request_history(chat, name);
                 }
                 None => self.follows = Follows::No,
@@ -1585,14 +1584,14 @@ impl Codex {
         result: &Value,
         reverted_by: HashMap<String, ChatPerson>,
     ) {
-        // History races the subscription. Only fill the prefix before the first
-        // live item. Its text, outstanding prompts and client IDs stay intact.
+        // A prompt and a later command can both arrive before the reply
+        // between them. Use known rows as anchors without replaying them.
         let mut prior = Self {
             reverted_by,
             ..Self::default()
         };
         let mut current = false;
-        chat.prepend(|prefix| {
+        chat.restore_history(|history| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
             while let Some(turn) = turns.pop() {
                 let active = text(turn, "status") == "inProgress";
@@ -1606,15 +1605,19 @@ impl Codex {
                     .as_u64()
                     .unwrap_or_default()
                     .saturating_mul(1000);
+                let mut overlap = false;
                 for item in list(turn, "items") {
-                    if self.items.contains_key(text(item, "id")) {
-                        return;
+                    if let Some(shown) = self.items.get(text(item, "id")) {
+                        history.after(shown);
+                        overlap = true;
+                        continue;
                     }
                     let at = item["startedAtMs"].as_u64().unwrap_or(at);
                     let done = !active || text(item, "status") != "inProgress";
-                    prior.item(prefix, item, at, done);
+                    prior.item(&mut history.chat, item, at, done);
                 }
-                if active
+                if overlap
+                    || active
                     || self.last_ended.as_deref() == Some(id)
                     || self
                         .turn
@@ -1636,8 +1639,8 @@ impl Codex {
                 let ended = turn["completedAt"]
                     .as_u64()
                     .map_or(at, |seconds| seconds.saturating_mul(1000));
-                stop_open(prefix);
-                prior.end_turn(prefix, turn, ended);
+                stop_open(&mut history.chat);
+                prior.end_turn(&mut history.chat, turn, ended);
                 prior.last_ended = words(turn, "id");
             }
         });

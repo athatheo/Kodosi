@@ -165,7 +165,8 @@ pub struct ChatClip {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "change", rename_all = "camelCase")]
 pub enum ChatChange {
-    Prepend {
+    Insert {
+        index: u32,
         items: Vec<ChatItem>,
     },
     Item {
