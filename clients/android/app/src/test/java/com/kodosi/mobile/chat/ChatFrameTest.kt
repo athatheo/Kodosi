@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -582,8 +583,11 @@ class ChatFrameTest {
             return ChatRow.rows(view.items, view.working)
         }
         next()
+        assertNull(chat.view.value.now)
         val live = next()
+        assertEquals(ChatNow.Retrying, chat.view.value.now)
         val closed = next()
+        assertNull(chat.view.value.now)
         assertEquals(closed, next())
         val order = listOf("intro", "work.first", "middle", "work.third")
         assertEquals(order, live.map { it.id })

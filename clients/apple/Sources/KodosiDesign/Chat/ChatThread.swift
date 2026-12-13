@@ -84,16 +84,8 @@ struct ChatThread: View {
         let rows = ChatRow.rows(chat.items, live: chat.working, starting: starting)
         let candidates = finding && !query.isEmpty ? rows.flatMap { $0.matches(query, includeLive: true) } : []
         ChatTranscript(chat: chat, agent: agent, me: me,
-                       turns: ChatTurn.turns(rows, now: showsNow(rows)), starting: starting?.id,
+                       turns: ChatTurn.turns(rows, now: chat.now != nil), starting: starting?.id,
                        candidates: candidates, wantsNextTurn: $wantsNextTurn, finding: $finding, query: $query)
-    }
-
-    private func showsNow(_ rows: [ChatRow]) -> Bool {
-        guard chat.working, chat.asks.isEmpty else { return false }
-        switch rows.last?.kind {
-        case let .answer(_, live, _), let .plan(_, live, _), let .reasoning(_, live): return !live
-        default: return true
-        }
     }
 }
 

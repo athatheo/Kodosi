@@ -130,6 +130,7 @@ pub(super) struct Chat {
     turn_since: u64,
     state: ChatState,
     now: Option<ChatNow>,
+    published: (ChatState, Option<ChatNow>),
     facts: ChatFacts,
     items: Vec<ChatItem>,
     activity: Activity,
@@ -169,7 +170,7 @@ impl Chat {
             destination: self.destination.clone(),
             revision: self.revision,
             state: self.state,
-            now: self.now.clone(),
+            now: self.status().cloned(),
             facts: self.facts.clone(),
             items: self.items.clone(),
             asks: self.shown_asks(),
@@ -183,7 +184,8 @@ impl Chat {
     }
 
     pub(super) fn only_grew(&self) -> bool {
-        !self.changes.is_empty()
+        self.state == self.published.0
+            && !self.changes.is_empty()
             && self.changes.iter().all(|change| {
                 matches!(
                     change,
@@ -193,6 +195,17 @@ impl Chat {
     }
 
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
+        // A row can start or finish showing progress without a provider
+        // state change. Decide once after folding the whole batch.
+        let now = self.status();
+        if self.state != self.published.0 || now != self.published.1.as_ref() {
+            let now = now.cloned();
+            self.published = (self.state, now.clone());
+            self.changes.push(ChatChange::State {
+                state: self.state,
+                now,
+            });
+        }
         if self.changes.is_empty() {
             return None;
         }
@@ -954,10 +967,54 @@ impl Chat {
             self.turn_since = self.revision + 1;
         }
         self.state = state;
-        self.now.clone_from(&now);
-        self.changes
-            .retain(|change| !matches!(change, ChatChange::State { .. }));
-        self.changes.push(ChatChange::State { state, now });
+        self.now = now;
+    }
+
+    // A live reply, thought or plan is its own progress indicator. Keep
+    // unrelated work visible even when the previous stream is still open.
+    fn status(&self) -> Option<&ChatNow> {
+        if self.state != ChatState::Working || !self.asks.is_empty() {
+            return None;
+        }
+        let now = self.now.as_ref();
+        if matches!(
+            now,
+            Some(ChatNow::Retrying | ChatNow::Waiting | ChatNow::Compacting)
+        ) {
+            return now;
+        }
+        if let Some(ChatItem {
+            id,
+            body: ChatBody::Tool { tool },
+            ..
+        }) = self.items.last()
+            && tool.state.is_open()
+            && tool.state != ToolState::Asking
+            && matches!(&tool.detail, Some(ToolDetail::Plan { text }) if !text.is_empty())
+            && (now.is_none() || matches!(now, Some(ChatNow::Tool { item }) if item == id))
+        {
+            return None;
+        }
+        if matches!(now, Some(ChatNow::Tool { .. })) {
+            return now;
+        }
+        for item in self.items.iter().rev() {
+            match &item.body {
+                ChatBody::Person { .. } | ChatBody::Turn { .. } | ChatBody::Note { .. } => break,
+                ChatBody::Text { live: true, .. }
+                    if matches!(now, None | Some(ChatNow::Writing)) =>
+                {
+                    return None;
+                }
+                ChatBody::Reasoning { text, live: true }
+                    if !text.is_empty() && matches!(now, None | Some(ChatNow::Thinking)) =>
+                {
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        now.or(Some(&ChatNow::Thinking))
     }
 
     pub(super) fn has_reset(&self) -> bool {
@@ -975,7 +1032,6 @@ impl Chat {
                 change,
                 ChatChange::Facts { .. }
                     | ChatChange::Queued { .. }
-                    | ChatChange::State { .. }
                     | ChatChange::Commands { .. }
                     | ChatChange::Settings { .. }
                     | ChatChange::Peers { .. }

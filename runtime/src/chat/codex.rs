@@ -819,6 +819,16 @@ impl Codex {
         }
     }
 
+    // Joining an active thread can miss both start events. Only an accepted
+    // foreground stream identifies the turn. Old commands may still be writing.
+    fn identify_stream(&mut self, params: &Value) {
+        if let Some(turn) = &mut self.turn
+            && turn.id.is_none()
+        {
+            turn.id = words(params, "turnId");
+        }
+    }
+
     fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value, at: u64) {
         let id = text(params, "itemId");
         let more = text(params, "delta");
@@ -835,11 +845,13 @@ impl Codex {
             }
             ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
             ("item/agentMessage/delta", None) if self.turn.is_some() => {
+                self.identify_stream(params);
                 let shown = chat.push(at, answer(more, true));
                 remember(&mut self.items, chat, id, shown);
                 self.now = Some(ChatNow::Writing);
             }
             ("item/plan/delta", None) if self.turn.is_some() => {
+                self.identify_stream(params);
                 let shown = chat.push(at, plan(more, false));
                 remember(&mut self.items, chat, id, shown.clone());
                 self.now = Some(ChatNow::Tool { item: shown });
@@ -877,6 +889,7 @@ impl Codex {
             }
             chat.write(shown, more);
         } else {
+            self.identify_stream(params);
             let shown = chat.push(at, reasoning(more, true));
             remember(&mut self.items, chat, id, shown);
         }

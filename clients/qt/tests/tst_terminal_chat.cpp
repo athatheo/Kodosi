@@ -196,6 +196,7 @@ private slots:
             { QStringLiteral("note"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("reverted") } } } });
         const auto frame = snapshot(1, QStringLiteral("working"), { words(QStringLiteral("one"), QStringLiteral("Earlier.")), note });
         open.frame(QJsonDocument::fromJson(frame).object());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"state","state":"working","now":{"kind":"thinking"}}]}})").object());
         const auto lines = open.chat->lines();
         const auto marker = line(lines, QStringLiteral("note"));
         QCOMPARE(marker.value(QStringLiteral("note")).toString(), QStringLiteral("reverted"));
@@ -541,7 +542,9 @@ private slots:
         QVERIFY(replay.open(QIODevice::ReadOnly));
         const auto next = [&] { open.frame(QJsonDocument::fromJson(replay.readLine()).object()); };
         next();
+        QVERIFY(line(open.chat->lines(), QStringLiteral("now")).isEmpty());
         next();
+        QCOMPARE(line(open.chat->lines(), QStringLiteral("now")).value(QStringLiteral("words")).toString(), QStringLiteral("retrying"));
         const auto check = [&open](bool live) {
             const auto lines = open.chat->lines();
             QVERIFY(lines.size() >= 4);

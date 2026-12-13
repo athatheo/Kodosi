@@ -1937,13 +1937,7 @@ void SessionChat::shape()
     }
     if (m_opened.removeIf([&expandable](const QString& id) { return !expandable.contains(id); }))
         emit openedChanged();
-    const auto now = text(m_chat->now, "kind");
-    const bool reporting = std::ranges::any_of(folded, [&now](const Row& row) {
-        return row.live && (row.kind == QStringLiteral("plan")
-            || (row.kind == QStringLiteral("answer") && (now.isEmpty() || now == QStringLiteral("writing")))
-            || (row.kind == QStringLiteral("reasoning") && (now.isEmpty() || now == QStringLiteral("thinking"))));
-    });
-    if (live && m_chat->asks.isEmpty() && !reporting)
+    if (!m_chat->now.isEmpty())
         lines.append(QVariantMap { { QStringLiteral("id"), QStringLiteral("now") }, { QStringLiteral("kind"), QStringLiteral("now") },
             { QStringLiteral("agents"), true }, { QStringLiteral("lead"), !agentBefore }, { QStringLiteral("at"), 0 },
             { QStringLiteral("words"), nowWords() } });
