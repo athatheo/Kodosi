@@ -1,93 +1,50 @@
 import Foundation
 import KodosiBridge
-import Synchronization
 
-public final class ResizeDeliveryState: Sendable {
-    private struct PendingResize: Sendable {
-        let key: String
-        let request: TerminalResizeIdentity
-        let admittedAt: SuspendingClock.Instant
-    }
+/// The most recent grid supersedes every earlier request, even when the
+/// host finishes an older resize after the user has changed the window again.
+@MainActor
+final class ResizeDeliveryState {
+    private var latest: TerminalResizeIdentity?
+    /// A matching acknowledgement removes the lease but keeps the applied size.
+    private var pendingUntil: SuspendingClock.Instant?
 
-    private struct State: Sendable {
-        var applied = ""
-        var pending: [String: PendingResize] = [:]
-    }
-
-    private static let pendingLease = Duration.seconds(5)
-
-    private let state = Mutex(State())
-
-    public init() {}
-
-    public func begin(_ request: TerminalResizeIdentity, key: String) -> TerminalResizeIdentity? {
-        let now = SuspendingClock.now
-        return state.withLock {
-            $0.pending = $0.pending.filter {
-                $0.value.admittedAt.duration(to: now) < Self.pendingLease
-            }
-            let latest = $0.pending.values.max { $0.admittedAt < $1.admittedAt }
-            guard latest?.key != key,
-                  latest != nil || key != $0.applied
-            else { return nil }
-            $0.pending[request.requestId] = PendingResize(
-                key: key,
-                request: request,
-                admittedAt: now,
-            )
-            return request
+    func begin(_ request: TerminalResizeIdentity, at now: SuspendingClock.Instant = .now) -> Bool {
+        if let latest, latest.hasSameTarget(as: request),
+           pendingUntil.map({ now < $0 }) ?? true
+        {
+            return false
         }
+        latest = request
+        pendingUntil = now + .seconds(5)
+        return true
     }
 
-    public func queued(_ request: TerminalResizeIdentity, accepted: Bool) {
-        guard !accepted else { return }
-        _ = reject(request)
+    func apply(_ result: TerminalResizeIdentity) -> Bool {
+        guard pendingUntil != nil, latest == result else { return false }
+        pendingUntil = nil
+        return true
     }
 
     @discardableResult
-    public func apply(_ result: TerminalResizeIdentity) -> Bool {
-        state.withLock {
-            guard let pending = $0.pending[result.requestId],
-                  pending.request == result
-            else { return false }
-            $0.applied = pending.key
-            $0.pending.removeValue(forKey: result.requestId)
-            return true
-        }
+    func reject(_ result: TerminalResizeIdentity) -> Bool {
+        guard pendingUntil != nil, latest == result else { return false }
+        reset()
+        return true
     }
 
-    @discardableResult
-    public func reject(_ result: TerminalResizeIdentity) -> Bool {
-        state.withLock {
-            guard let pending = $0.pending[result.requestId],
-                  pending.request == result
-            else { return false }
-            $0.applied = ""
-            $0.pending.removeValue(forKey: result.requestId)
-            return true
-        }
-    }
-
-    public func reset() {
-        state.withLock {
-            $0.applied = ""
-            $0.pending.removeAll()
-        }
+    func reset() {
+        pendingUntil = nil
+        latest = nil
     }
 }
 
-public final class TerminalResizeAuthorityCell: Sendable {
-    private let value: Mutex<Bool>
-
-    public init(_ value: Bool) {
-        self.value = Mutex(value)
-    }
-
-    public var isAllowed: Bool {
-        value.withLock { $0 }
-    }
-
-    public func update(_ newValue: Bool) {
-        value.withLock { $0 = newValue }
+private extension TerminalResizeIdentity {
+    func hasSameTarget(as other: Self) -> Bool {
+        expectedRuntimeIncarnationId == other.expectedRuntimeIncarnationId &&
+            subscriptionId == other.subscriptionId && subscriptionGeneration == other.subscriptionGeneration &&
+            surfaceGeneration == other.surfaceGeneration && cols == other.cols && rows == other.rows &&
+            widthPixels == other.widthPixels && heightPixels == other.heightPixels &&
+            cellWidthPixels == other.cellWidthPixels && cellHeightPixels == other.cellHeightPixels
     }
 }
