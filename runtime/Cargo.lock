@@ -3243,9 +3243,9 @@ dependencies = [
 
 [[package]]
 name = "ptts"
-version = "0.8.4"
+version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "240ba72efa3fd37bd93e07fe8a12f85e4defb69f33d45d7e939edbb8b0df97d0"
+checksum = "06dbbaec5670cc0614325dde541fbcf1dec3556e66eee7a1b10bf27c0764cb00"
 dependencies = [
  "ebur128",
  "rand 0.9.5",

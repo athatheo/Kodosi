@@ -12,6 +12,7 @@ use std::{
 use super::cue::Cue;
 use ptts::{
     checkpoint::{Checkpoint, ResolveOptions},
+    loader::DEFAULT_VOICE_FILE,
     preprocess::Lang,
     synth::{DeviceKind, Quant, SpeechOptions},
 };
@@ -293,11 +294,12 @@ fn speak(
             weights: None,
         },
     )?;
-    let mut voice = checkpoint
+    // Require the bundled embedding. Optional registration can silently change Dosi's voice.
+    let voice = checkpoint
         .builder(Lang::En)
         .device(DeviceKind::Cpu)
+        .add_voice("default", models.join(DEFAULT_VOICE_FILE))
         .build()?;
-    checkpoint.register_voices(&mut voice);
     let session = voice.session_default(&SpeechOptions::default())?;
     let mut pace = Pace::default();
     while let Some(order) = orders.next() {
