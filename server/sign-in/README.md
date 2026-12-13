@@ -42,10 +42,13 @@ Realm configuration:
 
 ## Local development
 
-Requires [Node.js](https://nodejs.org) 22.12+ and Docker. `python3 ../../scripts/dev/bun.py` prints the
-path of the Bun pinned in [.bun-version](../../.bun-version), installing it into `.tools/bun/` first;
-the commands below and `./keycloak.sh` use that Bun.
+Use Docker and [Node.js](https://nodejs.org) 22.12 or newer. To match the nightly build,
+use the LTS version in [.node-version](.node-version).
+`python3 ../../scripts/dev/bun.py` installs the version of Bun pinned in
+[.bun-version](../../.bun-version) into `.tools/bun/` and prints its path.
+The commands below and `./keycloak.sh` use that Bun.
 
+- `"$(python3 ../../scripts/dev/bun.py)" ci` installs the locked dependencies.
 - `"$(python3 ../../scripts/dev/bun.py)" run dev`: preview every page with mock data at
   `http://localhost:3184`. Use `?scene=<name>` for a single page, `?sheet=0,12` for a 12-up
   contact sheet, and `?lang=de` for localization (using Keycloak's language tags, e.g. `zh-CN` for
