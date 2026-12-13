@@ -1,20 +1,48 @@
 .peer-caret {
-  position: relative;
+  anchor-name: --peer;
+  anchor-scope: --peer;
+  -webkit-user-select: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Keep the dark-page filter on the ink. A filter on the anchor itself
+   would leave the label only the width of the caret. */
+.peer-caret::before {
   margin: 0 -1px;
   border-left: 2px solid;
+  content: "";
 }
 
 .peer-caret > span {
   position: absolute;
-  top: -1.4em;
-  left: -2px;
+  position-anchor: --peer;
+  position-try-fallbacks: flip-inline;
+  top: anchor(top);
+  left: anchor(left);
+  box-sizing: border-box;
+  max-width: min(16em, 46%);
+  overflow: hidden;
   padding: 0 4px;
-  border-radius: 3px 3px 3px 0;
+  border-radius: 3px;
   color: #ffffff;
   font:
     600 10px / 1.4 system-ui,
     sans-serif;
   text-indent: 0;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
+  transform: translateY(-100%);
+}
+
+@supports not ((anchor-scope: --peer) and (position-try-fallbacks: flip-inline)) {
+  .peer-caret {
+    position: relative;
+  }
+
+  .peer-caret > span {
+    top: 0;
+    left: 0;
+    max-width: min(12em, 35vw);
+  }
 }

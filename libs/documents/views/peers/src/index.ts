@@ -53,7 +53,8 @@ const peerKey = new PluginKey<Peers>("peers");
 function caretFor(name: string, color: string): HTMLElement {
   const caret = document.createElement("span");
   caret.className = "peer-caret";
-  caret.style.borderColor = color;
+  caret.style.color = color;
+  caret.setAttribute("aria-hidden", "true");
   const label = caret.appendChild(document.createElement("span"));
   label.textContent = name;
   label.style.background = color;
