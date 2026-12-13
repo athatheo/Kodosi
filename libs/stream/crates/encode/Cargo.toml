@@ -31,5 +31,9 @@ yuv = { version = "0.8.21", features = ["professional_mode"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"
 
+[target.'cfg(all(target_os = "linux", target_pointer_width = "64"))'.dependencies]
+mini-cuda = "0.2.2"
+mini-nvcodec = "0.2.1"
+
 [lints]
 workspace = true

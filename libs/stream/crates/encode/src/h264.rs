@@ -16,12 +16,16 @@ use openh264_sys2::{
 use stream::{Codec, Encoded, FrameKind, Region};
 
 use crate::{
-    FRAME_RATE, Output, Pace, RETRY, due,
+    Output, Pace, RETRY, due,
     pixels::{self, Pixels, Shared},
     refine::{Cleanup, Convergence, PASS_EVERY, STILL, frame_budget},
     retry_after,
 };
 
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+mod nvenc;
+
+#[derive(Default)]
 struct Planes {
     luma: Vec<u8>,
     blue: Vec<u8>,
@@ -31,15 +35,20 @@ struct Planes {
 }
 
 impl Planes {
+    #[cfg(test)]
     fn new(width: usize, height: usize) -> Self {
+        let mut planes = Self::default();
+        planes.resize(width, height);
+        planes
+    }
+
+    fn resize(&mut self, width: usize, height: usize) {
         let chroma = (width / 2) * (height / 2);
-        Self {
-            luma: vec![16; width * height],
-            blue: vec![128; chroma],
-            red: vec![128; chroma],
-            width,
-            height,
-        }
+        self.width = width;
+        self.height = height;
+        self.luma.resize(width * height, 16);
+        self.blue.resize(chroma, 128);
+        self.red.resize(chroma, 128);
     }
 
     fn read(&mut self, bgra: &[u8]) -> Result<(), yuv::YuvError> {
@@ -78,20 +87,103 @@ impl Planes {
     }
 }
 
-struct Running {
-    encoder: H264,
-    planes: Planes,
-    pace: Pace,
+enum Compressor {
+    Software {
+        encoder: H264,
+        pace: Pace,
+    },
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    Nvidia(Box<nvenc::Session>),
+}
+
+impl Compressor {
+    fn start(_picture: &Pixels, bitrate: u32, pace: Pace) -> Option<Self> {
+        #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+        if let Some(session) = nvenc::Session::open(_picture.width, _picture.height, bitrate, pace)
+        {
+            return Some(Self::Nvidia(session));
+        }
+        Some(Self::Software {
+            encoder: software(bitrate, pace)?,
+            pace,
+        })
+    }
+
+    fn resize(&mut self, _picture: &Pixels, _bitrate: u32, _pace: Pace) -> bool {
+        match self {
+            Self::Software { .. } => false,
+            #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+            Self::Nvidia(session) => {
+                session.resize(_picture.width, _picture.height, _bitrate, _pace)
+            }
+        }
+    }
+
+    fn bitrate(&mut self, from: u32, to: u32) -> bool {
+        match self {
+            Self::Software { encoder, .. } => set_bitrate(encoder, from, to),
+            // NVENC takes frame rate and bitrate in a single reconfiguration before submission.
+            #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+            Self::Nvidia(_) => true,
+        }
+    }
+
+    fn encode(
+        &mut self,
+        planes: &Planes,
+        pace: Pace,
+        key: bool,
+        _bitrate: u32,
+        _fresh: bool,
+    ) -> Result<(Vec<u8>, bool), String> {
+        match self {
+            Self::Software {
+                encoder,
+                pace: current,
+            } => {
+                if *current != pace && set_frame_rate(encoder, pace) {
+                    *current = pace;
+                }
+                packet(encoder, planes, key)
+            }
+            #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+            Self::Nvidia(session) => {
+                if let Some(frame) = session.encode(planes, pace, key, _bitrate, _fresh) {
+                    return Ok(frame);
+                }
+                // Keep this very picture, even if it is a retry and capture has gone idle.
+                // A new IDR replaces the receiver's old sequence and reference pictures.
+                let mut encoder =
+                    software(_bitrate, pace).ok_or("software fallback failed to start")?;
+                let frame = packet(&mut encoder, planes, true)?;
+                *self = Self::Software { encoder, pace };
+                Ok(frame)
+            }
+        }
+    }
+}
+
+fn packet(encoder: &mut H264, planes: &Planes, key: bool) -> Result<(Vec<u8>, bool), String> {
+    if key {
+        encoder.force_intra_frame();
+    }
+    let stream = encoder
+        .encode(&planes.slices())
+        .map_err(|error| error.to_string())?;
+    Ok((
+        stream.to_vec(),
+        matches!(stream.frame_type(), FrameType::IDR | FrameType::I),
+    ))
 }
 
 fn hertz(frame_rate: u32) -> f32 {
     f32::from(u16::try_from(frame_rate).unwrap_or(u16::MAX))
 }
 
-fn start(width: usize, height: usize, bitrate: u32) -> Option<Running> {
+fn software(bitrate: u32, pace: Pace) -> Option<H264> {
     let config = EncoderConfig::new()
         .bitrate(BitRate::from_bps(bitrate))
-        .max_frame_rate(FrameRate::from_hz(hertz(FRAME_RATE)))
+        .max_frame_rate(FrameRate::from_hz(hertz(pace.frame_rate())))
         .usage_type(UsageType::ScreenContentRealTime)
         .adaptive_quantization(false)
         .background_detection(false)
@@ -101,12 +193,7 @@ fn start(width: usize, height: usize, bitrate: u32) -> Option<Running> {
         // OpenH264's screen-content mode turns a min QP of 0 into 26..35, capping text near 43 dB.
         .qp(QpRange::new(12, 40))
         .skip_frames(true);
-    let encoder = H264::with_api_config(OpenH264API::from_source(), config).ok()?;
-    Some(Running {
-        encoder,
-        planes: Planes::new(width, height),
-        pace: Pace::Acting,
-    })
+    H264::with_api_config(OpenH264API::from_source(), config).ok()
 }
 
 fn set_bitrate(encoder: &mut H264, from: u32, to: u32) -> bool {
@@ -149,7 +236,8 @@ pub(crate) fn work(bitrate: u32, pace: Pace, output: &dyn Output, shared: &Share
         bitrate,
         pace,
         pictured_at: None,
-        running: None,
+        encoder: None,
+        planes: Planes::default(),
         region: None,
         lost: false,
         missing: false,
@@ -181,7 +269,8 @@ struct Worker<'a> {
     bitrate: u32,
     pace: Pace,
     pictured_at: Option<Instant>,
-    running: Option<Running>,
+    encoder: Option<Compressor>,
+    planes: Planes,
     region: Option<Region>,
     lost: bool,
     missing: bool,
@@ -210,7 +299,7 @@ impl Worker<'_> {
                     _ => break,
                 }
             } else {
-                if slot.key && self.running.is_some() {
+                if slot.key && self.encoder.is_some() {
                     break;
                 }
                 let wake = self.again.into_iter().chain(self.pass_at).min();
@@ -250,6 +339,7 @@ impl Worker<'_> {
             self.bitrate = bitrate;
         }
         let mut key = work.asked || self.lost;
+        let fresh = work.picture.is_some();
         match work.picture {
             Some(picture) => {
                 let Some(started) = self.take(picture, work.changed, previous) else {
@@ -260,43 +350,46 @@ impl Worker<'_> {
             None if work.again || work.pass || work.asked => self.keep_bitrate(previous),
             None => return true,
         }
-        let Some(running) = self.running.as_mut() else {
+        let Some(encoder) = self.encoder.as_mut() else {
             return true;
         };
-        if running.pace != self.pace && set_frame_rate(&mut running.encoder, self.pace) {
-            running.pace = self.pace;
-        }
-        if key {
-            running.encoder.force_intra_frame();
-        }
-        let stream = match running.encoder.encode(&running.planes.slices()) {
-            Ok(stream) => stream,
-            Err(problem) => {
-                self.output
-                    .failed(format!("the encoder refused a picture: {problem}"));
-                return false;
-            }
-        };
-        let data = stream.to_vec();
-        let key_frame = matches!(stream.frame_type(), FrameType::IDR | FrameType::I);
+        let (data, key_frame) =
+            match encoder.encode(&self.planes, self.pace, key, self.bitrate, fresh) {
+                Ok(frame) => frame,
+                Err(problem) => {
+                    self.output
+                        .failed(format!("the encoder refused a picture: {problem}"));
+                    return false;
+                }
+            };
         self.send(data, key_frame, key, work.pass);
         true
     }
 
     fn take(&mut self, picture: Pixels, changed: f64, previous: u32) -> Option<bool> {
         let bitrate = self.bitrate;
-        let fits = self.running.as_mut().is_some_and(|running| {
-            (running.planes.width, running.planes.height) == (picture.width, picture.height)
-                && (bitrate == previous || set_bitrate(&mut running.encoder, previous, bitrate))
+        let resized = (self.planes.width, self.planes.height) != (picture.width, picture.height);
+        let ready = self.encoder.as_mut().is_some_and(|encoder| {
+            if resized {
+                encoder.resize(&picture, bitrate, self.pace)
+            } else {
+                bitrate == previous || encoder.bitrate(previous, bitrate)
+            }
         });
-        if !fits {
-            self.running = start(picture.width, picture.height, bitrate);
-            if self.running.is_none() {
+        if !ready {
+            // Some drivers limit simultaneous sessions. Drop the old encoder
+            // before opening another, retaining the conversion buffers.
+            self.encoder = None;
+            self.encoder = Compressor::start(&picture, bitrate, self.pace);
+            if self.encoder.is_none() {
                 self.output.failed("the encoder did not start".to_owned());
                 return None;
             }
         }
-        if let Err(error) = self.running.as_mut()?.planes.read(&picture.bgra) {
+        if resized {
+            self.planes.resize(picture.width, picture.height);
+        }
+        if let Err(error) = self.planes.read(&picture.bgra) {
             self.output
                 .failed(format!("the encoder could not convert a picture: {error}"));
             return None;
@@ -306,15 +399,16 @@ impl Worker<'_> {
         self.sharpening = Convergence::default();
         self.pass_at = self.cleanup.drawn(changed).then(|| Instant::now() + STILL);
         self.missing = true;
-        Some(!fits)
+        // A resized session also starts a new sequence for the decoder.
+        Some(resized || !ready)
     }
 
     fn keep_bitrate(&mut self, previous: u32) {
         let bitrate = self.bitrate;
-        let Some(running) = self.running.as_mut().filter(|_| bitrate != previous) else {
+        let Some(encoder) = self.encoder.as_mut().filter(|_| bitrate != previous) else {
             return;
         };
-        if !set_bitrate(&mut running.encoder, previous, bitrate) {
+        if !encoder.bitrate(previous, bitrate) {
             pixels::lock(self.shared).bitrate.get_or_insert(bitrate);
             self.bitrate = previous;
         }
@@ -372,7 +466,7 @@ impl Worker<'_> {
 mod tests {
     use openh264_sys2::{ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, SEncParamExt, cmResultSuccess};
 
-    use super::{Planes, start};
+    use super::{Pace, Planes, software};
 
     fn converted(blue: u8, green: u8, red: u8) -> (u8, u8, u8) {
         let mut planes = Planes::new(2, 2);
@@ -391,12 +485,12 @@ mod tests {
 
     #[test]
     fn the_first_picture_signals_the_same_limited_range_bt709_as_the_pixels() {
-        let mut running = start(320, 180, 2_000_000).unwrap();
-        running.encoder.encode(&running.planes.slices()).unwrap();
+        let mut encoder = software(2_000_000, Pace::Acting).unwrap();
+        encoder.encode(&Planes::new(320, 180).slices()).unwrap();
         let mut params = SEncParamExt::default();
         // SAFETY: The encoder is initialized and the option writes one SEncParamExt.
         let result = unsafe {
-            running.encoder.raw_api().get_option(
+            encoder.raw_api().get_option(
                 ENCODER_OPTION_SVC_ENCODE_PARAM_EXT,
                 (&raw mut params).cast(),
             )
