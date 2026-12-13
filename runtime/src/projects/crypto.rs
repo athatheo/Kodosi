@@ -155,11 +155,10 @@ pub(crate) fn sign<T: Serialize>(
     keys: &DeviceKeys,
     value: &T,
 ) -> Result<(String, String)> {
-    let body = serde_json::to_vec(value)?;
     let mut signed = domain.to_vec();
-    signed.extend_from_slice(&body);
+    serde_json::to_writer(&mut signed, value)?;
     Ok((
-        BASE64.encode(&body),
+        BASE64.encode(&signed[domain.len()..]),
         BASE64.encode(crypto::sign(keys.signing_key(), &signed)?),
     ))
 }

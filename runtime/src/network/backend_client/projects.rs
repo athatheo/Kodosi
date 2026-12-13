@@ -1747,8 +1747,19 @@ impl BackendClient {
         content.encrypt(key, &serde_json::to_vec(payload)?)?;
         let (body, signature) =
             project_crypto::sign(project_crypto::CONTENT_DOMAIN, &credentials.keys, &content)?;
-        self.inner.http.device(Method::PUT, &format!("api/projects/{project}/content/{id}"), credentials,
-            Some(json!({"expectedVersion":expected,"deviceId":credentials.keys.device_id,"body":body,"signature":signature}))).await
+        let mut request =
+            json!({"expectedVersion": expected, "deviceId": credentials.keys.device_id});
+        request["body"] = Value::String(body);
+        request["signature"] = Value::String(signature);
+        self.inner
+            .http
+            .device(
+                Method::PUT,
+                &format!("api/projects/{project}/content/{id}"),
+                credentials,
+                Some(request),
+            )
+            .await
     }
 
     pub(super) async fn act_in_project(&self, args: &Value) -> Result<Vec<Value>> {
