@@ -1,14 +1,13 @@
-import type { Ink, Stroke } from "@notes/contract";
-import { ENDS, soon } from "./dom";
+import type { Ink } from "@notes/contract";
+import { soon, trackPointer } from "./dom";
 import {
-  forget,
   inDrawing,
   layer,
-  lowest,
   type Nib,
   outline,
   type Point,
   pack,
+  resize,
   scaleOf,
   strokeId,
   strokePath,
@@ -18,7 +17,7 @@ import {
   WIDE,
 } from "./ink";
 import type { ShapeKind } from "./pens";
-import { meets, scribbledOut, straightened, strokeBox } from "./shapes";
+import { boxOf, meets, scribbledOut, straightened, strokeBox } from "./shapes";
 
 export const NEW_DRAWING = 240;
 const ERASER_REACH = 14;
@@ -33,15 +32,18 @@ export function tall(reach: number): number {
 }
 
 export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
-  if (!kept) return drawn;
   const had = new Set(from.strokes.map((stroke) => stroke.id));
+  const added = drawn.strokes.filter((stroke) => !had.has(stroke.id));
+  // If another device removed this drawing during the gesture, only the new
+  // local marks belong on the page. Existing stroke IDs are immutable.
+  if (!kept) return { ...drawn, strokes: added };
   const left = new Set(drawn.strokes.map((stroke) => stroke.id));
   return {
     height: Math.max(kept.height, drawn.height),
-    ...((drawn.paper ?? kept.paper) ? { paper: drawn.paper ?? kept.paper } : {}),
+    ...(kept.paper ? { paper: kept.paper } : {}),
     strokes: [
       ...kept.strokes.filter((stroke) => !had.has(stroke.id) || left.has(stroke.id)),
-      ...drawn.strokes.filter((stroke) => !had.has(stroke.id)),
+      ...added,
     ],
   };
 }
@@ -50,14 +52,70 @@ export function erases(down: PointerEvent): boolean {
   return down.button === 5 || (down.buttons & 32) !== 0 || (down.buttons & 2) !== 0;
 }
 
-export function erased(strokes: readonly Stroke[], at: Point): readonly Stroke[] {
-  const spot = { left: at.x, top: at.y, right: at.x, bottom: at.y };
-  const left = strokes.filter((stroke) => {
-    const reach = ERASER_REACH + stroke.width / 2;
-    const box = strokeBox(stroke);
-    return !(box && meets(box, spot, reach) && touches(unpack(stroke), at.x, at.y, reach));
-  });
-  return left.length === strokes.length ? strokes : left;
+function samples(event: PointerEvent, point: (event: PointerEvent) => Point): Point[] {
+  const fresh = (event.getCoalescedEvents?.() ?? [])
+    .filter((e) => validSample(e, event))
+    .map(point);
+  return fresh.length ? fresh : [point(event)];
+}
+
+function validSample(sample: PointerEvent, source: PointerEvent): boolean {
+  return (
+    Number.isFinite(sample.clientX) &&
+    Number.isFinite(sample.clientY) &&
+    (sample.clientX !== 0 || sample.clientY !== 0 || (source.clientX === 0 && source.clientY === 0))
+  );
+}
+
+function captureEraser(
+  down: PointerEvent,
+  element: HTMLElement,
+  svg: SVGSVGElement,
+  ink: Ink,
+  point: (event: PointerEvent) => Point,
+  done: (ink: Ink | undefined) => void,
+): () => void {
+  const removed = new Set<number>();
+  let paths: Map<number, SVGPathElement> | undefined;
+  const erase = (batch: readonly Point[], preview: boolean) => {
+    const area = boxOf(batch);
+    if (!area) return;
+    for (const stroke of ink.strokes) {
+      if (removed.has(stroke.id)) continue;
+      const bounds = strokeBox(stroke);
+      const reach = ERASER_REACH + stroke.width / 2;
+      if (!bounds || !meets(bounds, area, reach)) continue;
+      const line = unpack(stroke);
+      if (!batch.some((at) => touches(line, at.x, at.y, reach))) continue;
+      removed.add(stroke.id);
+      if (!preview) continue;
+      if (!paths) {
+        paths = new Map();
+        for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
+          paths.set(Number(path.dataset.stroke), path);
+        }
+      }
+      paths.get(stroke.id)?.setAttribute("visibility", "hidden");
+    }
+  };
+  const clear = () => {
+    for (const id of removed) paths?.get(id)?.removeAttribute("visibility");
+  };
+  erase([point(down)], true);
+  return trackPointer(
+    element,
+    down,
+    (event) => erase(samples(event, point), true),
+    clear,
+    (up) => {
+      if (up) erase([point(up)], false);
+      done(
+        up && removed.size
+          ? { ...ink, strokes: ink.strokes.filter((stroke) => !removed.has(stroke.id)) }
+          : undefined,
+      );
+    },
+  );
 }
 
 function segmentPoints(from: Point, to: Point): Point[] {
@@ -151,7 +209,7 @@ export function finished(ink: Ink, points: readonly Point[], nib: Nib, straight:
     }
   }
   const stroke = pack(strokeId(), nib, straight ? points : thinned(points, TOLERANCE));
-  const reach = lowest({ height: ink.height, strokes: [stroke] });
+  const reach = strokeBox(stroke)?.bottom ?? 0;
   return {
     height: Math.max(ink.height, tall(reach)),
     ...(ink.paper ? { paper: ink.paper } : {}),
@@ -192,43 +250,21 @@ export function captureShape(
     live.setAttribute("d", outline(pts, nib.width));
   };
   const move = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
     current = point(event);
     grow(current.y);
     waiting ??= soon(draw);
   };
-  const stop = () => {
-    window.removeEventListener("pointermove", move);
-    for (const last of ENDS) window.removeEventListener(last, end);
+  const clear = () => {
     waiting?.();
     live.remove();
+    if (height !== ink.height) resize(svg, ink);
   };
-  const end = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
-    stop();
-    if (event.type !== "pointerup") {
-      done(undefined);
-      return;
-    }
-    current = point(event);
-    const pts = shapePoints(kind, start, current);
-    if (Math.hypot(current.x - start.x, current.y - start.y) < 4) {
-      done(undefined);
-      return;
-    }
-    done(finished({ ...ink, height }, pts, nib, true));
-  };
-  try {
-    element.setPointerCapture(down.pointerId);
-  } catch {}
-  window.addEventListener("pointermove", move);
-  for (const last of ENDS) window.addEventListener(last, end);
-  return () => {
-    stop();
-    try {
-      if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
-    } catch {}
-  };
+  return trackPointer(element, down, move, clear, (up) => {
+    if (!up) return done(undefined);
+    current = point(up);
+    if (Math.hypot(current.x - start.x, current.y - start.y) < 4) return done(undefined);
+    done(finished({ ...ink, height }, shapePoints(kind, start, current), nib, true));
+  });
 }
 
 export function capture(
@@ -247,16 +283,17 @@ export function capture(
   const view = scaleOf(svg);
   const point = (event: PointerEvent): Point =>
     inDrawing(view, event.clientX, event.clientY, monoline ? 0 : event.pressure);
+  if (!nib) return captureEraser(down, element, svg, ink, point, done);
   const points: Point[] = [point(down)];
-  let { height, strokes } = ink;
+  let { height } = ink;
   const grow = (reach: number) => {
     if (tall(reach) <= height) return;
     height = tall(reach);
     svg.setAttribute("viewBox", `0 0 ${WIDE} ${height}`);
   };
   grow(points[0]?.y ?? 0);
-  const live = nib ? strokePath(pack(0, nib, points)) : undefined;
-  if (live && nib) layer(svg, nib.tool).append(live);
+  const live = strokePath(pack(0, nib, points));
+  layer(svg, nib.tool).append(live);
   const pieces: SVGPathElement[] = [];
   /** The point where the live path starts, and where the finished pieces before it end. */
   let drawn = 0;
@@ -267,7 +304,6 @@ export function capture(
   let hold: ReturnType<typeof setTimeout> | undefined;
   const draw = () => {
     waiting = undefined;
-    if (!live || !nib) return;
     if (straight) {
       live.setAttribute("d", outline(points, nib.width));
       return;
@@ -295,48 +331,20 @@ export function capture(
     draw();
   };
   const rest = (at: Point) => {
-    if (
-      straight ||
-      !nib ||
-      (resting && Math.hypot(at.x - resting.x, at.y - resting.y) <= HOLD_STRAY)
-    )
+    if (straight || (resting && Math.hypot(at.x - resting.x, at.y - resting.y) <= HOLD_STRAY))
       return;
     resting = at;
     clearTimeout(hold);
     hold = setTimeout(straighten, HOLD_MILLIS);
   };
-  const erase = (at: Point) => {
-    const left = erased(strokes, at);
-    if (left === strokes) return;
-    forget(svg);
-    strokes = [...left];
-    const kept = new Set(left.map((stroke) => String(stroke.id)));
-    for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
-      if (!kept.has(path.dataset.stroke ?? "")) path.remove();
-    }
-  };
-  const validEvent = (e: PointerEvent): boolean =>
-    Number.isFinite(e.clientX) &&
-    Number.isFinite(e.clientY) &&
-    !(e.clientX === 0 && e.clientY === 0 && (eventRef.clientX !== 0 || eventRef.clientY !== 0));
-  let eventRef = down;
   const move = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
-    eventRef = event;
-    const raw = event.getCoalescedEvents?.() ?? [];
-    const fresh = raw.filter(validEvent).map(point);
-    const seen = fresh.length ? fresh : [point(event)];
-    if (!nib) {
-      seen.forEach(erase);
-      return;
-    }
+    const seen = samples(event, point);
     const last = seen.at(-1);
     if (straight && last) {
       points[1] = { ...last, p: points[1]?.p ?? last.p };
     } else {
       points.push(...seen);
-      const predicted = (event.getPredictedEvents?.() ?? []).filter(validEvent).map(point);
-      ahead = predicted;
+      ahead = (event.getPredictedEvents?.() ?? []).filter((e) => validSample(e, event)).map(point);
     }
     if (last) {
       grow(last.y);
@@ -344,46 +352,23 @@ export function capture(
     }
     waiting ??= soon(draw);
   };
-  const stop = () => {
-    window.removeEventListener("pointermove", move);
-    for (const last of ENDS) window.removeEventListener(last, end);
+  const clear = () => {
     waiting?.();
     clearTimeout(hold);
-    live?.remove();
+    live.remove();
     for (const piece of pieces) piece.remove();
+    if (height !== ink.height) resize(svg, ink);
   };
-  const end = (event: PointerEvent) => {
-    if (event.pointerId !== down.pointerId) return;
-    stop();
-    if (!nib) {
-      erase(point(event));
-      done(
-        strokes === ink.strokes
-          ? undefined
-          : { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes },
-      );
-    } else {
-      done(
-        event.type === "pointerup"
-          ? finished(
-              { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes },
-              points,
-              nib,
-              straight,
-            )
-          : undefined,
-      );
+  return trackPointer(element, down, move, clear, (up) => {
+    if (!up) return done(undefined);
+    const last = points.at(-1);
+    const lift = point(up);
+    if (last && (lift.x !== last.x || lift.y !== last.y)) {
+      // Pressure drops to zero on lift. Preserve the width at the tip.
+      const tip = { ...lift, p: last.p };
+      if (straight) points[1] = tip;
+      else points.push(tip);
     }
-  };
-  try {
-    element.setPointerCapture(down.pointerId);
-  } catch {}
-  window.addEventListener("pointermove", move);
-  for (const last of ENDS) window.addEventListener(last, end);
-  return () => {
-    stop();
-    try {
-      if (element.hasPointerCapture(down.pointerId)) element.releasePointerCapture(down.pointerId);
-    } catch {}
-  };
+    done(finished({ ...ink, height }, points, nib, straight));
+  });
 }
