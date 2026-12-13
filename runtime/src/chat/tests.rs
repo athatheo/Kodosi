@@ -562,6 +562,28 @@ fn claude_returns_pending_messages_when_rewinding_the_same_session() {
 }
 
 #[test]
+fn claude_accepts_only_the_command_that_changed_sessions_when_its_receipt_is_late() {
+    for (reason, command) in [("clear", "/clear"), ("resume", "/resume prior")] {
+        let mut play = Play::new(Box::new(Claude::default()));
+        play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+        play.chat
+            .queue(command.to_owned(), None, Vec::new())
+            .unwrap();
+        let sent = play.agent.commands(&mut play.chat);
+        let n = &sent[0]["n"];
+        play.chat
+            .queue("Keep me here".to_owned(), None, Vec::new())
+            .unwrap();
+        play.take(&json!({"k":"end","reason":reason}));
+        play.take(&json!({"k":"hello","agent":"claude","session":"second"}));
+        play.take(&json!({"k":"did","n":n}));
+        assert_eq!(play.view.queued.len(), 1);
+        assert_eq!(play.view.queued[0].said, "Keep me here");
+        assert!(play.view.queued[0].refused.is_some());
+    }
+}
+
+#[test]
 fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
     let mut play = Play::new(Box::new(Claude::default()));
     play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
@@ -948,6 +970,36 @@ fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
     assert_eq!(play.answers(), ["I’ll check the manual."]);
     assert_eq!(play.tools().len(), 1);
     assert_eq!(play.tools()[0].state, ToolState::Running);
+}
+
+#[test]
+fn codex_offers_only_a_completed_proposal_from_the_still_active_history_turn() {
+    for active in [true, false] {
+        let mut play = Play::codex(&[], &[]);
+        let thread = play.agent.conversation().unwrap().to_owned();
+        play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{
+            "thread":{"status":{"type":"active"}},"collaborationMode":{"mode":"plan"}
+        }}));
+        let plan = json!({"id":"p","type":"plan","text":"Check the files."});
+        let items = if active { vec![plan] } else { vec![] };
+        let tag = format!("history:{}", play.chat.destination());
+        play.take(&json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"now","status":"inProgress","items":items},
+            {"id":"past","status":"completed","items":[{"id":"old","type":"plan","text":"Superseded."}]}
+        ]}}));
+        assert!(play.view.asks.is_empty());
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"now","status":"completed","items":[]}}),
+        );
+        assert_eq!(play.view.asks.len(), usize::from(active));
+        if active {
+            assert!(
+                matches!(&play.view.asks[0].body, AskBody::Plan {text,..} if text == "Check the files.")
+            );
+        }
+    }
 }
 
 #[test]

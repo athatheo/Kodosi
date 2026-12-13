@@ -129,6 +129,60 @@ public sealed class SessionAlertTests
         Assert.Empty(After(TimeSpan.Zero));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReturningAfterSelectionPreservesAWithdrawalAndTheNextInterruption(bool leftDuringDelivery)
+    {
+        await using var computer = Connect("computer", hosts: true);
+        await using var phone = Connect("phone");
+        var old = Hosted(computer);
+        Report(computer, old, "done");
+        Assert.Single(After(SessionAlerts.Delay));
+        Report(computer, old, "working", attention: false);
+        var next = Hosted(computer);
+        Report(computer, next, "blocked");
+        clock.Advance(SessionAlerts.Delay);
+        var lane = Channel.CreateBounded<PushWork>(1);
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var work));
+        var selected = Assert.Single(alerts.Take(work, hasDevices: true));
+        directory.Present(phone, Presence.Here);
+        Assert.Null(alerts.Current(selected));
+        if (leftDuringDelivery) directory.Present(phone, Presence.Away);
+        alerts.Finish(work);
+        Assert.Null(alerts.TakeUnsaved()[next.Id]);
+        Assert.Empty(Withdrawn(After(TimeSpan.Zero)));
+        Assert.Empty(After(TimeSpan.Zero));
+        if (!leftDuringDelivery) directory.Present(phone, Presence.Away);
+        Assert.True(Alert(After(SessionAlerts.Delay)).Sound);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellingOnAnotherDeviceKeepsOnlyAlertsAlreadyDelivered(bool wholeList)
+    {
+        await using var computer = Connect("computer", hosts: true);
+        await using var phone = Connect("phone");
+        Report(computer, Hosted(computer), "blocked");
+        Report(computer, Hosted(computer), "blocked");
+        clock.Advance(SessionAlerts.Delay);
+        var lane = Channel.CreateBounded<PushWork>(1);
+        alerts.QueueDue(lane.Writer.TryWrite);
+        Assert.True(lane.Reader.TryRead(out var work));
+        var notices = alerts.Take(work, hasDevices: true);
+        var first = alerts.Current(notices[0]);
+        Assert.NotNull(first);
+        directory.Present(phone, Presence.Here);
+        Assert.All(notices, notice => Assert.Null(alerts.Current(notice)));
+        alerts.Reached(first, wholeList);
+        alerts.Finish(work);
+        var remaining = alerts.TakeUnsaved().Values.OfType<PushRecord>().ToArray();
+        Assert.Equal(wholeList ? 2 : 1, remaining.Length);
+        Assert.Contains(remaining, record => record.SessionId == first.Alert!.SessionId);
+    }
+
     [Fact]
     public async Task AGroupOfChangesHasOneInterruptionAndOneConsistentListOfSessions()
     {

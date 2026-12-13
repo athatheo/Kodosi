@@ -781,6 +781,7 @@ impl Floor {
         }
         if self.line.step_id.as_deref() == Some(id) && !self.line.sounds {
             if let Some(wait) = self.wait.as_mut() {
+                wait.announced = false;
                 wait.next = Some(wait.since + FILL_AFTER);
             }
             return vec![self.hush()];

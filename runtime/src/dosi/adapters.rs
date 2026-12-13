@@ -789,7 +789,7 @@ impl Copilot {
         // Copilot can stream candidates from several models before it selects a reply.
         if matches!(
             kind,
-            Some("assistant.message_delta" | "assistant.reasoning_delta")
+            Some("assistant.message_delta" | "assistant.reasoning_delta" | "assistant.reasoning")
         ) && let Some(fusion) = data.get("fusion").filter(|value| !value.is_null())
             && fusion["commitId"].as_str().is_none_or(str::is_empty)
         {

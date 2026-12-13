@@ -22,13 +22,6 @@ pub(super) enum Step {
     End,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Transcript {
-    Pending,
-    Requested,
-    Settled,
-}
-
 #[derive(Debug, Clone, Copy)]
 enum WaitingFor {
     Model,
@@ -43,7 +36,7 @@ enum State {
     Quiet,
     Speaking,
     Stopped {
-        transcript: Transcript,
+        settled: bool,
         waiting: WaitingFor,
         resume_by: Instant,
     },
@@ -80,7 +73,7 @@ impl Pause {
             return None;
         }
         self.state = State::Stopped {
-            transcript: Transcript::Pending,
+            settled: false,
             waiting: WaitingFor::Model,
             resume_by: now + LONG_PAUSE,
         };
@@ -105,13 +98,13 @@ impl Pause {
         if matches!(self.state, State::Quiet) {
             // A transcript can arrive even when the voice detector missed the sound.
             self.state = State::Stopped {
-                transcript: Transcript::Pending,
+                settled: false,
                 waiting: WaitingFor::MoreSpeech,
                 resume_by: now + LONG_PAUSE,
             };
         }
         let State::Stopped {
-            transcript,
+            settled,
             waiting,
             resume_by,
         } = &mut self.state
@@ -130,9 +123,9 @@ impl Pause {
             }
             WaitingFor::Model | WaitingFor::MoreSpeech => *resume_by = now + LONG_PAUSE,
         }
-        if *transcript == Transcript::Settled {
-            *transcript = Transcript::Pending;
-        }
+        // A revised partial can cancel the recognizer's finalization.
+        // Request final words again when this longer thought ends.
+        *settled = false;
         if ending == Ending::Command && matches!(waiting, WaitingFor::MoreSpeech) {
             return self.finish(now);
         }
@@ -163,28 +156,22 @@ impl Pause {
 
     fn finish(&mut self, now: Instant) -> Option<Step> {
         let State::Stopped {
-            transcript,
-            waiting,
-            ..
+            settled, waiting, ..
         } = &mut self.state
         else {
             return None;
         };
-        if *transcript == Transcript::Settled {
+        if *settled {
             self.state = State::Quiet;
             return Some(Step::End);
         }
         *waiting = WaitingFor::FinalWords(now + FINAL_WORDS);
-        let ask = *transcript == Transcript::Pending;
-        *transcript = Transcript::Requested;
-        ask.then_some(Step::Finish { last: true })
+        Some(Step::Finish { last: true })
     }
 
     pub(super) fn final_words(&mut self) -> Option<Step> {
         let State::Stopped {
-            transcript,
-            waiting,
-            ..
+            settled, waiting, ..
         } = &mut self.state
         else {
             return None;
@@ -193,7 +180,7 @@ impl Pause {
             self.state = State::Quiet;
             return Some(Step::End);
         }
-        *transcript = Transcript::Settled;
+        *settled = true;
         None
     }
 
@@ -204,7 +191,7 @@ impl Pause {
         if matches!(
             self.state,
             State::Stopped {
-                transcript: Transcript::Requested,
+                waiting: WaitingFor::FinalWords(_),
                 ..
             }
         ) {
@@ -240,6 +227,26 @@ mod tests {
             assert_eq!(pause.tick(remaining), Some(Step::End));
             assert_eq!(pause.tick(remaining), None);
         }
+    }
+
+    #[test]
+    fn a_reopened_partial_requests_the_new_final_words_before_ending() {
+        let now = Instant::now();
+        let mut pause = Pause::default();
+        pause.voice(true, now);
+        pause.voice(false, now);
+        assert_eq!(
+            pause.judged(true, Ending::Command, now),
+            Some(Step::Finish { last: true })
+        );
+        pause.words(|| Ending::Unfinished, now + FINAL_WORDS / 2);
+        assert_eq!(pause.tick(now + FINAL_WORDS), None);
+        assert_eq!(
+            pause.words(|| Ending::Command, now + FINAL_WORDS),
+            Some(Step::Finish { last: true })
+        );
+        assert_eq!(pause.final_words(), Some(Step::End));
+        assert_eq!(pause.tick(now + LONG_PAUSE), None);
     }
 
     #[test]

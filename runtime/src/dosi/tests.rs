@@ -484,6 +484,7 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
         json!({"type":"session.idle","agentId":"helper","data":{}}),
         json!({"type":"assistant.message_delta","data":{"messageId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
         json!({"type":"assistant.reasoning_delta","data":{"reasoningId":"x","deltaContent":"draft","fusion":{"fusionId":"f","phaseId":"p"}}}),
+        json!({"type":"assistant.reasoning","data":{"reasoningId":"x","content":"unused","fusion":{"fusionId":"f","phaseId":"p"}}}),
     ] {
         let line = json!({"method":"session.event","params":{"sessionId":"conv-cp","event":event}});
         assert!(adapter.parse(&line.to_string()).is_empty());
