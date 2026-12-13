@@ -192,7 +192,7 @@ impl Outbox {
         if bytes.len() > MAX_BYTES {
             return Err(io::Error::from(io::ErrorKind::FileTooLarge));
         }
-        kodosi_os::fs::write_private(&self.path, &bytes)?;
+        kodosi_os::fs::write_private_queue(&self.path, &bytes)?;
         self.attempted = saved.attempted;
         Ok(())
     }
