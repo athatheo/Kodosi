@@ -24,9 +24,13 @@ function bytesOfHex(text: string): Uint8Array {
 
 async function transformed(bytes: Uint8Array, stream: GenericTransformStream): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
-  writer.write(bytes as Uint8Array<ArrayBuffer>);
-  writer.close();
-  return new Uint8Array(await new Response(stream.readable).arrayBuffer());
+  // Drain while writing. A damaged input can reject both sides of the transform.
+  const [result] = await Promise.all([
+    new Response(stream.readable).arrayBuffer(),
+    writer.write(bytes),
+    writer.close(),
+  ]);
+  return new Uint8Array(result);
 }
 
 function prefixed(kind: number, body: Uint8Array): Uint8Array {
@@ -59,6 +63,7 @@ export async function decodeFrame(frame: Uint8Array): Promise<Frame> {
       return { kind: "message", message: JSON.parse(new TextDecoder().decode(json)) };
     }
     case ASSET_FRAME:
+      if (body.length < HASH_BYTES) throw new Error("The frame is not valid.");
       return {
         kind: "asset",
         hash: hexOf(body.subarray(0, HASH_BYTES)),

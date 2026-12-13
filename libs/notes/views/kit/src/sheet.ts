@@ -11,6 +11,7 @@ import {
 import { language, say } from "@notes/words";
 import {
   base64ToBytes,
+  bytesToBase64,
   type PickedFile,
   prepareBrowserFile,
   preparePickedFile,
@@ -73,6 +74,15 @@ const TURN: KeyframeAnimationOptions = {
   duration: TURNS_FOR,
   easing: "cubic-bezier(.23, 1, .32, 1)",
 };
+
+function download(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function narrowLayout(): boolean {
   // Leave the editor room for its header and controls at large text sizes.
@@ -1376,13 +1386,7 @@ export class Sheet {
       this.host.saveFile({ name: meta.name, mime: meta.mime, data: loaded.data });
       return;
     }
-    const blob = new Blob([base64ToBytes(loaded.data) as unknown as BlobPart], { type: meta.mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = meta.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(meta.name, new Blob([base64ToBytes(loaded.data)], { type: meta.mime }));
   }
 
   private currentSelectedText(): string {
@@ -1581,21 +1585,12 @@ export class Sheet {
         .trim()
         .slice(0, 60) || "note";
     const filename = safeName.endsWith(".md") ? safeName : `${safeName}.md`;
-    const bytes = new TextEncoder().encode(payload.text);
-    let binary = "";
-    for (const b of bytes) binary += String.fromCharCode(b);
-    const base64 = btoa(binary);
     if (this.host.saveFile) {
-      this.host.saveFile({ name: filename, mime: "text/markdown", data: base64 });
+      const data = bytesToBase64(new TextEncoder().encode(payload.text));
+      this.host.saveFile({ name: filename, mime: "text/markdown", data });
       return;
     }
-    const blob = new Blob([payload.text], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(filename, new Blob([payload.text], { type: "text/markdown;charset=utf-8" }));
     this.tell(say("Exported {name}", { name: filename }));
   }
 

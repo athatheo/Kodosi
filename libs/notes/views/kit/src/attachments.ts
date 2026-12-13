@@ -40,7 +40,8 @@ export function fileBadge(mime: string, name: string): string {
   return "FILE";
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
   let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
@@ -50,7 +51,8 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function base64ToBytes(base64: string): Uint8Array {
+export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(base64);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -159,7 +161,7 @@ export async function preparePickedFile(picked: PickedFile): Promise<PreparedAtt
         synced: true,
       };
     }
-    const blob = new Blob([raw as unknown as BlobPart], { type: mime });
+    const blob = new Blob([raw], { type: mime });
     const compressed = await compressImageBlob(blob);
     if (compressed) {
       return {
