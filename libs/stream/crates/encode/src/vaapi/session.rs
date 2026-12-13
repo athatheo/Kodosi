@@ -3,13 +3,10 @@ use std::{ffi::c_int, sync::Arc};
 use stream::Codec;
 
 use super::{
-    Gpu,
+    ENCODING, Gpu,
     convert::{self, Converter},
     h264, hevc,
-    va::{
-        self, ConfigAttribute, Display, Id, Image, NO_ID, OUT_OF_RANGE, PackedHeader, Status,
-        Surface,
-    },
+    va::{self, Display, Id, Image, NO_ID, OUT_OF_RANGE, PackedHeader, Status, Surface},
 };
 
 const HEADROOM: usize = 64 * 1024;
@@ -121,11 +118,11 @@ impl Drop for Upload {
 
 impl Session {
     pub(super) fn start(
-        display: &Arc<Display>,
         gpu: &Gpu,
         codec: Codec,
         (width, height): (usize, usize),
     ) -> Result<Self, Status> {
+        let display = &gpu.display;
         let shape = Shape { width, height };
         let (syntax, profile, entrypoint) = match (codec, gpu.hevc) {
             (Codec::Hevc, Some(capabilities)) => (
@@ -170,24 +167,7 @@ impl Session {
     fn open(&mut self, profile: c_int, entrypoint: c_int) -> Result<(), Status> {
         let display = Arc::clone(&self.display);
         let coded = self.coded();
-        self.encoder_config = display.create_config(
-            profile,
-            entrypoint,
-            &[
-                ConfigAttribute {
-                    kind: va::ATTRIBUTE_FORMAT,
-                    value: va::FORMAT_YUV420,
-                },
-                ConfigAttribute {
-                    kind: va::ATTRIBUTE_RATE_CONTROL,
-                    value: va::CONSTANT_QUANTIZER,
-                },
-                ConfigAttribute {
-                    kind: va::ATTRIBUTE_PACKED_HEADERS,
-                    value: va::PACKED_SEQUENCE | va::PACKED_SLICE,
-                },
-            ],
-        )?;
+        self.encoder_config = display.create_config(profile, entrypoint, &ENCODING)?;
         self.reconstructed = display.create_surfaces(va::FORMAT_YUV420, va::FOURCC_NV12, coded)?;
         self.encoder = display.create_context(self.encoder_config, coded, &self.reconstructed)?;
         self.coded = display.create_coded(self.encoder, coded.0 * coded.1 * 3 / 2 + HEADROOM)?;

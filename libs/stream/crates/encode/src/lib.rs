@@ -133,7 +133,7 @@ impl Encoder {
         #[cfg(target_os = "macos")]
         return videotoolbox::encodable();
         #[cfg(target_os = "linux")]
-        return vaapi::encodable().unwrap_or_else(|| vec![Codec::H264]);
+        return vaapi::encodable().unwrap_or(&[Codec::H264]).to_vec();
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         return vec![Codec::H264];
     }
@@ -144,15 +144,15 @@ impl Encoder {
             settings, output,
         )));
         #[cfg(target_os = "linux")]
-        let display = vaapi::open();
+        let gpu = vaapi::open();
         #[cfg(target_os = "linux")]
-        let importer = display.clone().map(vaapi::Importer::new);
+        let importer = gpu.as_ref().map(vaapi::Importer::new);
         #[cfg(not(target_os = "macos"))]
         return Self(Backend::Pixels {
             encoder: pixels::Encoder::start(move |shared| {
                 #[cfg(target_os = "linux")]
-                if let Some(display) = display
-                    && vaapi::work(display, settings, output.as_ref(), shared)
+                if let Some(gpu) = gpu
+                    && vaapi::work(gpu, settings, output.as_ref(), shared)
                 {
                     return;
                 }
