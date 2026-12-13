@@ -177,6 +177,7 @@ fn message_to(document: &mut Document<Sheet>, pipe: PipeId, frame: Vec<u8>) -> V
 
 fn connect(document: &mut Document<Sheet>, pipe: PipeId, name: &str) -> Vec<Effect> {
     document.step(Input::Connected {
+        recovery: false,
         pipe,
         viewer: viewer(name),
     });
@@ -280,6 +281,7 @@ fn a_seal_survives_save_delays_replay_and_stale_edits_after_rebase() {
     .unwrap();
     assert!(restored.needs_seal());
     document.step(Input::Connected {
+        recovery: false,
         pipe: 3,
         viewer: viewer("late"),
     });
@@ -387,6 +389,7 @@ fn another_contract_number_cannot_join_and_learns_which_side_to_update() {
         (2, CONTRACT + 1, ClosedReason::HostOutdated),
     ] {
         document.step(Input::Connected {
+            recovery: false,
             pipe,
             viewer: viewer("ana"),
         });
@@ -716,6 +719,7 @@ impl World {
         self.views[view].pipe = Some(pipe);
         let client = self.views[view].client.clone();
         let effects = self.document.step(Input::Connected {
+            recovery: false,
             pipe,
             viewer: viewer(&client),
         });

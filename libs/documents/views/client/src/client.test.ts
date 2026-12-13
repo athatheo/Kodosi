@@ -43,7 +43,7 @@ class OutboxEditor implements Editor {
     away: () => this.events.push("away"),
     closed: (reason: string) => this.events.push(reason),
     edited: (client: string) => this.events.push(`edited ${client}`),
-    joined: () => this.events.push("joined"),
+    joined: (recovery: boolean) => this.events.push(recovery ? "recovery" : "joined"),
     peers: (peers: readonly Peer[]) => this.events.push(`peers ${peers.length}`),
     saved: (waits: boolean) => this.events.push(waits ? "waiting" : "saved"),
   };
@@ -79,6 +79,7 @@ function joined(
     id: "ana",
     name: "Ana",
     canEdit,
+    recovery: false,
     epoch,
     rev,
     seq,
@@ -153,6 +154,7 @@ test("a reconnect clears absent peers and restores the last cursor only on the s
     seq: 0,
     epoch: 7,
     canEdit: true,
+    recovery: false,
     peers: [peer],
     catchup: {
       kind: "missed",
@@ -264,6 +266,27 @@ test("a late snapshot from a detached document cannot acknowledge a pending edit
   ).toEqual(["join", "unanswered"]);
 });
 
+test("a reconnect that changes access reloads the editor before sending queued edits", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(1));
+  editor.outbox.add("still mine");
+  for (const canEdit of [false, true]) {
+    const pipe = new TestPipe();
+    client.attach(pipe);
+    const snapshot = joined(1, 0, 7, canEdit);
+    await pipe.deliver({ ...snapshot, catchup: { kind: "missed", changes: [] } });
+    expect(pipe.sent[1]).toMatchObject({ type: "join", epoch: 0 });
+    await pipe.deliver(snapshot);
+    client.pull();
+    await settled();
+    expect(pipe.sent.filter((item) => item.type === "change").length).toBe(canEdit ? 1 : 0);
+  }
+});
+
 test("an unsent edit waits through a read-only recovery view", async () => {
   const editor = new OutboxEditor();
   const client = new Client();
@@ -274,7 +297,8 @@ test("an unsent edit waits through a read-only recovery view", async () => {
   editor.outbox.add("still mine");
   const recovery = new TestPipe();
   client.attach(recovery);
-  await recovery.deliver(joined(0, null, 8, false));
+  await recovery.deliver({ ...joined(0, null, 8, false), recovery: true });
+  expect(editor.events).toContain("recovery");
   client.pull();
   await settled();
   expect(recovery.sent.map((message) => message.type)).toEqual(["join"]);

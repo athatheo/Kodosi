@@ -80,14 +80,21 @@ export class Status {
     this.state.textContent = waits ? say("Waiting to save") : say("Saved");
   }
 
-  joined(): void {
+  joined(recovery: boolean): void {
+    if (recovery) {
+      this.showNotice(
+        "document-recovery",
+        say("Edits couldn’t be restored. You’re viewing the last saved version."),
+      );
+      return;
+    }
     this.notice.remove();
     this.state.textContent = "";
   }
 
   away(): void {
     // A host closure is followed by a transport disconnect.
-    if (this.notice.parentNode) return;
+    if (this.notice.classList.contains("document-closed") && this.notice.parentNode) return;
     this.showNotice(
       "document-away",
       say("The computer with this file is offline. Your edits wait here."),
