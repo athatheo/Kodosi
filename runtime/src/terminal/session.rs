@@ -324,7 +324,10 @@ impl TerminalSession {
         connection: Uuid,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
-        self.write_for(bytes, None, move |write| Request::Input { connection, write })
+        self.write_for(bytes, None, move |write| Request::Input {
+            connection,
+            write,
+        })
     }
 
     fn write_for<F: FnOnce(PendingWrite) -> Request>(
