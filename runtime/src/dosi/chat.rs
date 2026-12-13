@@ -366,10 +366,9 @@ impl Chat {
         }
     }
 
-    fn retract(&mut self, turn: &str) -> bool {
-        match &mut self.log {
-            Log::Shared(shared) => shared.outbox.retract(turn),
-            Log::Local { .. } => false,
+    fn retract(&mut self, turn: &str) {
+        if let Log::Shared(shared) = &mut self.log {
+            shared.outbox.retract(turn);
         }
     }
 
@@ -699,26 +698,36 @@ impl Chat {
         Ok(())
     }
 
-    pub(super) fn take_back(&mut self, item: &str, out: &mut Output) -> bool {
+    pub(super) fn take_back(&mut self, item: &str, out: &mut Output) -> Result<()> {
         let Some(turn) = self
             .asks
             .iter()
             .find(|ask| ask.item == item && ask.state == Asked::Waiting)
             .map(|ask| ask.turn.clone())
         else {
-            return false;
+            return Ok(());
         };
-        self.take_back_turn(&turn, out).is_some()
+        self.take_back_turn(&turn, out)?;
+        Ok(())
     }
 
-    pub(super) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
-        let text = self
+    pub(super) fn take_back_turn(
+        &mut self,
+        turn: &str,
+        out: &mut Output,
+    ) -> Result<Option<String>> {
+        let Some(ask) = self
             .asks
             .iter()
-            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)?
-            .text
-            .clone();
-        let sent = self.retract(turn);
+            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)
+        else {
+            return Ok(None);
+        };
+        let sent = match &mut self.log {
+            Log::Local { .. } => false,
+            Log::Shared(shared) => shared.outbox.cancel(turn)?,
+        };
+        let text = ask.text.clone();
         self.hold(|chat| {
             chat.withdrawn(turn, out);
             chat.settle_turn(turn);
@@ -731,7 +740,7 @@ impl Chat {
                 out,
             );
         }
-        Some(text)
+        Ok(Some(text))
     }
 
     pub(super) fn answer(
@@ -888,6 +897,14 @@ impl Chat {
         );
     }
 
+    fn send_or_retry(&mut self, record: Option<DosiRecord>, out: &mut Output) {
+        if let Some(record) = record {
+            out.write = Some(record);
+        } else if matches!(&self.log, Log::Shared(shared) if shared.outbox.retrying()) {
+            self.retry_later();
+        }
+    }
+
     pub(super) fn retry_now(&mut self, out: &mut Output) {
         if let Log::Shared(shared) = &mut self.log {
             shared.hurry();
@@ -903,9 +920,7 @@ impl Chat {
             return;
         };
         let again = shared.retry();
-        if again.write.is_some() {
-            out.write = again.write;
-        }
+        self.send_or_retry(again.write, out);
         if again.sync.is_some() {
             out.sync = again.sync;
         }
@@ -935,9 +950,7 @@ impl Chat {
             Ok(sequence) => {
                 let written = shared.written(sequence);
                 let book = Book::Shared(shared.user);
-                if written.write.is_some() {
-                    out.write = written.write;
-                }
+                self.send_or_retry(written.write, out);
                 if written.sync.is_some() {
                     out.sync = written.sync;
                 }
@@ -954,11 +967,12 @@ impl Chat {
             }
             Err(failure) => {
                 let rejected = shared.outbox.complete(failure.retry);
-                if failure.retry && shared.outbox.retrying() {
-                    self.retry_later();
-                    return;
-                }
-                out.write = shared.outbox.next();
+                let write = if shared.outbox.retrying() {
+                    None
+                } else {
+                    shared.outbox.next()
+                };
+                self.send_or_retry(write, out);
                 if let Some(DosiRecord::Ask { item, .. }) = rejected {
                     self.failed_request(&item.turn, failure.message, out);
                 }
@@ -1101,7 +1115,8 @@ impl Chat {
                 .filter(|current| !current.confirmed)
                 .map(|current| current.id.clone());
             let uncertain = shared.outbox.recovered(begin);
-            out.write = shared.outbox.next();
+            let write = shared.outbox.next();
+            self.send_or_retry(write, out);
             if let Some(turn) = uncertain {
                 self.failed_request(
                     &turn,

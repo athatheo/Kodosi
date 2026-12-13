@@ -451,7 +451,11 @@ impl Engine {
     }
 
     #[cfg(feature = "talk")]
-    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+    pub(crate) fn take_back_turn(
+        &mut self,
+        turn: &str,
+        out: &mut Output,
+    ) -> Result<Option<String>> {
         self.chat.take_back_turn(turn, out)
     }
 
@@ -1641,8 +1645,7 @@ impl Engine {
             out.snapshot = true;
             return Ok(());
         }
-        let _ = self.chat.take_back(id, out);
-        Ok(())
+        self.chat.take_back(id, out)
     }
 
     pub(crate) fn answer(
