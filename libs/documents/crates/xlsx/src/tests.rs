@@ -491,19 +491,54 @@ fn a_file_can_keep_sheet_names_that_new_edits_cannot_choose() {
         let added = Change::AddSheet {
             id: (outside.sheets.len() + 1).to_string(),
             name: name.into(),
+            index: None,
+            source: None,
         };
         assert!(Xlsx::sendable(&open, &added).is_err());
         change(&mut outside, added);
     }
     let theirs = saved(&outside, &file);
+    // A different writer chooses its own part names. An edit after import
+    // has to land in that same part on the next save.
+    let rels = "xl/_rels/workbook.xml.rels";
+    let original = "xl/worksheets/sheetN2.xml";
+    let theirs = package::rewrite(
+        &theirs,
+        &std::collections::BTreeMap::from([
+            (
+                rels.into(),
+                Some(
+                    part(&theirs, rels)
+                        .replace("sheetN2.xml", "history.xml")
+                        .into_bytes(),
+                ),
+            ),
+            (
+                "xl/worksheets/history.xml".into(),
+                Some(part(&theirs, original).into_bytes()),
+            ),
+            (original.into(), None),
+        ]),
+    )
+    .unwrap();
     for update in Xlsx::compare(&open, &read(&theirs)) {
         change(&mut open, update);
     }
     let add = |name: &str| Op::AddSheet { name: name.into() };
-    ops(&mut open, vec![add("Notes")]).unwrap();
+    let edit = Op::SetCell {
+        sheet: "History".into(),
+        cell: "A1".into(),
+        value: Some(Value::Number(42.0)),
+        formula: None,
+    };
+    ops(&mut open, vec![add("Notes"), edit]).unwrap();
     let again = read(&saved(&open, &theirs));
     let tabs: Vec<_> = again.sheets.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(tabs, ["Data", names[0], names[1], names[2], "Notes"]);
+    assert_eq!(
+        again.sheets[1].cells[&(0, 0)].value,
+        Some(Value::Number(42.0))
+    );
 }
 
 #[test]
@@ -570,6 +605,8 @@ fn a_removed_sheet_leaves_no_part_behind() {
         Change::AddSheet {
             id: "added".to_owned(),
             name: "Added".to_owned(),
+            index: None,
+            source: None,
         },
     );
     let with_sheet = saved(&model, &file);
@@ -1002,6 +1039,8 @@ fn replacing_a_sheet_does_not_revive_a_selection_on_it() {
             Change::AddSheet {
                 id: "old".into(),
                 name: "Restored".into(),
+                index: None,
+                source: None,
             },
         ],
     };

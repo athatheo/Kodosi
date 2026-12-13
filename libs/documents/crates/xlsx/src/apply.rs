@@ -6,7 +6,7 @@ use crate::{
     formula::{
         MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, shift_formula, shift_ranges,
     },
-    model::{CellChange, Change, Frozen, Look, Model, Sheet},
+    model::{CellChange, Change, Frozen, Look, Model, Sheet, SheetSource},
     ops,
 };
 
@@ -99,7 +99,12 @@ fn tab_edits<'a>(
 ) -> Result<(), String> {
     match change {
         Change::DateSystem { .. } => return Err("The date system comes from the workbook.".into()),
-        Change::AddSheet { id, name } | Change::RenameSheet { sheet: id, name } => {
+        Change::AddSheet {
+            source: Some(_), ..
+        } => {
+            return Err("Only the workbook can supply a worksheet part.".into());
+        }
+        Change::AddSheet { id, name, .. } | Change::RenameSheet { sheet: id, name } => {
             valid_name(name)?;
             names.insert(id, Some(name));
         }
@@ -335,19 +340,35 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
         }
         Change::Rows { sheet, at, count } => move_lines(model, sheet, *at, *count, true)?,
         Change::Columns { sheet, at, count } => move_lines(model, sheet, *at, *count, false)?,
-        Change::AddSheet { id, name } => {
+        Change::AddSheet {
+            id,
+            name,
+            index,
+            source,
+        } => {
             if model.sheet(id).is_some() {
                 return Err(Refused::Invalid(format!(
                     "The sheet {name} is there already."
                 )));
             }
-            model.last_number += 1;
-            model.sheets.push(Sheet {
+            let mut sheet = Sheet {
                 id: id.clone(),
-                number: model.last_number,
                 name: name.clone(),
                 ..Sheet::default()
-            });
+            };
+            if let Some(source) = source {
+                sheet.number = source.number;
+                sheet.part = Some(source.part.clone());
+                sheet.chart = source.chart;
+            } else {
+                sheet.number = model
+                    .last_number
+                    .checked_add(1)
+                    .ok_or_else(|| Refused::Invalid("No sheet number is available.".into()))?;
+            }
+            model.last_number = model.last_number.max(sheet.number);
+            let end = model.sheets.len();
+            model.sheets.insert(index.unwrap_or(end).min(end), sheet);
         }
         Change::RenameSheet { sheet, name } => {
             model
@@ -554,7 +575,7 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
         });
     }
     let mut tabs = Vec::new();
-    for sheet in &to.sheets {
+    for (index, sheet) in to.sheets.iter().enumerate() {
         let blank = Sheet::default();
         let old = if let Some(old) = from.sheet(&sheet.id) {
             if old.name != sheet.name {
@@ -568,6 +589,12 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
             tabs.push(Change::AddSheet {
                 id: sheet.id.clone(),
                 name: sheet.name.clone(),
+                index: Some(index),
+                source: sheet.part.as_ref().map(|part| SheetSource {
+                    number: sheet.number,
+                    part: part.clone(),
+                    chart: sheet.chart,
+                }),
             });
             &blank
         };

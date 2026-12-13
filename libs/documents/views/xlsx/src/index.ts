@@ -653,7 +653,12 @@ class XlsxEditor implements Editor, Pictures {
           name: string;
           cellData?: Record<string, Record<string, UniverCell | null>>;
         };
-        const added: Change = { kind: "addSheet", id: made.id, name: made.name };
+        const added: Change = {
+          kind: "addSheet",
+          id: made.id,
+          name: made.name,
+          index: params.index as number,
+        };
         const cells = cellsOf(made.cellData ?? {}, this.reader(made.id));
         return cells.length > 0
           ? { kind: "group", changes: [added, { kind: "cells", sheet: made.id, cells }] }
@@ -984,7 +989,7 @@ class XlsxEditor implements Editor, Pictures {
             id: INSERT_SHEET,
             params: {
               ...unit,
-              index: count,
+              index: Math.min(change.index ?? count, count),
               sheet: mergeWorksheetSnapshotWithDefault({
                 id: change.id,
                 name: change.name,

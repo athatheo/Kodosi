@@ -205,6 +205,14 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
         .collect()
 }
 
+/// Only the host knows where an externally added tab lives in the workbook.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SheetSource {
+    pub(crate) number: u32,
+    pub(crate) part: String,
+    pub(crate) chart: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -246,6 +254,10 @@ pub enum Change {
     AddSheet {
         id: String,
         name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<SheetSource>,
     },
     RenameSheet {
         sheet: String,

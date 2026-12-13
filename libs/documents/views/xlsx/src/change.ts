@@ -133,7 +133,7 @@ export type Change =
   | { kind: "clear"; sheet: string; range: Bounds }
   | { kind: "format"; sheet: string; range: Bounds; look: Look }
   | { kind: Line; sheet: string; at: number; count: number }
-  | { kind: "addSheet"; id: string; name: string }
+  | { kind: "addSheet"; id: string; name: string; index?: number }
   | { kind: "renameSheet"; sheet: string; name: string }
   | { kind: "removeSheet"; sheet: string }
   | {
