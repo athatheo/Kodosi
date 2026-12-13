@@ -38,7 +38,27 @@ struct App {
 
 struct Shown {
     file: PathBuf,
-    frames: Option<mpsc::UnboundedSender<Vec<u8>>>,
+    page: Option<Page>,
+}
+
+struct Page {
+    channel: u32,
+    input: mpsc::Sender<Vec<u8>>,
+}
+
+impl Shown {
+    fn attach(&mut self, channel: u32) -> mpsc::Receiver<Vec<u8>> {
+        // Replace the old page before parsing. A delayed open can then only
+        // finish with a closed receiver, never take over a reloaded window.
+        let (input, incoming) = mpsc::channel(1);
+        self.page = Some(Page { channel, input });
+        incoming
+    }
+
+    fn input(&self, channel: u32) -> Option<mpsc::Sender<Vec<u8>>> {
+        let page = self.page.as_ref()?;
+        (page.channel == channel).then(|| page.input.clone())
+    }
 }
 
 impl App {
@@ -59,7 +79,7 @@ impl App {
             self.next_window.fetch_add(1, Ordering::Relaxed)
         );
         self.lock()
-            .insert(label.clone(), Shown { file, frames: None });
+            .insert(label.clone(), Shown { file, page: None });
         label
     }
 
@@ -234,7 +254,7 @@ fn show(app: &AppHandle, file: &Path) -> tauri::Result<()> {
         .csp
         .as_ref()
         .and_then(|csp| HeaderValue::from_str(&csp.to_string()).ok());
-    WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+    let opened = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(440.0, 360.0)
@@ -252,7 +272,11 @@ fn show(app: &AppHandle, file: &Path) -> tauri::Result<()> {
             follow(&opener, &url);
             NewWindowResponse::Deny
         })
-        .build()?;
+        .build();
+    if let Err(error) = opened {
+        app.state::<App>().lock().remove(&label);
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -280,8 +304,12 @@ async fn open(
     frames: Channel,
 ) -> Result<&'static str, String> {
     let label = window.label();
-    let file = app.file_of(label).ok_or("This window has no file.")?;
-    let kind = kind_of(&file).ok_or_else(|| OpenError::UnknownKind.to_string())?;
+    let (file, kind, mut outgoing) = {
+        let mut windows = app.lock();
+        let shown = windows.get_mut(label).ok_or("This window has no file.")?;
+        let kind = kind_of(&shown.file).ok_or_else(|| OpenError::UnknownKind.to_string())?;
+        (shown.file.clone(), kind, shown.attach(frames.id()))
+    };
     let viewer = Viewer {
         id: label.to_owned(),
         name: app.person.clone(),
@@ -292,10 +320,8 @@ async fn open(
         .open(&file, viewer)
         .await
         .map_err(|error| error.to_string())?;
-    let (sender, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
-    match app.lock().get_mut(label) {
-        Some(shown) => shown.frames = Some(sender),
-        None => return Err("The window closed.".to_owned()),
+    if outgoing.is_closed() {
+        return Err("The window closed.".to_owned());
     }
     tauri::async_runtime::spawn(async move {
         loop {
@@ -319,16 +345,52 @@ async fn open(
 }
 
 #[tauri::command]
-fn send(window: WebviewWindow, app: State<'_, App>, request: Request<'_>) -> Result<(), String> {
+async fn send(
+    window: WebviewWindow,
+    app: State<'_, App>,
+    request: Request<'_>,
+) -> Result<(), String> {
     let InvokeBody::Raw(frame) = request.body() else {
         return Err("A frame comes as bytes.".to_owned());
     };
-    let frames = app
+    let channel = request
+        .headers()
+        .get("x-document-channel")
+        .and_then(|value| value.to_str().ok()?.parse().ok())
+        .ok_or("The file is not open.")?;
+    let input = app
         .lock()
         .get(window.label())
-        .and_then(|shown| shown.frames.clone())
+        .and_then(|shown| shown.input(channel))
         .ok_or("The file is not open.")?;
-    frames
+    input
         .send(frame.clone())
+        .await
         .map_err(|_| "The document closed.".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reloading_while_opening_separates_input_and_retires_the_old_page() -> Result<(), String> {
+        let mut shown = Shown {
+            file: "book.xlsx".into(),
+            page: None,
+        };
+        let previous = shown.attach(1);
+        let mut visible = shown.attach(2);
+        assert!(previous.is_closed());
+        assert!(shown.input(1).is_none());
+        shown
+            .input(2)
+            .ok_or("missing page")?
+            .try_send(vec![42])
+            .map_err(|e| e.to_string())?;
+        drop(shown);
+        assert_eq!(visible.try_recv(), Ok(vec![42]));
+        assert!(visible.is_closed());
+        Ok(())
+    }
 }
