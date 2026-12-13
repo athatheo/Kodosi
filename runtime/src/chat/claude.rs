@@ -252,13 +252,12 @@ impl Claude {
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let conversation = text(event, "session");
-        let other = !self.conversation.is_empty() && self.conversation != conversation;
-        if other {
+        let replaced = (!self.conversation.is_empty() && self.conversation != conversation)
+            || event.get("rewound").and_then(Value::as_bool) == Some(true);
+        self.awaiting_session = false;
+        let closed = if replaced {
             self.handed.clear();
             chat.return_pending();
-        }
-        self.awaiting_session = false;
-        let closed = if other || event.get("rewound").and_then(Value::as_bool) == Some(true) {
             self.renew(chat)
         } else {
             Vec::new()
@@ -607,6 +606,22 @@ impl Claude {
         }
     }
 
+    fn end_step(&mut self, chat: &mut Chat, event: &Value, at: u64) {
+        self.end_writing(chat);
+        for tool in list(event, "serverTools").take(100) {
+            let (id, name) = (text(tool, "id"), text(tool, "name"));
+            if id.is_empty() || name.is_empty() || self.calls.contains_key(id) {
+                continue;
+            }
+            let state = if tool["finished"] == true {
+                ToolState::Done
+            } else {
+                ToolState::Stopped
+            };
+            self.add_tool(chat, id, ChatTool::hosted(name, kind(name), state), at);
+        }
+    }
+
     fn begin(&mut self, chat: &mut Chat, event: &Value, at: u64) {
         let (id, name) = (text(event, "id"), text(event, "name"));
         if id.is_empty() || is_hidden(name, &Value::Null) {
@@ -614,28 +629,16 @@ impl Claude {
         }
         self.end_writing(chat);
         let tool = described(name, &Value::Null, &Places::of(chat));
-        let item = chat.push(
-            at,
-            ChatBody::Tool {
-                tool: Box::new(tool),
-            },
-        );
-        self.now = Some(ChatNow::Tool { item: item.clone() });
-        self.calls.insert(
-            id.to_owned(),
-            Call {
-                item: Some(item),
-                helper: None,
-            },
-        );
+        let item = self.add_tool(chat, id, tool, at);
+        self.now = Some(ChatNow::Tool { item });
     }
 
     fn call(&mut self, chat: &mut Chat, block: &Value, at: u64) {
-        self.forget(chat);
         let (id, name) = (text(block, "id"), text(block, "name"));
         let input = block.get("input").unwrap_or(&Value::Null);
         let known = self.calls.get(id).and_then(|call| call.item.clone());
         if is_hidden(name, input) {
+            self.forget(chat);
             if let Some(item) = known {
                 chat.remove(&item);
             }
@@ -659,6 +662,11 @@ impl Claude {
             );
             return;
         }
+        self.add_tool(chat, id, tool, at);
+    }
+
+    fn add_tool(&mut self, chat: &mut Chat, id: &str, tool: ChatTool, at: u64) -> String {
+        self.forget(chat);
         let item = chat.push(
             at,
             ChatBody::Tool {
@@ -668,10 +676,11 @@ impl Claude {
         self.calls.insert(
             id.to_owned(),
             Call {
-                item: Some(item),
+                item: Some(item.clone()),
                 helper: None,
             },
         );
+        item
     }
 
     fn step(&mut self, chat: &mut Chat, helper: &str, block: &Value) {
@@ -1206,7 +1215,7 @@ impl Agent for Claude {
             "think" if helper.is_empty() => self.write(chat, event, at, true),
             "text" if helper.is_empty() => self.write(chat, event, at, false),
             "tool" if helper.is_empty() => self.begin(chat, event, at),
-            "stepEnd" if helper.is_empty() => self.end_writing(chat),
+            "stepEnd" if helper.is_empty() => self.end_step(chat, event, at),
             "turnEnd" if helper.is_empty() => closed = self.end_turn(chat, event, at),
             "turnEnd" => self.end_helper(chat, helper, text(event, "reason")),
             "ask" => self.ask(chat, event),

@@ -1,4 +1,4 @@
-// Claude Code turns off backgrounding and live output for tools with tool.call or tool.run hooks.
+import { MOST_BATCH, brief, display, nextBatch } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -7,11 +7,8 @@ const HISTORY = 1000
 const HISTORY_PART = 20
 const ASKED = 64
 const COMMAND_WORDS = 160
-const DISPLAY_WORDS = 48 * 1024
 const SHOWN_MS = 1500
 const PICKERS = new Set(['rewind'])
-// A UTF-16 unit can take 3 UTF-8 bytes, so this keeps a batch under the host's 8 MiB limit.
-const MOST_BATCH = 2 * 1024 * 1024
 const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_ROW_PICTURES = 6 * 1024 * 1024
 const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
@@ -32,7 +29,6 @@ let batch = 0
 let asks = 0
 let mode = ''
 let bypass = false
-let turns = 0
 let picking = 0
 let chosen = ''
 
@@ -53,18 +49,7 @@ function flush($) {
   }
   sending = true
   batch += 1
-  send($, batch, nextBatch())
-}
-
-function nextBatch() {
-  let size = 0
-  let count = 0
-  while (count < pending.length) {
-    size += JSON.stringify(pending[count]).length
-    if (count > 0 && size > MOST_BATCH) break
-    count += 1
-  }
-  return pending.splice(0, count)
+  send($, batch, nextBatch(pending))
 }
 
 function send($, number, events) {
@@ -114,21 +99,13 @@ async function modesOff($) {
   }
 }
 
-async function prompts($) {
-  try {
-    return await $.session.turns()
-  } catch (error) {
-    return turns
-  }
-}
-
 async function slashCommands($) {
   try {
     return (await $.command.list())
       .filter(command => !command.name.startsWith('_'))
       .map(command => ({
         name: command.name,
-        description: String(command.description || '').slice(0, COMMAND_WORDS),
+        description: display(String(command.description || ''), COMMAND_WORDS),
         origin: display(command.plugin || command.source, COMMAND_WORDS),
         hint: display(command.argumentHint, COMMAND_WORDS),
       }))
@@ -150,24 +127,8 @@ function settled($) {
   })
 }
 
-function brief(value, depth) {
-  if (typeof value === 'string') return value.length > 8000 ? value.slice(0, 4000) + '\n…\n' + value.slice(-3600) : value
-  if (value === null || typeof value !== 'object' || depth > 6) return value
-  if (Array.isArray(value)) return value.slice(0, 100).map(each => brief(each, depth + 1))
-  const out = {}
-  for (const key of Object.keys(value)) out[key] = brief(value[key], depth + 1)
-  return out
-}
-
-function display(value, limit) {
-  if (typeof value !== 'string') return undefined
-  if (value.length <= limit) return value
-  const last = value.charCodeAt(limit - 1)
-  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
-}
-
 function toolInput(name, input) {
-  if (typeof name !== 'string' || !name.startsWith('mcp__')) return brief(input, 0)
+  if (typeof name !== 'string' || !name.startsWith('mcp__')) return brief(input)
   const out = {}
   for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
     const value = input?.[key]
@@ -192,8 +153,8 @@ function searchSources(result) {
   return sources
 }
 
-function blocks(content, visible = false, left = { pictures: MOST_ROW_PICTURES }) {
-  if (typeof content === 'string') return [{ type: 'text', text: brief(content, 0) }]
+function blocks(content, visible = false, left = { pictures: MOST_ROW_PICTURES }, words = display) {
+  if (typeof content === 'string') return [{ type: 'text', text: words(content) }]
   if (!Array.isArray(content)) return []
   return content.slice(0, 100).map(block => {
     if (!block || typeof block !== 'object') return { type: 'unknown' }
@@ -201,14 +162,14 @@ function blocks(content, visible = false, left = { pictures: MOST_ROW_PICTURES }
     if (block.type === 'text') {
       const sources = visible && Array.isArray(block.citations) ? block.citations
         .slice(0, 64).filter(citation => citation?.type === 'web_search_result_location').flatMap(source).slice(0, 16) : undefined
-      return { type: 'text', text: typeof block.text === 'string' ? brief(block.text, 0) : '', sources }
+      return { type: 'text', text: typeof block.text === 'string' ? words(block.text) : '', sources }
     }
     if (visible && block.type === 'thinking' && block.display !== 'omitted' && typeof block.signature === 'string' && block.signature && typeof block.thinking === 'string') {
-      return { type: 'thinking', text: display(block.thinking, DISPLAY_WORDS) }
+      return { type: 'thinking', text: display(block.thinking) }
     }
     if (block.type === 'tool_use') return { type: 'tool_use', id: block.id, name: block.name, input: toolInput(block.name, block.input) }
     if (block.type === 'tool_result') {
-      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content, false, left) }
+      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content, false, left, brief) }
     }
     if (block.type === 'image') return { type: 'image', picture: picture(block.source, left) }
     return { type: String(block.type) }
@@ -245,12 +206,12 @@ function earlier(rows) {
     const left = { pictures: MOST_ROW_PICTURES }
     out.push({
       role: row.role,
-      text: brief(row.text, 0),
+      text: display(row.text),
       uuid: row.uuid,
       toolUses: (row.toolUses || []).map(use => ({
         tool: use.tool,
         input: toolInput(use.tool, use.input),
-        text: brief(use.text, 0),
+        text: brief(use.text),
         isError: use.isError === true,
         pictures: resultPictures(use.result, left),
         sources: use.tool === 'WebSearch' ? searchSources(use.result) : undefined,
@@ -266,47 +227,48 @@ function earlier(rows) {
   return out
 }
 
-async function hello($, rewound) {
+async function hello($, rewoundSession) {
   greeting = true
-  const facts = { agent: 'claude', rewound: rewound || undefined }
-  let rows = []
-  let read = true
+  const facts = { agent: 'claude' }
+  if (rewoundSession) facts.rewound = true
   try {
-    facts.session = await $.session.id()
+    facts.session = rewoundSession ?? (await $.session.id())
     facts.model = await $.session.model()
     facts.cwd = await $.session.cwd()
     facts.usage = await $.session.usage()
     Object.assign(facts, await modesOff($))
     facts.commands = await slashCommands($)
     facts.settings = await offersSettings($)
-    turns = await prompts($)
+  } catch {
+    // Partial session details still identify a confirmed rewind.
+  }
+  let rows = []
+  try {
     rows = earlier(await $.session.messages({ last: HISTORY }))
-  } catch (error) {
-    read = false
+  } catch {
+    // Keep the new conversation even when history is unavailable.
   }
   greeting = false
-  if (read || !rewound) {
-    if (picking) tell($, 'did', { n: picking })
-    picking = 0
-    facts.mode = mode || undefined
-    facts.bypass = bypass
-    tell($, 'hello', facts)
-    const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
-    let part = []
-    let size = 0
-    for (const row of rows) {
-      if (arriving.has(row.uuid)) continue
-      const length = JSON.stringify(row).length
-      if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
-        tell($, 'history', { rows: part })
-        part = []
-        size = 0
-      }
-      part.push(row)
-      size += length
+  if (picking) tell($, 'did', { n: picking })
+  picking = 0
+  facts.mode = mode || undefined
+  facts.bypass = bypass
+  tell($, 'hello', facts)
+  const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
+  let part = []
+  let size = 0
+  for (const row of rows) {
+    if (arriving.has(row.uuid)) continue
+    const length = JSON.stringify(row).length
+    if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+      tell($, 'history', { rows: part })
+      part = []
+      size = 0
     }
-    if (part.length > 0) tell($, 'history', { rows: part })
+    part.push(row)
+    size += length
   }
+  if (part.length > 0) tell($, 'history', { rows: part })
   pending.push(...early.splice(0))
   flush($)
 }
@@ -482,6 +444,16 @@ export function register(on) {
     return started
   })
 
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    // Only a conversation rewind binds the same id with replacement messages.
+    if (socket && result.id && result.id === e.id && Array.isArray(e.messages)) {
+      asked.clear()
+      await hello($, result.id)
+    }
+    return result
+  })
+
   on('session.end', async ($, e, next) => {
     asked.clear()
     tell($, 'end', { reason: e.reason })
@@ -518,18 +490,9 @@ export function register(on) {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (!e.agentId) {
-      turn = e.turnId
-      turns = await prompts($)
-    }
+    if (!e.agentId) turn = e.turnId
     tell($, 'turn', { agent: e.agentId })
     return next(e)
-  })
-
-  on('prompt.change', async ($, e, next) => {
-    const changed = await next(e)
-    if (socket && !greeting && (await prompts($)) < turns) hello($, true)
-    return changed
   })
 
   on('turn.step', async function* ($, e, next) {
@@ -543,13 +506,18 @@ export function register(on) {
         const piece = item.value
         if (piece.kind === 'text') tell($, 'text', { block: piece.index, text: piece.text })
         else if (piece.kind === 'tool') tell($, 'tool', { id: piece.id, name: piece.name })
-        else if (piece.kind === 'thinking') tell($, 'think', { block: piece.index, text: display(piece.text, DISPLAY_WORDS) })
+        else if (piece.kind === 'thinking') tell($, 'think', { block: piece.index, text: display(piece.text) })
         const input = yield piece
         item = await stream.next(input)
       }
       return item.value
     } finally {
-      tell($, 'stepEnd', {})
+      // API tools run inside the request. They have no tool.call hook.
+      const calls = item?.done && item.value?.serverToolUses
+      const serverTools = Array.isArray(calls) ? calls.slice(0, 100)
+        .filter(call => typeof call?.id === 'string' && call.id.length <= 400 && typeof call.name === 'string')
+        .map(call => ({ id: call.id, name: display(call.name, 400), finished: Number.isFinite(call.endedAt) })) : undefined
+      tell($, 'stepEnd', { serverTools })
       if (item && !item.done) await stream.return?.()
     }
   })
@@ -617,10 +585,11 @@ export function register(on) {
     return next(e)
   })
 
+  // Using tool.call or tool.run here disables backgrounding and live output.
   on('classic.PostToolUse', async ($, e, next) => {
     tell($, 'done', {
       id: e.tool_use_id,
-      result: e.tool_name === 'WebSearch' || (typeof e.tool_name === 'string' && e.tool_name.startsWith('mcp__')) ? undefined : brief(unpictured(e.tool_response), 0),
+      result: e.tool_name === 'WebSearch' || (typeof e.tool_name === 'string' && e.tool_name.startsWith('mcp__')) ? undefined : brief(unpictured(e.tool_response)),
       sources: e.tool_name === 'WebSearch' ? searchSources(e.tool_response) : undefined,
     })
     const record = e.tool_response
@@ -671,7 +640,7 @@ export function register(on) {
   })
 
   on('classic.StopFailure', async ($, e, next) => {
-    tell($, 'failure', { error: brief(e.error, 0), details: brief(e.error_details, 0) })
+    tell($, 'failure', { error: brief(e.error), details: brief(e.error_details) })
     return next(e)
   })
 

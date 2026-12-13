@@ -23,7 +23,7 @@ const ROLE: &str = "agents";
 /// The agents' link clients time out a request after 30 seconds.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
-const MOST_EVENTS: usize = 4096;
+pub(super) const MOST_EVENTS: usize = 4096;
 const MOST_NAME: usize = 64;
 const MOST_KEPT: usize = 9 * 1024 * 1024;
 
@@ -345,7 +345,10 @@ async fn respond(
             let Some(Value::Array(mut events)) = body.get_mut("events").map(Value::take) else {
                 return Some((400, None));
             };
-            events.truncate(MOST_EVENTS);
+            // Acknowledging a partial batch loses its final replies and turn end.
+            if events.len() > MOST_EVENTS {
+                return Some((413, None));
+            }
             started_with(&mut events, peer);
             if events.iter().any(super::pictures::carries) {
                 let folder = pictures.join(session.to_string());

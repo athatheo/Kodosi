@@ -675,6 +675,10 @@ const ANTIGRAVITY_HOOKS: &str = r#"{
 #[cfg(feature = "host")]
 pub(crate) fn write_notes(folder: &Path) -> std::io::Result<()> {
     let plugin = folder.join(PLUGIN);
+    let extension = folder
+        .join(COPILOT_PLUGIN)
+        .join("extensions")
+        .join("kodosi");
     let manifest = format!(
         "{{\n  \"name\": \"{PLUGIN_NAME}\",\n  \"version\": \"{}\",\n  \"description\": \"Work with the people and agents in Kodosi, show files, apps, or a remote desktop on the canvas, use the shared browser, and co-edit documents.\"\n}}\n",
         crate::PRODUCT_VERSION
@@ -720,6 +724,10 @@ pub(crate) fn write_notes(folder: &Path) -> std::io::Result<()> {
             CLAUDE_HOOKS.to_owned(),
         ),
         (
+            plugin.join("hooks").join("chat.mjs"),
+            crate::chat::CHAT_MODULE.to_owned(),
+        ),
+        (
             plugin.join("hooks").join("link.js"),
             crate::chat::CLAUDE_MODULE.to_owned(),
         ),
@@ -732,11 +740,11 @@ pub(crate) fn write_notes(folder: &Path) -> std::io::Result<()> {
             manifest.clone(),
         ),
         (
-            folder
-                .join(COPILOT_PLUGIN)
-                .join("extensions")
-                .join("kodosi")
-                .join("extension.mjs"),
+            extension.join("chat.mjs"),
+            crate::chat::CHAT_MODULE.to_owned(),
+        ),
+        (
+            extension.join("extension.mjs"),
             crate::chat::COPILOT_EXTENSION.to_owned(),
         ),
         (

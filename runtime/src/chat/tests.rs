@@ -512,6 +512,31 @@ fn reconnecting_only_keeps_messages_for_the_same_conversation() {
 }
 
 #[test]
+fn claude_returns_pending_messages_when_rewinding_the_same_session() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+    let handed = play
+        .chat
+        .queue("Before".to_owned(), None, Vec::new())
+        .unwrap();
+    assert_eq!(play.agent.commands(&mut play.chat).len(), 1);
+    let pending = play
+        .chat
+        .queue("Next".to_owned(), None, Vec::new())
+        .unwrap();
+    play.take(&json!({"k":"hello","agent":"claude","session":"first","rewound":true}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    assert!(play.chat.queued().is_empty());
+    assert_eq!(play.view.queued.len(), 2);
+    for (row, id) in play.view.queued.iter().zip([handed, pending]) {
+        assert_eq!(row.id, id);
+        assert!(!play.agent.has(&id));
+        assert!(row.refused.is_some());
+        assert!(row.given.is_none());
+    }
+}
+
+#[test]
 fn claude_waits_for_the_new_session_before_dispatching_work_after_resume() {
     let mut play = Play::new(Box::new(Claude::default()));
     play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
@@ -1152,10 +1177,21 @@ fn copilot_mcp_metadata_takes_precedence_over_a_matching_builtin_name() {
             "arguments":{"query":"fonts","command":"private","headers":{"Authorization":"private"}}
         }}),
     );
+    play.take(&json!({"k":"event","type":"tool.execution_progress","data":{
+        "toolCallId":"c","progressMessage":"Reading pages","structuredContent":{"token":"private"}
+    }}));
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Mcp{ output, .. }) if output == "Reading pages")
+    );
     play.take(
         &json!({"k":"event","type":"tool.execution_complete","at":132,"data":{
             "toolCallId":"c","success":false,"error":{"message":"Page not found","data":"private"},
             "result":{"structuredContent":{"query":"private"},"_meta":{"token":"private"}}
+        }}),
+    );
+    play.take(
+        &json!({"k":"event","type":"tool.execution_progress","data":{
+            "toolCallId":"c","progressMessage":"Late progress"
         }}),
     );
     let tool = play.tools()[0];
@@ -1442,6 +1478,165 @@ fn codex_collaboration_updates_only_the_reported_receivers_with_their_own_states
         }
     }
     assert!(!transcript(&play.view, &[]).unwrap().contains("Found two."));
+}
+
+#[test]
+fn claude_reports_api_tools_once_even_when_a_step_is_cut_short() {
+    let mut play = Play::default();
+    play.take(&json!({"k":"turn"}));
+    play.take(&json!({"k":"step"}));
+    play.take(&json!({"k":"text","block":0,"text":"I checked."}));
+    let result = json!({"k":"stepEnd","serverTools":[
+        {"id":"a","name":"advisor","finished":true},
+        {"id":"b","name":"advisor","finished":false}
+    ]});
+    play.take(&result);
+    play.take(&result);
+    play.take(&json!({"k":"turnEnd","reason":"interrupted"}));
+    assert_eq!(play.answers(), ["I checked."]);
+    let tools = play.tools();
+    assert_eq!(tools.len(), 2);
+    assert_eq!(tools[0].name, "advisor");
+    assert_eq!(tools[0].state, ToolState::Done);
+    assert_eq!(tools[1].state, ToolState::Stopped);
+    assert!(
+        tools
+            .iter()
+            .all(|t| t.detail.is_none() && t.target.is_empty())
+    );
+}
+
+#[test]
+fn copilot_groups_hosted_search_progress_per_response_position() {
+    let mut play = Play::copilot("", &[]);
+    let start = |id| json!({"k":"event","type":"assistant.turn_start","data":{"turnId":id}});
+    let progress = |index, status| {
+        json!({
+            "k":"event","type":"assistant.server_tool_progress",
+            "data":{"kind":"web_search","outputIndex":index,"status":status}
+        })
+    };
+    play.take(&start("first"));
+    play.take(&progress(3, "in_progress"));
+    play.take(&progress(3, "searching"));
+    play.take(&progress(4, "searching"));
+    assert_eq!(play.tools().len(), 2);
+    let active = play.view.now.clone();
+    assert!(matches!(active, Some(ChatNow::Tool { .. })));
+    play.take(&progress(3, "completed"));
+    play.take(&progress(3, "searching"));
+    assert_eq!(play.view.now, active);
+    assert_eq!(play.tools()[0].state, ToolState::Done);
+    assert_eq!(play.tools()[1].state, ToolState::Running);
+    play.take(&start("second"));
+    assert_eq!(play.tools()[1].state, ToolState::Stopped);
+    play.take(&progress(3, "searching"));
+    play.take(&progress(3, "completed"));
+    assert_eq!(play.view.now, None);
+    play.take(&json!({"k":"event","type":"session.idle","data":{}}));
+    play.take(&progress(3, "searching"));
+    assert_eq!(play.tools().len(), 3);
+    assert!(play.tools().iter().all(|tool| tool.kind == ToolKind::Web));
+    assert_eq!(play.tools()[2].state, ToolState::Done);
+}
+
+#[test]
+fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
+    let mut play = Play::copilot("", &[]);
+    let mut send = |kind: &str, data: Value| {
+        play.take(&json!({"k":"event","type":kind,"data":data}));
+    };
+    send("assistant.turn_start", json!({"turnId":"request"}));
+    send(
+        "assistant.message",
+        json!({"messageId":"kept","content":"I checked."}),
+    );
+    send(
+        "assistant.reasoning_delta",
+        json!({"reasoningId":"s","deltaContent":"Summary"}),
+    );
+    send(
+        "assistant.message",
+        json!({"messageId":"answer","content":"Draft",
+        "sources":[{"title":"Test","url":"https://example.org/test"}]}),
+    );
+    send(
+        "assistant.message_delta",
+        json!({"messageId":"partial","deltaContent":"Unfinished"}),
+    );
+    let wait = |id| {
+        json!({"k":"event","type":"assistant.service_tier_wait","data":{
+            "turnId":id,"discardedMessageIds":["answer","partial"],"discardedReasoningIds":["s"]
+        }})
+    };
+    play.take(&wait("old"));
+    assert_eq!(play.answers(), ["I checked.", "Draft", "Unfinished"]);
+    play.take(&wait("request"));
+    assert_eq!(play.view.now, Some(ChatNow::Retrying));
+    // Late deliveries from the failed stream must not revive the draft.
+    for (kind, data) in [
+        ("assistant.message_start", json!({"messageId":"partial"})),
+        (
+            "assistant.message_delta",
+            json!({"messageId":"partial","deltaContent":"..."}),
+        ),
+        (
+            "assistant.message",
+            json!({"messageId":"answer","content":"Late"}),
+        ),
+        (
+            "assistant.reasoning_delta",
+            json!({"reasoningId":"s","deltaContent":"Late summary"}),
+        ),
+    ] {
+        play.take(&json!({"k":"event","type":kind,"data":data}));
+        assert_eq!(play.view.now, Some(ChatNow::Retrying));
+    }
+    assert_eq!(play.view.items.len(), 1);
+    assert_eq!(play.answers(), ["I checked."]);
+    play.take(&json!({"k":"event","type":"assistant.message_delta","data":{"messageId":"next","deltaContent":"Done"}}));
+    play.take(&json!({"k":"event","type":"assistant.message","data":{"messageId":"next","content":"Done."}}));
+    play.take(&json!({"k":"event","type":"session.idle","data":{}}));
+    assert_eq!(play.answers(), ["I checked.", "Done."]);
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.view.now, None);
+}
+
+#[test]
+fn copilot_foreground_compaction_tracks_only_the_current_attempt() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"request"}}));
+    let event = |kind, trigger, id| {
+        json!({"k":"event","type":kind,"data":{
+            "compactionAttemptId":id,"trigger":trigger
+        }})
+    };
+    play.take(&event(
+        "session.compaction_start",
+        "threshold",
+        "background",
+    ));
+    assert_eq!(play.view.now, None);
+    play.take(&event(
+        "session.compaction_start",
+        "context_limit_retry",
+        "retry",
+    ));
+    assert_eq!(play.view.now, Some(ChatNow::Compacting));
+    play.take(&event(
+        "session.compaction_complete",
+        "threshold",
+        "background",
+    ));
+    assert_eq!(play.view.now, Some(ChatNow::Compacting));
+    play.take(&event(
+        "session.compaction_complete",
+        "context_limit_retry",
+        "retry",
+    ));
+    assert_eq!(play.view.now, None);
+    play.take(&json!({"k":"event","type":"session.idle","data":{"aborted":true}}));
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
 }
 
 #[test]
@@ -1986,23 +2181,25 @@ async fn the_next_host_ends_a_server_of_codex_that_the_host_before_left() {
     assert!(other.exists(), "the other addresses of the folder stay");
 }
 
-async fn greet<S>(mut stream: S, session: uuid::Uuid) -> String
+async fn greet<S>(mut stream: S, session: uuid::Uuid, count: usize) -> String
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+    let mut events = vec![json!({
+        "k": "hello",
+        "t": 1,
+        "agent": "claude",
+        "session": "11111111-1111-4111-8111-111111111111",
+    })];
+    events.resize(count, json!({"k":"stepEnd"}));
     let body = json!({
         "v": claude::VERSION,
         "terminal": session.to_string(),
         "link": "greeting",
         "batch": 1,
-        "events": [{
-            "k": "hello",
-            "t": 1,
-            "agent": "claude",
-            "session": "11111111-1111-4111-8111-111111111111",
-        }],
+        "events": events,
     })
     .to_string();
     let request = format!(
@@ -2043,6 +2240,28 @@ fn address<'a>(chat: &'a SessionChat, variable: &str) -> Option<&'a str> {
 }
 
 #[tokio::test]
+async fn a_batch_over_the_event_limit_is_rejected_before_the_greeting_takes_effect() {
+    let root = tempfile::tempdir().unwrap();
+    let links = Links::serve(root.path()).await;
+    let session = uuid::Uuid::now_v7();
+    let chat = links.room(session, root.path().join("files"));
+    let file = std::path::Path::new(address(&chat, LINK_VARIABLE).unwrap());
+    let stream = kodosi_os::ipc::connect_file(file).await.unwrap();
+    assert_eq!(
+        greet(stream, session, link::MOST_EVENTS + 1).await,
+        "HTTP/1.1 413 Content Too Large"
+    );
+    assert!(chat.handle.linked().borrow().is_none());
+    let stream = kodosi_os::ipc::connect_file(file).await.unwrap();
+    assert_eq!(
+        greet(stream, session, link::MOST_EVENTS).await,
+        "HTTP/1.1 204 No Content"
+    );
+    linked(&chat).await;
+    links.shutdown().await;
+}
+
+#[tokio::test]
 async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_session_names() {
     let root = tempfile::tempdir().expect("a data root");
     let links = Links::serve(root.path()).await;
@@ -2053,7 +2272,7 @@ async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_sess
     let stream = kodosi_os::ipc::connect_file(std::path::Path::new(file))
         .await
         .expect("the host serves the socket file");
-    assert_eq!(greet(stream, session).await, "HTTP/1.1 204 No Content");
+    assert_eq!(greet(stream, session, 1).await, "HTTP/1.1 204 No Content");
     linked(&chat).await;
 
     let session = uuid::Uuid::now_v7();
@@ -2065,7 +2284,7 @@ async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_sess
         let stream = tokio::net::windows::named_pipe::ClientOptions::new()
             .open(pipe.expect("the session names its pipe"))
             .expect("the host serves the pipe");
-        assert_eq!(greet(stream, session).await, "HTTP/1.1 204 No Content");
+        assert_eq!(greet(stream, session, 1).await, "HTTP/1.1 204 No Content");
         linked(&chat).await;
     }
 }
@@ -3626,6 +3845,37 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
             .queued
             .iter()
             .all(|queued| queued.text != "Please wait")
+    );
+}
+
+#[test]
+fn copilot_shell_output_is_incremental_and_stops_after_the_final_result() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"work"}}));
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"a","toolName":"bash","arguments":{"command":"list"}
+    }}));
+    play.changes.clear();
+    let piece =
+        json!({"k":"event","type":"tool.shell_output","data":{"toolCallId":"a","text":"ok🙂\n"}});
+    for _ in 0..20 {
+        play.agent.apply(&mut play.chat, &piece);
+    }
+    assert!(play.chat.only_grew());
+    play.follow();
+    assert!(
+        matches!(play.changes.as_slice(), [ChatChange::ToolText {text, clip: None,..}] if text == &"ok🙂\n".repeat(20))
+    );
+    play.take(
+        &json!({"k":"event","type":"tool.execution_complete","data":{
+            "toolCallId":"a","success":true,"result":{"content":"finished"}
+        }}),
+    );
+    let before = play.view.revision;
+    play.take(&piece);
+    assert_eq!(play.view.revision, before);
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Command {output,..}) if output == &"ok🙂\n".repeat(20))
     );
 }
 

@@ -100,6 +100,17 @@ impl Activity {
 }
 
 impl ChatTool {
+    pub(super) fn hosted(name: &str, kind: ToolKind, state: ToolState) -> Self {
+        Self {
+            name: start_of(name, MOST_TARGET).to_owned(),
+            kind,
+            state,
+            target: String::new(),
+            detail: None,
+            pictures: Vec::new(),
+        }
+    }
+
     pub(super) fn in_background(&self) -> bool {
         matches!(
             self.detail,
@@ -242,11 +253,15 @@ impl Chat {
         self.changes.push(ChatChange::Prepend { items });
     }
 
+    fn sources_id(parent: &str) -> String {
+        format!("{parent}:sources")
+    }
+
     pub(super) fn set_sources(&mut self, parent: &str, at: u64, sources: Vec<ChatSource>) {
         if sources.is_empty() || self.body(parent).is_none() {
             return;
         }
-        let id = format!("{parent}:sources");
+        let id = Self::sources_id(parent);
         let body = ChatBody::Sources { sources };
         if self.body(&id).is_some() {
             self.put(&id, body);
@@ -363,6 +378,25 @@ impl Chat {
                 self.publish(item);
             }
         }
+    }
+
+    pub(super) fn mcp_progress(&mut self, id: &str, message: &str) {
+        let Some(row) = self.items.iter_mut().rev().find(|row| row.id == id) else {
+            return;
+        };
+        let ChatBody::Tool { tool } = &mut row.body else {
+            return;
+        };
+        let Some(ToolDetail::Mcp { output, .. }) = &mut tool.detail else {
+            return;
+        };
+        let progress = super::agent::mcp_text(message);
+        if !tool.state.is_open() || progress.is_empty() || output == progress {
+            return;
+        }
+        progress.clone_into(output);
+        let item = row.clone();
+        self.publish(item);
     }
 
     pub(super) fn write_tool(&mut self, id: &str, kind: ToolKind, more: &str) {
@@ -501,6 +535,11 @@ impl Chat {
     }
 
     pub(super) fn remove(&mut self, id: &str) {
+        self.remove_row(id);
+        self.remove_row(&Self::sources_id(id));
+    }
+
+    fn remove_row(&mut self, id: &str) {
         let before = self.items.len();
         self.items.retain(|item| item.id != id);
         if self.items.len() != before {

@@ -2,14 +2,14 @@ import { joinSession } from '@microsoft/copilot-sdk/extension'
 import fs from 'node:fs'
 import http from 'node:http'
 
+import { MOST_BATCH, brief, display, nextBatch } from './chat.mjs'
+
 const VERSION = 1
 const QUICK_MS = 200
 const STOP_MS = 5000
 const FAILURES = 3
 const HISTORY = 1000
 const HISTORY_PART = 40
-// A UTF-16 unit can take 3 UTF-8 bytes, so this keeps a batch under the host's 8 MiB limit.
-const MOST_BATCH = 2 * 1024 * 1024
 const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_EVENT_PICTURES = 6 * 1024 * 1024
 const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
@@ -25,12 +25,18 @@ const READ = {
   'assistant.message': ['messageId', 'content'],
   'assistant.reasoning_delta': ['reasoningId', 'deltaContent'],
   'assistant.reasoning': ['reasoningId', 'content'],
-  'assistant.turn_start': [],
-  'session.idle': [],
+  'assistant.turn_start': ['turnId'],
+  'assistant.turn_end': ['turnId'],
+  'assistant.server_tool_progress': ['kind', 'outputIndex', 'status'],
+  'assistant.service_tier_wait': ['turnId', 'discardedMessageIds', 'discardedReasoningIds'],
+  'session.compaction_start': ['compactionAttemptId', 'trigger'],
+  'session.compaction_complete': ['compactionAttemptId', 'trigger'],
+  'session.idle': ['aborted'],
   'session.error': ['errorType', 'message'],
   abort: [],
   'tool.execution_start': ['toolCallId', 'toolName', 'arguments', 'toolTitle', 'mcpServerName', 'mcpToolName', 'mcpServerDisplayName'],
   'tool.shell_output': ['toolCallId', 'text'],
+  'tool.execution_progress': ['toolCallId', 'progressMessage'],
   'tool.execution_complete': ['toolCallId', 'success'],
   'permission.completed': ['toolCallId', 'result'],
   'elicitation.requested': ['requestId', 'toolCallId'],
@@ -40,7 +46,7 @@ const READ = {
   'subagent.completed': [],
   'subagent.failed': [],
   'session.usage_info': ['tokenLimit', 'currentTokens'],
-  'session.model_change': ['newModel', 'reasoningEffort'],
+  'session.model_change': ['newModel', 'reasoningEffort', 'contextTier'],
   'session.mode_changed': ['newMode'],
   'session.permissions_changed': ['mode'],
 }
@@ -90,18 +96,7 @@ function flush() {
   }
   sending = true
   batch += 1
-  send(batch, nextBatch())
-}
-
-function nextBatch() {
-  let size = 0
-  let count = 0
-  while (count < pending.length) {
-    size += JSON.stringify(pending[count]).length
-    if (count > 0 && size > MOST_BATCH) break
-    count += 1
-  }
-  return pending.splice(0, count)
+  send(batch, nextBatch(pending))
 }
 
 function send(number, events) {
@@ -134,33 +129,20 @@ function settled() {
   })
 }
 
-function brief(value, depth) {
-  if (typeof value === 'string') return value.length > 8000 ? value.slice(0, 4000) + '\n…\n' + value.slice(-3600) : value
-  if (value === null || typeof value !== 'object' || depth > 6) return value
-  if (Array.isArray(value)) return value.slice(0, 100).map(each => brief(each, depth + 1))
-  const out = {}
-  for (const key of Object.keys(value)) out[key] = brief(value[key], depth + 1)
-  return out
-}
-
-function display(value, limit) {
-  if (typeof value !== 'string') return undefined
-  if (value.length <= limit) return value
-  const last = value.charCodeAt(limit - 1)
-  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
-}
-
 function shaped(event, assets) {
   const fields = event && READ[event.type]
   if (!fields) return null
   const raw = event.data || {}
   const thinking = event.type === 'assistant.reasoning' || event.type === 'assistant.reasoning_delta'
   if (thinking && (event.agentId || typeof raw.reasoningId !== 'string' || raw.reasoningId.length > 400 || (raw.fusion && !raw.fusion.commitId))) return null
+  const message = event.type === 'user.message' || event.type === 'assistant.message'
   const data = {}
   for (const field of fields) {
     if (raw[field] === undefined) continue
-    if (thinking) {
-      data[field] = display(raw[field], 48 * 1024)
+    if (field === 'discardedMessageIds' || field === 'discardedReasoningIds') {
+      if (Array.isArray(raw[field])) data[field] = raw[field].filter(id => typeof id === 'string' && id.length <= 400).slice(-400)
+    } else if (thinking || field === 'deltaContent' || (message && field === 'content')) {
+      data[field] = display(raw[field])
     } else if (field === 'result' && event.type === 'permission.completed') {
       data.result = { kind: typeof raw.result?.kind === 'string' ? raw.result.kind : undefined }
     } else if (field === 'arguments' && (raw.mcpServerName || raw.mcpToolName || raw.mcpServerDisplayName)) {
@@ -170,7 +152,7 @@ function shaped(event, assets) {
         if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) data.arguments[key] = display(value, key === 'url' ? 2048 : 400)
       }
     } else {
-      data[field] = brief(raw[field], 0)
+      data[field] = brief(raw[field])
     }
   }
   if (event.type === 'assistant.message' && !event.agentId && Array.isArray(raw.citations?.sources)) {
@@ -194,10 +176,10 @@ function shaped(event, assets) {
     if (result) {
       data.result = {}
       for (const key of ['content', 'detailedContent']) {
-        if (typeof result[key] === 'string') data.result[key] = brief(result[key], 0)
+        if (typeof result[key] === 'string') data.result[key] = brief(result[key])
       }
     }
-    if (typeof raw.error?.message === 'string') data.error = { message: brief(raw.error.message, 0) }
+    if (typeof raw.error?.message === 'string') data.error = { message: brief(raw.error.message) }
     data.pictures = picturesOf(result, assets)
     within(data.pictures, MOST_EVENT_PICTURES)
   }
@@ -511,7 +493,7 @@ async function wait(kind, request) {
   if (!socket) return null
   asks += 1
   const id = loaded + '-' + asks
-  tell('ask', { ask: id, [kind]: brief(request, 0) })
+  tell('ask', { ask: id, [kind]: brief(request) })
   await settled()
   let answer = null
   let quick = 0

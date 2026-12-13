@@ -49,6 +49,8 @@ pub(crate) use room::ChatHandle;
 pub(crate) use transcript::transcript;
 
 #[cfg(feature = "host")]
+pub(crate) const CHAT_MODULE: &str = include_str!("../../links/chat.mjs");
+#[cfg(feature = "host")]
 pub(crate) const LINK_VARIABLE: &str = "KODOSI_AGENT_LINK";
 #[cfg(feature = "host")]
 pub(crate) const PIPE_VARIABLE: &str = "KODOSI_AGENT_PIPE";
