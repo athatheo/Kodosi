@@ -155,6 +155,16 @@ impl Play {
         let Some(update) = self.chat.take() else {
             return;
         };
+        self.replay(&update);
+        assert_eq!(
+            self.view,
+            self.chat.snapshot(),
+            "the viewer has another chat"
+        );
+        self.changes.extend(update.changes);
+    }
+
+    fn replay(&mut self, update: &ChatUpdate) {
         assert_eq!(update.revision, self.view.revision + 1);
         self.view.revision = update.revision;
         for change in &update.changes {
@@ -227,12 +237,6 @@ impl Play {
                 }
             }
         }
-        assert_eq!(
-            self.view,
-            self.chat.snapshot(),
-            "the viewer has another chat"
-        );
-        self.changes.extend(update.changes);
     }
 
     fn tools(&self) -> Vec<&ChatTool> {
@@ -278,6 +282,32 @@ impl Play {
             })
             .collect()
     }
+}
+
+// All three clients replay these frames through their normal decoders.
+#[test]
+fn the_reply_replay_matches_the_reconnected_transcript() {
+    let mut frames = include_str!("fixtures/clients/replies.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<ChatFrame>(line).unwrap());
+    let Some(ChatFrame::Snapshot(start)) = frames.next() else {
+        panic!("the replay needs an opening snapshot")
+    };
+    let mut play = Play::new(Box::new(Codex::default()));
+    play.view = *start;
+    let mut reconnected = false;
+    for frame in frames {
+        match frame {
+            ChatFrame::Update(update) => play.replay(&update),
+            ChatFrame::Snapshot(view) if !reconnected => {
+                assert_eq!(play.view, *view);
+                reconnected = true;
+            }
+            ChatFrame::Snapshot(view) => play.view = *view,
+            _ => panic!("expected a transcript frame"),
+        }
+    }
+    assert!(reconnected);
 }
 
 fn line(sign: ChangeSign, text: &str) -> ChangeLine {

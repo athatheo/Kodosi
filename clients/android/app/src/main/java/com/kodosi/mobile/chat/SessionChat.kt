@@ -5,7 +5,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -79,20 +78,20 @@ data class ChatView(
 
 @Stable
 class ChatWriting internal constructor(text: String) {
-    var text by mutableStateOf(text)
+    internal data class Version(val text: String, val rewritten: Int)
+
+    internal var version by mutableStateOf(Version(text, 0))
         private set
 
-    var rewritten by mutableIntStateOf(0)
-        private set
+    val text: String get() = version.text
 
     internal fun append(words: String) {
-        text += words
+        version = version.copy(text = text + words)
     }
 
     internal fun set(words: String) {
         if (words == text) return
-        if (!words.startsWith(text)) rewritten++
-        text = words
+        version = Version(words, if (words.startsWith(text)) version.rewritten else version.rewritten + 1)
     }
 }
 

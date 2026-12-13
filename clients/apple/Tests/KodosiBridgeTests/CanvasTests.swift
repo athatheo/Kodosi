@@ -338,30 +338,32 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(writing.text == "Here again")
 }
 
+@MainActor
 @Test func `public replies remain visible between commands`() throws {
-    let items = try JSONDecoder().decode([ChatItem].self, from: Data(#"""
-    [
-        {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
-        {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
-        {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-        {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
-        {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
-    ]
-    """#.utf8))
-    let live = ChatRow.rows(Array(items.prefix(5)), live: true)
-    let closed = ChatRow.rows(items, live: false)
+    let url = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../runtime/src/chat/fixtures/clients/replies.jsonl")
+    var frames = try Data(contentsOf: url).split(separator: 10).makeIterator()
+    let canvas = CanvasStore(commands: CommandSink())
+    let chat = canvas.chat("session")
+    func next() throws -> [ChatRow] {
+        let frame = frames.next()
+        try chat.receive(#require(frame))
+        return ChatRow.rows(chat.items, live: chat.working)
+    }
+    _ = try next()
+    let live = try next()
+    let closed = try next()
+    #expect(try next() == closed)
     let order = ["intro", "work.first", "middle", "work.third"]
     #expect(live.map(\.id) == order)
     #expect(closed.map(\.id) == order + ["final"])
-    #expect(Array(closed.prefix(4)) == live)
+    #expect(live[2].kind == .answer(text: "The first sample is ready.", live: true, end: nil))
+    #expect(closed[2].kind == .answer(text: "The first sample is ready.", live: false, end: nil))
+    #expect(live.filter { $0.id != "middle" } == closed.prefix(4).filter { $0.id != "middle" })
     #expect(live.first?.kind == .answer(text: "I can help with that.", live: false, end: nil))
     #expect(closed.last?.kind == .answer(text: "Both checks are complete.", live: false, end: .init(ms: 42000)))
     #expect(closed.flatMap { $0.matches("sample") } == [ChatFindHit(row: "middle", target: "middle")])
-    var stop = items[6]
-    stop.body = .turn(.stopped, ms: 1200)
-    let interrupted = ChatRow.rows(Array(items.prefix(2)) + [stop], live: false)
+    let interrupted = try next()
     #expect(interrupted.map(\.id) == ["intro", "work.first", "foot.intro"])
     #expect(interrupted.last?.kind == .end(.init(how: .stopped), words: "I can help with that."))
 }

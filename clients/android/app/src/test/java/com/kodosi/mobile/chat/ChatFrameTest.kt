@@ -572,31 +572,31 @@ class ChatFrameTest {
     }
 
     @Test
-    fun publicRepliesRemainVisibleBetweenCommands() {
-        val items = RuntimeJson.decodeFromString<ChatFrame>(
-            """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[
-                {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
-                {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-                {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-                {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample is ready.","live":false}},
-                {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-                {"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}},
-                {"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}
-            ]}}"""
-        ).snapshot!!.items
-        val live = ChatRow.rows(items.take(5), live = true)
-        val closed = ChatRow.rows(items, live = false)
+    fun publicRepliesRemainVisibleBetweenCommands() = runTest {
+        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        val replay = checkNotNull(javaClass.getResourceAsStream("/replies.jsonl"))
+        val frames = replay.bufferedReader().readLines().iterator()
+        fun next(): List<ChatRow> {
+            chat.receive(frames.next().encodeToByteArray())
+            val view = chat.view.value
+            return ChatRow.rows(view.items, view.working)
+        }
+        next()
+        val live = next()
+        val closed = next()
+        assertEquals(closed, next())
         val order = listOf("intro", "work.first", "middle", "work.third")
         assertEquals(order, live.map { it.id })
         assertEquals(order + "final", closed.map { it.id })
-        assertEquals(live, closed.take(4))
+        assertEquals(ChatRow.Kind.Answer("The first sample is ready.", true), live[2].kind)
+        assertEquals(ChatRow.Kind.Answer("The first sample is ready.", false), closed[2].kind)
+        assertEquals(live.filterNot { it.id == "middle" }, closed.take(4).filterNot { it.id == "middle" })
         assertEquals(ChatRow.Kind.Answer("I can help with that.", false), live.first().kind)
         assertEquals(
             ChatRow.Kind.Answer("Both checks are complete.", false, ChatRow.End(ms = 42000)),
             closed.last().kind
         )
-        val stop = items.last().copy(body = ChatBody.Turn(TurnEnd.STOPPED, 1200))
-        val interrupted = ChatRow.rows(items.take(2) + stop, live = false)
+        val interrupted = next()
         assertEquals(listOf("intro", "work.first", "foot.intro"), interrupted.map { it.id })
         assertEquals(
             ChatRow.Kind.Ended(ChatRow.End(TurnEnd.STOPPED), "I can help with that."),

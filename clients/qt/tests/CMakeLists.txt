@@ -23,7 +23,10 @@ target_link_libraries(kodosi-canvas-model-tests PRIVATE kodosi-canvas-web)
 set(KODOSI_PICTURE_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/../../../runtime/src/terminal/fixtures")
 kodosi_test(kodosi-terminal-chat-tests tst_terminal_chat.cpp)
 target_link_libraries(kodosi-terminal-chat-tests PRIVATE Kodosi::RustRuntime)
-target_compile_definitions(kodosi-terminal-chat-tests PRIVATE KODOSI_PICTURE_FIXTURES="${KODOSI_PICTURE_FIXTURES}")
+target_compile_definitions(kodosi-terminal-chat-tests PRIVATE
+    KODOSI_PICTURE_FIXTURES="${KODOSI_PICTURE_FIXTURES}"
+    KODOSI_CHAT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../../runtime/src/chat/fixtures/clients"
+)
 kodosi_test(kodosi-desktop-file-integration-tests tst_desktop_file_integration.cpp)
 kodosi_test(kodosi-app-activation-tests tst_app_activation.cpp)
 kodosi_test(kodosi-application-lifecycle-model-tests tst_application_lifecycle_model.cpp)
