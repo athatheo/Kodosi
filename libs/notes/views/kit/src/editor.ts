@@ -3,7 +3,7 @@ import { say } from "@notes/words";
 import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
 import type { LoadedFile } from "./book";
 import { splice, type TextStep } from "./changes";
-import { arrange, button, iconButton, make } from "./dom";
+import { arrange, button, composingKey, iconButton, make } from "./dom";
 import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
   inDrawing,
@@ -1110,6 +1110,7 @@ export class Editor {
         this.hooks.changed();
       });
       body.addEventListener("keydown", (event) => {
+        if (composingKey(event)) return;
         if (event.key === "Tab") {
           event.preventDefault();
           document.execCommand("insertText", false, "  ");
@@ -1518,11 +1519,12 @@ export class Editor {
 
   private before(event: InputEvent): void {
     this.typingLine = undefined;
+    const type = event.inputType;
+    if (this.composing || event.isComposing || type === "insertCompositionText") return;
     if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
       return;
     }
     this.clampCaretIntoLine();
-    const type = event.inputType;
     if (type === "historyUndo" || type === "historyRedo") {
       event.preventDefault();
       if (type === "historyUndo") this.step(this.past, this.future);
@@ -1530,7 +1532,7 @@ export class Editor {
       return;
     }
     const selected = this.selected();
-    if (!selected || type === "insertCompositionText") return;
+    if (!selected) return;
     if (
       type.startsWith("format") ||
       type === "insertOrderedList" ||
@@ -1593,7 +1595,6 @@ export class Editor {
     if (now - this.typedAt > TYPING_PAUSE) this.remember();
     this.typedAt = now;
     if (
-      !this.composing &&
       selected.from.line === selected.to.line &&
       (type === "insertText" || type === "deleteContentBackward" || type === "deleteContentForward")
     ) {
@@ -1774,6 +1775,7 @@ export class Editor {
   }
 
   private key(event: KeyboardEvent): void {
+    if (composingKey(event)) return;
     if (event.target instanceof Element && event.target.closest(".table-wrap, .code-block")) {
       return;
     }
@@ -1794,14 +1796,7 @@ export class Editor {
       }
     }
 
-    if (
-      event.key === "Backspace" &&
-      this.editable &&
-      selected?.collapsed &&
-      selected.to.at === 0 &&
-      !event.isComposing &&
-      event.keyCode !== 229
-    ) {
+    if (event.key === "Backspace" && this.editable && selected?.collapsed && selected.to.at === 0) {
       event.preventDefault();
       this.back(selected.to.line);
       return;

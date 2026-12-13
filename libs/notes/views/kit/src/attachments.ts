@@ -1,6 +1,6 @@
 import { type FileMeta, MOST_FILE_BYTES } from "@notes/contract";
 import { say } from "@notes/words";
-import { button, icon, label, make } from "./dom";
+import { button, composingKey, icon, label, make } from "./dom";
 
 export interface PickedFile {
   readonly name: string;
@@ -224,7 +224,7 @@ export function showLightbox(name: string, src: string, onSave: () => void): voi
     backdrop.remove();
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
+    if (!composingKey(e) && e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       dismiss();

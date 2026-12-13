@@ -13,7 +13,7 @@ import {
   monthLabel,
   weekdayLetters,
 } from "./dates";
-import { arrange, button, icon, iconButton, label, make, moveFocus } from "./dom";
+import { arrange, button, composingKey, icon, iconButton, label, make, moveFocus } from "./dom";
 import { extractPreview } from "./lines";
 
 export type RailMode = "notes" | "calendar";
@@ -85,7 +85,6 @@ export interface SidebarData {
     hasInk: boolean;
     hasFiles: boolean;
   };
-  readonly remoteMatches: ReadonlySet<string> | undefined;
 }
 
 const DATE_RANGES: readonly DateRange[] = ["all", "today", "week", "month", "older"];
@@ -225,6 +224,7 @@ export class Sidebar {
     string,
     { page: PageEntry; text: string; item: NoteItem }
   >();
+  private remoteMatches: ReadonlySet<string> | undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(hooks: Hooks) {
@@ -244,7 +244,7 @@ export class Sidebar {
       panel.setAttribute("aria-labelledby", tab.id);
     }
     this.modeTrack.addEventListener("keydown", (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || composingKey(event)) return;
       const next = event.target === this.notesTabBtn ? this.calTabBtn : this.notesTabBtn;
       const target =
         event.key === "Home"
@@ -370,19 +370,16 @@ export class Sidebar {
       this.hooks.droppedMarkdown(mdFiles);
     });
 
-    this.searchInput.addEventListener("input", () => {
-      this.filter.query = this.searchInput.value;
-      this.clearSearchBtn.hidden = this.filter.query === "";
-      this.hooks.queryChanged(this.filter.query.trim());
-      if (this.lastData) this.draw(this.lastData);
-      clearTimeout(this.searchTimer);
-      const q = this.filter.query.trim();
-      if (q.length >= 2) {
-        this.searchTimer = setTimeout(() => this.hooks.searched(q), 120);
-      }
+    const commitSearch = () => {
+      if (this.filter.query !== this.searchInput.value) this.setQuery(this.searchInput.value);
+    };
+    this.searchInput.addEventListener("input", (event) => {
+      if (!(event instanceof InputEvent && event.isComposing)) commitSearch();
     });
+    this.searchInput.addEventListener("compositionend", commitSearch);
 
     this.searchInput.addEventListener("keydown", (event) => {
+      if (composingKey(event)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -392,7 +389,7 @@ export class Sidebar {
           this.searchOpen = false;
           this.syncSearchVisibility();
         }
-      } else if (event.key === "ArrowDown" && !event.isComposing) {
+      } else if (event.key === "ArrowDown") {
         const first = this.list.querySelector<HTMLButtonElement>(".note-row-main");
         if (!first) return;
         event.preventDefault();
@@ -455,11 +452,27 @@ export class Sidebar {
     this.searchToggleBtn.setAttribute("aria-pressed", String(show));
   }
 
-  clearQuery(): void {
-    this.filter.query = "";
+  private clearQuery(): void {
     this.searchInput.value = "";
-    this.clearSearchBtn.hidden = true;
-    this.hooks.queryChanged("");
+    this.setQuery("");
+  }
+
+  private setQuery(value: string): void {
+    clearTimeout(this.searchTimer);
+    this.filter.query = value;
+    this.remoteMatches = undefined;
+    this.clearSearchBtn.hidden = value === "";
+    const query = value.trim();
+    this.hooks.queryChanged(query);
+    if (this.lastData) this.draw(this.lastData);
+    if (query.length >= 2) {
+      this.searchTimer = setTimeout(() => this.hooks.searched(query), 120);
+    }
+  }
+
+  searchResult(query: string, leaves: readonly string[]): void {
+    if (query !== this.filter.query.trim()) return;
+    this.remoteMatches = new Set(leaves);
     if (this.lastData) this.draw(this.lastData);
   }
 
@@ -622,6 +635,7 @@ export class Sidebar {
       if (this.lastData) this.draw(this.lastData);
     };
     input.addEventListener("keydown", (event) => {
+      if (composingKey(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         submit();
@@ -711,7 +725,7 @@ export class Sidebar {
           break;
       }
       if (q) {
-        if (data.remoteMatches?.has(item.leaf)) return true;
+        if (this.remoteMatches?.has(item.leaf)) return true;
         const body = data.bodyOf(item.leaf).text.toLowerCase();
         const hay = `${item.title} ${item.summary} ${item.category} ${body}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -760,7 +774,7 @@ export class Sidebar {
     const matchingDays = q
       ? data.days.filter((d) => {
           const leaf = `day:${d.day}`;
-          if (data.remoteMatches?.has(leaf)) return true;
+          if (this.remoteMatches?.has(leaf)) return true;
           return `${d.day} ${d.title} ${d.preview}`.toLowerCase().includes(q.toLowerCase());
         })
       : [];

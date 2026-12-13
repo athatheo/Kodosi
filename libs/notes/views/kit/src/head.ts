@@ -1,7 +1,7 @@
 import { MOST_NAME_CHARS } from "@notes/contract";
 import { say } from "@notes/words";
 import { formatDayHeading } from "./dates";
-import { button, icon, make } from "./dom";
+import { button, composingKey, icon, make } from "./dom";
 
 interface Hooks {
   renamed(name: string): void;
@@ -33,6 +33,7 @@ export class Head {
       this.hooks.named();
     });
     this.name.addEventListener("keydown", (event) => {
+      if (composingKey(event)) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         this.hooks.named();
@@ -159,6 +160,7 @@ export class Head {
       this.hooks.setCategory(clean);
     };
     input.addEventListener("keydown", (event) => {
+      if (composingKey(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         submit();
