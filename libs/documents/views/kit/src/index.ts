@@ -1,5 +1,6 @@
 import { type Area, Client, type Editor, type Pictures, type Pipe } from "@documents/client";
 import { say, useLanguage } from "@documents/words";
+import { base64Of, bytesOf } from "./base64";
 import "./base.css";
 import "./fonts.css";
 
@@ -115,23 +116,6 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
     picture: (index: number): Promise<Area> =>
       editor?.picture(index) ?? Promise.reject(new Error("The file is not open.")),
   };
-}
-
-const BASE64_STEP = 0x8000;
-
-function base64Of(frame: Uint8Array): string {
-  let text = "";
-  for (let at = 0; at < frame.length; at += BASE64_STEP) {
-    text += String.fromCharCode(...frame.subarray(at, at + BASE64_STEP));
-  }
-  return btoa(text);
-}
-
-function bytesOf(data: string): Uint8Array {
-  const text = atob(data);
-  const bytes = new Uint8Array(text.length);
-  for (let at = 0; at < text.length; at++) bytes[at] = text.charCodeAt(at);
-  return bytes;
 }
 
 function hosted(options: Options, post: (frame: string) => void) {
