@@ -1,6 +1,25 @@
 use super::*;
 
 #[tokio::test]
+async fn a_short_write_can_split_the_length_header_or_terminal_text() {
+    let text = "hello 👋".as_bytes();
+    let (mut writer, input) = tokio::io::duplex(3);
+    let send = async {
+        write_data(&mut writer, 17, text).await.unwrap();
+        write_input(&mut writer, b"\x03").await.unwrap();
+    };
+    let receive = async {
+        let mut reader = FrameReader::new(input);
+        assert!(matches!(
+            read_terminal(&mut reader).await.unwrap(),
+            TerminalFrame::Data { bytes, sequence: 17 } if bytes == text
+        ));
+        assert_eq!(read_frame(&mut reader).await.unwrap(), [INPUT, 3]);
+    };
+    tokio::join!(send, receive);
+}
+
+#[tokio::test]
 async fn cancelling_reads_at_any_pair_of_cuts_preserves_both_frames() {
     use futures_util::FutureExt as _;
 

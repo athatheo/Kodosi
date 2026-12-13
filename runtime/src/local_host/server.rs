@@ -307,10 +307,9 @@ async fn serve_commands(
             request=read_json::<_,ClientRequest>(&mut reader)=>{
                 match request? {
                     ClientRequest::Command{command}=>{
-                        let command:CommandEnvelope=serde_json::from_value(command)?;
                         let request_id=command.command.request_id().to_owned();
                         let operation=command.command.operation();
-                        if let Err(error)=runtime.try_send(command) {
+                        if let Err(error)=runtime.try_send(*command) {
                             write_json(&mut writer,&json!({"kind":"rejected","requestId":request_id,"operation":operation,"message":error.text()})).await?;
                         }
                     }
@@ -387,7 +386,12 @@ async fn serve_video(
 }
 
 async fn write_event<W: AsyncWrite + Unpin + Send>(writer: &mut W, event: &Event) -> Result<()> {
-    write_json(writer, &json!({"kind":"event","event":event})).await
+    #[derive(Serialize)]
+    #[serde(tag = "kind", rename = "event")]
+    struct Frame<'a> {
+        event: &'a Event,
+    }
+    write_json(writer, &Frame { event }).await
 }
 
 type Pending<T> = futures_util::stream::FuturesOrdered<futures_util::future::BoxFuture<'static, T>>;
@@ -402,9 +406,10 @@ async fn serve_terminal(
     const PENDING: usize = 32;
     let (reader, mut writer) = stream.into_split();
     let mut reader = FrameReader::new(reader);
-    write_frame(
+    write_checkpoint(
         &mut writer,
-        &checkpoint_frame(&subscription.checkpoint, subscription.next_sequence),
+        &subscription.checkpoint,
+        subscription.next_sequence,
     )
     .await?;
     let incarnation = subscription.incarnation_id;
@@ -477,8 +482,7 @@ async fn serve_terminal(
             }
             frame=subscription.recv()=>match frame? {
                 Some(terminal::Frame::Data(frame))=>{
-                    let mut bytes=Vec::with_capacity(9+frame.bytes.len());bytes.push(DATA);bytes.extend(frame.sequence.to_be_bytes());bytes.extend(&frame.bytes);
-                    write_frame(&mut writer,&bytes).await?;
+                    write_data(&mut writer, frame.sequence, &frame.bytes).await?;
                 }
                 Some(terminal::Frame::Control(terminal::ControlFrame::Resize{rows,cols,cell,at_sequence}))=>{
                     write_frame(&mut writer,&resize_frame(rows,cols,cell,at_sequence)?).await?;
@@ -487,7 +491,7 @@ async fn serve_terminal(
                     retry=None;
                     refresh_wanted=false;
                     refreshes.worked();
-                    write_frame(&mut writer,&checkpoint_frame(&checkpoint,next_sequence)).await?;
+                    write_checkpoint(&mut writer, &checkpoint, next_sequence).await?;
                 }
                 Some(terminal::Frame::Control(terminal::ControlFrame::Closed{reason,final_sequence}))=>{
                     write_frame(&mut writer,&control_frame(&json!({"type":"closed","reason":reason,"finalSequence":final_sequence}))?).await?;

@@ -23,7 +23,9 @@ impl Client {
         })
     }
     pub async fn command(&mut self, command: Value) -> Result<()> {
-        self.commands.command(command).await
+        self.commands
+            .command(serde_json::from_value(command)?)
+            .await
     }
     pub async fn next(&mut self) -> Result<Value> {
         let mut frame = self.events.next().await?;
@@ -40,8 +42,7 @@ impl Events {
     }
 }
 impl Commands {
-    pub async fn command(&mut self, command: Value) -> Result<()> {
-        drop(serde_json::from_value::<CommandEnvelope>(command.clone())?);
+    pub async fn command(&mut self, command: Box<CommandEnvelope>) -> Result<()> {
         let bytes = serde_json::to_vec(&ClientRequest::Command { command })?;
         if bytes.len() > crate::protocol::MAX_COMMAND_BYTES {
             return Err(Error::Invalid("command exceeds 2 MiB".into()));

@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 const MAX_TERMINAL_ROWS: u16 = 512;
@@ -319,7 +320,7 @@ pub struct Checkpoint {
     pub metadata: Option<Box<TerminalMetadata>>,
     size: TerminalSize,
     cell: CellPixels,
-    snapshot: Vec<u8>,
+    snapshot: Bytes,
     pub console: bool,
 }
 
@@ -334,7 +335,8 @@ pub enum TerminalCheckpointError {
 }
 
 impl Checkpoint {
-    pub fn new(snapshot: Vec<u8>, console: bool) -> Result<Self, TerminalCheckpointError> {
+    pub fn new(snapshot: impl Into<Bytes>, console: bool) -> Result<Self, TerminalCheckpointError> {
+        let snapshot = snapshot.into();
         if snapshot.len() > TERMINAL_SNAPSHOT_MAX_BYTES {
             return Err(TerminalCheckpointError::SnapshotTooLarge {
                 actual: snapshot.len(),

@@ -1,5 +1,4 @@
 use kodosi_runtime::{Event, RuntimeHandle};
-use serde_json::Value;
 use tokio::sync::broadcast;
 
 use super::pending::Pending;
@@ -61,10 +60,10 @@ impl Link {
         self.runtime.talk(input)
     }
 
-    pub(super) fn command(&self, _value: Value, envelope: &CommandEnvelope) -> i32 {
-        self.pending.submit(envelope, || {
+    pub(super) fn command(&self, envelope: CommandEnvelope) -> i32 {
+        self.pending.submit(envelope, |envelope| {
             self.runtime
-                .try_send(envelope.clone())
+                .try_send(envelope)
                 .map_or_else(|error| code(&error), |()| KODOSI_FFI_OK)
         })
     }
@@ -130,13 +129,12 @@ impl Connected {
         &self,
         instance: &Instance,
         subscription: &Arc<SubscriptionState>,
-        envelope: &CommandEnvelope,
+        envelope: CommandEnvelope,
     ) -> i32 {
         let runtime = instance.link.runtime.clone();
         let state = Arc::clone(&instance.state);
         let subscription = Arc::clone(subscription);
         let connection = self.connection;
-        let envelope = envelope.clone();
         let spawned = instance.spawn(async move {
             match runtime.terminal_control(envelope, connection).await {
                 Ok(Some(answer)) => state.control(&subscription, answer),
