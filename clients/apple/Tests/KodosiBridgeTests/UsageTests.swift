@@ -58,15 +58,20 @@ import Testing
         try reply(request, ["accounts": [account, work]])
     }
 
+    #expect(launcher.usageSourceID == nil)
     try await signIn("one")
+    let source = try #require(launcher.usageSourceID)
     let initial = Task { await launcher.refreshUsage() }
     try await answer(log.next("provider.usage"), used: 75)
     await initial.value
     #expect(launcher.usage(of: "codex", account: "default")?.limits.first?.used == 75)
 
+    try await signIn("one")
+    #expect(launcher.usageSourceID == source)
     let pending = Task { await launcher.refreshUsage() }
     let stale = try await log.next("provider.usage")
     try await signIn("two")
+    #expect(launcher.usageSourceID != source)
     #expect(launcher.usage(of: "codex", account: "default") == nil)
     #expect(launcher.usage(of: "codex", account: "work")?.limits.first?.used == 75)
     let current = Task { await launcher.refreshUsage() }

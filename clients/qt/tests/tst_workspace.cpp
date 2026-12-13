@@ -150,17 +150,24 @@ private slots:
             return QJsonObject { { QStringLiteral("accounts"), QJsonArray { account, work } } };
         };
 
-        signIn(QStringLiteral("one"));
+        // A visible menu can open while the first catalog is still in flight.
+        const auto visible = connect(&launcher, &kodosi::AgentLauncherModel::usageSourcesChanged,
+            &launcher, &kodosi::AgentLauncherModel::refreshUsage);
         launcher.refreshUsage();
+        QVERIFY(commands.values.isEmpty());
+        signIn(QStringLiteral("one"));
+        QVERIFY(launcher.loadingUsage());
         reply(commands.values.last(), usage(75));
         QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 75);
 
+        signIn(QStringLiteral("one"));
+        QVERIFY(!launcher.loadingUsage());
         launcher.refreshUsage();
         const auto stale = commands.values.last();
         signIn(QStringLiteral("two"));
         QCOMPARE(launcher.usage().keys(), QStringList { QStringLiteral("codex/work") });
         QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 75);
-        launcher.refreshUsage();
+        QVERIFY(launcher.loadingUsage());
         const auto current = commands.values.last();
         reply(stale, usage(79));
         QCOMPARE(launcher.usage().keys(), QStringList { QStringLiteral("codex/work") });
@@ -168,6 +175,11 @@ private slots:
         QVERIFY(launcher.loadingUsage());
         reply(current, usage(2));
         QCOMPARE(launcher.usageNearest().toMap().value(QStringLiteral("used")).toInt(), 2);
+
+        disconnect(visible);
+        signIn(QStringLiteral("three"));
+        QVERIFY(!launcher.loadingUsage());
+        QVERIFY(!launcher.usage().contains(QStringLiteral("codex/default")));
     }
 
     void aTerminalFollowsNoRestartOnAnotherComputerOfAnotherPersonOrAfterAClose()

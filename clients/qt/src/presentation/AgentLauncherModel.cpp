@@ -420,7 +420,7 @@ QString AgentLauncherModel::spokenWithReset(const QVariantMap& limit, double now
 
 void AgentLauncherModel::refreshUsage()
 {
-    if (std::ranges::any_of(m_pending, [](const Pending& pending) { return pending.request == Request::Usage; }))
+    if (!usageAvailable() || std::ranges::any_of(m_pending, [](const Pending& pending) { return pending.request == Request::Usage; }))
         return;
     send(Request::Usage, {}, { { QStringLiteral("type"), QStringLiteral("provider.usage") } });
     if (!m_usageRead)
@@ -722,17 +722,14 @@ void AgentLauncherModel::apply(const QJsonObject& event)
                 // An alias such as "default" can now point at another sign-in.
                 const auto before = usageSources(m_agents);
                 const auto after = usageSources(agents);
-                if (before != after) {
-                    const bool loading = loadingUsage();
-                    const auto dropped = m_pending.removeIf([](auto entry) { return entry->request == Request::Usage; });
+                const bool sourcesChanged = before != after;
+                const bool wasLoading = loadingUsage();
+                if (sourcesChanged) {
+                    m_pending.removeIf([](auto entry) { return entry->request == Request::Usage; });
                     m_usage.removeIf([&](const auto& entry) {
                         return !after.contains(entry.key()) || after.value(entry.key()) != before.value(entry.key());
                     });
                     m_usageRead = false;
-                    if (dropped && !after.isEmpty())
-                        refreshUsage();
-                    else if (loading)
-                        emit loadingUsageChanged();
                 }
                 m_agents = std::move(agents);
                 QStringList installed;
@@ -747,6 +744,11 @@ void AgentLauncherModel::apply(const QJsonObject& event)
                 }
                 emit agentsChanged();
                 emit modelsChanged();
+                if (sourcesChanged) {
+                    emit usageSourcesChanged();
+                    if (wasLoading && !loadingUsage())
+                        emit loadingUsageChanged();
+                }
             }
         }
         if (std::exchange(m_refreshesAgain, false))

@@ -39,13 +39,6 @@ struct SidebarMenu: View {
         .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: alignment) {
             SidebarMenuList { signingOut = true }
         }
-        .onChange(of: open) { _, open in
-            guard open else { return }
-            Task {
-                await deps.launcher.refresh()
-                await deps.launcher.refreshUsage()
-            }
-        }
         .confirmationDialog("Sign out?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { deps.account.signOut() }
         } message: {
@@ -99,6 +92,7 @@ private struct SidebarMenuList: View {
             }
             if !deps.launcher.usageAccounts.isEmpty {
                 UsageMenuRow(launcher: deps.launcher, open: $usage)
+                    .task(id: deps.launcher.usageSourceID) { await deps.launcher.refreshUsage() }
                     .kodosiFlyout(isPresented: usage) {
                         UsagePanel(launcher: deps.launcher, start: start)
                     }
@@ -139,6 +133,7 @@ private struct SidebarMenuList: View {
         }
         .padding(6)
         .panelMenuWidth(224)
+        .task { await deps.launcher.refresh() }
         .animation(theme.motion.fade, value: deps.launcher.usageAccounts.isEmpty)
     }
 
