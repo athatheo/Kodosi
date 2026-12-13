@@ -27,10 +27,10 @@ use pipewire::{
     stream::{StreamFlags, StreamRc, StreamState},
     sys as pw_sys,
 };
-use screen::link::{Pointer, Shape};
+use screen::link::{self, CursorCache, FromHelper, Pointer, Shape};
 use stream::Region;
 use stream_encode::{Crop, Dmabuf, Imported, Picture};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use super::{
     frames::{self, Frames, LARGEST_POINTER},
@@ -56,6 +56,7 @@ pub(super) struct Wanted {
 
 pub(super) struct Video {
     orders: pw::channel::Sender<Order>,
+    pointer: tokio::task::JoinHandle<()>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -76,12 +77,14 @@ impl Video {
         hand: Arc<Hand>,
     ) -> Option<Self> {
         let (orders, taken) = pw::channel::channel();
+        let (pointer, changes) = watch::channel(None);
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-video".to_owned())
-            .spawn(move || work(remote, taken, &say, &events, &hand))
+            .spawn(move || work(remote, taken, pointer, &events, &hand))
             .ok()?;
         Some(Self {
             orders,
+            pointer: tokio::spawn(send_pointer(changes, say)),
             thread: Some(thread),
         })
     }
@@ -105,6 +108,7 @@ impl Video {
 
 impl Drop for Video {
     fn drop(&mut self) {
+        self.pointer.abort();
         drop(self.orders.send(Order::Quit));
         if let Some(thread) = self.thread.take() {
             drop(thread.join());
@@ -115,7 +119,7 @@ impl Drop for Video {
 fn work(
     remote: OwnedFd,
     taken: pw::channel::Receiver<Order>,
-    say: &mpsc::Sender<Bytes>,
+    pointer: watch::Sender<Option<Position>>,
     events: &mpsc::UnboundedSender<Event>,
     hand: &Arc<Hand>,
 ) {
@@ -147,11 +151,10 @@ fn work(
         .register();
     let shown: Rc<RefCell<Option<Shown>>> = Rc::default();
     let orders = taken.attach(main.loop_(), {
-        let (main, core, shown, say, events, hand) = (
+        let (main, core, shown, events, hand) = (
             main.clone(),
             core.clone(),
             Rc::clone(&shown),
-            say.clone(),
             events.clone(),
             Arc::clone(hand),
         );
@@ -163,7 +166,7 @@ fn work(
                     return;
                 }
                 *current = None;
-                let pointing = Pointing::new(say.clone(), frames.generation, Arc::clone(&hand));
+                let pointing = Pointing::new(pointer.clone(), frames.generation, Arc::clone(&hand));
                 let generation = frames.generation;
                 match Shown::start(&core, wanted, frames, pointing, events.clone()) {
                     Ok(started) => *current = Some(started),
@@ -382,7 +385,8 @@ impl Drawing {
     fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) {
         if !Arc::ptr_eq(&self.frames, &frames) {
             self.imported.clear();
-            self.pointer.cursor.follow(frames.generation);
+            self.pointer.latest.send_replace(None);
+            self.pointer.generation = frames.generation;
         }
         self.wanted = wanted;
         self.frames = frames;
@@ -868,20 +872,66 @@ struct Bitmap<'b> {
     hotspot: (f64, f64),
 }
 
+struct Position {
+    generation: u64,
+    visible: Option<(Pointer, Bytes)>,
+}
+
+impl Position {
+    fn pointer(&self) -> Option<Pointer> {
+        self.visible.as_ref().map(|(pointer, _)| *pointer)
+    }
+}
+
+// PipeWire may stop producing buffers as soon as a pointer stops moving.
+// Wait for room before sampling the latest position, including after a new shape.
+async fn send_pointer(mut changes: watch::Receiver<Option<Position>>, say: mpsc::Sender<Bytes>) {
+    let mut known = CursorCache::default();
+    while changes.changed().await.is_ok() {
+        loop {
+            let Ok(room) = say.reserve().await else {
+                return;
+            };
+            let latest = changes.borrow_and_update();
+            let Some(at) = latest.as_ref() else { break };
+            if let Some((pointer, image)) = &at.visible
+                && known.get(pointer.shape).is_none()
+            {
+                room.send(image.clone());
+                known.remember(pointer.shape, ());
+                continue;
+            }
+            room.send(link::json(&FromHelper::Pointer {
+                generation: at.generation,
+                pointer: at.pointer(),
+            }));
+            break;
+        }
+    }
+}
+
 struct Pointing {
-    cursor: crate::common::Cursor,
+    latest: watch::Sender<Option<Position>>,
+    generation: u64,
     hand: Arc<Hand>,
     shape: Option<u64>,
-    unsent: Option<Shape>,
+    images: CursorCache<Bytes>,
+}
+
+impl Drop for Pointing {
+    fn drop(&mut self) {
+        self.latest.send_replace(None);
+    }
 }
 
 impl Pointing {
-    fn new(say: mpsc::Sender<Bytes>, generation: u64, hand: Arc<Hand>) -> Self {
+    fn new(latest: watch::Sender<Option<Position>>, generation: u64, hand: Arc<Hand>) -> Self {
         Self {
-            cursor: crate::common::Cursor::new(say, generation),
+            latest,
+            generation,
             hand,
             shape: None,
-            unsent: None,
+            images: CursorCache::default(),
         }
     }
 
@@ -896,31 +946,39 @@ impl Pointing {
         if let Some(picture) = cursor.picture {
             self.learn(&picture, scale);
         }
-        if self.unsent.is_some() && self.cursor.send_shape(|| self.unsent.take()).is_none() {
-            return;
+        match cursor.at {
+            Some((x, y)) => self.place((x / scale, y / scale)),
+            None => self.show(None),
         }
-        let pointer = match (cursor.at, self.shape) {
-            (Some((x, y)), Some(shape)) => Some(Pointer {
-                x: x / scale,
-                y: y / scale,
-                shape,
-            }),
-            (Some(_), None) => return,
-            (None, _) => None,
-        };
-        self.cursor.show(pointer);
     }
 
-    fn place(&mut self, at: (f64, f64)) {
-        let Some(shape) = self.shape.filter(|_| self.unsent.is_none()) else {
+    fn place(&self, at: (f64, f64)) {
+        let Some(shape) = self.shape else {
             return;
         };
-        let pointer = Some(Pointer {
+        let pointer = Pointer {
             x: at.0,
             y: at.1,
             shape,
+        };
+        if let Some(image) = self.images.get(shape) {
+            self.show(Some((pointer, image)));
+        }
+    }
+
+    fn show(&self, visible: Option<(Pointer, &Bytes)>) {
+        self.latest.send_if_modified(|latest| {
+            if latest.as_ref().is_some_and(|at| {
+                at.generation == self.generation && at.pointer() == visible.map(|(at, _)| at)
+            }) {
+                return false;
+            }
+            *latest = Some(Position {
+                generation: self.generation,
+                visible: visible.map(|(at, image)| (at, image.clone())),
+            });
+            true
         });
-        self.cursor.show(pointer);
     }
 
     fn learn(&mut self, picture: &Bitmap<'_>, scale: f64) {
@@ -935,20 +993,20 @@ impl Pointing {
             picture.hotspot.1.to_bits(),
             scale.to_bits(),
         ));
-        if self.cursor.knows(id) {
-            self.unsent = None;
-        } else {
+        if self.images.get(id).is_none() {
             let Some(png) = png(&rgba, picture.width, picture.height) else {
                 return;
             };
-            self.unsent = Some(Shape {
+            let shape = Shape {
                 id,
                 png: STANDARD.encode(png),
                 x: picture.hotspot.0 / scale,
                 y: picture.hotspot.1 / scale,
                 width: f64::from(picture.width) / scale,
                 height: f64::from(picture.height) / scale,
-            });
+            };
+            self.images
+                .remember(id, link::json(&FromHelper::Shape { shape }));
         }
         self.shape = Some(id);
     }
@@ -1134,6 +1192,59 @@ mod tests {
         red_first: false,
         linear: true,
     };
+
+    #[tokio::test]
+    async fn a_stalled_link_delivers_the_last_cursor_even_without_another_frame() {
+        let (say, mut output) = mpsc::channel(1);
+        let (latest, changes) = watch::channel(None);
+        let mut pointing = Pointing::new(latest, 7, Arc::default());
+        let full = say.try_reserve().unwrap();
+        let sender = tokio::spawn(send_pointer(changes, say.clone()));
+        pointing.learn(
+            &Bitmap {
+                pixels: &[255; 4],
+                format: spa_sys::SPA_VIDEO_FORMAT_RGBA,
+                width: 1,
+                height: 1,
+                hotspot: (0., 0.),
+            },
+            1.,
+        );
+        pointing.place((2., 3.));
+        drop(full);
+        let image = output.recv().await.unwrap();
+        let Some(link::Message::Said(FromHelper::Shape { shape })) =
+            link::read(&mut image.as_ref()).await.unwrap()
+        else {
+            panic!("expected the cursor shape before its position")
+        };
+        // The shape filled the only slot. Move again before the sending task can resume.
+        pointing.place((5., 6.));
+        assert_eq!(
+            output.recv().await.unwrap(),
+            link::json(&FromHelper::Pointer {
+                generation: 7,
+                pointer: Some(Pointer {
+                    x: 5.,
+                    y: 6.,
+                    shape: shape.id
+                }),
+            })
+        );
+        let full = say.try_reserve().unwrap();
+        pointing.place((9., 10.));
+        pointing.show(None);
+        drop(full);
+        assert_eq!(
+            output.recv().await.unwrap(),
+            link::json(&FromHelper::Pointer {
+                generation: 7,
+                pointer: None,
+            })
+        );
+        drop(pointing);
+        sender.await.unwrap();
+    }
 
     fn with_plane(kind: u32, mut chunk: spa_sys::spa_chunk, check: impl FnOnce(Lent<'_>)) {
         let file = std::fs::File::open("/dev/null").unwrap();

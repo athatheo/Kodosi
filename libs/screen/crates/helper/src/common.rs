@@ -36,7 +36,7 @@ impl Cursor {
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn follow(&mut self, generation: u64) {
         self.generation = generation;
         self.told = Known::Nothing;
@@ -199,7 +199,6 @@ pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
 mod tests {
     use super::*;
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_reused_cursor_announces_the_same_position_once_per_capture() {
         let (say, mut read) = mpsc::channel(1);
