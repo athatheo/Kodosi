@@ -9,8 +9,8 @@ use super::{
     TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, reasoning, remember, show_state, sources, stop_except,
-        stop_open, text, words,
+        person, pictured, plan_command, reasoning, remember, retract, show_state, sources,
+        stop_except, stop_open, text, words, writing,
     },
     diff,
     form::Form,
@@ -408,20 +408,11 @@ impl Copilot {
 
     fn retrying(&mut self, chat: &mut Chat, data: &Value) {
         self.end_searches(chat);
-        // Only discard the output Copilot withdrew. The shared item index
-        // also contains tool calls, which are never messages. Keep the
-        // ID mappings until normal eviction so late deltas stay discarded.
         for id in list(data, "discardedMessageIds").filter_map(Value::as_str) {
-            if let Some(item) = self.items.get(id)
-                && matches!(chat.body(item), Some(ChatBody::Text { .. }))
-            {
-                chat.remove(item);
-            }
+            retract(&mut self.items, chat, id);
         }
         for id in list(data, "discardedReasoningIds").filter_map(Value::as_str) {
-            if let Some(item) = self.thoughts.get(id) {
-                chat.remove(item);
-            }
+            retract(&mut self.thoughts, chat, id);
         }
         self.now = Some(ChatNow::Retrying);
     }
@@ -573,23 +564,22 @@ impl Copilot {
     fn message(&mut self, chat: &mut Chat, data: &Value, at: u64) {
         let id = text(data, "messageId");
         let said = text(data, "content");
-        match (self.items.get(id).cloned(), said.is_empty()) {
-            (Some(item), _) if chat.body(&item).is_none() => return,
-            (Some(item), true) => chat.remove(&item),
-            (Some(item), false) => chat.put(&item, answer(said, false)),
+        match (self.items.get(id), said.is_empty()) {
+            (Some(item), _) if !matches!(chat.body(item), Some(ChatBody::Text { .. })) => return,
+            (_, true) => retract(&mut self.items, chat, id),
+            (Some(item), false) => chat.put(item, answer(said, false)),
             (None, false) => {
                 let item = chat.push(at, answer(said, false));
                 remember(&mut self.items, chat, id, item);
             }
-            (None, true) => {}
         }
-        if !id.is_empty()
+        if !said.is_empty()
             && let Some(item) = self.items.get(id)
         {
             chat.set_sources(item, at, sources(list(data, "sources")));
         }
         if matches!(self.now, Some(ChatNow::Writing | ChatNow::Retrying)) {
-            self.now = None;
+            self.now = writing(chat).then_some(ChatNow::Writing);
         }
     }
 

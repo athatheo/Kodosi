@@ -12,8 +12,8 @@ use super::{
     ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, question, reasoning, remember, show_state, sources,
-        stop_open, text, visible_content, words,
+        person, pictured, plan_command, question, reasoning, remember, retract, show_state,
+        sources, stop_open, text, visible_content, words, writing,
     },
     diff, pictures,
     state::{Chat, ends_of, joined, start_of},
@@ -786,26 +786,17 @@ impl Codex {
 
     fn message(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
         let id = text(item, "id");
-        if id.is_empty() || id.len() > MOST_TARGET {
-            return;
-        }
         let moderation = &item["moderation"];
         let visible = match text(&moderation["display"], "mode") {
             "show" => true,
             "" => moderation["moderated"] != true,
             _ => false,
         };
-        let known = self.items.get(id);
-        if !visible {
-            if let Some(shown) = known {
-                if matches!(chat.body(shown), Some(ChatBody::Text { .. })) {
-                    chat.remove(shown);
-                }
-            } else {
-                // Remember the withheld ID so later deltas cannot create a row.
-                remember(&mut self.items, chat, id, String::new());
-            }
-        } else if let Some(shown) = known {
+        // An explicitly empty completion retracts a draft. A missing text
+        // field leaves the streamed text in place.
+        if !visible || (done && item["text"] == "") {
+            retract(&mut self.items, chat, id);
+        } else if let Some(shown) = self.items.get(id) {
             if !done || !matches!(chat.body(shown), Some(ChatBody::Text { live: true, .. })) {
                 return;
             }
@@ -816,13 +807,14 @@ impl Codex {
             }
         } else {
             let words = text(item, "text");
-            if done && words.is_empty() {
+            // Codex starts with an empty item. The first delta creates the row.
+            if words.is_empty() {
                 return;
             }
             let shown = chat.push(at, answer(words, !done));
             remember(&mut self.items, chat, id, shown);
         }
-        if done && self.now == Some(ChatNow::Writing) {
+        if done && self.now == Some(ChatNow::Writing) && !writing(chat) {
             self.now = None;
         }
     }

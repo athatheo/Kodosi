@@ -1236,6 +1236,35 @@ fn codex_can_join_during_a_wait_and_recover_with_only_a_completed_public_message
 }
 
 #[test]
+fn codex_only_publishes_reply_rows_with_content() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
+    let empty = json!({"turnId":"work","item":{"type":"agentMessage","id":"reply","text":""}});
+    let delta = json!({"turnId":"work","itemId":"reply","delta":"Draft"});
+    let revision = play.view.revision;
+    codex_note(&mut play, "item/started", empty.clone());
+    assert_eq!(play.view.revision, revision);
+    codex_note(&mut play, "item/agentMessage/delta", delta.clone());
+    assert_eq!(play.answers(), ["Draft"]);
+    codex_note(&mut play, "item/completed", empty.clone());
+    assert!(play.answers().is_empty());
+    assert_eq!(play.view.now, None);
+    codex_note(&mut play, "item/agentMessage/delta", delta);
+    assert!(play.answers().is_empty());
+
+    let mut other = empty;
+    other["item"]["id"] = json!("next");
+    codex_note(&mut play, "item/started", other);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"work","status":"interrupted"}}),
+    );
+    assert!(play.answers().is_empty());
+    assert_eq!(play.ends(), [TurnEnd::Stopped]);
+}
+
+#[test]
 fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
     let mut play = Play::codex(&[], &[]);
     codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));
@@ -1925,6 +1954,26 @@ fn copilot_groups_hosted_search_progress_per_response_position() {
 }
 
 #[test]
+fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"run"}}));
+    for id in ["one", "two"] {
+        play.take(&json!({"k":"event","type":"assistant.message_delta",
+            "data":{"messageId":id,"deltaContent":id}}));
+    }
+    let finish = |id, content| {
+        json!({"k":"event","type":"assistant.message",
+        "data":{"messageId":id,"content":content}})
+    };
+    play.take(&finish("two", "Second."));
+    assert_eq!(play.answers(), ["one", "Second."]);
+    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    play.take(&finish("one", "First."));
+    assert_eq!(play.answers(), ["First.", "Second."]);
+    assert_eq!(play.view.now, None);
+}
+
+#[test]
 fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     let mut play = Play::copilot("", &[]);
     let mut send = |kind: &str, data: Value| {
@@ -1950,7 +1999,7 @@ fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     );
     let wait = |id| {
         json!({"k":"event","type":"assistant.service_tier_wait","data":{
-            "turnId":id,"discardedMessageIds":["answer","partial"],"discardedReasoningIds":["s"]
+            "turnId":id,"discardedMessageIds":["answer","partial","unseen"],"discardedReasoningIds":["s","missed"]
         }})
     };
     play.take(&wait("old"));
@@ -1960,6 +2009,15 @@ fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     // Late deliveries from the failed stream must not revive the draft.
     for (kind, data) in [
         ("assistant.message_start", json!({"messageId":"partial"})),
+        ("assistant.message_start", json!({"messageId":"unseen"})),
+        (
+            "assistant.message",
+            json!({"messageId":"unseen","content":"Withdrawn before delivery"}),
+        ),
+        (
+            "assistant.reasoning_delta",
+            json!({"reasoningId":"missed","deltaContent":"Withdrawn before delivery"}),
+        ),
         (
             "assistant.message_delta",
             json!({"messageId":"partial","deltaContent":"..."}),
