@@ -9,6 +9,7 @@ import {
   giveTip,
   type MenuEntry,
   openPopover,
+  reposition,
   viewOf,
 } from "./popover";
 
@@ -476,8 +477,10 @@ export function fieldPanel(
   note.role = "alert";
   panel.append(note);
   field.addEventListener("input", () => {
+    if (!note.textContent) return;
     field.ariaInvalid = null;
     note.textContent = "";
+    reposition();
   });
   field.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || composingKey(event)) return;
@@ -486,6 +489,7 @@ export function fieldPanel(
     if (error) {
       field.ariaInvalid = "true";
       note.textContent = error;
+      reposition();
     }
   });
   return panel;

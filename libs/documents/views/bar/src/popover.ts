@@ -10,18 +10,28 @@ export function viewOf(element: HTMLElement): HTMLElement {
 }
 
 function place(box: HTMLElement, anchor: HTMLElement, align: "start" | "end" | "middle"): void {
+  // The keyboard can pan or shrink just the visible part of a WebView.
+  const view = window.visualViewport;
+  const x = (view?.offsetLeft ?? 0) + GAP;
+  const y = (view?.offsetTop ?? 0) + GAP;
+  const width = Math.max(0, (view?.width ?? window.innerWidth) - 2 * GAP);
+  const height = Math.max(0, (view?.height ?? window.innerHeight) - 2 * GAP);
+  box.style.setProperty("--bar-width", `${width}px`);
+  box.style.setProperty("--bar-height", `${height}px`);
   const room = anchor.getBoundingClientRect();
-  const size = box.getBoundingClientRect();
-  const below = room.bottom + GAP + size.height <= window.innerHeight;
-  const top = below ? room.bottom + GAP : Math.max(GAP, room.top - GAP - size.height);
+  // Measure the final layout, independent of the opening animation.
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  const below = room.bottom + GAP;
+  const top = below + h <= y + height ? below : room.top - GAP - h;
   const left =
     align === "start"
       ? room.left
       : align === "end"
-        ? room.right - size.width
-        : room.left + (room.width - size.width) / 2;
-  box.style.top = `${top}px`;
-  box.style.left = `${Math.min(Math.max(GAP, left), window.innerWidth - size.width - GAP)}px`;
+        ? room.right - w
+        : room.left + (room.width - w) / 2;
+  box.style.top = `${Math.max(y, Math.min(top, y + height - h))}px`;
+  box.style.left = `${Math.max(x, Math.min(left, x + width - w))}px`;
 }
 
 let tip: HTMLElement | undefined;
@@ -70,6 +80,7 @@ export function giveTip(element: HTMLElement, label: string, shortcut?: string):
 interface Open {
   box: HTMLElement;
   anchor: HTMLElement;
+  align: "start" | "end";
 }
 
 const opened: Open[] = [];
@@ -116,13 +127,20 @@ const escape = (event: KeyboardEvent) => {
   closeFrom(top.anchor);
 };
 
+export function reposition(): void {
+  hideTip();
+  for (const { box, anchor, align } of opened) place(box, anchor, align);
+}
+
 function listen(): void {
   if (listening) return;
   listening = new AbortController();
   const signal = listening.signal;
   document.addEventListener("pointerdown", outside, { capture: true, signal });
   document.addEventListener("keydown", escape, { capture: true, signal });
-  window.addEventListener("resize", closePopover, { signal });
+  window.addEventListener("resize", reposition, { signal });
+  window.visualViewport?.addEventListener("resize", reposition, { signal });
+  window.visualViewport?.addEventListener("scroll", reposition, { signal });
   window.addEventListener("blur", closePopover, { signal });
 }
 
@@ -140,10 +158,11 @@ export function openPopover(
     if (!(event.target as HTMLElement).closest("input")) event.preventDefault();
   });
   viewOf(anchor).append(box);
-  place(box, anchor, options.align ?? "start");
+  const align = options.align ?? "start";
+  place(box, anchor, align);
   anchor.ariaExpanded = "true";
   listen();
-  opened.push({ box, anchor });
+  opened.push({ box, anchor, align });
 }
 
 export function closeFrom(anchor: HTMLElement): void {
