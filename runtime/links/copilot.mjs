@@ -136,7 +136,10 @@ function shaped(event, assets) {
   if (!fields) return null
   const raw = event.data || {}
   const thinking = event.type === 'assistant.reasoning' || event.type === 'assistant.reasoning_delta'
-  if (thinking && (event.agentId || typeof raw.reasoningId !== 'string' || raw.reasoningId.length > 400 || (raw.fusion && !raw.fusion.commitId))) return null
+  if (thinking && (event.agentId || typeof raw.reasoningId !== 'string' || raw.reasoningId.length > 400)) return null
+  // A staged model may stream an answer that Copilot never selects.
+  if (raw.fusion && !raw.fusion.commitId &&
+      (thinking || event.type === 'assistant.message_start' || event.type === 'assistant.message_delta')) return null
   const message = event.type === 'user.message' || event.type === 'assistant.message'
   const data = {}
   for (const field of fields) {

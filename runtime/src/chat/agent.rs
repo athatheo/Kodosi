@@ -324,6 +324,33 @@ pub(super) fn remember(items: &mut HashMap<String, String>, chat: &Chat, call: &
     items.insert(call.to_owned(), item);
 }
 
+// A withdrawal can precede the first fragment. Keep the ID in the bounded
+// index so a delayed event cannot create the row again. Tool calls share
+// this index and must survive a text withdrawal.
+pub(super) fn retract(items: &mut HashMap<String, String>, chat: &mut Chat, id: &str) {
+    if id.is_empty() || id.len() > MOST_TARGET {
+        return;
+    }
+    if let Some(item) = items.get(id) {
+        if matches!(
+            chat.body(item),
+            Some(ChatBody::Text { .. } | ChatBody::Reasoning { .. })
+        ) {
+            chat.remove(item);
+        }
+    } else {
+        remember(items, chat, id, String::new());
+    }
+}
+
+pub(super) fn writing(chat: &Chat) -> bool {
+    chat.items()
+        .iter()
+        .rev()
+        .take_while(|item| !matches!(item.body, ChatBody::Turn { .. }))
+        .any(|item| matches!(item.body, ChatBody::Text { live: true, .. }))
+}
+
 pub(super) fn question(question: &Value, multiple: bool) -> ChatQuestion {
     ChatQuestion {
         question: start_of(text(question, "question"), MOST_TARGET * 2).to_owned(),
