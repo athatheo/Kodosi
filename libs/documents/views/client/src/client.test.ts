@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { Changed, Peer, ToClient, ToDocument } from "@documents/contract";
 import { Client, type Editor, type Pipe, type Sent } from "./client";
 import { encodeAssetRequest } from "./frame";
@@ -11,7 +11,12 @@ class TestPipe implements Pipe {
 
   send(frame: Uint8Array): void {
     if (frame[0] === 2) this.requested.push(frame);
-    else this.sent.push(JSON.parse(new TextDecoder().decode(frame.subarray(1))));
+    else {
+      const data = frame.slice(1);
+      this.sent.push(
+        JSON.parse(new TextDecoder().decode(frame[0] === 1 ? Bun.gunzipSync(data) : data)),
+      );
+    }
   }
 
   onMessage(handler: (frame: Uint8Array) => void): void {
@@ -226,6 +231,42 @@ test("an edit encoded during reconnect waits for the new document to join", asyn
   ).toEqual(["join", "still mine"]);
 });
 
+test("a slow compressed change cannot cross a reload on the same pipe", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver(joined(1));
+  const resume = Promise.withResolvers<void>();
+  const compressed = Promise.withResolvers<void>();
+  const read = Response.prototype.arrayBuffer;
+  const encoding = spyOn(Response.prototype, "arrayBuffer").mockImplementationOnce(async function (
+    this: Response,
+  ) {
+    const bytes = await read.call(this);
+    compressed.resolve();
+    await resume.promise;
+    return bytes;
+  });
+  try {
+    editor.outbox.add("large edit".repeat(2048));
+    client.pull();
+    expect(encoding).toHaveBeenCalledTimes(1);
+    await compressed.promise;
+    const snapshot = joined(2, 0, 8, false);
+    await pipe.deliver({ ...snapshot, catchup: { kind: "missed", changes: [] } });
+    await pipe.deliver(snapshot);
+    resume.resolve();
+    await settled();
+    expect(pipe.sent.map((message) => message.type)).toEqual(["join", "join"]);
+    expect(editor.outbox.unanswered()).toHaveLength(1);
+  } finally {
+    resume.resolve();
+    encoding.mockRestore();
+  }
+});
+
 test("a sent edit is not replayed when the replacement host cannot confirm it", async () => {
   const editor = new OutboxEditor();
   const client = new Client();
@@ -285,6 +326,32 @@ test("a reconnect that changes access reloads the editor before sending queued e
     await settled();
     expect(pipe.sent.filter((item) => item.type === "change").length).toBe(canEdit ? 1 : 0);
   }
+});
+
+test("a workbook setting can request a snapshot even on a read-only reconnect", async () => {
+  class Workbook extends OutboxEditor {
+    needsSnapshot = false;
+
+    override apply(): void {
+      this.needsSnapshot = true;
+    }
+  }
+  const editor = new Workbook();
+  const client = new Client();
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver(joined(0, 0, 7, false));
+  const next = new TestPipe();
+  client.attach(next);
+  await next.deliver({
+    ...joined(1, 0, 7, false),
+    catchup: {
+      kind: "missed",
+      changes: [{ client: "file", author: "File", rev: 1, seq: 0, body: { kind: "dateSystem" } }],
+    },
+  });
+  expect(next.sent.at(-1)).toMatchObject({ type: "join", epoch: 0 });
 });
 
 test("an unsent edit waits through a read-only recovery view", async () => {

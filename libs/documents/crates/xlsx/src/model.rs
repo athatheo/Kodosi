@@ -62,6 +62,7 @@ pub(crate) struct Sheet {
     pub(crate) frozen: Frozen,
     pub(crate) row_looks: BTreeMap<u32, String>,
     pub(crate) column_looks: BTreeMap<u32, String>,
+    pub(crate) column_styles: BTreeMap<u32, u32>,
     pub(crate) anchors: Vec<Anchor>,
     pub(crate) moved: bool,
     pub(crate) chart: bool,
@@ -211,9 +212,26 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     rename_all_fields = "camelCase"
 )]
 pub enum Change {
+    DateSystem {
+        date1904: bool,
+    },
     Cells {
         sheet: String,
         cells: Vec<CellChange>,
+    },
+    Clear {
+        sheet: String,
+        range: [u32; 4],
+    },
+    Format {
+        sheet: String,
+        range: [u32; 4],
+        look: Look,
+    },
+    ColumnStyle {
+        sheet: String,
+        column: u32,
+        look: Option<Look>,
     },
     Rows {
         sheet: String,
@@ -299,7 +317,7 @@ impl Model {
 
     pub(crate) fn snapshot(&self) -> serde_json::Value {
         let sheets: Vec<serde_json::Value> = self.sheets.iter().map(Sheet::snapshot).collect();
-        json!({ "sheets": sheets, "looks": self.looks })
+        json!({ "sheets": sheets, "looks": self.looks, "date1904": self.dates_from_1904 })
     }
 }
 
@@ -316,7 +334,8 @@ impl Sheet {
             "id": self.id,
             "name": self.name,
             "rows": last_row,
-            "columns": last_column,
+            "columns": last_column.max(self.column_styles.last_key_value().map_or(0, |(index, _)| index + 1)),
+            "columnStyles": self.column_styles,
             "cells": rows,
             "merges": self.merges,
             "widths": self.widths,

@@ -125,6 +125,7 @@ pub struct ChatSnapshot {
     pub destination: String,
     pub revision: u64,
     pub state: ChatState,
+    /// The separate activity line. Absent when live content already shows progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<ChatNow>,
     pub facts: ChatFacts,
@@ -164,7 +165,8 @@ pub struct ChatClip {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "change", rename_all = "camelCase")]
 pub enum ChatChange {
-    Prepend {
+    Insert {
+        index: u32,
         items: Vec<ChatItem>,
     },
     Item {

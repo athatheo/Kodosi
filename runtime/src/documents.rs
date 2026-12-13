@@ -168,7 +168,15 @@ mod tests {
             editor.sender.send(edit(seq)).await.unwrap();
         }
         observed(&mut reader, full).await;
-        assert_eq!(editor.receiver.len(), crate::canvas::PIPE_QUEUE);
+        // The reader gets changes directly. The writer's replies still have
+        // to cross the canvas task before we exercise a full reply queue.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while editor.receiver.len() < crate::canvas::PIPE_QUEUE {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the writer's reply queue did not fill");
         editor.sender.send(edit(full + 1)).await.unwrap();
         observed(&mut reader, full + 1).await;
         editor.sender.send(edit(full + 2)).await.unwrap();

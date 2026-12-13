@@ -503,6 +503,10 @@
         <translation>Dominio exacto (example.com)</translation>
     </message>
     <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>Si copias solo mail.example.com, se excluyen los inicios de sesión de example.com.</translation>
+    </message>
+    <message>
         <source>All sites</source>
         <translation>Todos los sitios</translation>
     </message>

@@ -178,27 +178,29 @@ wrap_render_handler! {
             let (Some(tab), Ok(width), Ok(height)) = (id_of(browser), usize::try_from(width), usize::try_from(height)) else {
                 return;
             };
-            if type_ != PaintElementType::VIEW || buffer.is_null()
-                || !self.shared.takes(tab, width, height, Painting::Memory)
-            {
+            if type_ != PaintElementType::VIEW {
                 return;
             }
-            let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
+            let length = width.checked_mul(height)
+                .and_then(|pixels| pixels.checked_mul(4))
+                .filter(|length| (1..=isize::MAX as usize).contains(length));
+            let Some(length) = length.filter(|_| !buffer.is_null()
+                && self.shared.takes(tab, width, height, Painting::Memory)) else {
+                missed_paint(&self.shared, tab);
                 return;
             };
-            if length == 0 || length > isize::MAX as usize {
-                return;
-            }
             // SAFETY: CEF supplies the complete BGRA image for the duration of this callback.
             let pixels = unsafe { std::slice::from_raw_parts(buffer, length) };
             let mut layer = self.shared.layer.borrow_mut();
             let layer = layer.as_mut().filter(|layer| layer.tab == Some(tab));
-            let size = self.shared.size.get();
             #[cfg(target_os = "macos")]
-            let local = layer.and_then(|layer| layer.draw_pixels(pixels, width, height, size));
+            let local = layer.and_then(|layer| {
+                layer.draw_pixels(pixels, width, height, self.shared.size.get(), dirty_rects)
+            });
             #[cfg(not(target_os = "macos"))]
             if let Some(layer) = layer {
-                layer.draw_pixels(pixels, width, height, size);
+                let area = damage(dirty_rects, width, height);
+                layer.draw_pixels(pixels, width, height, area.top..area.bottom);
             }
             let mut capture = self.shared.capture.borrow_mut();
             if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
@@ -217,7 +219,7 @@ wrap_render_handler! {
             dirty_rects: Option<&[Rect]>,
             info: Option<&AcceleratedPaintInfo>,
         ) {
-            let (Some(tab), Some(info)) = (id_of(browser), info) else {
+            let Some(tab) = id_of(browser) else {
                 return;
             };
             if type_ != PaintElementType::VIEW {
@@ -225,19 +227,27 @@ wrap_render_handler! {
             }
             #[cfg(target_os = "macos")]
             {
+                let Some(info) = info else {
+                    missed_paint(&self.shared, tab);
+                    return;
+                };
                 let surface = info.shared_texture_io_surface;
                 // SAFETY: the IOSurface belongs to CEF for the duration of this callback.
                 let Some(surface) = (unsafe { surface.cast::<IOSurfaceRef>().as_ref() }) else {
+                    missed_paint(&self.shared, tab);
                     return;
                 };
                 let (width, height) = (surface.width(), surface.height());
                 if !self.shared.takes(tab, width, height, Painting::Surface) {
+                    missed_paint(&self.shared, tab);
                     return;
                 }
                 let mut layer = self.shared.layer.borrow_mut();
                 let local = layer.as_mut()
                     .filter(|layer| layer.tab == Some(tab))
-                    .and_then(|layer| layer.draw_surface(surface, self.shared.size.get()));
+                    .and_then(|layer| {
+                        layer.draw_surface(surface, self.shared.size.get(), dirty_rects)
+                    });
                 let mut capture = self.shared.capture.borrow_mut();
                 if let Some(capture) = capture.as_mut().filter(|capture| capture.tab == tab) {
                     let changed = changed(dirty_rects, &self.shared);
@@ -250,6 +260,77 @@ wrap_render_handler! {
             #[cfg(not(target_os = "macos"))]
             let _ = (tab, info, dirty_rects);
         }
+    }
+}
+
+fn missed_paint(shared: &Shared, tab: i64) {
+    if let Some(layer) = shared
+        .layer
+        .borrow_mut()
+        .as_mut()
+        .filter(|layer| layer.tab == Some(tab))
+    {
+        layer.invalidate();
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Damage {
+    pub(crate) left: usize,
+    pub(crate) top: usize,
+    pub(crate) right: usize,
+    pub(crate) bottom: usize,
+}
+
+impl Damage {
+    pub(crate) fn full(width: usize, height: usize) -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        }
+    }
+
+    pub(crate) fn include(&mut self, next: Self) {
+        if self.right == 0 {
+            *self = next;
+            return;
+        }
+        self.left = self.left.min(next.left);
+        self.top = self.top.min(next.top);
+        self.right = self.right.max(next.right);
+        self.bottom = self.bottom.max(next.bottom);
+    }
+}
+
+pub(crate) fn damage(rects: Option<&[Rect]>, width: usize, height: usize) -> Damage {
+    let mut area = Damage::default();
+    for rect in rects.unwrap_or_default() {
+        let (Ok(left), Ok(top), Ok(w), Ok(h)) = (
+            usize::try_from(rect.x),
+            usize::try_from(rect.y),
+            usize::try_from(rect.width),
+            usize::try_from(rect.height),
+        ) else {
+            return Damage::full(width, height);
+        };
+        let right = left.saturating_add(w);
+        let bottom = top.saturating_add(h);
+        if w == 0 || h == 0 || right > width || bottom > height {
+            return Damage::full(width, height);
+        }
+        area.include(Damage {
+            left,
+            top,
+            right,
+            bottom,
+        });
+    }
+    if area.right == 0 {
+        Damage::full(width, height)
+    } else {
+        area
     }
 }
 
@@ -626,7 +707,40 @@ wrap_dev_tools_message_observer! {
 
 #[cfg(test)]
 mod tests {
-    use super::{WindowOpenDisposition as Open, separate_link};
+    use super::{Damage, Rect, WindowOpenDisposition as Open, damage, separate_link};
+
+    #[test]
+    fn dirty_rectangles_cover_all_changes_or_fall_back_to_the_full_frame() {
+        let a = Rect {
+            x: 15,
+            y: 1,
+            width: 2,
+            height: 6,
+        };
+        let b = Rect {
+            x: 3,
+            y: 5,
+            width: 4,
+            height: 8,
+        };
+        assert_eq!(
+            damage(Some(&[a.clone(), b.clone()]), 17, 13),
+            Damage {
+                left: 3,
+                top: 1,
+                right: 17,
+                bottom: 13
+            }
+        );
+        for rects in [
+            None,
+            Some(vec![]),
+            Some(vec![a.clone(), Rect { x: -1, ..b.clone() }]),
+            Some(vec![b, Rect { width: 3, ..a }]),
+        ] {
+            assert_eq!(damage(rects.as_deref(), 17, 13), Damage::full(17, 13));
+        }
+    }
 
     #[test]
     fn only_explicit_web_links_open_another_tab() {

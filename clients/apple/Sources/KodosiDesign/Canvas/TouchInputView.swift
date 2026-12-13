@@ -96,6 +96,7 @@
             followKeyboard()
         }
 
+        @discardableResult
         override func resignFirstResponder() -> Bool {
             guard super.resignFirstResponder() else { return false }
             heldInput.releaseKeys(on: target)

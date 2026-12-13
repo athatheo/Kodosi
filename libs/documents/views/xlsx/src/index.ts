@@ -26,6 +26,7 @@ import {
 import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
 import {
   createUniver,
+  DateSystem,
   ICommandService,
   IUndoRedoService,
   LifecycleStages,
@@ -34,14 +35,20 @@ import {
   RANGE_TYPE,
 } from "@univerjs/presets";
 import { createElement, Pencil } from "lucide";
+import {
+  BOOLEAN_TYPE,
+  type CellUpdate,
+  cellOf,
+  cellPatch,
+  type UniverCell,
+  wholeColumns,
+} from "./cells";
 import "@univerjs/preset-sheets-core/lib/index.css";
 import { language } from "@documents/words";
 import { XlsxBar } from "./bar";
 import {
-  type Cell,
   type CellChange,
   type Change,
-  covers,
   type Frozen,
   freezes,
   hides,
@@ -67,14 +74,6 @@ import { SheetControl } from "./control";
 import { fromUniver, toUniver, type UniverStyle } from "./look";
 import { visibleMark } from "./marks";
 import "./xlsx.css";
-
-interface UniverCell {
-  v?: number | string | boolean | null;
-  f?: string | null;
-  si?: string | null;
-  s?: string | UniverStyle | null;
-  t?: number | null;
-}
 
 interface CellReader {
   look(row: number, column: number): CellChange;
@@ -141,8 +140,6 @@ const UNIVER_WORDS = translation ? translation.default : sheetsCoreEnUS;
 
 const WORKBOOK = "workbook";
 const REMOTE = { fromCollab: true };
-const STRING_TYPE = 1;
-const BOOLEAN_TYPE = 3;
 const SPARE_ROWS = 100;
 const SPARE_COLUMNS = 10;
 const MIN_ROWS = 200;
@@ -207,26 +204,6 @@ const STRUCTURE = {
   },
 } as const;
 
-function cellOf(cell: Cell): UniverCell {
-  const shown: UniverCell = {};
-  const value = cell.value;
-  if (typeof value === "boolean") {
-    shown.v = value ? 1 : 0;
-    shown.t = BOOLEAN_TYPE;
-  } else if (typeof value === "object") {
-    shown.v = value.error;
-    shown.t = STRING_TYPE;
-  } else if (typeof value === "string") {
-    shown.v = value;
-    shown.t = STRING_TYPE;
-  } else if (value !== undefined) {
-    shown.v = value;
-  }
-  if (cell.formula) shown.f = `=${cell.formula}`;
-  if (cell.style !== undefined) shown.s = String(cell.style);
-  return shown;
-}
-
 function pixelWidth(characters: number): number {
   return Math.round(characters * PIXELS_PER_CHARACTER + WIDTH_PADDING);
 }
@@ -261,11 +238,14 @@ function lineData(
   sizes: Record<string, number>,
   size: (value: number) => object,
   hidden: readonly number[],
+  styles: Record<string, number> = {},
 ): Record<string, object> {
   const data: Record<string, object> = Object.fromEntries(
     Object.entries(sizes).map(([line, value]) => [line, size(value)]),
   );
   for (const line of hidden) data[line] = { ...data[line], hd: HIDDEN };
+  for (const [line, style] of Object.entries(styles))
+    data[line] = { ...data[line], s: String(style) };
   return data;
 }
 
@@ -308,6 +288,7 @@ function workbookData(snapshot: Snapshot) {
         sheet.widths,
         (width) => ({ w: pixelWidth(width) }),
         sheet.hiddenColumns,
+        sheet.columnStyles,
       ),
       rowData: lineData(
         sheet.heights,
@@ -322,6 +303,7 @@ function workbookData(snapshot: Snapshot) {
     name: WORKBOOK,
     appVersion: "1",
     locale: LocaleType.EN_US,
+    dateSystem: snapshot.date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
     sheetOrder: snapshot.sheets.map((sheet) => sheet.id),
     styles,
     sheets,
@@ -429,6 +411,7 @@ class XlsxEditor implements Editor, Pictures {
   private here: Place | null = null;
   private placeWaits = false;
   private editing: EditedCell | null = null;
+  private datesChanged = false;
   private held: Ordered[] = [];
   private links: SheetLink[] = [];
   private canEdit = false;
@@ -492,6 +475,7 @@ class XlsxEditor implements Editor, Pictures {
     });
     this.univer = made;
     this.editing = null;
+    this.datesChanged = false;
     this.held = [];
     this.marks.replaceChildren();
     this.marked.clear();
@@ -779,7 +763,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   batch(): unknown | null {
-    return this.held.length > 0 ? null : batchOf(this.outbox.next());
+    return this.datesChanged || this.held.length > 0 ? null : batchOf(this.outbox.next());
   }
 
   private run(mutations: Mutation[]): void {
@@ -791,24 +775,26 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
-  private showCells(sheet: string, cells: CellChange[], own: boolean): void {
-    const cellValue: Record<number, Record<number, UniverCell>> = {};
-    const unanswered = this.outbox.unanswered();
-    for (const cell of cells) {
-      if (!own && unanswered.some((change) => covers(change, sheet, cell.row, cell.column))) {
-        continue;
-      }
-      const shown: UniverCell = {};
-      if (cell.value === null) Object.assign(shown, { v: null, t: null });
-      else if (cell.value !== undefined) Object.assign(shown, cellOf({ value: cell.value }));
-      if (cell.formula !== undefined) shown.f = cell.formula ? `=${cell.formula}` : null;
-      if (cell.look) shown.s = toUniver(cell.look);
-      else if (cell.style !== undefined) {
-        shown.s = cell.style === null ? null : String(cell.style);
-      }
-      cellValue[cell.row] ??= {};
-      (cellValue[cell.row] as Record<number, UniverCell>)[cell.column] = shown;
+  private showCells(change: CellUpdate, own: boolean): void {
+    const { sheet } = change;
+    const workbook = this.univer?.univerAPI.getActiveWorkbook();
+    const target = workbook?.getSheetBySheetId(sheet)?.getSheet();
+    if (!workbook || !target) return;
+    const style =
+      "look" in change && change.look
+        ? (workbook.getWorkbook().getStyles().setValue(toUniver(change.look)) ?? null)
+        : null;
+    if (change.kind === "columnStyle") target.setColumnStyle(change.column, style);
+    else if (change.kind === "format" && wholeColumns(change)) {
+      const [, left, , right] = change.range;
+      for (let column = left; column <= right; column++) target.setColumnStyle(column, style);
     }
+    const cellValue = cellPatch(
+      change,
+      own ? [] : this.outbox.unanswered(),
+      target.getCellMatrix().getMatrix(),
+      style,
+    );
     this.run([
       {
         id: SET_VALUES,
@@ -934,7 +920,10 @@ class XlsxEditor implements Editor, Pictures {
     const unit = { unitId: WORKBOOK };
     switch (change.kind) {
       case "cells":
-        this.showCells(change.sheet, change.cells, own);
+      case "clear":
+      case "columnStyle":
+      case "format":
+        this.showCells(change, own);
         break;
       case "rows":
       case "columns":
@@ -1059,11 +1048,20 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
+  // Univer sets the date system when it creates the workbook and formula
+  // worker. Finish the open cell first so its edit joins the outbox.
+  get needsSnapshot(): boolean {
+    return this.datesChanged && !this.editing;
+  }
+
   apply(changed: Changed, own: boolean): void {
+    const change = changed.body as Change | { kind: "dateSystem" };
     if (own) {
       this.outbox.answered();
       if (this.placeWaits) this.sendPlace();
-    } else this.receive({ rev: changed.rev, change: changed.body as Change });
+    } else if (change.kind === "dateSystem") {
+      this.datesChanged = true;
+    } else this.receive({ rev: changed.rev, change });
     this.rev = changed.rev;
   }
 

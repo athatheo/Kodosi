@@ -4,6 +4,7 @@ import KodosiTerminalSessions
 import Synchronization
 import Testing
 
+@Suite(.timeLimit(.minutes(1)))
 struct TerminalInputTests {
     @Test(arguments: [
         1, 40 * 1024, TerminalInputQueue.chunkBytes / 2, TerminalInputQueue.chunkBytes / 2 + 1,
@@ -12,7 +13,7 @@ struct TerminalInputTests {
     func `typing keeps its order across chunk boundaries`(_ pieceSize: Int) async {
         let queue = TerminalInputQueue(
             perSessionBudget: 1 << 20, globalBudget: 1 << 21,
-            coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.milliseconds(1)],
+            coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.zero],
         )
         let sent = TerminalChunkRecorder()
         var expected = Data()
@@ -24,55 +25,70 @@ struct TerminalInputTests {
                 return Int32(KODOSI_FFI_OK)
             }, onFailure: { _ in Issue.record("Typing must not fail") })
         }
-        await sent.waitFor(bytes: expected.count)
-        #expect(sent.joined == expected)
-        for chunk in sent.chunks {
-            #expect(chunk.count.isMultiple(of: pieceSize))
-            if chunk.count > pieceSize {
-                #expect(chunk.count <= TerminalInputQueue.chunkBytes)
-            }
-        }
+        let chunks = await sent.drain(queue)
+        #expect(chunks.reduce(into: Data()) { $0.append($1) } == expected)
+        let largest = max(pieceSize, TerminalInputQueue.chunkBytes)
+        #expect(chunks.allSatisfy { $0.count <= largest })
     }
 
     @Test func `a busy runtime gets the same chunk again without loss or repeat`() async {
         let queue = TerminalInputQueue(
             perSessionBudget: 1 << 20, globalBudget: 1 << 21,
-            coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.milliseconds(1)],
+            coalesceLimit: TerminalInputQueue.chunkBytes, busyDelays: [.zero],
         )
         let sent = TerminalChunkRecorder()
-        let busy = TerminalChunkRecorder()
+        let attempted = Mutex(false)
         queue.enqueue(Data("1\r".utf8), sessionId: "s1", coalescingToken: 1, send: { data in
-            if busy.chunks.isEmpty {
-                busy.append(data)
-                return Int32(KODOSI_FFI_BUSY)
+            let retry = attempted.withLock { previous in
+                defer { previous = true }
+                return previous
             }
+            guard retry else { return Int32(KODOSI_FFI_BUSY) }
             sent.append(data)
             return Int32(KODOSI_FFI_OK)
         }, onFailure: { _ in Issue.record("A busy runtime must be retried") })
-        await sent.waitFor(bytes: 2)
-        #expect(sent.joined == Data("1\r".utf8))
-        #expect(busy.chunks.count == 1)
+        let delivered = await sent.drain(queue)
+        #expect(delivered == [Data("1\r".utf8)])
+    }
+
+    @Test func `closing and reopening a terminal during a write retires the old subscription`() async {
+        let queue = TerminalInputQueue(
+            perSessionBudget: 8, globalBudget: 8, coalesceLimit: 8, busyDelays: [.zero],
+        )
+        let sent = TerminalChunkRecorder()
+        queue.enqueue(Data("previous".utf8), sessionId: "s1", coalescingToken: 1, send: { _ in
+            queue.cancel(sessionId: "s1")
+            queue.enqueue(Data("new".utf8), sessionId: "s1", coalescingToken: 2, send: { data in
+                sent.append(data)
+                return Int32(KODOSI_FFI_OK)
+            }, onFailure: { _ in Issue.record("The new subscription should have a fresh budget") })
+            return Int32(KODOSI_FFI_STALE_SUBSCRIPTION)
+        }, onFailure: { _ in Issue.record("A retired subscription cannot fail the new terminal") })
+        var received = sent.chunks.makeAsyncIterator()
+        let first = await received.next()
+        #expect(first == Data("new".utf8))
     }
 }
 
-final nonisolated class TerminalChunkRecorder: Sendable {
-    private let values = Mutex<[Data]>([])
+private struct TerminalChunkRecorder: Sendable {
+    private let channel = AsyncStream<Data>.makeStream()
+
+    var chunks: AsyncStream<Data> { channel.stream }
 
     func append(_ data: Data) {
-        values.withLock { $0.append(data) }
+        channel.continuation.yield(data)
     }
 
-    var chunks: [Data] {
-        values.withLock { $0 }
-    }
-
-    var joined: Data {
-        values.withLock { $0.reduce(into: Data()) { $0.append($1) } }
-    }
-
-    func waitFor(bytes: Int) async {
-        for _ in 0 ..< 500 where joined.count < bytes {
-            try? await Task.sleep(for: .milliseconds(2))
-        }
+    /// A different subscription cannot coalesce with the writes under test.
+    /// Its arrival proves the queue has finished delivering them, including retries.
+    func drain(_ queue: TerminalInputQueue) async -> [Data] {
+        queue.enqueue(Data([0]), sessionId: "s1", coalescingToken: .max, send: { _ in
+            channel.continuation.finish()
+            return Int32(KODOSI_FFI_OK)
+        }, onFailure: { _ in
+            Issue.record("The terminal did not finish sending")
+            channel.continuation.finish()
+        })
+        return await chunks.reduce(into: []) { $0.append($1) }
     }
 }

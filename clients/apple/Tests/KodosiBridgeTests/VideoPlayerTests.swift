@@ -4,6 +4,11 @@ import KodosiBridge
 import QuartzCore
 import Testing
 
+@Test(.enabled(if: VideoGPU.device != nil))
+func `the shared video shader and its render pipeline compile on this GPU`() {
+    #expect(VideoGPU.shared != nil)
+}
+
 private func makeFrame() throws -> CVReadOnlyPixelBuffer {
     let attributes = CVPixelBufferCreationAttributes(
         pixelFormatType: .init(rawValue: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
@@ -30,30 +35,56 @@ private func makeFrame() throws -> CVReadOnlyPixelBuffer {
     let small = CGSize(width: 640, height: 360)
     let large = CGSize(width: 960, height: 540)
     pictures.size = small
-    #expect(pictures.request() == false)
+    let empty = pictures.request()
+    #expect(!empty)
     pictures.newest = try VideoStill(buffer: makeFrame(), region: nil)
-    #expect(pictures.request() == true)
+    let started = pictures.request()
+    #expect(started)
     let latest = try makeFrame()
     pictures.newest = VideoStill(buffer: latest, region: nil)
     pictures.size = large
-    #expect(pictures.request() == false)
-    #expect(pictures.take(for: small) == nil)
-    #expect(pictures.missed() == true)
-    #expect(pictures.take(for: large)?.buffer === latest)
-    #expect(pictures.request() == true)
-    #expect(pictures.take(for: large)?.buffer === latest)
+    let rescheduled = pictures.request()
+    #expect(!rescheduled)
+    let stale = pictures.take(for: small)
+    #expect(stale == nil)
+    let pendingAttempt = pictures.missed()
+    let pending = try #require(pendingAttempt)
+    let retried = pictures.retry(pending)
+    #expect(retried)
+    let received = pictures.take(for: large)?.buffer
+    #expect(received === latest)
+    let redrawn = pictures.request()
+    #expect(redrawn)
+    let next = pictures.take(for: large)?.buffer
+    #expect(next === latest)
 }
 
 @Test func `a missing drawable gets a bounded retry that a new picture can renew`() throws {
     var pictures = VideoPictures()
     pictures.newest = try VideoStill(buffer: makeFrame(), region: nil)
-    #expect(pictures.request() == true)
-    #expect(pictures.missed() == true)
+    let unlaid = pictures.request()
+    #expect(!unlaid)
+    pictures.size = CGSize(width: 32, height: 16)
+    let initial = pictures.request()
+    #expect(initial)
+    let oldAttempt = pictures.missed()
+    let old = try #require(oldAttempt)
     pictures.newest = try VideoStill(buffer: makeFrame(), region: nil)
-    #expect(pictures.request() == false)
-    #expect(pictures.missed() == true)
-    #expect(pictures.missed() == false)
-    #expect(pictures.request() == true)
+    let renewed = pictures.request()
+    #expect(renewed)
+    let freshAttempt = pictures.missed()
+    let fresh = try #require(freshAttempt)
+    let oldRetry = pictures.retry(old)
+    #expect(!oldRetry)
+    let newRetry = pictures.retry(fresh)
+    #expect(newRetry)
+    let exhausted = pictures.missed()
+    #expect(exhausted == nil)
+    let last = pictures.request()
+    #expect(last)
+    pictures.stop()
+    let stopped = pictures.missed()
+    #expect(stopped == nil)
 }
 
 @MainActor

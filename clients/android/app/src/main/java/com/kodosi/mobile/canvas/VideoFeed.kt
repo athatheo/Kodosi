@@ -254,11 +254,12 @@ abstract class VideoFeed(
         if (!takesInput) return@execute
         inputAt = System.nanoTime()
         pipes.wake(this)
-        post(fields("type" to "input", "input" to value))
         val kind = value.string("kind")
+        val action = if (kind == "mouse") value.string("action") else null
+        post(fields("type" to "input", "input" to value), motion = action == "move" || action == "wheel")
         if (kind == "cancelInput") holding = false
         if (kind == "mouse") {
-            when (value.string("action")) {
+            when (action) {
                 "move" -> if (value.string("button") == "none") return@execute
                 "press" -> holding = true
                 "release" -> holding = false
@@ -367,8 +368,8 @@ abstract class VideoFeed(
         if (decoder != null) link.pipe?.let(pipes::restart)
     }
 
-    protected fun post(value: JsonObject) {
-        if (active) link.send(byteArrayOf(0) + value.toString().encodeToByteArray())
+    protected fun post(value: JsonObject, motion: Boolean = false) {
+        if (active) link.send(byteArrayOf(0) + value.toString().encodeToByteArray(), motion)
     }
 
     override fun close() = pipes.execute {

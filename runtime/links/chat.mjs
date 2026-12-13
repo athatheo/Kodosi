@@ -4,6 +4,15 @@ export const MOST_BATCH = 2 * 1024 * 1024
 const MOST_EVENTS = 4096
 const DISPLAY_WORDS = 48 * 1024
 
+// A missing provider capability must not cut off the rest of the transcript.
+export async function optional(read) {
+  try {
+    return await read()
+  } catch {
+    return undefined
+  }
+}
+
 export function nextBatch(pending) {
   if (pending.length === 1) return pending.splice(0)
   let size = 0

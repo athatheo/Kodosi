@@ -141,8 +141,7 @@ final class LiveReading {
 
     private func readMore(tells: Bool) {
         guard let source else { return }
-        let end = Array(source.writing.text.utf8.dropFirst(from))
-        let next = ProseBlock.written(end, folder: source.folder, shown: source.shown, drawn: drawn)
+        let next = ProseBlock.written(source.writing.text, from: from, folder: source.folder, shown: source.shown, drawn: drawn)
         let open = settled
         // A visible Copy confirmation needs the next edit. Ordinary streaming still updates only the native page.
         if trackingCopy {

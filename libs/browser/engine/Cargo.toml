@@ -4,7 +4,7 @@ license = "Apache-2.0"
 name = "kodosi-browser"
 publish = false
 rust-version = "1.100.1"
-version = "0.3.6"
+version = "0.3.8"
 
 [[bin]]
 name = "kodosi-browser"
@@ -34,7 +34,7 @@ objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSEvent", "NSResponder"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes", "CFDictionary", "CFNumber", "CFString", "objc2"] }
 objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
-objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLPixelFormat", "MTLTexture", "objc2-io-surface"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLPixelFormat", "MTLTexture", "MTLTypes", "objc2-io-surface"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"

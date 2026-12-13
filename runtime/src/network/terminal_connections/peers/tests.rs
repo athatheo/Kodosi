@@ -11,12 +11,12 @@ async fn cancelling_address_discovery_releases_its_pending_reply() {
     let socket = std::net::UdpSocket::bind(local).unwrap();
     socket.set_nonblocking(true).unwrap();
     let socket = Demux::new(socket).unwrap();
-    socket.0.io.writable().await.unwrap();
+    socket.io.writable().await.unwrap();
     let mut lookup = Box::pin(socket.stun(sink.local_addr().unwrap()));
     assert!(futures_util::poll!(&mut lookup).is_pending());
-    assert_eq!(socket.0.asked.lock().unwrap().len(), 1);
+    assert_eq!(socket.asked.lock().unwrap().len(), 1);
     drop(lookup);
-    assert!(socket.0.asked.lock().unwrap().is_empty());
+    assert!(socket.asked.lock().unwrap().is_empty());
 }
 
 #[cfg(feature = "host")]

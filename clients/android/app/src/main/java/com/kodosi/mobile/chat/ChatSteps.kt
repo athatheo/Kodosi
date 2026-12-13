@@ -844,7 +844,7 @@ private fun StepDetail(id: String, tool: ChatTool, modifier: Modifier = Modifier
             is ChatToolDetail.Command -> {
                 val output = when {
                     writing == null -> detail.output
-                    colors.paper -> stepped(writing)
+                    colors.paper -> stepped(writing).text
                     else -> writing.text
                 }
                 if (detail.command != tool.target || output.isNotEmpty()) Printed(detail.command, output)

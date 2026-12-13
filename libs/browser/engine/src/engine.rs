@@ -617,17 +617,13 @@ impl Engine {
     }
 
     pub(crate) fn prepare_sound(&self, tab: i64) -> bool {
+        // CEF asks once when playback starts. A tab can become audible
+        // before its first paint or stay audible across a switch. Only the
+        // current opt-in route can read samples in the audio callback.
         self.tabs
             .get(&tab)
             .and_then(|tab| self.windows.get(&tab.window))
-            .is_some_and(|window| {
-                !window.closing
-                    && window.focus.active == Some(tab)
-                    && window
-                        .shared
-                        .sound
-                        .prepare(tab, window.shared.displays(tab))
-            })
+            .is_some_and(|window| !window.closing)
     }
 
     fn report_soon(&mut self) {
@@ -1337,12 +1333,7 @@ fn layer(window: i64, tab: Option<i64>) {
             layer.take();
             return None;
         }
-        #[cfg(target_os = "macos")]
         layer.as_mut()?.select(tab);
-        #[cfg(not(target_os = "macos"))]
-        {
-            layer.as_mut()?.tab = tab;
-        }
         engine.browser_of(tab?)
     })
     .flatten();

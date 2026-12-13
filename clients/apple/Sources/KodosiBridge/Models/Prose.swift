@@ -30,38 +30,52 @@ public struct ProseBlock: Equatable, Sendable {
     }
 
     public static func blocks(of text: String, folder: String? = nil, shown: [String] = []) -> [ProseBlock] {
-        let text = Array(text.utf8)
-        let read = read(folder: folder, shown: shown, size: text.count) { folder, shown, out in
-            kodosi_prose(text, UInt(text.count), folder, UInt(folder.count), shown, UInt(shown.count), &out, UInt(out.count))
-        }
-        return read.flatMap { try? JSONDecoder().decode([ProseBlock].self, from: $0) } ?? []
-    }
-
-    /// Reads the end of a text that still grows: `text` starts where the last reading said, and
-    /// `drawn` is what that reading gave.
-    public static func written(_ text: [UInt8], folder: String?, shown: [String], drawn: Int) -> ProseWritten {
-        let read = read(folder: folder, shown: shown, size: text.count) { folder, shown, out in
-            kodosi_prose_written(
-                text, UInt(text.count), folder, UInt(folder.count), shown, UInt(shown.count), UInt(drawn), &out, UInt(out.count),
-            )
-        }
-        return read.flatMap { try? JSONDecoder().decode(ProseWritten.self, from: $0) }
-            ?? ProseWritten(blocks: [], settled: 0, from: 0, drawn: drawn)
-    }
-
-    private static func read(
-        folder: String?, shown: [String], size: Int, with call: ([UInt8], [UInt8], inout [UInt8]) -> Int64,
-    ) -> Data? {
         let folder = Array((folder ?? "").utf8)
         let shown = Array(shown.joined(separator: "\n").utf8)
-        var out = [UInt8](repeating: 0, count: max(4096, size * 4))
-        var length = Int(call(folder, shown, &out))
-        if length > out.count {
-            out = [UInt8](repeating: 0, count: length)
-            length = Int(call(folder, shown, &out))
+        return readProse(text) { words, out in
+            kodosi_prose(
+                words.baseAddress, UInt(words.count), folder, UInt(folder.count), shown, UInt(shown.count),
+                out.baseAddress, UInt(out.count),
+            )
+        } ?? []
+    }
+
+    /// Resume at the UTF-8 offset and drawing count supplied by the last reading.
+    public static func written(_ text: String, from: Int, folder: String?, shown: [String], drawn: Int) -> ProseWritten {
+        let folder = Array((folder ?? "").utf8)
+        let shown = Array(shown.joined(separator: "\n").utf8)
+        return readProse(text, from: from) { words, out in
+            kodosi_prose_written(
+                words.baseAddress, UInt(words.count), folder, UInt(folder.count), shown, UInt(shown.count),
+                UInt(drawn), out.baseAddress, UInt(out.count),
+            )
+        } ?? ProseWritten(blocks: [], settled: 0, from: 0, drawn: drawn)
+    }
+}
+
+/// Borrow the unread bytes for this call and decode directly from the runtime's
+/// output buffer. A result larger than the first buffer reports the size needed.
+private func readProse<Result: Decodable>(
+    _ text: String, from: Int = 0,
+    render: (UnsafeBufferPointer<UInt8>, UnsafeMutableBufferPointer<UInt8>) -> Int64,
+) -> Result? {
+    var text = text
+    return text.withUTF8 { bytes in
+        guard (0 ... bytes.count).contains(from) else { return nil }
+        let words = UnsafeBufferPointer(rebasing: bytes[from...])
+        var data = Data(count: max(4096, words.count * 4))
+        func read() -> Int {
+            data.withUnsafeMutableBytes { buffer in
+                Int(render(words, buffer.bindMemory(to: UInt8.self)))
+            }
         }
-        guard (0 ... out.count).contains(length) else { return nil }
-        return Data(out.prefix(length))
+        var length = read()
+        if length > data.count {
+            data = Data(count: length)
+            length = read()
+        }
+        guard (0 ... data.count).contains(length) else { return nil }
+        return try? JSONDecoder().decode(Result.self, from: data.prefix(length))
     }
 }
 
@@ -83,19 +97,12 @@ public struct ProseRun: Equatable, Sendable {
     public let mention: Int?
 
     public static func runs(of text: String, names: [[String]] = []) -> [ProseRun] {
-        let words = Array(text.utf8)
-        let names = (try? JSONEncoder().encode(names)).map(Array.init) ?? []
-        var runs = [UInt8](repeating: 0, count: max(4096, words.count * 4))
-        func read() -> Int {
-            Int(kodosi_prose_inline(words, UInt(words.count), names, UInt(names.count), &runs, UInt(runs.count)))
+        let names = names.isEmpty ? [] : (try? JSONEncoder().encode(names)).map(Array.init) ?? []
+        let decoded: [ProseRun]? = readProse(text) { words, out in
+            kodosi_prose_inline(
+                words.baseAddress, UInt(words.count), names, UInt(names.count), out.baseAddress, UInt(out.count),
+            )
         }
-        var length = read()
-        if length > runs.count {
-            runs = [UInt8](repeating: 0, count: length)
-            length = read()
-        }
-        let decoded = (0 ... runs.count).contains(length)
-            ? try? JSONDecoder().decode([ProseRun].self, from: Data(runs.prefix(length))) : nil
         return decoded ?? [ProseRun(
             text: text, strong: false, emphasis: false, code: false, struck: false, link: nil, file: nil, mention: nil,
         )]

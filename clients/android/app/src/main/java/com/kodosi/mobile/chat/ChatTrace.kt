@@ -97,7 +97,7 @@ private fun Thought(text: String, live: Boolean, writing: ChatWriting?) {
     val colors = KodosiTheme.colors
     val words = when {
         writing == null -> text
-        colors.paper -> stepped(writing)
+        colors.paper -> stepped(writing).text
         else -> writing.text
     }
     val paragraphs = remember(words) { words.split(PARAGRAPH_START) }

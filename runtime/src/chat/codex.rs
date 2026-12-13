@@ -87,6 +87,7 @@ enum Follows {
     #[default]
     No,
     Asked,
+    RetryAfterReply,
     Yes,
 }
 
@@ -264,11 +265,16 @@ impl Codex {
                     }
                     settings(chat, result);
                     self.saw_settings(result);
-                    // Live items can beat the resume reply. History only prepends
-                    // the missing prefix, stopping at the first known item.
+                    // Live events may already have delivered part of this page.
                     self.request_history(chat, name);
                 }
-                None => self.follows = Follows::No,
+                None => {
+                    let retry = self.follows == Follows::RetryAfterReply;
+                    self.follows = Follows::No;
+                    if retry {
+                        self.follow();
+                    }
+                }
             },
             ("history", result) if chat.destination() == name => {
                 let by = std::mem::take(&mut self.reverted_by);
@@ -531,6 +537,17 @@ impl Codex {
         self.held = false;
     }
 
+    // Codex can announce a new thread before its first turn is on disk.
+    // If activity changes while resume is pending, keep that signal until
+    // the reply. A successful resume already requests the missed history.
+    fn activity_changed(&mut self) {
+        match self.follows {
+            Follows::No => self.follow(),
+            Follows::Asked => self.follows = Follows::RetryAfterReply,
+            Follows::RetryAfterReply | Follows::Yes => {}
+        }
+    }
+
     fn follow(&mut self) {
         let (Follows::No, Some(thread)) = (self.follows, self.thread.clone()) else {
             return;
@@ -626,10 +643,15 @@ impl Codex {
             }
             "thread/status/changed" => match text(&params["status"], "type") {
                 "active" => {
+                    if self.turn.is_none() || self.follows == Follows::No {
+                        self.activity_changed();
+                    }
                     self.turn.get_or_insert_default();
-                    self.follow();
                 }
-                // Before `thread/resume` succeeds, no `turn/completed` arrives to end the turn.
+                // A short first turn can finish before the observer attaches.
+                "idle" if self.follows != Follows::Yes && self.turn.take().is_some() => {
+                    self.activity_changed();
+                }
                 _ if self.follows != Follows::Yes => self.turn = None,
                 _ => {}
             },
@@ -819,6 +841,16 @@ impl Codex {
         }
     }
 
+    // Joining an active thread can miss both start events. Only an accepted
+    // foreground stream identifies the turn. Old commands may still be writing.
+    fn identify_stream(&mut self, params: &Value) {
+        if let Some(turn) = &mut self.turn
+            && turn.id.is_none()
+        {
+            turn.id = words(params, "turnId");
+        }
+    }
+
     fn piece(&mut self, chat: &mut Chat, method: &str, params: &Value, at: u64) {
         let id = text(params, "itemId");
         let more = text(params, "delta");
@@ -835,11 +867,13 @@ impl Codex {
             }
             ("item/plan/delta", Some(item)) => chat.write_tool(item, ToolKind::Plan, more),
             ("item/agentMessage/delta", None) if self.turn.is_some() => {
+                self.identify_stream(params);
                 let shown = chat.push(at, answer(more, true));
                 remember(&mut self.items, chat, id, shown);
                 self.now = Some(ChatNow::Writing);
             }
             ("item/plan/delta", None) if self.turn.is_some() => {
+                self.identify_stream(params);
                 let shown = chat.push(at, plan(more, false));
                 remember(&mut self.items, chat, id, shown.clone());
                 self.now = Some(ChatNow::Tool { item: shown });
@@ -877,6 +911,7 @@ impl Codex {
             }
             chat.write(shown, more);
         } else {
+            self.identify_stream(params);
             let shown = chat.push(at, reasoning(more, true));
             remember(&mut self.items, chat, id, shown);
         }
@@ -1130,7 +1165,7 @@ impl Codex {
                 } else {
                     previous.cloned().unwrap_or_else(|| command(item, places))
                 };
-                end(&mut tool, item);
+                end(&mut tool, item, done);
                 if previous.is_some_and(|old| old.state == ToolState::Stopped) {
                     tool.state = ToolState::Stopped;
                 }
@@ -1144,13 +1179,10 @@ impl Codex {
                     Some(chat.push(at, body))
                 }
             }
-            (kind, None) => other(kind, item, places).map(|mut tool| {
+            (kind, None) => other(kind, item, places, done).map(|mut tool| {
                 let (looked_at, for_person) = pictures_of(kind, item);
                 tool.pictures = looked_at;
                 tool.detail = detail;
-                if done && kind == "webSearch" {
-                    tool.state = ToolState::Done;
-                }
                 let shown = chat.push(
                     at,
                     ChatBody::Tool {
@@ -1163,14 +1195,13 @@ impl Codex {
                 shown
             }),
             (kind, Some(shown)) if done => {
-                let state = if kind == "webSearch" {
-                    ToolState::Done
-                } else {
-                    state_of(item)
-                };
+                let state = state_of(item, done);
                 let (looked_at, for_person) = pictures_of(kind, item);
                 chat.change_tool(&shown, |tool| {
                     tool.state = state;
+                    if kind == "webSearch" && !text(item, "query").is_empty() {
+                        start_of(text(item, "query"), MOST_TARGET).clone_into(&mut tool.target);
+                    }
                     if let Some(detail) = detail {
                         tool.detail = Some(detail);
                     }
@@ -1572,33 +1603,40 @@ impl Codex {
         result: &Value,
         reverted_by: HashMap<String, ChatPerson>,
     ) {
-        // History races the subscription. Only fill the prefix before the first
-        // live item. Its text, outstanding prompts and client IDs stay intact.
+        // A prompt and a later command can both arrive before the reply
+        // between them. Use known rows as anchors without replaying them.
         let mut prior = Self {
             reverted_by,
             ..Self::default()
         };
-        chat.prepend(|prefix| {
+        let mut current = false;
+        chat.restore_history(|history| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
             while let Some(turn) = turns.pop() {
                 let active = text(turn, "status") == "inProgress";
                 let id = text(turn, "id");
-                if active && !id.is_empty() && self.accepts_turn(id) {
+                prior.plan = None;
+                current = active && !id.is_empty() && self.accepts_turn(id);
+                if current {
                     self.turn.get_or_insert_default().identify(turn);
                 }
                 let at = turn["startedAt"]
                     .as_u64()
                     .unwrap_or_default()
                     .saturating_mul(1000);
+                let mut overlap = false;
                 for item in list(turn, "items") {
-                    if self.items.contains_key(text(item, "id")) {
-                        return;
+                    if let Some(shown) = self.items.get(text(item, "id")) {
+                        history.after(shown);
+                        overlap = true;
+                        continue;
                     }
                     let at = item["startedAtMs"].as_u64().unwrap_or(at);
                     let done = !active || text(item, "status") != "inProgress";
-                    prior.item(prefix, item, at, done);
+                    prior.item(&mut history.chat, item, at, done);
                 }
-                if active
+                if overlap
+                    || active
                     || self.last_ended.as_deref() == Some(id)
                     || self
                         .turn
@@ -1620,11 +1658,16 @@ impl Codex {
                 let ended = turn["completedAt"]
                     .as_u64()
                     .map_or(at, |seconds| seconds.saturating_mul(1000));
-                stop_open(prefix);
-                prior.end_turn(prefix, turn, ended);
+                stop_open(&mut history.chat);
+                prior.end_turn(&mut history.chat, turn, ended);
                 prior.last_ended = words(turn, "id");
             }
         });
+        // A completed plan item can already be in the active turn when
+        // we join. Its live completion may contain no items at all.
+        if current && self.plan.is_none() {
+            self.plan = prior.plan;
+        }
         self.restore_children(chat, prior.children);
         for (id, shown) in prior.items {
             remember(&mut self.items, chat, &id, shown);
@@ -2047,8 +2090,8 @@ fn limits(chat: &mut Chat, result: &Value) {
     }
 }
 
-fn end(tool: &mut ChatTool, item: &Value) {
-    tool.state = state_of(item);
+fn end(tool: &mut ChatTool, item: &Value, done: bool) {
+    tool.state = state_of(item, done);
     if let Some(ToolDetail::Command {
         output, background, ..
     }) = &mut tool.detail
@@ -2060,12 +2103,14 @@ fn end(tool: &mut ChatTool, item: &Value) {
     }
 }
 
-fn state_of(item: &Value) -> ToolState {
+fn state_of(item: &Value, done: bool) -> ToolState {
     match text(item, "status") {
         "completed" => ToolState::Done,
         "failed" => ToolState::Failed,
         "declined" => ToolState::Denied,
         "interrupted" => ToolState::Stopped,
+        // These two Codex items have no status field, even in history.
+        "" if done && matches!(text(item, "type"), "webSearch" | "imageView") => ToolState::Done,
         _ => ToolState::Running,
     }
 }
@@ -2231,7 +2276,7 @@ fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
     );
 }
 
-fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
+fn other(kind: &str, item: &Value, places: &Places, done: bool) -> Option<ChatTool> {
     let (shown, subject) = match kind {
         "webSearch" => (ToolKind::Web, words(item, "query")),
         DELEGATION => (ToolKind::Agent, words(item, "prompt")),
@@ -2246,7 +2291,7 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
     Some(ChatTool {
         name: kind.to_owned(),
         kind: shown,
-        state: state_of(item),
+        state: state_of(item, done),
         target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
         pictures: Vec::new(),

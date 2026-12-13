@@ -6,7 +6,7 @@ use roxmltree::{Document, Node as Xml};
 
 use crate::{
     formats,
-    formula::{parse_cell, parse_range, translate_shared},
+    formula::{MOST_COLUMNS, parse_cell, parse_range, translate_shared},
     model::{Anchor, Cell, DefinedName, Frozen, Link, Look, Model, Sheet, Value},
 };
 
@@ -20,8 +20,7 @@ pub(crate) const ANCHORS: [(&str, &str); 4] = [
     ("hyperlink", "ref"),
 ];
 const ROW_FACTS: [&str; 5] = ["r", "spans", "ht", "customHeight", "hidden"];
-const COLUMN_FACTS: [&str; 5] = ["min", "max", "width", "customWidth", "hidden"];
-const MOST_COLUMNS_PER_ENTRY: u32 = 1024;
+const COLUMN_FACTS: [&str; 6] = ["min", "max", "width", "customWidth", "hidden", "style"];
 
 fn broken(error: impl std::fmt::Display) -> Unreadable {
     Unreadable(error.to_string())
@@ -172,9 +171,19 @@ fn column_entries<'a, 'input: 'a>(
             let number = |name: &str| column.attribute(name)?.parse::<u32>().ok();
             let first = number("min")?.checked_sub(1)?;
             let last = number("max")?.checked_sub(1)?;
-            Some((first..=last.min(first + MOST_COLUMNS_PER_ENTRY), column))
+            Some((first..=last.min(MOST_COLUMNS - 1), column))
         })
     })
+}
+
+pub(crate) fn column_styles_of(root: Xml<'_, '_>) -> BTreeMap<u32, u32> {
+    column_entries(root)
+        .filter_map(|(lines, column)| {
+            let style = column.attribute("style")?.parse::<u32>().ok()?;
+            Some(lines.map(move |index| (index, style)))
+        })
+        .flatten()
+        .collect()
 }
 
 pub(crate) fn widths_of(root: Xml<'_, '_>) -> BTreeMap<u32, f64> {
@@ -271,6 +280,7 @@ fn read_sheet(
     }
     sheet.merges = merges_of(root);
     sheet.widths = widths_of(root);
+    sheet.column_styles = column_styles_of(root);
     sheet.hidden_columns = hidden_columns_of(root);
     sheet.frozen = frozen_of(root);
     for (lines, column) in column_entries(root) {

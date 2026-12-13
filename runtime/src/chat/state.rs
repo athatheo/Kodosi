@@ -130,6 +130,7 @@ pub(super) struct Chat {
     turn_since: u64,
     state: ChatState,
     now: Option<ChatNow>,
+    published: (ChatState, Option<ChatNow>),
     facts: ChatFacts,
     items: Vec<ChatItem>,
     activity: Activity,
@@ -145,6 +146,33 @@ pub(super) struct Chat {
     made: u64,
     home: Option<String>,
     sizes: HashMap<String, (u32, u32)>,
+}
+
+// A history page can overlap live rows in several places. Keep the live
+// order even when the provider lists parallel commands in completion order.
+pub(super) struct History<'a> {
+    pub(super) chat: Chat,
+    live: &'a [ChatItem],
+    gaps: Vec<(Option<String>, usize)>,
+}
+
+impl History<'_> {
+    pub(super) fn after(&mut self, id: &str) {
+        let last = self.gaps.last().map_or(0, |(_, index)| *index);
+        if let Some(offset) = self.live[last..].iter().position(|item| item.id == id) {
+            // Use a row ID because older history can fall out of the bounded window.
+            let boundary = self.chat.items.last().map(|item| item.id.clone());
+            let mut index = last + offset + 1;
+            if self
+                .live
+                .get(index)
+                .is_some_and(|item| matches!(item.body, ChatBody::Sources { .. }))
+            {
+                index += 1;
+            }
+            self.gaps.push((boundary, index));
+        }
+    }
 }
 
 impl Chat {
@@ -169,7 +197,7 @@ impl Chat {
             destination: self.destination.clone(),
             revision: self.revision,
             state: self.state,
-            now: self.now.clone(),
+            now: self.status().cloned(),
             facts: self.facts.clone(),
             items: self.items.clone(),
             asks: self.shown_asks(),
@@ -183,7 +211,8 @@ impl Chat {
     }
 
     pub(super) fn only_grew(&self) -> bool {
-        !self.changes.is_empty()
+        self.state == self.published.0
+            && !self.changes.is_empty()
             && self.changes.iter().all(|change| {
                 matches!(
                     change,
@@ -193,6 +222,17 @@ impl Chat {
     }
 
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
+        // A row can start or finish showing progress without a provider
+        // state change. Decide once after folding the whole batch.
+        let now = self.status();
+        if self.state != self.published.0 || now != self.published.1.as_ref() {
+            let now = now.cloned();
+            self.published = (self.state, now.clone());
+            self.changes.push(ChatChange::State {
+                state: self.state,
+                now,
+            });
+        }
         if self.changes.is_empty() {
             return None;
         }
@@ -220,37 +260,56 @@ impl Chat {
         self.push_named(id, at, body);
     }
 
-    // Read older conversation items without replaying historical questions, turn
-    // transitions or queued messages into the active session.
-    pub(super) fn prepend(&mut self, load: impl FnOnce(&mut Chat)) {
+    // Project history separately so replay cannot answer a question, alter the
+    // queue or close a turn that is still streaming.
+    pub(super) fn restore_history(&mut self, load: impl FnOnce(&mut History<'_>)) {
         let room = MOST_ITEMS - self.items.len();
         if room == 0 {
             return;
         }
-        let mut prior = Self {
-            made: self.made,
-            home: self.home.clone(),
-            facts: self.facts.clone(),
-            ..Self::default()
+        let mut history = History {
+            chat: Self {
+                made: self.made,
+                home: self.home.clone(),
+                facts: self.facts.clone(),
+                ..Self::default()
+            },
+            live: &self.items,
+            gaps: Vec::new(),
         };
-        load(&mut prior);
-        if prior.items.is_empty() {
-            return;
+        load(&mut history);
+        let History { chat, gaps, .. } = history;
+        self.made = chat.made;
+        let mut rows = chat.items;
+        rows.drain(..rows.len().saturating_sub(room));
+        // Insert from the end so every index still names the original live row.
+        for (boundary, index) in gaps.into_iter().rev() {
+            let start = boundary
+                .and_then(|id| rows.iter().rposition(|item| item.id == id))
+                .map_or(0, |i| i + 1);
+            if start < rows.len() {
+                self.insert_history(index, rows.split_off(start));
+            }
         }
-        self.made = prior.made;
-        let skip = prior.items.len().saturating_sub(room);
-        let items = prior
-            .items
+        if !rows.is_empty() {
+            self.insert_history(0, rows);
+        }
+    }
+
+    fn insert_history(&mut self, index: usize, rows: Vec<ChatItem>) {
+        let items = rows
             .into_iter()
-            .skip(skip)
             .map(|mut item| {
                 item.body = self.sized(item.body);
                 item
             })
             .collect::<Vec<_>>();
         self.activity_dirty |= items.iter().any(|item| item.body.affects_activity());
-        self.items.splice(..0, items.iter().cloned());
-        self.changes.push(ChatChange::Prepend { items });
+        self.items.splice(index..index, items.iter().cloned());
+        self.changes.push(ChatChange::Insert {
+            index: index as u32,
+            items,
+        });
     }
 
     fn sources_id(parent: &str) -> String {
@@ -292,8 +351,13 @@ impl Chat {
     }
 
     fn forget(&mut self, id: &str) {
+        // Keep the indices of pending history changes valid until publication.
+        let history = self
+            .changes
+            .iter()
+            .any(|change| matches!(change, ChatChange::Insert { .. }));
         self.changes.retain(|change| match change {
-            ChatChange::Item { item } => item.id != id,
+            ChatChange::Item { item } => history || item.id != id,
             ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } => text != id,
             _ => true,
         });
@@ -954,10 +1018,54 @@ impl Chat {
             self.turn_since = self.revision + 1;
         }
         self.state = state;
-        self.now.clone_from(&now);
-        self.changes
-            .retain(|change| !matches!(change, ChatChange::State { .. }));
-        self.changes.push(ChatChange::State { state, now });
+        self.now = now;
+    }
+
+    // A live reply, thought or plan is its own progress indicator. Keep
+    // unrelated work visible even when the previous stream is still open.
+    fn status(&self) -> Option<&ChatNow> {
+        if self.state != ChatState::Working || !self.asks.is_empty() {
+            return None;
+        }
+        let now = self.now.as_ref();
+        if matches!(
+            now,
+            Some(ChatNow::Retrying | ChatNow::Waiting | ChatNow::Compacting)
+        ) {
+            return now;
+        }
+        if let Some(ChatItem {
+            id,
+            body: ChatBody::Tool { tool },
+            ..
+        }) = self.items.last()
+            && tool.state.is_open()
+            && tool.state != ToolState::Asking
+            && matches!(&tool.detail, Some(ToolDetail::Plan { text }) if !text.is_empty())
+            && (now.is_none() || matches!(now, Some(ChatNow::Tool { item }) if item == id))
+        {
+            return None;
+        }
+        if matches!(now, Some(ChatNow::Tool { .. })) {
+            return now;
+        }
+        for item in self.items.iter().rev() {
+            match &item.body {
+                ChatBody::Person { .. } | ChatBody::Turn { .. } | ChatBody::Note { .. } => break,
+                ChatBody::Text { live: true, .. }
+                    if matches!(now, None | Some(ChatNow::Writing)) =>
+                {
+                    return None;
+                }
+                ChatBody::Reasoning { text, live: true }
+                    if !text.is_empty() && matches!(now, None | Some(ChatNow::Thinking)) =>
+                {
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        now.or(Some(&ChatNow::Thinking))
     }
 
     pub(super) fn has_reset(&self) -> bool {
@@ -975,7 +1083,6 @@ impl Chat {
                 change,
                 ChatChange::Facts { .. }
                     | ChatChange::Queued { .. }
-                    | ChatChange::State { .. }
                     | ChatChange::Commands { .. }
                     | ChatChange::Settings { .. }
                     | ChatChange::Peers { .. }

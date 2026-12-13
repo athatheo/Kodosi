@@ -16,6 +16,7 @@ export interface Sheet {
   cells: Record<string, Record<string, Cell>>;
   merges: [number, number, number, number][];
   widths: Record<string, number>;
+  columnStyles: Record<string, number>;
   heights: Record<string, number>;
   hiddenRows: number[];
   hiddenColumns: number[];
@@ -112,6 +113,7 @@ export function moveLink(link: SheetLink, change: Change): SheetLink | null {
 export interface Snapshot {
   sheets: Sheet[];
   looks: Look[];
+  date1904: boolean;
 }
 
 export interface CellChange {
@@ -127,6 +129,9 @@ type Line = "rows" | "columns";
 
 export type Change =
   | { kind: "cells"; sheet: string; cells: CellChange[] }
+  | { kind: "columnStyle"; sheet: string; column: number; look: Look | null }
+  | { kind: "clear"; sheet: string; range: Bounds }
+  | { kind: "format"; sheet: string; range: Bounds; look: Look }
   | { kind: Line; sheet: string; at: number; count: number }
   | { kind: "addSheet"; id: string; name: string }
   | { kind: "renameSheet"; sheet: string; name: string }
@@ -147,7 +152,8 @@ export type Change =
   | ({ kind: "freeze"; sheet: string } & Frozen)
   | { kind: "group"; changes: Change[] };
 
-export type Merge = [number, number, number, number];
+export type Bounds = [number, number, number, number];
+export type Merge = Bounds;
 
 export interface Place {
   sheet?: string;
@@ -295,7 +301,19 @@ export function touches(change: Change, sheet: string, row: number, column: numb
     case "group":
       return change.changes.some((inner) => touches(inner, sheet, row, column));
     case "cells":
-      return covers(change, sheet, row, column);
+      return (
+        change.sheet === sheet &&
+        change.cells.some((cell) => cell.row === row && cell.column === column)
+      );
+    case "columnStyle":
+      return change.sheet === sheet && change.column === column;
+    case "clear":
+    case "format": {
+      const [top, left, bottom, right] = change.range;
+      return (
+        change.sheet === sheet && top <= row && row <= bottom && left <= column && column <= right
+      );
+    }
     case "rows":
       return change.sheet === sheet && moveLine(row, change.at, change.count) !== row;
     case "columns":
@@ -317,15 +335,4 @@ export function hides(change: Change, sheet: string, kind: Line, line: number): 
 export function freezes(change: Change, sheet: string): boolean {
   if (change.kind === "group") return change.changes.some((inner) => freezes(inner, sheet));
   return change.kind === "freeze" && change.sheet === sheet;
-}
-
-export function covers(change: Change, sheet: string, row: number, column: number): boolean {
-  if (change.kind === "group") {
-    return change.changes.some((inner) => covers(inner, sheet, row, column));
-  }
-  return (
-    change.kind === "cells" &&
-    change.sheet === sheet &&
-    change.cells.some((cell) => cell.row === row && cell.column === column)
-  );
 }

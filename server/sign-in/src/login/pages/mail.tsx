@@ -46,8 +46,8 @@ function useResend(seconds: number, resent: boolean) {
       const passed = Math.max(performance.now() - steadyStart, Date.now() - start);
       setElapsed(passed);
       if (passed >= duration || document.hidden) return;
-      const next =
-        resent && passed < SENT_SHOWN_MS ? SENT_SHOWN_MS - passed : 1000 - (passed % 1000);
+      const tick = 1000 - (passed % 1000);
+      const next = resent && passed < SENT_SHOWN_MS ? Math.min(tick, SENT_SHOWN_MS - passed) : tick;
       timer = window.setTimeout(refresh, Math.ceil(next));
     };
     refresh();

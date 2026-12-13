@@ -155,12 +155,23 @@ impl Play {
         let Some(update) = self.chat.take() else {
             return;
         };
+        self.replay(&update);
+        assert_eq!(
+            self.view,
+            self.chat.snapshot(),
+            "the viewer has another chat"
+        );
+        self.changes.extend(update.changes);
+    }
+
+    fn replay(&mut self, update: &ChatUpdate) {
         assert_eq!(update.revision, self.view.revision + 1);
         self.view.revision = update.revision;
         for change in &update.changes {
             match change {
-                ChatChange::Prepend { items } => {
-                    self.view.items.splice(..0, items.iter().cloned());
+                ChatChange::Insert { index, items } => {
+                    let index = *index as usize;
+                    self.view.items.splice(index..index, items.iter().cloned());
                 }
                 ChatChange::Item { item } => {
                     match self.view.items.iter_mut().find(|known| known.id == item.id) {
@@ -227,12 +238,6 @@ impl Play {
                 }
             }
         }
-        assert_eq!(
-            self.view,
-            self.chat.snapshot(),
-            "the viewer has another chat"
-        );
-        self.changes.extend(update.changes);
     }
 
     fn tools(&self) -> Vec<&ChatTool> {
@@ -278,6 +283,32 @@ impl Play {
             })
             .collect()
     }
+}
+
+// All three clients replay these frames through their normal decoders.
+#[test]
+fn the_reply_replay_matches_the_reconnected_transcript() {
+    let mut frames = include_str!("fixtures/clients/replies.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<ChatFrame>(line).unwrap());
+    let Some(ChatFrame::Snapshot(start)) = frames.next() else {
+        panic!("the replay needs an opening snapshot")
+    };
+    let mut play = Play::new(Box::new(Codex::default()));
+    play.view = *start;
+    let mut reconnected = false;
+    for frame in frames {
+        match frame {
+            ChatFrame::Update(update) => play.replay(&update),
+            ChatFrame::Snapshot(view) if !reconnected => {
+                assert_eq!(play.view, *view);
+                reconnected = true;
+            }
+            ChatFrame::Snapshot(view) => play.view = *view,
+            _ => panic!("expected a transcript frame"),
+        }
+    }
+    assert!(reconnected);
 }
 
 fn line(sign: ChangeSign, text: &str) -> ChangeLine {
@@ -558,6 +589,28 @@ fn claude_returns_pending_messages_when_rewinding_the_same_session() {
         assert!(!play.agent.has(&id));
         assert!(row.refused.is_some());
         assert!(row.given.is_none());
+    }
+}
+
+#[test]
+fn claude_accepts_only_the_command_that_changed_sessions_when_its_receipt_is_late() {
+    for (reason, command) in [("clear", "/clear"), ("resume", "/resume prior")] {
+        let mut play = Play::new(Box::new(Claude::default()));
+        play.take(&json!({"k":"hello","agent":"claude","session":"first"}));
+        play.chat
+            .queue(command.to_owned(), None, Vec::new())
+            .unwrap();
+        let sent = play.agent.commands(&mut play.chat);
+        let n = &sent[0]["n"];
+        play.chat
+            .queue("Keep me here".to_owned(), None, Vec::new())
+            .unwrap();
+        play.take(&json!({"k":"end","reason":reason}));
+        play.take(&json!({"k":"hello","agent":"claude","session":"second"}));
+        play.take(&json!({"k":"did","n":n}));
+        assert_eq!(play.view.queued.len(), 1);
+        assert_eq!(play.view.queued[0].said, "Keep me here");
+        assert!(play.view.queued[0].refused.is_some());
     }
 }
 
@@ -845,6 +898,30 @@ fn codex_does_not_dispatch_queued_work_into_a_different_conversation() {
 }
 
 #[test]
+fn codex_retries_a_late_resume_failure_once_even_if_the_first_turn_already_ended() {
+    let mut play = Play::codex(&[], &[]);
+    open_thread(&mut play, "fresh");
+    let first = play.agent.commands(&mut play.chat);
+    let resume = first
+        .iter()
+        .find(|call| call["m"] == "thread/resume")
+        .unwrap();
+    for status in ["active", "idle"] {
+        codex_note(
+            &mut play,
+            "thread/status/changed",
+            json!({"status":{"type":status}}),
+        );
+    }
+    let failure = json!({"k":"reply","tag":resume["tag"],"e":{"message":"no rollout found for thread id fresh"}});
+    play.take(&failure);
+    let again = play.agent.commands(&mut play.chat);
+    assert_eq!(again.as_slice(), std::slice::from_ref(resume));
+    play.take(&failure);
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+}
+
+#[test]
 fn codex_follows_only_the_last_thread_in_a_batch() {
     let mut play = Play::codex(&[], &[]);
     open_thread(&mut play, "first");
@@ -856,6 +933,20 @@ fn codex_follows_only_the_last_thread_in_a_batch() {
         .map(|call| call["p"]["threadId"].as_str().unwrap())
         .collect();
     assert_eq!(followed, ["second"]);
+}
+
+#[test]
+fn codex_finishes_image_views_without_a_status_field() {
+    let mut play = Play::codex(&[], &[]);
+    let seen = json!({"item":{"type":"imageView","id":"seen","path":"sketch.png"}});
+    codex_note(&mut play, "item/started", seen.clone());
+    codex_note(&mut play, "item/completed", seen);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"a","status":"completed"}}),
+    );
+    assert_eq!(play.tools()[0].state, ToolState::Done);
 }
 
 #[test]
@@ -912,7 +1003,7 @@ fn codex_retains_the_newest_root_when_discovery_replies_arrive_in_reverse_order(
 }
 
 #[test]
-fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
+fn codex_recovers_replies_between_live_commands_without_reordering_them() {
     let mut play = Play::codex(&[], &[]);
     let thread = play.agent.conversation().unwrap().to_owned();
     codex_note(
@@ -926,28 +1017,93 @@ fn codex_live_output_before_subscription_does_not_hide_the_earlier_reply() {
             .iter()
             .any(|call| call["m"] == "thread/resume")
     );
+    let question = json!({"id":"q","type":"userMessage","content":[{"type":"text","text":"Check the files."}]});
+    let command =
+        |id| json!({"id":id,"type":"commandExecution","command":id,"status":"inProgress"});
+    let update = |id, text| json!({"id":id,"type":"agentMessage","phase":"commentary","text":text});
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"now"}}));
+    for item in [question.clone(), command("first"), command("second")] {
+        codex_note(
+            &mut play,
+            "item/started",
+            json!({"turnId":"now","item":item}),
+        );
+    }
     codex_note(
         &mut play,
-        "item/started",
-        json!({"turnId":"work","item":{
-            "type":"commandExecution","id":"command","command":"cat README","status":"inProgress"
-        }}),
+        "item/agentMessage/delta",
+        json!({"turnId":"now","itemId":"final","delta":"Both "}),
     );
+    let ids = play
+        .view
+        .items
+        .iter()
+        .map(|item| item.id.clone())
+        .collect::<Vec<_>>();
     play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{}}));
     let calls = play.agent.commands(&mut play.chat);
-    let page = calls
+    let request = calls
         .iter()
         .find(|call| call["m"] == "thread/turns/list")
         .unwrap();
-    play.take(&json!({"k":"reply","tag":page["tag"],"r":{"data":[
-        {"id":"work","status":"inProgress","items":[
-            {"id":"a","type":"agentMessage","phase":"commentary","text":"I’ll check the manual."},
-            {"id":"command","type":"commandExecution","command":"cat README"}
-        ]}
-    ]}}));
-    assert_eq!(play.answers(), ["I’ll check the manual."]);
-    assert_eq!(play.tools().len(), 1);
-    assert_eq!(play.tools()[0].state, ToolState::Running);
+    let page = json!({"k":"reply","tag":request["tag"],"r":{"data":[
+        {"id":"now","status":"inProgress","items":[question, update("a","Checking."), command("second"),
+            command("first"), update("b","I found two."), update("final","Both files.")]},
+        {"id":"old","status":"completed","items":[update("earlier","Previous.")]}
+    ]}});
+    play.take(&page);
+    play.take(&page);
+    assert_eq!(
+        play.answers(),
+        ["Previous.", "Checking.", "I found two.", "Both "]
+    );
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.people(), ["Check the files."]);
+    assert_eq!(play.tools().len(), 2);
+    assert!(
+        play.tools()
+            .iter()
+            .all(|tool| tool.state == ToolState::Running)
+    );
+    for (id, index) in ids.iter().zip([2, 4, 5, 7]) {
+        assert_eq!(play.view.items[index].id, *id);
+    }
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"turnId":"now","item":update("final","Both files.")}),
+    );
+    assert_eq!(play.answers().last(), Some(&"Both files."));
+}
+
+#[test]
+fn codex_offers_only_a_completed_proposal_from_the_still_active_history_turn() {
+    for active in [true, false] {
+        let mut play = Play::codex(&[], &[]);
+        let thread = play.agent.conversation().unwrap().to_owned();
+        play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{
+            "thread":{"status":{"type":"active"}},"collaborationMode":{"mode":"plan"}
+        }}));
+        let plan = json!({"id":"p","type":"plan","text":"Check the files."});
+        let items = if active { vec![plan] } else { vec![] };
+        let tag = format!("history:{}", play.chat.destination());
+        play.take(&json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"now","status":"inProgress","items":items},
+            {"id":"past","status":"completed","items":[{"id":"old","type":"plan","text":"Superseded."}]}
+        ]}}));
+        assert!(play.view.asks.is_empty());
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"now","status":"completed","items":[]}}),
+        );
+        assert_eq!(play.view.asks.len(), usize::from(active));
+        if active {
+            assert!(
+                matches!(&play.view.asks[0].body, AskBody::Plan {text,..} if text == "Check the files.")
+            );
+        }
+    }
 }
 
 #[test]
@@ -961,7 +1117,15 @@ fn codex_joining_mid_plan_keeps_one_proposal_and_only_approves_the_complete_text
         assert_eq!(play.view.state, ChatState::Working);
         let delta = |text| json!({"turnId":"now","itemId":"p","delta":text});
         codex_note(&mut play, "item/plan/delta", delta("Check "));
+        assert_eq!(play.view.now, None);
+        codex_note(
+            &mut play,
+            "error",
+            json!({"turnId":"now","willRetry":true,"error":{"message":"retry"}}),
+        );
+        assert_eq!(play.view.now, Some(ChatNow::Retrying));
         codex_note(&mut play, "item/plan/delta", delta("files"));
+        assert_eq!(play.view.now, None);
         assert_eq!(play.tools().len(), 1);
         assert!(
             matches!(&play.tools()[0].detail, Some(ToolDetail::Plan {text}) if text == "Check files")
@@ -1184,10 +1348,10 @@ fn codex_waits_and_retries_only_change_the_current_status() {
     codex_note(&mut play, "item/completed", sleep("older"));
     assert_eq!(play.view.now, Some(ChatNow::Waiting));
     codex_note(&mut play, "item/completed", sleep("one"));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "error", retry("old", true));
     codex_note(&mut play, "error", retry("work", false));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "error", retry("work", true));
     assert_eq!(play.view.now, Some(ChatNow::Retrying));
     let revision = play.view.revision;
@@ -1199,10 +1363,12 @@ fn codex_waits_and_retries_only_change_the_current_status() {
         "item/agentMessage/delta",
         json!({"turnId":"work","itemId":"reply","delta":"Here"}),
     );
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     codex_note(&mut play, "item/completed", sleep("one"));
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     codex_note(&mut play, "item/started", sleep("two"));
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    assert_eq!(play.answers(), ["Here"]);
     codex_note(
         &mut play,
         "turn/completed",
@@ -1212,6 +1378,38 @@ fn codex_waits_and_retries_only_change_the_current_status() {
     assert_eq!(play.view.state, ChatState::Idle);
     assert_eq!(play.answers(), ["Here"]);
     assert!(play.tools().is_empty());
+}
+
+#[test]
+fn codex_can_stop_the_turn_that_was_already_streaming_when_chat_joined() {
+    for stream in [
+        "item/agentMessage/delta",
+        "item/reasoning/summaryTextDelta",
+        "item/plan/delta",
+    ] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(
+            &mut play,
+            "thread/status/changed",
+            json!({"status":{"type":"active"}}),
+        );
+        let delta = |turn| json!({"turnId":turn,"itemId":"part","delta":"Draft"});
+        codex_note(&mut play, "item/commandExecution/outputDelta", delta("old"));
+        codex_note(&mut play, stream, delta("live"));
+        let current = play.view.clone();
+        assert_eq!(current.now, None);
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"old","status":"interrupted"}}),
+        );
+        assert_eq!(play.view, current);
+        let Stop::Command(stop) = play.agent.stop(&mut play.chat) else {
+            panic!("the active turn must be interruptible after joining {stream}");
+        };
+        assert_eq!(stop["m"], "turn/interrupt");
+        assert_eq!(stop["p"]["turnId"], "live");
+    }
 }
 
 #[test]
@@ -1227,7 +1425,7 @@ fn codex_can_join_during_a_wait_and_recover_with_only_a_completed_public_message
     }});
     codex_note(&mut play, "item/completed", question.clone());
     codex_note(&mut play, "item/completed", question);
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     assert_eq!(play.answers(), ["Which format?\n- Text\n- PDF"]);
     assert!(play.view.asks.is_empty());
     play.take(&json!({"k":"end"}));
@@ -1248,7 +1446,7 @@ fn codex_only_publishes_reply_rows_with_content() {
     assert_eq!(play.answers(), ["Draft"]);
     codex_note(&mut play, "item/completed", empty.clone());
     assert!(play.answers().is_empty());
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "item/agentMessage/delta", delta);
     assert!(play.answers().is_empty());
 
@@ -1437,9 +1635,15 @@ fn codex_projects_only_readable_mcp_fields_and_explicit_web_results() {
         {"title":"Fonts","url":"https://docs.example/fonts"},{"title":"duplicate","url":"https://docs.example/fonts"},
         {"url":"javascript:private"},{"url":"file:///private"},{"url":"http://127.0.0.1/private"},{"url":"https://person:private@docs.example"},
         {"url":"https://docs.example/?access_token=private"},{"url":"https://docs.example/#token=private"}]});
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"item":{"type":"webSearch","id":"web","query":""}}),
+    );
     for _ in 0..2 {
         codex_note(&mut play, "item/completed", json!({"item":web}));
     }
+    assert_eq!(play.tools()[1].target, "https://not-a-source.test");
     assert!(
         matches!(&play.tools()[0].detail, Some(ToolDetail::Mcp { server, tool, input, output, error, ms:Some(243) })
         if server == "docs" && tool == "find" && input == "query: fonts" && output == "One public result." && error.is_empty())
@@ -1945,12 +2149,32 @@ fn copilot_groups_hosted_search_progress_per_response_position() {
     assert_eq!(play.tools()[1].state, ToolState::Stopped);
     play.take(&progress(3, "searching"));
     play.take(&progress(3, "completed"));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&json!({"k":"event","type":"session.idle","data":{}}));
     play.take(&progress(3, "searching"));
     assert_eq!(play.tools().len(), 3);
     assert!(play.tools().iter().all(|tool| tool.kind == ToolKind::Web));
     assert_eq!(play.tools()[2].state, ToolState::Done);
+}
+
+#[test]
+fn copilot_context_readings_belong_to_the_current_model_and_conversation() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    play.take(&json!({"k":"hello","session":"one","model":"a","effort":"high"}));
+    let usage = json!({"k":"event","type":"session.usage_info","data":{"currentTokens":50,"tokenLimit":100}});
+    play.take(&usage);
+    play.take(&json!({"k":"event","type":"session.model_change","data":{"newModel":"a","contextTier":"long"}}));
+    assert!(play.view.facts.context.is_none());
+    assert_eq!(play.view.facts.effort.as_deref(), Some("high"));
+    play.take(&usage);
+    play.take(&json!({"k":"event","type":"session.context_changed","data":{"cwd":"/work"}}));
+    assert_eq!(play.view.facts.folder.as_deref(), Some("/work"));
+    assert_eq!(play.view.facts.context.as_ref().unwrap().used, 50);
+    play.take(&json!({"k":"event","type":"session.context_cleared","data":{}}));
+    assert!(play.view.facts.context.is_none());
+    play.take(&usage);
+    play.take(&json!({"k":"rewind"}));
+    assert!(play.view.facts.context.is_none());
 }
 
 #[test]
@@ -1967,10 +2191,10 @@ fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
     };
     play.take(&finish("two", "Second."));
     assert_eq!(play.answers(), ["one", "Second."]);
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     play.take(&finish("one", "First."));
     assert_eq!(play.answers(), ["First.", "Second."]);
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
 }
 
 #[test]
@@ -2058,7 +2282,7 @@ fn copilot_foreground_compaction_tracks_only_the_current_attempt() {
         "threshold",
         "background",
     ));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&event(
         "session.compaction_start",
         "context_limit_retry",
@@ -2076,7 +2300,7 @@ fn copilot_foreground_compaction_tracks_only_the_current_attempt() {
         "context_limit_retry",
         "retry",
     ));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&json!({"k":"event","type":"session.idle","data":{"aborted":true}}));
     assert_eq!(play.ends(), [TurnEnd::Stopped]);
 }
@@ -3124,7 +3348,7 @@ fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     };
     play.take(&say("One"));
     play.take(&update("background", "in_progress"));
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     play.take(&say(" answer"));
     assert_eq!(play.answers().last(), Some(&"One answer"));
     assert_eq!(play.view.facts.background, old);

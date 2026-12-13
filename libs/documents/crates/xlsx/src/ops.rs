@@ -1,13 +1,13 @@
-use std::{borrow::Cow, time::Duration};
+use std::{collections::HashSet, time::Duration};
 
 use document::{Guide, Ordered, Refused, guide_field as field, guide_op as op};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use crate::{
-    calculate::{calculated, without_results},
-    formula::{cell_name, parse_cell, parse_range},
-    model::{CellChange, Change, Look, Model, Query, Sheet, Value},
+    calculate::calculated,
+    formula::{MOST_ROWS, cell_name, grid_range, parse_cell},
+    model::{Cell, CellChange, Change, Look, Model, Query, Sheet, Value},
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,7 +110,7 @@ pub(crate) fn guide() -> Guide {
             ),
             op(
                 "formatRange",
-                "Sets the look of cells",
+                "Formats whole columns (B1:B1048576) or up to 1048576 individual cells per edit",
                 vec![
                     sheet(),
                     field("range", "range", true, "Such as A1:C9"),
@@ -153,72 +153,100 @@ fn bad_name(name: &str) -> Refused {
     Refused::Invalid(format!("{name} is not a cell or a range"))
 }
 
-fn cells_of(op: &Op) -> Vec<(String, u32, u32)> {
-    let range = |sheet: &str, [top, left, bottom, right]: [u32; 4]| -> Vec<(String, u32, u32)> {
-        (top..=bottom)
-            .flat_map(|row| (left..=right).map(move |column| (row, column)))
-            .map(|(row, column)| (sheet.to_owned(), row, column))
-            .collect()
-    };
-    match op {
-        Op::SetCell { sheet, cell, .. } => parse_cell(cell)
-            .map(|(row, column)| (sheet.clone(), row, column))
-            .into_iter()
-            .collect(),
-        Op::SetRange { sheet, start, rows } => parse_cell(start).map_or_default(|(top, left)| {
-            let width = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-            let bottom = top + u32::try_from(rows.len().max(1) - 1).unwrap_or(0);
-            let right = left + u32::try_from(width - 1).unwrap_or(0);
-            range(sheet, [top, left, bottom, right])
-        }),
-        Op::ClearRange { sheet, range: name }
-        | Op::FormatRange {
-            sheet, range: name, ..
-        } => parse_range(name).map_or_default(|bounds| range(sheet, bounds)),
-        _ => Vec::new(),
+type Address<'a> = (&'a str, u32, u32);
+
+#[derive(Default)]
+struct Targets<'a> {
+    cells: HashSet<Address<'a>>,
+    ranges: Vec<(&'a str, [u32; 4])>,
+}
+
+fn contains([top, left, bottom, right]: [u32; 4], row: u32, column: u32) -> bool {
+    (top..=bottom).contains(&row) && (left..=right).contains(&column)
+}
+
+impl Targets<'_> {
+    fn in_range<'a>(&self, sheet: &'a str, range: [u32; 4]) -> Option<Address<'a>> {
+        let [top, left, bottom, right] = range;
+        self.ranges
+            .iter()
+            .find_map(|&(id, [t, l, b, r])| {
+                (id == sheet && t <= bottom && top <= b && l <= right && left <= r).then_some((
+                    sheet,
+                    t.max(top),
+                    l.max(left),
+                ))
+            })
+            .or_else(|| {
+                self.cells
+                    .iter()
+                    .filter_map(|&(id, row, column)| {
+                        (id == sheet && contains(range, row, column))
+                            .then_some((sheet, row, column))
+                    })
+                    .min()
+            })
+    }
+
+    fn overlap<'a>(&self, change: &'a Change) -> Option<Address<'a>> {
+        match change {
+            Change::Cells { sheet, cells } => cells
+                .iter()
+                .map(|cell| (sheet.as_str(), cell.row, cell.column))
+                .find(|&(id, row, column)| {
+                    self.cells.contains(&(id, row, column))
+                        || self
+                            .ranges
+                            .iter()
+                            .any(|&(sheet, range)| id == sheet && contains(range, row, column))
+                }),
+            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
+                self.in_range(sheet, *range)
+            }
+            Change::ColumnStyle { sheet, column, .. } => {
+                self.in_range(sheet, [0, *column, MOST_ROWS - 1, *column])
+            }
+            Change::Group { changes } => changes.iter().find_map(|change| self.overlap(change)),
+            _ => None,
+        }
     }
 }
 
 pub(crate) fn check_conflicts(
-    ops: &[Op],
+    changes: &[Change],
     model: &Model,
     since: &[Ordered<Change>],
 ) -> Result<(), Refused> {
-    for ordered in since {
-        let mut changed = Vec::new();
-        collect_cells(&ordered.change, &mut changed);
-        for op in ops {
-            for (sheet, row, column) in cells_of(op) {
-                let id = sheet_named(model, &sheet)?.id.clone();
-                if changed.contains(&(id, row, column)) {
-                    return Err(Refused::Behind(format!(
-                        "{} changed {sheet}!{} after you read it. Read again.",
-                        ordered.author,
-                        cell_name(row, column)
-                    )));
-                }
+    if since.is_empty() {
+        return Ok(());
+    }
+    // Use the cells actually being written. Short rows in a paste don't
+    // overwrite the rest of the rectangle.
+    let mut requested = Targets::default();
+    for change in changes {
+        match change {
+            Change::Cells { sheet, cells } => requested.cells.extend(
+                cells
+                    .iter()
+                    .map(|cell| (sheet.as_str(), cell.row, cell.column)),
+            ),
+            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
+                requested.ranges.push((sheet, *range))
             }
+            _ => {}
+        }
+    }
+    for ordered in since {
+        if let Some((id, row, column)) = requested.overlap(&ordered.change) {
+            let name = model.sheet(id).map_or(id, |sheet| &sheet.name);
+            return Err(Refused::Behind(format!(
+                "{} changed {name}!{} after you read it. Read again.",
+                ordered.author,
+                cell_name(row, column)
+            )));
         }
     }
     Ok(())
-}
-
-fn collect_cells(change: &Change, out: &mut Vec<(String, u32, u32)>) {
-    match change {
-        Change::Cells { sheet, cells } => {
-            out.extend(
-                cells
-                    .iter()
-                    .map(|cell| (sheet.clone(), cell.row, cell.column)),
-            );
-        }
-        Change::Group { changes } => {
-            for change in changes {
-                collect_cells(change, out);
-            }
-        }
-        _ => {}
-    }
 }
 
 fn signed(count: u32) -> Result<i32, Refused> {
@@ -281,41 +309,15 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                     cells,
                 }
             }
-            Op::ClearRange { sheet, range } => {
-                let [top, left, bottom, right] =
-                    parse_range(range).ok_or_else(|| bad_name(range))?;
-                let cells = (top..=bottom)
-                    .flat_map(|row| (left..=right).map(move |column| (row, column)))
-                    .map(|(row, column)| CellChange {
-                        row,
-                        column,
-                        value: Some(None),
-                        formula: Some(None),
-                        ..CellChange::default()
-                    })
-                    .collect();
-                Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
-                    cells,
-                }
-            }
-            Op::FormatRange { sheet, range, look } => {
-                let [top, left, bottom, right] =
-                    parse_range(range).ok_or_else(|| bad_name(range))?;
-                let cells = (top..=bottom)
-                    .flat_map(|row| (left..=right).map(move |column| (row, column)))
-                    .map(|(row, column)| CellChange {
-                        row,
-                        column,
-                        look: Some(look.clone()),
-                        ..CellChange::default()
-                    })
-                    .collect();
-                Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
-                    cells,
-                }
-            }
+            Op::ClearRange { sheet, range } => Change::Clear {
+                sheet: sheet_named(model, sheet)?.id.clone(),
+                range: grid_range(range).ok_or_else(|| bad_name(range))?,
+            },
+            Op::FormatRange { sheet, range, look } => Change::Format {
+                sheet: sheet_named(model, sheet)?.id.clone(),
+                range: grid_range(range).ok_or_else(|| bad_name(range))?,
+                look: look.clone(),
+            },
             Op::InsertRows { sheet, at, count } => Change::Rows {
                 sheet: sheet_named(model, sheet)?.id.clone(),
                 at: *at,
@@ -355,20 +357,22 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
     Ok(changes)
 }
 
-fn sheet_json(sheet: &Sheet, range: Option<&str>) -> Json {
-    let bounds = range.and_then(parse_range);
-    let rows: Vec<Json> = sheet
+fn selected(
+    sheet: &Sheet,
+    [top, left, bottom, right]: [u32; 4],
+) -> impl Iterator<Item = (&(u32, u32), &Cell)> {
+    sheet
         .cells
-        .iter()
-        .filter(|((row, column), _)| {
-            bounds.is_none_or(|[top, left, bottom, right]| {
-                (top..=bottom).contains(row) && (left..=right).contains(column)
-            })
-        })
+        .range((top, left)..=(bottom, right))
+        .filter(move |((_, column), _)| (left..=right).contains(column))
+}
+
+fn sheet_json(sheet: &Sheet, bounds: [u32; 4], worked_out: bool) -> Json {
+    let rows: Vec<Json> = selected(sheet, bounds)
         .map(|((row, column), cell)| {
             json!({
                 "cell": cell_name(*row, *column),
-                "value": cell.value,
+                "value": if worked_out || cell.formula.is_none() { cell.value.as_ref() } else { None },
                 "formula": cell.formula,
             })
         })
@@ -377,35 +381,52 @@ fn sheet_json(sheet: &Sheet, range: Option<&str>) -> Json {
 }
 
 pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
-    let calculation = calculated(model, time);
     match query {
         Query::Read { sheet, range } => {
-            let worked_out = calculation.is_some();
-            let current = calculation.map_or_else(
-                || Cow::Owned(without_results(model)),
-                |calculation| calculation.model,
-            );
+            let bounds = match range {
+                None => [0, 0, u32::MAX, u32::MAX],
+                Some(name) => {
+                    let Some(bounds) = grid_range(name) else {
+                        return json!({ "sheets": [], "problem": bad_name(name).to_string() });
+                    };
+                    bounds
+                }
+            };
+            let included = |known: &&Sheet| {
+                sheet
+                    .as_deref()
+                    .is_none_or(|name| known.name == name || known.id == name)
+            };
+            // Literal cells do not depend on the calculation graph. Only
+            // build it when a requested cell needs a formula result.
+            let needs_results = model
+                .sheets
+                .iter()
+                .filter(included)
+                .any(|sheet| selected(sheet, bounds).any(|(_, cell)| cell.formula.is_some()));
+            let calculation = if needs_results {
+                calculated(model, time)
+            } else {
+                None
+            };
+            let worked_out = !needs_results || calculation.is_some();
+            let current = calculation.as_ref().map_or(model, |result| &*result.model);
             let sheets: Vec<Json> = current
                 .sheets
                 .iter()
-                .filter(|known| {
-                    sheet
-                        .as_deref()
-                        .is_none_or(|sheet| known.name == sheet || known.id == sheet)
-                })
-                .map(|sheet| sheet_json(sheet, range.as_deref()))
+                .filter(included)
+                .map(|sheet| sheet_json(sheet, bounds, worked_out))
                 .collect();
-            if worked_out {
-                json!({ "sheets": sheets })
-            } else {
-                json!({
-                    "sheets": sheets,
-                    "problem": "The formulas could not be worked out in time, so their values are left out.",
-                })
+            let mut answer = json!({ "sheets": sheets, "date1904": model.dates_from_1904 });
+            if !worked_out {
+                answer["problem"] = json!(
+                    "The formulas could not be worked out in time, so their values are left out."
+                );
             }
+            answer
         }
         Query::Check => {
-            let Some(calculation) = calculation else {
+            let Some(calculation) = calculated(model, time) else {
                 return json!({
                     "problem": "The formulas could not be worked out in time, so their errors are not known.",
                 });

@@ -18,13 +18,18 @@ use objc2_io_surface::{
 };
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder,
-    MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLPixelFormat, MTLTextureDescriptor,
+    MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLOrigin, MTLPixelFormat, MTLSize,
+    MTLTextureDescriptor,
 };
 use shared_browser::link::FromEngine;
 use stream::{Format, Size};
 use stream_encode::{Encoder, Picture};
 
-use crate::{engine, link::Link};
+use crate::{
+    client::{Damage, damage},
+    engine::{self, Painting},
+    link::Link,
+};
 
 // One shown, one being copied, and independent readers for video and a still.
 // Grow only when every existing surface is busy.
@@ -32,6 +37,9 @@ const MOST_SURFACES: usize = 4;
 const REDRAW_MS: i64 = 16;
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 const BYTES_PER_PIXEL: usize = 4;
+// Small updates cost less CPU than submitting a blit on unified memory.
+// Leave larger transfers to the GPU.
+const PATCH_PIXELS: usize = 1024 * 1024 / BYTES_PER_PIXEL;
 const SETTLE: Duration = Duration::from_millis(500);
 const STILL_EVERY: Duration = Duration::from_secs(3);
 
@@ -67,6 +75,7 @@ pub(crate) struct Layer {
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     shown: Option<Surface>,
     spare: Vec<Surface>,
+    painting: Option<Painting>,
     pub(crate) tab: Option<i64>,
     reported: bool,
     needs_redraw: bool,
@@ -110,6 +119,7 @@ struct Surface {
     raw: CFRetained<IOSurfaceRef>,
     width: usize,
     height: usize,
+    missing: Damage,
 }
 
 impl Surface {
@@ -134,7 +144,12 @@ impl Surface {
             CFDictionary::from_slices(&keys, &values.each_ref().map(std::ops::Deref::deref));
         // SAFETY: the properties describe a single plane of four-byte pixels.
         let raw = unsafe { IOSurfaceRef::new(properties.as_opaque()) }?;
-        Some(Self { raw, width, height })
+        Some(Self {
+            raw,
+            width,
+            height,
+            missing: Damage::full(width, height),
+        })
     }
 
     fn like(source: &IOSurfaceRef) -> Option<Self> {
@@ -151,24 +166,79 @@ impl Surface {
     }
 
     fn write(&mut self, pixels: &[u8]) -> bool {
-        let row = self.width * BYTES_PER_PIXEL;
-        let stride = self.raw.bytes_per_row();
-        if row == 0 || stride < row || pixels.len() != row * self.height {
+        let stride = self.width * BYTES_PER_PIXEL;
+        if pixels.len() != stride * self.height {
             return false;
         }
+        // SAFETY: CEF supplied a complete, tightly packed image separate from our surface.
+        unsafe { self.copy_rows(pixels.as_ptr(), stride) }
+    }
+
+    // An unavailable CPU mapping falls back to Metal. Once locked, finish
+    // both accesses before returning the borrowed image to CEF.
+    fn read_patch(&mut self, source: &IOSurfaceRef) -> Result<bool, String> {
+        let stride = source.bytes_per_row();
+        if source.plane_count() != 0
+            || stride < self.width * BYTES_PER_PIXEL
+            || stride
+                .checked_mul(self.height)
+                .is_none_or(|bytes| bytes > source.alloc_size())
+        {
+            return Ok(false);
+        }
+        let options = IOSurfaceLockOptions::ReadOnly;
+        // SAFETY: CEF's source and our private surface are distinct. The
+        // source is a single BGRA plane of the same dimensions and stays
+        // locked during the copy. Never read padding between pixel rows.
+        unsafe {
+            if source.lock(options, ptr::null_mut()) != 0 {
+                return Ok(false);
+            }
+            let copied = self.copy_rows(source.base_address().cast::<u8>().as_ptr(), stride);
+            if source.unlock(options, ptr::null_mut()) != 0 || !copied {
+                return Err("could not update the browser picture".to_owned());
+            }
+            Ok(true)
+        }
+    }
+
+    // SAFETY: source must have self.height readable BGRA rows of self.width
+    // pixels at the supplied stride and must not overlap this surface.
+    unsafe fn copy_rows(&mut self, source: *const u8, source_stride: usize) -> bool {
+        let row = self.width * BYTES_PER_PIXEL;
+        let stride = self.raw.bytes_per_row();
+        if row == 0 || stride < row {
+            return false;
+        }
+        let Damage {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.missing;
         let options = IOSurfaceLockOptions::empty();
-        // SAFETY: only an unused destination is passed here. Each complete source row
-        // fits its destination and the two buffers are separate. The lock covers all rows.
+        // SAFETY: damage is the union of valid regions for this exact size.
+        // The destination is unused and locked for writing throughout.
         unsafe {
             if self.raw.lock(options, ptr::null_mut()) != 0 {
                 return false;
             }
             let base = self.raw.base_address().cast::<u8>().as_ptr();
-            if stride == row {
-                ptr::copy_nonoverlapping(pixels.as_ptr(), base, pixels.len());
+            if stride == row && source_stride == row && left == 0 && right == self.width {
+                ptr::copy_nonoverlapping(
+                    source.add(top * row),
+                    base.add(top * row),
+                    (bottom - top) * row,
+                );
             } else {
-                for (y, bytes) in pixels.chunks_exact(row).enumerate() {
-                    ptr::copy_nonoverlapping(bytes.as_ptr(), base.add(y * stride), row);
+                let start = left * BYTES_PER_PIXEL;
+                let bytes = (right - left) * BYTES_PER_PIXEL;
+                for y in top..bottom {
+                    ptr::copy_nonoverlapping(
+                        source.add(y * source_stride + start),
+                        base.add(y * stride + start),
+                        bytes,
+                    );
                 }
             }
             self.raw.unlock(options, ptr::null_mut()) == 0
@@ -218,6 +288,7 @@ impl Layer {
             queue,
             shown: None,
             spare: Vec::new(),
+            painting: None,
             tab: None,
             reported: false,
             needs_redraw: false,
@@ -231,13 +302,20 @@ impl Layer {
         &mut self,
         source: &IOSurfaceRef,
         size: Size,
+        rects: Option<&[cef::Rect]>,
     ) -> Option<Picture<'_>> {
         if source.bytes_per_element() != BYTES_PER_PIXEL {
             self.fail("CEF's picture has another format");
             return None;
         }
-        let target = self.free(source.width(), source.height(), || Surface::like(source))?;
-        if let Err(problem) = self.copy(source, &target) {
+        let mut target = self.free(
+            source.width(),
+            source.height(),
+            Painting::Surface,
+            rects,
+            || Surface::like(source),
+        )?;
+        if let Err(problem) = self.copy(source, &mut target) {
             self.fail(&problem);
             return None;
         }
@@ -251,8 +329,11 @@ impl Layer {
         width: usize,
         height: usize,
         size: Size,
+        rects: Option<&[cef::Rect]>,
     ) -> Option<Picture<'_>> {
-        let mut target = self.free(width, height, || Surface::new(width, height, BGRA))?;
+        let mut target = self.free(width, height, Painting::Memory, rects, || {
+            Surface::new(width, height, BGRA)
+        })?;
         if !target.write(pixels) {
             self.fail("could not write the browser picture");
             return None;
@@ -268,6 +349,7 @@ impl Layer {
     }
 
     pub(crate) fn select(&mut self, tab: Option<i64>) {
+        self.invalidate();
         self.tab = tab;
         self.needs_redraw = false;
         self.stills = Stills::default();
@@ -318,14 +400,31 @@ impl Layer {
         }
     }
 
+    pub(crate) fn invalidate(&mut self) {
+        self.painting = None;
+    }
+
     fn free(
         &mut self,
         width: usize,
         height: usize,
+        painting: Painting,
+        rects: Option<&[cef::Rect]>,
         make: impl FnOnce() -> Option<Surface>,
     ) -> Option<Surface> {
         self.spare
             .retain(|surface| (surface.width, surface.height) == (width, height));
+        // A held picture can miss multiple paints. Accumulate the damage
+        // even on a frame for which we cannot get a free surface.
+        let damage = damage(rects, width, height);
+        let reset = self.painting.replace(painting) != Some(painting);
+        for surface in self.spare.iter_mut().chain(&mut self.shown) {
+            if reset || (surface.width, surface.height) != (width, height) {
+                surface.missing = Damage::full(surface.width, surface.height);
+            } else {
+                surface.missing.include(damage);
+            }
+        }
         if let Some(index) = self
             .spare
             .iter()
@@ -354,7 +453,21 @@ impl Layer {
         }
     }
 
-    fn copy(&self, source: &IOSurfaceRef, target: &Surface) -> Result<(), String> {
+    fn copy(&self, source: &IOSurfaceRef, target: &mut Surface) -> Result<(), String> {
+        let Damage {
+            left,
+            top,
+            right,
+            bottom,
+        } = target.missing;
+        let width = right - left;
+        let height = bottom - top;
+        if width * height <= PATCH_PIXELS
+            && self.device.hasUnifiedMemory()
+            && target.read_patch(source)?
+        {
+            return Ok(());
+        }
         autoreleasepool(|_| {
             // SAFETY: both surfaces describe the same four-byte pixel layout.
             let descriptor = unsafe {
@@ -374,9 +487,23 @@ impl Layer {
                 .ok_or("no texture of the picture")?;
             let buffer = self.queue.commandBuffer().ok_or("no command buffer")?;
             let blit = buffer.blitCommandEncoder().ok_or("no blit encoder")?;
-            // SAFETY: equal texture sizes and formats. CEF can reclaim the source as soon
-            // as we return, so wait for the GPU copy before publishing the owned surface.
-            unsafe { blit.copyFromTexture_toTexture(&from, &to) };
+            let origin = MTLOrigin {
+                x: left,
+                y: top,
+                z: 0,
+            };
+            let extent = MTLSize {
+                width,
+                height,
+                depth: 1,
+            };
+            // SAFETY: the textures have equal sizes and formats, and damage
+            // lies within both. Finish the read before CEF reclaims the source.
+            unsafe {
+                blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    &from, 0, 0, origin, extent, &to, 0, 0, origin,
+                );
+            }
             blit.endEncoding();
             buffer.commit();
             buffer.waitUntilCompleted();
@@ -387,7 +514,8 @@ impl Layer {
         })
     }
 
-    fn show(&mut self, surface: Surface, size: Size) {
+    fn show(&mut self, mut surface: Surface, size: Size) {
+        surface.missing = Damage::default();
         self.needs_redraw = false;
         self.place(&surface, size);
         let size_in_pixels = (surface.width, surface.height);
@@ -468,8 +596,51 @@ fn transaction(change: impl FnOnce()) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BGRA, BYTES_PER_PIXEL, IOSurfaceLockOptions, Surface};
+    use super::{BGRA, BYTES_PER_PIXEL, Damage, IOSurfaceLockOptions, Surface};
     use std::ptr;
+
+    fn pixels_of(surface: &Surface) -> Vec<u8> {
+        let stride = surface.raw.bytes_per_row();
+        let options = IOSurfaceLockOptions::ReadOnly;
+        // SAFETY: read each row of the owned surface with its actual stride while locked.
+        unsafe {
+            assert_eq!(surface.raw.lock(options, ptr::null_mut()), 0);
+            let base = surface.raw.base_address().cast::<u8>().as_ptr();
+            let copied = (0..surface.height)
+                .flat_map(|y| {
+                    std::slice::from_raw_parts(
+                        base.add(y * stride),
+                        surface.width * BYTES_PER_PIXEL,
+                    )
+                })
+                .copied()
+                .collect();
+            assert_eq!(surface.raw.unlock(options, ptr::null_mut()), 0);
+            copied
+        }
+    }
+
+    #[test]
+    fn reused_picture_catches_up_on_missed_paints_with_padded_rows() {
+        let mut source = Surface::new(17, 4, BGRA).unwrap();
+        let mut target = Surface::new(17, 4, BGRA).unwrap();
+        let mut pixels = vec![5; 17 * 4 * BYTES_PER_PIXEL];
+        assert!(target.write(&pixels));
+        target.missing = Damage::default();
+        for (x, y) in [(12, 1), (3, 2), (16, 3)] {
+            target.missing.include(Damage {
+                left: x,
+                top: y,
+                right: x + 1,
+                bottom: y + 1,
+            });
+            let start = (17 * y + x) * BYTES_PER_PIXEL;
+            pixels[start..start + BYTES_PER_PIXEL].fill(49);
+        }
+        assert!(source.write(&pixels));
+        assert_eq!(target.read_patch(&source.raw), Ok(true));
+        assert_eq!(pixels_of(&target), pixels);
+    }
 
     #[test]
     fn software_paint_preserves_rows_and_rejects_truncated_input() {
@@ -482,19 +653,7 @@ mod tests {
                 .collect();
             assert!(surface.write(&pixels));
             assert!(!surface.write(&pixels[..pixels.len() - 1]));
-            let stride = surface.raw.bytes_per_row();
-            let options = IOSurfaceLockOptions::ReadOnly;
-            // SAFETY: read each row of the owned surface with its actual stride while locked.
-            unsafe {
-                assert_eq!(surface.raw.lock(options, ptr::null_mut()), 0);
-                let base = surface.raw.base_address().cast::<u8>().as_ptr();
-                let copied: Vec<u8> = (0..3)
-                    .flat_map(|y| std::slice::from_raw_parts(base.add(y * stride), row))
-                    .copied()
-                    .collect();
-                assert_eq!(surface.raw.unlock(options, ptr::null_mut()), 0);
-                assert_eq!(copied, pixels);
-            }
+            assert_eq!(pixels_of(&surface), pixels);
         }
     }
 }

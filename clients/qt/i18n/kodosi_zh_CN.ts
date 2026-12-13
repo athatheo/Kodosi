@@ -502,6 +502,10 @@
         <translation>完整域名（example.com）</translation>
     </message>
     <message>
+        <source>Copying just mail.example.com excludes sign-ins for example.com.</source>
+        <translation>如果只拷贝 mail.example.com，则不会包含 example.com 的登录信息。</translation>
+    </message>
+    <message>
         <source>All sites</source>
         <translation>所有网站</translation>
     </message>

@@ -376,7 +376,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     }
 
     public struct Chooser: Decodable, Equatable, Sendable {
-        public let id: String?
+        public let id: String
         public let several: Bool
     }
 
@@ -466,7 +466,7 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
     case closeTab(String)
     case choose(menu: Int, choice: Int?)
     case dialog(accept: Bool, text: String?)
-    case files([String], chooser: String?)
+    case files([String], chooser: String)
     case adblock(enabled: Bool, site: Bool)
 
     public func encode(to encoder: any Encoder) throws {
@@ -506,7 +506,7 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
             try container.encode(accept, forKey: .accept)
             try container.encodeIfPresent(text, forKey: .text)
         case let .files(paths, chooser):
-            try container.encodeIfPresent(chooser, forKey: .chooser)
+            try container.encode(chooser, forKey: .chooser)
             try container.encode("files", forKey: .kind)
             try container.encode(paths, forKey: .paths)
         case let .adblock(enabled, site):

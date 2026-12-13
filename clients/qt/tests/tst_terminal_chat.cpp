@@ -196,6 +196,7 @@ private slots:
             { QStringLiteral("note"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("reverted") } } } });
         const auto frame = snapshot(1, QStringLiteral("working"), { words(QStringLiteral("one"), QStringLiteral("Earlier.")), note });
         open.frame(QJsonDocument::fromJson(frame).object());
+        open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"state","state":"working","now":{"kind":"thinking"}}]}})").object());
         const auto lines = open.chat->lines();
         const auto marker = line(lines, QStringLiteral("note"));
         QCOMPARE(marker.value(QStringLiteral("note")).toString(), QStringLiteral("reverted"));
@@ -537,21 +538,14 @@ private slots:
     void publicRepliesRemainVisibleBetweenCommands()
     {
         OpenChat open;
-        const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
-        frame(R"({"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
-            {"id":"middle","at":4,"body":{"kind":"text","text":"The first sample","live":true}}
-        ]}})");
-        frame(R"({"update":{"revision":2,"changes":[
-            {"change":"prepend","items":[
-                {"id":"intro","at":1,"body":{"kind":"text","text":"I can help with that.","live":false}},
-                {"id":"first","at":2,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}},
-                {"id":"second","at":3,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}
-            ]},
-            {"change":"text","id":"middle","text":" is ready."},
-            {"change":"item","item":
-            {"id":"third","at":5,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"done"}}}}
-        ]}})");
-        const auto check = [&open] {
+        QFile replay(QStringLiteral(KODOSI_CHAT_FIXTURES "/replies.jsonl"));
+        QVERIFY(replay.open(QIODevice::ReadOnly));
+        const auto next = [&] { open.frame(QJsonDocument::fromJson(replay.readLine()).object()); };
+        next();
+        QVERIFY(line(open.chat->lines(), QStringLiteral("now")).isEmpty());
+        next();
+        QCOMPARE(line(open.chat->lines(), QStringLiteral("now")).value(QStringLiteral("words")).toString(), QStringLiteral("retrying"));
+        const auto check = [&open](bool live) {
             const auto lines = open.chat->lines();
             QVERIFY(lines.size() >= 4);
             QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("I can help with that."));
@@ -560,21 +554,25 @@ private slots:
             QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
             QCOMPARE(lines.at(1).toMap().value(QStringLiteral("stepsCount")).toInt(), 2);
             QCOMPARE(lines.at(3).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
+            QCOMPARE(lines.at(2).toMap().value(QStringLiteral("live")).toBool(), live);
             QVERIFY(!lines.at(0).toMap().value(QStringLiteral("ends")).toBool());
             QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
         };
-        check();
-        frame(R"({"update":{"revision":3,"changes":[
-            {"change":"item","item":{"id":"final","at":6,"body":{"kind":"text","text":"Both checks are complete.","live":false}}},
-            {"change":"item","item":{"id":"end","at":7,"body":{"kind":"turn","end":"done","ms":42000}}},
-            {"change":"state","state":"idle"}
-        ]}})");
-        check();
-        const auto lines = open.chat->lines();
-        QCOMPARE(lines.size(), 5);
-        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
-        QVERIFY(lines.at(4).toMap().value(QStringLiteral("ends")).toBool());
-        QVERIFY(!lines.at(4).toMap().value(QStringLiteral("worked")).toString().isEmpty());
+        check(true);
+        // The finishing update and a reconnect must produce the same transcript.
+        for (int pass = 0; pass < 2; ++pass) {
+            next();
+            check(false);
+            const auto lines = open.chat->lines();
+            QCOMPARE(lines.size(), 5);
+            QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
+            QVERIFY(lines.at(4).toMap().value(QStringLiteral("ends")).toBool());
+            QVERIFY(!lines.at(4).toMap().value(QStringLiteral("worked")).toString().isEmpty());
+        }
+        next();
+        const auto stopped = open.chat->lines();
+        QCOMPARE(stopped.size(), 3);
+        QCOMPARE(stopped.last().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("foot.intro"));
     }
 
     void reasoningDeltasAndResultsKeepTheirPlaceAcrossAReplacement()

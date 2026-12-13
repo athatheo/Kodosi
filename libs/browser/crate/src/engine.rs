@@ -687,7 +687,9 @@ impl Engine {
                 let routes = self.routes();
                 if !routes.pending_tabs.contains(&sound.window)
                     && let Some(sender) = routes.windows.get(&sound.window)
-                    && sender.max_capacity() - sender.capacity() < stream::sound::MAX_QUEUED
+                    // This queue also holds input and video. Reserve room for
+                    // them, but apply the audio limit only in listener mailboxes.
+                    && sender.capacity() > sender.max_capacity() / 2
                 {
                     drop(sender.try_send(Event::Sound(sound.packet, at)));
                 }
@@ -980,6 +982,29 @@ mod tests {
         engine.tab_opened(kept.ask, "ours".into());
         assert_eq!(kept.wait().await.as_deref(), Some("ours"));
         assert!(engine.routes().asked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_burst_of_window_events_keeps_room_for_sound_in_order() {
+        let engine = Engine::idle();
+        let (sender, mut events) = mpsc::channel(32);
+        for _ in 0..stream::sound::MAX_QUEUED {
+            sender.try_send(Event::Answered).unwrap();
+        }
+        engine.routes().windows.insert(1, sender);
+        let sound = crate::link::EncodedSound {
+            window: 1,
+            packet: stream::sound::Packet {
+                stream: 7,
+                number: 1,
+                opus: bytes::Bytes::from_static(b"sound"),
+            },
+        };
+        drop(engine.report(Report::Sound(sound, std::time::Instant::now())));
+        for _ in 0..stream::sound::MAX_QUEUED {
+            assert!(matches!(events.try_recv(), Ok(Event::Answered)));
+        }
+        assert!(matches!(events.try_recv(), Ok(Event::Sound(packet, _)) if packet.stream == 7));
     }
 
     #[tokio::test]

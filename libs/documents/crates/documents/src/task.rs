@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    OpenError,
+    OpenError, Worker,
     disk::{self, Stamp},
     journal::{self, Found, Journal},
     live::{Live, Opener},
@@ -41,12 +41,10 @@ pub(crate) enum Command {
         viewer: Viewer,
         outgoing: mpsc::UnboundedSender<Arc<[u8]>>,
         waiting: Arc<AtomicUsize>,
+        accepted: oneshot::Sender<()>,
     },
     Input(Input),
-    Close {
-        reason: ClosedReason,
-        done: oneshot::Sender<()>,
-    },
+    Close(ClosedReason),
 }
 
 struct Outgoing {
@@ -68,7 +66,7 @@ pub(crate) fn start(
     folder: PathBuf,
     format: Arc<dyn Opener>,
     memory: Arc<Memory>,
-) -> Result<mpsc::Sender<Command>, OpenError> {
+) -> Result<Worker, OpenError> {
     let (file, stamp) = disk::read_file(&path).map_err(|error| match error.kind() {
         io::ErrorKind::FileTooLarge => OpenError::TooLarge,
         _ => OpenError::Io(error),
@@ -81,7 +79,7 @@ pub(crate) fn start(
                 let document = format
                     .open(file.clone(), new_epoch()?, HashMap::new())
                     .map_err(|_| error)?;
-                (document, None, None, HashMap::new())
+                (document, Log::Recovery, None, HashMap::new())
             }
             Err(error) => return Err(error),
         };
@@ -103,8 +101,8 @@ pub(crate) fn start(
         memory,
         remembered,
     };
-    tokio::spawn(task.run(incoming));
-    Ok(commands)
+    let finished = tokio::spawn(task.run(incoming));
+    Ok(Worker { commands, finished })
 }
 
 fn open_or_restore(
@@ -133,7 +131,7 @@ fn open_or_restore(
             })?;
         let journal = Journal::resume(folder, whole).map_err(OpenError::Recovery)?;
         memory.forget(path)?;
-        return Ok((document, Some(journal), journaled, HashMap::new()));
+        return Ok((document, Log::Active(journal), journaled, HashMap::new()));
     }
     let remembered = memory.recall(path);
     let seqs = memory::seqs_of(&remembered);
@@ -144,22 +142,34 @@ fn open_or_restore(
         return Err(OpenError::Recovery(error));
     }
     let epoch = new_epoch()?;
-    let document = format.open(disk.to_vec(), epoch, seqs.clone())?;
-    let journal = Journal::start(folder, path, disk, epoch, 0, seqs)?;
-    memory.forget(path)?;
-    Ok((document, Some(journal), None, remembered))
+    let document = format.open(disk.to_vec(), epoch, seqs)?;
+    Ok((document, Log::Fresh(epoch), None, remembered))
 }
 
 type Opened = (
     Box<dyn Live>,
-    Option<Journal>,
+    Log,
     Option<Vec<u8>>,
     HashMap<String, Remembered>,
 );
 
+enum Log {
+    Fresh(u64),
+    Active(Journal),
+    Recovery,
+}
+
+enum Work {
+    Batch(Vec<Command>),
+    Deadline,
+    Outside,
+    Removed,
+    Close,
+}
+
 struct Task {
     document: Box<dyn Live>,
-    journal: Option<Journal>,
+    journal: Log,
     path: PathBuf,
     folder: PathBuf,
     disk: Vec<u8>,
@@ -176,41 +186,93 @@ struct Task {
 impl Task {
     async fn run(mut self, mut commands: mpsc::Receiver<Command>) {
         let mut watch = Watch::start(&self.path).await;
-        if self.look_at_file(&mut watch).await {
-            return;
-        }
+        let mut work = self.inspect(&mut watch).await;
         loop {
-            let deadline = self.next_deadline();
-            tokio::select! {
-                command = commands.recv() => {
-                    let Some(command) = command else { break };
-                    let mut batch = vec![command];
-                    while batch.len() < BATCH {
-                        match commands.try_recv() {
-                            Ok(command) => batch.push(command),
-                            Err(_) => break,
+            // Only the wait belongs on the async executor. One worker owns
+            // this document for a batch, including parsing, sync and replies.
+            if let Some(current) = work {
+                let processed = tokio::task::spawn_blocking(move || {
+                    match self.process(current) {
+                        Ok(false) => Some(self),
+                        Ok(true) => None,
+                        Err(problem) => {
+                            // An edit must never be acknowledged without its log.
+                            tracing::warn!(%problem, "the document journal failed");
+                            self.close_pipes(ClosedReason::Failed);
+                            None
                         }
                     }
-                    if self.take(batch).await {
-                        return;
-                    }
-                }
-                () = sleep_until(deadline) => {
-                    if self.deadline_reached().await {
-                        return;
-                    }
-                }
-                () = watch.changed() => {
-                    if self.look_at_file(&mut watch).await {
+                })
+                .await;
+                match processed {
+                    Ok(Some(task)) => self = task,
+                    Ok(None) => return,
+                    Err(problem) => {
+                        tracing::warn!(%problem, "the document worker stopped");
                         return;
                     }
                 }
             }
+            let deadline = self.next_deadline();
+            work = tokio::select! {
+                first = commands.recv() => Some(match first {
+                    Some(command) => {
+                        let mut batch = vec![command];
+                        while batch.len() < BATCH {
+                            let Ok(command) = commands.try_recv() else { break };
+                            batch.push(command);
+                        }
+                        Work::Batch(batch)
+                    }
+                    None => Work::Close,
+                }),
+                () = sleep_until(deadline) => Some(Work::Deadline),
+                () = watch.changed() => self.inspect(&mut watch).await,
+            };
         }
-        self.finish(ClosedReason::Failed).await;
     }
 
-    async fn take(&mut self, batch: Vec<Command>) -> bool {
+    async fn inspect(&mut self, watch: &mut Watch) -> Option<Work> {
+        match watch.inspect(&self.path).await {
+            State::Removed => Some(Work::Removed),
+            State::Present(stamp)
+                if !matches!(self.journal, Log::Recovery) && Some(stamp) != self.stamp =>
+            {
+                Some(Work::Outside)
+            }
+            _ => None,
+        }
+    }
+
+    fn process(&mut self, work: Work) -> io::Result<bool> {
+        match work {
+            Work::Batch(batch) => return self.take(batch),
+            Work::Deadline => {
+                if self.close_at.is_some_and(|at| at <= Instant::now()) {
+                    self.finish(ClosedReason::Failed)?;
+                    return Ok(true);
+                }
+                self.retry_at = None;
+                self.save()?;
+            }
+            Work::Outside => {
+                self.refresh()?;
+                self.rotate_if_needed()?;
+            }
+            Work::Removed => {
+                self.close_pipes(ClosedReason::Removed);
+                self.remove_clean_journal();
+                return Ok(true);
+            }
+            Work::Close => {
+                self.finish(ClosedReason::Failed)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn take(&mut self, batch: Vec<Command>) -> io::Result<bool> {
         let mut effects = Vec::new();
         for command in batch {
             match command {
@@ -219,6 +281,7 @@ impl Task {
                     viewer,
                     outgoing,
                     waiting,
+                    accepted,
                 } => {
                     self.close_at = None;
                     self.pipes.insert(
@@ -231,8 +294,9 @@ impl Task {
                     effects.extend(self.document.step(Input::Connected {
                         pipe,
                         viewer,
-                        recovery: self.journal.is_none(),
+                        recovery: matches!(self.journal, Log::Recovery),
                     }));
+                    let _joined = accepted.send(());
                 }
                 Command::Input(input) => {
                     if let Input::Left { pipe } = &input {
@@ -240,25 +304,24 @@ impl Task {
                     }
                     effects.extend(self.document.step(input));
                 }
-                Command::Close { reason, done } => {
-                    self.run_effects(effects);
-                    self.finish(reason).await;
-                    let _sent = done.send(());
-                    return true;
+                Command::Close(reason) => {
+                    self.run_effects(effects)?;
+                    self.finish(reason)?;
+                    return Ok(true);
                 }
             }
         }
-        self.run_effects(effects);
-        self.rotate_if_needed().await;
+        self.run_effects(effects)?;
+        self.rotate_if_needed()?;
         if self.document.is_empty() && self.close_at.is_none() {
-            let wait = if self.journal.is_some() {
+            let wait = if !matches!(self.journal, Log::Recovery) {
                 CLOSE_AFTER
             } else {
                 Duration::ZERO
             };
             self.close_at = Some(Instant::now() + wait);
         }
-        false
+        Ok(false)
     }
 
     fn next_deadline(&self) -> Option<Instant> {
@@ -272,29 +335,32 @@ impl Task {
             .min()
     }
 
-    async fn deadline_reached(&mut self) -> bool {
-        let now = Instant::now();
-        if self.close_at.is_some_and(|at| at <= now) {
-            self.finish(ClosedReason::Failed).await;
-            return true;
+    fn writable_log(&mut self) -> io::Result<&mut Journal> {
+        if let Log::Fresh(epoch) = self.journal {
+            let journal = Journal::start(
+                &self.folder,
+                &self.path,
+                &self.disk,
+                epoch,
+                0,
+                memory::seqs_of(&self.remembered),
+            )?;
+            self.journal = Log::Active(journal);
+            self.memory.forget(&self.path)?;
         }
-        self.retry_at = None;
-        self.save().await;
-        false
+        match &mut self.journal {
+            Log::Active(journal) => Ok(journal),
+            _ => Err(io::Error::other("the journal is unavailable")),
+        }
     }
 
-    fn run_effects(&mut self, effects: Vec<Effect>) {
+    fn run_effects(&mut self, effects: Vec<Effect>) -> io::Result<()> {
         let mut appended = false;
         let mut sends = Vec::new();
         for effect in effects {
             match effect {
                 Effect::Append(record) => {
-                    let Some(journal) = &mut self.journal else {
-                        continue;
-                    };
-                    if let Err(problem) = journal.append(&record) {
-                        tracing::warn!(%problem, "the journal cannot grow");
-                    }
+                    self.writable_log()?.append(&record)?;
                     appended = true;
                 }
                 Effect::Unsaved => {
@@ -305,11 +371,8 @@ impl Task {
                 other => sends.push(other),
             }
         }
-        if appended
-            && let Some(journal) = &self.journal
-            && let Err(problem) = journal.sync()
-        {
-            tracing::warn!(%problem, "the journal did not reach the disk");
+        if appended {
+            self.writable_log()?.sync()?;
         }
         for effect in sends {
             match effect {
@@ -322,18 +385,19 @@ impl Task {
                 _ => {}
             }
         }
+        Ok(())
     }
 
-    async fn rotate_if_needed(&mut self) {
+    fn rotate_if_needed(&mut self) -> io::Result<()> {
         if self.retry_at.is_none() && self.should_rotate() {
-            self.save().await;
+            self.save()?;
         }
+        Ok(())
     }
 
     fn should_rotate(&self) -> bool {
-        self.journal
-            .as_ref()
-            .is_some_and(|journal| self.document.needs_seal() || journal.bytes() > MOST_JOURNAL)
+        matches!(&self.journal, Log::Active(journal)
+            if self.document.needs_seal() || journal.bytes() > MOST_JOURNAL)
     }
 
     fn send_all(&mut self, effects: Vec<Effect>) {
@@ -372,45 +436,42 @@ impl Task {
         }
     }
 
-    async fn save(&mut self) {
+    fn save(&mut self) -> io::Result<()> {
         if self.document.rev() != self.document.saved_rev() {
-            let result = self.save_changes().await;
+            let expected = match self.stamp.filter(|stamp| stamp.current(&self.path)) {
+                Some(stamp) => Some(stamp),
+                None => self.refresh()?,
+            };
             self.first_unsaved = None;
             self.last_unsaved = None;
-            if let Err(problem) = result {
-                tracing::debug!(%problem, "the save waits");
-                let effects = self.document.step(Input::SaveWaits);
-                self.send_all(effects);
+            if let Some(expected) = expected {
+                self.save_changes(expected)?;
             }
             if self.document.rev() != self.document.saved_rev() {
+                let effects = self.document.step(Input::SaveWaits);
+                self.send_all(effects);
                 self.retry_at = Some(Instant::now() + RETRY_SAVE);
-                return;
+                return Ok(());
             }
         }
-        // Rotate only after the matching bytes are durable, including when
-        // a timer or a restored journal retries the save.
         if self.should_rotate() {
-            self.start_new_journal();
+            self.start_new_journal()?;
         }
+        Ok(())
     }
 
-    async fn save_changes(&mut self) -> io::Result<()> {
-        // A final save can precede the next watch event. Reconcile first,
-        // including replacements that preserved the timestamp and file size.
-        let expected = self.refresh().await?;
-        let effects = self.document.step(Input::Save {
-            file: self.disk.clone(),
-        });
-        for effect in effects {
+    fn save_changes(&mut self, expected: Stamp) -> io::Result<()> {
+        for effect in self.document.save(&self.disk) {
             match effect {
                 Effect::Write { rev, file } => {
-                    let Some(journal) = &mut self.journal else {
-                        return Err(io::Error::other("the journal is unavailable"));
+                    let (saved, stamp) = match disk::replace(&self.path, file, expected) {
+                        Ok(saved) => saved,
+                        Err(problem) => {
+                            tracing::debug!(%problem, "the save waits");
+                            return Ok(());
+                        }
                     };
-                    let (saved, stamp) = disk::replace(&self.path, file, expected).await?;
-                    if let Err(problem) = journal.saved(rev, &hash_of(&saved)) {
-                        tracing::warn!(%problem, "the journal missed a save");
-                    }
+                    self.writable_log()?.saved(rev, &hash_of(&saved))?;
                     self.disk = saved;
                     self.stamp = Some(stamp);
                     let effects = self.document.step(Input::Saved { rev });
@@ -423,88 +484,74 @@ impl Task {
         Ok(())
     }
 
-    fn start_new_journal(&mut self) {
-        let Ok(epoch) = new_epoch() else {
-            return;
-        };
-        let started = Journal::start(
+    fn start_new_journal(&mut self) -> io::Result<()> {
+        let epoch = new_epoch()?;
+        let seqs = self.document.seqs();
+        // The bytes are durable. Protect the matching client sequences too
+        // before closing the old log and removing its directory on Windows.
+        self.memory.keep(
+            &self.path,
+            memory::remembered(&self.remembered, seqs.clone()),
+        )?;
+        self.journal = Log::Fresh(epoch);
+        self.journal = Log::Active(Journal::start(
             &self.folder,
             &self.path,
             &self.disk,
             epoch,
             self.document.rev(),
-            self.document.seqs(),
-        );
-        match started {
-            Ok(journal) => {
-                self.journal = Some(journal);
-                let file = self.disk.clone();
-                let effects = self.document.step(Input::Rebased { file, epoch });
-                self.send_all(effects);
-            }
+            seqs,
+        )?);
+        self.memory.forget(&self.path)?;
+        let file = self.disk.clone();
+        let effects = self.document.step(Input::Rebased { file, epoch });
+        self.send_all(effects);
+        Ok(())
+    }
+
+    // Transient outside writes can be retried. A journal failure must stop
+    // this writer before it reports the imported changes to anyone.
+    fn refresh(&mut self) -> io::Result<Option<Stamp>> {
+        let (file, stamp) = match disk::read_file(&self.path) {
+            Ok(found) => found,
             Err(problem) => {
-                self.retry_at = Some(Instant::now() + RETRY_SAVE);
-                tracing::warn!(%problem, "the journal could not restart");
+                tracing::debug!(%problem, "waiting for the outside edit");
+                return Ok(None);
             }
-        }
-    }
-
-    async fn look_at_file(&mut self, watch: &mut Watch) -> bool {
-        match watch.inspect(&self.path).await {
-            State::Removed => {
-                self.remove_gone();
-                return true;
-            }
-            State::Present(stamp) if self.journal.is_some() && Some(stamp) != self.stamp => {
-                if let Err(problem) = self.refresh().await {
-                    tracing::debug!(%problem, "waiting for the outside edit");
-                }
-            }
-            _ => {}
-        }
-        self.rotate_if_needed().await;
-        false
-    }
-
-    async fn refresh(&mut self) -> io::Result<Stamp> {
-        let (file, stamp) = disk::read(&self.path).await?;
+        };
         if file != self.disk {
             let effects = self.document.step(Input::FileChanged {
                 file: file.clone(),
                 writer: OUTSIDE.to_owned(),
             });
             if !effects.contains(&Effect::FileTaken) {
-                return Err(io::Error::other("the outside edit is unreadable"));
+                return Ok(None);
             }
+            // A first edit from another program must journal the old base.
+            self.run_effects(effects)?;
             self.disk = file;
-            self.run_effects(effects);
         }
         self.stamp = Some(stamp);
-        Ok(stamp)
+        Ok(Some(stamp))
     }
 
-    fn remove_gone(&mut self) {
-        let effects = self.document.step(Input::Closing {
-            reason: ClosedReason::Removed,
-        });
-        self.send_all(effects);
-        if self.document.rev() == self.document.saved_rev() {
-            self.remove_clean_journal();
-        }
-    }
-
-    async fn finish(&mut self, reason: ClosedReason) {
-        self.save().await;
-        let saved = self.document.rev() == self.document.saved_rev();
+    fn close_pipes(&mut self, reason: ClosedReason) {
         let effects = self.document.step(Input::Closing { reason });
         self.send_all(effects);
-        if saved {
-            self.remove_clean_journal();
-        }
+    }
+
+    fn finish(&mut self, reason: ClosedReason) -> io::Result<()> {
+        self.save()?;
+        self.close_pipes(reason);
+        self.remove_clean_journal();
+        Ok(())
     }
 
     fn remove_clean_journal(&mut self) {
-        let Some(journal) = &mut self.journal else {
+        if self.document.rev() != self.document.saved_rev() {
+            return;
+        }
+        let Log::Active(journal) = std::mem::replace(&mut self.journal, Log::Recovery) else {
             return;
         };
         let clients = memory::remembered(&self.remembered, self.document.seqs());

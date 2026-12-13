@@ -356,6 +356,26 @@ async fn a_busy_canvas_allows_a_due_terminal_snapshot_to_drain() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_continuous_canvas_transfer_can_grow_past_the_initial_window() {
+    let (requests, mut commands) = mpsc::channel(4);
+    let (_viewer, _frames, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let frames = watch_pipe(&mut stream, &mut commands, Uuid::now_v7()).await;
+    frames.send(vec![1; wire::PIPE_PART * 16]).await.unwrap();
+    stream.pipes.read().await;
+    let initial = stream.pacer.window();
+    let mut received = 0;
+    for _ in 0..5 {
+        let mut budget = SEND_BURST;
+        stream.send_ready(&mut budget).await.unwrap();
+        tokio::time::advance(Duration::from_millis(60)).await;
+        received += wire::PIPE_PART as u64;
+        stream.received(Frame::Ack { received }).await.unwrap();
+    }
+    assert!(stream.pacer.window() > initial);
+}
+
+#[tokio::test(start_paused = true)]
 async fn terminal_output_gives_a_ready_canvas_a_turn_before_the_next_burst() {
     let (requests, mut commands) = mpsc::channel(4);
     let (mut viewer, _frames, mut stream) = stream_pair(&requests).await;

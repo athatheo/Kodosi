@@ -15,12 +15,49 @@ private func documentEvent(_ type: String, _ fields: [String: Any]) throws -> Ru
 }
 
 @MainActor
-private func opened(_ command: [String: Any], on commands: CommandSink, in store: CanvasStore) throws -> String {
+private func waitForUpdate(_ ready: @escaping @MainActor () -> Bool) async throws {
+    let changes = Observations { ready() }
+    for await updated in changes where updated { return }
+    throw CancellationError()
+}
+
+@MainActor
+@Observable
+private final class Copies {
+    var values: [String] = []
+}
+
+@MainActor
+func opened(_ command: [String: Any], on commands: CommandSink, in store: CanvasStore) throws -> String {
     let pipe = try #require(command["pipe"] as? String)
     let reply = try documentEvent("document.result", ["operation": "document.open", "requestId": #require(command["requestId"])])
     #expect(commands.receive(reply) == .caller)
     try store.receive(documentEvent("document.opened", ["pipe": pipe]))
     return pipe
+}
+
+@MainActor
+@Test func `a busy pointer move leaves the same pipe ready for button release`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let link = store.document(CanvasItem(key: "draft", name: "draft", kind: .document, view: .text, revision: 1, bytes: 4, changed: 1), in: "session")
+    defer { link.close() }
+    let opening = Task { try await link.open() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    try await opening.value
+    commands.transport = { _ in Int32(KODOSI_FFI_BUSY) }
+    #expect(!link.send(Data([1]), motion: true))
+    commands.transport = { data in
+        log.append(data)
+        return 0
+    }
+    #expect(link.send(Data([2])))
+    #expect(log.take("document.send")?["pipe"] as? String == pipe)
+    #expect(log.take("document.close") == nil)
 }
 
 @MainActor
@@ -107,7 +144,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
-@Test func `ending a share discards pending screen messages and presentation state`() async throws {
+@Test(.timeLimit(.minutes(1))) func `ending a share discards pending screen messages and presentation state`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
         log.append(data)
@@ -119,8 +156,8 @@ func `a rejected part retires the whole pipe before another edit can complete th
     store.observe([session])
     let feed = store.screenFeed(session.id)
     let initial = feed.shareID
-    var copies: [String] = []
-    let watching = Task { await feed.watch { copies.append($0) } }
+    let copies = Copies()
+    let watching = Task { await feed.watch { copies.values.append($0) } }
     defer { watching.cancel() }
     let pipe = try await opened(log.next("document.open"), on: commands, in: store)
     _ = try await log.next("document.send")
@@ -129,17 +166,15 @@ func `a rejected part retires the whole pipe before another edit can complete th
      "access":{"screen":true,"input":true},"control":true,"copied":"current"}
     """#.utf8)
     video.message(pipe, state)
-    for _ in 0 ..< 100 where copies.isEmpty {
-        try await Task.sleep(for: .milliseconds(2))
-    }
-    #expect(copies == ["current"])
+    try await waitForUpdate { !copies.values.isEmpty }
+    #expect(copies.values == ["current"])
     #expect(feed.source == .display(2))
     #expect(feed.pointer?.x == 20)
 
     video.message(pipe, state)
     store.observe([])
     await watching.value
-    #expect(copies == ["current"])
+    #expect(copies.values == ["current"])
     #expect(feed.shareID == nil)
     #expect(feed.source == nil)
     #expect(feed.pointer == nil)
@@ -168,18 +203,12 @@ func `a rejected part retires the whole pipe before another edit can complete th
     let pipe = try await opened(log.next("document.open"), on: commands, in: store)
     _ = try await log.next("document.send")
 
-    func publish(_ control: Bool, x: Int) async {
-        await withCheckedContinuation { continuation in
-            withObservationTracking {
-                _ = feed.pointer
-            } onChange: {
-                continuation.resume()
-            }
-            video.message(pipe, Data(#"""
-            {"source":{"kind":"display","id":2},"width":640,"height":480,"pointer":{"x":\#(x),"y":10,"shape":1},
-             "access":{"screen":true,"input":true},"control":\#(control)}
-            """#.utf8))
-        }
+    func publish(_ control: Bool, x: Int) async throws {
+        video.message(pipe, Data(#"""
+        {"source":{"kind":"display","id":2},"width":640,"height":480,"pointer":{"x":\#(x),"y":10,"shape":1},
+         "access":{"screen":true,"input":true},"control":\#(control)}
+        """#.utf8))
+        try await waitForUpdate { feed.pointer?.x == Double(x) }
     }
 
     func nextMessage() throws -> [String: Any] {
@@ -188,10 +217,10 @@ func `a rejected part retires the whole pipe before another edit can complete th
         return try #require(JSONSerialization.jsonObject(with: data.dropFirst()) as? [String: Any])
     }
 
-    await publish(true, x: 1)
+    try await publish(true, x: 1)
     feed.send(.text("first"))
     #expect(try nextMessage()["type"] as? String == "input")
-    await publish(false, x: 2)
+    try await publish(false, x: 2)
     #expect(!feed.control)
     feed.zoom(by: 2, at: .zero, in: feed.viewSize)
     let look = try nextMessage()
@@ -202,12 +231,12 @@ func `a rejected part retires the whole pipe before another edit can complete th
     let moved = try #require(feed.placement(in: feed.viewSize))
     #expect(moved.look.minX > 0)
     #expect(moved.sourcePoint(location, in: feed.viewSize) == feed.aiming)
-    await publish(false, x: 3)
+    try await publish(false, x: 3)
     #expect(feed.aiming == nil)
     _ = feed.trackpadPoint(by: CGPoint(x: -1000, y: 0), in: feed.viewSize)
     #expect(!feed.control)
     #expect(feed.placement(in: feed.viewSize)?.look.size == feed.viewSize)
-    await publish(true, x: 4)
+    try await publish(true, x: 4)
     #expect(feed.control)
     #expect(feed.placement(in: feed.viewSize) == moved)
 }
@@ -271,7 +300,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
-@Test func `a browser copy belongs to the active watch and does not invalidate tab state`() async throws {
+@Test(.timeLimit(.minutes(1))) func `a browser copy belongs to the active watch and does not invalidate tab state`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
         log.append(data)
@@ -280,13 +309,13 @@ func `a rejected part retires the whole pipe before another edit can complete th
     let video = VideoPipes()
     let store = CanvasStore(commands: commands, videoPipes: video)
     let feed = store.feed("session")
-    var copies: [String] = []
-    let watching = Task { await feed.watch { copies.append($0) } }
+    let copies = Copies()
+    let watching = Task { await feed.watch { copies.values.append($0) } }
     defer { watching.cancel() }
     let pipe = try await opened(log.next("document.open"), on: commands, in: store)
     _ = try await log.next("document.send")
 
-    func send(_ text: String, icons: String = "{}") {
+    func send(_ text: String, on pipe: String, icons: String = "{}") {
         let message = Data(#"""
         {"width":800,"height":600,"shape":"text","pointers":[],"copied":"\#(text)","icons":\#(icons),
          "tabs":[{"id":"home","address":"about:blank","title":"Test","active":true,"loading":false}]}
@@ -294,31 +323,33 @@ func `a rejected part retires the whole pipe before another edit can complete th
         video.message(pipe, message)
     }
     let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    send("first", icons: #"{"home":"\#(pixel)"}"#)
-    for _ in 0 ..< 100 where copies.isEmpty {
-        try await Task.sleep(for: .milliseconds(2))
-    }
+    send("first", on: pipe, icons: #"{"home":"\#(pixel)"}"#)
+    try await waitForUpdate { !copies.values.isEmpty }
     let before = feed.window
     let favicon = try #require(feed.icons["home"])
-    send("second")
-    for _ in 0 ..< 100 where copies.count < 2 {
-        try await Task.sleep(for: .milliseconds(2))
-    }
+    send("second", on: pipe)
+    try await waitForUpdate { copies.values.count >= 2 }
     #expect(feed.window == before)
     #expect(feed.icons["home"] === favicon)
     video.message(pipe, Data(#"{"width":800,"height":600,"shape":"text","pointers":[],"tabs":[]}"#.utf8))
-    for _ in 0 ..< 100 where !feed.icons.isEmpty {
-        try await Task.sleep(for: .milliseconds(2))
-    }
-    #expect(feed.icons.isEmpty)
-    send("late")
+    try await waitForUpdate { feed.icons.isEmpty }
+
+    commands.abandonPending()
+    store.renewPipes()
+    let fresh = try await opened(log.next("document.open"), on: commands, in: store)
+    let join = try await log.next("document.send")
+    #expect(join["pipe"] as? String == fresh)
+    send("retired", on: pipe)
+    send("new", on: fresh)
+    try await waitForUpdate { copies.values.last == "new" }
+    send("late", on: fresh)
     watching.cancel()
     await watching.value
-    #expect(copies == ["first", "second"])
+    #expect(copies.values == ["first", "second", "new"])
 }
 
 @MainActor
-@Test func `an upload finishing after the chooser changes cannot answer the new request`() async throws {
+@Test(.timeLimit(.minutes(1))) func `an upload finishing after the chooser changes cannot answer the new request`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
         log.append(data)
@@ -335,9 +366,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
         video.message(pipe, Data(#"""
         {"width":800,"height":600,"shape":"text","pointers":[],"chooser":{"id":"\#(id)","several":false}}
         """#.utf8))
-        for _ in 0 ..< 100 where feed.window.chooser?.id != id {
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        try await waitForUpdate { feed.window.chooser?.id == id }
         let chooser = try #require(feed.window.chooser)
         #expect(chooser.id == id)
         return chooser
@@ -354,9 +383,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
     move("left", to: 5)
     move("right", to: 80)
     move("left", to: 12)
-    for _ in 0 ..< 100 where feed.pointers.first?.x != 12 {
-        try await Task.sleep(for: .milliseconds(2))
-    }
+    try await waitForUpdate { feed.pointers.first?.x == 12 }
     #expect(feed.pointers.map(\.x) == [12, 80])
     #expect(feed.window == beforeMotion)
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
@@ -384,7 +411,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
-@Test func `a chat reset after submit cannot redirect a message and a refusal keeps the draft`() async throws {
+@Test(.timeLimit(.minutes(1))) func `a chat reset after submit cannot redirect a message and a refusal keeps the draft`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
         RuntimeContract.verify(data)
@@ -412,9 +439,7 @@ func `a rejected part retires the whole pipe before another edit can complete th
         "requestId": #require(sent["requestId"]), "operation": "chat.send", "message": "Conversation changed",
     ])
     #expect(commands.receive(refusal) == .caller)
-    for _ in 0 ..< 100 where chat.sending {
-        await Task.yield()
-    }
+    try await waitForUpdate { !chat.sending }
     #expect(chat.draft == "Read the first file")
     try #require(chat.submit())
     let retry = try await log.next("chat.send")
@@ -789,7 +814,7 @@ private final class PendingSpeech: TalkInput {
 }
 
 @MainActor
-@Test func `losing the transport while changing a setting never reopens the old chat on another account`() async throws {
+@Test(.timeLimit(.minutes(1))) func `losing the transport while changing a setting never reopens the old chat on another account`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in
         log.append(data)
@@ -813,9 +838,7 @@ private final class PendingSpeech: TalkInput {
         log.append(data)
         return 0
     }
-    for _ in 0 ..< 100 where !chat.canReopen {
-        await Task.yield()
-    }
+    try await waitForUpdate { chat.failure != nil }
     #expect(chat.canReopen && !chat.linked)
     #expect(log.take("document.open") == nil)
     #expect(log.take("document.send") == nil)

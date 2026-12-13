@@ -76,7 +76,7 @@ protected:
     virtual void settled() { }
     virtual void moved() { }
 
-    void post(const QJsonObject& message);
+    void post(const QJsonObject& message, bool motion = false);
     void listen(std::shared_ptr<BrowserSound> sound);
     void join();
     void leave();
@@ -126,9 +126,9 @@ private:
     bool m_tookUp = false;
     std::unique_ptr<BrowserSurface> m_layer;
     std::optional<quint32> m_layerRevision;
-    QTimer m_layerPoll;
     QTimer m_layerDeadline;
     QImage m_pixels;
+    QRect m_changedRows;
     std::shared_ptr<const VideoFrame> m_frame;
     std::optional<QRectF> m_region;
     bool m_live = false;

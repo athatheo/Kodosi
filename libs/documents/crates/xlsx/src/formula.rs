@@ -1,5 +1,8 @@
 use std::fmt::Write as _;
 
+pub(crate) const MOST_ROWS: u32 = 1_048_576;
+pub(crate) const MOST_COLUMNS: u32 = 16_384;
+
 pub(crate) fn column_name(mut column: u32) -> String {
     let mut letters = Vec::new();
     loop {
@@ -41,6 +44,12 @@ pub(crate) fn parse_range(name: &str) -> Option<[u32; 4]> {
     let (top, left) = parse_cell(first)?;
     let (bottom, right) = parse_cell(last)?;
     Some([top, left, bottom, right])
+}
+
+pub(crate) fn grid_range(name: &str) -> Option<[u32; 4]> {
+    let [top, left, bottom, right] = parse_range(name)?;
+    (top <= bottom && left <= right && bottom < MOST_ROWS && right < MOST_COLUMNS)
+        .then_some([top, left, bottom, right])
 }
 
 pub(crate) fn range_name([top, left, bottom, right]: [u32; 4]) -> String {

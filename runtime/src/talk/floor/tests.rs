@@ -256,24 +256,30 @@ fn a_turn_that_stops_or_says_nothing_lets_the_person_speak() {
 
 #[test]
 fn a_settled_question_gets_one_prompt_cue_and_the_first_available_sentence() {
-    for (settled, response) in [(480, 490), (600, 720), (800, 1300)] {
+    for (settled, response) in [
+        (SOUND_AFTER / 4, SOUND_AFTER / 2),
+        (SOUND_AFTER / 2, SOUND_AFTER + Duration::from_millis(50)),
+        (SOUND_AFTER, SOUND_AFTER + Duration::from_millis(100)),
+    ] {
         let mut floor = Floor::default();
         let now = Instant::now();
         floor.voice(true, now);
         floor.words("What needs me", "", now);
         floor.voice(false, now);
-        let dispatch = floor.utterance_end(after(now, settled));
+        let dispatch = floor.utterance_end(now + settled);
         assert!(sent(&dispatch).is_some());
         assert!(!dispatch.contains(&Action::Cue(Cue::Heard)));
         floor.sent(TURN);
         let mut heard = floor.accepted().into_iter().collect::<Vec<_>>();
-        heard.extend(floor.answer_text(
-            TURN,
-            "m",
-            "Your Mac is ready. The next",
-            after(now, response),
-        ));
-        heard.extend(floor.tick(true, after(now, response.max(600))));
+        if response > SOUND_AFTER {
+            heard.extend(floor.tick(true, now + SOUND_AFTER));
+            assert_eq!(heard, [Action::Cue(Cue::Heard)]);
+        }
+        heard.extend(floor.answer_text(TURN, "m", "Your Mac is ready. The next", now + response));
+        if response < SOUND_AFTER {
+            assert!(heard.is_empty());
+            heard.extend(floor.tick(true, now + SOUND_AFTER));
+        }
         assert_eq!(
             heard,
             [
@@ -486,6 +492,14 @@ fn only_an_unheard_announcement_for_the_finished_step_is_cancelled() {
         }
         assert!(floor.step_ended("previous").is_empty());
         assert_eq!(floor.step_ended("search").contains(&Action::Hush), !playing);
+        if !playing {
+            let feedback = tick(&mut floor, true, now + FILL_AFTER);
+            assert!(
+                feedback
+                    .iter()
+                    .any(|action| matches!(action, Action::Fill { text } if text != line))
+            );
+        }
     }
 }
 

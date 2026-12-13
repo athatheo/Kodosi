@@ -99,6 +99,75 @@ fn no_edit_means_the_same_bytes() {
 }
 
 #[test]
+fn the_editor_and_queries_use_the_workbooks_dates_after_saving() {
+    // Both serials represent July 5, 2011 in their respective workbooks.
+    for (property, serial, date1904) in [
+        ("", 40729.0, false),
+        (r#"<workbookPr date1904="1"/>"#, 39267.0, true),
+    ] {
+        let file = xlsx_file_with(
+            &SHEET.replace(" x14ac:custom=\"kept\"", ""),
+            &WORKBOOK.replace("<sheets>", &format!("{property}<sheets>")),
+            STYLES,
+        );
+        let mut model = read(&file);
+        ops(
+            &mut model,
+            vec![
+                set("A1", Value::Number(serial)),
+                set_formula("C1", "YEAR(A1)"),
+                set_formula("D1", "DATE(2011,7,5)"),
+            ],
+        )
+        .unwrap();
+        let again = read(&saved(&model, &file));
+        let snapshot = Xlsx::snapshot(&again).0;
+        assert_eq!(snapshot["date1904"], date1904);
+        let first = &snapshot["sheets"][0]["cells"]["0"];
+        assert_eq!(first["0"]["value"], serial);
+        assert_eq!(first["2"]["value"], 2011.0);
+        assert_eq!(first["3"]["value"], serial);
+        let answer = Xlsx::query(
+            &again,
+            Query::Read {
+                sheet: None,
+                range: Some("C1".to_owned()),
+            },
+        )
+        .0;
+        assert_eq!(answer["date1904"], date1904);
+        assert_eq!(answer["sheets"][0]["cells"][0]["value"], 2011.0);
+    }
+}
+
+#[test]
+fn only_an_outside_workbook_change_can_switch_the_calendar() {
+    let mut model = read(&xlsx_file());
+    let file = xlsx_file_with(
+        &SHEET.replace(" x14ac:custom=\"kept\"", " ht=\"20\""),
+        &WORKBOOK.replace("<sheets>", r#"<workbookPr date1904="true"/><sheets>"#),
+        STYLES,
+    );
+    let changes = Xlsx::compare(&model, &read(&file));
+    assert!(
+        Xlsx::sendable(&Change::Group {
+            changes: changes.clone()
+        })
+        .is_err()
+    );
+    for update in changes {
+        change(&mut model, update);
+    }
+    assert_eq!(Xlsx::snapshot(&model).0["date1904"], true);
+    ops(&mut model, vec![set_formula("C1", "DATE(2011,7,5)")]).unwrap();
+    let again = read(&saved(&model, &file));
+    assert_eq!(
+        Xlsx::snapshot(&again).0["sheets"][0]["cells"]["0"]["2"]["value"],
+        39267.0
+    );
+}
+
+#[test]
 fn an_edit_changes_one_cell_and_the_results_that_follow_it() {
     let file = xlsx_file();
     let mut model = read(&file);
@@ -521,6 +590,250 @@ fn formulas_preserve_excel_text_and_date_rules_through_save() {
         ),
     ] {
         assert_eq!(saved.sheets[0].cells[&(0, col)].value, Some(expected));
+    }
+}
+
+#[test]
+fn an_agent_paste_only_conflicts_with_cells_it_writes() {
+    let mut model = read(&xlsx_file());
+    let mut since = [document::Ordered {
+        rev: 1,
+        seq: 1,
+        author: "Alex".into(),
+        client: "editor".into(),
+        change: ops(&mut model, vec![set("B2", Value::Number(42.0))]).unwrap(),
+    }];
+    let paste = Change::Ops {
+        ops: vec![Op::SetRange {
+            sheet: "Data".into(),
+            start: "A1".into(),
+            rows: vec![
+                vec![Some(Value::Number(3.0)), None],
+                vec![Some(Value::Number(5.0))],
+            ],
+        }],
+    };
+    Xlsx::apply(&mut model, paste.clone(), &since, &mut Assets::default()).unwrap();
+    assert_eq!(cell_value(&model, "B2"), 42.0);
+    assert_eq!(cell_value(&model, "A2"), 5.0);
+    since[0].change = ops(&mut model, vec![set("A2", Value::Number(7.0))]).unwrap();
+    assert!(
+        matches!(Xlsx::apply(&mut model, paste.clone(), &since, &mut Assets::default()),
+        Err(Refused::Behind(reason)) if reason.contains("Data!A2") && reason.contains("Alex"))
+    );
+    since[0].change = Change::Rows {
+        sheet: "1".into(),
+        at: 0,
+        count: 1,
+    };
+    assert!(matches!(
+        Xlsx::apply(&mut model, paste, &since, &mut Assets::default()),
+        Err(Refused::Behind(_))
+    ));
+    assert_eq!(cell_value(&model, "A2"), 7.0);
+}
+
+#[test]
+fn a_sparse_clear_keeps_styles_and_round_trips_after_other_edits() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    let mut replay = model.clone();
+    let change = ops(
+        &mut model,
+        vec![
+            set("XFD1048576", Value::Bool(true)),
+            Op::FormatRange {
+                sheet: "Data".into(),
+                range: "D1:E2".into(),
+                look: crate::model::Look {
+                    bold: true,
+                    ..Default::default()
+                },
+            },
+            Op::ClearRange {
+                sheet: "Data".into(),
+                range: "A1:XFD1048576".into(),
+            },
+        ],
+    )
+    .unwrap();
+    let on_wire = serde_json::to_vec(&change).unwrap();
+    Xlsx::apply(
+        &mut replay,
+        serde_json::from_slice(&on_wire).unwrap(),
+        &[],
+        &mut Assets::default(),
+    )
+    .unwrap();
+    assert_eq!(replay, model);
+    let saved = read(&saved(&model, &file));
+    let cells = &saved.sheets[0].cells;
+    assert_eq!(cells.len(), 5);
+    assert_eq!(cells[&(0, 0)].style, Some(1));
+    assert_eq!(cells[&(1, 4)].style, Some(2));
+    assert!(
+        cells
+            .values()
+            .all(|cell| cell.value.is_none() && cell.formula.is_none())
+    );
+}
+
+#[test]
+fn a_stale_range_conflicts_even_when_another_editor_cleared_it() {
+    let mut model = read(&xlsx_file());
+    let clear = |range: &str| Op::ClearRange {
+        sheet: "Data".into(),
+        range: range.into(),
+    };
+    let since = [document::Ordered {
+        rev: 1,
+        seq: 1,
+        author: "Alex".into(),
+        client: "editor".into(),
+        change: ops(&mut model, vec![clear("B2:C3")]).unwrap(),
+    }];
+    assert_eq!(cell_value(&model, "A2"), 3.0);
+    assert!(!model.sheets[0].cells.contains_key(&(2, 1)));
+    for op in [clear("C3:F9"), set("C3", Value::Bool(true))] {
+        assert!(matches!(
+            Xlsx::apply(&mut model, Change::Ops { ops: vec![op] }, &since, &mut Assets::default()),
+            Err(Refused::Behind(reason)) if reason.contains("Data!C3")
+        ));
+    }
+    Xlsx::apply(
+        &mut model,
+        Change::Ops {
+            ops: vec![clear("D1:D4")],
+        },
+        &since,
+        &mut Assets::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn whole_column_formats_stay_sparse_and_follow_insertions_and_new_cells() {
+    let original = xlsx_file();
+    let mut model = read(&original);
+    let look = crate::model::Look {
+        bold: true,
+        ..Default::default()
+    };
+    let count = model.sheets[0].cells.len();
+    format(&mut model, "B1:C1048576", look);
+    assert_eq!(model.sheets[0].cells.len(), count);
+    assert_eq!(model.sheets[0].cells[&(0, 1)].style, Some(2));
+    let file = saved(&model, &original);
+    let mut opened = read(&file);
+    assert_eq!(opened.sheets[0].cells.len(), count);
+    assert_eq!(
+        Xlsx::snapshot(&opened).0["sheets"][0]["columnStyles"],
+        json!({"1":2,"2":2})
+    );
+    let mut again = read(&original);
+    for change in Xlsx::compare(&again, &opened) {
+        Xlsx::apply(&mut again, change, &[], &mut Assets::default()).unwrap();
+    }
+    assert_eq!(
+        again.sheets[0].column_styles,
+        opened.sheets[0].column_styles
+    );
+    assert_eq!(again.looks, opened.looks);
+    ops(
+        &mut opened,
+        vec![
+            Op::InsertColumns {
+                sheet: "Data".into(),
+                at: 1,
+                count: 1,
+            },
+            set("D19", Value::Number(17.0)),
+        ],
+    )
+    .unwrap();
+    let moved = read(&saved(&opened, &file));
+    assert_eq!(
+        Xlsx::snapshot(&moved).0["sheets"][0]["columnStyles"],
+        json!({"2":2,"3":2})
+    );
+    assert_eq!(moved.sheets[0].cells[&(18, 3)].style, Some(2));
+}
+
+#[test]
+fn an_oversized_format_is_refused_before_writing_any_part_of_the_batch() {
+    let mut model = read(&xlsx_file());
+    let before = model.clone();
+    let style = |range: &str| Op::FormatRange {
+        sheet: "Data".into(),
+        range: range.into(),
+        look: Default::default(),
+    };
+    for batch in [
+        vec![set("A1", Value::Bool(false)), style("A2:XFD1048576")],
+        vec![style("A2:A1048576"), style("B1:B4")],
+    ] {
+        assert!(matches!(ops(&mut model, batch), Err(Refused::Invalid(_))));
+        assert_eq!(model, before);
+    }
+}
+
+#[test]
+fn a_refused_batch_leaves_values_and_style_tables_intact() {
+    let mut model = read(&xlsx_file());
+    let before = model.clone();
+    let paint = |sheet: &str| Change::Cells {
+        sheet: sheet.into(),
+        cells: vec![crate::CellChange {
+            look: Some(crate::model::Look {
+                fill: Some("FF3322".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+    };
+    for changes in [
+        vec![paint("1"), paint("missing")],
+        vec![paint("1"), Change::RemoveSheet { sheet: "1".into() }],
+    ] {
+        assert!(
+            Xlsx::apply(
+                &mut model,
+                Change::Group { changes },
+                &[],
+                &mut Assets::default()
+            )
+            .is_err()
+        );
+        assert_eq!(model, before);
+    }
+}
+
+#[test]
+fn reading_a_literal_range_never_waits_for_formulas_elsewhere() {
+    let model = read(&xlsx_file());
+    let read_range = |range: &str| {
+        crate::ops::answer(
+            &model,
+            &Query::Read {
+                sheet: Some("Data".into()),
+                range: Some(range.into()),
+            },
+            Duration::ZERO,
+        )
+    };
+    let result = read_range("A1:A2");
+    assert!(result.get("problem").is_none());
+    assert_eq!(result["sheets"][0]["cells"].as_array().unwrap().len(), 2);
+    let mixed = read_range("A2:A3");
+    assert!(mixed["problem"].is_string());
+    let cells = &mixed["sheets"][0]["cells"];
+    assert_eq!(cells[0]["value"], 3.0);
+    assert!(cells[1]["value"].is_null());
+    assert_eq!(cells[1]["formula"], "A1+A2");
+    for invalid in ["wrong", "C3:A1", "XFE1", "A1048577"] {
+        let result = read_range(invalid);
+        assert!(result["problem"].is_string());
+        assert_eq!(result["sheets"], json!([]));
     }
 }
 
