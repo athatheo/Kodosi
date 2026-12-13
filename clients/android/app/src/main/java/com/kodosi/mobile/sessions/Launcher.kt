@@ -374,40 +374,26 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         }
     }
 
-    suspend fun installAgent(agent: String) {
-        localTaskErrors = localTaskErrors - agent
-        rebuildTasks()
-        try {
-            val reply = commands.request(
-                "provider.installAgent",
-                fields("computer" to computer, "agent" to agent)
-            ).value<AgentTasksReply>("result")
-            if (adoptTasks(reply)) {
-                refreshAfterTask()
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            localTaskErrors = localTaskErrors + (agent to AgentTask(agent, "install", "failed", error.localizedMessage))
-            rebuildTasks()
-        }
-    }
+    suspend fun installAgent(agent: String) = startTask(agent, "install")
 
-    suspend fun updateAgent(agent: String) {
+    suspend fun updateAgent(agent: String) = startTask(agent, "update")
+
+    private suspend fun startTask(agent: String, kind: String) {
         localTaskErrors = localTaskErrors - agent
         rebuildTasks()
+        val revision = tasksRevision
         try {
             val reply = commands.request(
-                "provider.updateAgent",
+                "provider.${kind}Agent",
                 fields("computer" to computer, "agent" to agent)
             ).value<AgentTasksReply>("result")
-            if (adoptTasks(reply)) {
+            if (adoptTasks(reply, revision)) {
                 refreshAfterTask()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            localTaskErrors = localTaskErrors + (agent to AgentTask(agent, "update", "failed", error.localizedMessage))
+            localTaskErrors = localTaskErrors + (agent to AgentTask(agent, kind, "failed", error.localizedMessage))
             rebuildTasks()
         }
     }
@@ -425,7 +411,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
                 val request = if (!first && rev != null) JsonObject(base + fields("after" to rev)) else base
                 first = false
                 val reply = commands.request("provider.agentTasks", request).value<AgentTasksReply>("result")
-                if (adoptTasks(reply)) {
+                if (adoptTasks(reply, rev)) {
                     refreshAfterTask()
                 }
             } catch (cancelled: CancellationException) {
@@ -446,9 +432,13 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         checkUpdates(force = true)
     }
 
-    private fun adoptTasks(reply: AgentTasksReply): Boolean {
+    private fun adoptTasks(reply: AgentTasksReply, requestedAt: Long?): Boolean {
         val current = tasksRevision
-        if (current != null && reply.revision < current && !(reply.revision == 0L && reply.tasks.isEmpty())) {
+        // A fresh request can discover a restarted host. An overlapping reply
+        // must neither erase newer work nor restore the previous host's tasks.
+        if (current != null && requestedAt != current &&
+            (reply.revision < current || (requestedAt ?: 0L) > current)
+        ) {
             return false
         }
         val previouslyRunning = serverTasks.values
