@@ -1,25 +1,18 @@
 import type { Attribute, PasswordPolicies } from "keycloakify/login/KcContext";
 import { BadgeCheck } from "lucide-react";
-import {
-  type KeyboardEvent,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, lazy, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { buttonClass } from "../../parts/button";
 import { cn } from "../../parts/cn";
 import { Avatar } from "../../parts/person";
 import { Go, PasswordRow, rule, SignOutOthers, SwitchRow, TextRow } from "../../parts/rows";
-import { plain, QuietLink, quietLink, safeHtml } from "../../parts/text";
+import { QuietLink, quietLink } from "../../parts/text";
 import { askOnPress, PersonCheckRow, usePersonCheck } from "../captcha";
 import type { I18n } from "../i18n";
 import { Stage } from "../stage";
 import { meetsPolicy, PolicyTags } from "./policy";
 import type { Page } from "./props";
+import { useTerms } from "./terms";
 
 const Other = lazy(() => import("./other"));
 
@@ -28,8 +21,6 @@ type Joins = Page<
 >;
 
 const PLAIN = new Set([undefined, "text", "html5-email", "html5-tel", "html5-url"]);
-
-const SHORT_TERMS = 120;
 
 function plainProfile(kcContext: Joins["kcContext"]): boolean {
   return Object.values(kcContext.profile.attributesByName).every(
@@ -133,11 +124,7 @@ type JoiningProps = Joins & {
 
 function Joining(props: JoiningProps) {
   if (plainProfile(props.kcContext)) return <Steps {...props} />;
-  return (
-    <Suspense>
-      <Other kcContext={props.kcContext} i18n={props.i18n} />
-    </Suspense>
-  );
+  return <Other kcContext={props.kcContext} i18n={props.i18n} />;
 }
 
 function Steps({
@@ -257,8 +244,9 @@ function Steps({
       : step === "details"
         ? detailsTitle
         : msgStr("kdsPasswordTitle");
-  const termsText = terms ? safeHtml(msgStr("termsText")) : "";
-  const termsShort = !!termsText && plain(termsText).length <= SHORT_TERMS;
+  const policy = useTerms(terms ? msgStr("termsText") : "");
+  const termsText = policy?.html;
+  const termsShort = termsText && policy.short;
 
   const finishing = (
     <>
@@ -296,7 +284,7 @@ function Steps({
             onChange={(event) => setAccepted(event.target.checked)}
             aria-invalid={termsRefused || wrongField === "termsAccepted" || undefined}
           />
-          {reads && !termsShort && (
+          {reads && termsText && !termsShort && (
             <div
               id="kc-registration-terms-text"
               className={cn(

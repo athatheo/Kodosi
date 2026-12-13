@@ -2520,13 +2520,16 @@ export function useI18n({ kcContext }: { kcContext: KcContext }): { i18n: I18n }
   const [words, setWords] = useState(i18n);
   useEffect(() => {
     let here = true;
-    void later?.then((loaded) => {
-      if (here) setWords(loaded);
-    });
+    // Keep the bundled theme translations if Keycloak's language file is unavailable.
+    void later
+      ?.catch(() => i18n)
+      .then((loaded) => {
+        if (here) setWords(loaded);
+      });
     return () => {
       here = false;
     };
-  }, [later]);
+  }, [later, i18n]);
   return { i18n: words };
 }
 
