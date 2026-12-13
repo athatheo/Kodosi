@@ -80,24 +80,61 @@ pub(crate) struct Peers {
     keys: Arc<ChannelKeys>,
     networks: fn() -> Vec<Network>,
     relay: Locked<Option<String>>,
-    relay_address: Locked<Option<(String, tokio::time::Instant, SocketAddr)>>,
     grants: Locked<HashMap<Uuid, Option<Grant>>>,
     grants_notify: Notify,
     bound: Mutex<Option<Arc<Bound>>>,
-    dialed: Locked<HashMap<Vec<u8>, Arc<Joined>>>,
-    dialing: Locked<HashMap<Vec<u8>, Arc<Mutex<()>>>>,
-    #[cfg(feature = "host")]
-    arrived: Locked<HashMap<Vec<u8>, Arc<Joined>>>,
     #[cfg(feature = "host")]
     expected: Locked<HashMap<(Vec<u8>, Uuid), oneshot::Sender<Lane>>>,
-    reflexive: Locked<Option<(tokio::time::Instant, Vec<SocketAddr>)>>,
     changes: watch::Sender<u64>,
 }
 
+// A lookup can finish after a network change. Keep its answer and the
+// connections made from it with the socket that asked.
 struct Bound {
     endpoint: noq::Endpoint,
     socket: Arc<Demux>,
     client: noq::ClientConfig,
+    servers: Mutex<Option<Addresses>>,
+    reflexive: Mutex<Option<Addresses>>,
+    dialed: Locked<HashMap<Vec<u8>, Arc<Joined>>>,
+    dialing: Locked<HashMap<Vec<u8>, Arc<Mutex<()>>>>,
+    #[cfg(feature = "host")]
+    arrived: Locked<HashMap<Vec<u8>, Arc<Joined>>>,
+}
+
+struct Addresses {
+    relay: String,
+    until: tokio::time::Instant,
+    pair: [Option<SocketAddr>; 2],
+}
+
+impl Addresses {
+    fn current(&self, relay: &str) -> bool {
+        self.relay == relay && self.until > tokio::time::Instant::now()
+    }
+}
+
+impl Bound {
+    async fn servers(&self, relay: &str) -> [Option<SocketAddr>; 2] {
+        let mut servers = self.servers.lock().await;
+        if let Some(known) = servers.as_ref().filter(|known| known.current(relay)) {
+            return known.pair;
+        }
+        let Ok(Ok(found)) = tokio::time::timeout(STUN_WAIT, tokio::net::lookup_host(relay)).await
+        else {
+            return [None, None];
+        };
+        let mut pair = [None, None];
+        for address in found {
+            pair[usize::from(address.is_ipv6())].get_or_insert(address);
+        }
+        *servers = Some(Addresses {
+            relay: relay.to_owned(),
+            until: tokio::time::Instant::now() + RELAY_DNS_KEPT,
+            pair,
+        });
+        pair
+    }
 }
 
 impl Drop for Bound {
@@ -487,17 +524,11 @@ impl Peers {
             keys,
             networks,
             relay: Locked::new(None),
-            relay_address: Locked::new(None),
             grants: Locked::new(HashMap::new()),
             grants_notify: Notify::new(),
             bound: Mutex::new(None),
-            dialed: Locked::new(HashMap::new()),
-            dialing: Locked::new(HashMap::new()),
-            #[cfg(feature = "host")]
-            arrived: Locked::new(HashMap::new()),
             #[cfg(feature = "host")]
             expected: Locked::new(HashMap::new()),
-            reflexive: Locked::new(None),
             changes: watch::Sender::new(0),
         })
     }
@@ -509,9 +540,6 @@ impl Peers {
     pub(crate) fn relay_at(&self, relay: Option<String>) {
         if let Ok(mut kept) = self.relay.lock() {
             *kept = relay;
-        }
-        if let Ok(mut address) = self.relay_address.lock() {
-            *address = None;
         }
     }
 
@@ -559,15 +587,17 @@ impl Peers {
         let dual = bound.socket.local_addr().ok()?.is_ipv6();
         let candidates = usable(theirs, &(self.networks)(), dual);
         if candidates.is_empty() {
-            if let Some(lane) = self.reach_at(host_key, candidates, pipe).await {
+            if let Some(lane) = bound.reach_at(host_key, candidates, pipe).await {
                 return Some(lane);
             }
             let stand_in = self.through_relay(pipe, &bound).await?;
-            return self.reach_at(host_key, vec![(stand_in, false)], pipe).await;
+            return bound
+                .reach_at(host_key, vec![(stand_in, false)], pipe)
+                .await;
         }
         let direct_done = Notify::new();
         let direct = async {
-            let lane = self.reach_at(host_key, candidates, pipe).await;
+            let lane = bound.reach_at(host_key, candidates, pipe).await;
             direct_done.notify_one();
             lane
         };
@@ -595,11 +625,15 @@ impl Peers {
                 stand_in?
             }
         };
-        self.reach_at(host_key, vec![(stand_in, false)], pipe).await
+        bound
+            .reach_at(host_key, vec![(stand_in, false)], pipe)
+            .await
     }
+}
 
+impl Bound {
     async fn reach_at(
-        self: &Arc<Self>,
+        &self,
         host_key: &[u8],
         candidates: Vec<(SocketAddr, bool)>,
         pipe: Uuid,
@@ -617,7 +651,7 @@ impl Peers {
             .filter(|joined| joined.open())
             .map(Arc::clone);
         if let Some(stand_in) = kept.as_ref().and_then(|joined| joined.stand_in)
-            && !self.routed(stand_in).await
+            && self.socket.bound(stand_in).is_none()
             && let Some(stale) = kept.take()
         {
             stale.connection.close(VarInt::from_u32(0), b"");
@@ -637,30 +671,26 @@ impl Peers {
     }
 
     async fn dial(
-        self: &Arc<Self>,
+        &self,
         host_key: &[u8],
         candidates: Vec<(SocketAddr, bool)>,
     ) -> Option<Arc<Joined>> {
-        let bound = self.bind().await.ok()?;
         if self.dialed.lock().ok()?.len() >= MOST_CONNECTIONS {
             return None;
         }
         let attempts = candidates
             .into_iter()
             .zip(0_u32..)
-            .map(|((address, lan), index)| {
-                let bound = Arc::clone(&bound);
-                async move {
-                    tokio::time::sleep(DIAL_SPACING * index).await;
-                    let connection = bound
-                        .endpoint
-                        .connect_with(bound.client.clone(), address, SERVER_NAME)
-                        .ok()?
-                        .await
-                        .ok()?;
-                    (identity(&connection).ok()?.as_slice() == host_key)
-                        .then_some((connection, lan, address))
-                }
+            .map(|((address, lan), index)| async move {
+                tokio::time::sleep(DIAL_SPACING * index).await;
+                let connection = self
+                    .endpoint
+                    .connect_with(self.client.clone(), address, SERVER_NAME)
+                    .ok()?
+                    .await
+                    .ok()?;
+                (identity(&connection).ok()?.as_slice() == host_key)
+                    .then_some((connection, lan, address))
             })
             .collect::<FuturesUnordered<_>>();
         let (connection, lan, address) = tokio::time::timeout(DIAL, first(attempts))
@@ -682,7 +712,9 @@ impl Peers {
             .insert(host_key.to_vec(), Arc::clone(&joined));
         Some(joined)
     }
+}
 
+impl Peers {
     #[cfg(feature = "host")]
     pub(super) fn expect(self: &Arc<Self>, viewer_key: &[u8], pipe: Uuid) -> Expected {
         let (sender, lane) = oneshot::channel();
@@ -718,14 +750,23 @@ impl Peers {
         )
         .map_err(|_| Error::Closed)?;
         let client = self.client()?;
-        #[cfg(feature = "host")]
-        tokio::spawn(accept(Arc::downgrade(self), endpoint.clone()));
-        self.forget_reflexive();
         let fresh = Arc::new(Bound {
             endpoint,
             socket,
             client,
+            servers: Mutex::new(None),
+            reflexive: Mutex::new(None),
+            dialed: Locked::new(HashMap::new()),
+            dialing: Locked::new(HashMap::new()),
+            #[cfg(feature = "host")]
+            arrived: Locked::new(HashMap::new()),
         });
+        #[cfg(feature = "host")]
+        tokio::spawn(accept(
+            Arc::downgrade(self),
+            Arc::downgrade(&fresh),
+            fresh.endpoint.clone(),
+        ));
         tokio::spawn(sweep(Arc::downgrade(self), Arc::downgrade(&fresh)));
         *bound = Some(Arc::clone(&fresh));
         drop(bound);
@@ -733,6 +774,12 @@ impl Peers {
     }
 
     pub(crate) fn network_changed(self: &Arc<Self>) {
+        if let Ok(mut bound) = self.bound.try_lock() {
+            *bound = None;
+            drop(bound);
+            self.changes.send_modify(|changes| *changes += 1);
+            return;
+        }
         let peers = Arc::clone(self);
         tokio::spawn(async move {
             peers.forget_bound().await;
@@ -746,23 +793,6 @@ impl Peers {
 
     pub(crate) async fn forget_bound(&self) {
         *self.bound.lock().await = None;
-        if let Ok(mut dialed) = self.dialed.lock() {
-            dialed.clear();
-        }
-        #[cfg(feature = "host")]
-        if let Ok(mut arrived) = self.arrived.lock() {
-            arrived.clear();
-        }
-        self.forget_reflexive();
-    }
-
-    fn forget_reflexive(&self) {
-        if let Ok(mut kept) = self.reflexive.lock() {
-            *kept = None;
-        }
-        if let Ok(mut address) = self.relay_address.lock() {
-            *address = None;
-        }
     }
 
     fn client(&self) -> Result<noq::ClientConfig> {
@@ -795,21 +825,15 @@ impl Peers {
     }
 
     async fn reflexive(&self, bound: &Bound, dual: bool) -> Vec<SocketAddr> {
-        if let Ok(kept) = self.reflexive.lock()
-            && let Some((at, addresses)) = kept.as_ref()
-            && at.elapsed() < STUN_KEPT
-        {
-            return addresses.clone();
-        }
         let Some(server) = self.relay.lock().ok().and_then(|relay| relay.clone()) else {
             return Vec::new();
         };
-        let servers = tokio::time::timeout(STUN_WAIT, tokio::net::lookup_host(server.as_str()))
-            .await
-            .ok()
-            .and_then(std::result::Result::ok)
-            .map_or_else(Vec::new, Iterator::collect::<Vec<_>>);
-        let ipv4 = servers.iter().find(|server| server.is_ipv4()).copied();
+        // Concurrent wake, browser and terminal requests share one probe.
+        let mut kept = bound.reflexive.lock().await;
+        if let Some(known) = kept.as_ref().filter(|known| known.current(&server)) {
+            return known.pair.into_iter().flatten().collect();
+        }
+        let [ipv4, ipv6] = bound.servers(&server).await;
         let has_global_v6 = dual
             && (self.networks)().iter().any(|network| {
                 matches!(
@@ -820,11 +844,7 @@ impl Peers {
                             && !ip.is_loopback()
                 )
             });
-        let ipv6 = servers
-            .iter()
-            .find(|server| server.is_ipv6())
-            .copied()
-            .filter(|_| has_global_v6);
+        let ipv6 = ipv6.filter(|_| has_global_v6);
         let seen4_fut = async {
             match ipv4 {
                 Some(server) => bound.socket.stun(server).await,
@@ -842,13 +862,17 @@ impl Peers {
             seen4 = &mut seen4_fut => (seen4, await_second_stun(seen4, seen6_fut).await),
             seen6 = &mut seen6_fut => (await_second_stun(seen6, seen4_fut).await, seen6),
         };
-        let addresses = seen4.into_iter().chain(seen6).collect::<Vec<_>>();
-        if let Ok(mut kept) = self.reflexive.lock() {
-            *kept = Some((tokio::time::Instant::now(), addresses.clone()));
-        }
-        addresses
+        let pair = [seen4, seen6];
+        *kept = Some(Addresses {
+            relay: server,
+            until: tokio::time::Instant::now() + STUN_KEPT,
+            pair,
+        });
+        pair.into_iter().flatten().collect()
     }
+}
 
+impl Bound {
     fn trim(&self) -> bool {
         let now = tokio::time::Instant::now();
         let keep = |_: &Vec<u8>, joined: &mut Arc<Joined>| {
@@ -871,10 +895,6 @@ impl Peers {
                 arrived.retain(keep);
                 !arrived.is_empty()
             });
-            busy |= self
-                .expected
-                .lock()
-                .is_ok_and(|expected| !expected.is_empty());
         }
         if let Ok(mut dialing) = self.dialing.lock() {
             dialing.retain(|_, turn| Arc::strong_count(turn) > 1);
@@ -904,31 +924,31 @@ async fn sweep(peers: Weak<Peers>, own: Weak<Bound>) {
         let Some(peers) = peers.upgrade() else {
             return;
         };
-        if !holds(peers.bound.lock().await.as_ref(), &own) {
+        let mut bound = peers.bound.lock().await;
+        let Some(active) = bound
+            .as_ref()
+            .filter(|active| std::ptr::eq(Arc::as_ptr(active), own.as_ptr()))
+        else {
+            return;
+        };
+        let busy = active.trim();
+        #[cfg(feature = "host")]
+        let busy = busy
+            || peers
+                .expected
+                .lock()
+                .is_ok_and(|expected| !expected.is_empty());
+        if busy {
+            idle_since = None;
+        } else if idle_since
+            .get_or_insert_with(tokio::time::Instant::now)
+            .elapsed()
+            >= UNUSED
+        {
+            *bound = None;
             return;
         }
-        if peers.trim() {
-            idle_since = None;
-            continue;
-        }
-        let since = *idle_since.get_or_insert_with(tokio::time::Instant::now);
-        if since.elapsed() >= UNUSED {
-            let mut bound = peers.bound.lock().await;
-            if !holds(bound.as_ref(), &own) {
-                return;
-            }
-            if !peers.trim() {
-                *bound = None;
-                return;
-            }
-            drop(bound);
-            idle_since = None;
-        }
     }
-}
-
-fn holds(bound: Option<&Arc<Bound>>, own: &Weak<Bound>) -> bool {
-    bound.is_some_and(|bound| std::ptr::eq(Arc::as_ptr(bound), own.as_ptr()))
 }
 
 #[cfg(feature = "host")]
@@ -943,8 +963,7 @@ impl Expected {
     pub(super) async fn meet(mut self, theirs: &[SocketAddr]) -> Option<Lane> {
         let bound = self.peers.bind().await.ok()?;
         let dual = bound.socket.local_addr().ok()?.is_ipv6();
-        let joined = self
-            .peers
+        let joined = bound
             .arrived
             .lock()
             .ok()?
@@ -996,35 +1015,45 @@ fn punched(usable: &[(SocketAddr, bool)], system: ComputerSystem) -> Vec<SocketA
 #[cfg(feature = "host")]
 impl Drop for Expected {
     fn drop(&mut self) {
-        if let Ok(mut expected) = self.peers.expected.lock() {
+        // A new offer for the same pipe can replace this one before its
+        // cancelled task is dropped. Leave the new receiver connected.
+        self.lane.close();
+        if let Ok(mut expected) = self.peers.expected.lock()
+            && expected
+                .get(&self.key)
+                .is_some_and(oneshot::Sender::is_closed)
+        {
             expected.remove(&self.key);
         }
     }
 }
 
 #[cfg(feature = "host")]
-async fn accept(peers: Weak<Peers>, endpoint: noq::Endpoint) {
+async fn accept(peers: Weak<Peers>, bound: Weak<Bound>, endpoint: noq::Endpoint) {
     while let Some(incoming) = endpoint.accept().await {
-        let expecting = peers.upgrade().is_some_and(|peers| {
-            peers
-                .arrived
-                .lock()
-                .is_ok_and(|arrived| arrived.len() < MOST_CONNECTIONS)
-                && peers
-                    .expected
+        let expecting = peers
+            .upgrade()
+            .zip(bound.upgrade())
+            .is_some_and(|(peers, socket)| {
+                socket
+                    .arrived
                     .lock()
-                    .is_ok_and(|expected| !expected.is_empty())
-        });
+                    .is_ok_and(|arrived| arrived.len() < MOST_CONNECTIONS)
+                    && peers
+                        .expected
+                        .lock()
+                        .is_ok_and(|expected| !expected.is_empty())
+            });
         if !expecting {
             incoming.refuse();
             continue;
         }
-        tokio::spawn(welcome(Weak::clone(&peers), incoming));
+        tokio::spawn(welcome(Weak::clone(&peers), Weak::clone(&bound), incoming));
     }
 }
 
 #[cfg(feature = "host")]
-async fn welcome(peers: Weak<Peers>, incoming: noq::Incoming) {
+async fn welcome(peers: Weak<Peers>, bound: Weak<Bound>, incoming: noq::Incoming) {
     let from = incoming.remote_address();
     let Ok(Ok(connection)) = tokio::time::timeout(ARRIVAL, incoming).await else {
         return;
@@ -1034,7 +1063,7 @@ async fn welcome(peers: Weak<Peers>, incoming: noq::Incoming) {
         return;
     };
     let joined = {
-        let Some(peers) = peers.upgrade() else {
+        let Some((peers, bound)) = peers.upgrade().zip(bound.upgrade()) else {
             return;
         };
         let expected = peers
@@ -1046,7 +1075,7 @@ async fn welcome(peers: Weak<Peers>, incoming: noq::Incoming) {
             return;
         }
         let joined = Joined::new(connection.clone(), from);
-        if let Ok(mut arrived) = peers.arrived.lock() {
+        if let Ok(mut arrived) = bound.arrived.lock() {
             arrived.insert(key.clone(), Arc::clone(&joined));
         }
         joined

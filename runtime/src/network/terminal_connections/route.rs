@@ -793,37 +793,47 @@ async fn look(
         if !own && !relays {
             return;
         }
-        let addresses = if own {
-            peers.addresses().await
-        } else {
-            Vec::new()
-        };
-        while answers.try_recv().is_ok() {}
-        if own && addresses.is_empty() && !relays {
-            if changes.changed().await.is_err() {
-                return;
+        // Keep the relay carrying work. A route change only cancels the
+        // attempt to find a faster path, including a pending address reply.
+        let find = async {
+            let addresses = if own {
+                peers.addresses().await
+            } else {
+                Vec::new()
+            };
+            while answers.try_recv().is_ok() {}
+            if addresses.is_empty() && !relays {
+                return std::future::pending().await;
             }
-            failures = 0;
-            continue;
-        }
-        if relays {
-            link.relay(pipe);
-        }
-        if frames.send(Frame::PathOffer { addresses }).await.is_err() {
-            return;
-        }
-        let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
-            Ok(None) => return,
-            Ok(Some(theirs)) if own => theirs,
-            // Another person's host does not learn this device's address, whatever it answers.
-            Ok(Some(_)) | Err(_) => Vec::new(),
+            if relays {
+                link.relay(pipe);
+            }
+            frames
+                .send(Frame::PathOffer { addresses })
+                .await
+                .map_err(|_| Error::Closed)?;
+            let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
+                Ok(None) => return Err(Error::Closed),
+                Ok(Some(theirs)) if own => theirs,
+                // Another person's host does not learn this device's address, whatever it answers.
+                Ok(Some(_)) | Err(_) => Vec::new(),
+            };
+            if theirs.is_empty() && !relays {
+                return Ok(None);
+            }
+            Ok(peers.reach(&host_key, &theirs, pipe).await)
         };
-        let reached = if own && theirs.is_empty() && !relays {
-            false
-        } else {
-            match peers.reach(&host_key, &theirs, pipe).await {
-                Some(lane) => paths.attach(lane) && paths.went_direct().await,
-                None => false,
+        let reached = tokio::select! {
+            biased;
+            change = changes.changed() => {
+                if change.is_err() { return; }
+                failures = 0;
+                continue;
+            }
+            result = find => match result {
+                Ok(Some(lane)) => paths.attach(lane) && paths.went_direct().await,
+                Ok(None) => false,
+                Err(_) => return,
             }
         };
         if reached {

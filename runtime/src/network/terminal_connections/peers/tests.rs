@@ -25,6 +25,49 @@ fn peers_of(keys: &DeviceKeys) -> Arc<Peers> {
 }
 
 #[cfg(feature = "host")]
+#[tokio::test]
+async fn a_late_address_from_the_old_network_cannot_replace_the_current_one() {
+    let server = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let peers = peers_of(&DeviceKeys::generate().unwrap());
+    peers.relay_at(Some(server.local_addr().unwrap().to_string()));
+    let request = async |ip: Ipv4Addr| {
+        let mut answer = [0; 32];
+        let (_, from) = server.recv_from(&mut answer).await.unwrap();
+        // Binding success with one XOR-MAPPED-ADDRESS attribute.
+        answer[..4].copy_from_slice(&[1, 1, 0, 12]);
+        answer[20..26].copy_from_slice(&[0, 32, 0, 8, 0, 1]);
+        answer[26..28].copy_from_slice(&(from.port() ^ 0x2112).to_be_bytes());
+        answer[28..]
+            .copy_from_slice(&(ip.to_bits() ^ u32::from_be_bytes(STUN_COOKIE)).to_be_bytes());
+        (answer, from)
+    };
+    let first = Ipv4Addr::new(192, 0, 2, 1);
+    let second = Ipv4Addr::new(192, 0, 2, 2);
+    let old = peers.public_ipv4();
+    tokio::pin!(old);
+    let (late, previous) = tokio::select! {
+        request = request(first) => request,
+        result = &mut old => panic!("expected the first lookup to be in flight, got {result:?}"),
+    };
+    let mut changed = peers.changes();
+    peers.network_changed();
+    changed.changed().await.unwrap();
+    let new = async { tokio::join!(peers.public_ipv4(), peers.public_ipv4()) };
+    tokio::pin!(new);
+    let (answer, current) = tokio::select! {
+        request = request(second) => request,
+        result = &mut new => panic!("expected a fresh lookup, got {result:?}"),
+    };
+    server.send_to(&answer, current).await.unwrap();
+    assert_eq!(new.await, (Some(second), Some(second)));
+    server.send_to(&late, previous).await.unwrap();
+    let _ = old.await;
+    assert_eq!(peers.public_ipv4().await, Some(second));
+}
+
+#[cfg(feature = "host")]
 async fn on_this_computer(peers: &Arc<Peers>) -> Vec<(SocketAddr, bool)> {
     let port = peers
         .bind()
@@ -46,11 +89,16 @@ async fn a_viewer_reaches_the_host_that_expects_it_and_each_route_gets_its_own_l
     );
     let (host, viewer) = (peers_of(&host_keys), peers_of(&viewer_keys));
     let address = on_this_computer(&host).await;
-    for pipe in [Uuid::now_v7(), Uuid::now_v7()] {
+    let socket = viewer.bind().await.unwrap();
+    // The second lane has no dial candidates. It can only use the first connection.
+    for candidates in [address, Vec::new()] {
+        let pipe = Uuid::now_v7();
+        let cancelled = host.expect(viewer_keys.signing_public(), pipe);
         let expected = host.expect(viewer_keys.signing_public(), pipe);
+        drop(cancelled);
         let (arrived, reached) = tokio::join!(
             expected.meet(&[]),
-            viewer.reach_at(host_keys.signing_public(), address.clone(), pipe),
+            socket.reach_at(host_keys.signing_public(), candidates, pipe),
         );
         let (mut arrived, mut reached) = (arrived.unwrap(), reached.unwrap());
         reached
@@ -62,7 +110,6 @@ async fn a_viewer_reaches_the_host_that_expects_it_and_each_route_gets_its_own_l
         arrived.writer.write(b"back".to_vec()).await.unwrap();
         assert_eq!(reached.reader.recv().await.unwrap(), b"back");
     }
-    assert_eq!(viewer.dialed.lock().unwrap().len(), 1);
 }
 
 #[cfg(feature = "host")]
@@ -79,6 +126,9 @@ async fn a_host_takes_no_stream_from_a_device_that_no_route_expects() {
     let address = on_this_computer(&host).await;
     assert!(
         stranger
+            .bind()
+            .await
+            .unwrap()
             .reach_at(host_keys.signing_public(), address, pipe)
             .await
             .is_none()
@@ -99,11 +149,13 @@ async fn a_viewer_leaves_a_device_that_proves_another_key() {
     let elsewhere = DeviceKeys::generate().unwrap();
     assert!(
         viewer
+            .bind()
+            .await
+            .unwrap()
             .reach_at(elsewhere.signing_public(), address, pipe)
             .await
             .is_none()
     );
-    assert!(viewer.dialed.lock().unwrap().is_empty());
 }
 
 #[cfg(feature = "host")]
@@ -279,9 +331,10 @@ pub(in crate::network::terminal_connections) async fn local_lanes() -> LocalLane
     let (host, viewer) = (peers_of(&host_keys), peers_of(&viewer_keys));
     let address = on_this_computer(&host).await;
     let pipe = Uuid::now_v7();
+    let socket = viewer.bind().await.unwrap();
     let (arrived, reached) = tokio::join!(
         host.expect(viewer_keys.signing_public(), pipe).meet(&[]),
-        viewer.reach_at(host_keys.signing_public(), address, pipe),
+        socket.reach_at(host_keys.signing_public(), address, pipe),
     );
     LocalLanes {
         host: arrived.unwrap(),

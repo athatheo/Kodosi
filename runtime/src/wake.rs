@@ -64,10 +64,9 @@ impl Place {
             && self.network == other.network
             && match (self.router, other.router) {
                 (Some(own), Some(other)) => own == other,
-                _ => match (self.public, other.public) {
-                    (Some(own), Some(other)) => own == other,
-                    _ => true,
-                },
+                // A failed lookup cannot confirm that this is the public
+                // address the sleeping computer reported.
+                _ => other.public.is_none() || self.public == other.public,
             }
     }
 }
