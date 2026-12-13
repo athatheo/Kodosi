@@ -474,7 +474,12 @@ async fn two_finders_take_a_view_straight_and_its_channel_goes_on_over_the_lane(
                     hosted.send(&frame).await.unwrap();
                 }
                 frame = hosted.receive() => host_finder.heard(frame.unwrap().unwrap().0),
-                frame = view.receive() => viewer_finder.heard(frame.unwrap().unwrap().0),
+                frame = view.receive() => {
+                    // The relay delivers a previous empty answer and then the
+                    // fresh one before the finder gets another turn.
+                    viewer_finder.heard(Frame::PathAnswer { addresses: Vec::new() });
+                    viewer_finder.heard(frame.unwrap().unwrap().0);
+                }
             }
         }
     })

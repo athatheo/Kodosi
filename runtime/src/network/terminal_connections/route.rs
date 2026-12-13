@@ -627,7 +627,7 @@ pub(super) struct Finder {
 
 enum Side {
     Viewer {
-        answers: mpsc::Sender<Vec<SocketAddr>>,
+        answers: watch::Sender<Vec<SocketAddr>>,
     },
     #[cfg(feature = "host")]
     Host {
@@ -660,7 +660,7 @@ impl Finder {
         };
         let (frames, outgoing) = mpsc::channel(4);
         let stop = CancellationToken::new();
-        let (answers, answered) = mpsc::channel(1);
+        let (answers, answered) = watch::channel(Vec::new());
         peers.wanted(pipe);
         let relayed = Some((Arc::clone(&peers), pipe));
         tokio::spawn(stop.clone().run_until_cancelled_owned(look(
@@ -722,7 +722,9 @@ impl Finder {
     pub(super) fn heard(&mut self, frame: Frame) {
         match (&mut self.side, frame) {
             (Side::Viewer { answers }, Frame::PathAnswer { addresses }) => {
-                drop(answers.try_send(addresses));
+                // During handoff two offers can overlap. Only the newest
+                // answer on this ordered channel describes the current path.
+                drop(answers.send(addresses));
             }
             #[cfg(feature = "host")]
             (
@@ -784,7 +786,7 @@ async fn look(
     mut paths: Paths,
     (host_key, pipe, own, link): (Vec<u8>, Uuid, bool, Arc<Link>),
     frames: mpsc::Sender<Frame>,
-    mut answers: mpsc::Receiver<Vec<SocketAddr>>,
+    mut answers: watch::Receiver<Vec<SocketAddr>>,
 ) {
     let mut failures = 0_u32;
     let mut changes = peers.changes();
@@ -801,7 +803,7 @@ async fn look(
             } else {
                 Vec::new()
             };
-            while answers.try_recv().is_ok() {}
+            answers.mark_unchanged();
             if addresses.is_empty() && !relays {
                 return std::future::pending().await;
             }
@@ -812,11 +814,11 @@ async fn look(
                 .send(Frame::PathOffer { addresses })
                 .await
                 .map_err(|_| Error::Closed)?;
-            let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
-                Ok(None) => return Err(Error::Closed),
-                Ok(Some(theirs)) if own => theirs,
+            let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.changed()).await {
+                Ok(Err(_)) => return Err(Error::Closed),
+                Ok(Ok(())) if own => answers.borrow_and_update().clone(),
                 // Another person's host does not learn this device's address, whatever it answers.
-                Ok(Some(_)) | Err(_) => Vec::new(),
+                Ok(Ok(())) | Err(_) => Vec::new(),
             };
             if theirs.is_empty() && !relays {
                 return Ok(None);
@@ -860,6 +862,9 @@ async fn look(
         tokio::select! {
             () = tokio::time::sleep(pause) => {}
             Ok(()) = changes.changed() => failures = 0,
+            // If a fresh answer arrived during the first failed dial, renew
+            // the offer now. Further failures keep the normal backoff.
+            Ok(()) = answers.changed(), if own && !reached && failures == 1 => {}
         }
     }
 }
