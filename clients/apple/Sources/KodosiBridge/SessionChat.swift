@@ -541,9 +541,10 @@ public final class SessionChat {
 
     private func apply(_ change: ChatChange) {
         switch change {
-        case let .prepend(earlier):
-            withMutation(keyPath: \.items) { kept.insert(contentsOf: earlier, at: 0) }
-            for item in earlier {
+        case let .insert(index, items):
+            guard (0 ... kept.count).contains(index) else { return }
+            withMutation(keyPath: \.items) { kept.insert(contentsOf: items, at: index) }
+            for item in items {
                 writings[item.id] = writing(for: item)
             }
         case let .item(item):

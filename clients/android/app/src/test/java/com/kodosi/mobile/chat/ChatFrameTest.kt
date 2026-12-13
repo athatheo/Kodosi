@@ -563,7 +563,7 @@ class ChatFrameTest {
         val writing = checkNotNull(chat.writing("b"))
         chat.receive(
             """{"update":{"revision":2,"changes":[
-                {"change":"prepend","items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
+                {"change":"insert","index":0,"items":[{"id":"a","at":1,"body":{"kind":"text","text":"Checking."}}]},
                 {"change":"text","id":"b","text":" again"}
             ]}}""".encodeToByteArray()
         )

@@ -38,8 +38,8 @@ data class ChatUpdate(val revision: Long, val changes: List<ChatChange>)
 @JsonClassDiscriminator("change")
 sealed interface ChatChange {
     @Serializable
-    @SerialName("prepend")
-    data class Prepend(val items: List<ChatItem>) : ChatChange
+    @SerialName("insert")
+    data class Insert(val index: Int, val items: List<ChatItem>) : ChatChange
 
     @Serializable
     @SerialName("item")

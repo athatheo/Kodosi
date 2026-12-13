@@ -148,6 +148,33 @@ pub(super) struct Chat {
     sizes: HashMap<String, (u32, u32)>,
 }
 
+// A history page can overlap live rows in several places. Keep the live
+// order even when the provider lists parallel commands in completion order.
+pub(super) struct History<'a> {
+    pub(super) chat: Chat,
+    live: &'a [ChatItem],
+    gaps: Vec<(Option<String>, usize)>,
+}
+
+impl History<'_> {
+    pub(super) fn after(&mut self, id: &str) {
+        let last = self.gaps.last().map_or(0, |(_, index)| *index);
+        if let Some(offset) = self.live[last..].iter().position(|item| item.id == id) {
+            // Use a row ID because older history can fall out of the bounded window.
+            let boundary = self.chat.items.last().map(|item| item.id.clone());
+            let mut index = last + offset + 1;
+            if self
+                .live
+                .get(index)
+                .is_some_and(|item| matches!(item.body, ChatBody::Sources { .. }))
+            {
+                index += 1;
+            }
+            self.gaps.push((boundary, index));
+        }
+    }
+}
+
 impl Chat {
     pub(super) fn at_home(home: Option<String>) -> Self {
         Self {
@@ -233,37 +260,56 @@ impl Chat {
         self.push_named(id, at, body);
     }
 
-    // Read older conversation items without replaying historical questions, turn
-    // transitions or queued messages into the active session.
-    pub(super) fn prepend(&mut self, load: impl FnOnce(&mut Chat)) {
+    // Project history separately so replay cannot answer a question, alter the
+    // queue or close a turn that is still streaming.
+    pub(super) fn restore_history(&mut self, load: impl FnOnce(&mut History<'_>)) {
         let room = MOST_ITEMS - self.items.len();
         if room == 0 {
             return;
         }
-        let mut prior = Self {
-            made: self.made,
-            home: self.home.clone(),
-            facts: self.facts.clone(),
-            ..Self::default()
+        let mut history = History {
+            chat: Self {
+                made: self.made,
+                home: self.home.clone(),
+                facts: self.facts.clone(),
+                ..Self::default()
+            },
+            live: &self.items,
+            gaps: Vec::new(),
         };
-        load(&mut prior);
-        if prior.items.is_empty() {
-            return;
+        load(&mut history);
+        let History { chat, gaps, .. } = history;
+        self.made = chat.made;
+        let mut rows = chat.items;
+        rows.drain(..rows.len().saturating_sub(room));
+        // Insert from the end so every index still names the original live row.
+        for (boundary, index) in gaps.into_iter().rev() {
+            let start = boundary
+                .and_then(|id| rows.iter().rposition(|item| item.id == id))
+                .map_or(0, |i| i + 1);
+            if start < rows.len() {
+                self.insert_history(index, rows.split_off(start));
+            }
         }
-        self.made = prior.made;
-        let skip = prior.items.len().saturating_sub(room);
-        let items = prior
-            .items
+        if !rows.is_empty() {
+            self.insert_history(0, rows);
+        }
+    }
+
+    fn insert_history(&mut self, index: usize, rows: Vec<ChatItem>) {
+        let items = rows
             .into_iter()
-            .skip(skip)
             .map(|mut item| {
                 item.body = self.sized(item.body);
                 item
             })
             .collect::<Vec<_>>();
         self.activity_dirty |= items.iter().any(|item| item.body.affects_activity());
-        self.items.splice(..0, items.iter().cloned());
-        self.changes.push(ChatChange::Prepend { items });
+        self.items.splice(index..index, items.iter().cloned());
+        self.changes.push(ChatChange::Insert {
+            index: index as u32,
+            items,
+        });
     }
 
     fn sources_id(parent: &str) -> String {
@@ -305,8 +351,13 @@ impl Chat {
     }
 
     fn forget(&mut self, id: &str) {
+        // Keep the indices of pending history changes valid until publication.
+        let history = self
+            .changes
+            .iter()
+            .any(|change| matches!(change, ChatChange::Insert { .. }));
         self.changes.retain(|change| match change {
-            ChatChange::Item { item } => item.id != id,
+            ChatChange::Item { item } => history || item.id != id,
             ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } => text != id,
             _ => true,
         });
