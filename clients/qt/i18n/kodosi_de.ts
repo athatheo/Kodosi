@@ -499,8 +499,8 @@
         <translation>Anmeldungen kopieren</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Domain</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Genaue Domain (example.com)</translation>
     </message>
     <message>
         <source>All sites</source>
