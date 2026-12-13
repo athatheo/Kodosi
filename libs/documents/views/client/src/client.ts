@@ -145,6 +145,12 @@ export class Client {
     const editor = this.editor;
     switch (message.type) {
       case "joined": {
+        // A missed-edits reply skips load(), which configures the editor's
+        // tools and access. Reload only if those permissions changed.
+        if (message.catchup.kind === "missed" && message.canEdit !== this.canEdit) {
+          this.reload();
+          break;
+        }
         const sent = this.sentOf(message.seq);
         this.epoch = message.epoch;
         this.canEdit = message.canEdit;
@@ -169,7 +175,7 @@ export class Client {
         this.lastSeq = message.seq ?? 0;
         this.refused = false;
         this.joining = false;
-        editor?.status.joined();
+        editor?.status.joined(message.recovery);
         // A new pipe has no cursor. The host can map our last position from
         // its original revision through missed edits, but not a new snapshot.
         this.publishPlace();
