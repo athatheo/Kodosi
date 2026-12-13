@@ -35,6 +35,7 @@ struct Planes {
 }
 
 impl Planes {
+    #[cfg(test)]
     fn new(width: usize, height: usize) -> Self {
         let mut planes = Self::default();
         planes.resize(width, height);
@@ -86,11 +87,6 @@ impl Planes {
     }
 }
 
-struct Running {
-    encoder: Compressor,
-    planes: Planes,
-}
-
 enum Compressor {
     Software {
         encoder: H264,
@@ -100,36 +96,29 @@ enum Compressor {
     Nvidia(Box<nvenc::Session>),
 }
 
-impl Running {
-    fn start(width: usize, height: usize, bitrate: u32, pace: Pace) -> Option<Self> {
-        let planes = Planes::new(width, height);
+impl Compressor {
+    fn start(_picture: &Pixels, bitrate: u32, pace: Pace) -> Option<Self> {
         #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
-        if let Some(session) = nvenc::Session::open(width, height, bitrate, pace) {
-            return Some(Self {
-                encoder: Compressor::Nvidia(session),
-                planes,
-            });
+        if let Some(session) = nvenc::Session::open(_picture.width, _picture.height, bitrate, pace)
+        {
+            return Some(Self::Nvidia(session));
         }
-        let encoder = software(bitrate, pace)?;
-        Some(Self {
-            encoder: Compressor::Software { encoder, pace },
-            planes,
+        Some(Self::Software {
+            encoder: software(bitrate, pace)?,
+            pace,
         })
     }
 
     fn resize(&mut self, _picture: &Pixels, _bitrate: u32, _pace: Pace) -> bool {
-        #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
-        if let Compressor::Nvidia(session) = &mut self.encoder
-            && session.resize(_picture.width, _picture.height, _bitrate, _pace)
-        {
-            self.planes.resize(_picture.width, _picture.height);
-            return true;
+        match self {
+            Self::Software { .. } => false,
+            #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+            Self::Nvidia(session) => {
+                session.resize(_picture.width, _picture.height, _bitrate, _pace)
+            }
         }
-        false
     }
-}
 
-impl Compressor {
     fn bitrate(&mut self, from: u32, to: u32) -> bool {
         match self {
             Self::Software { encoder, .. } => set_bitrate(encoder, from, to),
@@ -247,7 +236,8 @@ pub(crate) fn work(bitrate: u32, pace: Pace, output: &dyn Output, shared: &Share
         bitrate,
         pace,
         pictured_at: None,
-        running: None,
+        encoder: None,
+        planes: Planes::default(),
         region: None,
         lost: false,
         missing: false,
@@ -279,7 +269,8 @@ struct Worker<'a> {
     bitrate: u32,
     pace: Pace,
     pictured_at: Option<Instant>,
-    running: Option<Running>,
+    encoder: Option<Compressor>,
+    planes: Planes,
     region: Option<Region>,
     lost: bool,
     missing: bool,
@@ -308,7 +299,7 @@ impl Worker<'_> {
                     _ => break,
                 }
             } else {
-                if slot.key && self.running.is_some() {
+                if slot.key && self.encoder.is_some() {
                     break;
                 }
                 let wake = self.again.into_iter().chain(self.pass_at).min();
@@ -359,14 +350,11 @@ impl Worker<'_> {
             None if work.again || work.pass || work.asked => self.keep_bitrate(previous),
             None => return true,
         }
-        let Some(running) = self.running.as_mut() else {
+        let Some(encoder) = self.encoder.as_mut() else {
             return true;
         };
         let (data, key_frame) =
-            match running
-                .encoder
-                .encode(&running.planes, self.pace, key, self.bitrate, fresh)
-            {
+            match encoder.encode(&self.planes, self.pace, key, self.bitrate, fresh) {
                 Ok(frame) => frame,
                 Err(problem) => {
                     self.output
@@ -380,25 +368,28 @@ impl Worker<'_> {
 
     fn take(&mut self, picture: Pixels, changed: f64, previous: u32) -> Option<bool> {
         let bitrate = self.bitrate;
-        let fits = self.running.as_mut().is_some_and(|running| {
-            (running.planes.width, running.planes.height) == (picture.width, picture.height)
-                && (bitrate == previous || running.encoder.bitrate(previous, bitrate))
+        let resized = (self.planes.width, self.planes.height) != (picture.width, picture.height);
+        let ready = self.encoder.as_mut().is_some_and(|encoder| {
+            if resized {
+                encoder.resize(&picture, bitrate, self.pace)
+            } else {
+                bitrate == previous || encoder.bitrate(previous, bitrate)
+            }
         });
-        if !fits
-            && !self
-                .running
-                .as_mut()
-                .is_some_and(|running| running.resize(&picture, bitrate, self.pace))
-        {
-            // Release the old session first. Some drivers limit concurrent encoders.
-            self.running = None;
-            self.running = Running::start(picture.width, picture.height, bitrate, self.pace);
-            if self.running.is_none() {
+        if !ready {
+            // Some drivers limit simultaneous sessions. Drop the old encoder
+            // before opening another, retaining the conversion buffers.
+            self.encoder = None;
+            self.encoder = Compressor::start(&picture, bitrate, self.pace);
+            if self.encoder.is_none() {
                 self.output.failed("the encoder did not start".to_owned());
                 return None;
             }
         }
-        if let Err(error) = self.running.as_mut()?.planes.read(&picture.bgra) {
+        if resized {
+            self.planes.resize(picture.width, picture.height);
+        }
+        if let Err(error) = self.planes.read(&picture.bgra) {
             self.output
                 .failed(format!("the encoder could not convert a picture: {error}"));
             return None;
@@ -409,15 +400,15 @@ impl Worker<'_> {
         self.pass_at = self.cleanup.drawn(changed).then(|| Instant::now() + STILL);
         self.missing = true;
         // A resized session also starts a new sequence for the decoder.
-        Some(!fits)
+        Some(resized || !ready)
     }
 
     fn keep_bitrate(&mut self, previous: u32) {
         let bitrate = self.bitrate;
-        let Some(running) = self.running.as_mut().filter(|_| bitrate != previous) else {
+        let Some(encoder) = self.encoder.as_mut().filter(|_| bitrate != previous) else {
             return;
         };
-        if !running.encoder.bitrate(previous, bitrate) {
+        if !encoder.bitrate(previous, bitrate) {
             pixels::lock(self.shared).bitrate.get_or_insert(bitrate);
             self.bitrate = previous;
         }
