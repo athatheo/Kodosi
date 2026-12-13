@@ -56,6 +56,8 @@ pub(super) struct Session {
     config: NV_ENC_CONFIG,
     width: u32,
     height: u32,
+    // The session and its input planes keep this allocation across a resize.
+    maximum: (u32, u32),
     pitch: u32,
     fps: u32,
     frame: u64,
@@ -108,7 +110,7 @@ impl Session {
             let mut session = Box::new(Self {
                 api, handle, buffers: [Buffers::default(); 4],
                 config: params!(NV_ENC_CONFIG, ver.config_ver()),
-                width, height, pitch: 0, fps: 0, frame: 0,
+                width, height, maximum: (0, 0), pitch: 0, fps: 0, frame: 0,
                 _scope: scope, _primary: primary,
             });
             session.initialize(bitrate, pace.frame_rate())?;
@@ -175,10 +177,27 @@ impl Session {
         vui.transferCharacteristics = NV_ENC_VUI_TRANSFER_CHARACTERISTIC::BT709;
         vui.colourMatrix = NV_ENC_VUI_MATRIX_COEFFS::BT709;
 
-        self.configure(bitrate, fps)?;
+        let mut caps = params!(NV_ENC_CAPS_PARAM, ver.caps_param_ver(),
+            capsToQuery: NV_ENC_CAPS::SUPPORT_DYN_RES_CHANGE);
+        let mut supported = 0;
+        // SAFETY: The live session writes the answer into a local integer.
+        let status = unsafe { (api.nvEncGetEncodeCaps)(h, codec, &mut caps, &mut supported) };
+        if status == NVENCSTATUS::SUCCESS && supported == 1 {
+            // Round up to a small group of H.264 macroblocks. A small phone
+            // surface should not reserve four full desktop buffers.
+            let (w, h) = crate::LARGEST_ON_PROCESSOR;
+            if self.width <= w && self.height <= h {
+                self.maximum = (
+                    self.width.next_multiple_of(128).min(w),
+                    self.height.next_multiple_of(128).min(h),
+                );
+            }
+        }
+        self.configure(self.width, self.height, bitrate, fps)?;
         for buffers in &mut self.buffers {
             let mut input = params!(NV_ENC_CREATE_INPUT_BUFFER, ver.create_input_buffer_ver(),
-                width: self.width, height: self.height, bufferFmt: FORMAT);
+                width: self.width.max(self.maximum.0), height: self.height.max(self.maximum.1),
+                bufferFmt: FORMAT);
             let mut output = params!(
                 NV_ENC_CREATE_BITSTREAM_BUFFER,
                 ver.create_bitstream_buffer_ver()
@@ -195,16 +214,26 @@ impl Session {
         Some(())
     }
 
-    fn configure(&mut self, bitrate: u32, fps: u32) -> Option<()> {
-        if self.fps == fps && self.config.rcParams.averageBitRate == bitrate {
+    pub(super) fn resize(&mut self, width: usize, height: usize, bitrate: u32, pace: Pace) -> bool {
+        if width > self.maximum.0 as usize || height > self.maximum.1 as usize {
+            return false;
+        }
+        self.configure(width as u32, height as u32, bitrate, pace.frame_rate())
+            .is_some()
+    }
+
+    fn configure(&mut self, width: u32, height: u32, bitrate: u32, fps: u32) -> Option<()> {
+        let resized = (width, height) != (self.width, self.height);
+        if !resized && self.fps == fps && self.config.rcParams.averageBitRate == bitrate {
             return Some(());
         }
         let ver = self.api.created_with;
         self.config.rcParams = rate(ver, bitrate, fps);
         let mut init = params!(NV_ENC_INITIALIZE_PARAMS, ver.initialize_params_ver(),
             encodeGUID: NV_ENC_CODEC_H264_GUID, presetGUID: NV_ENC_PRESET_P2_GUID,
-            encodeWidth: self.width, encodeHeight: self.height,
-            darWidth: self.width, darHeight: self.height, frameRateNum: fps, frameRateDen: 1,
+            encodeWidth: width, encodeHeight: height,
+            maxEncodeWidth: self.maximum.0, maxEncodeHeight: self.maximum.1,
+            darWidth: width, darHeight: height, frameRateNum: fps, frameRateDen: 1,
             enablePTD: 1, tuningInfo: TUNING, encodeConfig: &raw mut self.config,
         );
         if self.fps == 0 {
@@ -213,8 +242,17 @@ impl Session {
         } else {
             let mut change = params!(NV_ENC_RECONFIGURE_PARAMS, ver.reconfigure_params_ver(),
                 reInitEncodeParams: init);
+            if resized {
+                change.set_resetEncoder(1);
+                change.set_forceIDR(1);
+            }
             // SAFETY: The same config stays alive through this call as well.
             check(unsafe { (self.api.nvEncReconfigureEncoder)(self.handle, &mut change) })?;
+        }
+        if resized {
+            self.width = width;
+            self.height = height;
+            self.pitch = 0;
         }
         self.fps = fps;
         Some(())
@@ -231,12 +269,13 @@ impl Session {
         if (planes.width, planes.height) != (self.width as usize, self.height as usize) {
             return None;
         }
-        self.configure(bitrate, pace.frame_rate())?;
+        self.configure(self.width, self.height, bitrate, pace.frame_rate())?;
         if fresh {
             self.buffers.rotate_left(1);
         }
         let Buffers { input, output } = self.buffers[0];
         let ver = self.api.created_with;
+        let key = key || self.pitch == 0;
         if fresh || self.pitch == 0 {
             let mut lock =
                 params!(NV_ENC_LOCK_INPUT_BUFFER, ver.lock_input_buffer_ver(), inputBuffer: input);
@@ -244,13 +283,13 @@ impl Session {
             // synchronously. No reference to the mapped data escapes the lock.
             unsafe {
                 check((self.api.nvEncLockInputBuffer)(self.handle, &mut lock))?;
-                let copied = upload(planes, lock.bufferDataPtr.cast(), lock.pitch as usize);
+                let rows = self.height.max(self.maximum.1) as usize;
+                let copied = upload(planes, lock.bufferDataPtr.cast(), lock.pitch as usize, rows);
                 check((self.api.nvEncUnlockInputBuffer)(self.handle, input))?;
                 copied?;
             }
             self.pitch = lock.pitch;
         }
-        let key = key || self.frame == 0;
         let mut pic = params!(NV_ENC_PIC_PARAMS, ver.pic_params_ver(),
             inputWidth: self.width, inputHeight: self.height, inputPitch: self.pitch,
             frameIdx: self.frame as u32, inputTimeStamp: self.frame, inputDuration: 1,
@@ -342,26 +381,26 @@ fn rate(ver: NvencApiVersion, bitrate: u32, fps: u32) -> NV_ENC_RC_PARAMS {
     rate
 }
 
-// SAFETY: dest must point to a writable, locked IYUV allocation of this picture's
-// dimensions. The chroma planes follow Y in U, V order at half the luma pitch.
-unsafe fn upload(planes: &Planes, mut dest: *mut u8, pitch: usize) -> Option<()> {
-    if dest.is_null() || pitch < planes.width {
+// SAFETY: dest must point to a locked IYUV buffer with the given pitch and
+// allocated row count. Resizing changes the visible area, not the plane offsets.
+unsafe fn upload(planes: &Planes, dest: *mut u8, pitch: usize, rows: usize) -> Option<()> {
+    if dest.is_null() || pitch < planes.width || rows < planes.height {
         return None;
     }
     let chroma = pitch.div_ceil(2);
-    for (src, width, stride) in [
-        (&planes.luma, planes.width, pitch),
-        (&planes.blue, planes.width / 2, chroma),
-        (&planes.red, planes.width / 2, chroma),
+    let u = pitch * rows;
+    let v = u + chroma * (rows / 2);
+    for (src, width, stride, mut offset) in [
+        (&planes.luma, planes.width, pitch, 0),
+        (&planes.blue, planes.width / 2, chroma, u),
+        (&planes.red, planes.width / 2, chroma, v),
     ] {
         let step = if width == stride { src.len() } else { width };
         for row in src.chunks_exact(step) {
-            // SAFETY: The validated stride covers this row, the source vectors are
-            // distinct from the driver allocation, and Planes holds an even picture.
-            unsafe {
-                ptr::copy_nonoverlapping(row.as_ptr(), dest, step);
-                dest = dest.add(if width == stride { step } else { stride });
-            }
+            // SAFETY: The visible rows fit the locked plane. The source vectors
+            // are distinct from the driver allocation and the dimensions are even.
+            unsafe { ptr::copy_nonoverlapping(row.as_ptr(), dest.add(offset), step) };
+            offset += stride;
         }
     }
     Some(())
@@ -429,6 +468,22 @@ mod tests {
         let blue = viewer.decode(&retry).unwrap().unwrap();
         assert_eq!(blue.dimensions(), (320, 180));
         assert!(blue.u()[0] > 200 && blue.v()[0] < 140);
+
+        if session.maximum != (0, 0) {
+            for (w, h) in [(288, 160), (320, 180)] {
+                assert!(session.resize(w, h, 5_000_000, Pace::Watching));
+                let mut resized = Planes::new(w, h);
+                resized.read(&[0, 0, 255, 255].repeat(w * h)).unwrap();
+                let (frame, key) = session
+                    .encode(&resized, Pace::Watching, false, 5_000_000, true)
+                    .unwrap();
+                assert!(key);
+                let mut joined = Decoder::new().unwrap();
+                let red = joined.decode(&frame).unwrap().unwrap();
+                assert_eq!(red.dimensions(), (w, h));
+                assert!(red.v()[0] > 200 && red.u()[0] < 140);
+            }
+        }
     }
 
     #[test]
@@ -440,15 +495,24 @@ mod tests {
         let mut buf = [0; 18];
         // SAFETY: The array fits two rows at pitch 6 and two chroma rows at pitch 3.
         unsafe {
-            assert!(upload(&planes, buf.as_mut_ptr(), 3).is_none());
-            assert!(upload(&planes, buf.as_mut_ptr(), 6).is_some());
+            assert!(upload(&planes, buf.as_mut_ptr(), 3, 2).is_none());
+            assert!(upload(&planes, buf.as_mut_ptr(), 6, 2).is_some());
             assert_eq!(
                 buf,
                 [1, 2, 3, 4, 0, 0, 5, 6, 7, 8, 0, 0, 9, 10, 0, 11, 12, 0]
             );
-            assert!(upload(&planes, buf.as_mut_ptr(), 4).is_some());
+            assert!(upload(&planes, buf.as_mut_ptr(), 4, 2).is_some());
             assert_eq!(buf[..12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
         }
+
+        let mut larger = [0; 36];
+        // SAFETY: Four rows of luma at pitch 6 and two rows of each chroma plane at pitch 3.
+        unsafe {
+            assert!(upload(&planes, larger.as_mut_ptr(), 6, 4).is_some());
+        }
+        assert_eq!(larger[..12], [1, 2, 3, 4, 0, 0, 5, 6, 7, 8, 0, 0]);
+        assert_eq!(larger[12..24], [0; 12]);
+        assert_eq!(larger[24..], [9, 10, 0, 0, 0, 0, 11, 12, 0, 0, 0, 0]);
     }
 
     #[test]

@@ -25,6 +25,7 @@ use crate::{
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 mod nvenc;
 
+#[derive(Default)]
 struct Planes {
     luma: Vec<u8>,
     blue: Vec<u8>,
@@ -35,14 +36,18 @@ struct Planes {
 
 impl Planes {
     fn new(width: usize, height: usize) -> Self {
+        let mut planes = Self::default();
+        planes.resize(width, height);
+        planes
+    }
+
+    fn resize(&mut self, width: usize, height: usize) {
         let chroma = (width / 2) * (height / 2);
-        Self {
-            luma: vec![16; width * height],
-            blue: vec![128; chroma],
-            red: vec![128; chroma],
-            width,
-            height,
-        }
+        self.width = width;
+        self.height = height;
+        self.luma.resize(width * height, 16);
+        self.blue.resize(chroma, 128);
+        self.red.resize(chroma, 128);
     }
 
     fn read(&mut self, bgra: &[u8]) -> Result<(), yuv::YuvError> {
@@ -110,6 +115,17 @@ impl Running {
             encoder: Compressor::Software { encoder, pace },
             planes,
         })
+    }
+
+    fn resize(&mut self, _picture: &Pixels, _bitrate: u32, _pace: Pace) -> bool {
+        #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+        if let Compressor::Nvidia(session) = &mut self.encoder
+            && session.resize(_picture.width, _picture.height, _bitrate, _pace)
+        {
+            self.planes.resize(_picture.width, _picture.height);
+            return true;
+        }
+        false
     }
 }
 
@@ -368,7 +384,12 @@ impl Worker<'_> {
             (running.planes.width, running.planes.height) == (picture.width, picture.height)
                 && (bitrate == previous || running.encoder.bitrate(previous, bitrate))
         });
-        if !fits {
+        if !fits
+            && !self
+                .running
+                .as_mut()
+                .is_some_and(|running| running.resize(&picture, bitrate, self.pace))
+        {
             // Release the old session first. Some drivers limit concurrent encoders.
             self.running = None;
             self.running = Running::start(picture.width, picture.height, bitrate, self.pace);
@@ -387,6 +408,7 @@ impl Worker<'_> {
         self.sharpening = Convergence::default();
         self.pass_at = self.cleanup.drawn(changed).then(|| Instant::now() + STILL);
         self.missing = true;
+        // A resized session also starts a new sequence for the decoder.
         Some(!fits)
     }
 
