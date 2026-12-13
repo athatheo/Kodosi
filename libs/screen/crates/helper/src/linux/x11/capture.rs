@@ -1,3 +1,4 @@
+use crate::common::Frames;
 use std::{
     ffi::c_void,
     os::fd::OwnedFd,
@@ -44,7 +45,7 @@ use crate::{
     common::png,
     linux::{
         capture::unpremultiplied,
-        frames::{self, Frames, LARGEST_POINTER},
+        frames::{self, LARGEST_POINTER},
         hand::Hand,
     },
 };

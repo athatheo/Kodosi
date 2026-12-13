@@ -1,9 +1,5 @@
-use std::{
-    ptr,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-};
+use std::{ptr, sync::Arc};
 
-use bytes::Bytes;
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{
     AllocAnyThread, DefinedClass, define_class, msg_send,
@@ -26,10 +22,10 @@ use objc2_screen_capture_kit::{
 };
 use screen::link::Source;
 use stream::Region;
-use stream_encode::{Encoder, Picture, Settings};
-use tokio::sync::mpsc;
+use stream_encode::Picture;
 
-use super::{completed, describe, item, rect, session::Event, sources::Content, value};
+use super::{completed, describe, item, rect, sources::Content, value};
+use crate::common::Frames;
 
 const QUEUE_DEPTH: isize = 6;
 const FRAME_RATE: i32 = 60;
@@ -221,59 +217,7 @@ fn configure(configuration: &SCStreamConfiguration) {
     }
 }
 
-pub(super) struct Frames {
-    pub(super) generation: u64,
-    encoding: Mutex<Encoding>,
-    events: mpsc::UnboundedSender<Event>,
-}
-
-struct Encoding {
-    encoder: Encoder,
-    settings: Settings,
-    display: Option<CGRect>,
-    fresh: bool,
-}
-
 impl Frames {
-    pub(super) fn new(
-        generation: u64,
-        settings: Settings,
-        say: mpsc::Sender<Bytes>,
-        events: mpsc::UnboundedSender<Event>,
-    ) -> Arc<Self> {
-        let sent = Arc::new(crate::common::Pictures {
-            generation,
-            failed: Event::Failed,
-            say,
-            events: events.clone(),
-        });
-        Arc::new(Self {
-            generation,
-            encoding: Mutex::new(Encoding {
-                encoder: Encoder::new(settings, sent),
-                settings,
-                display: None,
-                fresh: true,
-            }),
-            events,
-        })
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Encoding> {
-        self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn encode_as(&self, next: Settings) {
-        let Encoding {
-            encoder, settings, ..
-        } = &mut *self.lock();
-        crate::common::apply_settings(encoder, settings, next);
-    }
-
-    pub(super) fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
-        work(&mut self.lock().encoder);
-    }
-
     fn shows(&self, display: Option<CGRect>) {
         let mut encoding = self.lock();
         encoding.display = display;
@@ -315,7 +259,7 @@ impl Frames {
     }
 
     fn failed(&self, problem: String) {
-        drop(self.events.send(Event::Failed(self.generation, problem)));
+        self.output.failed(problem);
     }
 }
 

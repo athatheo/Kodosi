@@ -582,8 +582,7 @@ fn work(gate: &Arc<Gate>) {
 #[cfg(test)]
 mod tests {
     use std::{
-        sync::{Arc, Mutex},
-        thread,
+        sync::{Arc, mpsc},
         time::{Duration, Instant},
     };
 
@@ -597,24 +596,23 @@ mod tests {
     const WIDTH: usize = 320;
     const HEIGHT: usize = 240;
 
-    #[derive(Default)]
-    struct Frames(Mutex<Vec<Encoded>>);
+    type Frames = mpsc::Receiver<Result<Encoded, String>>;
 
-    impl Output for Frames {
+    impl Output for mpsc::Sender<Result<Encoded, String>> {
         fn frame(&self, frame: Encoded) -> bool {
-            self.0.lock().unwrap().push(frame);
-            true
+            self.send(Ok(frame)).is_ok()
         }
 
         fn failed(&self, problem: String) {
-            panic!("{problem}");
+            drop(self.send(Err(problem)));
         }
     }
 
-    impl Frames {
-        fn count(&self) -> usize {
-            self.0.lock().unwrap().len()
-        }
+    fn next(frames: &Frames) -> Encoded {
+        frames
+            .recv_timeout(Duration::from_secs(3))
+            .expect("no frame in time")
+            .unwrap()
     }
 
     fn picture(shift: usize) -> Vec<u8> {
@@ -629,14 +627,6 @@ mod tests {
             .collect()
     }
 
-    fn wait_for(frames: &Frames, count: usize) {
-        let until = Instant::now() + Duration::from_secs(3);
-        while frames.count() < count && Instant::now() < until {
-            thread::sleep(Duration::from_millis(5));
-        }
-        assert!(frames.count() >= count, "the encoder sent no frame in time");
-    }
-
     fn units(data: &[u8], codec: Codec) -> Vec<u8> {
         data.windows(5)
             .filter(|window| window[..4] == [0, 0, 0, 1])
@@ -647,42 +637,38 @@ mod tests {
             .collect()
     }
 
-    fn start(format: Format, bitrate: u32) -> (Arc<Frames>, Encoder) {
-        let frames = Arc::new(Frames::default());
+    fn start(format: Format, bitrate: u32) -> (Frames, Encoder) {
+        let (output, frames) = mpsc::channel();
         let encoder = Encoder::new(
             Settings {
                 format,
                 bitrate,
                 pace: Pace::Acting,
             },
-            Arc::clone(&frames) as Arc<dyn Output>,
+            Arc::new(output),
         );
         (frames, encoder)
     }
 
-    fn draw(encoder: &mut Encoder, frames: &Frames, pictures: usize) {
-        for index in 0..pictures {
-            encoder.encode(
-                Picture::Pixels {
-                    bgra: &picture(index * 8),
-                    width: WIDTH,
-                    height: HEIGHT,
-                },
-                None,
-                1.0,
-            );
-            wait_for(frames, frames.count() + 1);
-        }
-    }
-
     fn encode(format: Format, pictures: usize) -> Vec<Encoded> {
         let (frames, mut encoder) = start(format, 4_000_000);
-        draw(&mut encoder, &frames, pictures);
-        drop(encoder);
-        std::mem::take(&mut *frames.0.lock().unwrap())
+        (0..pictures)
+            .map(|index| {
+                encoder.encode(
+                    Picture::Pixels {
+                        bgra: &picture(index * 8),
+                        width: WIDTH,
+                        height: HEIGHT,
+                    },
+                    None,
+                    1.0,
+                );
+                next(&frames)
+            })
+            .collect()
     }
 
-    fn pending_frames() -> (Arc<Frames>, Encoder) {
+    fn pending_frames() -> (Frames, Encoder) {
         let (frames, encoder) = start(Format::default(), 8_000_000);
         {
             let mut slot = encoder.gate.lock();
@@ -745,15 +731,13 @@ mod tests {
     #[test]
     fn repair_uses_converted_pixels_without_holding_the_local_surface() {
         let a = surface();
-        let frames = Arc::new(Frames::default());
-        let mut video = Encoder::stills(Format::default(), Arc::clone(&frames) as Arc<dyn Output>);
+        let (output, frames) = mpsc::channel();
+        let mut video = Encoder::stills(Format::default(), Arc::new(output));
         video.encode(Picture::Pooled(&a), None, 1.0);
-        wait_for(&frames, 1);
+        assert_eq!(next(&frames).kind, FrameKind::Key);
         assert!(!a.is_in_use());
         video.want_key();
-        wait_for(&frames, 2);
-        let sent = frames.0.lock().unwrap();
-        assert_eq!(sent[1].kind, FrameKind::Key);
+        assert_eq!(next(&frames).kind, FrameKind::Key);
         assert!(!a.is_in_use());
     }
 
@@ -761,7 +745,7 @@ mod tests {
         let sample = (!dropped).then(|| Coded {
             key: true,
             mark: None,
-            data: b"picture".as_slice().into(),
+            data: number.to_le_bytes().to_vec().into(),
         });
         encoder
             .gate
@@ -769,23 +753,20 @@ mod tests {
     }
 
     #[test]
-    fn a_late_callback_cannot_publish_a_frame_skipped_by_the_encoder() {
-        let (frames, encoder) = pending_frames();
-        complete(&encoder, 2, false);
-        assert!(encoder.gate.lock().asked.is_empty());
-        complete(&encoder, 1, false);
-        assert_eq!(frames.count(), 1);
-    }
-
-    #[test]
-    fn dropping_a_new_submission_keeps_the_previous_frame_in_flight() {
-        let (frames, encoder) = pending_frames();
-        complete(&encoder, 2, true);
-        complete(&encoder, 2, true);
-        assert_eq!(encoder.gate.lock().asked.len(), 1);
-        complete(&encoder, 1, false);
-        assert_eq!(frames.count(), 1);
-        assert!(encoder.gate.lock().asked.is_empty());
+    fn only_a_delivered_picture_supersedes_an_earlier_submission() {
+        for dropped in [true, false] {
+            let (frames, encoder) = pending_frames();
+            complete(&encoder, 2, dropped);
+            // VideoToolbox can notify a drop synchronously and again by callback.
+            complete(&encoder, 2, dropped);
+            complete(&encoder, 1, false);
+            let expected: usize = if dropped { 1 } else { 2 };
+            assert_eq!(
+                &*frames.try_recv().unwrap().unwrap().data,
+                &expected.to_le_bytes()
+            );
+            assert!(frames.try_recv().is_err());
+        }
     }
 
     #[test]
@@ -806,15 +787,7 @@ mod tests {
         let buffer = std::ptr::NonNull::new(raw).unwrap();
         // SAFETY: the buffer was just created with a +1 retain count.
         let buffer = unsafe { CFRetained::from_raw(buffer) };
-        let frames = Arc::new(Frames::default());
-        let mut encoder = Encoder::new(
-            Settings {
-                format: Format::default(),
-                bitrate: 4_000_000,
-                pace: Pace::Acting,
-            },
-            Arc::clone(&frames) as Arc<dyn Output>,
-        );
+        let (frames, mut encoder) = start(Format::default(), 4_000_000);
         let region = Region {
             x: 100.0,
             y: 50.0,
@@ -822,8 +795,7 @@ mod tests {
             height: 120.0,
         };
         encoder.encode(Picture::Nv12(&buffer), Some(region), 1.0);
-        wait_for(&frames, 1);
-        let first = frames.0.lock().unwrap()[0].clone();
+        let first = next(&frames);
         assert_eq!(first.kind, FrameKind::Key);
         assert!(units(&first.data, Codec::H264).contains(&7));
         assert_eq!(first.region, Some(region));

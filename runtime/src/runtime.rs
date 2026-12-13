@@ -2028,21 +2028,18 @@ impl Runtime {
             .retain(|_, shown| !shown.lifetime.is_cancelled());
     }
 
-    fn entries(&self) -> Vec<SessionEntry> {
-        let mut entries = self
-            .remotes
-            .values()
-            .filter(|entry| !entry.dosi)
-            .cloned()
-            .collect::<Vec<_>>();
+    fn session_entries(&self) -> impl Iterator<Item = &SessionEntry> {
+        let entries = self.remotes.values().filter(|entry| !entry.dosi);
         #[cfg(feature = "host")]
-        entries.extend(self.local.values().map(|local| local.entry.clone()));
+        let entries = entries.chain(self.local.values().map(|local| &local.entry));
+        entries
+    }
+
+    fn entries(&self) -> Vec<SessionEntry> {
+        let mut entries: Vec<_> = self.session_entries().cloned().collect();
         entries.sort_by(|left, right| left.id.cmp(&right.id));
         self.order.sort(self.scope.user.as_deref(), &mut entries);
         for entry in &mut entries {
-            entry.attention = self.attention.signed(&entry.id);
-            entry.unread = self.unread.contains(&entry.id);
-            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
             show_program(entry);
         }
         entries
@@ -2087,15 +2084,10 @@ impl Runtime {
             }
         }
         self.attention
-            .retain(&entries.iter().map(|entry| entry.id.clone()).collect());
+            .retain(&entries.iter().map(|entry| entry.id.as_str()).collect());
         self.faces.follow(self.scope.user.as_deref(), &entries);
         if self.order.follow(self.scope.user.as_deref(), &entries) {
             self.order.sort(self.scope.user.as_deref(), &mut entries);
-        }
-        for entry in &mut entries {
-            entry.attention = self.attention.signed(&entry.id);
-            entry.unread = self.unread.contains(&entry.id);
-            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
         }
         #[cfg(feature = "host")]
         self.share_marks();
@@ -2160,7 +2152,12 @@ impl Runtime {
         self.publish_catalog();
     }
 
-    fn listing(&self, sessions: Vec<SessionEntry>) -> catalog::Listing {
+    fn listing(&self, mut sessions: Vec<SessionEntry>) -> catalog::Listing {
+        for entry in &mut sessions {
+            entry.attention = self.attention.signed(&entry.id);
+            entry.unread = self.unread.contains(&entry.id);
+            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
+        }
         catalog::Listing {
             user: self.scope.user.clone(),
             epoch: self.scope.epoch,

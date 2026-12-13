@@ -252,11 +252,11 @@ impl Attention {
         settles.chain(told_again).min()
     }
 
-    pub(super) fn retain(&mut self, ids: &BTreeSet<String>) {
-        self.kept.retain(|id, _| ids.contains(id));
-        self.reported.retain(|id, _| ids.contains(id));
-        self.local.retain(|id| ids.contains(id));
-        self.spinning.retain(|id, _| ids.contains(id));
+    pub(super) fn retain(&mut self, ids: &HashSet<&str>) {
+        self.kept.retain(|id, _| ids.contains(id.as_str()));
+        self.reported.retain(|id, _| ids.contains(id.as_str()));
+        self.local.retain(|id| ids.contains(id.as_str()));
+        self.spinning.retain(|id, _| ids.contains(id.as_str()));
     }
 
     pub(super) fn take_started(&mut self) -> Vec<(String, Waiting)> {

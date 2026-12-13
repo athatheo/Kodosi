@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
@@ -14,7 +14,7 @@ use fast_image_resize::{
 };
 use screen::link::Source;
 use stream::Region;
-use stream_encode::{Encoder, Picture, Settings};
+use stream_encode::Picture;
 use tokio::sync::{mpsc, oneshot};
 use windows::{
     Win32::{
@@ -46,6 +46,7 @@ use super::{
     session::Event,
     sources::{self, Screen},
 };
+use crate::common::Frames;
 
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const WAIT: u32 = 100;
@@ -809,56 +810,4 @@ fn signed(pixels: u32) -> i32 {
 
 fn unsigned(pixel: i32) -> u32 {
     u32::try_from(pixel).unwrap_or_default()
-}
-
-pub(super) struct Frames {
-    pub(super) generation: u64,
-    encoding: Mutex<Encoding>,
-}
-
-struct Encoding {
-    encoder: Encoder,
-    settings: Settings,
-}
-
-impl Frames {
-    pub(super) fn new(
-        generation: u64,
-        settings: Settings,
-        say: mpsc::Sender<Bytes>,
-        events: mpsc::UnboundedSender<Event>,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            generation,
-            encoding: Mutex::new(Encoding {
-                encoder: Encoder::new(
-                    settings,
-                    Arc::new(crate::common::Pictures {
-                        generation,
-                        say,
-                        events,
-                        failed: Event::Failed,
-                    }),
-                ),
-                settings,
-            }),
-        })
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Encoding> {
-        self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn encode_as(&self, next: Settings) {
-        let Encoding { encoder, settings } = &mut *self.lock();
-        crate::common::apply_settings(encoder, settings, next);
-    }
-
-    pub(super) fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
-        work(&mut self.lock().encoder);
-    }
-
-    fn encode(&self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
-        self.lock().encoder.encode(picture, region, changed);
-    }
 }

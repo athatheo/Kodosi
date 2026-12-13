@@ -1,3 +1,4 @@
+use crate::common::Frames;
 use std::{
     cell::RefCell,
     collections::{HashMap, hash_map::Entry},
@@ -33,7 +34,7 @@ use stream_encode::{Crop, Dmabuf, Imported, Picture};
 use tokio::sync::{mpsc, watch};
 
 use super::{
-    frames::{self, Frames, LARGEST_POINTER},
+    frames::{self, LARGEST_POINTER},
     hand::Hand,
     session::Event,
 };

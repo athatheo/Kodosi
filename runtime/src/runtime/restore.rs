@@ -188,16 +188,19 @@ impl Restore {
     }
 
     pub(super) fn unfinished(&self, saved: &Saved) -> Option<Unfinished> {
-        let line = saved.line.as_deref()?;
-        // attach_line reconnects to an independent process. Its work was
-        // never interrupted, even when the old host recorded it as busy.
-        if let Some((_, session)) = line.rsplit_once(" attach ")
-            && !session.is_empty()
-            && !session.contains(char::is_whitespace)
-        {
+        if !saved.busy {
             return None;
         }
-        saved.busy.then_some(if self.updated {
+        // An account can prefix the command with an environment assignment.
+        // Only Claude's own attach command reconnects to uninterrupted work.
+        let mut tail = saved.line.as_deref()?.rsplit(' ');
+        if matches!(
+            (tail.next(), tail.next(), tail.next()),
+            (Some(id), Some("attach"), Some(name)) if !id.is_empty() && name == Agent::Claude.program()
+        ) {
+            return None;
+        }
+        Some(if self.updated {
             Unfinished::Continue
         } else {
             Unfinished::Offer
@@ -399,7 +402,7 @@ pub(super) async fn agent_line(
     })
 }
 
-pub(super) fn attach_line(command: &str, session: &str) -> String {
+fn attach_line(command: &str, session: &str) -> String {
     let short = session.split('-').next().unwrap_or(session);
     format!("{command} attach {short}")
 }
@@ -722,7 +725,10 @@ mod tests {
     #[tokio::test]
     async fn an_update_only_continues_the_exact_saved_sessions_once() {
         let root = tempfile::tempdir().unwrap();
-        let session = busy_session();
+        let session = Saved {
+            line: Some("kodosi acp --resume abc -- tool attach abc".to_owned()),
+            ..busy_session()
+        };
         let mut host = Restore::load(root.path());
         host.save(vec![session.clone()]);
         host.finish(true).await;
@@ -730,7 +736,7 @@ mod tests {
         assert_eq!(restored.unfinished(&session), Some(Unfinished::Continue));
         let attached = Saved {
             line: Some(attach_line(
-                "claude",
+                "env 'CLAUDE_CONFIG_DIR=/accounts/work tree' claude",
                 "90e54ff0-6148-45ac-8631-db0debe78ccd",
             )),
             ..session.clone()

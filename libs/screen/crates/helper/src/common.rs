@@ -1,4 +1,7 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
@@ -82,13 +85,13 @@ impl Cursor {
     }
 }
 
-pub(crate) struct Pictures<E> {
-    pub generation: u64,
-    pub say: mpsc::Sender<Bytes>,
-    pub events: mpsc::UnboundedSender<E>,
-    pub failed: fn(u64, String) -> E,
+struct Pictures<E> {
+    generation: u64,
+    say: mpsc::Sender<Bytes>,
+    events: mpsc::UnboundedSender<E>,
+    failed: fn(u64, String) -> E,
     #[cfg(target_os = "linux")]
-    pub redraw: fn() -> E,
+    redraw: fn() -> E,
 }
 
 impl<E: Send + 'static> Output for Pictures<E> {
@@ -111,17 +114,91 @@ impl<E: Send + 'static> Output for Pictures<E> {
     }
 }
 
-pub(crate) fn apply_settings(encoder: &mut Encoder, previous: &mut Settings, next: Settings) {
-    if next.format != previous.format {
-        encoder.set_format(next.format);
+pub(crate) struct Frames {
+    pub(crate) generation: u64,
+    encoding: Mutex<Encoding>,
+    #[cfg(target_os = "macos")]
+    pub(crate) output: Arc<dyn Output>,
+}
+
+pub(crate) struct Encoding {
+    pub(crate) encoder: Encoder,
+    settings: Settings,
+    #[cfg(target_os = "macos")]
+    pub(crate) display: Option<objc2_core_foundation::CGRect>,
+    #[cfg(target_os = "macos")]
+    pub(crate) fresh: bool,
+}
+
+impl Frames {
+    pub(crate) fn new<E: Send + 'static>(
+        generation: u64,
+        settings: Settings,
+        say: mpsc::Sender<Bytes>,
+        events: mpsc::UnboundedSender<E>,
+        failed: fn(u64, String) -> E,
+        #[cfg(target_os = "linux")] redraw: fn() -> E,
+        #[cfg(target_os = "linux")] make: fn(Settings, Arc<dyn Output>) -> Encoder,
+    ) -> Arc<Self> {
+        let output: Arc<dyn Output> = Arc::new(Pictures {
+            generation,
+            say,
+            events,
+            failed,
+            #[cfg(target_os = "linux")]
+            redraw,
+        });
+        #[cfg(not(target_os = "linux"))]
+        let make = Encoder::new;
+        #[cfg(target_os = "macos")]
+        let saved = Arc::clone(&output);
+        let encoder = make(settings, output);
+        Arc::new(Self {
+            generation,
+            encoding: Mutex::new(Encoding {
+                encoder,
+                settings,
+                #[cfg(target_os = "macos")]
+                display: None,
+                #[cfg(target_os = "macos")]
+                fresh: true,
+            }),
+            #[cfg(target_os = "macos")]
+            output: saved,
+        })
     }
-    if next.bitrate != previous.bitrate {
-        encoder.set_bitrate(next.bitrate);
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Encoding> {
+        self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    if next.pace != previous.pace {
-        encoder.set_pace(next.pace);
+
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn encode(
+        &self,
+        picture: stream_encode::Picture<'_>,
+        region: Option<stream::Region>,
+        changed: f64,
+    ) {
+        self.lock().encoder.encode(picture, region, changed);
     }
-    *previous = next;
+
+    // A resize reuses the encoder. Compare against the latest live controls,
+    // including any rate or pace changes since the last capture request.
+    pub(crate) fn configure(&self, update: impl FnOnce(&mut Settings)) {
+        let mut current = self.lock();
+        let mut next = current.settings;
+        update(&mut next);
+        if next.format != current.settings.format {
+            current.encoder.set_format(next.format);
+        }
+        if next.bitrate != current.settings.bitrate {
+            current.encoder.set_bitrate(next.bitrate);
+        }
+        if next.pace != current.settings.pace {
+            current.encoder.set_pace(next.pace);
+        }
+        current.settings = next;
+    }
 }
 
 pub(crate) const fn lets_go(input: &Input) -> bool {

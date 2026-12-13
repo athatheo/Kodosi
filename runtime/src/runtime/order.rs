@@ -156,7 +156,7 @@ impl Order {
         moved
     }
 
-    pub(super) fn sort(&self, user: Option<&str>, entries: &mut Vec<SessionEntry>) {
+    pub(super) fn sort(&self, user: Option<&str>, entries: &mut [SessionEntry]) {
         let Some(places) = self
             .accounts
             .get(account(user))
@@ -179,19 +179,23 @@ impl Order {
         for (at, entry) in entries.iter().enumerate() {
             lists.entry(list_of(entry)).or_default().push(at);
         }
-        let mut order = (0..entries.len()).collect::<Vec<_>>();
-        for slots in lists.into_values() {
+        // Keep each group's slots in the sidebar. Move only the entries
+        // whose position actually changed, without rebuilding the catalog.
+        let mut destination = (0..entries.len()).collect::<Vec<_>>();
+        for slots in lists.into_values().filter(|slots| slots.len() > 1) {
             let mut members = slots.clone();
-            members.sort_by_cached_key(|at| (rank(&entries[*at]), *at));
-            for (slot, member) in slots.into_iter().zip(members) {
-                order[slot] = member;
+            members.sort_by_cached_key(|at| rank(&entries[*at]));
+            for (member, slot) in members.into_iter().zip(slots) {
+                destination[member] = slot;
             }
         }
-        let mut taken = std::mem::take(entries)
-            .into_iter()
-            .map(Some)
-            .collect::<Vec<_>>();
-        entries.extend(order.into_iter().filter_map(|at| taken[at].take()));
+        for at in 0..entries.len() {
+            while destination[at] != at {
+                let to = destination[at];
+                entries.swap(at, to);
+                destination.swap(at, to);
+            }
+        }
     }
 
     fn save(&mut self) {

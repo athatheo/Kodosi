@@ -334,9 +334,9 @@ impl Runtime {
                 session_id, face, ..
             } => {
                 let entry = self
-                    .entries()
-                    .into_iter()
-                    .find(|entry| entry.id == *session_id);
+                    .session_entries()
+                    .find(|entry| entry.id == *session_id)
+                    .cloned();
                 self.faces.pick(
                     self.scope.user.as_deref(),
                     session_id,

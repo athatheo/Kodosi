@@ -52,6 +52,12 @@ struct Newest {
     version: Option<String>,
 }
 
+impl Newest {
+    fn applies(&self, source: UpdateSource) -> bool {
+        self.at.elapsed() < NEWEST_LIFE && self.source == source
+    }
+}
+
 #[derive(PartialEq, Eq)]
 struct Program {
     file: PathBuf,
@@ -470,6 +476,16 @@ enum UpdateSource {
 }
 
 impl UpdateSource {
+    fn for_program(
+        agent: Agent,
+        program: Option<&Path>,
+        home: &Path,
+        installed: Option<&str>,
+    ) -> Self {
+        let route = program.map_or(InstallRoute::Native, detect_route);
+        Self::for_agent(agent, route, home, installed)
+    }
+
     fn for_agent(agent: Agent, route: InstallRoute, home: &Path, installed: Option<&str>) -> Self {
         match agent {
             Agent::Claude => Self::Claude(claude_channel(home)),
@@ -851,17 +867,11 @@ impl AgentManager {
         program: Option<&Path>,
         asked: bool,
     ) -> Option<String> {
-        let source = UpdateSource::for_agent(
-            agent,
-            program.map_or(InstallRoute::Native, detect_route),
-            home,
-            installed,
-        );
+        let source = UpdateSource::for_program(agent, program, home, installed);
         if !asked
             && let Some(newest) = self.known_newest().get(&agent)
-            && newest.at.elapsed() < NEWEST_LIFE
+            && newest.applies(source)
             && newest.installed.as_deref() == installed
-            && newest.source == source
         {
             return newest.version.clone();
         }
@@ -1012,11 +1022,26 @@ impl AgentManager {
         // leave the old executable first on PATH.
         let version = self.answer(home, &facts, agent, "--version").await;
         drop(launcher.refresh_catalog_from_facts(&facts).await);
-        if let Some(version) = version
-            && completed.previous.is_none_or(|previous| {
-                parse_version(agent, &version).is_some_and(|now| is_newer(agent, &previous, &now))
-            })
-        {
+        let installed = match (version, completed.previous) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(version), Some(previous)) => {
+                let now = parse_version(agent, &version);
+                if now.as_ref() == Some(&previous) {
+                    // Another updater can install the release shown in Machines
+                    // before we start. Only accept that exact target and channel.
+                    let program = facts.executable(agent.program());
+                    let source =
+                        UpdateSource::for_program(agent, program.as_deref(), home, Some(&previous));
+                    self.known_newest()
+                        .get(&agent)
+                        .is_some_and(|release| release.applies(source) && release.version == now)
+                } else {
+                    now.is_some_and(|now| is_newer(agent, &previous, &now))
+                }
+            }
+        };
+        if installed {
             return Ok(());
         }
         let message =
