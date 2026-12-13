@@ -353,7 +353,14 @@ pub(super) fn open_items(chat: &Chat) -> Vec<String> {
 }
 
 pub(super) fn stop_open(chat: &mut Chat) {
+    stop_except(chat, |_| false);
+}
+
+pub(super) fn stop_except(chat: &mut Chat, keep: impl Fn(&str) -> bool) {
     for item in open_items(chat) {
+        if keep(&item) {
+            continue;
+        }
         if chat.tool(&item).is_some() {
             chat.change_tool(&item, |tool| tool.state = ToolState::Stopped);
         } else {
