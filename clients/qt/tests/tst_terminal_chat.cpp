@@ -547,13 +547,14 @@ private slots:
         QCOMPARE(line(open.chat->lines(), QStringLiteral("now")).value(QStringLiteral("words")).toString(), QStringLiteral("retrying"));
         const auto check = [&open](bool live) {
             const auto lines = open.chat->lines();
-            QVERIFY(lines.size() >= 4);
+            const auto third = live ? 3 : 4;
+            QVERIFY(lines.size() > third);
             QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("I can help with that."));
             QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
             QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("The first sample is ready."));
-            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
+            QCOMPARE(lines.at(third).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
             QCOMPARE(lines.at(1).toMap().value(QStringLiteral("stepsCount")).toInt(), 2);
-            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
+            QCOMPARE(lines.at(third).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
             QCOMPARE(lines.at(2).toMap().value(QStringLiteral("live")).toBool(), live);
             QVERIFY(!lines.at(0).toMap().value(QStringLiteral("ends")).toBool());
             QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
@@ -564,10 +565,11 @@ private slots:
             next();
             check(false);
             const auto lines = open.chat->lines();
-            QCOMPARE(lines.size(), 5);
-            QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
-            QVERIFY(lines.at(4).toMap().value(QStringLiteral("ends")).toBool());
-            QVERIFY(!lines.at(4).toMap().value(QStringLiteral("worked")).toString().isEmpty());
+            QCOMPARE(lines.size(), 6);
+            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("middle:sources"));
+            QCOMPARE(lines.at(5).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
+            QVERIFY(lines.at(5).toMap().value(QStringLiteral("ends")).toBool());
+            QVERIFY(!lines.at(5).toMap().value(QStringLiteral("worked")).toString().isEmpty());
         }
         next();
         const auto stopped = open.chat->lines();

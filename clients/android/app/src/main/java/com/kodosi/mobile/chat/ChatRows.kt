@@ -46,7 +46,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                     return
                 }
                 // Public replies keep their place when a tool starts and when history is replayed.
-                val plan = if (ended) turn.indexOfLast { it.answers } else turn.lastIndex
+                val lastReply = if (ended) turn.indexOfLast { it.answers } else turn.lastIndex
                 val work = mutableListOf<ChatItem>()
                 var groups = 0
                 var group = 0
@@ -72,7 +72,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
                         is ChatBody.Tool -> {
                             val text = (body.tool.detail as? ChatToolDetail.Plan)?.text
-                            if (index != plan || body.tool.state == ChatToolState.ASKING || text.isNullOrEmpty()) {
+                            if (index != lastReply || body.tool.state == ChatToolState.ASKING || text.isNullOrEmpty()) {
                                 work += item
                                 continue
                             }
@@ -94,7 +94,8 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
                         is ChatBody.Sources -> {
                             if (body.sources.isEmpty()) continue
-                            if (ended) {
+                            val earlierReply = index < lastReply && turn.getOrNull(index - 1)?.answers == true
+                            if (ended && !earlierReply) {
                                 if (firstSource == null) firstSource = item
                                 citations += body.sources
                                 continue

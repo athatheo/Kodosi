@@ -597,12 +597,13 @@ class ChatFrameTest {
         val closed = next()
         assertNull(chat.view.value.now)
         assertEquals(closed, next())
-        val order = listOf("intro", "work.first", "middle", "work.third")
-        assertEquals(order, live.map { it.id })
-        assertEquals(order + "final", closed.map { it.id })
+        val first = listOf("intro", "work.first", "middle")
+        assertEquals(first + "work.third", live.map { it.id })
+        assertEquals(first + listOf("middle:sources", "work.third", "final"), closed.map { it.id })
         assertEquals(ChatRow.Kind.Answer("The first sample is ready.", true), live[2].kind)
         assertEquals(ChatRow.Kind.Answer("The first sample is ready.", false), closed[2].kind)
-        assertEquals(live.filterNot { it.id == "middle" }, closed.take(4).filterNot { it.id == "middle" })
+        assertEquals(live.take(2), closed.take(2))
+        assertEquals(live.last(), closed[4])
         assertEquals(ChatRow.Kind.Answer("I can help with that.", false), live.first().kind)
         assertEquals(
             ChatRow.Kind.Answer("Both checks are complete.", false, ChatRow.End(ms = 42000)),
