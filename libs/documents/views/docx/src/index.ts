@@ -3,8 +3,8 @@ import {
   type Area,
   areaOf,
   type Client,
+  clickedLink,
   followLink,
-  opensLink,
   type Person,
   type Pictures,
   type Sent,
@@ -384,12 +384,8 @@ class DocxEditor implements ViewEditor, Pictures {
 function followsLinks(): Plugin {
   return new Plugin({
     props: {
-      handleClick(view, position, event) {
-        if (!opensLink(event, view.editable)) return false;
-        const link = view.state.doc
-          .resolve(position)
-          .marks()
-          .find((mark) => mark.type.name === "link");
+      handleClick(view, _position, event) {
+        const link = clickedLink(view, event);
         if (!link) return false;
         followLink(link.attrs.href as string);
         return true;

@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { passesOn } from "./links";
+import { opensLink, passesOn } from "./links";
+
+test("a plain click edits link text, while read-only views and touch follow it", () => {
+  const click = { ctrlKey: false, metaKey: false };
+  expect(opensLink(click, true, false)).toBe(false);
+  expect(opensLink({ ...click, ctrlKey: true }, true, false)).toBe(true);
+  expect(opensLink({ ...click, metaKey: true }, true, false)).toBe(true);
+  expect(opensLink(click, false, false)).toBe(true);
+  expect(opensLink(click, true, true)).toBe(true);
+});
 
 test("a link goes to the host unless it would run in the page", () => {
   for (const address of [
