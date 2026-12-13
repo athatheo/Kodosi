@@ -737,12 +737,16 @@ async fn a_failed_local_save_keeps_the_draft_out_of_both_the_log_and_the_queue()
 }
 
 #[tokio::test]
-async fn a_computer_removed_while_offline_never_receives_the_restored_request() {
+async fn removing_a_computer_offline_keeps_its_failures_and_delivers_other_requests_in_order() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
+    let mut desk = Rig::shared(&server, user, "Desk");
     let mut phone = Phone::new(&server, user);
-    phone.submit("private request", &studio, false);
+    phone.submit("private one", &studio, false);
+    phone.submit("kept one", &desk, false);
+    phone.submit("private two", &studio, false);
+    phone.submit("kept two", &desk, false);
     phone.reject(true);
     server
         .lock()
@@ -751,10 +755,16 @@ async fn a_computer_removed_while_offline_never_receives_the_restored_request() 
         .remove(&studio.computer("Studio").device);
     phone.restart();
     phone.act(Viewer::retry_now);
-    assert!(phone.waiting().is_empty());
-    assert_eq!(people(&phone.items()), ["private request"]);
-    assert!(phone.items().iter().any(failed));
-    assert!(server.lock().unwrap().records.is_empty());
+    phone.restart();
+    assert_eq!(phone.items().iter().filter(|item| failed(item)).count(), 2);
+    let log = server.lock().unwrap().read(phone.device, 0);
+    let kept = desk.computer("Desk").device;
+    assert!(log.entries.iter().all(|entry| !matches!(
+        &entry.record, DosiRecord::Ask { computer, .. } if computer.device != kept
+    )));
+    desk.nudge();
+    desk.idle().await;
+    assert_eq!(people(&desk.items()), ["kept one", "kept two"]);
 }
 
 #[tokio::test]

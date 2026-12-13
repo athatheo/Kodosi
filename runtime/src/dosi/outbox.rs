@@ -92,10 +92,18 @@ impl Outbox {
         self.failed.iter()
     }
 
-    pub(super) fn failed(&mut self, failure: Failed) {
-        self.failed.push_back(failure);
-        self.failed.retain_back(MAX_WAITING);
-        self.checkpoint();
+    // A removed computer can own several queued turns. Commit the withdrawals
+    // and their notices together so recovery sees the same state as the chat.
+    pub(super) fn fail(&mut self, turns: &[String], failures: Vec<Failed>) {
+        let mut save = !failures.is_empty();
+        for turn in turns {
+            save |= self.forget(turn);
+        }
+        if save {
+            self.failed.extend(failures);
+            self.failed.retain_back(MAX_WAITING);
+            self.checkpoint();
+        }
     }
 
     pub(super) fn requests(&self) -> impl Iterator<Item = &DosiRecord> {
@@ -228,17 +236,13 @@ impl Outbox {
     }
 
     pub(super) fn confirmed(&mut self, turn: &str) -> bool {
-        self.retract(turn);
-        let Some(index) = self
-            .failed
-            .iter()
-            .position(|failed| failed.item.turn == turn)
-        else {
-            return false;
-        };
-        self.failed.remove(index);
-        self.checkpoint();
-        true
+        let count = self.failed.len();
+        self.failed.retain(|failed| failed.item.turn != turn);
+        let restored = self.failed.len() != count;
+        if self.forget(turn) || restored {
+            self.checkpoint();
+        }
+        restored
     }
 
     fn index(&self, turn: &str) -> Option<usize> {
@@ -265,13 +269,18 @@ impl Outbox {
 
     // A receipt or a removed device is authoritative even if storage is unavailable.
     pub(super) fn retract(&mut self, turn: &str) {
-        if let Some(index) = self.index(turn) {
-            let save = durable(&self.pending[index]);
-            self.remove(index);
-            if save {
-                self.checkpoint();
-            }
+        if self.forget(turn) {
+            self.checkpoint();
         }
+    }
+
+    fn forget(&mut self, turn: &str) -> bool {
+        let Some(index) = self.index(turn) else {
+            return false;
+        };
+        let save = durable(&self.pending[index]);
+        self.remove(index);
+        save
     }
 
     fn remove(&mut self, index: usize) {

@@ -13,6 +13,7 @@ use super::{
     DosiPage, DosiRecord, DosiRemote, SharedInstructions, SharedMemory,
     conversation::{self, Conversation},
     live,
+    outbox::Failed,
     shared::Shared,
     store::{Book, Marks, Store},
 };
@@ -974,41 +975,45 @@ impl Chat {
                 };
                 self.send_or_retry(write, out);
                 if let Some(DosiRecord::Ask { item, .. }) = rejected {
-                    self.failed_request(&item.turn, failure.message, out);
+                    self.fail_requests(&[item.turn], failure.message, out);
                 }
             }
         }
     }
 
-    fn failed_request(&mut self, turn: &str, reason: crate::text::Text, out: &mut Output) {
-        let Some(ask) = self
-            .asks
-            .iter_mut()
-            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)
-        else {
-            return;
-        };
-        ask.state = Asked::Failed;
-        let Some(conversation) = self.conversation.as_mut() else {
-            return;
-        };
-        let notice = DosiItem::failure(turn, &reason);
-        if let Some(item) = conversation.item(&ask.item).cloned() {
-            if !ask.spoken
-                && let Log::Shared(shared) = &mut self.log
-            {
-                shared.outbox.failed(super::outbox::Failed {
-                    conversation: conversation.id.clone(),
-                    item: item.clone(),
-                    notice: notice.clone(),
-                });
+    fn fail_requests(&mut self, turns: &[String], reason: crate::text::Text, out: &mut Output) {
+        let mut failures = Vec::new();
+        for turn in turns {
+            let Some(ask) = self
+                .asks
+                .iter_mut()
+                .find(|ask| ask.turn == *turn && ask.state == Asked::Waiting)
+            else {
+                continue;
+            };
+            ask.state = Asked::Failed;
+            let Some(conversation) = self.conversation.as_mut() else {
+                continue;
+            };
+            let notice = DosiItem::failure(turn, &reason);
+            if let Some(item) = conversation.item(&ask.item).cloned() {
+                if !ask.spoken {
+                    failures.push(Failed {
+                        conversation: conversation.id.clone(),
+                        item: item.clone(),
+                        notice: notice.clone(),
+                    });
+                }
+                conversation.show_failure(item, notice.clone());
+            } else {
+                conversation.place(notice.clone());
             }
-            conversation.show_failure(item, notice.clone());
-        } else {
-            conversation.place(notice.clone());
+            out.item(&notice);
+            out.snapshot = true;
         }
-        out.item(&notice);
-        out.snapshot = true;
+        if let Log::Shared(shared) = &mut self.log {
+            shared.outbox.fail(turns, failures);
+        }
     }
 
     pub(super) fn synced(
@@ -1118,8 +1123,8 @@ impl Chat {
             let write = shared.outbox.next();
             self.send_or_retry(write, out);
             if let Some(turn) = uncertain {
-                self.failed_request(
-                    &turn,
+                self.fail_requests(
+                    &[turn],
                     text!("Dosi could not confirm delivery. Check before sending again."),
                     out,
                 );
@@ -1250,9 +1255,12 @@ impl Chat {
             })
             .map(|ask| ask.turn.clone())
             .collect::<Vec<_>>();
-        for turn in removed {
-            self.retract(&turn);
-            self.failed_request(&turn, text!("Choose one of your computers for Dosi."), out);
+        if !removed.is_empty() {
+            self.fail_requests(
+                &removed,
+                text!("Choose one of your computers for Dosi."),
+                out,
+            );
         }
         for turn in strangers {
             self.withdrawn(&turn, out);
