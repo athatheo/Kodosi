@@ -134,17 +134,7 @@ impl State {
             .cloned()
     }
     pub(super) fn remove(&self, session: Uuid, token: &Arc<SubscriptionState>) {
-        let mut registry = lock(&self.subscriptions);
-        if registry
-            .entries
-            .get(&session)
-            .is_some_and(|entry| Arc::ptr_eq(entry, token))
-        {
-            registry.entries.remove(&session);
-        }
-        if !registry.sessions.contains(&session) && !registry.entries.contains_key(&session) {
-            registry.generations.remove(&session);
-        }
+        lock(&self.subscriptions).remove_if(session, |entry| Arc::ptr_eq(entry, token));
     }
     pub(super) fn callback<R>(
         &self,

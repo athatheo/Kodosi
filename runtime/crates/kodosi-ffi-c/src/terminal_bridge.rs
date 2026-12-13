@@ -173,21 +173,12 @@ pub unsafe extern "C" fn kodosi_terminal_disconnect(
         let Some(id) = (unsafe { text(subscription_id) }) else {
             return KODOSI_FFI_DESER_FAILED;
         };
-        let entry = {
-            let mut registry = lock(&instance.state.subscriptions);
-            if !registry
-                .entries
-                .get(&session)
-                .is_some_and(|s| s.matches(id, generation))
-            {
-                return KODOSI_FFI_STALE_SUBSCRIPTION;
-            }
-            registry.entries.remove(&session)
+        let entry = lock(&instance.state.subscriptions)
+            .remove_if(session, |entry| entry.matches(id, generation));
+        let Some(entry) = entry else {
+            return KODOSI_FFI_STALE_SUBSCRIPTION;
         };
-        if let Some(entry) = entry {
-            entry.retire();
-            instance.state.remove(session, &entry);
-        }
+        entry.retire();
         KODOSI_FFI_OK
     })
 }

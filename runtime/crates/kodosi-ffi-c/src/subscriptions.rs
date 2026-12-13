@@ -34,4 +34,21 @@ impl Subscriptions {
         self.generations
             .retain(|id, _| self.sessions.contains(id) || self.entries.contains_key(id));
     }
+
+    pub(super) fn remove_if(
+        &mut self,
+        session: Uuid,
+        matches: impl FnOnce(&Arc<SubscriptionState>) -> bool,
+    ) -> Option<Arc<SubscriptionState>> {
+        let std::collections::hash_map::Entry::Occupied(entry) = self.entries.entry(session) else {
+            return None;
+        };
+        if !matches(entry.get()) {
+            return None;
+        }
+        if !self.sessions.contains(&session) {
+            self.generations.remove(&session);
+        }
+        Some(entry.remove())
+    }
 }
