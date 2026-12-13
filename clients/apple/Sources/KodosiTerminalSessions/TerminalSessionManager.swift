@@ -10,8 +10,7 @@ public final class ManagedTerminalSession {
     public let renderer: TerminalRendererSession
     public let reflow = TerminalReflow()
     public let token: TerminalConnectionToken
-    public let resizeAuthority: TerminalResizeAuthorityCell
-    public let resizeDelivery: ResizeDeliveryState
+    let resizeDelivery = ResizeDeliveryState()
     public let runtimeIncarnationId: String
     var pendingResize: Task<Void, Never>?
     let controls = RuntimeEventInbox(maximumBytes: 4 * 1024 * 1024, maximumCount: 64)
@@ -22,14 +21,10 @@ public final class ManagedTerminalSession {
     init(
         renderer: TerminalRendererSession,
         token: TerminalConnectionToken,
-        resizeAuthority: TerminalResizeAuthorityCell,
-        resizeDelivery: ResizeDeliveryState,
         runtimeIncarnationId: String,
     ) {
         self.renderer = renderer
         self.token = token
-        self.resizeAuthority = resizeAuthority
-        self.resizeDelivery = resizeDelivery
         self.runtimeIncarnationId = runtimeIncarnationId
     }
 }
@@ -147,7 +142,6 @@ public final class TerminalSessionManager {
         resizeAuthorityBySession = resizeAuthority
         for (sessionId, managed) in sessions {
             let isAllowed = resizeAuthority[sessionId] == true
-            managed.resizeAuthority.update(isAllowed)
             if !isAllowed || previousResizeAuthority[sessionId] != isAllowed {
                 managed.reflow.cancel()
                 managed.resizeDelivery.reset()
@@ -219,12 +213,8 @@ public final class TerminalSessionManager {
 
     private func createSession(sessionId: String) -> ManagedTerminalSession {
         Logger.terminal.info("Creating terminal session for \(sessionId)")
-        let lastResize = ResizeDeliveryState()
         let token = TerminalConnectionToken()
         let runtimeIncarnationId = runtimeIncarnationsBySession[sessionId] ?? ""
-        let resizeAuthority = TerminalResizeAuthorityCell(
-            resizeAuthorityBySession[sessionId] == true,
-        )
         let inputFailure: @Sendable (TerminalInputFailure) -> Void = { [weak self, token] failure in
             guard token.isActive else { return }
             Task { @MainActor [weak self, token] in
@@ -283,8 +273,6 @@ public final class TerminalSessionManager {
         return ManagedTerminalSession(
             renderer: renderer,
             token: token,
-            resizeAuthority: resizeAuthority,
-            resizeDelivery: lastResize,
             runtimeIncarnationId: runtimeIncarnationId,
         )
     }
@@ -339,9 +327,10 @@ public final class TerminalSessionManager {
     private func deliverResize(
         _ viewport: TerminalViewport, to managed: ManagedTerminalSession, sessionId: String, surfaceGeneration: UInt64,
     ) {
+        guard resizeAuthorityBySession[sessionId] == true else { return }
         let resize = TerminalResizeContext(
             sessionId: sessionId, commandSink: commandSink, lastResize: managed.resizeDelivery,
-            resizeAuthority: managed.resizeAuthority, token: managed.token,
+            token: managed.token,
             runtimeIncarnationId: managed.runtimeIncarnationId, surfaceGeneration: surfaceGeneration,
         )
         if resize.deliver(viewport) {
