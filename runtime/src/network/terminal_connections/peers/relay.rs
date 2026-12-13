@@ -274,8 +274,13 @@ impl Peers {
             self.grants_notify.notify_waiters();
         }
     }
+}
 
-    fn close_relayed_stand_in(&self, stand_in: SocketAddr) {
+impl Bound {
+    fn forget_route(&self, allocation: [u8; ALLOCATION]) {
+        let Some(stand_in) = self.socket.forget_route(allocation) else {
+            return;
+        };
         if let Ok(dialed) = self.dialed.lock() {
             for joined in dialed
                 .values()
@@ -294,7 +299,9 @@ impl Peers {
             }
         }
     }
+}
 
+impl Peers {
     pub(crate) fn forget_relayed(self: &Arc<Self>, pipe: Uuid) {
         let Some(gone) = self
             .grants
@@ -319,10 +326,8 @@ impl Peers {
             return;
         }
         if let Ok(bound) = self.bound.try_lock() {
-            if let Some(bound) = bound.as_ref()
-                && let Some(stand_in) = bound.socket.forget_route(gone.allocation)
-            {
-                self.close_relayed_stand_in(stand_in);
+            if let Some(bound) = bound.as_ref() {
+                bound.forget_route(gone.allocation);
             }
             return;
         }
@@ -338,24 +343,10 @@ impl Peers {
             if still_used {
                 return;
             }
-            let stand_in = peers
-                .bound
-                .lock()
-                .await
-                .as_ref()
-                .and_then(|bound| bound.socket.forget_route(allocation));
-            if let Some(stand_in) = stand_in {
-                peers.close_relayed_stand_in(stand_in);
+            if let Some(bound) = peers.bound.lock().await.as_ref() {
+                bound.forget_route(allocation);
             }
         });
-    }
-
-    pub(super) async fn routed(&self, stand_in: SocketAddr) -> bool {
-        self.bound
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|bound| bound.socket.bound(stand_in).is_some())
     }
 
     pub(crate) fn relays(&self) -> bool {
@@ -374,14 +365,14 @@ impl Peers {
         };
         let stand_in = bound.socket.stand_in_of(allocation);
         let in_use = stand_in.is_some()
-            && (self.dialed.lock().is_ok_and(|dialed| {
+            && (bound.dialed.lock().is_ok_and(|dialed| {
                 dialed
                     .values()
                     .any(|joined| joined.open() && joined.stand_in == stand_in)
             }) || {
                 #[cfg(feature = "host")]
                 {
-                    self.arrived.lock().is_ok_and(|arrived| {
+                    bound.arrived.lock().is_ok_and(|arrived| {
                         arrived
                             .values()
                             .any(|joined| joined.open() && joined.stand_in == stand_in)
@@ -407,7 +398,9 @@ impl Peers {
             }
             notified.await;
         };
-        let server = self.relay_server().await?;
+        let relay = self.relay.lock().ok()?.clone()?;
+        let [ipv4, ipv6] = bound.servers(&relay).await;
+        let server = ipv4.or(ipv6)?;
         Some(bound.socket.route(&grant, server))
     }
 
@@ -426,31 +419,6 @@ impl Peers {
                 return None;
             }
         }
-    }
-
-    async fn relay_server(&self) -> Option<SocketAddr> {
-        let relay = self.relay.lock().ok()?.clone()?;
-        if let Ok(cached) = self.relay_address.lock()
-            && let Some((host, at, address)) = cached.as_ref()
-            && *host == relay
-            && at.elapsed() < RELAY_DNS_KEPT
-        {
-            return Some(*address);
-        }
-        let found = tokio::time::timeout(STUN_WAIT, tokio::net::lookup_host(relay.as_str()))
-            .await
-            .ok()?
-            .ok()?
-            .collect::<Vec<_>>();
-        let chosen = found
-            .iter()
-            .find(|address| address.is_ipv4())
-            .or_else(|| found.first())
-            .copied()?;
-        if let Ok(mut cached) = self.relay_address.lock() {
-            *cached = Some((relay, tokio::time::Instant::now(), chosen));
-        }
-        Some(chosen)
     }
 }
 
@@ -485,7 +453,7 @@ impl Demux {
         self.relays.lock().ok()?.remove(allocation)
     }
 
-    fn bound(&self, stand_in: SocketAddr) -> Option<bool> {
+    pub(super) fn bound(&self, stand_in: SocketAddr) -> Option<bool> {
         self.relays.lock().ok()?.bound(stand_in)
     }
 }

@@ -953,6 +953,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_shared_subnet_alone_cannot_confirm_a_known_public_address() {
+        let (mut runtime, _root) = computers();
+        let public = "198.51.100.14".to_owned();
+        let report = |runtime: &mut Runtime, device: &str| {
+            runtime
+                .wakes
+                .accounts
+                .get_mut("owner")
+                .unwrap()
+                .get_mut(device)
+                .unwrap()
+                .details
+                .public = Some(public.clone());
+        };
+        report(&mut runtime, "desk");
+        assert!(runtime.rouse("desk", false).is_err());
+        runtime.hosts_heard(&json!(["desk", "helper"]));
+        let warning = |runtime: &Runtime| {
+            runtime
+                .computers()
+                .into_iter()
+                .find(|power| power.device_id == "desk")
+                .unwrap()
+                .sleep_warning
+        };
+        assert!(warning(&runtime).is_some());
+        report(&mut runtime, "helper");
+        assert!(warning(&runtime).is_none());
+        runtime.hosts_heard(&json!(["helper"]));
+        assert!(runtime.rouse("desk", false).is_ok());
+    }
+
+    #[tokio::test]
     async fn losing_approval_cancels_pending_signals_before_the_worker_starts() {
         for removed in [true, false] {
             let (mut runtime, _root) = computers();

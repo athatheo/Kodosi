@@ -409,6 +409,31 @@ async fn a_channel_keeps_its_session_while_its_route_moves() {
 }
 
 #[cfg(feature = "host")]
+#[tokio::test(start_paused = true)]
+async fn a_viewer_offers_its_new_path_before_the_old_network_answers() {
+    use super::super::channel::tests::channel_keys;
+
+    let peers = Peers::on_loopback(Arc::new(channel_keys(&DeviceKeys::generate().unwrap())));
+    let ((_, paths), _host, _service) = routes();
+    let mut finder = Finder::viewer(
+        Some(Arc::clone(&peers)),
+        paths,
+        (
+            DeviceKeys::generate().unwrap().signing_public().to_vec(),
+            Uuid::now_v7(),
+            true,
+        ),
+        Arc::new(Link::default()),
+    );
+    assert!(matches!(finder.next().await, Some(Frame::PathOffer { .. })));
+    peers.network_changed();
+    assert!(matches!(
+        tokio::time::timeout(ANSWER_WAIT, finder.next()).await,
+        Ok(Some(Frame::PathOffer { .. }))
+    ));
+}
+
+#[cfg(feature = "host")]
 #[tokio::test]
 async fn two_finders_take_a_view_straight_and_its_channel_goes_on_over_the_lane() {
     use super::super::channel::{Channel, tests::channel_keys};
@@ -449,7 +474,12 @@ async fn two_finders_take_a_view_straight_and_its_channel_goes_on_over_the_lane(
                     hosted.send(&frame).await.unwrap();
                 }
                 frame = hosted.receive() => host_finder.heard(frame.unwrap().unwrap().0),
-                frame = view.receive() => viewer_finder.heard(frame.unwrap().unwrap().0),
+                frame = view.receive() => {
+                    // The relay delivers a previous empty answer and then the
+                    // fresh one before the finder gets another turn.
+                    viewer_finder.heard(Frame::PathAnswer { addresses: Vec::new() });
+                    viewer_finder.heard(frame.unwrap().unwrap().0);
+                }
             }
         }
     })
