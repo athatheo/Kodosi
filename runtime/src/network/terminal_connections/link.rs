@@ -15,7 +15,7 @@ const SEND: Duration = Duration::from_secs(10);
 const PRESENCE_REFRESH: Duration = Duration::from_secs(crate::protocol::PRESENCE_REFRESH_SECONDS);
 const WAITING_FRAMES: usize = 256;
 const PIPE_WAITING_BYTES: usize = 16 * 1024 * 1024;
-const PIPE_ID: usize = 16;
+pub(super) const PIPE_ID: usize = 16;
 const SILENCE: Duration = Duration::from_secs(45);
 const LINK_WAIT: Duration = Duration::from_secs(10);
 const WAKE_CHECK: Duration = Duration::from_secs(2);
@@ -40,7 +40,7 @@ pub(crate) enum HostEvent {
 }
 
 enum Incoming {
-    Data(Vec<u8>),
+    Data(Bytes),
     Closed(Option<Error>),
 }
 
@@ -201,7 +201,7 @@ impl Transport for Pipe {
         }
     }
 
-    async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
+    async fn receive(&mut self) -> Result<Option<Bytes>> {
         match self.incoming.recv().await {
             Some(Incoming::Data(bytes)) => {
                 self.waiting.fetch_sub(bytes.len(), Ordering::AcqRel);
@@ -541,7 +541,7 @@ impl Link {
             > PIPE_WAITING_BYTES
             || route
                 .incoming
-                .send(Incoming::Data(payload.to_vec()))
+                .send(Incoming::Data(Bytes::copy_from_slice(payload)))
                 .is_err()
         {
             shared.routes.remove(&id);

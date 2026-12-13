@@ -4,8 +4,9 @@ use std::{
     time::Duration,
 };
 
-use super::wire::Frame;
+use super::{link, route, wire::Frame};
 use crate::network::{Error, Result, invalid, untrusted};
+use bytes::Bytes;
 use rustls::{
     ClientConfig, ClientConnection, Connection, DigitallySignedStruct, HandshakeKind,
     SignatureScheme,
@@ -34,7 +35,9 @@ use rustls::{
 };
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
-const MESSAGE_BYTES: usize = 64 * 1024;
+// Leave space for both envelopes so a full relay message fits a 64 KiB buffer.
+const MESSAGE_BYTES: usize = 64 * 1024 - link::PIPE_ID - route::DATA_HEADER;
+const MAX_RECEIVED_BYTES: usize = 128 * 1024;
 const KEY_FRAMES: u64 = 1 << 24;
 const KEY_AGE: Duration = Duration::from_hours(1);
 const DEVICE_KEY_BYTES: usize = 1952;
@@ -49,7 +52,7 @@ pub(super) trait Transport: Send {
         &self,
         bytes: &'a mut Option<Vec<u8>>,
     ) -> impl Future<Output = Result<()>> + Send + use<'a, Self>;
-    fn receive(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send;
+    fn receive(&mut self) -> impl Future<Output = Result<Option<Bytes>>> + Send;
 }
 
 pub(super) struct Channel<T> {
@@ -254,7 +257,7 @@ impl<T: Transport> Channel<T> {
     }
 
     fn absorb(&mut self, mut bytes: &[u8]) -> Result<()> {
-        if bytes.len() > MESSAGE_BYTES * 2 {
+        if bytes.len() > MAX_RECEIVED_BYTES {
             return Err(invalid("Terminal channel message exceeds its bound."));
         }
         while !bytes.is_empty() {
@@ -514,7 +517,6 @@ impl ClientCertVerifier for DeviceKey {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use bytes::Bytes;
     use tokio::sync::mpsc;
 
     pub(in crate::network::terminal_connections) fn noise(length: usize) -> Vec<u8> {
@@ -573,8 +575,8 @@ pub(super) mod tests {
             }
         }
 
-        async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
-            Ok(self.incoming.recv().await)
+        async fn receive(&mut self) -> Result<Option<Bytes>> {
+            Ok(self.incoming.recv().await.map(Bytes::from))
         }
     }
 

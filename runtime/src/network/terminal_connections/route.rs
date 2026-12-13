@@ -1,5 +1,6 @@
 use std::{collections::VecDeque, net::SocketAddr, sync::atomic::AtomicUsize};
 
+use bytes::Buf as _;
 use tokio::sync::watch;
 
 use super::{
@@ -13,6 +14,7 @@ use super::{
 pub(super) mod tests;
 
 const DATA: u8 = 0;
+pub(super) const DATA_HEADER: usize = 1 + 2 * size_of::<u64>();
 const ACK: u8 = 1;
 const RESUME: u8 = 2;
 const SENDING: usize = 64;
@@ -49,7 +51,7 @@ enum Carrier {
 }
 
 enum Incoming {
-    Data(Vec<u8>),
+    Data(Bytes),
     Closed(Option<Error>),
 }
 
@@ -92,6 +94,7 @@ impl Route {
                 next: 1,
                 unacknowledged: VecDeque::new(),
                 unacknowledged_bytes: 0,
+                replay: 0,
                 progress: now,
                 delivered: 0,
                 told: 0,
@@ -137,7 +140,7 @@ impl Transport for Route {
         }
     }
 
-    async fn receive(&mut self) -> Result<Option<Vec<u8>>> {
+    async fn receive(&mut self) -> Result<Option<Bytes>> {
         match self.incoming.recv().await {
             Some(Incoming::Data(bytes)) => {
                 self.waiting.fetch_sub(bytes.len(), Ordering::AcqRel);
@@ -194,6 +197,8 @@ struct Actor<R> {
     next: u64,
     unacknowledged: VecDeque<(u64, Vec<u8>)>,
     unacknowledged_bytes: usize,
+    // The tail still to resend on a new path. No new records enter until it drains.
+    replay: usize,
     progress: tokio::time::Instant,
     delivered: u64,
     told: u64,
@@ -226,14 +231,20 @@ impl<R: Transport> Actor<R> {
                 biased;
                 Some(lane) = self.attached.recv() => self.attach(lane).await?,
                 message = self.relay.receive() => match message? {
-                    Some(message) => self.heard(Carrier::Relay, &message).await?,
+                    Some(message) => self.heard(Carrier::Relay, message).await?,
                     None => return Ok(()),
                 },
                 message = next_on(&mut self.lane) => match message {
-                    Some(message) => self.heard(Carrier::Lane, &message).await?,
+                    Some(message) => self.heard(Carrier::Lane, message.into()).await?,
                     None => self.lane_lost = true,
                 },
-                payload = self.outgoing.recv(), if !self.held && self.closing.is_none() => match payload {
+                () = std::future::ready(()), if !self.held && self.replay > 0 => {
+                    let (sequence, payload) = &self.unacknowledged[self.unacknowledged.len() - self.replay];
+                    let message = data(*sequence, self.delivered, payload);
+                    self.replay -= 1;
+                    self.send_record(message).await?;
+                }
+                payload = self.outgoing.recv(), if !self.held && self.replay == 0 && self.closing.is_none() => match payload {
                     Some(payload) => self.send(payload).await?,
                     None if self.delivers_on_lane() => self.closing = Some(tokio::time::Instant::now()),
                     None => {
@@ -273,7 +284,7 @@ impl<R: Transport> Actor<R> {
         Ok(())
     }
 
-    async fn heard(&mut self, from: Carrier, message: &[u8]) -> Result<()> {
+    async fn heard(&mut self, from: Carrier, message: Bytes) -> Result<()> {
         let resume = self.accept(message)?;
         self.respond(from, resume).await
     }
@@ -289,25 +300,26 @@ impl<R: Transport> Actor<R> {
 
     // Route changes and replies must wait for the current write to finish.
     // Ordered input can be delivered immediately, even with no outbound credit.
-    fn accept(&mut self, message: &[u8]) -> Result<Option<u64>> {
-        let Some((&kind, rest)) = message.split_first() else {
-            return Err(broken());
-        };
-        match kind {
+    fn accept(&mut self, mut message: Bytes) -> Result<Option<u64>> {
+        match message.try_get_u8().map_err(|_| broken())? {
             DATA => {
-                let (sequence, acknowledged, payload) = data_parts(rest).ok_or_else(broken)?;
+                let sequence = message.try_get_u64().map_err(|_| broken())?;
+                let acknowledged = message.try_get_u64().map_err(|_| broken())?;
+                if message.is_empty() {
+                    return Err(broken());
+                }
                 self.acknowledge(acknowledged);
                 if sequence == self.delivered + 1 {
                     self.delivered = sequence;
-                    self.deliver(payload.to_vec())?;
+                    self.deliver(message)?;
                     self.ack_at
                         .get_or_insert_with(|| tokio::time::Instant::now() + ACK_AFTER);
                 } else if sequence > self.delivered + 1 {
                     return Err(broken());
                 }
             }
-            ACK => self.acknowledge(number(rest)?),
-            RESUME => return Ok(Some(number(rest)?)),
+            ACK => self.acknowledge(number(&message)?),
+            RESUME => return Ok(Some(number(&message)?)),
             _ => return Err(broken()),
         }
         Ok(None)
@@ -318,17 +330,9 @@ impl<R: Transport> Actor<R> {
         if self.proposed != Some(from) {
             self.write(from, numbered(RESUME, self.delivered)).await?;
             self.told = self.delivered;
+            self.ack_at = None;
         }
-        let again = self
-            .unacknowledged
-            .iter()
-            .map(|(sequence, payload)| data(*sequence, self.delivered, payload))
-            .collect::<Vec<_>>();
-        for message in again {
-            self.write(from, message).await?;
-        }
-        self.told = self.delivered;
-        self.ack_at = None;
+        self.replay = self.unacknowledged.len();
         self.sending = from;
         self.proposed = None;
         self.held = false;
@@ -365,6 +369,11 @@ impl<R: Transport> Actor<R> {
         }
         let message = data(sequence, self.delivered, &payload);
         self.unacknowledged.push_back((sequence, payload));
+        self.send_record(message).await
+    }
+
+    // Keep processing input during backpressure, including when reconnecting.
+    async fn send_record(&mut self, message: Vec<u8>) -> Result<()> {
         self.told = self.delivered;
         self.ack_at = None;
         if self.sending == Carrier::Relay {
@@ -380,7 +389,7 @@ impl<R: Transport> Actor<R> {
                     }
                     incoming = self.relay.receive() => {
                         let message = incoming?.ok_or(Error::Closed)?;
-                        if let Some(resume) = self.accept(&message)? {
+                        if let Some(resume) = self.accept(message)? {
                             sending.await?;
                             return self.respond(Carrier::Relay, Some(resume)).await;
                         }
@@ -404,7 +413,7 @@ impl<R: Transport> Actor<R> {
                     result = &mut sending => break result,
                     incoming = lane.reader.recv() => {
                         let Some(incoming) = incoming else { break Ok(Err(Error::Closed)) };
-                        resume = self.accept(&incoming)?;
+                        resume = self.accept(incoming.into())?;
                         if resume.is_some() {
                             break sending.await;
                         }
@@ -459,6 +468,7 @@ impl<R: Transport> Actor<R> {
             advanced = true;
         }
         if advanced {
+            self.replay = self.replay.min(self.unacknowledged.len());
             self.progress = tokio::time::Instant::now();
         }
     }
@@ -468,7 +478,7 @@ impl<R: Transport> Actor<R> {
             && (self.held || self.sending == Carrier::Lane || self.proposed == Some(Carrier::Lane))
     }
 
-    fn deliver(&self, payload: Vec<u8>) -> Result<()> {
+    fn deliver(&self, payload: Bytes) -> Result<()> {
         if self.closing.is_some() {
             return Ok(());
         }
@@ -580,7 +590,7 @@ fn broken() -> Error {
 }
 
 fn data(sequence: u64, acknowledged: u64, payload: &[u8]) -> Vec<u8> {
-    let mut message = Vec::with_capacity(17 + payload.len());
+    let mut message = Vec::with_capacity(DATA_HEADER + payload.len());
     message.push(DATA);
     message.extend_from_slice(&sequence.to_be_bytes());
     message.extend_from_slice(&acknowledged.to_be_bytes());
@@ -593,16 +603,6 @@ fn numbered(kind: u8, number: u64) -> Vec<u8> {
     message.push(kind);
     message.extend_from_slice(&number.to_be_bytes());
     message
-}
-
-fn data_parts(rest: &[u8]) -> Option<(u64, u64, &[u8])> {
-    let (sequence, rest) = rest.split_first_chunk::<8>()?;
-    let (acknowledged, payload) = rest.split_first_chunk::<8>()?;
-    Some((
-        u64::from_be_bytes(*sequence),
-        u64::from_be_bytes(*acknowledged),
-        payload,
-    ))
 }
 
 fn number(rest: &[u8]) -> Result<u64> {
