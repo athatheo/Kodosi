@@ -113,7 +113,6 @@ pub enum ToClient {
         id: String,
         name: String,
         can_edit: bool,
-        #[serde(default)]
         recovery: bool,
         epoch: u64,
         rev: Rev,

@@ -48,12 +48,9 @@ class TalkModelsTest {
     }
 
     @Test
-    fun anExistingInstallNeedsNoAdditionalSpaceAndShortReadsNeverReplaceIt() {
-        // Older builds used the same pin digest and extracted the lock beside the models.
-        val existing = File(temporary.root, "4bf5122f344554c5").apply { mkdir() }
-        for ((name, bytes) in assets) {
-            if (name != "TalkModels.sizes") File(existing, name).writeBytes(bytes)
-        }
+    fun shortReadsNeverReplaceAnExistingInstallOrLeavePartialFiles() {
+        val existing = prepare()
+        opened.clear()
         assertEquals(existing, prepare())
         assertEquals(listOf("TalkModels.lock", "TalkModels.sizes"), opened)
         val voice = File(existing, "voice")

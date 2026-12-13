@@ -67,8 +67,9 @@ impl Layer {
                 }
             }
         }
-        if let Some(surface) = self.surface.as_mut() {
-            surface.paint(pixels, rows);
+        if let Some(surface) = self.surface.as_mut()
+            && surface.paint(pixels, rows)
+        {
             // Send after the release store. The link keeps only the latest
             // notification per window, including a resize that overtakes it.
             self.link.send(&FromEngine::Layer {
@@ -141,9 +142,11 @@ impl Surface {
         })
     }
 
-    fn paint(&mut self, pixels: &[u8], rows: Range<usize>) {
+    fn paint(&mut self, pixels: &[u8], rows: Range<usize>) -> bool {
         let bytes = self.size.0 * self.size.1 * 4;
-        assert_eq!(pixels.len(), bytes);
+        if pixels.len() != bytes {
+            return false;
+        }
         // SAFETY: the header remains initialized and mapped for the lifetime of self.
         let header = unsafe { self.mapping.view.cast::<Header>().as_ref() };
         let generation = header.generation.load(Ordering::Relaxed).wrapping_add(1);
@@ -183,6 +186,7 @@ impl Surface {
             Ordering::Relaxed,
         );
         header.generation.store(generation, Ordering::Release);
+        true
     }
 }
 
@@ -318,7 +322,7 @@ mod tests {
                 surface.previous = None;
             }
             image[row * 64] = u8::try_from(row).unwrap();
-            surface.paint(&image, row..row + 1);
+            assert!(surface.paint(&image, row..row + 1));
             // SAFETY: this test owns the mapping and checks the published slot before writing again.
             let header = unsafe { surface.mapping.view.cast::<Header>().as_ref() };
             let slot = header.generation.load(Ordering::Acquire) as usize & 1;

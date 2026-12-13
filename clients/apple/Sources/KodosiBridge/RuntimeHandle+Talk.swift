@@ -28,8 +28,11 @@
         func talkPlay(through speaker: any TalkSpeaker) -> Bool {
             // The runtime calls only while it runs, and this object lives longer than its runtime.
             let userdata = Unmanaged.passUnretained(self).toOpaque()
+            talkSpeaker.current = speaker
             let registered = talk("play") { kodosi_talk_play($0, Self.onTalkSound, userdata) }
-            talkSpeaker.current = registered ? speaker : nil
+            if !registered {
+                talkSpeaker.current = nil
+            }
             return registered
         }
 

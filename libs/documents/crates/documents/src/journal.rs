@@ -271,15 +271,12 @@ struct ChangeHead {
 struct Summary {
     rev: Rev,
     saved_rev: Rev,
-    saved_hash: Option<Hash>,
-    whole: usize,
 }
 
 fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::Result<Summary> {
     let mut rev = first;
     let mut saved_rev = first;
-    let mut saved_hash = None;
-    let whole = scan(bytes, first, |record| {
+    scan(bytes, first, |record| {
         match record {
             Record::Change {
                 rev: expected,
@@ -294,48 +291,13 @@ fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::R
                     seqs.insert(changed.client, changed.seq);
                 }
             }
-            Record::Saved { rev, hash } => {
+            Record::Saved { rev, .. } => {
                 saved_rev = rev;
-                saved_hash = Some(hash);
             }
         }
         Ok(())
     })?;
-    Ok(Summary {
-        rev,
-        saved_rev,
-        saved_hash,
-        whole,
-    })
-}
-
-// A close interrupted after deleting meta.json can leave a fully saved
-// log. Only retire it when both the file and the durable receipts agree.
-pub(crate) fn already_saved(
-    folder: &Path,
-    hash: Hash,
-    known: &HashMap<String, Seq>,
-) -> io::Result<bool> {
-    if folder.join(META).try_exists()? || !folder.join(ORIGINAL).is_file() {
-        return Ok(false);
-    }
-    let bytes = std::fs::read(folder.join(RECORDS))?;
-    let Some((CHANGE, body, _)) = next_record(&bytes) else {
-        return Ok(false);
-    };
-    let first: ChangeHead = serde_json::from_slice(body)?;
-    let Some(base) = first.rev.checked_sub(1) else {
-        return Ok(false);
-    };
-    let mut seqs = HashMap::new();
-    let summary = summarize(&bytes, base, &mut seqs)?;
-    Ok(summary.whole == bytes.len()
-        && summary.rev == summary.saved_rev
-        && summary.saved_hash == Some(hash)
-        && !seqs.is_empty()
-        && seqs
-            .iter()
-            .all(|(client, seq)| known.get(client) == Some(seq)))
+    Ok(Summary { rev, saved_rev })
 }
 
 enum Inspection {

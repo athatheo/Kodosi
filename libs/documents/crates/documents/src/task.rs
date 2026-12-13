@@ -19,7 +19,7 @@ use tokio::{
 use crate::{
     OpenError, Worker,
     disk::{self, Stamp},
-    journal::{self, Found, Journal},
+    journal::{Found, Journal},
     live::{Live, Opener},
     memory::{self, Memory, Remembered},
     watch::{State, Watch},
@@ -135,10 +135,7 @@ fn open_or_restore(
     }
     let remembered = memory.recall(path);
     let seqs = memory::seqs_of(&remembered);
-    if let Err(error) = found
-        && (error.kind() != io::ErrorKind::NotFound
-            || !journal::already_saved(folder, hash_of(disk), &seqs).unwrap_or(false))
-    {
+    if let Err(error) = found {
         return Err(OpenError::Recovery(error));
     }
     let epoch = new_epoch()?;

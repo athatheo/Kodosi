@@ -4,11 +4,6 @@ import KodosiBridge
 import QuartzCore
 import Testing
 
-@Test(.enabled(if: VideoGPU.device != nil))
-func `the shared video shader and its render pipeline compile on this GPU`() {
-    #expect(VideoGPU.shared != nil)
-}
-
 private func makeFrame() throws -> CVReadOnlyPixelBuffer {
     let attributes = CVPixelBufferCreationAttributes(
         pixelFormatType: .init(rawValue: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),

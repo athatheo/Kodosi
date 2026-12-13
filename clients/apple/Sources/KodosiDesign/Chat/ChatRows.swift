@@ -80,7 +80,7 @@ struct ChatRow: Identifiable, Equatable {
                 case let .sources(sources):
                     guard !sources.isEmpty else { continue }
                     let earlierReply = index < (lastReply ?? 0) && turn[..<index].last?.answers == true
-                    if ended && !earlierReply {
+                    if ended, !earlierReply {
                         if firstSource == nil { firstSource = item }
                         citations.append(contentsOf: sources)
                         continue

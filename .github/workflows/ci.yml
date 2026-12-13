@@ -49,6 +49,7 @@ jobs:
           fetch-depth: 2
       - run: python3 scripts/ci/check-translations.py
       - run: python3 scripts/ci/check-libraries.py
+      - run: node --test runtime/links/chat.test.mjs
       - name: Verify shared icons
         run: |
           python3 clients/apple/scripts/generate-icons.py --check

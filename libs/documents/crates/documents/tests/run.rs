@@ -240,59 +240,6 @@ async fn after_a_clean_close_a_client_learns_that_the_document_took_its_batch() 
     Ok(())
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_interrupted_legacy_cleanup_allows_editing_only_after_a_verified_save() -> TestResult {
-    let rig = rig()?;
-    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
-    change(&ana, 1, 0, "a1", "kept").await?;
-    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
-    assert!(matches!(
-        message(&mut ana).await?,
-        ToClient::Saved { rev: 1, .. }
-    ));
-    let folder = std::fs::read_dir(&rig.state)?
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|path| path.join("records").is_file())
-        .ok_or("missing journal")?;
-    let records = std::fs::read(folder.join("records"))?;
-    rig.documents.close().await;
-    // Old releases removed meta.json before the records and original.
-    std::fs::create_dir(&folder)?;
-    std::fs::write(folder.join("original"), b"{}")?;
-    std::fs::write(folder.join("records"), &records)?;
-    let saved = std::fs::read(&rig.file)?;
-
-    std::fs::write(&rig.file, b"{}")?;
-    let documents = Documents::new(&rig.state, formats());
-    let (_, answer) = connect(&documents, &rig.file, "ana").await?;
-    assert!(matches!(
-        answer,
-        ToClient::Joined {
-            can_edit: false,
-            ..
-        }
-    ));
-    documents.close().await;
-    assert_eq!(std::fs::read(folder.join("records"))?, records);
-
-    std::fs::write(&rig.file, saved)?;
-    let documents = Documents::new(&rig.state, formats());
-    let (_, answer) = connect(&documents, &rig.file, "ana").await?;
-    assert!(matches!(
-        answer,
-        ToClient::Joined {
-            can_edit: true,
-            recovery: false,
-            seq: Some(1),
-            ..
-        }
-    ));
-    documents.close().await;
-    assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("kept"));
-    Ok(())
-}
-
 fn a1_comes_back(state: &Path, file: &Path) -> TestResult {
     assert_eq!(file_value(file, "a1")?, None);
     let restarted = tokio::runtime::Runtime::new()?;

@@ -9,7 +9,8 @@ final class ResizeDeliveryState {
     /// A matching acknowledgement removes the lease but keeps the applied size.
     private var pendingUntil: SuspendingClock.Instant?
 
-    func begin(_ request: TerminalResizeIdentity, at now: SuspendingClock.Instant = .now) -> Bool {
+    func begin(_ request: TerminalResizeIdentity) -> Bool {
+        let now = SuspendingClock.now
         if let latest, latest.hasSameTarget(as: request),
            pendingUntil.map({ now < $0 }) ?? true
         {
