@@ -320,11 +320,17 @@ impl<F: Format> Document<F> {
                 place: Value::Null,
             })
         });
-        effects.push(Effect::Send {
+        let catchup = |message: ToClient| Effect::Send {
             to: vec![pipe],
-            frame: contract::encode_message(&joined).into(),
+            frame: contract::encode_message(&message).into(),
             catchup: true,
-        });
+        };
+        effects.push(catchup(joined));
+        // A retry only announces the first failure. Include an outstanding
+        // warning in catch-up, even when the snapshot fills the normal queue.
+        if self.waits {
+            effects.push(catchup(self.waiting_to_save()));
+        }
         if let Some(peer) = peer {
             effects.push(send_to(self.others(pipe), &peer));
         }
@@ -636,11 +642,17 @@ impl<F: Format> Document<F> {
             return Vec::new();
         }
         self.waits = true;
-        let saved = ToClient::Saved {
+        vec![send_to(
+            self.joined_pipes().collect(),
+            &self.waiting_to_save(),
+        )]
+    }
+
+    fn waiting_to_save(&self) -> ToClient {
+        ToClient::Saved {
             rev: self.saved_rev,
             waits: true,
-        };
-        vec![send_to(self.joined_pipes().collect(), &saved)]
+        }
     }
 
     fn rebased(&mut self, file: Vec<u8>, epoch: u64) -> Vec<Effect> {

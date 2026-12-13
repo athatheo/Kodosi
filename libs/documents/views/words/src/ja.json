@@ -127,6 +127,7 @@
   "Text": "テキスト",
   "Text box": "テキストボックス",
   "The computer with this file is offline. Your edits wait here.": "このファイルがあるコンピュータはオフラインです。編集内容はここで保留されます。",
+  "The editor could not load. Close the file and open it again.": "エディタを読み込めませんでした。ファイルを閉じて、もう一度開いてください。",
   "This deletes {name} and its cells. Undo brings them back.": "{name} とそのセルは削除されます。「元に戻す」で復元できます。",
   "This document closed.": "このドキュメントは閉じられました。",
   "Time": "時刻",

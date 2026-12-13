@@ -38,6 +38,15 @@ function settled(): Promise<void> {
 class OutboxEditor implements Editor {
   readonly outbox = new Outbox<string>();
   dropped = false;
+  readonly events: string[] = [];
+  readonly status = {
+    away: () => this.events.push("away"),
+    closed: (reason: string) => this.events.push(reason),
+    edited: (client: string) => this.events.push(`edited ${client}`),
+    joined: () => this.events.push("joined"),
+    peers: (peers: readonly Peer[]) => this.events.push(`peers ${peers.length}`),
+    saved: (waits: boolean) => this.events.push(waits ? "waiting" : "saved"),
+  };
 
   load(_snapshot: unknown, _person: unknown, sent: Sent): void {
     this.dropped = this.outbox.loaded(sent) || this.dropped;
@@ -56,11 +65,15 @@ class OutboxEditor implements Editor {
   peers(peers: readonly Peer[]): void {
     this.people = peers;
   }
-  saved(): void {}
   closed(): void {}
 }
 
-function joined(rev: number, seq: number | null = 0, epoch = 7, canEdit = true): ToClient {
+function joined(
+  rev: number,
+  seq: number | null = 0,
+  epoch = 7,
+  canEdit = true,
+): Extract<ToClient, { type: "joined" }> {
   return {
     type: "joined",
     id: "ana",
@@ -156,6 +169,39 @@ test("a reconnect clears absent peers and restores the last cursor only on the s
   client.attach(replaced);
   await replaced.deliver(joined(0, 0, 8));
   expect(replaced.sent.map((message) => message.type)).toEqual(["join"]);
+});
+
+test("reconnecting updates the roster without replaying old edits as live activity", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0));
+  await first.deliver({ type: "saved", rev: 0, waits: true });
+  const peer = { id: "bob", person: "ben", name: "Ben", place: null };
+  const change = { client: peer.id, author: peer.name, rev: 1, seq: 1, body: {} };
+  const next = new TestPipe();
+  client.attach(next);
+  await next.deliver({
+    ...joined(1),
+    peers: [peer],
+    catchup: { kind: "missed", changes: [change] },
+  });
+  await next.deliver({ type: "saved", rev: 1, waits: false });
+  await next.deliver({ type: "changed", ...change, seq: 2, rev: 2 });
+  await next.deliver({ type: "closed", reason: "removed" });
+  expect(editor.events).toEqual([
+    "joined",
+    "peers 0",
+    "waiting",
+    "joined",
+    "peers 1",
+    "saved",
+    "edited bob",
+    "peers 0",
+    "removed",
+  ]);
 });
 
 test("an edit encoded during reconnect waits for the new document to join", async () => {
@@ -288,6 +334,16 @@ test("a replaced PDF cannot return through a late asset or reconnection", async 
   expect(await fresh).toEqual(new Uint8Array([2]));
   client.forgetAsset(hash);
   expect(client.heldAsset(hash)).toBeUndefined();
+});
+
+test("a version mismatch before the first snapshot reveals the update message", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client(() => editor.events.push("ready"));
+  client.use(editor);
+  const pipe = new TestPipe();
+  client.attach(pipe);
+  await pipe.deliver({ type: "closed", reason: "clientOutdated" });
+  expect(editor.events).toEqual(["clientOutdated", "ready"]);
 });
 
 test("a closed document cannot send more edits and reopens with a fresh snapshot", async () => {

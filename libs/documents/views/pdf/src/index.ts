@@ -24,7 +24,7 @@ import {
   Status,
   settled,
 } from "@documents/client";
-import type { Changed, ClosedReason, Peer } from "@documents/contract";
+import type { Changed, Peer } from "@documents/contract";
 import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash } from "lucide";
 // QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -155,7 +155,7 @@ class PdfEditor implements Editor, Pictures {
   private readonly client: Client;
   private readonly pagesRoot: HTMLElement;
   private readonly bar: Bar;
-  private readonly status: Status;
+  readonly status: Status;
   private readonly zoom: Zoom;
   private readonly outbox = new Outbox<Change>();
   private readonly holders = new Map<string, Holder>();
@@ -899,7 +899,6 @@ class PdfEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
-    if (!own) this.status.edited(changed.client);
     if (own) this.outbox.answered();
     const change = changed.body as Change;
     this.showChange(change);
@@ -912,18 +911,13 @@ class PdfEditor implements Editor, Pictures {
       [...this.people, ...peers].map((peer) => (peer.place as Place | null)?.page),
     );
     this.people = peers;
-    this.status.peers(peers);
     for (const id of pages) {
       const holder = id ? this.holders.get(id) : undefined;
       if (id && holder?.annotations) this.drawPeople(id, holder);
     }
   }
 
-  saved(_rev: number, waits: boolean): void {
-    this.status.saved(waits);
-  }
-
-  closed(reason: ClosedReason): void {
+  closed(): void {
     this.canEdit = false;
     for (const field of this.pagesRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       ".pdf-field",
@@ -931,7 +925,6 @@ class PdfEditor implements Editor, Pictures {
       field.disabled = true;
     for (const box of this.pagesRoot.querySelectorAll(".pdf-redaction")) box.remove();
     this.showBar();
-    this.status.closed(reason);
   }
 
   selection(): string {

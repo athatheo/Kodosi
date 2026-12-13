@@ -1,12 +1,12 @@
 import {
   type Changed,
-  type ClosedReason,
   CONTRACT,
   type Peer,
   type ToClient,
   type ToDocument,
 } from "@documents/contract";
 import { decodeFrame, encodeAssetRequest, encodeMessage } from "./frame";
+import type { Status } from "./status";
 
 const PLACE_EVERY = 100;
 
@@ -30,12 +30,12 @@ export interface Person {
 export type Sent = "none" | "taken" | "lost" | "refused" | "unknown";
 
 export interface Editor {
+  readonly status: Pick<Status, "away" | "closed" | "edited" | "joined" | "peers" | "saved">;
   load(snapshot: unknown, person: Person, sent: Sent): void;
   apply(changed: Changed, own: boolean): void;
   batch(): unknown | null;
   peers(peers: readonly Peer[]): void;
-  saved(rev: number, waits: boolean): void;
-  closed(reason: ClosedReason): void;
+  closed(): void;
 }
 
 export class Client {
@@ -55,10 +55,10 @@ export class Client {
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
   private nextPlace: { rev: number; body: ToDocumentBody } | undefined;
   private placeSentAt = Number.NEGATIVE_INFINITY;
-  private readonly joined: () => void;
+  private readonly ready: () => void;
 
-  constructor(joined: () => void = () => {}) {
-    this.joined = joined;
+  constructor(ready: () => void = () => {}) {
+    this.ready = ready;
   }
 
   use(editor: Editor): void {
@@ -96,8 +96,14 @@ export class Client {
     this.cancelPlace();
     if (this.peers.size) {
       this.peers.clear();
-      this.editor?.peers([]);
+      this.showPeers();
     }
+  }
+
+  private showPeers(): void {
+    const peers = [...this.peers.values()];
+    this.editor?.status.peers(peers);
+    this.editor?.peers(peers);
   }
 
   private async send(message: ToDocument): Promise<void> {
@@ -155,19 +161,21 @@ export class Client {
           }
         } catch (error) {
           this.outOfStep();
-          this.joined();
+          editor?.status.closed("failed");
+          this.ready();
           throw error;
         }
         this.waitingSeq = null;
         this.lastSeq = message.seq ?? 0;
         this.refused = false;
         this.joining = false;
+        editor?.status.joined();
         // A new pipe has no cursor. The host can map our last position from
         // its original revision through missed edits, but not a new snapshot.
         this.publishPlace();
-        this.joined();
+        this.ready();
         this.pull();
-        editor?.peers([...this.peers.values()]);
+        this.showPeers();
         break;
       }
       case "changed":
@@ -178,6 +186,7 @@ export class Client {
           this.reload();
           throw error;
         }
+        if (message.client !== this.id) editor?.status.edited(message.client);
         this.pull();
         break;
       case "refused":
@@ -188,22 +197,27 @@ export class Client {
         } else this.pull();
         break;
       case "saved":
-        editor?.saved(message.rev, message.waits);
+        editor?.status.saved(message.waits);
         break;
       case "peer":
         this.peers.set(message.id, message);
-        editor?.peers([...this.peers.values()]);
+        this.showPeers();
         break;
       case "left":
         this.peers.delete(message.id);
-        editor?.peers([...this.peers.values()]);
+        this.showPeers();
         break;
-      case "closed":
+      case "closed": {
+        const opening = this.joining;
         this.detach();
         this.canEdit = false;
         this.outOfStep();
-        editor?.closed(message.reason);
+        editor?.status.closed(message.reason);
+        editor?.closed();
+        // The host can request an update instead of sending the first snapshot.
+        if (opening) this.ready();
         break;
+      }
       case "answer":
         break;
     }

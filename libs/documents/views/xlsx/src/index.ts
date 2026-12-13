@@ -14,7 +14,7 @@ import {
   Status,
   settled,
 } from "@documents/client";
-import type { Changed, ClosedReason, Peer } from "@documents/contract";
+import type { Changed, Peer } from "@documents/contract";
 import {
   HeaderMoveRenderController,
   type IRender,
@@ -135,8 +135,9 @@ const UNIVER_LOCALES: Readonly<Record<string, [LocaleType, () => Promise<{ defau
   "zh-Hans": [LocaleType.ZH_CN, () => import("@univerjs/preset-sheets-core/locales/zh-CN")],
 };
 const UNIVER_CHOICE = UNIVER_LOCALES[language()];
-const UNIVER_LOCALE = UNIVER_CHOICE?.[0] ?? LocaleType.EN_US;
-const UNIVER_WORDS = UNIVER_CHOICE ? (await UNIVER_CHOICE[1]()).default : sheetsCoreEnUS;
+const translation = await UNIVER_CHOICE?.[1]().catch(console.error);
+const UNIVER_LOCALE = translation && UNIVER_CHOICE ? UNIVER_CHOICE[0] : LocaleType.EN_US;
+const UNIVER_WORDS = translation ? translation.default : sheetsCoreEnUS;
 
 const WORKBOOK = "workbook";
 const REMOTE = { fromCollab: true };
@@ -410,7 +411,7 @@ class XlsxEditor implements Editor, Pictures {
   private readonly client: Client;
   private readonly canvas: HTMLElement;
   private readonly marks: HTMLElement;
-  private readonly status: Status;
+  readonly status: Status;
   private readonly bar: XlsxBar;
   private readonly outbox = new Outbox<Change>();
   private univer: ReturnType<typeof createUniver> | undefined;
@@ -1059,7 +1060,6 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
-    if (!own) this.status.edited(changed.client);
     if (own) {
       this.outbox.answered();
       if (this.placeWaits) this.sendPlace();
@@ -1143,7 +1143,6 @@ class XlsxEditor implements Editor, Pictures {
       if (known.mark && !next.get(id)?.mark) known.mark.remove();
     }
     this.marked = next;
-    this.status.peers(peers);
     this.requestMarks();
   }
 
@@ -1207,15 +1206,10 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
-  saved(_rev: number, waits: boolean): void {
-    this.status.saved(waits);
-  }
-
-  closed(reason: ClosedReason): void {
+  closed(): void {
     this.canEdit = false;
     this.univer?.univerAPI.getActiveWorkbook()?.setEditable(false);
     if (this.control) this.bar.show(this.control, false);
-    this.status.closed(reason);
   }
 
   async pictures(): Promise<number> {
