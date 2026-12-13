@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{
     ChatAnswer, ChatBody, ChatCommand, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture,
     ChatQuestion, ChatSource, ChatState, MOST_CALLS, MOST_OPTIONS, MOST_OUTPUT, MOST_TARGET,
-    MOST_TEXT, ToolDetail, ToolState,
+    MOST_TEXT, ToolDetail,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -366,27 +366,8 @@ pub(super) fn question(question: &Value, multiple: bool) -> ChatQuestion {
     }
 }
 
-pub(super) fn open_items(chat: &Chat) -> Vec<String> {
-    chat.items()
-        .iter()
-        .filter_map(|item| match &item.body {
-            ChatBody::Tool { tool } if tool.state.is_open() => Some(item.id.clone()),
-            ChatBody::Text { live: true, .. } | ChatBody::Reasoning { live: true, .. } => {
-                Some(item.id.clone())
-            }
-            _ => None,
-        })
-        .collect()
-}
-
 pub(super) fn stop_open(chat: &mut Chat) {
-    for item in open_items(chat) {
-        if chat.tool(&item).is_some() {
-            chat.change_tool(&item, |tool| tool.state = ToolState::Stopped);
-        } else {
-            chat.finish_text(&item);
-        }
-    }
+    chat.finish_open(false, |_, _| true);
 }
 
 const SEPARATORS: [char; 2] = ['/', '\\'];

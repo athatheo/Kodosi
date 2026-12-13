@@ -11,9 +11,9 @@ use super::{
     MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, question, reasoning, remember, retract, show_state,
-        sources, stop_open, text, visible_content, words, writing,
+        Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, person,
+        pictured, plan_command, question, reasoning, remember, retract, show_state, sources,
+        stop_open, text, visible_content, words, writing,
     },
     diff, pictures,
     state::{Chat, ends_of, joined, start_of},
@@ -176,6 +176,7 @@ impl Codex {
     pub(super) const NAME: &'static str = "codex";
 
     fn show(&self, chat: &mut Chat) {
+        chat.count_background_commands();
         let now = match self.turn.as_ref().and_then(|turn| turn.pause.as_ref()) {
             Some(Pause::Sleep(_)) => Some(ChatNow::Waiting),
             Some(Pause::Retry) => Some(ChatNow::Retrying),
@@ -1583,32 +1584,22 @@ impl Codex {
             "failed" => TurnEnd::Failed,
             _ => TurnEnd::Done,
         };
-        let open = open_items(chat);
-        for item in &open {
-            match chat.body(item) {
-                Some(ChatBody::Text { .. } | ChatBody::Reasoning { .. }) => chat.finish_text(item),
-                _ => chat.change_tool(item, |tool| match &mut tool.detail {
-                    Some(ToolDetail::Command { background, .. })
-                        if !stopped
-                            && end == TurnEnd::Stopped
-                            && tool.state == ToolState::Running =>
-                    {
-                        *background = true;
-                    }
-                    _ => tool.state = ToolState::Stopped,
-                }),
+        let cancelling = stopped && end == TurnEnd::Stopped;
+        let mut cancelled = Vec::new();
+        chat.finish_open(!stopped && end == TurnEnd::Stopped, |id, tool| {
+            if tool.in_background() {
+                return false;
             }
-        }
-        if stopped && end == TurnEnd::Stopped {
+            if cancelling && matches!(tool.detail, Some(ToolDetail::Command { .. })) {
+                cancelled.push(id.to_owned());
+            }
+            true
+        });
+        if cancelling {
             self.stopped = self
                 .items
                 .iter()
-                .filter(|(_, shown)| {
-                    open.contains(shown)
-                        && chat.tool(shown).is_some_and(|tool| {
-                            matches!(tool.detail, Some(ToolDetail::Command { .. }))
-                        })
-                })
+                .filter(|(_, shown)| cancelled.contains(shown))
                 .map(|(item, _)| item.clone())
                 .collect();
             if let (false, Some(thread)) = (self.stopped.is_empty(), self.thread.clone()) {

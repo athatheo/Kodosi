@@ -11,8 +11,8 @@ use super::{
     ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OPTIONS, MOST_OUTPUT,
     MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, ask_name, list, open_items, pictured, reasoning, remember,
-        show_state, stop_open, text, visible_content, words,
+        Agent, Places, Stop, answer, ask_name, list, pictured, reasoning, remember, show_state,
+        stop_open, text, visible_content, words,
     },
     diff,
     form::Form,
@@ -89,10 +89,7 @@ impl Antigravity {
     pub(super) const NAME: &'static str = "antigravity";
 
     fn show(&self, chat: &mut Chat) {
-        let background = chat.activity().background;
-        if chat.facts().background != background {
-            chat.change_facts(|facts| facts.background = background);
-        }
+        chat.count_background_commands();
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
     }
 
@@ -409,7 +406,7 @@ impl Antigravity {
         }
         turn.stopped = true;
         self.now = None;
-        Self::finish_tools(chat, TurnEnd::Stopped);
+        chat.finish_open(false, |_, tool| !tool.in_background());
         self.show(chat);
         Some(json!({
             "tag": "stop",
@@ -780,7 +777,7 @@ impl Antigravity {
                 TurnEnd::Failed
             }
         };
-        Self::finish_tools(chat, end);
+        chat.finish_open(end == TurnEnd::Done, |_, tool| !tool.in_background());
         chat.push(
             at,
             ChatBody::Turn {
@@ -790,24 +787,6 @@ impl Antigravity {
         );
         self.asked.clear();
         chat.close_asks(|_| true)
-    }
-
-    fn finish_tools(chat: &mut Chat, end: TurnEnd) {
-        for item in open_items(chat) {
-            if chat.tool(&item).is_none_or(ChatTool::in_background) {
-                continue;
-            }
-            chat.change_tool(&item, |tool| {
-                if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
-                    (tool.state, &mut tool.detail)
-                    && end == TurnEnd::Done
-                {
-                    *background = true;
-                } else {
-                    tool.state = ToolState::Stopped;
-                }
-            });
-        }
     }
 
     fn is_latest(&self, prompt: &str) -> bool {

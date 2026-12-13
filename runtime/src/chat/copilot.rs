@@ -8,9 +8,9 @@ use super::{
     MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState,
     TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, reasoning, remember, retract, show_state, sources,
-        stop_open, text, words, writing,
+        Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, person,
+        pictured, plan_command, reasoning, remember, retract, show_state, sources, stop_open, text,
+        words, writing,
     },
     diff,
     form::Form,
@@ -96,6 +96,7 @@ impl Copilot {
     pub(super) const NAME: &'static str = "copilot";
 
     fn show(&self, chat: &mut Chat) {
+        chat.count_background_commands();
         let now = if self
             .turn
             .as_ref()
@@ -1023,40 +1024,20 @@ impl Copilot {
     fn end_turn(&mut self, chat: &mut Chat, at: u64, assistant_idle: bool) -> Vec<String> {
         self.now = None;
         let Some(turn) = self.turn.take() else {
-            for item in open_items(chat) {
-                if !assistant_idle && chat.tool(&item).is_some_and(ChatTool::in_background) {
-                    chat.change_tool(&item, |tool| tool.state = ToolState::Stopped);
-                } else {
-                    chat.finish_text(&item);
-                }
-            }
+            chat.finish_open(false, |_, tool| !assistant_idle && tool.in_background());
             return Vec::new();
         };
         self.helpers
             .retain(|_, helper| helper.background && !turn.stopped && !turn.failed);
         // The assistant can accept another prompt while an attached command
         // is still producing output. Only session.idle includes that work.
-        for item in open_items(chat) {
-            if self.helpers.values().any(|helper| helper.item == item) {
-                continue;
-            }
-            if chat.tool(&item).is_none() {
-                chat.finish_text(&item);
-                continue;
-            }
-            chat.change_tool(&item, |tool| {
-                if assistant_idle
-                    && !turn.stopped
-                    && !turn.failed
-                    && tool.state == ToolState::Running
-                    && let Some(ToolDetail::Command { background, .. }) = &mut tool.detail
-                {
-                    *background = true;
-                } else {
-                    tool.state = ToolState::Stopped;
-                }
-            });
-        }
+        chat.finish_open(
+            assistant_idle && !turn.stopped && !turn.failed,
+            |id, tool| {
+                (!assistant_idle || !tool.in_background())
+                    && !self.helpers.values().any(|helper| helper.item == id)
+            },
+        );
         // Withdrawing a queued message can itself end the turn. Wait for
         // the extension to say which messages it got back before retiring them.
         if !self.stopping {
