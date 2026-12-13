@@ -150,9 +150,12 @@ fn only_an_outside_workbook_change_can_switch_the_calendar() {
     );
     let changes = Xlsx::compare(&model, &read(&file));
     assert!(
-        Xlsx::sendable(&Change::Group {
-            changes: changes.clone()
-        })
+        Xlsx::sendable(
+            &model,
+            &Change::Group {
+                changes: changes.clone()
+            }
+        )
         .is_err()
     );
     for update in changes {
@@ -472,6 +475,63 @@ fn renames_are_unique_and_survive_a_save_and_an_external_swap() {
         Xlsx::apply(&mut reopened, change, &[], &mut Assets::default()).unwrap();
     }
     assert_eq!(reopened, swapped);
+}
+
+#[test]
+fn a_file_can_keep_sheet_names_that_new_edits_cannot_choose() {
+    let file = xlsx_file();
+    let mut open = read(&file);
+    let mut outside = open.clone();
+    let names = [
+        "History",
+        "data",
+        "A sheet longer than thirty-one characters",
+    ];
+    for name in names {
+        let added = Change::AddSheet {
+            id: (outside.sheets.len() + 1).to_string(),
+            name: name.into(),
+        };
+        assert!(Xlsx::sendable(&open, &added).is_err());
+        change(&mut outside, added);
+    }
+    let theirs = saved(&outside, &file);
+    for update in Xlsx::compare(&open, &read(&theirs)) {
+        change(&mut open, update);
+    }
+    let add = |name: &str| Op::AddSheet { name: name.into() };
+    ops(&mut open, vec![add("Notes")]).unwrap();
+    let again = read(&saved(&open, &theirs));
+    let tabs: Vec<_> = again.sheets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(tabs, ["Data", names[0], names[1], names[2], "Notes"]);
+}
+
+#[test]
+fn a_new_sheet_cannot_inherit_references_to_a_deleted_sheet() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    let add = Op::AddSheet {
+        name: "Budget".into(),
+    };
+    ops(&mut model, vec![add.clone()]).unwrap();
+    ops(
+        &mut model,
+        vec![set_formula("C1", "SUM(Budget!A1:B2)+Budget!B3")],
+    )
+    .unwrap();
+    ops(
+        &mut model,
+        vec![Op::RemoveSheet {
+            sheet: "Budget".into(),
+        }],
+    )
+    .unwrap();
+    ops(&mut model, vec![add]).unwrap();
+    let again = read(&saved(&model, &file));
+    assert_eq!(
+        again.sheets[0].cells[&(0, 2)].formula.as_deref(),
+        Some("SUM(#REF!)+#REF!")
+    );
 }
 
 #[test]

@@ -528,6 +528,7 @@ fn a_link_keeps_its_relation_only_while_the_relation_goes_to_its_address() {
 
 #[test]
 fn a_person_or_an_agent_cannot_send_the_pieces_that_only_a_merge_brings() {
+    let model = read(&docx_file(THREE));
     let pieces = BTreeMap::from([("0123456789abcdef".to_owned(), "<w:p/>".to_owned())]);
     let steps = |keep, sources| Change::Steps {
         steps: Vec::new(),
@@ -540,16 +541,16 @@ fn a_person_or_an_agent_cannot_send_the_pieces_that_only_a_merge_brings() {
         track: false,
         author: String::new(),
     };
-    assert!(Docx::sendable(&steps(BTreeMap::new(), BTreeMap::new())).is_ok());
-    assert!(Docx::sendable(&ops).is_ok());
-    assert!(Docx::sendable(&steps(pieces.clone(), BTreeMap::new())).is_err());
-    assert!(Docx::sendable(&steps(BTreeMap::new(), pieces.clone())).is_err());
+    assert!(Docx::sendable(&model, &steps(BTreeMap::new(), BTreeMap::new())).is_ok());
+    assert!(Docx::sendable(&model, &ops).is_ok());
+    assert!(Docx::sendable(&model, &steps(pieces.clone(), BTreeMap::new())).is_err());
+    assert!(Docx::sendable(&model, &steps(BTreeMap::new(), pieces.clone())).is_err());
     let merge = Change::Merge {
         ops: Vec::new(),
         keep: pieces,
         sources: BTreeMap::new(),
     };
-    assert!(Docx::sendable(&merge).is_err());
+    assert!(Docx::sendable(&model, &merge).is_err());
 }
 
 #[test]

@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use document::{Ordered, Refused};
 
 use crate::{
-    formula::{MOST_COLUMNS, MOST_ROWS, Shift, rename_sheets, shift_formula, shift_ranges},
+    formula::{
+        MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, shift_formula, shift_ranges,
+    },
     model::{CellChange, Change, Frozen, Look, Model, Sheet},
     ops,
 };
@@ -69,19 +71,52 @@ fn is_behind(change: &Change, since: &[Ordered<Change>]) -> bool {
     }
 }
 
-fn sheet_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), Refused> {
-    let mut taken = HashSet::new();
-    for name in names {
+// Check the final names, so an atomic swap is valid and existing names
+// from another program never prevent edits to unrelated sheets.
+pub(crate) fn submission(model: &Model, change: &Change) -> Result<(), String> {
+    let mut edited = BTreeMap::new();
+    tab_edits(change, &mut edited)?;
+    if edited.is_empty() {
+        return Ok(());
+    }
+    let mut taken: HashSet<_> = model
+        .sheets
+        .iter()
+        .filter(|s| !edited.contains_key(s.id.as_str()))
+        .map(|s| s.name.to_uppercase())
+        .collect();
+    for name in edited.into_values().flatten() {
         if !taken.insert(name.to_uppercase()) {
-            return Err(Refused::Invalid(format!(
-                "The sheet {name} is there already."
-            )));
+            return Err(format!("The sheet {name} is there already."));
         }
     }
     Ok(())
 }
 
-fn valid_name(name: &str) -> Result<(), Refused> {
+fn tab_edits<'a>(
+    change: &'a Change,
+    names: &mut BTreeMap<&'a str, Option<&'a str>>,
+) -> Result<(), String> {
+    match change {
+        Change::DateSystem { .. } => return Err("The date system comes from the workbook.".into()),
+        Change::AddSheet { id, name } | Change::RenameSheet { sheet: id, name } => {
+            valid_name(name)?;
+            names.insert(id, Some(name));
+        }
+        Change::RemoveSheet { sheet } => {
+            names.insert(sheet, None);
+        }
+        Change::Group { changes } => {
+            for change in changes {
+                tab_edits(change, names)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn valid_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty()
         || name.encode_utf16().count() > 31
         || name.starts_with('\'')
@@ -90,43 +125,46 @@ fn valid_name(name: &str) -> Result<(), Refused> {
         || name.chars().any(char::is_control)
         || name.eq_ignore_ascii_case("History")
     {
-        return Err(Refused::Invalid(
-            "Choose a valid Excel sheet name of up to 31 characters.".into(),
-        ));
+        return Err("Choose a valid Excel sheet name of up to 31 characters.".into());
     }
     Ok(())
 }
 
-fn renamed(model: &Model, change: &Change, names: &mut BTreeMap<String, String>) {
+fn sheet_edits(model: &Model, change: &Change, names: &mut SheetEdits) {
     match change {
         Change::RenameSheet { sheet, name } => {
             if let Some(old) = model.sheet(sheet) {
                 names.insert(
                     old.name.to_uppercase(),
-                    format!("'{}'!", name.replace('\'', "''")),
+                    Some(format!("'{}'!", name.replace('\'', "''"))),
                 );
+            }
+        }
+        Change::RemoveSheet { sheet } => {
+            if let Some(old) = model.sheet(sheet) {
+                names.insert(old.name.to_uppercase(), None);
             }
         }
         Change::Group { changes } => {
             for change in changes {
-                renamed(model, change, names);
+                sheet_edits(model, change, names);
             }
         }
         _ => {}
     }
 }
 
-fn update_references(model: &mut Model, names: &BTreeMap<String, String>) {
+fn update_references(model: &mut Model, names: &SheetEdits) {
     if names.is_empty() {
         return;
     }
     for defined in &mut model.names {
-        rename_sheets(&mut defined.text, names);
+        edit_sheets(&mut defined.text, names);
     }
     for sheet in &mut model.sheets {
         for cell in sheet.cells.values_mut() {
             if let Some(formula) = &mut cell.formula {
-                rename_sheets(formula, names);
+                edit_sheets(formula, names);
             }
         }
     }
@@ -140,7 +178,9 @@ pub(crate) fn apply(
     let mut change = if let Change::Ops { ops } = change {
         let changes = ops::to_changes(model, &ops)?;
         ops::check_conflicts(&changes, model, since)?;
-        Change::Group { changes }
+        let expanded = Change::Group { changes };
+        submission(model, &expanded).map_err(Refused::Invalid)?;
+        expanded
     } else {
         change
     };
@@ -155,7 +195,8 @@ pub(crate) fn apply(
     let mut remaining = MOST_ROWS;
     check_ranges(&change, &mut remaining)?;
 
-    let mut names = BTreeMap::new();
+    let mut names = SheetEdits::new();
+    sheet_edits(model, &change, &mut names);
     // Individual edits check their inputs before writing. Validate a whole
     // batch of cells first, so a bad last target cannot leave half a paste.
     // A structural batch can change what a later step targets.
@@ -164,20 +205,8 @@ pub(crate) fn apply(
     {
         let mut copy = model.clone();
         apply_one(&mut copy, &mut change)?;
-        // A workbook can swap two names in a single external save.
-        sheet_names(copy.sheets.iter().map(|sheet| sheet.name.as_str()))?;
-        renamed(model, &change, &mut names);
         *model = copy;
     } else {
-        if let Change::RenameSheet { sheet: id, name } | Change::AddSheet { id, name } = &change {
-            let others = model
-                .sheets
-                .iter()
-                .filter(|s| s.id != *id)
-                .map(|s| s.name.as_str());
-            sheet_names(others.chain([name.as_str()]))?;
-            renamed(model, &change, &mut names);
-        }
         apply_one(model, &mut change)?;
     }
     update_references(model, &names);
@@ -307,7 +336,6 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
         Change::Rows { sheet, at, count } => move_lines(model, sheet, *at, *count, true)?,
         Change::Columns { sheet, at, count } => move_lines(model, sheet, *at, *count, false)?,
         Change::AddSheet { id, name } => {
-            valid_name(name)?;
             if model.sheet(id).is_some() {
                 return Err(Refused::Invalid(format!(
                     "The sheet {name} is there already."
@@ -322,7 +350,6 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             });
         }
         Change::RenameSheet { sheet, name } => {
-            valid_name(name)?;
             model
                 .sheet_mut(sheet)
                 .ok_or_else(|| no_sheet(sheet))?

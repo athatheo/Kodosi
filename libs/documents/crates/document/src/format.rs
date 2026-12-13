@@ -115,8 +115,9 @@ pub trait Format: 'static {
 
     fn snapshot(model: &Self::Model) -> Snapshot;
 
-    /// Refuses changes that only the host may produce, so a client cannot inject raw content.
-    fn sendable(_change: &Self::Change) -> Result<(), String> {
+    /// Check a new submission against the current file. File imports and journal
+    /// replay go straight to apply, so existing content survives stricter edit rules.
+    fn sendable(_model: &Self::Model, _change: &Self::Change) -> Result<(), String> {
         Ok(())
     }
 

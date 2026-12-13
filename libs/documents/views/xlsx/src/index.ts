@@ -32,6 +32,7 @@ import {
   LifecycleStages,
   LocaleType,
   mergeLocales,
+  mergeWorksheetSnapshotWithDefault,
   RANGE_TYPE,
 } from "@univerjs/presets";
 import { createElement, Pencil } from "lucide";
@@ -952,20 +953,26 @@ class XlsxEditor implements Editor, Pictures {
       case "columns":
         this.showLines(change.kind, change.sheet, change.at, change.count, own);
         break;
-      case "renameSheet": {
+      case "renameSheet":
+      case "removeSheet": {
         const oldName = this.univer?.univerAPI
           .getActiveWorkbook()
           ?.getSheetBySheetId(change.sheet)
           ?.getSheetName();
-        const params = { ...unit, subUnitId: change.sheet, name: change.name, oldName };
-        // A bare name mutation leaves formulas in other sheets pointing to the old tab.
+        const target = { ...unit, subUnitId: change.sheet };
+        const rename = change.kind === "renameSheet";
+        const params = rename ? { ...target, name: change.name, oldName } : target;
+        // Run the same reference updates as a local command without putting
+        // another editor's action on this person's undo stack.
         const intercepted = this.interceptor?.onCommandExecute({
-          id: "sheet.command.set-worksheet-name",
+          id: rename ? "sheet.command.set-worksheet-name" : "sheet.command.remove-sheet",
           params,
         });
         this.run([
           ...(intercepted?.preRedos ?? []),
-          { id: RENAME_SHEET, params },
+          rename
+            ? { id: RENAME_SHEET, params }
+            : { id: REMOVE_SHEET, params: { ...target, subUnitName: oldName } },
           ...(intercepted?.redos ?? []),
         ]);
         break;
@@ -978,26 +985,18 @@ class XlsxEditor implements Editor, Pictures {
             params: {
               ...unit,
               index: count,
-              sheet: {
+              sheet: mergeWorksheetSnapshotWithDefault({
                 id: change.id,
                 name: change.name,
                 rowCount: MIN_ROWS,
                 columnCount: MIN_COLUMNS,
                 cellData: {},
-              },
+              }),
             },
           },
         ]);
         break;
       }
-      case "removeSheet":
-        this.run([
-          {
-            id: REMOVE_SHEET,
-            params: { ...unit, subUnitId: change.sheet, subUnitName: change.sheet },
-          },
-        ]);
-        break;
       case "size":
         this.showSizes(change);
         break;

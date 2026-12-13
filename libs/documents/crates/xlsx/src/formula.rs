@@ -128,16 +128,20 @@ type ReferenceEnds = (Reference, Option<Reference>);
 type MapReference<'a> =
     dyn Fn(Option<&str>, Reference, Option<Reference>) -> Option<ReferenceEnds> + 'a;
 
+// A removed sheet invalidates its references even when a later tab
+// reuses the name. Other entries contain the escaped replacement prefix.
+pub(crate) type SheetEdits = BTreeMap<String, Option<String>>;
+
 enum Edit<'a> {
     Cells(&'a MapReference<'a>),
-    Sheets(&'a BTreeMap<String, String>),
+    Sheets(&'a SheetEdits),
 }
 
 fn map_references(formula: &str, change: &MapReference<'_>) -> String {
     rewrite(formula, Edit::Cells(change))
 }
 
-pub(crate) fn rename_sheets(formula: &mut String, names: &BTreeMap<String, String>) {
+pub(crate) fn edit_sheets(formula: &mut String, names: &SheetEdits) {
     if formula.contains('!') {
         *formula = rewrite(formula, Edit::Sheets(names));
     }
@@ -208,10 +212,22 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
                 }
                 Edit::Sheets(names) => {
                     // [Book]Data!A1 belongs to another workbook.
-                    if (start == 0 || letters[start - 1] != ']')
+                    if (start == 0 || !matches!(letters[start - 1], ']' | '#'))
                         && let Some(prefix) = names.get(&sheet.to_uppercase())
                     {
-                        out.push_str(prefix);
+                        if let Some(prefix) = prefix {
+                            out.push_str(prefix);
+                        } else {
+                            out.push_str("#REF!");
+                            let (_, end) = word_at(&letters, index);
+                            index = end;
+                            if letters.get(end) == Some(&':') {
+                                let (_, next) = word_at(&letters, end + 1);
+                                if letters.get(next) != Some(&'!') {
+                                    index = next;
+                                }
+                            }
+                        }
                     } else {
                         out.extend(&letters[start..index]);
                     }
@@ -428,9 +444,9 @@ mod tests {
     #[test]
     fn only_local_sheet_references_follow_a_rename() {
         let mut text = r#"SUM(Data!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#.to_owned();
-        rename_sheets(
+        edit_sheets(
             &mut text,
-            &BTreeMap::from([("DATA".into(), "'June'!".into())]),
+            &BTreeMap::from([("DATA".into(), Some("'June'!".into()))]),
         );
         assert_eq!(text, r#"SUM('June'!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#);
     }
