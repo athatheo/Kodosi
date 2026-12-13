@@ -195,7 +195,7 @@ impl Talk {
             let actions = self.floor.words(words.done, words.pending, now);
             does = self.act(actions, now);
             if heard {
-                step = self.pause.words(self.floor.told(), now);
+                step = self.pause.words(|| self.floor.ending(), now);
             }
         }
         if settled {
@@ -254,8 +254,7 @@ impl Talk {
                 does
             }
             Message::Heard(ears::Heard::Finished(finished)) => {
-                let finished = finished && !self.floor.unfinished();
-                let step = self.pause.judged(finished, self.floor.told(), now);
+                let step = self.pause.judged(finished, self.floor.ending(), now);
                 self.step(step, now)
             }
             Message::Unsaid {

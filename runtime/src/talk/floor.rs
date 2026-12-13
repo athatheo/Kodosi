@@ -5,7 +5,7 @@ use tokio::time::{Duration, Instant};
 use super::{
     cue::Cue,
     fillers::{Fillers, IN_THE_CHAT, UNREACHED},
-    judge::{Command, Verdict, after_words, command, judge, own, told, unfinished, words},
+    judge::{Command, Ending, Verdict, after_words, command, ending, judge, own, words},
     script::{Heard, Script},
     spoken::{Line, Spoken},
     voice::LINE,
@@ -108,6 +108,15 @@ fn still_again(time: usize) -> Duration {
 impl Utterance {
     fn own(&self) -> String {
         let text = self.text();
+        if self.said.is_empty() && self.said_before.is_empty() && self.dosis_words.is_empty() {
+            // Without an echo to remove, start at the first word as after_words does.
+            let first = text.find(char::is_alphanumeric).unwrap_or(text.len());
+            return if first == 0 {
+                text
+            } else {
+                text[first..].to_owned()
+            };
+        }
         let theirs = |dosis: &str| {
             if dosis.is_empty() {
                 text.clone()
@@ -411,12 +420,8 @@ impl Floor {
         }
     }
 
-    pub(crate) fn told(&self) -> bool {
-        told(&self.utterance.own())
-    }
-
-    pub(crate) fn unfinished(&self) -> bool {
-        unfinished(&self.utterance.own())
+    pub(super) fn ending(&self) -> Ending {
+        ending(&self.utterance.own())
     }
 
     pub(crate) fn voice(&mut self, speaks: bool, now: Instant) -> Vec<Action> {
