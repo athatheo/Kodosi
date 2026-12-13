@@ -4,6 +4,7 @@ import { useScript as useNewPasskey } from "keycloakify/login/pages/WebauthnRegi
 import { FingerprintPattern, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { buttonClass } from "../../parts/button";
 import { ActionRow, Go, SignOutOthers, TextRow } from "../../parts/rows";
 import { quietLink, Way } from "../../parts/text";
 import { IconTile } from "../../parts/tile";
@@ -88,21 +89,34 @@ export function PasskeyAtName({
         action={url.loginAction}
         known={authenticators?.authenticators.map((one) => one.credentialId)}
       />
-      {realm.password && !usernameHidden && (
+      {realm.password && (
         <form id="kc-form-login" action={url.loginAction} method="post" noValidate>
-          <TextRow
-            id="username"
-            name="username"
-            label={msgStr("kdsUsernameOrEmail")}
-            defaultValue={login.username ?? ""}
-            autoFocus
-            autoComplete="username webauthn"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            aria-invalid={wrong}
-            end={<Go label={msgStr("kdsContinue")} name="login" id="kc-login" />}
-          />
+          {usernameHidden ? (
+            <div className="p-3">
+              <button
+                type="submit"
+                name="login"
+                id="kc-login"
+                className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
+              >
+                {msgStr("kdsContinue")}
+              </button>
+            </div>
+          ) : (
+            <TextRow
+              id="username"
+              name="username"
+              label={msgStr("kdsUsernameOrEmail")}
+              defaultValue={login.username ?? ""}
+              autoFocus
+              autoComplete="username webauthn"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-invalid={wrong}
+              end={<Go label={msgStr("kdsContinue")} name="login" id="kc-login" />}
+            />
+          )}
         </form>
       )}
     </Stage>
