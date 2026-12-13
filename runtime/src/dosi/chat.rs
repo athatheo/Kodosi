@@ -1477,9 +1477,11 @@ impl Chat {
         let Some(current) = self.conversation.as_mut() else {
             return;
         };
-        let id = item.id.clone();
+        // A restore publishes one snapshot. Only subsequent changes need
+        // individual events for the live conversation.
+        let id = (!seen.restoring).then(|| item.id.clone());
         if current.upsert(item, seen.sequence, seen.mine, seen.restoring)
-            && let Some(item) = current.item(&id)
+            && let Some(item) = id.and_then(|id| current.item(&id))
         {
             out.item(item);
         }
