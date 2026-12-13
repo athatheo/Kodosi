@@ -1,6 +1,4 @@
 use std::path::{Path, PathBuf};
-
-#[cfg(not(target_os = "macos"))]
 use std::time::Duration;
 
 use crate::{KodosiError, Result};
@@ -16,31 +14,28 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{KodosiPty, PtyReader, process_start};
 
-// A 4095-byte Linux read means a full line buffer.
-#[cfg(not(target_os = "macos"))]
-const PIECE: Option<usize> = if cfg!(windows) { None } else { Some(4095) };
+const REST_OF_WRITE: Duration = Duration::from_millis(4);
 
 #[cfg(not(target_os = "macos"))]
 impl PtyReader {
-    pub async fn read_rest(
-        &mut self,
-        buf: &mut [u8],
-        mut filled: usize,
-        next_piece: Duration,
-        whole_rest: Duration,
-    ) -> usize {
+    pub async fn read_rest(&mut self, buf: &mut [u8], mut filled: usize) -> usize {
+        // A full Linux line buffer can have another piece on its way.
+        const PIECE: usize = 4095;
+        const NEXT_PIECE: Duration = Duration::from_millis(1);
+        if cfg!(windows) || filled < PIECE || filled >= buf.len() {
+            return filled;
+        }
         let rest = async {
-            let mut piece = filled;
-            while PIECE.is_some_and(|whole| piece >= whole) && filled < buf.len() {
-                piece = match tokio::time::timeout(next_piece, self.read(&mut buf[filled..])).await
-                {
-                    Ok(Ok(count)) => count,
-                    Ok(Err(_)) | Err(_) => 0,
-                };
-                filled += piece;
+            while let Ok(Ok(count)) =
+                tokio::time::timeout(NEXT_PIECE, self.read(&mut buf[filled..])).await
+            {
+                filled += count;
+                if count < PIECE || filled == buf.len() {
+                    break;
+                }
             }
         };
-        let _ = tokio::time::timeout(whole_rest, rest).await;
+        let _ = tokio::time::timeout(REST_OF_WRITE, rest).await;
         filled
     }
 }
