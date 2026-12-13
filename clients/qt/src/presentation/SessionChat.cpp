@@ -218,10 +218,10 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
         if (turn.isEmpty() && !(closing && close.says()))
             return;
         // A command may follow public prose. Keep those reply boundaries on replay.
-        auto plan = turn.size() - 1;
+        auto lastReply = turn.size() - 1;
         if (ended) {
-            while (plan >= 0 && !answers(turn.at(plan)))
-                --plan;
+            while (lastReply >= 0 && !answers(turn.at(lastReply)))
+                --lastReply;
         }
         QList<QJsonObject> work;
         QList<Row> outputs;
@@ -242,7 +242,7 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
         for (qsizetype index = 0; index < turn.size(); ++index) {
             const auto& item = turn.at(index);
             const auto kind = kindOf(item);
-            if (kind == QStringLiteral("text") || (kind == QStringLiteral("tool") && index == plan && answers(item))) {
+            if (kind == QStringLiteral("text") || (kind == QStringLiteral("tool") && index == lastReply && answers(item))) {
                 const bool prose = kind == QStringLiteral("text");
                 const auto values = prose ? body(item) : toolOf(item).value(QStringLiteral("detail")).toObject();
                 const auto words = text(values, "text");
@@ -266,7 +266,8 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
                 const auto sources = body(item).value(QStringLiteral("sources")).toArray();
                 if (sources.isEmpty())
                     continue;
-                if (ended) {
+                const bool earlierReply = index < lastReply && index > 0 && answers(turn.at(index - 1));
+                if (ended && !earlierReply) {
                     if (citations.isEmpty())
                         firstSource = item;
                     for (const auto& source : sources)

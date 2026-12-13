@@ -37,7 +37,7 @@ struct ChatRow: Identifiable, Equatable {
             guard !turn.isEmpty || (close != nil && end.says) else { return }
             // A tool starting after an assistant message must not turn that
             // message into a hidden step. Use the same boundaries on replay.
-            let plan = ended ? turn.lastIndex(where: \.answers) : turn.indices.last
+            let lastReply = ended ? turn.lastIndex(where: \.answers) : turn.indices.last
             var work: [ChatItem] = []
             var groups = 0
             var group = 0
@@ -61,7 +61,7 @@ struct ChatRow: Identifiable, Equatable {
                     guard !text.isEmpty || (writing && !ended) else { continue }
                     kind = .answer(text: text, live: writing && !ended, end: nil)
                 case let .tool(tool):
-                    guard index == plan, tool.state != .asking, case let .plan(text)? = tool.detail, !text.isEmpty else {
+                    guard index == lastReply, tool.state != .asking, case let .plan(text)? = tool.detail, !text.isEmpty else {
                         work.append(item)
                         continue
                     }
@@ -79,7 +79,8 @@ struct ChatRow: Identifiable, Equatable {
                     kind = .pictures(pictures, text: text)
                 case let .sources(sources):
                     guard !sources.isEmpty else { continue }
-                    if ended {
+                    let earlierReply = index < (lastReply ?? 0) && turn[..<index].last?.answers == true
+                    if ended && !earlierReply {
                         if firstSource == nil { firstSource = item }
                         citations.append(contentsOf: sources)
                         continue
