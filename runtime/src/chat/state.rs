@@ -175,21 +175,29 @@ impl History<'_> {
         }
     }
 
-    pub(super) fn after(&mut self, id: &str) {
+    pub(super) fn after(&mut self, id: &str) -> Option<&ChatBody> {
+        self.advance(|item| item.id == id)
+    }
+
+    pub(super) fn after_turn(&mut self) {
+        self.advance(|item| matches!(item.body, ChatBody::Turn { .. }));
+    }
+
+    fn advance(&mut self, matches: impl Fn(&ChatItem) -> bool) -> Option<&ChatBody> {
         let last = self.gaps.last().map_or(0, |(_, index)| *index);
-        if let Some(offset) = self.live[last..].iter().position(|item| item.id == id) {
-            // Use a row ID because older history can fall out of the bounded window.
-            let boundary = self.chat.items.last().map(|item| item.id.clone());
-            let mut index = last + offset + 1;
-            if self
-                .live
-                .get(index)
-                .is_some_and(|item| matches!(item.body, ChatBody::Sources { .. }))
-            {
-                index += 1;
-            }
-            self.gaps.push((boundary, index));
+        let found = last + self.live[last..].iter().position(matches)?;
+        // Use a row ID because older history can fall out of the bounded window.
+        let boundary = self.chat.items.last().map(|item| item.id.clone());
+        let mut index = found + 1;
+        if self
+            .live
+            .get(index)
+            .is_some_and(|item| matches!(item.body, ChatBody::Sources { .. }))
+        {
+            index += 1;
         }
+        self.gaps.push((boundary, index));
+        Some(&self.live[found].body)
     }
 }
 

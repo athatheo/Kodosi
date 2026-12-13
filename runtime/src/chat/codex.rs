@@ -1663,6 +1663,7 @@ impl Codex {
             ..Self::default()
         };
         let mut current = false;
+        let mut finished = Vec::new();
         chat.restore_history(|history| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
             while let Some(turn) = turns.pop() {
@@ -1681,8 +1682,17 @@ impl Codex {
                 let mut items = list(turn, "items").peekable();
                 while let Some(item) = items.next() {
                     if let Some(shown) = self.items.get(text(item, "id")) {
-                        history.after(shown);
-                        overlap = true;
+                        if let Some(body) = history.after(shown) {
+                            overlap = true;
+                            // A delta may arrive before the history page. Only a confirmed
+                            // completion can replace that draft without guessing at offsets.
+                            if matches!(body, ChatBody::Text { live: true, .. })
+                                && text(item, "type") == "agentMessage"
+                                && (!active || item["completedAtMs"].is_u64())
+                            {
+                                finished.push((item, at));
+                            }
+                        }
                         continue;
                     }
                     let at = item["startedAtMs"].as_u64().unwrap_or(at);
@@ -1695,15 +1705,19 @@ impl Codex {
                     let done = !streaming && (!active || text(item, "status") != "inProgress");
                     prior.item(&mut history.chat, item, at, done);
                 }
-                if overlap
-                    || active
-                    || self.last_ended.as_deref() == Some(id)
+                if active
                     || self
                         .turn
                         .as_ref()
                         .is_some_and(|turn| turn.id.as_deref() == Some(id))
                 {
                     return;
+                }
+                if overlap || self.last_ended.as_deref() == Some(id) {
+                    // The live end belongs to this turn. A later turn on the same
+                    // page may still have replies that arrived before we joined.
+                    history.after_turn();
+                    continue;
                 }
                 // History records the worker as interrupted even after a successful review.
                 // Keep its prompt and let the following review supply the single turn end.
@@ -1723,6 +1737,9 @@ impl Codex {
                 prior.last_ended = words(turn, "id");
             }
         });
+        for (item, at) in finished {
+            self.message(chat, item, at, true);
+        }
         // A completed plan item can already be in the active turn when
         // we join. Its live completion may contain no items at all.
         if current && self.plan.is_none() {
