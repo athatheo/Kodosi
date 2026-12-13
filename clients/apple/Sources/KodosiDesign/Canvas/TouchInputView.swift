@@ -242,22 +242,24 @@
 
         private func aim(_ delta: CGPoint = .zero) -> CGPoint? {
             guard trackpad, let screen = target as? ScreenFeed,
-                  let placement = screen.placement(in: bounds.size) else { return nil }
-            let pointer = screen.aiming ?? screen.pointer.map { CGPoint(x: $0.x, y: $0.y) }
-            guard let point = placement.trackpadPoint(from: pointer, by: delta, in: bounds.size) else { return nil }
-            if delta != .zero {
-                screen.aiming = point
-                if let reconcile {
-                    reconcile.fireDate = Date(timeIntervalSinceNow: 0.18)
-                } else {
-                    let timer = Timer(timeInterval: 0.18, repeats: false) { [weak self] _ in
-                        MainActor.assumeIsolated { self?.clearAim() }
-                    }
-                    RunLoop.main.add(timer, forMode: .common)
-                    reconcile = timer
+                  let location = screen.trackpadPoint(by: delta, in: bounds.size) else { return nil }
+            if delta != .zero { reconcileAim() }
+            return location
+        }
+
+        private func reconcileAim() {
+            if dragging {
+                reconcile?.invalidate()
+                reconcile = nil
+            } else if let reconcile {
+                reconcile.fireDate = Date(timeIntervalSinceNow: 0.18)
+            } else {
+                let timer = Timer(timeInterval: 0.18, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.clearAim() }
                 }
+                RunLoop.main.add(timer, forMode: .common)
+                reconcile = timer
             }
-            return placement.viewPoint(point, in: bounds.size)
         }
 
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
@@ -280,10 +282,8 @@
         @objc private func moved(_ gesture: UIPanGestureRecognizer) {
             guard gesture.state == .began || gesture.state == .changed else { return }
             let moved = gesture.translation(in: self)
-            if let location = aim(), let screen = target as? ScreenFeed, screen.zoom == 1 {
-                if pinch.state == .possible {
-                    scroll(by: moved, at: location)
-                }
+            if trackpad, pinch.state == .possible {
+                if let location = aim() { scroll(by: moved, at: location) }
             } else {
                 target.pan(by: CGSize(width: -moved.x, height: -moved.y), in: bounds.size)
             }
@@ -315,15 +315,22 @@
                 mouse(.mouseMoved, at: aim(delta) ?? location, button: .left)
                 holdStart = location
             case .ended, .cancelled:
-                if dragging, gesture.state == .cancelled {
-                    heldInput.releaseButton(on: target, cancelled: true)
-                } else if dragging {
-                    mouse(.mouseReleased, at: aim() ?? location, button: .left, clicks: 1)
+                let dragged = dragging
+                dragging = false
+                if dragged, gesture.state == .cancelled || trackpad {
+                    // A delayed host pointer must not change where the drag ends.
+                    heldInput.releaseButton(on: target, cancelled: gesture.state == .cancelled)
+                    if gesture.state == .cancelled {
+                        clearAim()
+                    } else {
+                        reconcileAim()
+                    }
+                } else if dragged {
+                    mouse(.mouseReleased, at: location, button: .left, clicks: 1)
                 } else if gesture.state == .ended, let start = holdStart {
                     click(at: aim() ?? start, button: .right)
                 }
                 holdStart = nil
-                dragging = false
             default:
                 break
             }

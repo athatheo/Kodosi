@@ -59,6 +59,10 @@ On a session of one of your Macs, the canvas can show that Mac's screen. One fin
 and scrolls as in the shared browser, and two fingers zoom and move the view. Text copied on the
 Mac is on your clipboard too, and pasting there brings your clipboard along.
 
+With Trackpad on, slide to move the pointer, tap to click, hold and move to drag, or tap with two
+fingers to right-click. Two fingers scroll at the pointer even when zoomed in. Pinch to zoom. When
+you control the desktop, moving the pointer towards an edge brings more of the desktop into view.
+
 While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
 sharp one again once it cools down.
 

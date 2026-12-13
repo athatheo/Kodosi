@@ -97,6 +97,10 @@ playing. When another device controls the screen, the phone shows what that devi
 act on it. Text copied on the Mac lands on the phone's clipboard, and a paste on the phone gives the
 Mac the phone's clipboard first.
 
+With Trackpad on, slide to move the pointer, tap to click, hold and move to drag, or tap with two
+fingers to right-click. Two fingers scroll at the pointer even when zoomed in. Pinch to zoom. When
+you control the desktop, moving the pointer towards an edge brings more of the desktop into view.
+
 The screen and the shared browser handle what recovers by itself: while their picture comes back,
 they rest on the last one, dimmed, and say "Reconnecting" only if it takes a while. Opening an
 asleep browser wakes it. They use one line only when someone must act or wait (the Mac is locked,
