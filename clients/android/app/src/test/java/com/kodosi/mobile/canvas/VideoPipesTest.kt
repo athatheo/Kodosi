@@ -10,6 +10,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,9 @@ class VideoPipesTest {
         val claims = sent.commands.filter { it.string("type") == "document.send" }.mapNotNull {
             val bytes = Base64.getDecoder().decode(it.string("data"))
             val message = RuntimeJson.parseToJsonElement(bytes.decodeToString(startIndex = 1)).jsonObject
-            it.string("pipe").takeIf { message.string("type") == "watch" && message.string("opened") == "true" }
+            if (message.string("type") != "watch") return@mapNotNull null
+            assertEquals(JsonPrimitive(true), message["anchors"])
+            it.string("pipe").takeIf { message["opened"] == JsonPrimitive(true) }
         }
         browser.close()
         screen.close()

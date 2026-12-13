@@ -317,6 +317,7 @@ abstract class VideoFeed(
             "type" to "watch",
             "size" to size,
             "decoders" to decoders,
+            "anchors" to true,
             "opened" to pipes.takeChoice(this)
         )
         post(watchRequest(request))
