@@ -556,6 +556,30 @@ pub(crate) fn is_agent_name(name: &str) -> bool {
 }
 
 #[cfg(feature = "host")]
+pub(crate) fn codex_instructions(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    const PREFIX: &str = "developer_instructions=\"";
+    let mut out = String::with_capacity(PREFIX.len() + text.len() + 1);
+    out.push_str(PREFIX);
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if control.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(feature = "host")]
 pub(crate) const CONTEXT: &str = include_str!("../../skills/kodosi/CONTEXT.md");
 #[cfg(feature = "host")]
 pub(crate) const CONTEXT_VARIABLE: &str = "KODOSI_AGENT_CONTEXT";

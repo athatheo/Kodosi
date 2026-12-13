@@ -1,4 +1,4 @@
-use std::{collections::HashSet, fmt::Write as _, path::Path};
+use std::{collections::HashSet, path::Path};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -421,10 +421,7 @@ impl Codex {
         if !choice.system_prompt.is_empty() {
             arguments.extend([
                 "-c".to_owned(),
-                format!(
-                    "developer_instructions={}",
-                    toml_string(choice.system_prompt)
-                ),
+                crate::agents::codex_instructions(choice.system_prompt),
             ]);
         }
         arguments.push("-".to_owned());
@@ -544,26 +541,6 @@ impl Codex {
         }
         events
     }
-}
-
-fn toml_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control.is_control() => {
-                let _ = write!(out, "\\u{:04X}", u32::from(control));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
 }
 
 #[derive(Default)]

@@ -861,14 +861,10 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     let mut context = Context::from_events(&client.initial_events);
     list_sessions(&args.command, &mut client, &mut context).await;
     let json_output = args.json;
-    if let Action::Browser { arguments } = args.command {
-        return canvas::browse(arguments, &mut client, &mut context, json_output).await;
-    }
-    if let Action::Doc { arguments } = args.command {
-        return canvas::document(arguments, &mut client, &mut context, json_output).await;
-    }
-    if let Action::Show { things } = args.command {
-        return canvas::show(things, &mut client, &mut context, json_output).await;
+    if let Some(code) =
+        canvas::execute(&args.command, &mut client, &mut context, json_output).await?
+    {
+        return Ok(code);
     }
     if let Action::Session(SessionAction::Wait {
         session,

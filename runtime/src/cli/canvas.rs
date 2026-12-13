@@ -24,21 +24,21 @@ pub(super) enum CanvasAction {
     },
 }
 
-fn canvas_here(context: &Context) -> Result<(Uuid, Value)> {
+fn canvas_here(context: &Context) -> Result<(Uuid, &Value)> {
     let session = super::this_session()
         .and_then(|id| Uuid::parse_str(&id).ok())
-        .and_then(|id| Some((id, context.session(id).ok()?["canvas"].clone())));
+        .and_then(|id| Some((id, &context.session(id).ok()?["canvas"])));
     session
         .or_else(|| dosi_canvas(context))
         .ok_or_else(|| Error::Invalid(NO_SESSION.to_owned()))
 }
 
-fn dosi_canvas(context: &Context) -> Option<(Uuid, Value)> {
+fn dosi_canvas(context: &Context) -> Option<(Uuid, &Value)> {
     std::env::var_os(crate::dosi::TOKEN_VARIABLE)?;
     let canvases = context.latest.get("dosi.canvases")?["canvases"].as_array()?;
     let here = canvases.iter().find(|canvas| canvas["kind"] == "local")?;
     let id = Uuid::parse_str(here["id"].as_str()?).ok()?;
-    Some((id, here["canvas"].clone()))
+    Some((id, &here["canvas"]))
 }
 
 pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result<Option<u8>> {
@@ -67,18 +67,38 @@ pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result
 
 const WINDOW: &str = "window";
 
-pub(super) async fn show(
-    things: Vec<PathBuf>,
+pub(super) async fn execute(
+    action: &Action,
     client: &mut local_host::Client,
     context: &mut Context,
     json_output: bool,
-) -> Result<u8> {
+) -> Result<Option<u8>> {
+    let mut command = match action {
+        Action::Show { things } => show(things)?,
+        Action::Browser { arguments } => json!({"type":"canvas.browser","arguments":arguments}),
+        Action::Doc { arguments } => json!({"type":"canvas.document","arguments":arguments}),
+        _ => return Ok(None),
+    };
     let (session, _) = canvas_here(context)?;
+    let folder = super::path(Some(PathBuf::from(".")))?
+        .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
+    command["sessionId"] = json!(session);
+    command["folder"] = json!(folder);
+    let event = request(client, context, command, json_output).await?;
+    output(&event, json_output, answer_text(&event))?;
+    let code = event["answer"]["code"]
+        .as_i64()
+        .and_then(|code| u8::try_from(code).ok())
+        .unwrap_or(1);
+    Ok(Some(code))
+}
+
+fn show(things: &[PathBuf]) -> Result<Value> {
     let mut paths = Vec::new();
     let mut address = None;
     let mut browser = false;
     let mut screen = None;
-    let mut things = things.into_iter();
+    let mut things = things.iter();
     while let Some(thing) = things.next() {
         if thing.as_os_str() == crate::canvas::BROWSER_PIPE {
             browser = true;
@@ -117,66 +137,9 @@ pub(super) async fn show(
             }
         }
     }
-    let folder = super::path(Some(PathBuf::from(".")))?
-        .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
-    let event = request(
-        client,
-        context,
-        json!({"type":"canvas.show","sessionId":session,"paths":paths,"address":address,"browser":browser,"screen":screen,"folder":folder}),
-        json_output,
+    Ok(
+        json!({"type":"canvas.show","paths":paths,"address":address,"browser":browser,"screen":screen}),
     )
-    .await?;
-    output(&event, json_output, answer_text(&event))?;
-    Ok(event["answer"]["code"]
-        .as_i64()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1))
-}
-
-pub(super) async fn browse(
-    arguments: Vec<String>,
-    client: &mut local_host::Client,
-    context: &mut Context,
-    json_output: bool,
-) -> Result<u8> {
-    let (session, _) = canvas_here(context)?;
-    let folder = super::path(Some(PathBuf::from(".")))?
-        .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
-    let event = request(
-        client,
-        context,
-        json!({"type":"canvas.browser","sessionId":session,"folder":folder,"arguments":arguments}),
-        json_output,
-    )
-    .await?;
-    output(&event, json_output, answer_text(&event))?;
-    Ok(event["answer"]["code"]
-        .as_i64()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1))
-}
-
-pub(super) async fn document(
-    arguments: Vec<String>,
-    client: &mut local_host::Client,
-    context: &mut Context,
-    json_output: bool,
-) -> Result<u8> {
-    let (session, _) = canvas_here(context)?;
-    let folder = super::path(Some(PathBuf::from(".")))?
-        .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
-    let event = request(
-        client,
-        context,
-        json!({"type":"canvas.document","sessionId":session,"folder":folder,"arguments":arguments}),
-        json_output,
-    )
-    .await?;
-    output(&event, json_output, answer_text(&event))?;
-    Ok(event["answer"]["code"]
-        .as_i64()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1))
 }
 
 pub(super) async fn run(
@@ -187,7 +150,7 @@ pub(super) async fn run(
 ) -> Result<()> {
     let (session, canvas) = canvas_here(context)?;
     match action.unwrap_or(CanvasAction::List) {
-        CanvasAction::List => output(&canvas, json_output, &listed(&canvas)),
+        CanvasAction::List => output(canvas, json_output, &listed(canvas)),
         CanvasAction::Remove { names, all } => {
             if names.is_empty() && !all {
                 return Err(Error::Invalid(
@@ -196,7 +159,7 @@ pub(super) async fn run(
             }
             let keys = names
                 .iter()
-                .map(|name| key(&canvas, name))
+                .map(|name| key(canvas, name))
                 .collect::<Result<Vec<_>>>()?;
             let event = request(
                 client,

@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    fmt::Write as _,
     path::{Path, PathBuf},
     pin::Pin,
     process::Stdio,
@@ -251,9 +250,8 @@ impl Server {
             .arg(address(socket).unwrap_or_default())
             .args(settings(&start.arguments))
             .arg("-c")
-            .arg(format!(
-                "developer_instructions={}",
-                toml_string(crate::agents::CONTEXT.trim())
+            .arg(crate::agents::codex_instructions(
+                crate::agents::CONTEXT.trim(),
             ))
             .args(["-c", "tools.update_plan.enabled=true"])
             .env_clear()
@@ -304,7 +302,11 @@ impl Drop for Server {
 
 fn settings(arguments: &[String]) -> Vec<&str> {
     let mut settings = Vec::new();
-    let mut rest = arguments.iter().skip(1).map(String::as_str);
+    let mut rest = arguments
+        .iter()
+        .skip(1)
+        .map(String::as_str)
+        .take_while(|arg| *arg != "--");
     while let Some(argument) = rest.next() {
         match argument {
             "-c" | "--config" | "--enable" | "--disable" => {
@@ -312,7 +314,7 @@ fn settings(arguments: &[String]) -> Vec<&str> {
                     settings.extend([argument, value]);
                 }
             }
-            _ if ["--config=", "--enable=", "--disable="]
+            _ if ["-c=", "--config=", "--enable=", "--disable="]
                 .iter()
                 .any(|flag| argument.starts_with(flag)) =>
             {
@@ -322,26 +324,6 @@ fn settings(arguments: &[String]) -> Vec<&str> {
         }
     }
     settings
-}
-
-fn toml_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control.is_control() => {
-                let _ = write!(out, "\\u{:04X}", u32::from(control));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
 }
 
 async fn follow(
@@ -622,5 +604,26 @@ async fn wait_for_decision(
     }
     if let Ok(Asked::Decision(decision)) = asked.await {
         drop(decisions.send((id, decision)).await);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn codex_keeps_prompt_text_out_of_server_settings() {
+        let arguments = [
+            "codex",
+            "--enable",
+            "feature",
+            "-c",
+            "key=value",
+            "--",
+            "--config=prompt",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            super::settings(&arguments),
+            ["--enable", "feature", "-c", "key=value"]
+        );
     }
 }
