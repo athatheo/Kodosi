@@ -14,7 +14,7 @@ export function Page({
   banner?: boolean | undefined;
   foot: ReactNode;
   children: ReactNode;
-} & Pick<ComponentProps<"div">, "onInput" | "onSubmit">) {
+} & Pick<ComponentProps<"div">, "onInput" | "onSubmit" | "onSubmitCapture">) {
   return (
     <div className="flex min-h-dvh flex-col" {...events}>
       <main

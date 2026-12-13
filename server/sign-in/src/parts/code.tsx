@@ -41,19 +41,20 @@ export function CodeCells({
   );
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const sent = useRef(false);
 
   useEffect(() => {
-    if (!send || value.length !== length) return;
-    const timer = window.setTimeout(
-      () => {
-        if (sent.current) return;
-        sent.current = true;
-        field.current?.form?.requestSubmit();
-      },
-      given ? 760 : 180,
-    );
-    return () => clearTimeout(timer);
+    const form = field.current?.form;
+    if (!form || !send || value.length !== length) return;
+    // Stage owns the in-flight state, including retries after navigating back.
+    const timer = window.setTimeout(() => form.requestSubmit(), given ? 760 : 180);
+    const cancel = () => window.clearTimeout(timer);
+    form.addEventListener("submit", cancel);
+    window.addEventListener("pagehide", cancel);
+    return () => {
+      cancel();
+      form.removeEventListener("submit", cancel);
+      window.removeEventListener("pagehide", cancel);
+    };
   }, [send, value, length, given]);
 
   const at = Math.min(value.length, length - 1);
@@ -110,14 +111,10 @@ export function CodeCells({
         onKeyDown={(event) => {
           if (!send || event.key !== "Enter" || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          if (value.length !== length || sent.current) return;
-          sent.current = true;
-          event.currentTarget.form?.requestSubmit();
+          if (value.length === length) event.currentTarget.form?.requestSubmit();
         }}
         onChange={(event) => {
-          const next = event.target.value.replace(strip, "").slice(0, length).toUpperCase();
-          if (next !== value) sent.current = false;
-          setValue(next);
+          setValue(event.target.value.replace(strip, "").slice(0, length).toUpperCase());
         }}
         className="code-input absolute inset-0 size-full cursor-text opacity-0"
       />

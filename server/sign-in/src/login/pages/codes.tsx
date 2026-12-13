@@ -1,5 +1,5 @@
 import { Check, Copy, Download } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { buttonClass } from "../../parts/button";
 import { cn } from "../../parts/cn";
@@ -178,17 +178,25 @@ export function RecoveryConfig({ kcContext, i18n }: Page<"login-recovery-authn-c
   const { url, recoveryAuthnCodesConfigBean: codes, isAppInitiatedAction } = kcContext;
   const { msgStr } = i18n;
   const [kept, setKept] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"ready" | "copying" | "copied" | "failed">("ready");
   const list = codes.generatedRecoveryAuthnCodesList;
   const text = list.map((code, i) => `${i + 1}: ${code}`).join("\n");
   const form = "kc-recovery-codes-settings-form";
   const action = buttonClass({ variant: "ghost", size: "sm" });
 
-  const copy = () => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = window.setTimeout(() => setCopyState("ready"), 1600);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+  const copy = async () => {
+    setCopyState("copying");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
   };
   const download = () => {
     const link = document.createElement("a");
@@ -222,15 +230,18 @@ export function RecoveryConfig({ kcContext, i18n }: Page<"login-recovery-authn-c
         ))}
       </ol>
       <div className="flex justify-center gap-1 px-4 pb-3">
-        <button type="button" onClick={copy} className={action}>
-          {copied ? <Check /> : <Copy />}
-          {msgStr(copied ? "kdsCopied" : "kdsCopy")}
+        <button type="button" onClick={copy} disabled={copyState === "copying"} className={action}>
+          {copyState === "copied" ? <Check /> : <Copy />}
+          {msgStr(copyState === "copied" ? "kdsCopied" : "kdsCopy")}
         </button>
         <button type="button" onClick={download} className={action}>
           <Download />
           {msgStr("kdsDownload")}
         </button>
       </div>
+      <output className="block px-5 pb-3 text-center text-footnote text-ink-muted empty:pb-0">
+        {copyState === "failed" && msgStr("kdsCannotCopy")}
+      </output>
       <form id={form} action={url.loginAction} method="post">
         <input
           type="hidden"
