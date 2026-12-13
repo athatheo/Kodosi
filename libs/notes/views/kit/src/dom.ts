@@ -193,6 +193,11 @@ export function arrange(parent: Element, children: readonly Node[]): void {
   while (at) drop();
 }
 
+// The first and last candidate keys can fall just outside the composition events.
+export function composingKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** Follow the order on screen without activating a button as focus moves. */
 export function moveFocus(
   event: KeyboardEvent,
@@ -200,7 +205,7 @@ export function moveFocus(
   selector: string,
   from = document.activeElement,
 ): void {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || composingKey(event)) return;
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   const items = [...root.querySelectorAll<HTMLElement>(selector)];
   const at = items.findIndex((item) => item === from);

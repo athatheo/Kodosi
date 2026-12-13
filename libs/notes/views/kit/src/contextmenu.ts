@@ -1,5 +1,5 @@
 import { say } from "@notes/words";
-import { button, type IconName, icon, label, make, moveFocus } from "./dom";
+import { button, composingKey, type IconName, icon, label, make, moveFocus } from "./dom";
 import type { SharePayload, ShareTarget } from "./share";
 
 export interface ContextAction {
@@ -32,7 +32,7 @@ export class ContextMenu {
     this.hide(false);
   };
   private readonly onKey = (event: KeyboardEvent) => {
-    if (!this.isOpen) return;
+    if (!this.isOpen || composingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

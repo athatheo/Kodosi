@@ -1,5 +1,5 @@
 import { say } from "@notes/words";
-import { button, icon, label, make } from "./dom";
+import { button, composingKey, icon, label, make } from "./dom";
 
 export interface TableModel {
   headers: string[];
@@ -132,6 +132,7 @@ export function renderTableBlock(
         emit();
       });
       cell.addEventListener("keydown", (event) => {
+        if (composingKey(event)) return;
         const cols = model.headers.length;
         const totalRows = model.rows.length;
         if (event.key === "Tab") {

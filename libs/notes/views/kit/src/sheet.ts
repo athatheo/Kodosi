@@ -19,7 +19,7 @@ import { Book } from "./book";
 import type { TextStep } from "./changes";
 import { type ContextAction, ContextMenu } from "./contextmenu";
 import { dateOf, dayOf, formatFullDateTime, formatShortTime, later, mondayOf } from "./dates";
-import { button, make } from "./dom";
+import { button, composingKey, make } from "./dom";
 import { Editor } from "./editor";
 import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
@@ -142,8 +142,6 @@ export class Sheet {
   private dragDepth = 0;
   private targets: readonly ShareTarget[] = [];
   private rightClickSelection = "";
-  private remoteMatches: Set<string> | undefined;
-  private remoteQuery = "";
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
   private waiting: ReturnType<typeof setTimeout> | undefined;
@@ -171,11 +169,7 @@ export class Sheet {
       room: () => this.rest(),
       held: () => this.rest(),
       fileLoaded: (id) => this.editor.refreshFile(id),
-      searched: (query, leaves) => {
-        if (query !== this.remoteQuery) return;
-        this.remoteMatches = new Set(leaves);
-        this.drawSidebar();
-      },
+      searched: (query, leaves) => this.sidebar.searchResult(query, leaves),
     });
 
     this.editor = new Editor({
@@ -221,15 +215,8 @@ export class Sheet {
       importMarkdown: () => void this.book.transfer(this.triggerImportMarkdown()),
       droppedMarkdown: (files) => void this.book.transfer(this.importMarkdownFiles(files)),
       contextMenu: (leaf, x, y, source) => this.openSidebarContextMenu(leaf, x, y, source),
-      searched: (query) => {
-        this.remoteQuery = query;
-        this.book.search(query);
-      },
-      queryChanged: (query) => {
-        this.remoteQuery = query;
-        this.remoteMatches = undefined;
-        this.editor.setSearchQuery(query);
-      },
+      searched: (query) => this.book.search(query),
+      queryChanged: (query) => this.editor.setSearchQuery(query),
     });
 
     this.chrome = new EditorChrome(
@@ -527,7 +514,7 @@ export class Sheet {
   }
 
   private onGlobalKey(event: KeyboardEvent): void {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (composingKey(event)) return;
     if (this.slash.handleKey(event)) return;
 
     const command = event.metaKey || event.ctrlKey;
@@ -697,7 +684,6 @@ export class Sheet {
           hasFiles: Object.keys(body.files).length > 0,
         };
       },
-      remoteMatches: this.remoteMatches,
     });
   }
 
