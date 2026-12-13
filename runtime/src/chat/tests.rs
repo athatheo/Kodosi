@@ -1043,7 +1043,15 @@ fn codex_joining_mid_plan_keeps_one_proposal_and_only_approves_the_complete_text
         assert_eq!(play.view.state, ChatState::Working);
         let delta = |text| json!({"turnId":"now","itemId":"p","delta":text});
         codex_note(&mut play, "item/plan/delta", delta("Check "));
+        assert_eq!(play.view.now, None);
+        codex_note(
+            &mut play,
+            "error",
+            json!({"turnId":"now","willRetry":true,"error":{"message":"retry"}}),
+        );
+        assert_eq!(play.view.now, Some(ChatNow::Retrying));
         codex_note(&mut play, "item/plan/delta", delta("files"));
+        assert_eq!(play.view.now, None);
         assert_eq!(play.tools().len(), 1);
         assert!(
             matches!(&play.tools()[0].detail, Some(ToolDetail::Plan {text}) if text == "Check files")
@@ -1266,10 +1274,10 @@ fn codex_waits_and_retries_only_change_the_current_status() {
     codex_note(&mut play, "item/completed", sleep("older"));
     assert_eq!(play.view.now, Some(ChatNow::Waiting));
     codex_note(&mut play, "item/completed", sleep("one"));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "error", retry("old", true));
     codex_note(&mut play, "error", retry("work", false));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "error", retry("work", true));
     assert_eq!(play.view.now, Some(ChatNow::Retrying));
     let revision = play.view.revision;
@@ -1281,10 +1289,12 @@ fn codex_waits_and_retries_only_change_the_current_status() {
         "item/agentMessage/delta",
         json!({"turnId":"work","itemId":"reply","delta":"Here"}),
     );
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     codex_note(&mut play, "item/completed", sleep("one"));
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     codex_note(&mut play, "item/started", sleep("two"));
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    assert_eq!(play.answers(), ["Here"]);
     codex_note(
         &mut play,
         "turn/completed",
@@ -1294,6 +1304,38 @@ fn codex_waits_and_retries_only_change_the_current_status() {
     assert_eq!(play.view.state, ChatState::Idle);
     assert_eq!(play.answers(), ["Here"]);
     assert!(play.tools().is_empty());
+}
+
+#[test]
+fn codex_can_stop_the_turn_that_was_already_streaming_when_chat_joined() {
+    for stream in [
+        "item/agentMessage/delta",
+        "item/reasoning/summaryTextDelta",
+        "item/plan/delta",
+    ] {
+        let mut play = Play::codex(&[], &[]);
+        codex_note(
+            &mut play,
+            "thread/status/changed",
+            json!({"status":{"type":"active"}}),
+        );
+        let delta = |turn| json!({"turnId":turn,"itemId":"part","delta":"Draft"});
+        codex_note(&mut play, "item/commandExecution/outputDelta", delta("old"));
+        codex_note(&mut play, stream, delta("live"));
+        let current = play.view.clone();
+        assert_eq!(current.now, None);
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"old","status":"interrupted"}}),
+        );
+        assert_eq!(play.view, current);
+        let Stop::Command(stop) = play.agent.stop(&mut play.chat) else {
+            panic!("the active turn must be interruptible after joining {stream}");
+        };
+        assert_eq!(stop["m"], "turn/interrupt");
+        assert_eq!(stop["p"]["turnId"], "live");
+    }
 }
 
 #[test]
@@ -1309,7 +1351,7 @@ fn codex_can_join_during_a_wait_and_recover_with_only_a_completed_public_message
     }});
     codex_note(&mut play, "item/completed", question.clone());
     codex_note(&mut play, "item/completed", question);
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     assert_eq!(play.answers(), ["Which format?\n- Text\n- PDF"]);
     assert!(play.view.asks.is_empty());
     play.take(&json!({"k":"end"}));
@@ -1330,7 +1372,7 @@ fn codex_only_publishes_reply_rows_with_content() {
     assert_eq!(play.answers(), ["Draft"]);
     codex_note(&mut play, "item/completed", empty.clone());
     assert!(play.answers().is_empty());
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     codex_note(&mut play, "item/agentMessage/delta", delta);
     assert!(play.answers().is_empty());
 
@@ -2027,7 +2069,7 @@ fn copilot_groups_hosted_search_progress_per_response_position() {
     assert_eq!(play.tools()[1].state, ToolState::Stopped);
     play.take(&progress(3, "searching"));
     play.take(&progress(3, "completed"));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&json!({"k":"event","type":"session.idle","data":{}}));
     play.take(&progress(3, "searching"));
     assert_eq!(play.tools().len(), 3);
@@ -2049,10 +2091,10 @@ fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
     };
     play.take(&finish("two", "Second."));
     assert_eq!(play.answers(), ["one", "Second."]);
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     play.take(&finish("one", "First."));
     assert_eq!(play.answers(), ["First.", "Second."]);
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
 }
 
 #[test]
@@ -2140,7 +2182,7 @@ fn copilot_foreground_compaction_tracks_only_the_current_attempt() {
         "threshold",
         "background",
     ));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&event(
         "session.compaction_start",
         "context_limit_retry",
@@ -2158,7 +2200,7 @@ fn copilot_foreground_compaction_tracks_only_the_current_attempt() {
         "context_limit_retry",
         "retry",
     ));
-    assert_eq!(play.view.now, None);
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     play.take(&json!({"k":"event","type":"session.idle","data":{"aborted":true}}));
     assert_eq!(play.ends(), [TurnEnd::Stopped]);
 }
@@ -3206,7 +3248,7 @@ fn antigravity_stops_only_the_foreground_and_still_shows_late_results() {
     };
     play.take(&say("One"));
     play.take(&update("background", "in_progress"));
-    assert_eq!(play.view.now, Some(ChatNow::Writing));
+    assert_eq!(play.view.now, None);
     play.take(&say(" answer"));
     assert_eq!(play.answers().last(), Some(&"One answer"));
     assert_eq!(play.view.facts.background, old);

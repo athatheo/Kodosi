@@ -125,6 +125,7 @@ pub struct ChatSnapshot {
     pub destination: String,
     pub revision: u64,
     pub state: ChatState,
+    /// The separate activity line. Absent when live content already shows progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<ChatNow>,
     pub facts: ChatFacts,

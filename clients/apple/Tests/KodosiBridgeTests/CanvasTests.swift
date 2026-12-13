@@ -351,8 +351,11 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
         return ChatRow.rows(chat.items, live: chat.working)
     }
     _ = try next()
+    #expect(chat.now == nil)
     let live = try next()
+    #expect(chat.now == .retrying)
     let closed = try next()
+    #expect(chat.now == nil)
     #expect(try next() == closed)
     let order = ["intro", "work.first", "middle", "work.third"]
     #expect(live.map(\.id) == order)
