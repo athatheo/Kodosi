@@ -32,6 +32,7 @@ import {
   LifecycleStages,
   LocaleType,
   mergeLocales,
+  mergeWorksheetSnapshotWithDefault,
   RANGE_TYPE,
 } from "@univerjs/presets";
 import { createElement, Pencil } from "lucide";
@@ -652,7 +653,12 @@ class XlsxEditor implements Editor, Pictures {
           name: string;
           cellData?: Record<string, Record<string, UniverCell | null>>;
         };
-        const added: Change = { kind: "addSheet", id: made.id, name: made.name };
+        const added: Change = {
+          kind: "addSheet",
+          id: made.id,
+          name: made.name,
+          index: params.index as number,
+        };
         const cells = cellsOf(made.cellData ?? {}, this.reader(made.id));
         return cells.length > 0
           ? { kind: "group", changes: [added, { kind: "cells", sheet: made.id, cells }] }
@@ -912,6 +918,29 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
+  private showGroup(changes: Change[], own: boolean): void {
+    // A single external save can swap two names. Univer redirects formulas
+    // after each rename, so a name must never point to two sheets at once.
+    const workbook = this.univer?.univerAPI.getActiveWorkbook();
+    for (const change of changes) {
+      if (workbook && (change.kind === "renameSheet" || change.kind === "addSheet")) {
+        const occupied = workbook.getSheetByName(change.name)?.getSheetId();
+        if (
+          occupied &&
+          (change.kind === "addSheet" || occupied !== change.sheet) &&
+          changes.some(
+            (c) => (c.kind === "renameSheet" || c.kind === "removeSheet") && c.sheet === occupied,
+          )
+        ) {
+          let n = 0;
+          while (workbook.getSheetByName("_swap" + n)) n++;
+          this.show({ kind: "renameSheet", sheet: occupied, name: "_swap" + n }, own);
+        }
+      }
+      this.show(change, own);
+    }
+  }
+
   private show(change: Change, own = false): void {
     if (change.kind === "removeSheet" && !own) {
       this.outbox.move((waiting) => withoutSheet(waiting, change.sheet));
@@ -930,10 +959,29 @@ class XlsxEditor implements Editor, Pictures {
         this.showLines(change.kind, change.sheet, change.at, change.count, own);
         break;
       case "renameSheet":
+      case "removeSheet": {
+        const oldName = this.univer?.univerAPI
+          .getActiveWorkbook()
+          ?.getSheetBySheetId(change.sheet)
+          ?.getSheetName();
+        const target = { ...unit, subUnitId: change.sheet };
+        const rename = change.kind === "renameSheet";
+        const params = rename ? { ...target, name: change.name, oldName } : target;
+        // Run the same reference updates as a local command without putting
+        // another editor's action on this person's undo stack.
+        const intercepted = this.interceptor?.onCommandExecute({
+          id: rename ? "sheet.command.set-worksheet-name" : "sheet.command.remove-sheet",
+          params,
+        });
         this.run([
-          { id: RENAME_SHEET, params: { ...unit, subUnitId: change.sheet, name: change.name } },
+          ...(intercepted?.preRedos ?? []),
+          rename
+            ? { id: RENAME_SHEET, params }
+            : { id: REMOVE_SHEET, params: { ...target, subUnitName: oldName } },
+          ...(intercepted?.redos ?? []),
         ]);
         break;
+      }
       case "addSheet": {
         const count = this.univer?.univerAPI.getActiveWorkbook()?.getNumSheets() ?? 0;
         this.run([
@@ -941,27 +989,19 @@ class XlsxEditor implements Editor, Pictures {
             id: INSERT_SHEET,
             params: {
               ...unit,
-              index: count,
-              sheet: {
+              index: Math.min(change.index ?? count, count),
+              sheet: mergeWorksheetSnapshotWithDefault({
                 id: change.id,
                 name: change.name,
                 rowCount: MIN_ROWS,
                 columnCount: MIN_COLUMNS,
                 cellData: {},
-              },
+              }),
             },
           },
         ]);
         break;
       }
-      case "removeSheet":
-        this.run([
-          {
-            id: REMOVE_SHEET,
-            params: { ...unit, subUnitId: change.sheet, subUnitName: change.sheet },
-          },
-        ]);
-        break;
       case "size":
         this.showSizes(change);
         break;
@@ -1002,7 +1042,7 @@ class XlsxEditor implements Editor, Pictures {
         }
         break;
       case "group":
-        for (const inner of change.changes) this.show(inner, own);
+        this.showGroup(change.changes, own);
         break;
     }
   }

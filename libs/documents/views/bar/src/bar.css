@@ -398,6 +398,11 @@
   font-weight: 500;
 }
 
+.bar-panel-note:not(:empty) {
+  margin-top: 8px;
+  max-width: 280px;
+}
+
 .bar-panel-rows > :not(.bar-panel-name) {
   justify-self: start;
 }

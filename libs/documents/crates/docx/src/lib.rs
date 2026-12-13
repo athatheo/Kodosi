@@ -31,7 +31,7 @@ impl Format for Docx {
         }))
     }
 
-    fn sendable(change: &Change) -> Result<(), String> {
+    fn sendable(_model: &Model, change: &Change) -> Result<(), String> {
         match change {
             Change::Steps { keep, sources, .. } if keep.is_empty() && sources.is_empty() => Ok(()),
             Change::Ops { .. } => Ok(()),

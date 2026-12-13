@@ -26,7 +26,7 @@ impl Format for Pptx {
         Snapshot(model.snapshot())
     }
 
-    fn sendable(change: &Change) -> Result<(), String> {
+    fn sendable(_model: &Model, change: &Change) -> Result<(), String> {
         match change {
             Change::Text { keep, .. } | Change::AddShape { keep, .. } if !keep.is_empty() => {
                 Err("Only the server merges a write of another program.".to_owned())
@@ -36,7 +36,7 @@ impl Format for Pptx {
                 .get("fill")
                 .and_then(Value::as_str)
                 .map_or(Ok(()), writable::writable_fill),
-            Change::Group { changes } => changes.iter().try_for_each(Self::sendable),
+            Change::Group { changes } => changes.iter().try_for_each(|c| Self::sendable(_model, c)),
             _ => Ok(()),
         }
     }

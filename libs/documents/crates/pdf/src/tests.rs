@@ -539,11 +539,14 @@ fn blank_fields_are_editable_but_missing_fields_and_host_replacements_are_refuse
     assert!(ops(&mut model, vec![set("missing", Some("bad"))]).is_err());
     assert_eq!(read(&saved(&model, &file)).fields["name"], "Ada");
     assert!(
-        Pdf::sendable(&Change::Group {
-            changes: vec![Change::Base {
-                asset: model.asset.clone()
-            }]
-        })
+        Pdf::sendable(
+            &model,
+            &Change::Group {
+                changes: vec![Change::Base {
+                    asset: model.asset.clone()
+                }]
+            }
+        )
         .is_err()
     );
 }

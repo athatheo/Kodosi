@@ -143,9 +143,7 @@ pub(crate) fn guide() -> Guide {
 
 fn sheet_named<'m>(model: &'m Model, name: &str) -> Result<&'m Sheet, Refused> {
     model
-        .sheets
-        .iter()
-        .find(|sheet| sheet.name == name || sheet.id == name)
+        .named(name)
         .ok_or_else(|| Refused::Invalid(format!("There is no sheet {name}.")))
 }
 
@@ -261,7 +259,7 @@ fn next_sheet_id(model: &Model, taken: u32) -> String {
         .filter_map(|sheet| sheet.id.parse::<u32>().ok())
         .max()
         .unwrap_or(0);
-    (highest + taken + 1).to_string()
+    (u64::from(highest) + u64::from(taken) + 1).to_string()
 }
 
 pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refused> {
@@ -343,6 +341,8 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                 Change::AddSheet {
                     id: next_sheet_id(model, added - 1),
                     name: name.clone(),
+                    index: None,
+                    source: None,
                 }
             }
             Op::RenameSheet { sheet, name } => Change::RenameSheet {
@@ -392,10 +392,9 @@ pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
                     bounds
                 }
             };
+            let target = sheet.as_deref().and_then(|name| model.named(name));
             let included = |known: &&Sheet| {
-                sheet
-                    .as_deref()
-                    .is_none_or(|name| known.name == name || known.id == name)
+                sheet.is_none() || target.is_some_and(|selected| selected.id == known.id)
             };
             // Literal cells do not depend on the calculation graph. Only
             // build it when a requested cell needs a formula result.

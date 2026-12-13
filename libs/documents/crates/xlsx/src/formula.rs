@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 pub(crate) const MOST_ROWS: u32 = 1_048_576;
 pub(crate) const MOST_COLUMNS: u32 = 16_384;
@@ -128,74 +128,118 @@ type ReferenceEnds = (Reference, Option<Reference>);
 type MapReference<'a> =
     dyn Fn(Option<&str>, Reference, Option<Reference>) -> Option<ReferenceEnds> + 'a;
 
-pub(crate) fn map_references(formula: &str, change: &MapReference<'_>) -> String {
+// A removed sheet invalidates its references even when a later tab
+// reuses the name. Other entries contain the escaped replacement prefix.
+pub(crate) type SheetEdits = BTreeMap<String, Option<String>>;
+
+enum Edit<'a> {
+    Cells(&'a MapReference<'a>),
+    Sheets(&'a SheetEdits),
+}
+
+fn map_references(formula: &str, change: &MapReference<'_>) -> String {
+    rewrite(formula, Edit::Cells(change))
+}
+
+pub(crate) fn edit_sheets(formula: &mut String, names: &SheetEdits) {
+    if formula.contains('!') {
+        *formula = rewrite(formula, Edit::Sheets(names));
+    }
+}
+
+fn quoted_end(letters: &[char], start: usize) -> usize {
+    let quote = letters[start];
+    let mut index = start + 1;
+    while index < letters.len() {
+        if letters[index] == quote {
+            if letters.get(index + 1) != Some(&quote) {
+                return index + 1;
+            }
+            index += 1;
+        }
+        index += 1;
+    }
+    index
+}
+
+fn rewrite(formula: &str, edit: Edit<'_>) -> String {
     let letters: Vec<char> = formula.chars().collect();
     let mut out = String::with_capacity(formula.len());
     let mut index = 0;
     while index < letters.len() {
-        let letter = letters[index];
-        match letter {
-            '"' => {
-                let start = index;
-                index += 1;
+        let start = index;
+        let first = letters[index];
+        match first {
+            '"' | '\'' => index = quoted_end(&letters, start),
+            '[' if matches!(edit, Edit::Sheets(_)) => {
+                // Structured references can contain headings like [Data!A1].
                 while index < letters.len() {
-                    if letters[index] == '"' {
-                        if letters.get(index + 1) == Some(&'"') {
-                            index += 1;
-                        } else {
-                            break;
-                        }
-                    }
+                    let c = letters[index];
                     index += 1;
+                    if c == ']' {
+                        break;
+                    }
                 }
-                index = (index + 1).min(letters.len());
                 out.extend(&letters[start..index]);
+                continue;
             }
-            '\'' => {
-                let start = index;
-                index += 1;
-                while index < letters.len() {
-                    if letters[index] == '\'' {
-                        if letters.get(index + 1) == Some(&'\'') {
-                            index += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    index += 1;
-                }
-                index = (index + 1).min(letters.len());
-                if letters.get(index) == Some(&'!') {
-                    let sheet: String = letters[start + 1..index - 1].iter().collect();
-                    let sheet = sheet.replace("''", "'");
-                    let prefix: String = letters[start..=index].iter().collect();
-                    index += 1;
-                    index =
-                        copy_reference(&letters, index, Some(&sheet), &prefix, change, &mut out);
-                } else {
-                    out.extend(&letters[start..index]);
-                }
-            }
-            letter if is_name_letter(letter) => {
-                let start = index;
+            c if is_name_letter(c) => {
                 while index < letters.len() && is_name_letter(letters[index]) {
                     index += 1;
                 }
-                let word: String = letters[start..index].iter().collect();
-                if letters.get(index) == Some(&'!') {
-                    let prefix = format!("{word}!");
-                    index += 1;
-                    index = copy_reference(&letters, index, Some(&word), &prefix, change, &mut out);
-                } else if letters.get(index) == Some(&'(') {
-                    out.push_str(&word);
-                } else {
-                    index = copy_reference(&letters, start, None, "", change, &mut out);
+            }
+            c => {
+                index += 1;
+                out.push(c);
+                continue;
+            }
+        }
+        if first != '"' && letters.get(index) == Some(&'!') {
+            let sheet = if first == '\'' {
+                letters[start + 1..index - 1]
+                    .iter()
+                    .collect::<String>()
+                    .replace("''", "'")
+            } else {
+                letters[start..index].iter().collect()
+            };
+            index += 1;
+            match edit {
+                Edit::Cells(change) => {
+                    let prefix: String = letters[start..index].iter().collect();
+                    index =
+                        copy_reference(&letters, index, Some(&sheet), &prefix, change, &mut out);
+                }
+                Edit::Sheets(names) => {
+                    // [Book]Data!A1 belongs to another workbook.
+                    if (start == 0 || !matches!(letters[start - 1], ']' | '#'))
+                        && let Some(prefix) = names.get(&sheet.to_uppercase())
+                    {
+                        if let Some(prefix) = prefix {
+                            out.push_str(prefix);
+                        } else {
+                            out.push_str("#REF!");
+                            let (_, end) = word_at(&letters, index);
+                            index = end;
+                            if letters.get(end) == Some(&':') {
+                                let (_, next) = word_at(&letters, end + 1);
+                                if letters.get(next) != Some(&'!') {
+                                    index = next;
+                                }
+                            }
+                        }
+                    } else {
+                        out.extend(&letters[start..index]);
+                    }
                 }
             }
-            letter => {
-                out.push(letter);
-                index += 1;
-            }
+        } else if let Edit::Cells(change) = edit
+            && is_name_letter(first)
+            && letters.get(index) != Some(&'(')
+        {
+            index = copy_reference(&letters, start, None, "", change, &mut out);
+        } else {
+            out.extend(&letters[start..index]);
         }
     }
     out
@@ -395,6 +439,16 @@ mod tests {
 
     fn rows(formula: &str, at: u32, count: i32) -> String {
         shift_formula(formula, true, "Sheet1", Some(Shift { at, count }), None)
+    }
+
+    #[test]
+    fn only_local_sheet_references_follow_a_rename() {
+        let mut text = r#"SUM(Data!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#.to_owned();
+        edit_sheets(
+            &mut text,
+            &BTreeMap::from([("DATA".into(), Some("'June'!".into()))]),
+        );
+        assert_eq!(text, r#"SUM('June'!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#);
     }
 
     #[test]

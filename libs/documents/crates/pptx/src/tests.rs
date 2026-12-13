@@ -397,6 +397,7 @@ fn a_change_that_the_file_could_not_save_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_person_or_an_agent_cannot_send_what_the_file_does_not_take() {
+    let mut model = read(&deck());
     let pieces = BTreeMap::from([("0123456789abcdef".to_owned(), "<a:rPr/>".to_owned())]);
     let fields = |fields: ShapeFields| Change::Shape {
         slide: "256".to_owned(),
@@ -439,7 +440,7 @@ fn a_person_or_an_agent_cannot_send_what_the_file_does_not_take() {
             changes: vec![fill(Some("00FF00")), fill(None)],
         },
     ] {
-        assert!(Pptx::sendable(&change).is_err(), "{change:?}");
+        assert!(Pptx::sendable(&model, &change).is_err(), "{change:?}");
     }
     for change in [
         fields(ShapeFields {
@@ -454,9 +455,8 @@ fn a_person_or_an_agent_cannot_send_what_the_file_does_not_take() {
         fill(Some("scheme:accent1")),
         added(view_text_box("9"), BTreeMap::new()),
     ] {
-        assert!(Pptx::sendable(&change).is_ok(), "{change:?}");
+        assert!(Pptx::sendable(&model, &change).is_ok(), "{change:?}");
     }
-    let mut model = read(&deck());
     let named = Change::Ops {
         ops: vec![Op::SetFill {
             slide: "256".to_owned(),

@@ -205,6 +205,14 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
         .collect()
 }
 
+/// Only the host knows where an externally added tab lives in the workbook.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SheetSource {
+    pub(crate) number: u32,
+    pub(crate) part: String,
+    pub(crate) chart: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -246,6 +254,10 @@ pub enum Change {
     AddSheet {
         id: String,
         name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<SheetSource>,
     },
     RenameSheet {
         sheet: String,
@@ -309,6 +321,21 @@ pub enum Query {
 impl Model {
     pub(crate) fn sheet(&self, id: &str) -> Option<&Sheet> {
         self.sheets.iter().find(|sheet| sheet.id == id)
+    }
+
+    // The agent addresses a sheet by its visible name. A sheet named "1"
+    // can be different from the one with workbook id "1".
+    pub(crate) fn named(&self, name: &str) -> Option<&Sheet> {
+        self.sheets
+            .iter()
+            .find(|sheet| sheet.name == name)
+            .or_else(|| {
+                let key = name.to_uppercase();
+                self.sheets
+                    .iter()
+                    .find(|sheet| sheet.name.to_uppercase() == key)
+            })
+            .or_else(|| self.sheet(name))
     }
 
     pub(crate) fn sheet_mut(&mut self, id: &str) -> Option<&mut Sheet> {
