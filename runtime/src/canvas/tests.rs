@@ -298,6 +298,8 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         &["close", "--all"],
         &["--timeout", "1000", "close", "--all"],
         &["--timeout", "1000", "close", "-a"],
+        &["--quiet", "true", "close", "--all"],
+        &["--capture", "example", "connect", "9222"],
     ] {
         assert!(refused(arguments).is_some(), "{arguments:?}");
     }
@@ -320,12 +322,13 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         assert_eq!(refused(arguments), None, "{arguments:?}");
     }
     let words = |arguments: &[&str]| {
-        browser::words(
+        browser::BrowserCommand::parse(
             &arguments
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
         )
+        .words()
     };
     assert_eq!(
         words(&["open", "https://example.com"]),
@@ -341,7 +344,8 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         "open https://example.com"
     );
     for command in [
-        "fill", "type", "keyboard", "eval", "press", "cookies", "storage", "auth",
+        "fill", "type", "keyboard", "eval", "press", "key", "keydown", "keyup", "cookies",
+        "storage", "auth", "batch",
     ] {
         assert_eq!(words(&[command, "@e3", "secret"]), command);
         assert_eq!(
@@ -350,6 +354,29 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         );
     }
     assert_eq!(words(&["click", "@e2", "--new-tab"]), "click @e2");
+    assert_eq!(
+        words(&["--json", "false", "click", "--button", "left", "--", "@e2"]),
+        "click @e2"
+    );
+    assert_eq!(
+        words(&[
+            "open",
+            "https://user:pass@example.com/token?code=secret#key"
+        ]),
+        "open https://example.com"
+    );
+    assert_eq!(words(&["click", "[value=private]"]), "click");
+    let flag_only_args = ["--json".to_owned()];
+    let flag_only = browser::BrowserCommand::parse(&flag_only_args);
+    assert!(flag_only.words().is_empty());
+    assert!(flag_only.doing.is_none());
+    let find_named_args =
+        ["find", "role", "button", "--name", "Submit", "click"].map(ToOwned::to_owned);
+    let find_named = browser::BrowserCommand::parse(&find_named_args);
+    assert_eq!(
+        find_named.doing.map(|(kind, _)| kind),
+        Some(super::BrowserDoingKind::Click)
+    );
 }
 
 #[cfg(unix)]

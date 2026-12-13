@@ -99,25 +99,17 @@ const GLOBAL_VALUE_FLAGS: &[&str] = &[
     "--storage-state",
     "--auth-vault",
     "--encryption-key",
+    "--init-script",
+    "--enable",
+    "--capture",
+    "--input-mode",
+    "--screenshot-dir",
+    "--screenshot-quality",
+    "--screenshot-format",
+    "--ca-cert",
+    "--model",
 ];
-const VALUE_FLAGS: &[&str] = &[
-    "--headers",
-    "--timeout",
-    "--user-agent",
-    "--proxy",
-    "--proxy-bypass",
-    "--args",
-    "--color-scheme",
-    "--max-output",
-    "--allowed-domains",
-    "--download-path",
-    "--state",
-    "--viewport",
-    "--device",
-    "--geolocation",
-    "--timezone",
-    "--locale",
-    "--media",
+const ACTION_VALUE_FLAGS: &[&str] = &[
     "--selector",
     "-s",
     "--depth",
@@ -125,13 +117,11 @@ const VALUE_FLAGS: &[&str] = &[
     "--output",
     "-o",
     "--wait",
-    "--extension",
-    "--channel",
-    "--storage-state",
-    "--auth-vault",
-    "--encryption-key",
     "--domain",
     "--origin",
+    "--name",
+    "--button",
+    "--modifiers",
 ];
 const MISSING_WORD: &str = "Missing arguments for:";
 const POWERSHELL_WORDS: &str = "PowerShell drops a word that starts with @ or #. Write a reference without the @ sign, for example e2, and a selector such as \"#name\" in quotes.";
@@ -477,7 +467,8 @@ impl Browser {
         }
         let _one = self.commands.lock().await;
         let window = self.window().await?;
-        let acting = is_acting(&arguments);
+        let command = BrowserCommand::parse(&arguments);
+        let acting = command.acting();
         window.driven(acting).await;
         let driver = window.driver().clone();
         let used = self.activity(|activity| {
@@ -490,7 +481,7 @@ impl Browser {
             used
         });
         let agent = agent.unwrap_or_else(|| "The agent".to_owned());
-        if is_highlight(&arguments) {
+        if command.name == "highlight" {
             return self
                 .run_highlight(&folder, &window, &arguments, session, agent, used)
                 .await;
@@ -498,9 +489,9 @@ impl Browser {
         if acting {
             self.clear_highlight();
         }
-        if let Some((kind, target)) = doing(&arguments) {
+        if let Some((kind, target)) = command.doing {
             let point = match target.filter(|_| window.is_watched()) {
-                Some(target) => self.point(&folder, &driver, &target).await,
+                Some(target) => self.point(&folder, &driver, target).await,
                 None => None,
             };
             let doer = agent.clone();
@@ -520,7 +511,7 @@ impl Browser {
             .await;
         let action = acting.then(|| BrowserAction {
             agent,
-            words: words(&arguments),
+            words: command.words(),
         });
         self.finish(action);
         let run = run.map_err(|problem| self.problem(problem))?;
@@ -537,7 +528,8 @@ impl Browser {
         used: Option<u64>,
     ) -> Result<CanvasAnswer, Text> {
         let json = arguments.iter().any(|word| word == "--json");
-        let Some(target) = highlight_target(arguments) else {
+        let command = BrowserCommand::parse(arguments);
+        let Some(target) = command.operand else {
             return Ok(self.highlight_reply(
                 "Missing element to highlight.".to_owned(),
                 1,
@@ -567,7 +559,7 @@ impl Browser {
         };
         let action = BrowserAction {
             agent,
-            words: words(arguments),
+            words: command.words(),
         };
         self.set_highlight(Some((
             highlight,
@@ -1076,55 +1068,58 @@ fn matches_flag(word: &str, flag: &str) -> bool {
     false
 }
 
-fn split_command(arguments: &[String]) -> Option<(&str, &[String])> {
-    let mut index = 0;
-    while index < arguments.len() {
-        let word = arguments[index].as_str();
-        if word == "--" {
-            let next = arguments.get(index + 1)?;
-            return Some((next.as_str(), &arguments[index + 2..]));
-        }
-        if word.starts_with('-') {
-            index += if GLOBAL_VALUE_FLAGS.contains(&word) {
-                2
-            } else {
-                1
-            };
-            continue;
-        }
-        return Some((word, &arguments[index + 1..]));
-    }
-    None
-}
-
-fn positional<'a>(arguments: &'a [String]) -> Vec<&'a str> {
-    let mut out = Vec::new();
-    let mut index = 0;
+/// Read the command and its operands without copying a script or the text being typed.
+fn positional(arguments: &[String]) -> impl Iterator<Item = &str> {
+    let mut rest = arguments.iter().map(String::as_str).peekable();
     let mut literal = false;
-    while index < arguments.len() {
-        let word = arguments[index].as_str();
-        if literal {
-            out.push(word);
-            index += 1;
-            continue;
+    let mut command = false;
+    std::iter::from_fn(move || {
+        loop {
+            let word = rest.next()?;
+            if literal || !word.starts_with('-') || (command && word.parse::<i32>().is_ok()) {
+                command = true;
+                return Some(word);
+            }
+            if word == "--" {
+                literal = true;
+            } else if GLOBAL_VALUE_FLAGS.contains(&word)
+                || (command && ACTION_VALUE_FLAGS.contains(&word))
+            {
+                rest.next()?;
+            } else if matches!(rest.peek(), Some(&("true" | "false")))
+                && matches!(
+                    word,
+                    "--json"
+                        | "--webgpu"
+                        | "--no-webmcp"
+                        | "--ignore-https-errors"
+                        | "--allow-file-access"
+                        | "--hide-scrollbars"
+                        | "--no-auto-connect"
+                        | "--pin-tab"
+                        | "--no-pin-tab"
+                        | "--no-ca-cert"
+                        | "--use-system-ca"
+                        | "--annotate"
+                        | "--content-boundaries"
+                        | "--relaunch"
+                        | "-v"
+                        | "--verbose"
+                        | "-q"
+                        | "--quiet"
+                        | "--offline"
+                        | "--quick"
+                        | "--fix"
+                )
+            {
+                rest.next();
+            }
         }
-        if word == "--" {
-            literal = true;
-            index += 1;
-            continue;
-        }
-        if word.starts_with('-') {
-            index += if VALUE_FLAGS.contains(&word) { 2 } else { 1 };
-            continue;
-        }
-        out.push(word);
-        index += 1;
-    }
-    out
+    })
 }
 
 pub(super) fn refused(arguments: &[String]) -> Option<&str> {
-    let subcommand = split_command(arguments).map(|(command, _)| command);
+    let subcommand = positional(arguments).next();
     let closing = matches!(subcommand, Some("close" | "quit" | "exit"));
     for word in arguments.iter().take_while(|word| *word != "--") {
         if let Some(flag) = NOT_HERE_FLAGS
@@ -1147,25 +1142,11 @@ pub(super) fn refused(arguments: &[String]) -> Option<&str> {
 }
 
 fn asked(arguments: &[String]) -> &str {
-    split_command(arguments).map_or("", |(command, _)| command)
+    positional(arguments).next().unwrap_or_default()
 }
 
 pub(super) fn is_highlight(arguments: &[String]) -> bool {
     asked(arguments) == "highlight"
-}
-
-pub(super) fn is_acting(arguments: &[String]) -> bool {
-    matches!(
-        doing(arguments),
-        Some((
-            BrowserDoingKind::Open
-                | BrowserDoingKind::Click
-                | BrowserDoingKind::Type
-                | BrowserDoingKind::Scroll
-                | BrowserDoingKind::Other,
-            _
-        ))
-    )
 }
 
 fn page_url(list: &[BrowserTab]) -> Option<&str> {
@@ -1175,13 +1156,6 @@ fn page_url(list: &[BrowserTab]) -> Option<&str> {
 fn page(address: &str) -> &str {
     let address = &address[..address.floor_char_boundary(super::MOST_URL)];
     address.split('#').next().unwrap_or(address)
-}
-
-fn highlight_target(arguments: &[String]) -> Option<&str> {
-    let (command, rest) = split_command(arguments)?;
-    (command == "highlight")
-        .then(|| positional(rest).into_iter().next())
-        .flatten()
 }
 
 pub(crate) fn answers_alone(arguments: &[String]) -> bool {
@@ -1336,72 +1310,94 @@ async fn prepare(places: &Places) -> Result<(), Text> {
     .map_err(|error| Text::plain(format!("The browser folder could not be made: {error}")))
 }
 
-/// Typed and evaluated text can be secret, so commands that carry it show only their name.
-pub(super) fn words(arguments: &[String]) -> String {
-    let Some((command, rest)) = split_command(arguments) else {
-        return String::new();
-    };
-    let secret = matches!(
-        command,
-        "fill" | "type" | "keyboard" | "eval" | "press" | "cookies" | "storage" | "auth"
-    );
-    let mut shown = vec![command];
-    if !secret && let Some(first) = positional(rest).into_iter().next() {
-        shown.push(first);
-    }
-    shown.join(" ").chars().take(80).collect()
+/// One interpretation for the live pointer, the last action and Dosi's step.
+pub(crate) struct BrowserCommand<'a> {
+    name: &'a str,
+    operand: Option<&'a str>,
+    pub(super) doing: Option<(BrowserDoingKind, Option<&'a str>)>,
 }
 
-pub(super) fn doing(arguments: &[String]) -> Option<(BrowserDoingKind, Option<String>)> {
-    let (command, rest) = split_command(arguments)?;
-    let rest = positional(rest);
-    let target = rest.first().map(|word| (*word).to_owned());
-    Some(match command {
-        "open" | "goto" | "navigate" | "back" | "forward" | "reload" => {
-            (BrowserDoingKind::Open, None)
+impl<'a> BrowserCommand<'a> {
+    pub(crate) fn parse(arguments: &'a [String]) -> Self {
+        use BrowserDoingKind::{Click, Open, Other, Read, Scroll, Type, Wait};
+
+        let mut rest = positional(arguments);
+        let name = rest.next().unwrap_or_default();
+        let operand = rest.next();
+        let doing = match name {
+            "open" | "goto" | "navigate" | "back" | "forward" | "reload" => Some((Open, None)),
+            "tab" if operand.is_none() => Some((Read, None)),
+            "tab" => Some((Open, None)),
+            "click" | "dblclick" | "check" | "uncheck" | "hover" | "focus" | "select" | "drag"
+            | "upload" | "tap" => Some((Click, operand)),
+            "fill" | "type" => Some((Type, operand)),
+            "press" | "key" | "keyboard" | "keydown" | "keyup" => Some((Type, None)),
+            "scrollintoview" => Some((Scroll, operand)),
+            "scroll" | "swipe" => Some((Scroll, None)),
+            "find" => {
+                // find nth <index> <selector> [action], or find <locator> <value> [action].
+                let action = rest.nth(if operand == Some("nth") { 2 } else { 1 });
+                let kind = match action {
+                    Some("fill" | "type" | "press") => Type,
+                    None
+                    | Some(
+                        "click" | "dblclick" | "check" | "uncheck" | "hover" | "focus" | "select"
+                        | "clear" | "drag" | "upload" | "tap",
+                    ) => Click,
+                    _ => Read,
+                };
+                Some((kind, None))
+            }
+            "snapshot" | "get" | "is" | "screenshot" | "console" | "errors" | "pdf" => {
+                Some((Read, None))
+            }
+            "wait" => Some((Wait, None)),
+            "" | "session" | "close" => None,
+            _ => Some((Other, None)),
+        };
+        Self {
+            name,
+            operand,
+            doing,
         }
-        "tab" if rest.is_empty() => (BrowserDoingKind::Read, None),
-        "tab" => (BrowserDoingKind::Open, None),
-        "click" | "dblclick" | "check" | "uncheck" | "hover" | "focus" | "select" | "drag"
-        | "upload" | "tap" => (BrowserDoingKind::Click, target),
-        "fill" | "type" => (BrowserDoingKind::Type, target),
-        "press" | "key" | "keyboard" | "keydown" | "keyup" => (BrowserDoingKind::Type, None),
-        "scrollintoview" => (BrowserDoingKind::Scroll, target),
-        "scroll" | "swipe" => (BrowserDoingKind::Scroll, None),
-        "find"
-            if rest.iter().any(|word| {
-                matches!(
-                    *word,
-                    "click"
-                        | "dblclick"
-                        | "check"
-                        | "uncheck"
-                        | "hover"
-                        | "focus"
-                        | "select"
-                        | "clear"
-                        | "drag"
-                        | "upload"
-                        | "tap"
-                )
-            }) =>
+    }
+
+    fn acting(&self) -> bool {
+        self.doing.is_some_and(|(kind, _)| {
+            !matches!(kind, BrowserDoingKind::Read | BrowserDoingKind::Wait)
+        })
+    }
+
+    pub(crate) fn opened(&self) -> Option<String> {
+        if !matches!(self.name, "open" | "goto" | "navigate") {
+            return None;
+        }
+        let address = url::Url::parse(self.operand?).ok()?;
+        matches!(address.scheme(), "http" | "https").then(|| address.origin().ascii_serialization())
+    }
+
+    /// Only expose the site or a numbered element. Even a selector or a batch can contain secrets.
+    pub(crate) fn words(&self) -> String {
+        if let Some(site) = self.opened() {
+            return cut(&format!("{} {site}", self.name), 80);
+        }
+        if (self.name == "highlight"
+            || matches!(
+                self.doing,
+                Some((BrowserDoingKind::Click | BrowserDoingKind::Scroll, Some(_)))
+            ))
+            && let Some(target) = self.operand
+            && let Some(number) = target
+                .strip_prefix("@e")
+                .or_else(|| target.strip_prefix('e'))
+            && !number.is_empty()
+            && number.len() <= 10
+            && number.bytes().all(|n| n.is_ascii_digit())
         {
-            (BrowserDoingKind::Click, None)
+            return format!("{} {target}", self.name);
         }
-        "find"
-            if rest
-                .iter()
-                .any(|word| matches!(*word, "fill" | "type" | "press")) =>
-        {
-            (BrowserDoingKind::Type, None)
-        }
-        "snapshot" | "get" | "is" | "screenshot" | "find" | "console" | "errors" | "pdf" => {
-            (BrowserDoingKind::Read, None)
-        }
-        "wait" => (BrowserDoingKind::Wait, None),
-        "session" | "close" => return None,
-        _ => (BrowserDoingKind::Other, None),
-    })
+        cut(self.name, 80)
+    }
 }
 
 pub(super) fn middle(output: &str, width: u32, height: u32) -> Option<BrowserPoint> {

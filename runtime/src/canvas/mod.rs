@@ -28,7 +28,7 @@ mod viewers;
 #[cfg(feature = "host")]
 pub(crate) use actor::{CanvasHandle, CanvasServices, Show, close_left, keep_profiles};
 #[cfg(feature = "host")]
-pub(crate) use browser::{answer_alone, answers_alone};
+pub(crate) use browser::{BrowserCommand, answer_alone, answers_alone};
 #[cfg(feature = "host")]
 pub(crate) use files::MOST_PAGE_SOURCE;
 #[cfg(feature = "host")]

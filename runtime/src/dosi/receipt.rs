@@ -172,18 +172,21 @@ fn is_assignment(word: &str) -> bool {
 }
 
 fn kodosi(words: &[String]) -> Option<Shown> {
-    let words = words
+    let start = words.iter().position(|word| word != "--json")?;
+    let (group, arguments) = words[start..].split_first()?;
+    if group == "browser" {
+        return Some(browser(arguments));
+    }
+    let rest = &arguments
         .iter()
         .filter(|word| word.as_str() != "--json")
         .map(String::as_str)
         .collect::<Vec<_>>();
-    let (group, rest) = words.split_first()?;
-    match *group {
+    match group.as_str() {
         "session" => session(rest),
         "project" => project(rest),
         "agent" => Some(simple(DosiAction::Look, DosiTargetKind::Agent, None, None)),
         "show" => canvas(rest),
-        "browser" => browser(rest),
         "doc" => document(rest),
         "dosi" => dosi(rest),
         _ => None,
@@ -214,20 +217,18 @@ fn canvas(words: &[&str]) -> Option<Shown> {
     Some(simple(DosiAction::Show, kind, Some(value), None))
 }
 
-fn browser(words: &[&str]) -> Option<Shown> {
-    let (verb, rest) = words.split_first()?;
-    let opened = rest.first().filter(|_| *verb == "open");
-    Some(opened.map_or_else(
-        || {
-            simple(
-                DosiAction::Other,
-                DosiTargetKind::Tool,
-                Some("browser"),
-                Some(words.join(" ")),
-            )
-        },
-        |address| simple(DosiAction::Show, DosiTargetKind::Url, Some(address), None),
-    ))
+fn browser(words: &[String]) -> Shown {
+    let command = crate::canvas::BrowserCommand::parse(words);
+    if let Some(site) = command.opened() {
+        return simple(DosiAction::Show, DosiTargetKind::Url, Some(&site), None);
+    }
+    let words = command.words();
+    simple(
+        DosiAction::Other,
+        DosiTargetKind::Tool,
+        Some("browser"),
+        (!words.is_empty()).then_some(words),
+    )
 }
 
 fn document(words: &[&str]) -> Option<Shown> {

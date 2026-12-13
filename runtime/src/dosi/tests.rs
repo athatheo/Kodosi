@@ -626,7 +626,7 @@ fn what_dosi_puts_on_its_canvas_shows_as_a_step_that_names_it() {
             "browser",
         ),
         (
-            "kodosi browser open https://example.com",
+            "kodosi browser open https://example.com/private?code=secret",
             DosiAction::Show,
             DosiTargetKind::Url,
             "https://example.com",
@@ -660,6 +660,21 @@ fn what_dosi_puts_on_its_canvas_shows_as_a_step_that_names_it() {
             "{command}"
         );
     }
+    for (command, summary) in [
+        ("kodosi browser click @e2", "click @e2"),
+        ("kodosi browser --headers secret fill @e3 private", "fill"),
+        ("kodosi browser batch 'type @e2 private'", "batch"),
+        ("kodosi browser eval 'private()'", "eval"),
+    ] {
+        let Shown::Receipt(receipt) = command_receipt(command, None) else {
+            panic!("missing browser step");
+        };
+        assert_eq!(receipt.text.as_deref(), Some(summary));
+    }
+    let Shown::Receipt(flag_only) = command_receipt("kodosi browser --json", None) else {
+        panic!("missing flag-only browser step");
+    };
+    assert_eq!(flag_only.text, None);
 }
 
 #[test]
