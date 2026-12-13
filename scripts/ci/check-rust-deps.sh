@@ -18,7 +18,7 @@ cargo-machete --version 2>/dev/null | grep -qF "$CARGO_MACHETE_VERSION" || {
 
 cargo deny --manifest-path "$root/runtime/Cargo.toml" --workspace --locked check --hide-inclusion-graph bans licenses sources
 cargo deny --manifest-path "$root/libs/screen/Cargo.toml" --workspace --locked check --hide-inclusion-graph bans licenses sources
-cargo machete --skip-target-dir "$root/runtime" "$root/libs/screen"
+cargo machete --skip-target-dir "$root/runtime" "$root/libs"
 
 for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     python3 "$root/scripts/release/generate-rust-license-inventory.py" \
