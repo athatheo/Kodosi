@@ -366,6 +366,17 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         "open https://example.com"
     );
     assert_eq!(words(&["click", "[value=private]"]), "click");
+    let flag_only_args = ["--json".to_owned()];
+    let flag_only = browser::BrowserCommand::parse(&flag_only_args);
+    assert!(flag_only.words().is_empty());
+    assert!(flag_only.doing.is_none());
+    let find_named_args =
+        ["find", "role", "button", "--name", "Submit", "click"].map(ToOwned::to_owned);
+    let find_named = browser::BrowserCommand::parse(&find_named_args);
+    assert_eq!(
+        find_named.doing.map(|(kind, _)| kind),
+        Some(super::BrowserDoingKind::Click)
+    );
 }
 
 #[cfg(unix)]

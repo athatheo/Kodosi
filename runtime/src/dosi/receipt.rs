@@ -222,11 +222,12 @@ fn browser(words: &[String]) -> Shown {
     if let Some(site) = command.opened() {
         return simple(DosiAction::Show, DosiTargetKind::Url, Some(&site), None);
     }
+    let words = command.words();
     simple(
         DosiAction::Other,
         DosiTargetKind::Tool,
         Some("browser"),
-        Some(command.words()),
+        (!words.is_empty()).then_some(words),
     )
 }
 

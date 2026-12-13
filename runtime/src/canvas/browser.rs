@@ -119,6 +119,7 @@ const ACTION_VALUE_FLAGS: &[&str] = &[
     "--wait",
     "--domain",
     "--origin",
+    "--name",
     "--button",
     "--modifiers",
 ];
@@ -1313,7 +1314,7 @@ async fn prepare(places: &Places) -> Result<(), Text> {
 pub(crate) struct BrowserCommand<'a> {
     name: &'a str,
     operand: Option<&'a str>,
-    doing: Option<(BrowserDoingKind, Option<&'a str>)>,
+    pub(super) doing: Option<(BrowserDoingKind, Option<&'a str>)>,
 }
 
 impl<'a> BrowserCommand<'a> {
@@ -1351,7 +1352,7 @@ impl<'a> BrowserCommand<'a> {
                 Some((Read, None))
             }
             "wait" => Some((Wait, None)),
-            "session" | "close" => None,
+            "" | "session" | "close" => None,
             _ => Some((Other, None)),
         };
         Self {
