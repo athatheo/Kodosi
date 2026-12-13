@@ -648,9 +648,8 @@ impl Runtime {
 
     #[cfg(feature = "host")]
     fn find_terminal(&self, reference: &str) -> Option<Uuid> {
-        let entries = self.entries();
-        let named = entries
-            .iter()
+        let named = self
+            .session_entries()
             .map(|entry| (entry.id.as_str(), entry.name.as_str()));
         match crate::protocol::referred(reference, named)[..] {
             [id] => Uuid::parse_str(id).ok(),
@@ -660,8 +659,7 @@ impl Runtime {
 
     fn dosi_context(&self, context: &DosiContext) -> Option<String> {
         let terminal = context.terminal.as_ref().and_then(|id| {
-            self.entries()
-                .into_iter()
+            self.session_entries()
                 .find(|entry| &entry.id == id)
                 .map(|entry| {
                     format!(

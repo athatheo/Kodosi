@@ -8,7 +8,7 @@ use crate::{protocol::SessionEntry, terminal::TerminalFace};
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Pick {
     id: String,
     face: TerminalFace,
@@ -78,27 +78,32 @@ impl Faces {
         else {
             return;
         };
-        let mut followed = picks
-            .iter()
-            .filter_map(|pick| {
-                let Some(entry) = entries
-                    .iter()
-                    .find(|entry| pick.of(entry))
-                    .or_else(|| entries.iter().find(|entry| pick.continued_by(entry)))
-                else {
-                    return Some(pick.clone());
-                };
-                (entry.face.is_none() || entry.face == pick.over).then(|| Pick {
-                    id: entry.id.clone(),
-                    owner: entry.owner_user_id.clone(),
-                    host: entry.host_device_id.clone(),
-                    ..pick.clone()
-                })
-            })
-            .collect::<Vec<_>>();
-        super::keep_newest(&mut followed, |pick| pick.id.as_str());
-        if followed != *picks {
-            *picks = followed;
+        let mut changed = false;
+        picks.retain_mut(|pick| {
+            let Some(entry) = entries
+                .iter()
+                .find(|entry| pick.of(entry))
+                .or_else(|| entries.iter().find(|entry| pick.continued_by(entry)))
+            else {
+                return true;
+            };
+            if entry.face.is_some() && entry.face != pick.over {
+                changed = true;
+                return false;
+            }
+            if entry.id != pick.id
+                || entry.owner_user_id != pick.owner
+                || entry.host_device_id != pick.host
+            {
+                pick.id.clone_from(&entry.id);
+                pick.owner.clone_from(&entry.owner_user_id);
+                pick.host.clone_from(&entry.host_device_id);
+                changed = true;
+            }
+            true
+        });
+        if changed {
+            super::keep_newest(picks, |pick| pick.id.as_str());
             self.save();
         }
     }

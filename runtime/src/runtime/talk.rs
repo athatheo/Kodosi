@@ -350,10 +350,9 @@ impl Runtime {
             return;
         }
         let Some(name) = self
-            .entries()
-            .into_iter()
+            .session_entries()
             .find(|entry| entry.id == id && !entry.hidden)
-            .map(|entry| entry.name)
+            .map(|entry| entry.name.clone())
         else {
             return;
         };
