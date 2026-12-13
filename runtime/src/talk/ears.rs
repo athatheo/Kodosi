@@ -258,7 +258,10 @@ fn listen(
                     heard(Heard::Voice(false));
                 } else if let Some(chunks) = quiet.as_mut() {
                     *chunks += 1;
-                    if *chunks >= CHUNKS_TO_JUDGE {
+                    // A new syllable can already be audible while the detector
+                    // is confirming it. Wait for that run to resolve before
+                    // scoring the pause or asking Android to end recognition.
+                    if *chunks >= CHUNKS_TO_JUDGE && run == 0 {
                         quiet = None;
                         let generation = turn_generation.fetch_add(1, Ordering::AcqRel) + 1;
                         let said: Vec<f32> =
