@@ -1,25 +1,16 @@
 import { say } from "@documents/words";
 import { ChevronDown, Eye, type IconNode, createElement as icon, Minus, Plus } from "lucide";
+import { composingKey, keys } from "./keyboard";
 import {
+  attachMenu,
   closeFrom,
   closePopover,
   focusFirst,
   giveTip,
   type MenuEntry,
-  menuOf,
   openPopover,
   viewOf,
 } from "./popover";
-
-const APPLE = /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-export function keys(key: string, { shift = false } = {}): string {
-  return APPLE ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
-}
-
-export function commandKey(event: KeyboardEvent): boolean {
-  return !event.altKey && (APPLE ? event.metaKey : event.ctrlKey);
-}
 
 type Room = "wide" | "mid" | "narrow" | "tiny";
 
@@ -98,19 +89,19 @@ export interface Key {
   show(look: Look): void;
 }
 
-export function keyOf(options: {
+interface IconKey {
   label: string;
   icon: IconNode;
   shortcut?: string;
   fits?: Fit;
-  press(key: HTMLButtonElement, fromKeyboard: boolean): void;
-}): Key {
+}
+
+function iconKey(options: IconKey): Key {
   const key = fit(document.createElement("button"), options.fits);
   key.type = "button";
   key.className = "bar-key";
   key.append(icon(options.icon));
   giveTip(key, options.label, options.shortcut);
-  key.addEventListener("click", (event) => options.press(key, event.detail === 0));
   return {
     element: key,
     show({ active, enabled = true }) {
@@ -120,50 +111,54 @@ export function keyOf(options: {
   };
 }
 
-function opener(
-  kind: "menu" | "panel",
-  build: (done: () => void) => HTMLElement,
-  align: "start" | "end",
-): (key: HTMLElement, fromKeyboard: boolean) => void {
-  return (key, fromKeyboard) => {
-    if (key.dataset.open === "true") {
-      closeFrom(key);
-      return;
-    }
-    const content = build(() => closeFrom(key));
-    openPopover(key, content, { kind, align });
-    if (fromKeyboard) focusFirst(content);
-  };
+export function keyOf(
+  options: IconKey & {
+    press(key: HTMLButtonElement, fromKeyboard: boolean): void;
+  },
+): Key {
+  const key = iconKey(options);
+  key.element.addEventListener("click", (event) => options.press(key.element, event.detail === 0));
+  return key;
 }
 
-export function menuKey(options: {
-  label: string;
-  icon: IconNode;
-  fits?: Fit;
-  align?: "start" | "end";
-  entries(): readonly MenuEntry[];
-}): Key {
-  const open = opener("menu", (done) => menuOf(options.entries(), done), options.align ?? "start");
-  return keyOf({ ...options, press: open });
+export function menuKey(
+  options: IconKey & {
+    align?: "start" | "end";
+    entries(): readonly MenuEntry[];
+  },
+): Key {
+  const key = iconKey(options);
+  attachMenu(key.element, options.entries, options.align);
+  return key;
 }
 
 export function openPanel(anchor: HTMLElement, content: HTMLElement): void {
   openPopover(anchor, content, { kind: "panel" });
-  const field = content.querySelector("input");
-  field?.focus();
-  field?.select();
+  const field = content.querySelector<HTMLInputElement>("input:enabled");
+  if (field) {
+    field.focus();
+    field.select();
+  } else if (document.activeElement === anchor) {
+    // Tab reaches the action, but repeating Enter cannot confirm a deletion.
+    content.tabIndex = -1;
+    content.focus({ preventScroll: true });
+  }
 }
 
-export function panelKey(options: {
-  label: string;
-  icon: IconNode;
-  fits?: Fit;
-  align?: "start" | "end";
-  build(): HTMLElement;
-}): Key {
+export function panelKey(
+  options: IconKey & {
+    align?: "start" | "end";
+    build(): HTMLElement;
+  },
+): Key {
   return keyOf({
     ...options,
-    press: opener("panel", () => options.build(), options.align ?? "start"),
+    press(key, fromKeyboard) {
+      if (key.ariaExpanded === "true") return closeFrom(key);
+      const content = options.build();
+      openPopover(key, content, { kind: "panel", align: options.align ?? "start" });
+      if (fromKeyboard) focusFirst(content);
+    },
   });
 }
 
@@ -285,8 +280,7 @@ export function pickerOf(options: {
   text.className = "bar-picker-text";
   button.append(icon(ChevronDown));
   giveTip(button, options.label);
-  const open = opener("menu", (done) => menuOf(options.entries(), done), "start");
-  button.addEventListener("click", (event) => open(button, event.detail === 0));
+  attachMenu(button, options.entries);
   return {
     element: button,
     show(value, enabled = true, look = {}) {
@@ -358,8 +352,7 @@ export function zoomOf(options: {
   size.type = "button";
   size.className = "bar-zoom-size";
   giveTip(size, say("Zoom"));
-  const open = opener("menu", (done) => menuOf(options.entries(), done), "end");
-  size.addEventListener("click", (event) => open(size, event.detail === 0));
+  attachMenu(size, options.entries, "end");
   const larger = well.appendChild(key(true));
   return {
     element: well,
@@ -448,6 +441,7 @@ export function sizeGridOf(options: {
   }
   grid.addEventListener("pointerleave", () => light(0, 0));
   grid.addEventListener("keydown", (event) => {
+    if (composingKey(event)) return;
     const at = cells.indexOf(document.activeElement as HTMLButtonElement);
     const column = at % options.columns;
     const steps: Record<string, number> = {
@@ -472,7 +466,7 @@ export function fieldOf(label: string, value: string, take: (text: string) => vo
   field.value = value;
   field.spellcheck = false;
   field.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || composingKey(event)) return;
     event.preventDefault();
     const text = field.value.trim();
     if (text) take(text);
