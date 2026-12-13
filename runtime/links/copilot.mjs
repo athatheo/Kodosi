@@ -63,7 +63,7 @@ let failures = 0
 let batch = 0
 let asks = 0
 let session = null
-let reading = null
+let readingTasksFor = null
 let readAgain = false
 const steered = new Map()
 let idle = 0
@@ -236,28 +236,25 @@ function remember(event) {
   }
 }
 
-function readTasks() {
-  if (reading) {
+async function readTasks() {
+  const transcript = restoring
+  if (readingTasksFor === transcript) {
     readAgain = true
-    return reading
+    return
   }
-  reading = session.rpc.plan
-    .readSqlTodosWithDependencies()
-    .then(
-      todos => {
-        const rows = todos && Array.isArray(todos.rows) ? todos.rows : []
-        tell('tasks', { rows: rows.slice(0, 64).map(row => ({ title: row.title, status: row.status })) })
-      },
-      () => {},
-    )
-    .then(() => {
-      reading = null
-      if (readAgain) {
-        readAgain = false
-        return readTasks()
-      }
-    })
-  return reading
+  readingTasksFor = transcript
+  do {
+    readAgain = false
+    let todos
+    try {
+      todos = await session.rpc.plan.readSqlTodosWithDependencies()
+    } catch {}
+    if (transcript !== restoring) return
+    if (!todos) continue
+    const rows = Array.isArray(todos.rows) ? todos.rows : []
+    tell('tasks', { rows: rows.slice(0, 64).map(row => ({ title: row.title, status: row.status })) })
+  } while (readAgain)
+  readingTasksFor = null
 }
 
 async function hello() {
@@ -296,13 +293,16 @@ async function restore(facts) {
   // interleaved with withdrawn events. A second rewind supersedes this read.
   let events, arriving
   do {
+    const retrying = arriving === early
     arriving = early
     try {
       events = (await session.getEvents()).filter(Boolean)
     } catch {
-      events = []
+      // Retry a failed read once per snapshot. An empty journal is a valid
+      // rewind. Never reconstruct it from the withdrawn conversation.
+      events = retrying ? [] : null
     }
-  } while (arriving !== early)
+  } while (!events || arriving !== early)
   const live = new Set(arriving.map(event => event.id).filter(Boolean))
   const assets = new Map()
   for (const event of events) {
