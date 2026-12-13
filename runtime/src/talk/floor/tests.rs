@@ -492,6 +492,14 @@ fn only_an_unheard_announcement_for_the_finished_step_is_cancelled() {
         }
         assert!(floor.step_ended("previous").is_empty());
         assert_eq!(floor.step_ended("search").contains(&Action::Hush), !playing);
+        if !playing {
+            let feedback = tick(&mut floor, true, now + FILL_AFTER);
+            assert!(
+                feedback
+                    .iter()
+                    .any(|action| matches!(action, Action::Fill { text } if text != line))
+            );
+        }
     }
 }
 

@@ -1578,12 +1578,15 @@ impl Codex {
             reverted_by,
             ..Self::default()
         };
+        let mut current = false;
         chat.prepend(|prefix| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
             while let Some(turn) = turns.pop() {
                 let active = text(turn, "status") == "inProgress";
                 let id = text(turn, "id");
-                if active && !id.is_empty() && self.accepts_turn(id) {
+                prior.plan = None;
+                current = active && !id.is_empty() && self.accepts_turn(id);
+                if current {
                     self.turn.get_or_insert_default().identify(turn);
                 }
                 let at = turn["startedAt"]
@@ -1625,6 +1628,11 @@ impl Codex {
                 prior.last_ended = words(turn, "id");
             }
         });
+        // A completed plan item can already be in the active turn when
+        // we join. Its live completion may contain no items at all.
+        if current && self.plan.is_none() {
+            self.plan = prior.plan;
+        }
         self.restore_children(chat, prior.children);
         for (id, shown) in prior.items {
             remember(&mut self.items, chat, &id, shown);

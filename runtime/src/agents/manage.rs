@@ -22,7 +22,7 @@ use super::{
 use crate::text::{Text, without_escapes};
 
 const NEWEST_LIFE: Duration = Duration::from_mins(30);
-const COPILOT_VERSION_LIFE: Duration = Duration::from_secs(60);
+const PROBE_RETRY: Duration = Duration::from_mins(1);
 const TASK_TIMEOUT: Duration = Duration::from_mins(5);
 const TASK_WAIT: Duration = Duration::from_secs(12);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(8);
@@ -42,7 +42,7 @@ const NAMES_A_FAILURE: [&str; 7] = [
 struct Answer {
     by: Program,
     at: Instant,
-    text: String,
+    text: Option<String>,
 }
 
 struct Newest {
@@ -801,14 +801,17 @@ impl AgentManager {
         let by = Program::of(&found, home, agent);
         if let Some(answer) = self.answers().get(&(agent, argument))
             && answer.by == by
-            && (agent != Agent::Copilot || answer.at.elapsed() < COPILOT_VERSION_LIFE)
+            && ((agent != Agent::Copilot && answer.text.is_some())
+                || answer.at.elapsed() < PROBE_RETRY)
         {
-            return Some(answer.text.clone());
+            return answer.text.clone();
         }
-        let text = models::run(facts, Some(&found), &[argument]).await?;
-        if text.trim().is_empty() {
-            return None;
-        }
+        // Settle and its catalog refresh inspect the same executable. Give
+        // failed probes a short rest, invalidated by a replacement or an
+        // explicit check just like successful answers.
+        let text = models::run(facts, Some(&found), &[argument])
+            .await
+            .filter(|text| !text.trim().is_empty());
         self.answers().insert(
             (agent, argument),
             Answer {
@@ -817,7 +820,7 @@ impl AgentManager {
                 text: text.clone(),
             },
         );
-        Some(text)
+        text
     }
 
     pub(super) async fn installed_version(
@@ -1322,7 +1325,7 @@ printf '%s' "$*" > invocation
 if [ -f retry ]; then
     printf '#!/bin/sh\necho 2.0.0\n' > node_modules/claude
 else
-    printf '#!/bin/sh\nexit 126\n' > node_modules/claude
+    printf '#!/bin/sh\nif [ "$1" = --version ]; then printf x >> "$0.calls"; fi\nexit 126\n' > node_modules/claude
 fi
 "#,
         )
@@ -1344,6 +1347,7 @@ fi
                     state.tasks[0].command.as_deref(),
                     Some(format!("npm {args}").as_str())
                 );
+                assert_eq!(std::fs::read(bin.join("claude.calls")).unwrap(), b"x");
                 std::fs::write(root.join("retry"), b"").unwrap();
             }
         }
