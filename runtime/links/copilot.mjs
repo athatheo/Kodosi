@@ -2,7 +2,7 @@ import { joinSession } from '@microsoft/copilot-sdk/extension'
 import fs from 'node:fs'
 import http from 'node:http'
 
-import { MOST_BATCH, brief, display, nextBatch } from './chat.mjs'
+import { MOST_BATCH, brief, display, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -46,6 +46,8 @@ const READ = {
   'subagent.completed': ['toolCallId', 'cancelled'],
   'subagent.failed': ['toolCallId'],
   'session.usage_info': ['tokenLimit', 'currentTokens'],
+  'session.context_cleared': [],
+  'session.context_changed': ['cwd'],
   'session.model_change': ['newModel', 'reasoningEffort', 'contextTier'],
   'session.mode_changed': ['newMode'],
   'session.permissions_changed': ['mode'],
@@ -63,8 +65,6 @@ let failures = 0
 let batch = 0
 let asks = 0
 let session = null
-let readingTasksFor = null
-let readAgain = false
 const steered = new Map()
 let idle = 0
 let early = []
@@ -239,56 +239,78 @@ function remember(event) {
   }
 }
 
-async function readTasks() {
-  const transcript = restoring
-  if (readingTasksFor === transcript) {
-    readAgain = true
-    return
+// Refresh once more after a burst. Reads started before a rewind belong
+// to the old transcript, even if they finish after the retained history.
+function readings(kind, read) {
+  let active = null
+  let again = false
+  return async () => {
+    const transcript = restoring
+    if (active === transcript) {
+      again = true
+      return
+    }
+    active = transcript
+    do {
+      again = false
+      const fields = await optional(read)
+      if (transcript !== restoring) return
+      if (fields && !again) tell(kind, fields)
+    } while (again)
+    active = null
   }
-  readingTasksFor = transcript
-  do {
-    readAgain = false
-    let todos
-    try {
-      todos = await session.rpc.plan.readSqlTodosWithDependencies()
-    } catch {}
-    if (transcript !== restoring) return
-    if (!todos) continue
-    const rows = Array.isArray(todos.rows) ? todos.rows : []
-    tell('tasks', { rows: rows.slice(0, 64).map(row => ({ title: row.title, status: row.status })) })
-  } while (readAgain)
-  readingTasksFor = null
 }
 
+const readTasks = readings('tasks', async () => {
+  const todos = await session.rpc.plan.readSqlTodosWithDependencies()
+  if (!todos) return
+  const rows = Array.isArray(todos.rows) ? todos.rows : []
+  return { rows: rows.slice(0, 64).map(row => ({ title: row.title, status: row.status })) }
+})
+
+const readQuota = readings('quota', async () => {
+  const known = await session.rpc.quota.get()
+  const quota = known?.snapshots?.premium_interactions
+  if (!quota) return
+  const read = {}
+  for (const field of QUOTA) if (quota[field] !== undefined) read[field] = quota[field]
+  return { quota: read }
+})
+
+const readCredits = readings('credits', async () => {
+  const [metrics, snapshot] = await Promise.all([
+    optional(() => session.rpc.usage.getMetrics()),
+    optional(() => session.rpc.metadata.snapshot()),
+  ])
+  if (!metrics) return
+  const credits = {}
+  if (metrics.aiCreditsStatus !== 'unavailable' && Number.isFinite(metrics.totalNanoAiu)) {
+    credits.used = metrics.totalNanoAiu / NANO_PER_CREDIT
+  }
+  const limit = snapshot?.sessionLimits?.maxAiCredits
+  if (Number.isFinite(limit)) credits.limit = limit
+  return credits
+})
+
 async function hello() {
-  const facts = { agent: 'copilot', session: session.sessionId, cwd: process.cwd() }
-  try {
-    const current = await session.rpc.model.getCurrent()
-    facts.model = current && current.modelId
-    facts.effort = current && current.reasoningEffort
-    facts.contextTier = current && current.contextTier
-  } catch (error) {
-    facts.model = undefined
-  }
-  try {
-    facts.mode = await session.rpc.mode.get()
-  } catch (error) {
-    facts.mode = undefined
-  }
-  try {
-    const permissions = await session.rpc.permissions.getMode()
-    facts.permissions = permissions && permissions.mode
-  } catch (error) {
-    facts.permissions = undefined
-  }
-  try {
-    const measured = await session.rpc.metadata.contextInfo({ promptTokenLimit: 0, outputTokenLimit: 0, resolveOutputTokenLimit: false })
-    const context = measured && measured.contextInfo
-    if (context) facts.context = { currentTokens: context.totalTokens, tokenLimit: context.limit }
-  } catch (error) {
-    facts.context = undefined
-  }
-  await restore(facts)
+  const [current, mode, permissions, measured] = await Promise.all([
+    optional(() => session.rpc.model.getCurrent()),
+    optional(() => session.rpc.mode.get()),
+    optional(() => session.rpc.permissions.getMode()),
+    optional(() => session.rpc.metadata.contextInfo({ promptTokenLimit: 0, outputTokenLimit: 0, resolveOutputTokenLimit: false })),
+  ])
+  const context = measured?.contextInfo
+  await restore({
+    agent: 'copilot',
+    session: session.sessionId,
+    cwd: process.cwd(),
+    model: current?.modelId,
+    effort: current?.reasoningEffort,
+    contextTier: current?.contextTier,
+    mode,
+    permissions: permissions?.mode,
+    context: context && { currentTokens: context.totalTokens, tokenLimit: context.limit },
+  })
 }
 
 async function restore(facts) {
@@ -340,37 +362,6 @@ async function restore(facts) {
   readTasks()
   readQuota()
   readCredits()
-}
-
-async function readQuota() {
-  let quota = null
-  try {
-    const known = await session.rpc.quota.get()
-    quota = known && known.snapshots && known.snapshots.premium_interactions
-  } catch (error) {
-    quota = null
-  }
-  if (!quota) return
-  const read = {}
-  for (const field of QUOTA) if (quota[field] !== undefined) read[field] = quota[field]
-  tell('quota', { quota: read })
-}
-
-async function readCredits() {
-  const credits = {}
-  try {
-    const metrics = await session.rpc.usage.getMetrics()
-    const nano = metrics && metrics.totalNanoAiu
-    if (metrics && metrics.aiCreditsStatus !== 'unavailable' && Number.isFinite(nano)) credits.used = nano / NANO_PER_CREDIT
-  } catch (error) {
-    return
-  }
-  try {
-    const snapshot = await session.rpc.metadata.snapshot()
-    const limit = snapshot && snapshot.sessionLimits && snapshot.sessionLimits.maxAiCredits
-    if (Number.isFinite(limit)) credits.limit = limit
-  } catch (error) {}
-  tell('credits', credits)
 }
 
 function reason(error) {

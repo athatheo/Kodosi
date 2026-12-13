@@ -142,6 +142,7 @@ impl Copilot {
         chat.return_pending();
         let closed = chat.close_asks(|_| true);
         chat.reset();
+        chat.change_facts(|facts| facts.context = None);
         *self = Self {
             linked: true,
             restoring: true,
@@ -173,6 +174,7 @@ impl Copilot {
                     | "session.mode_changed"
                     | "session.permissions_changed"
                     | "session.usage_info"
+                    | "session.context_cleared"
             ) {
                 continue;
             }
@@ -294,19 +296,30 @@ impl Copilot {
             }
             "tool.execution_complete" => return self.complete(chat, data, at),
             "session.usage_info" => {
-                if let Some(context) = context(data) {
-                    chat.change_facts(|facts| facts.context = Some(context));
+                chat.change_facts(|facts| facts.context = context(data));
+            }
+            "session.context_cleared" => chat.change_facts(|facts| facts.context = None),
+            "session.context_changed" => {
+                if let Some(folder) = words(data, "cwd") {
+                    chat.change_facts(|facts| facts.folder = Some(folder));
                 }
             }
             "session.model_change" => {
                 let model = words(data, "newModel");
-                let same_model = model.is_none() || model == chat.facts().model;
-                if data.get("contextTier").is_some() || !same_model {
-                    self.tier = words(data, "contextTier");
+                let switched = model.is_some() && model != chat.facts().model;
+                let tier = words(data, "contextTier");
+                let resized = (switched || data.get("contextTier").is_some()) && self.tier != tier;
+                if resized {
+                    self.tier = tier;
                 }
                 chat.change_facts(|facts| {
+                    if switched || resized {
+                        facts.context = None;
+                    }
                     facts.model = model.or_else(|| facts.model.take());
-                    facts.effort = words(data, "reasoningEffort");
+                    if switched || data.get("reasoningEffort").is_some() {
+                        facts.effort = words(data, "reasoningEffort");
+                    }
                 });
             }
             "session.mode_changed" => {
@@ -1444,7 +1457,10 @@ fn permissions(mode: &str) -> Option<ChatMode> {
 fn context(usage: &Value) -> Option<ChatContext> {
     Some(ChatContext::of(
         usage.get("currentTokens")?.as_u64()?,
-        usage.get("tokenLimit")?.as_u64()?,
+        usage
+            .get("tokenLimit")?
+            .as_u64()
+            .filter(|limit| *limit > 0)?,
     ))
 }
 

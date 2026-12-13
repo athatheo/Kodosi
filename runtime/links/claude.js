@@ -1,4 +1,4 @@
-import { MOST_BATCH, brief, display, nextBatch } from './chat.mjs'
+import { MOST_BATCH, brief, display, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -13,7 +13,6 @@ const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_ROW_PICTURES = 6 * 1024 * 1024
 const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
 const pending = []
-const early = []
 const drained = []
 const moved = []
 const asked = new Map()
@@ -23,7 +22,7 @@ let sessionId = ''
 let turn = ''
 let stopping = false
 let sending = false
-let greeting = false
+let greeting
 let failures = 0
 let batch = 0
 let asks = 0
@@ -73,7 +72,7 @@ function tell($, kind, fields) {
   if (!socket) return
   const event = { k: kind, t: Date.now(), ...fields }
   if (greeting) {
-    early.push(event)
+    greeting.push(event)
     return
   }
   pending.push(event)
@@ -88,14 +87,13 @@ function newMode($, to, from, fields) {
 }
 
 async function modesOff($) {
-  try {
-    const permissions = (await $.settings.read({ key: 'permissions' })) || {}
-    return {
-      autoOff: (await $.settings.read({ key: 'disableAutoMode' })) === 'disable' || permissions.disableAutoMode === 'disable',
-      bypassOff: permissions.disableBypassPermissionsMode === 'disable',
-    }
-  } catch (error) {
-    return {}
+  const [permissions, auto] = await Promise.all([
+    optional(() => $.settings.read({ key: 'permissions' })),
+    optional(() => $.settings.read({ key: 'disableAutoMode' })),
+  ])
+  return {
+    autoOff: auto === 'disable' || permissions?.disableAutoMode === 'disable',
+    bypassOff: permissions?.disableBypassPermissionsMode === 'disable',
   }
 }
 
@@ -228,36 +226,31 @@ function earlier(rows) {
 }
 
 async function hello($, rewoundSession) {
-  greeting = true
-  const facts = { agent: 'claude' }
-  if (rewoundSession) facts.rewound = true
-  try {
-    facts.session = rewoundSession ?? (await $.session.id())
-    facts.model = await $.session.model()
-    facts.cwd = await $.session.cwd()
-    facts.usage = await $.session.usage()
-    Object.assign(facts, await modesOff($))
-    facts.commands = await slashCommands($)
-    facts.settings = await offersSettings($)
-  } catch {
-    // Partial session details still identify a confirmed rewind.
-  }
-  let rows = []
-  try {
-    rows = earlier(await $.session.messages({ last: HISTORY }))
-  } catch {
-    // Keep the new conversation even when history is unavailable.
-  }
-  greeting = false
+  // A second clear, resume or rewind can replace this conversation while
+  // the provider is still loading its history. Queue live rows with their owner.
+  const early = []
+  greeting = early
+  const [session, model, cwd, usage, disabled, commands, settings, rows] = await Promise.all([
+    rewoundSession ?? optional(() => $.session.id()),
+    optional(() => $.session.model()),
+    optional(() => $.session.cwd()),
+    optional(() => $.session.usage()),
+    modesOff($),
+    slashCommands($),
+    offersSettings($),
+    optional(async () => earlier(await $.session.messages({ last: HISTORY }))),
+  ])
+  if (greeting !== early) return
+  greeting = undefined
   if (picking) tell($, 'did', { n: picking })
   picking = 0
-  facts.mode = mode || undefined
-  facts.bypass = bypass
+  const facts = { agent: 'claude', session, model, cwd, usage, ...disabled, commands, settings, mode: mode || undefined, bypass }
+  if (rewoundSession) facts.rewound = true
   tell($, 'hello', facts)
   const arriving = new Set(early.filter(event => event.k === 'row' && event.uuid).map(event => event.uuid))
   let part = []
   let size = 0
-  for (const row of rows) {
+  for (const row of rows || []) {
     if (arriving.has(row.uuid)) continue
     const length = JSON.stringify(row).length
     if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
@@ -269,7 +262,7 @@ async function hello($, rewoundSession) {
     size += length
   }
   if (part.length > 0) tell($, 'history', { rows: part })
-  pending.push(...early.splice(0))
+  pending.push(...early)
   flush($)
 }
 
@@ -456,6 +449,7 @@ export function register(on) {
 
   on('session.end', async ($, e, next) => {
     asked.clear()
+    greeting = undefined
     tell($, 'end', { reason: e.reason })
     const ended = await next(e)
     if (socket && (e.reason === 'clear' || e.reason === 'resume')) hello($)
