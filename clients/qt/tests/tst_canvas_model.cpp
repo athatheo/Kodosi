@@ -27,6 +27,16 @@
 #endif
 
 namespace {
+#ifdef Q_OS_LINUX
+void writeBrowserSurface(int fd)
+{
+    // KBG2, one pixel in each slot. The second generation uses the first slot.
+    const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
+    QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+    QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+}
+#endif
+
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
 public:
     QList<QJsonObject> values;
@@ -142,15 +152,41 @@ class CanvasModelTest final : public QObject {
     Q_OBJECT
 private slots:
 #ifdef Q_OS_LINUX
+    void aLocalBrowserCanShowItsFirstPictureBeforeTheFadeIn()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        writeBrowserSurface(fd);
+
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        sessions.apply(test::snapshot({ test::session(1) }));
+        kodosi::CanvasModel canvas(commands, sessions);
+        kodosi::CanvasDocuments documents(commands, commands, sessions);
+        kodosi::BrowserVideo video;
+        video.setDocuments(&documents);
+        video.setCanvas(&canvas);
+        video.setSessionId(test::id(1));
+        // CanvasBrowser fades the picture in only when the first frame arrives.
+        video.setVisible(false);
+        video.setActive(true);
+        const auto pipe = commands.answerOpen(documents);
+        QVERIFY(commands.told(QStringLiteral("watch")).value(QStringLiteral("layer")).toBool());
+        commands.say(pipe,
+            { { QStringLiteral("layerProcess"), getpid() }, { QStringLiteral("layer"), fd }, { QStringLiteral("layerRevision"), 19 } });
+        QTRY_COMPARE(video.showing(), QStringLiteral("live"));
+        video.setActive(false);
+        QVERIFY(commands.watched.isEmpty());
+        QCOMPARE(video.showing(), QStringLiteral("resting"));
+    }
+
     void aReusedBrowserDescriptorRequiresTheNewMappingRevision()
     {
         const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
         QVERIFY(fd >= 0);
         const auto cleanup = qScopeGuard([fd] { close(fd); });
-        // KBG2, one pixel in each slot. The second generation uses the first slot.
-        const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
-        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
-        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+        writeBrowserSurface(fd);
 
         const auto process = static_cast<quint32>(getpid());
         const auto descriptor = static_cast<quint32>(fd);

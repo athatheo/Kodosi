@@ -560,29 +560,34 @@ void StreamVideo::layerState(const QJsonObject& state)
     const auto context = state.value(QStringLiteral("layer")).toInteger(-1);
     if (process <= 0 || process > UINT32_MAX || context < 0 || context > UINT32_MAX || revision > UINT32_MAX)
         return;
-    auto next = BrowserSurface::open(
+    // A resize can retire the descriptor before this message arrives. Keep
+    // the displayed pixels and require a complete new picture before giving
+    // up the video fallback.
+    m_layer = BrowserSurface::open(
         static_cast<quint32>(process), static_cast<quint32>(context), static_cast<quint32>(revision));
-    if (!next) {
-        // A descriptor can disappear during a resize. Stay on the last image
-        // until a newer state arrives or the deadline switches this view to video.
-        if (!m_layerDeadline.isActive())
-            m_layerDeadline.start();
+    if (!m_layerDeadline.isActive())
+        m_layerDeadline.start();
+    if (!m_layer) {
+        m_layerPoll.stop();
+        m_layerRevision.reset();
         return;
     }
     m_layerRevision = static_cast<quint32>(revision);
-    m_layer = std::move(next);
-    m_layerDeadline.stop();
-    m_layerPoll.start();
+    if (!m_layerPoll.isActive())
+        m_layerPoll.start();
     paintLayer();
 }
 
 void StreamVideo::paintLayer()
 {
-    if (!m_layer || !isVisible())
+    // CanvasBrowser makes the item visible only after its first picture.
+    // The view's active binding stops the feed and its timer in pause().
+    if (!m_layer)
         return;
     auto image = m_layer->next();
     if (image.isNull())
         return;
+    m_layerDeadline.stop();
     m_frame.reset();
     m_region.reset();
     m_pixels = std::move(image);
