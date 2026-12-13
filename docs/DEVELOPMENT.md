@@ -78,6 +78,22 @@ Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROO
 - **Screen**: `libs/screen/scripts/build-helper.py` (`KODOSI_SCREEN_HELPER`). Linux needs `libpipewire-0.3-dev` and `libclang-dev`.
 - **DB**: `dotnet ef migrations add <Name>` in `server/backend/`.
 
+### Updating rustls for direct connections
+
+Recheck the runtime's `=0.23.46` pin on each rustls or noq release and security advisory.
+QUIC protects [Initial packets](https://www.rfc-editor.org/rfc/rfc9001.html#section-5.2)
+with AES-128. Kodosi supplies that suite separately to noq via `with_initial` in
+`terminal_connections/peers.rs`. The [traffic policy](CRYPTOGRAPHY.md) allows only
+AES-256 for the channel and for direct QUIC, including canvas datagrams.
+
+Newer rustls versions through [0.23.49](https://github.com/rustls/rustls/releases/tag/v/0.23.49)
+require the Initial suite in the traffic provider. This fails during QUIC setup and
+noq 1.7 assumes setup succeeds. Lift the pin when the libraries support separate
+Initial protection while keeping the negotiated suites unchanged. Run the
+`terminal_connections` tests in the host runtime, including
+`quic_initial_protection_does_not_expand_the_traffic_suites` and the loopback peer
+tests. Check both the client and the server.
+
 ## Texts and languages
 
 Translate new user-facing strings into German, Greek, Spanish, French, Italian, Japanese, Korean, and Simplified Chinese (`python3 scripts/ci/check-translations.py`, enforced in CI):
