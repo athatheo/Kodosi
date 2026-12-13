@@ -3496,7 +3496,7 @@ fn antigravity_refuses_to_send_into_an_unexpected_restored_session() {
 }
 
 #[test]
-fn antigravity_shares_one_usage_reading_until_it_changes() {
+fn antigravity_keeps_usage_while_writing_and_clears_it_on_reset() {
     let (before, _) = split_at(antigravity!("allow"), "\"k\":\"request\"");
     let mut play = Play::antigravity(&before, &[]);
     let usage = json!({"k":"usage","t":1234,"usage":{"command":{"data":{"groups":[
@@ -3504,8 +3504,7 @@ fn antigravity_shares_one_usage_reading_until_it_changes() {
         {"name":"Other","description":"Models: Other","buckets":[{"window":"weekly","remaining_fraction":0.25}]}
     ]}}}});
     play.take(&usage);
-    let plan = play.agent.plan().unwrap();
-    let reading = plan.reading();
+    let reading = play.agent.plan().unwrap().reading();
     assert_eq!(reading.read_at_ms, 1234);
     assert_eq!(reading.limits.len(), 2);
     assert_eq!(play.view.facts.limits, reading.limits[..1]);
@@ -3513,7 +3512,8 @@ fn antigravity_shares_one_usage_reading_until_it_changes() {
     play.take(&json!({"k":"note","m":"session/update","p":{
         "sessionId":session,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Continuing"}}
     }}));
-    assert!(std::sync::Arc::ptr_eq(&plan, &play.agent.plan().unwrap()));
+    assert_eq!(play.agent.plan().unwrap().reading(), reading);
+    assert_eq!(play.view.facts.limits, reading.limits[..1]);
     play.take(&json!({"k":"usage","t":4567,"usage":{"command":{"data":{"groups":[]}}}}));
     assert!(play.agent.plan().is_none());
     assert!(play.view.facts.limits.is_empty());

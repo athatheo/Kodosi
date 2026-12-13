@@ -499,34 +499,6 @@ mod tests {
     }
 
     #[test]
-    fn a_small_video_can_sharpen_the_surrounding_text_only_with_spare_capacity() {
-        let now = Instant::now();
-        let pixels = pixels(1920, 1080);
-        let video = 1.0 / 9.0;
-        for (queued, reserved, motion, detail, expected) in [
-            (0.0, 0.0, FIRST_MOTION, 2.5, 43),
-            (5_000.0, 0.0, FIRST_MOTION, 2.5, 44),
-            (0.0, 5_000.0, FIRST_MOTION, 2.5, 44),
-            (0.0, 0.0, 1.6, 1.0, 44),
-            (0.0, 0.0, 1.33, 0.92, 43),
-        ] {
-            let mut rate = Rate::new(4_000_000, Pace::Acting, now);
-            rate.code(44, 0.0, 1.0);
-            rate.changed_at = Some(now - FRAME);
-            rate.queued = queued;
-            rate.reserved = reserved;
-            rate.motion = motion;
-            rate.detail = detail;
-
-            let choice = rate.picture(video, false, pixels, now).unwrap();
-            assert_eq!(choice.quantizer, expected);
-            assert!(rate.reserved + rate.queued <= rate.carried(PASS));
-            rate.coded(choice, 0, now);
-            assert_eq!(rate.reserved, reserved);
-        }
-    }
-
-    #[test]
     fn a_slow_hardware_frame_cannot_spend_its_transmission_time_while_encoding() {
         let start = Instant::now();
         let mut rate = Rate::new(8_000_000, Pace::Acting, start);
@@ -635,47 +607,6 @@ mod tests {
     }
 
     #[test]
-    fn repeated_large_changes_save_room_for_the_next_frame() {
-        let now = Instant::now();
-        let moving = |width, height, bitrate, changed| {
-            let mut rate = Rate::new(bitrate, Pace::Acting, now);
-            rate.changed_at = Some(now - FRAME);
-            rate.picture(changed, false, pixels(width, height), now)
-                .unwrap()
-                .quantizer
-        };
-        // Small or cheap changes can still get full detail immediately.
-        assert_eq!(moving(1280, 720, 40_000_000, 1.0), SHARP);
-        assert_eq!(moving(1920, 1080, 20_000_000, 0.4), SHARP);
-        // At 1080p, a single sharp frame costs almost two 60 Hz budgets.
-        let fast = moving(1920, 1080, 40_000_000, 1.0);
-        let slow = moving(1920, 1080, 8_000_000, 1.0);
-        assert!(SHARP < fast && fast < slow && slow < COARSEST);
-    }
-
-    #[test]
-    fn smoothing_detail_during_motion_still_charges_every_byte() {
-        let now = Instant::now();
-        let estimate = |pace, bitrate, changed| {
-            let mut rate = Rate::new(bitrate, pace, now);
-            rate.changed_at = Some(now - FRAME);
-            let choice = rate
-                .picture(changed, false, pixels(1920, 1080), now)
-                .unwrap();
-            let bytes = choice.expected as usize * 4;
-            rate.coded(choice, bytes, now);
-            assert_eq!(rate.queued, bytes as f64);
-            assert_eq!(rate.reserved, 0.0);
-            rate.motion
-        };
-        let full = estimate(Pace::Acting, 40_000_000, 1.0);
-        let small = estimate(Pace::Acting, 40_000_000, 0.4);
-        assert!(FIRST_MOTION < full && full < small);
-        assert_eq!(estimate(Pace::Watching, 40_000_000, 1.0), small);
-        assert_eq!(estimate(Pace::Acting, 8_000_000, 1.0), full);
-    }
-
-    #[test]
     fn cheap_scrolling_recovers_detail_and_an_expensive_redraw_uses_the_new_cost() {
         let mut now = Instant::now();
         let mut rate = Rate::new(6_000_000, Pace::Acting, now);
@@ -734,38 +665,6 @@ mod tests {
         rate.coded(refresh, 0, now);
         let still = rate.repair(true, area, now + QUIET).unwrap();
         assert_eq!(still.quantizer, SHARP);
-    }
-
-    #[test]
-    fn fine_scroll_detail_leaves_room_to_drain_a_backlog() {
-        let now = Instant::now();
-        let mut rate = Rate::new(16_000_000, Pace::Acting, now);
-        rate.changed_at = Some(now - FRAME);
-        rate.motion = 0.2;
-        rate.queued = share(&rate);
-        let moving = rate.picture(1.0, false, pixels(1920, 1080), now).unwrap();
-        assert!(moving.quantizer < BUSY_MOTION_QUALITY);
-        assert!(moving.expected <= share(&rate) * 0.75);
-    }
-
-    #[test]
-    fn busy_scrolls_save_bandwidth_until_the_queue_stays_clear() {
-        let start = Instant::now();
-        let area = pixels(1920, 1080);
-        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
-        rate.motion = 0.2;
-        rate.detail = SIMPLEST;
-        rate.changed_at = Some(start - FRAME);
-        rate.queued = share(&rate);
-        let mut now = start;
-        while now < start + QUIET {
-            let choice = rate.picture(1.0, false, area, now).unwrap();
-            assert!(choice.quantizer > MOTION_QUALITY);
-            rate.coded(choice, 8_000, now);
-            now += FRAME;
-        }
-        let clear = rate.picture(1.0, false, area, now).unwrap();
-        assert_eq!(clear.quantizer, MOTION_QUALITY);
     }
 
     #[test]

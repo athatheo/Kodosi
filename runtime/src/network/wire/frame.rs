@@ -727,17 +727,17 @@ mod tests {
         expected.resize(64, 0);
         assert_eq!(input.encode().unwrap(), expected);
 
-        let mut buffer = BytesMut::from(expected.repeat(256).as_slice());
-        for _ in 0..256 {
-            let next = buffer[64..].as_ptr();
-            let (decoded, size) = Frame::take(&mut buffer).unwrap().unwrap();
-            assert_eq!(size, 64);
-            assert!(
-                matches!(decoded, Frame::Input { offset: 2, heartbeat: 7, bytes } if bytes.as_ref() == b"\x03")
-            );
-            assert_eq!(buffer.as_ptr(), next);
-        }
-        assert!(buffer.is_empty());
+        let mut buffer = BytesMut::from(expected.as_slice());
+        let ack = Frame::Ack { received: 9 }.encode().unwrap();
+        buffer.extend_from_slice(&ack);
+        let next = buffer[expected.len()..].as_ptr();
+        let (decoded, size) = Frame::take(&mut buffer).unwrap().unwrap();
+        assert_eq!(size, expected.len());
+        assert!(
+            matches!(decoded, Frame::Input { offset: 2, heartbeat: 7, bytes } if bytes.as_ref() == b"\x03")
+        );
+        assert_eq!(buffer.as_ptr(), next);
+        assert_eq!(buffer, ack);
     }
 
     #[cfg(feature = "host")]

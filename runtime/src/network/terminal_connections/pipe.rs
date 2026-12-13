@@ -77,20 +77,12 @@ mod tests {
                     assert!(read.try_recv().is_err());
                 }
             }
-            assert_eq!(read.try_recv().unwrap(), expected);
+            let received = read.try_recv().unwrap();
+            assert_eq!(received, expected);
+            if len <= size {
+                assert_eq!(received.as_ptr(), start);
+            }
         }
-    }
-
-    #[test]
-    fn a_single_part_transfers_ownership_without_a_copy() {
-        let (send, mut read) = mpsc::channel(1);
-        let mut incoming = Incoming::new(send);
-        let part = Bytes::copy_from_slice(b"pointer");
-        let start = part.as_ptr();
-        assert!(incoming.accept(part, false).unwrap());
-        let received = read.try_recv().unwrap();
-        assert_eq!(received.as_ptr(), start);
-        assert_eq!(received, b"pointer");
     }
 
     #[test]
