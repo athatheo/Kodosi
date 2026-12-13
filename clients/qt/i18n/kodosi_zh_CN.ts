@@ -1285,6 +1285,10 @@
         <translation>%1：%2</translation>
     </message>
     <message>
+        <source>Chat rewound. File changes remain.</source>
+        <translation>聊天已回退到此处。文件更改已保留。</translation>
+    </message>
+    <message>
         <source>compacted</source>
         <translation>已压缩对话</translation>
     </message>

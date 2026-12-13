@@ -189,6 +189,21 @@ private slots:
                            "<a href=\"~/notes/plan.md\">~/notes/plan.md</a></span>"));
     }
 
+    void aRevertSeparatesTheConversationWithoutAnAgentHeading()
+    {
+        OpenChat open;
+        const auto note = item(QStringLiteral("r"), { { QStringLiteral("kind"), QStringLiteral("note") },
+            { QStringLiteral("note"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("reverted") } } } });
+        const auto frame = snapshot(1, QStringLiteral("working"), { words(QStringLiteral("one"), QStringLiteral("Earlier.")), note });
+        open.frame(QJsonDocument::fromJson(frame).object());
+        const auto lines = open.chat->lines();
+        const auto marker = line(lines, QStringLiteral("note"));
+        QCOMPARE(marker.value(QStringLiteral("note")).toString(), QStringLiteral("reverted"));
+        QVERIFY(!marker.value(QStringLiteral("agents")).toBool());
+        QVERIFY(line(lines, QStringLiteral("answer")).value(QStringLiteral("agents")).toBool());
+        QVERIFY(line(lines, QStringLiteral("now")).value(QStringLiteral("lead")).toBool());
+    }
+
     void theChatOpensItsPipeWhileAViewWatchesAndCountsChangesFromTheSnapshot()
     {
         Commands commands;

@@ -65,7 +65,7 @@ extension ChatRow {
     var isAgents: Bool {
         switch kind {
         case .person: false
-        case let .note(note): note != .compacted
+        case let .note(note): note != .compacted && note != .reverted
         case .answer, .plan, .work, .pictures, .end, .reasoning, .canvasFile, .sources: true
         }
     }
@@ -641,6 +641,11 @@ struct ChatNoteView: View {
 
     var body: some View {
         switch note {
+        case .reverted:
+            Text("Chat rewound. File changes remain.", bundle: .module)
+                .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
         case .compacted:
             Text("compacted", bundle: .module)
                 .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)

@@ -561,6 +561,7 @@
     <string name="chat_approve_helpers">承認して、サブエージェントに任せる</string>
     <string name="chat_leave_plan">計画モードを終了</string>
     <string name="chat_compacted">会話を圧縮</string>
+    <string name="chat_reverted">チャットをここまで戻しました。ファイルの変更はそのままです。</string>
     <string name="chat_signed_out_detail">ターミナルに表示される手順でサインインしてください。</string>
     <string name="chat_stopped">停止済み</string>
     <string name="chat_refused">応答拒否</string>

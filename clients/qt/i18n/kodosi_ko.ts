@@ -1285,6 +1285,10 @@
         <translation>%1: %2</translation>
     </message>
     <message>
+        <source>Chat rewound. File changes remain.</source>
+        <translation>채팅을 이 지점으로 되돌렸어요. 파일 변경 사항은 유지돼요.</translation>
+    </message>
+    <message>
         <source>compacted</source>
         <translation>대화 압축됨</translation>
     </message>

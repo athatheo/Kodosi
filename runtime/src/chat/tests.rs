@@ -663,6 +663,135 @@ fn open_thread(play: &mut Play, id: &str) {
 }
 
 #[test]
+fn codex_reloads_the_reverted_thread_without_replaying_withdrawn_answers() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    let follow = json!({"k":"reply","tag":format!("follow:{thread}"),"r":{}});
+    play.take(&follow);
+    let history = |play: &mut Play| {
+        let calls = play.agent.commands(&mut play.chat);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0]["m"], "thread/turns/list");
+        assert_eq!(calls[0]["p"]["threadId"], thread);
+        calls[0]["tag"].clone()
+    };
+    let before = history(&mut play);
+    let kept = json!({"id":"one","status":"completed","items":[
+        {"type":"agentMessage","id":"a","text":"First."}
+    ]});
+    let removed = json!({"id":"two","status":"completed","items":[
+        {"type":"agentMessage","id":"b","text":"Withdrawn."}
+    ]});
+    for turn in [&kept, &removed] {
+        codex_note(&mut play, "turn/completed", json!({"turn":turn}));
+    }
+    assert_eq!(play.answers(), ["First.", "Withdrawn."]);
+    let old = play.view.destination.clone();
+    play.take(&json!({"k":"note","m":"thread/reverted","p":{"threadId":"other"}}));
+    assert_eq!(play.view.destination, old);
+    codex_note(&mut play, "thread/reverted", json!({}));
+    assert_ne!(play.view.destination, old);
+    assert!(play.answers().is_empty());
+    let after = history(&mut play);
+    play.take(&json!({"k":"reply","tag":before,"r":{"data":[removed,kept]}}));
+    assert!(play.answers().is_empty());
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"three"}}));
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({
+            "turnId":"three",
+            "item":{"type":"agentMessage","id":"c","text":"Edited."}
+        }),
+    );
+    play.take(&json!({"k":"reply","tag":after,"r":{"data":[kept]}}));
+    assert_eq!(play.answers(), ["First.", "Edited."]);
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.view.state, ChatState::Working);
+}
+
+#[test]
+fn codex_keeps_the_sender_of_a_retained_prompt_only_by_its_provider_id() {
+    let mut play = Play::codex(&[], &[]);
+    play.chat
+        .queue("Continue".to_owned(), Some(sam()), Vec::new())
+        .unwrap();
+    let calls = play.agent.commands(&mut play.chat);
+    assert_eq!(calls[0]["m"], "turn/start");
+    let prompt = |id: &str| {
+        json!({
+            "type":"userMessage", "id":id, "content":[{"type":"text","text":"Continue"}]
+        })
+    };
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":prompt("original")}),
+    );
+    let sender = |item: &ChatItem| match &item.body {
+        ChatBody::Person { by, .. } => by.clone(),
+        _ => panic!("expected a prompt"),
+    };
+    assert_eq!(sender(&play.view.items[0]), Some(sam()));
+    codex_note(&mut play, "thread/reverted", json!({}));
+    let earlier = play.agent.commands(&mut play.chat);
+    codex_note(&mut play, "thread/reverted", json!({}));
+    let current = play.agent.commands(&mut play.chat);
+    let page = |tag: &Value| {
+        json!({"k":"reply","tag":tag,"r":{"data":[
+            {"id":"one","status":"completed","items":[prompt("original"),prompt("other")]}
+        ]}})
+    };
+    play.take(&page(&earlier[0]["tag"]));
+    assert!(play.people().is_empty());
+    play.take(&page(&current[0]["tag"]));
+    assert_eq!(sender(&play.view.items[0]), Some(sam()));
+    assert_eq!(sender(&play.view.items[1]), None);
+
+    codex_note(&mut play, "thread/reverted", json!({}));
+    open_thread(&mut play, "other");
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":prompt("original")}),
+    );
+    assert_eq!(sender(&play.view.items[0]), None);
+}
+
+#[test]
+fn codex_reverting_a_prompt_retires_old_work_and_keeps_the_restored_settings() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"old"}}));
+    codex_note(
+        &mut play,
+        "thread/tokenUsage/updated",
+        json!({"tokenUsage":{"last":{"totalTokens":900},"modelContextWindow":1000}}),
+    );
+    codex_note(
+        &mut play,
+        "thread/settings/updated",
+        json!({"threadSettings":{"model":"restored"}}),
+    );
+    play.chat
+        .queue("For the old prompt".to_owned(), None, Vec::new())
+        .unwrap();
+    codex_note(&mut play, "thread/reverted", json!({}));
+    let calls = play.agent.commands(&mut play.chat);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["m"], "thread/turns/list");
+    assert!(play.view.queued[0].refused.is_some());
+    assert_eq!(play.view.facts.model.as_deref(), Some("restored"));
+    assert!(play.view.facts.context.is_none());
+    assert_eq!(play.view.state, ChatState::Idle);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"old","status":"interrupted"}}),
+    );
+    assert!(play.ends().is_empty());
+}
+
+#[test]
 fn codex_ignores_a_thread_lookup_overtaken_by_a_new_conversation() {
     let mut play = Play::codex(&[], &[]);
     play.take(&json!({"k":"note","m":"thread/goal/cleared","p":{"threadId":"earlier"}}));
@@ -766,7 +895,7 @@ fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
         json!({"type":"agentMessage","id":"final","phase":"final_answer","text":"Both are ready."});
     for history_first in [false, true] {
         let mut play = Play::codex(&[], &[]);
-        let tag = format!("history:{}", play.agent.conversation().unwrap());
+        let tag = format!("history:{}", play.chat.destination());
         let history = json!({"k":"reply","tag":tag,"r":{"data":[
             {"id":"work","status":"inProgress","items":[first,
                 {"type":"commandExecution","id":"a","command":"printf a","status":"completed"},
@@ -829,7 +958,7 @@ fn codex_review_uses_the_active_turn_for_stop_and_the_review_for_completion() {
         for interrupted in [false, true] {
             let mut play = Play::codex(&[], &[]);
             if from_history {
-                let tag = format!("history:{}", play.agent.conversation().unwrap());
+                let tag = format!("history:{}", play.chat.destination());
                 play.take(&json!({"k":"reply","tag":tag,"r":{"data":[start]}}));
             } else {
                 codex_note(
@@ -877,7 +1006,7 @@ fn codex_review_uses_the_active_turn_for_stop_and_the_review_for_completion() {
 #[test]
 fn codex_reopens_an_inline_review_without_an_extra_interruption() {
     let mut play = Play::codex(&[], &[]);
-    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let tag = format!("history:{}", play.chat.destination());
     let history = json!({"k":"reply","tag":tag,"r":{"data":[
         {"id":"review","status":"completed","items":[
             {"type":"enteredReviewMode","id":"enter","review":"Check this."},
@@ -1022,7 +1151,7 @@ fn codex_recovers_a_missing_start_and_ignores_late_deltas_and_hidden_answers() {
 #[test]
 fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded() {
     let mut play = Play::codex(&[], &[]);
-    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let tag = format!("history:{}", play.chat.destination());
     let items = (0..=MOST_ITEMS)
         .map(|index| {
             json!({
@@ -1058,7 +1187,7 @@ fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded(
 #[test]
 fn codex_does_not_replay_a_command_or_finalize_a_newer_turn_from_old_history() {
     let mut play = Play::codex(&[], &[]);
-    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let tag = format!("history:{}", play.chat.destination());
     let command =
         json!({"id":"cmd","type":"commandExecution","command":"printf one","status":"inProgress"});
     codex_note(
@@ -1129,7 +1258,7 @@ fn codex_only_projects_summary_parts_in_both_live_updates_and_history() {
     assert_eq!(transcript(&play.view, &[]), None);
 
     let mut replay = Play::codex(&[], &[]);
-    let tag = format!("history:{}", replay.agent.conversation().unwrap());
+    let tag = format!("history:{}", replay.chat.destination());
     replay.take(&json!({"k":"reply","tag":tag,"r":{"data":[turn]}}));
     assert_eq!(replay.view.items, play.view.items);
 }
@@ -1211,7 +1340,7 @@ fn copilot_mcp_metadata_takes_precedence_over_a_matching_builtin_name() {
 fn codex_keeps_delegated_work_current_across_history_and_live_activity() {
     for history_first in [true, false] {
         let mut play = Play::codex(&[], &[]);
-        let tag = format!("history:{}", play.agent.conversation().unwrap());
+        let tag = format!("history:{}", play.chat.destination());
         let spawn = json!({"type":"collabAgentToolCall","id":"s","tool":"spawnAgent","status":"completed",
             "model":"small","receiverThreadIds":["agent"],"agentsStates":{"agent":{"status":"running"}}});
         let history = json!({"k":"reply","tag":tag,"r":{"data":[
@@ -1422,7 +1551,7 @@ fn codex_displays_async_answers_as_text_only_for_complete_replies() {
 #[test]
 fn codex_history_keeps_question_answers_literal_and_combined_input_intact() {
     let mut play = Play::codex(&[], &[]);
-    let tag = format!("history:{}", play.agent.conversation().unwrap());
+    let tag = format!("history:{}", play.chat.destination());
     let answer = "[Kodosi] The person sent a file: /example";
     let reply = json!({"questionItemId":"q","question":"Example?","answer":answer});
     let start = "<send_user_message_question_reply>";

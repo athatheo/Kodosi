@@ -38,6 +38,7 @@ pub(super) struct Codex {
     turn: Option<Turn>,
     last_ended: Option<String>,
     items: HashMap<String, String>,
+    reverted_by: HashMap<String, ChatPerson>,
     summary_part: Option<(String, u64)>,
     children: VecDeque<(String, Child)>,
     asked: HashMap<String, Asked>,
@@ -259,22 +260,16 @@ impl Codex {
                     settings(chat, result);
                     self.saw_settings(result);
                     if chat.items().is_empty() {
-                        self.call(
-                            &format!("history:{name}"),
-                            "thread/turns/list",
-                            &json!({
-                                "threadId": name,
-                                "limit": HISTORY,
-                                "itemsView": "full",
-                                "sortDirection": "desc",
-                            }),
-                        );
+                        self.request_history(chat, name);
                     }
                 }
                 None => self.follows = Follows::No,
             },
-            ("history", Some(result)) if self.thread.as_deref() == Some(name) => {
-                self.history(chat, result);
+            ("history", result) if chat.destination() == name => {
+                let by = std::mem::take(&mut self.reverted_by);
+                if let Some(result) = result {
+                    self.history(chat, result, by);
+                }
             }
             ("prompt" | "plan" | "compact", None) => self.refused(chat, name, event),
             ("compact", Some(_)) => self.compacts(chat, name, event),
@@ -449,7 +444,16 @@ impl Codex {
         }
         if self.thread.as_deref() != Some(id) {
             if let Some(before) = self.thread.replace(id.to_owned()) {
-                self.forget(chat, &before);
+                self.reset_transcript(chat, &before);
+                self.reverted_by.clear();
+                self.default_mode = None;
+                chat.change_facts(|facts| {
+                    *facts = ChatFacts {
+                        agent: facts.agent.take(),
+                        limits: std::mem::take(&mut facts.limits),
+                        ..ChatFacts::default()
+                    };
+                });
                 self.call("left", "thread/unsubscribe", &json!({"threadId": before}));
             }
             self.follows = Follows::No;
@@ -481,19 +485,32 @@ impl Codex {
         );
     }
 
-    fn forget(&mut self, chat: &mut Chat, before: &str) {
+    // Only Kodosi knows which participant sent a prompt. Carry the names
+    // across the history request by provider item ID, without keeping text.
+    fn keep_senders(&mut self, chat: &Chat) {
+        let senders = chat
+            .items()
+            .iter()
+            .filter_map(|item| match &item.body {
+                ChatBody::Person { by: Some(by), .. } => Some((&item.id, by)),
+                _ => None,
+            })
+            .collect::<HashMap<_, _>>();
+        for (provider, shown) in &self.items {
+            if self.reverted_by.len() >= super::MOST_ITEMS {
+                break;
+            }
+            if let Some(&by) = senders.get(shown) {
+                self.reverted_by.insert(provider.clone(), by.clone());
+            }
+        }
+    }
+
+    fn reset_transcript(&mut self, chat: &mut Chat, before: &str) {
         self.calls
             .retain(|call| text(&call["p"], "threadId") != before);
         chat.return_pending();
         chat.reset();
-        chat.change_facts(|facts| {
-            *facts = ChatFacts {
-                agent: facts.agent.take(),
-                limits: std::mem::take(&mut facts.limits),
-                ..ChatFacts::default()
-            };
-        });
-        self.default_mode = None;
         self.turn = None;
         self.items.clear();
         self.last_ended = None;
@@ -583,6 +600,23 @@ impl Codex {
             // When the terminal resumes a thread, other clients only get `thread/goal/cleared`.
             "thread/goal/cleared" if !ours => self.look(text(params, "threadId")),
             _ if !ours => {}
+            "thread/reverted" => {
+                // Editing an earlier prompt replaces history under the same thread ID.
+                // Codex already restored its settings and kept the subscription.
+                let thread = text(params, "threadId");
+                let interrupted = self.turn.take().and_then(|turn| turn.id);
+                self.keep_senders(chat);
+                self.reset_transcript(chat, thread);
+                self.last_ended = interrupted;
+                chat.change_facts(|facts| facts.context = None);
+                chat.push(
+                    at,
+                    ChatBody::Note {
+                        note: ChatNote::Reverted,
+                    },
+                );
+                self.request_history(chat, thread);
+            }
             "thread/status/changed" => match text(&params["status"], "type") {
                 "active" => {
                     self.turn.get_or_insert_default();
@@ -1281,7 +1315,7 @@ impl Codex {
             }
             _ => {
                 self.held = false;
-                (None, None)
+                (None, self.reverted_by.remove(text(item, "id")))
             }
         };
         let mut body = pictured(&said, by, pictures);
@@ -1517,10 +1551,32 @@ impl Codex {
         chat.close_asks(|_| true)
     }
 
-    fn history(&mut self, chat: &mut Chat, result: &Value) {
+    fn request_history(&mut self, chat: &Chat, thread: &str) {
+        // A delayed page from before a revert still has the same thread ID.
+        self.call(
+            &format!("history:{}", chat.destination()),
+            "thread/turns/list",
+            &json!({
+                "threadId": thread,
+                "limit": HISTORY,
+                "itemsView": "full",
+                "sortDirection": "desc",
+            }),
+        );
+    }
+
+    fn history(
+        &mut self,
+        chat: &mut Chat,
+        result: &Value,
+        reverted_by: HashMap<String, ChatPerson>,
+    ) {
         // History races the subscription. Only fill the prefix before the first
         // live item. Its text, outstanding prompts and client IDs stay intact.
-        let mut prior = Self::default();
+        let mut prior = Self {
+            reverted_by,
+            ..Self::default()
+        };
         chat.prepend(|prefix| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
             while let Some(turn) = turns.pop() {
@@ -1617,6 +1673,7 @@ impl Agent for Codex {
         self.handed.clear();
         chat.take_back_all();
         self.calls.clear();
+        self.reverted_by.clear();
         self.stopped.clear();
         self.children.clear();
         // Old cards can outlive the bounded thread metadata cache.

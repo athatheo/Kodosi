@@ -1291,6 +1291,10 @@
         <translation>%1: %2</translation>
     </message>
     <message>
+        <source>Chat rewound. File changes remain.</source>
+        <translation>El chat volvió a este punto. Se mantienen los cambios en los archivos.</translation>
+    </message>
+    <message>
         <source>compacted</source>
         <translation>conversación compactada</translation>
     </message>

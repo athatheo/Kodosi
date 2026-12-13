@@ -323,9 +323,7 @@ Item {
             readonly property string kind: line.kind || ""
             readonly property bool mine: kind === "person" && !line.relay
                 && (!line.byId || !Models.Account.signedIn || line.byId === Models.Account.userId)
-            readonly property bool agents: kind === "answer" || kind === "plan" || kind === "work" || kind === "pictures"
-                || kind === "reasoning" || kind === "canvasFile" || kind === "sources"
-                || kind === "end" || kind === "now" || (kind === "note" && line.note !== "compacted")
+            readonly property bool agents: line.agents === true
             readonly property bool lead: agents && line.lead === true
             readonly property bool message: (kind === "answer" || kind === "plan" || kind === "person")
                 && !line.live && !!line.text
@@ -373,7 +371,7 @@ Item {
                 width: root.column
                 sourceComponent: entry.kind === "day" ? dayView
                     : entry.kind === "person" ? (entry.line.relay ? relayView : entry.mine ? mineView : otherView)
-                    : entry.agents ? agentView : compactedView
+                    : entry.agents ? agentView : entry.line.note === "reverted" ? revertedView : compactedView
 
                 HoverHandler { id: hover }
             }
@@ -782,6 +780,17 @@ Item {
                             look: root.look
                         }
                     }
+                }
+            }
+            Component {
+                id: revertedView
+
+                PlainLabel {
+                    text: qsTr("Chat rewound. File changes remain.")
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    color: root.look.inkMuted
+                    font.pixelSize: KodosiTheme.fontCaption
                 }
             }
             Component {

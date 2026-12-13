@@ -111,6 +111,9 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
             },
             ChatBody::Note { note } => match note {
                 ChatNote::Compacted => step_words(&mut text, "(it compacted the conversation)"),
+                ChatNote::Reverted => {
+                    step_words(&mut text, "(conversation reverted, file changes remain)")
+                }
                 ChatNote::SignedOut => step_words(&mut text, "(signed out)"),
                 ChatNote::Recap { text: recap } => {
                     paragraph(&mut text, &format!("{agent}, recap: {recap}"));

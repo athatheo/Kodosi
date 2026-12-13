@@ -2014,6 +2014,18 @@
                                     "additionalProperties": false,
                                     "properties": {
                                       "kind": {
+                                        "const": "reverted"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
                                         "const": "signedOut"
                                       }
                                     },
@@ -3355,6 +3367,18 @@
                                               "additionalProperties": false,
                                               "properties": {
                                                 "kind": {
+                                                  "const": "reverted"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "kind": {
                                                   "const": "signedOut"
                                                 }
                                               },
@@ -4291,6 +4315,18 @@
                                             "properties": {
                                               "kind": {
                                                 "const": "compacted"
+                                              }
+                                            },
+                                            "required": [
+                                              "kind"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "kind": {
+                                                "const": "reverted"
                                               }
                                             },
                                             "required": [

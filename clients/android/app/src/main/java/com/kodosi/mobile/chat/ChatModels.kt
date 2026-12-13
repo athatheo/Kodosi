@@ -235,6 +235,10 @@ sealed interface ChatNote {
     data object Compacted : ChatNote
 
     @Serializable
+    @SerialName("reverted")
+    data object Reverted : ChatNote
+
+    @Serializable
     @SerialName("signedOut")
     data object SignedOut : ChatNote
 
