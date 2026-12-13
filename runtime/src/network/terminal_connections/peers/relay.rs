@@ -608,23 +608,36 @@ mod tests {
         }
         meta[3].stride = HEADER + 4;
         let mut bufs = storage.each_mut().map(|buf| io::IoSliceMut::new(buf));
-        let kept = receiver.forward(&mut bufs, &mut meta);
+        let mut kept = receiver.forward(&mut bufs, &mut meta);
         assert_eq!(answer.try_recv().unwrap(), "127.0.0.1:1".parse().unwrap());
         assert_eq!(
             receiver.socket.relays.lock().unwrap().bound(first),
             Some(true)
         );
-        assert_eq!(kept, 2);
-        assert_eq!(meta[0].addr, direct);
-        assert_eq!(&bufs[0][..meta[0].len], b"@before");
-        assert_eq!(meta[1].addr, first);
-        assert_eq!(&bufs[1][..meta[1].len], b"aaaa");
-        for (addr, expected) in [(second, &b"bbbb"[..]), (first, b"cc"), (direct, b"@after")] {
-            let mut cx = Context::from_waker(std::task::Waker::noop());
-            let count = receiver.poll_recv(&mut cx, &mut bufs, &mut meta);
-            assert!(matches!(count, Poll::Ready(Ok(1))));
-            assert_eq!(meta[0].addr, addr);
-            assert_eq!(&bufs[0][..meta[0].len], expected);
+        let mut expected = [
+            (direct, b"@before".as_slice()),
+            (first, b"aaaa"),
+            (second, b"bbbb"),
+            (first, b"cc"),
+            (direct, b"@after"),
+        ]
+        .into_iter();
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        loop {
+            assert!(kept > 0);
+            for i in 0..kept {
+                assert_eq!(
+                    expected.next(),
+                    Some((meta[i].addr, &bufs[i][..meta[i].len]))
+                );
+            }
+            if expected.len() == 0 {
+                break;
+            }
+            let Poll::Ready(Ok(count)) = receiver.poll_recv(&mut cx, &mut bufs, &mut meta) else {
+                panic!("the relay lost a datagram");
+            };
+            kept = count;
         }
     }
 

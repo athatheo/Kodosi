@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fmt, io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     num::NonZeroUsize,
@@ -1270,7 +1270,7 @@ impl Demux {
     fn receiver(self: &Arc<Self>) -> Receiver {
         Receiver {
             socket: Arc::clone(self),
-            pending: Vec::new(),
+            pending: VecDeque::new(),
         }
     }
 
@@ -1415,7 +1415,7 @@ impl Demux {
 #[derive(Debug)]
 struct Receiver {
     socket: Arc<Demux>,
-    pending: Vec<(RecvMeta, Vec<u8>)>,
+    pending: VecDeque<(RecvMeta, Vec<u8>)>,
 }
 
 impl Receiver {
@@ -1424,24 +1424,12 @@ impl Receiver {
         for i in 0..meta.len() {
             let original = meta[i];
             let packet = &mut bufs[i][..original.len];
-            let mut split = false;
+            let mut consumed = original.len;
             if matches!(packet.first(), Some(&(relay::DATA | relay::BOUND))) {
-                let Some(consumed) = self.socket.relayed(packet, &mut meta[i]) else {
+                let Some(end) = self.socket.relayed(packet, &mut meta[i]) else {
                     continue;
                 };
-                // A single GRO buffer can contain several relay allocations. Finish
-                // its tail before later packets, bounded by this one socket read.
-                if consumed < original.len {
-                    for j in (i + 1..meta.len()).rev() {
-                        self.pending
-                            .push((meta[j], bufs[j][..meta[j].len].to_vec()));
-                    }
-                    let mut tail = original;
-                    tail.len -= consumed;
-                    self.pending
-                        .push((tail, bufs[i][consumed..original.len].to_vec()));
-                    split = true;
-                }
+                consumed = end;
             } else if original.len == original.stride
                 && packet.first().is_none_or(|first| first & 0x40 == 0)
             {
@@ -1449,17 +1437,49 @@ impl Receiver {
                 self.socket.accept_stun(packet);
                 continue;
             }
-            // Move buffer descriptors, never the direct datagrams, past control traffic.
-            if kept != i {
-                bufs.swap(kept, i);
-                meta.swap(kept, i);
+            // Once a coalesced packet overflows, preserve the rest of this read in order.
+            let queued = !self.pending.is_empty();
+            if queued {
+                self.pending
+                    .push_back((meta[i], packet[..meta[i].len].to_vec()));
             }
-            kept += 1;
-            if split {
-                break;
+            // Unwrap each run once. Re-queuing the unparsed suffix for every
+            // change of allocation would repeatedly copy the same datagrams.
+            while consumed < original.len {
+                let tail = &mut packet[consumed..];
+                let mut details = original;
+                let Some(end) = self.socket.relayed(tail, &mut details) else {
+                    break;
+                };
+                self.pending
+                    .push_back((details, tail[..details.len].to_vec()));
+                consumed += end;
+            }
+            if !queued {
+                // Move descriptors past control messages without copying direct data.
+                if kept != i {
+                    bufs.swap(kept, i);
+                    meta.swap(kept, i);
+                }
+                kept += 1;
             }
         }
         kept
+    }
+
+    fn drain(&mut self, bufs: &mut [io::IoSliceMut<'_>], meta: &mut [RecvMeta]) -> usize {
+        let mut count = 0;
+        while count < bufs.len() {
+            let Some((details, packet)) = self.pending.pop_front() else {
+                break;
+            };
+            if let Some(dest) = bufs[count].get_mut(..details.len) {
+                dest.copy_from_slice(&packet);
+                meta[count] = details;
+                count += 1;
+            }
+        }
+        count
     }
 }
 
@@ -1481,23 +1501,20 @@ impl AsyncUdpSocket for Receiver {
         if limit == 0 {
             return Poll::Ready(Ok(0));
         }
+        let bufs = &mut bufs[..limit];
+        let meta = &mut meta[..limit];
+        if !self.pending.is_empty() {
+            let count = self.drain(bufs, meta);
+            if count > 0 {
+                return Poll::Ready(Ok(count));
+            }
+        }
         loop {
             let shared = &self.socket;
-            let read = if let Some((details, packet)) = self.pending.pop() {
-                let Some(dest) = bufs[0].get_mut(..details.len) else {
-                    continue;
-                };
-                dest.copy_from_slice(&packet);
-                meta[0] = details;
-                Ok(1)
-            } else {
-                ready!(shared.io.poll_recv_ready(cx))?;
-                shared.io.try_io(Interest::READABLE, || {
-                    shared
-                        .state
-                        .recv((&shared.io).into(), &mut bufs[..limit], &mut meta[..limit])
-                })
-            };
+            ready!(shared.io.poll_recv_ready(cx))?;
+            let read = shared.io.try_io(Interest::READABLE, || {
+                shared.state.recv((&shared.io).into(), bufs, meta)
+            });
             match read {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Ok(0) => return Poll::Ready(Ok(0)),
@@ -1505,7 +1522,8 @@ impl AsyncUdpSocket for Receiver {
                     shared.resets.store(0, Ordering::Relaxed);
                     let kept = self.forward(&mut bufs[..count], &mut meta[..count]);
                     if kept > 0 {
-                        return Poll::Ready(Ok(kept));
+                        let extra = self.drain(&mut bufs[kept..], &mut meta[kept..]);
+                        return Poll::Ready(Ok(kept + extra));
                     }
                 }
                 // noq retries at once on ConnectionReset and closes the endpoint on other errors.
