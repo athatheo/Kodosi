@@ -2,7 +2,7 @@ import {
   Bar,
   type Choice,
   closePopover,
-  fieldOf,
+  fieldPanel,
   fits,
   footOf,
   gap,
@@ -52,7 +52,7 @@ import {
   Underline,
   Undo2,
 } from "lucide";
-import type { Align, CellLook, MarkName, SheetControl, Vertical } from "./control";
+import type { Align, CellLook, MarkName, SheetControl, SheetName, Vertical } from "./control";
 
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 const FONTS = [
@@ -323,8 +323,8 @@ export class XlsxBar {
           checked: sheet.active,
           run: () => control.showSheet(sheet.id),
         }));
-        if (!canEdit) return entries;
-        const name = sheets.find((sheet) => sheet.active)?.name ?? "";
+        const active = sheets.find((sheet) => sheet.active);
+        if (!canEdit || !active) return entries;
         return [
           ...entries,
           "separator",
@@ -332,13 +332,13 @@ export class XlsxBar {
           {
             label: say("Rename sheet…"),
             icon: PencilLine,
-            run: () => openPanel(picker.element, this.renamePanel(control, name)),
+            run: () => openPanel(picker.element, this.renamePanel(control, active)),
           },
           {
             label: say("Delete sheet…"),
             icon: Trash,
             disabled: sheets.length < 2,
-            run: () => openPanel(picker.element, this.deletePanel(control, name)),
+            run: () => openPanel(picker.element, this.deletePanel(control, active)),
           },
         ];
       },
@@ -349,25 +349,39 @@ export class XlsxBar {
     return { element: picker.element, refresh };
   }
 
-  private renamePanel(control: SheetControl, name: string): HTMLElement {
-    return panelOf([
-      [
-        say("Name"),
-        fieldOf(say("Name"), name, (text) => {
-          control.renameSheet(text);
-          closePopover();
-          this.update();
-        }),
-      ],
-    ]);
+  private renamePanel(control: SheetControl, target: SheetName): HTMLElement {
+    return fieldPanel(say("Name"), target.name, (name) => {
+      const upper = name.toUpperCase();
+      if (
+        !name ||
+        name.length > 31 ||
+        name.startsWith("'") ||
+        name.endsWith("'") ||
+        upper === "HISTORY" ||
+        /[\p{Cc}:\\/?*[\]]/u.test(name)
+      ) {
+        return say("Choose a valid sheet name of up to 31 characters.");
+      }
+      if (control.sheets().some((s) => s.id !== target.id && s.name.toUpperCase() === upper)) {
+        return say("Another sheet already has that name.");
+      }
+      control.renameSheet(target, name);
+      closePopover();
+      this.update();
+      return undefined;
+    });
   }
 
-  private deletePanel(control: SheetControl, name: string): HTMLElement {
+  private deletePanel(control: SheetControl, target: SheetName): HTMLElement {
     const line = document.createElement("span");
-    line.textContent = say("This deletes {name} and its cells. Undo brings them back.", { name });
+    line.textContent = say("This deletes {name} and its cells. Undo brings them back.", {
+      name: target.name,
+    });
     return panelOf(
       [[say("Delete"), line]],
-      footOf([{ label: say("Delete sheet"), icon: Trash, press: () => control.removeSheet() }]),
+      footOf([
+        { label: say("Delete sheet"), icon: Trash, press: () => control.removeSheet(target) },
+      ]),
     );
   }
 

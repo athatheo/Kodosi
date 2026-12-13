@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use document::{Ordered, Refused};
 
 use crate::{
-    formula::{MOST_COLUMNS, MOST_ROWS, Shift, shift_formula, shift_ranges},
+    formula::{MOST_COLUMNS, MOST_ROWS, Shift, rename_sheets, shift_formula, shift_ranges},
     model::{CellChange, Change, Frozen, Look, Model, Sheet},
     ops,
 };
@@ -69,6 +69,69 @@ fn is_behind(change: &Change, since: &[Ordered<Change>]) -> bool {
     }
 }
 
+fn sheet_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), Refused> {
+    let mut taken = HashSet::new();
+    for name in names {
+        if !taken.insert(name.to_uppercase()) {
+            return Err(Refused::Invalid(format!(
+                "The sheet {name} is there already."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn valid_name(name: &str) -> Result<(), Refused> {
+    if name.trim().is_empty()
+        || name.encode_utf16().count() > 31
+        || name.starts_with('\'')
+        || name.ends_with('\'')
+        || name.contains([':', '/', '\\', '?', '*', '[', ']'])
+        || name.chars().any(char::is_control)
+        || name.eq_ignore_ascii_case("History")
+    {
+        return Err(Refused::Invalid(
+            "Choose a valid Excel sheet name of up to 31 characters.".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn renamed(model: &Model, change: &Change, names: &mut BTreeMap<String, String>) {
+    match change {
+        Change::RenameSheet { sheet, name } => {
+            if let Some(old) = model.sheet(sheet) {
+                names.insert(
+                    old.name.to_uppercase(),
+                    format!("'{}'!", name.replace('\'', "''")),
+                );
+            }
+        }
+        Change::Group { changes } => {
+            for change in changes {
+                renamed(model, change, names);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn update_references(model: &mut Model, names: &BTreeMap<String, String>) {
+    if names.is_empty() {
+        return;
+    }
+    for defined in &mut model.names {
+        rename_sheets(&mut defined.text, names);
+    }
+    for sheet in &mut model.sheets {
+        for cell in sheet.cells.values_mut() {
+            if let Some(formula) = &mut cell.formula {
+                rename_sheets(formula, names);
+            }
+        }
+    }
+}
+
 pub(crate) fn apply(
     model: &mut Model,
     change: Change,
@@ -83,7 +146,7 @@ pub(crate) fn apply(
     };
     if is_behind(&change, since) {
         return Err(Refused::Behind(
-            "Rows or columns moved. Move the change and send it again.".to_owned(),
+            "Rows or columns moved. Read the sheet again and retry with the current cell addresses.".to_owned(),
         ));
     }
 
@@ -92,6 +155,7 @@ pub(crate) fn apply(
     let mut remaining = MOST_ROWS;
     check_ranges(&change, &mut remaining)?;
 
+    let mut names = BTreeMap::new();
     // Individual edits check their inputs before writing. Validate a whole
     // batch of cells first, so a bad last target cannot leave half a paste.
     // A structural batch can change what a later step targets.
@@ -100,10 +164,23 @@ pub(crate) fn apply(
     {
         let mut copy = model.clone();
         apply_one(&mut copy, &mut change)?;
+        // A workbook can swap two names in a single external save.
+        sheet_names(copy.sheets.iter().map(|sheet| sheet.name.as_str()))?;
+        renamed(model, &change, &mut names);
         *model = copy;
     } else {
+        if let Change::RenameSheet { sheet: id, name } | Change::AddSheet { id, name } = &change {
+            let others = model
+                .sheets
+                .iter()
+                .filter(|s| s.id != *id)
+                .map(|s| s.name.as_str());
+            sheet_names(others.chain([name.as_str()]))?;
+            renamed(model, &change, &mut names);
+        }
         apply_one(model, &mut change)?;
     }
+    update_references(model, &names);
     Ok(change)
 }
 
@@ -230,11 +307,8 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
         Change::Rows { sheet, at, count } => move_lines(model, sheet, *at, *count, true)?,
         Change::Columns { sheet, at, count } => move_lines(model, sheet, *at, *count, false)?,
         Change::AddSheet { id, name } => {
-            if model
-                .sheets
-                .iter()
-                .any(|sheet| sheet.id == *id || sheet.name == *name)
-            {
+            valid_name(name)?;
+            if model.sheet(id).is_some() {
                 return Err(Refused::Invalid(format!(
                     "The sheet {name} is there already."
                 )));
@@ -248,6 +322,7 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             });
         }
         Change::RenameSheet { sheet, name } => {
+            valid_name(name)?;
             model
                 .sheet_mut(sheet)
                 .ok_or_else(|| no_sheet(sheet))?
@@ -451,18 +526,19 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
             date1904: to.dates_from_1904,
         });
     }
+    let mut tabs = Vec::new();
     for sheet in &to.sheets {
         let blank = Sheet::default();
         let old = if let Some(old) = from.sheet(&sheet.id) {
             if old.name != sheet.name {
-                changes.push(Change::RenameSheet {
+                tabs.push(Change::RenameSheet {
                     sheet: sheet.id.clone(),
                     name: sheet.name.clone(),
                 });
             }
             old
         } else {
-            changes.push(Change::AddSheet {
+            tabs.push(Change::AddSheet {
                 id: sheet.id.clone(),
                 name: sheet.name.clone(),
             });
@@ -496,10 +572,17 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
     }
     for sheet in &from.sheets {
         if to.sheet(&sheet.id).is_none() {
-            changes.push(Change::RemoveSheet {
+            tabs.push(Change::RemoveSheet {
                 sheet: sheet.id.clone(),
             });
         }
+    }
+    // Apply changes to the set of tabs together before edits to their cells.
+    // A new sheet can reuse the name of a removed one in the same save.
+    if tabs.len() > 1 {
+        changes.insert(0, Change::Group { changes: tabs });
+    } else if let Some(tab) = tabs.pop() {
+        changes.insert(0, tab);
     }
     changes
 }

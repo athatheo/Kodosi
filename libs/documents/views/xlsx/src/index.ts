@@ -912,6 +912,29 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
+  private showGroup(changes: Change[], own: boolean): void {
+    // A single external save can swap two names. Univer redirects formulas
+    // after each rename, so a name must never point to two sheets at once.
+    const workbook = this.univer?.univerAPI.getActiveWorkbook();
+    for (const change of changes) {
+      if (workbook && (change.kind === "renameSheet" || change.kind === "addSheet")) {
+        const occupied = workbook.getSheetByName(change.name)?.getSheetId();
+        if (
+          occupied &&
+          (change.kind === "addSheet" || occupied !== change.sheet) &&
+          changes.some(
+            (c) => (c.kind === "renameSheet" || c.kind === "removeSheet") && c.sheet === occupied,
+          )
+        ) {
+          let n = 0;
+          while (workbook.getSheetByName("_swap" + n)) n++;
+          this.show({ kind: "renameSheet", sheet: occupied, name: "_swap" + n }, own);
+        }
+      }
+      this.show(change, own);
+    }
+  }
+
   private show(change: Change, own = false): void {
     if (change.kind === "removeSheet" && !own) {
       this.outbox.move((waiting) => withoutSheet(waiting, change.sheet));
@@ -929,11 +952,24 @@ class XlsxEditor implements Editor, Pictures {
       case "columns":
         this.showLines(change.kind, change.sheet, change.at, change.count, own);
         break;
-      case "renameSheet":
+      case "renameSheet": {
+        const oldName = this.univer?.univerAPI
+          .getActiveWorkbook()
+          ?.getSheetBySheetId(change.sheet)
+          ?.getSheetName();
+        const params = { ...unit, subUnitId: change.sheet, name: change.name, oldName };
+        // A bare name mutation leaves formulas in other sheets pointing to the old tab.
+        const intercepted = this.interceptor?.onCommandExecute({
+          id: "sheet.command.set-worksheet-name",
+          params,
+        });
         this.run([
-          { id: RENAME_SHEET, params: { ...unit, subUnitId: change.sheet, name: change.name } },
+          ...(intercepted?.preRedos ?? []),
+          { id: RENAME_SHEET, params },
+          ...(intercepted?.redos ?? []),
         ]);
         break;
+      }
       case "addSheet": {
         const count = this.univer?.univerAPI.getActiveWorkbook()?.getNumSheets() ?? 0;
         this.run([
@@ -1002,7 +1038,7 @@ class XlsxEditor implements Editor, Pictures {
         }
         break;
       case "group":
-        for (const inner of change.changes) this.show(inner, own);
+        this.showGroup(change.changes, own);
         break;
     }
   }

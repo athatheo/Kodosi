@@ -2,7 +2,7 @@ import {
   Bar,
   type Choice,
   closePopover,
-  fieldOf,
+  fieldPanel,
   fits,
   footOf,
   gap,
@@ -576,21 +576,13 @@ export class DocxBar {
   }
 
   private linkPanel(editor: Editor, href: string): HTMLElement {
-    const note = document.createElement("span");
-    note.className = "bar-panel-note";
-    const field = fieldOf(say("Address"), href, (text) => {
+    return fieldPanel(say("Address"), href, (text) => {
       const address = commands.linkAddress(text);
-      if (!address) {
-        note.textContent = say("Type a web or e-mail address.");
-        if (!note.isConnected)
-          panel.firstElementChild?.append(document.createElement("span"), note);
-        return;
-      }
+      if (!address) return say("Type a web or e-mail address.");
       closePopover();
-      commands.dispatch(editor, commands.linked(editor.state, address, text.trim()));
+      commands.dispatch(editor, commands.linked(editor.state, address, text));
+      return undefined;
     });
-    const panel = panelOf([[say("Address"), field]]);
-    return panel;
   }
 
   private tableEntries(): MenuEntry[] {

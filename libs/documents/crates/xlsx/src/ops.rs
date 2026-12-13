@@ -143,9 +143,7 @@ pub(crate) fn guide() -> Guide {
 
 fn sheet_named<'m>(model: &'m Model, name: &str) -> Result<&'m Sheet, Refused> {
     model
-        .sheets
-        .iter()
-        .find(|sheet| sheet.name == name || sheet.id == name)
+        .named(name)
         .ok_or_else(|| Refused::Invalid(format!("There is no sheet {name}.")))
 }
 
@@ -392,10 +390,9 @@ pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
                     bounds
                 }
             };
+            let target = sheet.as_deref().and_then(|name| model.named(name));
             let included = |known: &&Sheet| {
-                sheet
-                    .as_deref()
-                    .is_none_or(|name| known.name == name || known.id == name)
+                sheet.is_none() || target.is_some_and(|selected| selected.id == known.id)
             };
             // Literal cells do not depend on the calculation graph. Only
             // build it when a requested cell needs a formula result.

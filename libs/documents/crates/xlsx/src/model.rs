@@ -311,6 +311,21 @@ impl Model {
         self.sheets.iter().find(|sheet| sheet.id == id)
     }
 
+    // The agent addresses a sheet by its visible name. A sheet named "1"
+    // can be different from the one with workbook id "1".
+    pub(crate) fn named(&self, name: &str) -> Option<&Sheet> {
+        self.sheets
+            .iter()
+            .find(|sheet| sheet.name == name)
+            .or_else(|| {
+                let key = name.to_uppercase();
+                self.sheets
+                    .iter()
+                    .find(|sheet| sheet.name.to_uppercase() == key)
+            })
+            .or_else(|| self.sheet(name))
+    }
+
     pub(crate) fn sheet_mut(&mut self, id: &str) -> Option<&mut Sheet> {
         self.sheets.iter_mut().find(|sheet| sheet.id == id)
     }

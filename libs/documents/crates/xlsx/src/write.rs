@@ -763,20 +763,19 @@ fn workbook_edits(
         .ok_or("the workbook is missing")?;
     let parsed = Document::parse(&xml).map_err(|error| error.to_string())?;
     let list = local(parsed.root_element(), "sheets").ok_or("the workbook has no sheets")?;
-    let known: Vec<(u32, String, std::ops::Range<usize>)> = locals(list, "sheet")
+    let known: Vec<_> = locals(list, "sheet")
         .filter_map(|sheet| {
-            Some((
-                sheet.attribute("sheetId")?.parse().ok()?,
-                sheet.attribute("name")?.to_owned(),
-                sheet.range(),
-            ))
+            let number = sheet.attribute("sheetId")?.parse::<u32>().ok()?;
+            Some((number, sheet.attribute_node("name")?, sheet.range()))
         })
         .collect();
     let same = known.len() == model.sheets.len()
         && known
             .iter()
             .zip(&model.sheets)
-            .all(|((number, name, _), sheet)| *number == sheet.number && *name == sheet.name);
+            .all(|((number, name, _), sheet)| {
+                *number == sheet.number && name.value() == sheet.name
+            });
     if same {
         return Ok(());
     }
@@ -786,13 +785,14 @@ fn workbook_edits(
     let mut entries = String::new();
     for sheet in &model.sheets {
         if let Some((_, name, range)) = known.iter().find(|(number, ..)| *number == sheet.number) {
-            let original = &xml[range.clone()];
-            if *name == sheet.name {
-                entries.push_str(original);
+            if name.value() == sheet.name {
+                entries.push_str(&xml[range.clone()]);
             } else {
-                let old = format!(r#"name="{}""#, escape(name));
-                let new = format!(r#"name="{}""#, escape(&sheet.name));
-                entries.push_str(&original.replacen(&old, &new, 1));
+                // The original may use single quotes, whitespace or entity references.
+                let value = name.range_value();
+                entries.push_str(&xml[range.start..value.start]);
+                entries.push_str(&escape(&sheet.name).replace('\'', "&apos;"));
+                entries.push_str(&xml[value.end..range.end]);
             }
             continue;
         }
