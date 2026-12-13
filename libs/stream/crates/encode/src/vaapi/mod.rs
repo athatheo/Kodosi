@@ -65,20 +65,22 @@ fn probe<T>(
     display: &Display,
     profile: c_int,
     inspect: impl Fn(c_int, va::Id) -> Option<T>,
-) -> Option<T> {
+) -> Vec<T> {
     let attributes = |mode| display.attributes(profile, mode, ENCODING.map(|attr| attr.kind));
-    modes(display.entrypoints(profile), attributes).find_map(|mode| {
-        let config = display.create_config(profile, mode, &ENCODING).ok()?;
-        let result = inspect(mode, config);
-        display.destroy_config(config);
-        result
-    })
+    modes(display.entrypoints(profile), attributes)
+        .filter_map(|mode| {
+            let config = display.create_config(profile, mode, &ENCODING).ok()?;
+            let result = inspect(mode, config);
+            display.destroy_config(config);
+            result
+        })
+        .collect()
 }
 
 pub(crate) struct Gpu {
     display: Arc<Display>,
-    h264: c_int,
-    hevc: Option<hevc::Capabilities>,
+    h264: Vec<c_int>,
+    hevc: Vec<hevc::Capabilities>,
 }
 
 impl Gpu {
@@ -90,7 +92,10 @@ impl Gpu {
         {
             return None;
         }
-        let h264 = probe(&display, va::H264_HIGH, |mode, _| Some(mode))?;
+        let h264 = probe(&display, va::H264_HIGH, |mode, _| Some(mode));
+        if h264.is_empty() {
+            return None;
+        }
         let hevc = probe(&display, va::HEVC_MAIN, |mode, config| {
             hevc::capabilities(&display, mode, config)
         });
@@ -101,19 +106,14 @@ impl Gpu {
         })
     }
 
-    fn encodes(&self, codec: Codec) -> Codec {
-        match codec {
-            Codec::Hevc if self.hevc.is_some() => Codec::Hevc,
-            _ => Codec::H264,
-        }
-    }
-
     fn block(&self) -> (usize, usize) {
-        let h264 = (h264::BLOCK, h264::BLOCK);
-        self.hevc.map_or(h264, |hevc| {
-            let block = hevc.block();
-            (block.0.max(h264.0), block.1.max(h264.1))
-        })
+        // An imported surface must fit any encoder we may use without recapturing.
+        self.hevc
+            .iter()
+            .fold((h264::BLOCK, h264::BLOCK), |(w, h), hevc| {
+                let block = hevc.block();
+                (block.0.max(w), block.1.max(h))
+            })
     }
 }
 
@@ -164,10 +164,14 @@ fn discover() -> Option<(PathBuf, Gpu)> {
         .into_iter()
         .filter_map(|node| Gpu::open(&node).map(|gpu| (node, gpu)));
     let first = devices.next()?;
-    if first.1.hevc.is_some() {
+    if !first.1.hevc.is_empty() {
         return Some(first);
     }
-    Some(devices.find(|(_, gpu)| gpu.hevc.is_some()).unwrap_or(first))
+    Some(
+        devices
+            .find(|(_, gpu)| !gpu.hevc.is_empty())
+            .unwrap_or(first),
+    )
 }
 
 pub(crate) fn encodable() -> Option<&'static [Codec]> {
@@ -175,7 +179,7 @@ pub(crate) fn encodable() -> Option<&'static [Codec]> {
     // encoder probes the display it actually opens, even after a failed probe.
     static CODECS: OnceLock<Option<&[Codec]>> = OnceLock::new();
     *CODECS.get_or_init(|| {
-        Some(if open()?.hevc.is_some() {
+        Some(if !open()?.hevc.is_empty() {
             &[Codec::H264, Codec::Hevc]
         } else {
             &[Codec::H264]
@@ -193,7 +197,7 @@ pub(crate) fn work(
     let mut worker = Worker {
         output,
         shared,
-        codec: gpu.encodes(settings.format.codec),
+        codec: settings.format.codec,
         gpu,
         session: None,
         last: None,
@@ -315,7 +319,7 @@ impl Worker<'_> {
             }
             self.repair |= std::mem::take(&mut slot.key);
             if let Some(format) = slot.format.take() {
-                self.codec = self.gpu.encodes(format.codec);
+                self.codec = format.codec;
             }
             match self.plan(&mut slot, now) {
                 Ok(job) => return Some(job),
@@ -331,11 +335,7 @@ impl Worker<'_> {
         let Some(size) = waiting.or_else(|| self.last.as_ref().map(Taken::size)) else {
             return Err(None);
         };
-        let current = self
-            .session
-            .as_ref()
-            .map(|session| (session.size(), session.codec()));
-        let key = self.repair || current != Some((size, self.codec));
+        let key = self.repair || !self.matches(size);
         let pixels = rate::pixels(size.0, size.1);
         let choice = if waiting.is_some() {
             self.rate.picture(slot.changed, key, pixels, now)
@@ -369,6 +369,12 @@ impl Worker<'_> {
         })
     }
 
+    fn matches(&self, size: (usize, usize)) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.matches(size, self.codec))
+    }
+
     fn code(&mut self, job: Job) -> Result<(), va::Status> {
         let fresh = job.picture.is_some();
         if let Some(picture) = job.picture {
@@ -382,32 +388,32 @@ impl Worker<'_> {
         };
         let size = last.size();
         let region = last.region();
-        let stale = self
-            .session
-            .as_ref()
-            .is_none_or(|session| (session.size(), session.codec()) != (size, self.codec));
-        if stale {
+        if !self.matches(size) {
             self.session = None;
-            self.session = Some(Session::start(&self.gpu, self.codec, size)?);
         }
-        let (Some(session), Some(last)) = (&mut self.session, &self.last) else {
-            return Ok(());
-        };
-        let picture = match last {
-            Taken::Pixels(pixels) => {
-                if fresh || stale {
-                    session.load(&pixels.bgra)?;
-                }
-                session.loaded()?
+        // A config can pass discovery and fail at the actual dimensions or
+        // during encoding. Retry this picture on the remaining modes. A new
+        // context has no references, even if the failed picture was a delta.
+        let mut first = 0;
+        let (codec, key, data) = loop {
+            let start = self.session.is_none();
+            if start {
+                self.session = Session::start(&self.gpu, self.codec, size, first);
             }
-            Taken::Converted(converted) => converted.surface.id(),
+            let session = self.session.as_mut().ok_or(va::ENCODING_ERROR)?;
+            let key = job.key || start;
+            match session.encode(last, fresh || start, key, job.choice.quantizer) {
+                Ok(data) => break (session.codec(), key, data),
+                Err(_) => {
+                    first = session.next_mode;
+                    self.session = None;
+                }
+            }
         };
-        let codec = session.codec();
-        let data = session.encode(picture, job.key, job.choice.quantizer)?;
         let size = data.len();
         let taken = self.output.frame(Encoded {
             codec,
-            kind: if job.key {
+            kind: if key {
                 FrameKind::Key
             } else {
                 FrameKind::Delta
