@@ -4,9 +4,10 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use fast_image_resize::{FilterType, MulDiv, ResizeAlg, ResizeError, ResizeOptions, Resizer};
 use image::{
     DynamicImage, ImageDecoder as _, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder,
-    imageops::FilterType, metadata::Orientation,
+    metadata::Orientation,
 };
 
 use super::{MOST_FILE_BYTES, PICTURE_QUALITY};
@@ -46,29 +47,60 @@ pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|error| unreadable(&error))?;
     let (width, height) = decoder.dimensions();
-    if u64::from(width) * u64::from(height) * 4 > MOST_DECODED_BYTES {
+    if u64::from(width) * u64::from(height) > MOST_DECODED_BYTES / 4 {
         return Err(Error::Other(format!(
             "The picture has more pixels than Kodosi decodes: {width} by {height}."
         )));
     }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut picture = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
+    let picture = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
+    // The preview fits a square, so a quarter turn never changes its scale.
+    let mut picture = fit(picture, side)
+        .map_err(|error| Error::Other(format!("The picture could not be resized: {error}")))?;
     picture.apply_orientation(orientation);
-    let small = if picture.width().max(picture.height()) > side {
-        picture.resize(side, side, FilterType::Triangle)
-    } else {
-        picture
-    };
+
     let mut copy = Cursor::new(Vec::new());
-    let see_through =
-        small.color().has_alpha() && small.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
-    if see_through {
-        small.to_rgba8().write_to(&mut copy, ImageFormat::Png)
+    if picture.color().has_alpha() {
+        let rgba = picture.into_rgba8();
+        if rgba.pixels().any(|pixel| pixel.0[3] < u8::MAX) {
+            rgba.write_to(&mut copy, ImageFormat::Png)
+        } else {
+            JpegEncoder::new_with_quality(&mut copy, PICTURE_QUALITY).encode_image(&rgba)
+        }
     } else {
-        JpegEncoder::new_with_quality(&mut copy, PICTURE_QUALITY).encode_image(&small.to_rgb8())
+        JpegEncoder::new_with_quality(&mut copy, PICTURE_QUALITY).encode_image(&picture.into_rgb8())
     }
     .map_err(|error| unreadable(&error))?;
     Ok(copy.into_inner())
+}
+
+fn fit(mut picture: DynamicImage, side: u32) -> std::result::Result<DynamicImage, ResizeError> {
+    let longest = picture.width().max(picture.height());
+    if longest <= side {
+        return Ok(picture);
+    }
+    let scale = f64::from(side) / f64::from(longest);
+    let scaled = |n: u32| ((f64::from(n) * scale).round() as u32).max(1);
+    let mut preview = DynamicImage::new(
+        scaled(picture.width()),
+        scaled(picture.height()),
+        picture.color(),
+    );
+
+    // Weight colors by opacity to avoid halos. The decoded original is disposable,
+    // so premultiply it in place instead of allocating another full-size buffer.
+    let alpha = picture.color().has_alpha().then(MulDiv::new);
+    if let Some(alpha) = &alpha {
+        alpha.multiply_alpha_inplace(&mut picture)?;
+    }
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+        .use_alpha(false);
+    Resizer::new().resize(&picture, &mut preview, &options)?;
+    if let Some(alpha) = alpha {
+        alpha.divide_alpha_inplace(&mut preview)?;
+    }
+    Ok(preview)
 }
 
 fn unreadable(error: &image::ImageError) -> Error {
@@ -188,6 +220,25 @@ mod tests {
         let (small_width, small_height) = size_of(&small).expect("the copy's size");
         assert_eq!(small_width.max(small_height), 8);
         assert_eq!(small_width > small_height, width > height);
+    }
+
+    #[test]
+    fn invisible_colors_do_not_bleed_into_the_edges_of_a_preview() {
+        let mut picture = image::RgbaImage::new(2, 1);
+        picture.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        picture.put_pixel(1, 0, image::Rgba([0, 0, 255, 0]));
+        let mut bytes = Cursor::new(Vec::new());
+        picture
+            .write_to(&mut bytes, ImageFormat::Png)
+            .expect("a PNG with a transparent edge");
+        let copy = small_copy(bytes.get_ref(), 1).expect("a single pixel");
+        let edge = image::load_from_memory(&copy)
+            .expect("the preview")
+            .into_rgba8();
+        assert_eq!(edge.dimensions(), (1, 1));
+        let [red, green, blue, alpha] = edge.get_pixel(0, 0).0;
+        assert_eq!([red, green, blue], [255, 0, 0]);
+        assert!((127..=128).contains(&alpha));
     }
 
     #[test]
