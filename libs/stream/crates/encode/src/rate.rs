@@ -12,12 +12,15 @@ const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
 const MOVING_AREA: f64 = 1.0 / 8.0;
 const LARGE_CHANGE: f64 = 0.5;
-const MOTION_QUALITY: u8 = 26;
+const MOTION_QUALITY: u8 = 29;
+const BUSY_MOTION_QUALITY: u8 = 35;
+const BUSY_SHARE: f64 = 0.75;
 const START_BUDGET: f64 = 0.7;
 const QUIET: Duration = Duration::from_millis(250);
 const UNSEEN: f64 = 2.0;
 const FIRST_MOTION: f64 = 0.5;
 const SIMPLEST: f64 = 0.1;
+const TRANSLATION: f64 = 0.025;
 const MOST_COMPLEX: f64 = 20.0;
 const LEARNS_FROM: f64 = 2048.0;
 const MOST_CORRECTION: f64 = 8.0;
@@ -46,6 +49,7 @@ pub(crate) struct Rate {
     pace: Pace,
     pictured_at: Option<Instant>,
     early_at: Option<Instant>,
+    busy_at: Option<Instant>,
     // Only bytes already handed to the transport can drain. Frames
     // still in the hardware encoder reserve space until their callbacks.
     reserved: f64,
@@ -76,6 +80,7 @@ impl Rate {
             pace,
             pictured_at: None,
             early_at: None,
+            busy_at: None,
             reserved: 0.0,
             queued: 0.0,
             at: now,
@@ -127,7 +132,7 @@ impl Rate {
         }
         self.drain(now);
         let budget = self.carried(Pace::Acting.frame_time());
-        let cost = pixels * changed * self.motion * scale(SHARP);
+        let cost = pixels * changed * self.motion.max(SIMPLEST) * scale(SHARP);
         // Enter with spare capacity. Once motion is flowing, let single
         // frames use the full budget, but fall back as soon as it is exceeded.
         if self.queued + self.reserved > budget || cost > budget {
@@ -138,6 +143,11 @@ impl Rate {
             || self
                 .early_at
                 .is_some_and(|at| now.saturating_duration_since(at) < QUIET)
+    }
+
+    fn busy(&self, now: Instant) -> bool {
+        self.busy_at
+            .is_some_and(|at| now.saturating_duration_since(at) < QUIET)
     }
 
     fn moving(&self, now: Instant) -> bool {
@@ -175,16 +185,25 @@ impl Rate {
             self.changed_at = Some(now);
         }
         let (content, complexity, moved) = if moving {
-            let motion = if self.pace == Pace::Acting && fresh >= LARGE_CHANGE {
-                Content::LargeMotion
+            if self.pace == Pace::Acting && fresh >= LARGE_CHANGE {
+                // Hold the tighter budget across cheap translations between
+                // expensive redraws when most of a frame is still pending.
+                if pending > share * BUSY_SHARE {
+                    self.busy_at = Some(now);
+                }
+                (Content::LargeMotion, self.motion, 1.0)
             } else {
-                Content::Motion
-            };
-            (motion, self.motion, 1.0)
+                (Content::Motion, self.motion.max(SIMPLEST), 1.0)
+            }
         } else if whole {
             (Content::Detail, self.detail, 0.0)
         } else {
             (Content::Detail, self.detail.max(UNSEEN), 1.0 - fresh)
+        };
+        let motion_quality = if self.busy(now) {
+            BUSY_MOTION_QUALITY
+        } else {
+            MOTION_QUALITY
         };
         let costs = |quantizer: u8| {
             (
@@ -202,14 +221,14 @@ impl Rate {
         } else {
             None
         };
+        // Hold back a quarter of the backlog from the fine-detail budget.
+        // Keep at least half a frame available for fresh content.
+        let fine = (share - pending / 4.0).max(share / 2.0);
         let quantizer = (SHARP..=COARSEST)
             .find(|&quantizer| {
                 let (new, refined) = costs(quantizer);
-                // During a scroll, spending the whole burst on fine detail
-                // can delay the next few pictures. Keep the burst available
-                // for legible text, and improve further when one frame fits.
-                let budget = if content == Content::LargeMotion && quantizer < MOTION_QUALITY {
-                    share
+                let budget = if content == Content::LargeMotion && quantizer < motion_quality {
+                    fine
                 } else {
                     target
                 };
@@ -277,18 +296,23 @@ impl Rate {
         if bytes == 0.0 || choice.expected < LEARNS_FROM {
             return;
         }
-        let correction = (bytes / choice.expected)
-            .clamp(MOST_CORRECTION.recip(), MOST_CORRECTION)
-            .sqrt();
-        // A scroll can alternate cheap translated frames and expensive
-        // new content. Smooth the estimate without discounting actual bytes.
-        let correction =
-            if choice.content == Content::LargeMotion && choice.quantizer <= MOTION_QUALITY {
-                correction.sqrt()
-            } else {
-                correction
-            };
-        let learned = (choice.complexity * correction).clamp(SIMPLEST, MOST_COMPLEX);
+        let ratio = (bytes / choice.expected).clamp(MOST_CORRECTION.recip(), MOST_CORRECTION);
+        // A scroll can alternate cheap translations and expensive new text.
+        // Average their byte costs linearly so the cheap frames cannot hide
+        // the cost of the next redraw. Still charge the full size above.
+        let correction = if choice.content == Content::LargeMotion {
+            1.0 + (ratio - 1.0) / 8.0
+        } else {
+            ratio.sqrt()
+        };
+        // A translated page can mark the entire viewport dirty yet need
+        // very few bytes. Let those frames reach full detail on a clear link.
+        let floor = if choice.content == Content::LargeMotion && !self.busy(now) {
+            TRANSLATION
+        } else {
+            SIMPLEST
+        };
+        let learned = (choice.complexity * correction).clamp(floor, MOST_COMPLEX);
         match choice.content {
             Content::Detail => self.detail = learned,
             Content::Motion | Content::LargeMotion => self.motion = learned,
@@ -541,7 +565,7 @@ mod tests {
         assert_eq!(moving(1280, 720, 40_000_000, 1.0), SHARP);
         assert_eq!(moving(1920, 1080, 20_000_000, 0.4), SHARP);
         // At 1080p, a single sharp frame costs almost two 60 Hz budgets.
-        assert_eq!(moving(1920, 1080, 40_000_000, 1.0), 26);
+        assert_eq!(moving(1920, 1080, 40_000_000, 1.0), MOTION_QUALITY);
         // A slow link still gets its full burst to keep text legible.
         assert_eq!(moving(1920, 1080, 8_000_000, 1.0), 32);
     }
@@ -565,7 +589,77 @@ mod tests {
         let small = estimate(Pace::Acting, 40_000_000, 0.4);
         assert!(FIRST_MOTION < full && full < small);
         assert_eq!(estimate(Pace::Watching, 40_000_000, 1.0), small);
-        assert_eq!(estimate(Pace::Acting, 8_000_000, 1.0), small);
+        assert_eq!(estimate(Pace::Acting, 8_000_000, 1.0), full);
+    }
+
+    #[test]
+    fn a_cheap_translation_returns_to_full_detail_while_scrolling() {
+        let mut now = Instant::now();
+        let mut rate = Rate::new(6_000_000, Pace::Acting, now);
+        rate.changed_at = Some(now);
+        rate.detail = SIMPLEST;
+        for _ in 0..48 {
+            now += FRAME;
+            let choice = rate.picture(1.0, false, pixels(1920, 1080), now).unwrap();
+            rate.coded(choice, 900, now);
+        }
+        assert!(rate.sharp());
+        // Check passive cadence against the normal cost of motion.
+        rate.set_pace(Pace::Watching);
+        assert!(
+            rate.picture(1.0, false, pixels(1920, 1080), now + FRAME)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn fine_scroll_detail_leaves_room_to_drain_a_backlog() {
+        let now = Instant::now();
+        let mut rate = Rate::new(16_000_000, Pace::Acting, now);
+        rate.changed_at = Some(now - FRAME);
+        rate.motion = 0.2;
+        rate.queued = share(&rate);
+        let moving = rate.picture(1.0, false, pixels(1920, 1080), now).unwrap();
+        assert!(moving.quantizer < BUSY_MOTION_QUALITY);
+        assert!(moving.expected <= share(&rate) * 0.75);
+    }
+
+    #[test]
+    fn busy_scrolls_save_bandwidth_until_the_queue_stays_clear() {
+        let start = Instant::now();
+        let area = pixels(1920, 1080);
+        let mut rate = Rate::new(8_000_000, Pace::Acting, start);
+        rate.motion = 0.2;
+        rate.detail = SIMPLEST;
+        rate.changed_at = Some(start - FRAME);
+        rate.queued = share(&rate);
+        let mut now = start;
+        while now < start + QUIET {
+            let choice = rate.picture(1.0, false, area, now).unwrap();
+            assert!(choice.quantizer > MOTION_QUALITY);
+            rate.coded(choice, 8_000, now);
+            now += FRAME;
+        }
+        let clear = rate.picture(1.0, false, area, now).unwrap();
+        assert_eq!(clear.quantizer, MOTION_QUALITY);
+    }
+
+    #[test]
+    fn alternating_scroll_costs_leave_room_for_each_new_picture() {
+        let mut now = Instant::now();
+        let mut rate = Rate::new(20_000_000, Pace::Acting, now);
+        let area = pixels(1920, 1080);
+        rate.changed_at = Some(now);
+        // The same scroll can alternate between translated pixels and freshly
+        // rasterized text. The pair fits the link at a steady quality.
+        for complexity in [0.1, 0.3].into_iter().cycle().take(120) {
+            now += FRAME;
+            let choice = rate.picture(1.0, false, area, now).unwrap();
+            let bytes = (area * complexity * scale(choice.quantizer)).round() as usize;
+            rate.coded(choice, bytes, now);
+        }
+        assert!(queued(&rate) < 2 * FRAME);
+        assert!((rate.motion - 0.2).abs() < 0.02);
     }
 
     #[test]
