@@ -1109,6 +1109,29 @@ fn codex_recovers_the_new_turn_when_the_previous_one_is_already_visible() {
 }
 
 #[test]
+fn codex_replaying_an_overlapping_review_worker_does_not_steal_the_review_turn() {
+    let mut play = Play::codex(&[], &[]);
+    let prompt =
+        json!({"id":"ask","type":"userMessage","content":[{"type":"text","text":"Review"}]});
+    let enter = json!({"id":"enter","type":"enteredReviewMode","review":"Check the patch."});
+    let result = json!({"id":"res","type":"agentMessage","text":"Looks good."});
+    let worker =
+        json!({"id":"worker","rootTurnId":"review","status":"interrupted","items":[prompt]});
+    let review = json!({"id":"review","status":"completed","items":[enter, result]});
+    let later = json!({"id":"later","status":"completed","items":[
+        {"id":"two","type":"agentMessage","text":"Follow-up."}
+    ]});
+    let tag = format!("history:{}", play.chat.destination());
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[review, worker]}}));
+    codex_note(&mut play, "turn/completed", json!({"turn":later}));
+    // Replaying a page containing the completed review pair plus the later turn
+    // must keep one Turn(Done) per completed turn without duplicating the review end.
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[later, review, worker]}}));
+    assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
+    assert_eq!(play.answers(), ["Looks good.", "Follow-up."]);
+}
+
+#[test]
 fn codex_can_finish_a_fragment_from_the_first_history_page() {
     let mut play = Play::codex(&[], &[]);
     codex_note(&mut play, "turn/started", json!({"turn":{"id":"work"}}));

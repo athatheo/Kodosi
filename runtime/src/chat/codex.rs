@@ -1713,12 +1713,6 @@ impl Codex {
                 {
                     return;
                 }
-                if overlap || self.last_ended.as_deref() == Some(id) {
-                    // The live end belongs to this turn. A later turn on the same
-                    // page may still have replies that arrived before we joined.
-                    history.after_turn();
-                    continue;
-                }
                 // History records the worker as interrupted even after a successful review.
                 // Keep its prompt and let the following review supply the single turn end.
                 if text(turn, "status") == "interrupted"
@@ -1727,6 +1721,12 @@ impl Codex {
                     && !text(next, "id").is_empty()
                     && list(next, "items").any(|item| text(item, "type") == "enteredReviewMode")
                 {
+                    continue;
+                }
+                if overlap || self.last_ended.as_deref() == Some(id) {
+                    // The live end belongs to this turn. A later turn on the same
+                    // page may still have replies that arrived before we joined.
+                    history.after_turn();
                     continue;
                 }
                 let ended = turn["completedAt"]
