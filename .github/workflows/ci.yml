@@ -89,8 +89,7 @@ jobs:
             server/backend/Directory.Build.props server/backend/Directory.Packages.props server/backend/Kodosi.slnx \
             server/backend/NuGet.Config server/backend/global.json server/backend/scripts/verify-sdk-pin.py \
             protocol/backend-api.json protocol/terminal-connections.json protocol/crypto-domains.json
-          changed advisories runtime/Cargo.lock libs/browser/engine/Cargo.lock libs/documents/app/Cargo.lock \
-            libs/screen/Cargo.lock libs/documents/views/bun.lock libs/notes/views/bun.lock server/sign-in/bun.lock \
+          changed advisories ':(glob)**/Cargo.lock' ':(glob)**/bun.lock' scripts/dev/rust-tools.env .github/workflows/ci.yml \
             server/backend/Directory.Packages.props ':(glob)server/backend/**/packages.lock.json' deny.toml
           changed windows_vt .github/workflows/ghostty-windows.yml scripts/dev/windows-env.sh \
             third_party/ghostty/Patches third_party/ghostty/Toolchain.env third_party/ghostty/VERSION \
@@ -182,18 +181,25 @@ jobs:
         with:
           tool: ${{ steps.version.outputs.tool }}
           fallback: none
-      - run: |
-          cargo deny --manifest-path libs/browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
-          cargo deny --manifest-path libs/documents/app/Cargo.toml --locked check --hide-inclusion-graph advisories
-          cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
-          cargo deny --manifest-path libs/screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
-      - if: ${{ !cancelled() }}
+      - name: Check every Rust and Bun lockfile
+        if: ${{ !cancelled() }}
+        shell: bash
         run: |
-          bun=$(python3 scripts/dev/bun.py)
+          git ls-files -z --error-unmatch -- ':(glob)**/Cargo.lock' ':(glob)**/bun.lock' > "$RUNNER_TEMP/locks"
           failed=0
-          (cd libs/documents/views && "$bun" audit) || failed=1
-          (cd libs/notes/views && "$bun" audit) || failed=1
-          (cd server/sign-in && "$bun" audit) || failed=1
+          bun=$(python3 scripts/dev/bun.py) || failed=1
+          while IFS= read -r -d '' lock; do
+            echo "Checking $lock"
+            case "$lock" in
+              *Cargo.lock)
+                cargo deny --manifest-path "${lock%Cargo.lock}Cargo.toml" --workspace --locked \
+                  check --hide-inclusion-graph advisories || failed=1
+                ;;
+              *bun.lock)
+                (cd "$(dirname "$lock")" && "$bun" audit) || failed=1
+                ;;
+            esac
+          done < "$RUNNER_TEMP/locks"
           exit "$failed"
       - if: ${{ !cancelled() }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
