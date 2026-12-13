@@ -120,8 +120,10 @@ const REPEATS: &[&[&str]] = &[
 const POLITE: &[&str] = &["dosi", "please", "okay", "ok", "hey", "thanks", "now"];
 
 pub(super) fn command(heard: &str) -> Option<Command> {
-    let words = words(heard);
-    let said = bare(&words);
+    command_in(bare(&words(heard)))
+}
+
+fn command_in(said: &[String]) -> Option<Command> {
     let is = |phrases: &[&[&str]]| phrases.iter().any(|phrase| same(said, phrase));
     if is(ENDS) {
         Some(Command::End)
@@ -134,10 +136,6 @@ pub(super) fn command(heard: &str) -> Option<Command> {
     } else {
         None
     }
-}
-
-pub(super) fn told(heard: &str) -> bool {
-    command(heard).is_some() && !same(bare(&words(heard)), &["what"])
 }
 
 fn bare(words: &[String]) -> &[String] {
@@ -172,18 +170,31 @@ const NOT_AN_END: &[&str] = &[
     "an", "my", "your", "its", "our", "their", "um", "uh", "er",
 ];
 
-/// Whether the words, as a recognizer writes them, stop in the middle of a thought.
-pub(super) fn unfinished(heard: &str) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ending {
+    Command,
+    Unfinished,
+    Undecided,
+}
+
+/// Only clear commands and unfinished thoughts override the acoustic model.
+pub(super) fn ending(heard: &str) -> Ending {
     let text = heard.trim_end();
-    if text.ends_with([',', ':', '-', '\u{2013}', '\u{2014}', '\u{2026}']) || text.ends_with("...")
-    {
-        return true;
-    }
     let all = words(text);
-    all.len() > 1
-        && all
-            .last()
-            .is_some_and(|last| NOT_AN_END.contains(&last.as_str()))
+    let said = bare(&all);
+    if command_in(said).is_some() && !same(said, &["what"]) {
+        Ending::Command
+    } else if text.ends_with([',', ':', '-', '\u{2013}', '\u{2014}', '\u{2026}'])
+        || text.ends_with("...")
+        || (all.len() > 1
+            && all
+                .last()
+                .is_some_and(|last| NOT_AN_END.contains(&last.as_str())))
+    {
+        Ending::Unfinished
+    } else {
+        Ending::Undecided
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
