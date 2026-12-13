@@ -33,7 +33,9 @@ struct AppShell: View {
                     .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
             }
             .accessibilityHidden(covered)
-            .overlay(alignment: .top) { notice }
+            .overlay(alignment: .top) {
+                if !covered { notice }
+            }
             .disabled(covered)
             .onChatPictureViewing { picture = $0 }
             ChatPictureLayer(viewing: picture)
@@ -52,6 +54,11 @@ struct AppShell: View {
             }
         }
         .ignoresSafeArea()
+        .overlay(alignment: .top) {
+            if sheet == .machines, let error = deps.errorMessage {
+                errorNotice(error)
+            }
+        }
         .environment(\.meetingUsesMicrophone, deps.listener.busy)
         .kodosiPopoverLayer()
         .overlay {
@@ -193,22 +200,12 @@ struct AppShell: View {
                     .task(id: done) {
                         AccessibilityNotification.Announcement(done).post()
                         try? await Task.sleep(for: .seconds(6))
-                        if deps.doneMessage == done {
+                        if !Task.isCancelled, deps.doneMessage == done {
                             deps.doneMessage = nil
                         }
                     }
             } else if let error = deps.errorMessage {
-                NoticePill(message: error, identifier: "shell.error") { deps.errorMessage = nil }
-                    .padding(.top, Metrics.frameInset + 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .task(id: error) {
-                        AccessibilityNotification.Announcement(error).post()
-                        guard !voiceOver else { return }
-                        try? await Task.sleep(for: .seconds(8))
-                        if deps.errorMessage == error {
-                            deps.errorMessage = nil
-                        }
-                    }
+                errorNotice(error)
             } else if let device = deps.deviceNotice {
                 NoticePill(message: device.message, identifier: "shell.devices", sign: .status(.hand), action: deps.openDeviceNotice,
                            actionTitle: Text(device.actionTitle), dismiss: deps.dismissDeviceNotice)
@@ -221,6 +218,20 @@ struct AppShell: View {
         .animation(theme.motion.spring, value: deps.doneMessage)
         .animation(theme.motion.spring, value: deps.updateRequired && !deps.updateNoticeDismissed)
         .animation(theme.motion.spring, value: deps.deviceNotice)
+    }
+
+    private func errorNotice(_ error: String) -> some View {
+        NoticePill(message: error, identifier: "shell.error") { deps.errorMessage = nil }
+            .padding(.top, Metrics.frameInset + 10)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .task(id: error) {
+                AccessibilityNotification.Announcement(error).post()
+                guard !voiceOver else { return }
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled, deps.errorMessage == error {
+                    deps.errorMessage = nil
+                }
+            }
     }
 }
 

@@ -111,6 +111,7 @@ final class AppDependencies {
     @ObservationIgnored var otherLaunchers: [String: LauncherState] = [:]
     @ObservationIgnored private var outdatedHostRestarted = false
     private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private var network: NetworkWatch?
     var activationTasks: [String: Task<Void, Never>] = [:]
     private let inbox: RuntimeEventInbox
     let runtimeHandle: RuntimeHandle
@@ -137,7 +138,6 @@ final class AppDependencies {
         presence = PresenceReporter(source: presenceSource) { [commands] state in
             CommandSink.didAcceptSynchronously(commands.send("app.presence", ["state": .string(state.rawValue)]))
         }
-        updater = AppUpdater(driver: updateDriver) { [presence] in presence.quietForRestart }
         let inbox = RuntimeEventInbox()
         self.inbox = inbox
         let runtime = RuntimeHandle(inbox: inbox)
@@ -152,6 +152,10 @@ final class AppDependencies {
         self.dosiDictation = dosiDictation
         listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"),
                                 defaults: defaults, driver: listenDriver)
+        updater = AppUpdater(driver: updateDriver) { [presence, listener, dosi] in
+            presence.quietForRestart && !listener.busy && !dosi.workingHere && dosi.snapshot?.listen == nil
+                && NSApp?.modalWindow == nil && NSApp?.windows.contains(where: { $0.attachedSheet != nil }) != true
+        }
         projects = ProjectStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
         notes = MyNotes(commands: commands)
@@ -179,6 +183,10 @@ final class AppDependencies {
 
     func start() {
         guard eventTask == nil else { return }
+        network = NetworkWatch { [weak self] in
+            guard let self, appState == .ready else { return }
+            commandSink.send("app.network")
+        }
         startShortcuts()
         let currentInbox = inbox
         eventTask = Task(name: "Runtime events") { [weak self] in
@@ -281,6 +289,7 @@ final class AppDependencies {
     }
 
     func shutdownProcess(completion: @escaping @MainActor () -> Void = {}) {
+        network = nil
         updater.quiet = false
         signInPresented = false
         account.endSignIn()

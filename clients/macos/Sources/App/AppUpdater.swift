@@ -37,7 +37,11 @@ final class AppUpdater {
     private(set) var started = false
     private(set) var waiting = false
     private(set) var critical = false
-    private(set) var restarting = false
+    // Sparkle announces installation once, even if AppKit cancels the first
+    // quit and the installer asks again. Only abort ends that installation.
+    private var installing = false
+    private var request: Task<Void, Never>?
+    var restarting: Bool { installing || request != nil }
     private(set) var restartingQuietly = false
     var quiet = false {
         didSet { restartIfQuiet() }
@@ -54,7 +58,7 @@ final class AppUpdater {
     let configured: Bool
 
     var canAct: Bool {
-        started && !restarting
+        started && request == nil && (!installing || waiting)
     }
 
     @ObservationIgnored private var install: (() -> Void)?
@@ -71,7 +75,7 @@ final class AppUpdater {
                 self?.willInstallOnQuit(critical: critical, install: install)
             },
             willInstall: { [weak self] in
-                self?.restarting = true
+                self?.installing = true
             },
             aborted: { [weak self] in
                 self?.updateAborted()
@@ -99,34 +103,50 @@ final class AppUpdater {
     }
 
     func restart() {
+        restart(quietly: false)
+    }
+
+    private func restart(quietly: Bool) {
         guard canAct else { return }
         guard let install else { return driver.check() }
-        restarting = true
+        restartingQuietly = quietly
+        // A modal can open while the installer is sending its quit event.
+        // AppKit can reject it without calling applicationShouldTerminate.
+        request = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            self?.restartCancelled()
+        }
         install()
     }
 
+    func terminationRequested() {
+        request?.cancel()
+    }
+
     func restartCancelled() {
-        restarting = false
+        terminationRequested()
+        request = nil
         restartingQuietly = false
     }
 
-    func canFinishQuietRestart(stops: Int, listening: Bool, working: Bool) -> Bool {
-        automatic && quiet && stops == 0 && !listening && !working && locallyQuiet()
+    var canRestartQuietly: Bool {
+        automatic && quiet && locallyQuiet()
     }
 
     /// A cancelled app quit keeps Sparkle's pending install available. A
     /// failed update cycle invalidates its handler and requires a new check.
     private func updateAborted() {
         install = nil
+        installing = false
         waiting = false
         critical = false
         restartCancelled()
     }
 
     private func restartIfQuiet() {
-        guard canAct, automatic, quiet, waiting, locallyQuiet() else { return }
-        restartingQuietly = true
-        restart()
+        guard canAct, waiting, canRestartQuietly else { return }
+        restart(quietly: true)
     }
 
     private func willInstallOnQuit(critical: Bool, install: @escaping () -> Void) {

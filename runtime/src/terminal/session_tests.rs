@@ -609,6 +609,31 @@ async fn next_status(changes: &mut mpsc::Receiver<SessionChange>) -> Option<Prog
 }
 
 #[tokio::test]
+async fn typing_in_a_restored_session_cancels_its_automatic_enter() {
+    let (session, mut changes, _root) =
+        shell("printf '\\033]7501;state=idle:app=claude-code\\007'; exec /bin/cat").await;
+    let mut viewer = session.subscribe().await.expect("subscribe");
+    let resume = session.await_resume().expect("arm continuation");
+    next_status(&mut changes).await.expect("ready");
+    session
+        .resume_input(Bytes::from_static(b"Continue"), resume.clone())
+        .await
+        .expect("initial line");
+    session
+        .input(viewer.connection_id, Bytes::from_static(b" editing"))
+        .expect("input");
+    wait_text(&mut viewer, b"Continue editing").await;
+    assert!(resume.is_cancelled());
+    assert!(
+        session
+            .resume_input(Bytes::from_static(b"\r"), resume)
+            .await
+            .is_err()
+    );
+    session.close().await.expect("close");
+}
+
+#[tokio::test]
 async fn a_program_status_report_reaches_the_host_and_the_people_who_view_the_terminal() {
     let (session, mut changes, _root) = shell(
         "printf '\\033]7501;state=blocked:kind=permission:app=claude-code:msg=QWxsb3c/\\007'; exec /bin/cat",

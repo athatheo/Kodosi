@@ -282,6 +282,8 @@ impl Runtime {
             }
             Command::NetworkChanged { .. } => {
                 self.network.network_changed();
+                self.wakes.network_changed();
+                self.ask_wakes();
                 self.retry_views_now();
                 self.dosi_retry_now();
                 self.result(command);
@@ -2112,7 +2114,11 @@ impl Runtime {
                 reported,
                 result,
             } if current => self.wake_described(device, number, reported.as_ref(), result),
-            Completion::OwnNetwork { own, connects } => self.own_network_read(own, connects),
+            Completion::OwnNetwork {
+                own,
+                connects,
+                number,
+            } => self.own_network_read(own, connects, number),
             Completion::WakeFinished {
                 device,
                 details,
@@ -2346,8 +2352,10 @@ impl Runtime {
                 );
                 match unfinished {
                     Some(super::restore::Unfinished::Continue) => {
-                        self.restart
-                            .continue_when_ready(id, tokio::time::Instant::now());
+                        match self.local[&id].terminal.await_resume() {
+                            Ok(token) => self.restart.continue_when_ready(id, token),
+                            Err(_) => self.offer_continue(id),
+                        }
                     }
                     Some(super::restore::Unfinished::Offer) => self.offer_continue(id),
                     None => {}

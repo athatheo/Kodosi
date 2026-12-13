@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{Completion, Runtime, TerminalTarget, messages};
@@ -15,14 +16,15 @@ const QUIET_FOR: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Default)]
 pub(super) struct Restart {
-    continuing: HashMap<Uuid, Instant>,
+    continuing: HashMap<Uuid, (Instant, CancellationToken)>,
     quiet_since: Option<Instant>,
     told: Option<(bool, u32)>,
 }
 
 impl Restart {
-    pub(super) fn continue_when_ready(&mut self, id: Uuid, now: Instant) {
-        self.continuing.insert(id, now + READY_WITHIN);
+    pub(super) fn continue_when_ready(&mut self, id: Uuid, token: CancellationToken) {
+        self.continuing
+            .insert(id, (Instant::now() + READY_WITHIN, token));
     }
 
     pub(super) fn retell(&mut self) {
@@ -80,7 +82,10 @@ impl Runtime {
         let now = Instant::now();
         let (mut going_on, mut offered) = (Vec::new(), Vec::new());
         let locals = &self.local;
-        self.restart.continuing.retain(|id, until| {
+        self.restart.continuing.retain(|id, (until, token)| {
+            if token.is_cancelled() {
+                return false;
+            }
             let Some(local) = locals.get(id) else {
                 return false;
             };
@@ -89,7 +94,7 @@ impl Runtime {
             match next(status.map(|status| status.state), takes, now >= *until) {
                 Next::Wait => true,
                 Next::GoOn => {
-                    going_on.push(*id);
+                    going_on.push((*id, token.clone()));
                     false
                 }
                 Next::Offer => {
@@ -102,13 +107,18 @@ impl Runtime {
         for id in offered {
             self.offer_continue(id);
         }
-        for id in going_on {
-            let terminal = TerminalTarget::Local(self.local[&id].terminal.clone());
-            let delivery = terminal.type_line(super::commands::GO_ON.to_owned(), true);
+        for (id, token) in going_on {
+            let terminal = self.local[&id].terminal.clone();
+            let input = token.clone();
+            let delivery =
+                TerminalTarget::type_with(super::commands::GO_ON.to_owned(), move |bytes| {
+                    terminal.resume_input(bytes, input.clone())
+                });
             self.spawn(async move {
+                let result = delivery.await;
                 Completion::WentOn {
                     id,
-                    result: delivery.await,
+                    result: if token.is_cancelled() { Ok(()) } else { result },
                 }
             });
         }

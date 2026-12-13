@@ -188,7 +188,16 @@ impl Restore {
     }
 
     pub(super) fn unfinished(&self, saved: &Saved) -> Option<Unfinished> {
-        (saved.busy && saved.line.is_some()).then_some(if self.updated {
+        let line = saved.line.as_deref()?;
+        // attach_line reconnects to an independent process. Its work was
+        // never interrupted, even when the old host recorded it as busy.
+        if let Some((_, session)) = line.rsplit_once(" attach ")
+            && !session.is_empty()
+            && !session.contains(char::is_whitespace)
+        {
+            return None;
+        }
+        saved.busy.then_some(if self.updated {
             Unfinished::Continue
         } else {
             Unfinished::Offer
@@ -719,6 +728,14 @@ mod tests {
         host.finish(true).await;
         let restored = Restore::load(root.path());
         assert_eq!(restored.unfinished(&session), Some(Unfinished::Continue));
+        let attached = Saved {
+            line: Some(attach_line(
+                "claude",
+                "90e54ff0-6148-45ac-8631-db0debe78ccd",
+            )),
+            ..session.clone()
+        };
+        assert_eq!(restored.unfinished(&attached), None);
         let ordinary = Restore::load(root.path());
         assert_eq!(ordinary.unfinished(&session), Some(Unfinished::Offer));
 

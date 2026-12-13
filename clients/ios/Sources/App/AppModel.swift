@@ -59,7 +59,8 @@ final class AppModel {
     private let presence = ActivityReport("app.presence")
     private let lifecycle = ActivityReport("app.lifecycle")
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
-    @ObservationIgnored private let network = NetworkWatch()
+    @ObservationIgnored private var network: NetworkWatch?
+    @ObservationIgnored private var routeChanged = false
 
     enum ShareRoute: Equatable {
         case dosi
@@ -92,7 +93,7 @@ final class AppModel {
         projects.isFront = { [weak self] in self?.inFront == true }
         dosiTalk.notify = { [notices] message in notices.show(message) }
         dosiTalk.changed = { [weak self] in self?.reportLifecycle() }
-        network.start { [weak self] in self?.networkChanged() }
+        network = NetworkWatch { [weak self] in self?.networkChanged() }
     }
 
     func start() {
@@ -184,6 +185,7 @@ final class AppModel {
         guard scene == .background, dosiTalk.phase == .off else {
             endBackgroundTask()
             lifecycle.report("foreground", via: commands)
+            if routeChanged { networkChanged() }
             return
         }
         lifecycle.report("background", via: commands, prepare: { [weak self] in
@@ -210,8 +212,11 @@ final class AppModel {
     }
 
     private func networkChanged() {
+        // A short trip into the background can keep the previous socket
+        // alive. Coalesce path changes until the runtime can probe it.
+        routeChanged = true
         guard phase == .ready, scene != .background || dosiTalk.phase != .off else { return }
-        commands.send("app.network")
+        routeChanged = !CommandSink.didAcceptSynchronously(commands.send("app.network"))
     }
 
     func projectScreen(_ projectId: String) -> ProjectScreenState {
