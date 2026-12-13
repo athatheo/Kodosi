@@ -108,6 +108,7 @@
   .docx-page
   .tiptap
   > :not(.page-space)
-  :is(img, .page-space, .peer-caret) {
+  :is(img, .page-space, .peer-caret > span),
+.document-view[data-scheme="dark"][data-dark-pages] .docx-page .tiptap .peer-caret::before {
   filter: invert(1) hue-rotate(180deg);
 }
