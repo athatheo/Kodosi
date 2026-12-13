@@ -11,7 +11,18 @@ const MAX_BYTES: usize = 1024 * 1024;
 // Spoken turns belong to a live talk. Replaying them after a restart could run an
 // interrupted command, and saving them would put a disk flush before the first reply.
 fn durable(record: &DosiRecord) -> bool {
-    matches!(record, DosiRecord::Ask { spoken: false, .. })
+    typed_turn(record).is_some()
+}
+
+fn typed_turn(record: &DosiRecord) -> Option<&str> {
+    match record {
+        DosiRecord::Ask {
+            item,
+            spoken: false,
+            ..
+        } => Some(&item.turn),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -22,10 +33,16 @@ pub(super) struct Failed {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Saved {
-    failed: VecDeque<Failed>,
+struct Saved<Failures = VecDeque<Failed>, Requests = VecDeque<DosiRecord>> {
+    failed: Failures,
     attempted: Option<String>,
-    requests: VecDeque<DosiRecord>,
+    requests: Requests,
+}
+
+enum Change<'a> {
+    Dispatch,
+    Withdraw(&'a str),
+    Checkpoint,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -44,7 +61,7 @@ pub(super) struct Outbox {
     pending: VecDeque<DosiRecord>,
     head: Head,
     recovering: bool,
-    uncertain: Option<String>,
+    attempted: Option<String>,
 }
 
 impl Outbox {
@@ -66,7 +83,7 @@ impl Outbox {
             failed: saved.failed,
             recovering: !pending.is_empty(),
             pending,
-            uncertain: saved.attempted,
+            attempted: saved.attempted,
             head: Head::Ready,
         }
     }
@@ -126,53 +143,70 @@ impl Outbox {
         }
         let save = durable(&record);
         self.pending.push_back(record);
-        if save && let Err(error) = self.save() {
+        if save && let Err(error) = self.save(Change::Dispatch) {
             self.pending.pop_back();
             return Err(error.into());
         }
         Ok(self.next())
     }
 
-    fn save(&self) -> io::Result<()> {
-        let requests = self.requests().cloned().collect::<VecDeque<_>>();
-        if requests.is_empty() && self.failed.is_empty() {
-            return match std::fs::remove_file(&self.path) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-                result => result,
-            };
+    // Keep one on-disk format. Borrow the queued payloads during serialization,
+    // including attachments, and omit a withdrawal before committing it in memory.
+    fn save(&mut self, change: Change<'_>) -> io::Result<()> {
+        let requests = self
+            .requests()
+            .filter(|record| !matches!(change, Change::Withdraw(turn) if typed_turn(record) == Some(turn)))
+            .collect::<Vec<_>>();
+        // Commit a withdrawal through the same synced rename even when it
+        // removes the last request. A plain unlink can be lost on power failure.
+        if requests.is_empty() && self.failed.is_empty() && !matches!(change, Change::Withdraw(_)) {
+            match std::fs::remove_file(&self.path) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                result => result?,
+            }
+            self.attempted = None;
+            return Ok(());
         }
-        // Persist the dispatch boundary before the caller hands a request to the network.
-        let attempted = if self.recovering {
-            self.uncertain.clone()
-        } else {
-            self.pending.front().and_then(|record| match record {
-                DosiRecord::Ask {
-                    item,
-                    spoken: false,
-                    ..
-                } if self.head != Head::Retired => Some(item.turn.clone()),
-                _ => None,
-            })
+        let attempted = match change {
+            Change::Dispatch if !self.recovering && !self.writing() => {
+                self.pending.front().and_then(typed_turn)
+            }
+            _ => self.attempted.as_deref().filter(|turn| {
+                requests.first().and_then(|record| typed_turn(record)) == Some(*turn)
+            }),
         };
-        let bytes = serde_json::to_vec(&Saved {
-            failed: self.failed.clone(),
-            attempted,
+        let saved = Saved {
+            failed: &self.failed,
+            attempted: attempted.map(str::to_owned),
             requests,
-        })?;
+        };
+        let bytes = serde_json::to_vec(&saved)?;
         if bytes.len() > MAX_BYTES {
             return Err(io::Error::from(io::ErrorKind::FileTooLarge));
         }
-        kodosi_os::fs::write_private(&self.path, &bytes)
+        kodosi_os::fs::write_private(&self.path, &bytes)?;
+        self.attempted = saved.attempted;
+        Ok(())
     }
 
-    fn checkpoint(&self) {
-        if let Err(error) = self.save() {
+    fn checkpoint(&mut self) {
+        if let Err(error) = self.save(Change::Checkpoint) {
             tracing::warn!(%error, "Dosi could not update its outgoing messages");
         }
     }
 
     pub(super) fn next(&mut self) -> Option<DosiRecord> {
         if self.writing() || self.recovering {
+            return None;
+        }
+        // Finishing a Begin or a previous write can expose a typed request.
+        // Never send it until recovery knows that delivery may have started.
+        if let Some(turn) = self.pending.front().and_then(typed_turn)
+            && self.attempted.as_deref() != Some(turn)
+            && let Err(error) = self.save(Change::Dispatch)
+        {
+            tracing::warn!(%error, "Dosi could not mark an outgoing message for delivery");
+            self.head = Head::Retry;
             return None;
         }
         let record = self.pending.front()?.clone();
@@ -187,7 +221,7 @@ impl Outbox {
             return None;
         }
         let record = self.pending.pop_front()?;
-        if durable(&record) || self.pending.front().is_some_and(durable) {
+        if durable(&record) && !self.pending.front().is_some_and(durable) {
             self.checkpoint();
         }
         (head != Head::Retired).then_some(record)
@@ -207,18 +241,40 @@ impl Outbox {
         true
     }
 
-    // True if a copy might already be on the other computer.
-    pub(super) fn retract(&mut self, turn: &str) -> bool {
-        let Some(index) = self
-            .pending
+    fn index(&self, turn: &str) -> Option<usize> {
+        self.pending
             .iter()
             .position(|record| matches!(record, DosiRecord::Ask { item, .. } if item.turn == turn))
-        else {
-            return true;
+    }
+
+    // True if a copy might already be on the other computer.
+    pub(super) fn cancel(&mut self, turn: &str) -> io::Result<bool> {
+        let Some(index) = self.index(turn) else {
+            return Ok(true);
         };
-        let save = durable(&self.pending[index]);
-        let attempted =
-            self.uncertain.as_deref() == Some(turn) || (index == 0 && self.head != Head::Ready);
+        let attempted = if durable(&self.pending[index]) {
+            let marked = self.attempted.as_deref() == Some(turn);
+            self.save(Change::Withdraw(turn))?;
+            marked
+        } else {
+            index == 0 && self.head != Head::Ready
+        };
+        self.remove(index);
+        Ok(attempted)
+    }
+
+    // A receipt or a removed device is authoritative even if storage is unavailable.
+    pub(super) fn retract(&mut self, turn: &str) {
+        if let Some(index) = self.index(turn) {
+            let save = durable(&self.pending[index]);
+            self.remove(index);
+            if save {
+                self.checkpoint();
+            }
+        }
+    }
+
+    fn remove(&mut self, index: usize) {
         if index == 0 && self.writing() {
             self.head = Head::Retired;
         } else {
@@ -227,10 +283,6 @@ impl Outbox {
                 self.head = Head::Ready;
             }
         }
-        if save {
-            self.checkpoint();
-        }
-        attempted
     }
 
     pub(super) fn discard_before(&mut self, id: &str) {
@@ -262,7 +314,7 @@ impl Outbox {
         if !std::mem::take(&mut self.recovering) {
             return None;
         }
-        let uncertain = self.uncertain.take().filter(|turn| {
+        let uncertain = self.attempted.take().filter(|turn| {
             matches!(self.pending.front(), Some(DosiRecord::Ask { item, .. }) if item.turn == *turn)
         });
         if uncertain.is_some() {
@@ -273,7 +325,7 @@ impl Outbox {
         {
             self.pending.push_front(DosiRecord::Begin { conversation });
         }
-        if uncertain.is_some() || self.pending.front().is_some_and(durable) {
+        if uncertain.is_some() && !self.pending.front().is_some_and(durable) {
             self.checkpoint();
         }
         uncertain

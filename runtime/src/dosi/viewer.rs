@@ -143,8 +143,7 @@ impl Viewer {
     }
 
     pub(crate) fn unqueue(&mut self, id: &str, out: &mut Output) -> Result<()> {
-        let _ = self.chat.take_back(id, out);
-        Ok(())
+        self.chat.take_back(id, out)
     }
 
     pub(crate) fn answer(
@@ -183,7 +182,11 @@ impl Viewer {
         self.chat.awaits(turn)
     }
 
-    pub(crate) fn take_back_turn(&mut self, turn: &str, out: &mut Output) -> Option<String> {
+    pub(crate) fn take_back_turn(
+        &mut self,
+        turn: &str,
+        out: &mut Output,
+    ) -> Result<Option<String>> {
         self.chat.take_back_turn(turn, out)
     }
 }

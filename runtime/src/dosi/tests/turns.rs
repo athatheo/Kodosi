@@ -389,6 +389,16 @@ impl Phone {
         self.apply(out);
     }
 
+    fn without_storage(&mut self, run: impl FnOnce(&mut Self)) {
+        let shared = self._root.path().join("dosi/shared");
+        let saved = shared.with_extension("saved");
+        std::fs::rename(&shared, &saved).unwrap();
+        std::fs::write(&shared, b"unavailable").unwrap();
+        run(self);
+        std::fs::remove_file(&shared).unwrap();
+        std::fs::rename(saved, shared).unwrap();
+    }
+
     fn restart(&mut self) {
         (self.viewer, _) = Viewer::load(self._root.path());
         self.join();
@@ -706,25 +716,20 @@ async fn a_failed_local_save_keeps_the_draft_out_of_both_the_log_and_the_queue()
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let shared = phone._root.path().join("dosi/shared");
-    let saved = shared.with_extension("saved");
-    std::fs::rename(&shared, &saved).unwrap();
-    std::fs::write(&shared, b"unavailable").unwrap();
-    let mut out = Output::default();
-    let result = phone.viewer.send(
-        "draft",
-        vec![],
-        None,
-        Some(studio.computer("Studio")),
-        false,
-        &mut out,
-    );
-    assert!(result.is_err());
-    assert!(out.write.is_none());
-    assert!(phone.items().is_empty() && phone.waiting().is_empty());
-
-    std::fs::remove_file(&shared).unwrap();
-    std::fs::rename(saved, shared).unwrap();
+    phone.without_storage(|phone| {
+        let mut out = Output::default();
+        let result = phone.viewer.send(
+            "draft",
+            vec![],
+            None,
+            Some(studio.computer("Studio")),
+            false,
+            &mut out,
+        );
+        assert!(result.is_err());
+        assert!(out.write.is_none());
+        assert!(phone.items().is_empty() && phone.waiting().is_empty());
+    });
     phone.ask("retry", studio.computer("Studio"));
     phone.restart();
     assert_eq!(people(&phone.items()), ["retry"]);
@@ -2184,4 +2189,48 @@ async fn copilot_does_not_repeat_a_received_prompt_when_its_reply_is_lost() {
     rig.send("next");
     rig.idle().await;
     assert_eq!(rig.copilot_prompts(), ["warm", "ambiguous", "next"]);
+}
+
+#[tokio::test]
+async fn a_typed_request_waits_until_the_device_can_save_that_it_may_be_sent() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let begin = phone.submit("only once", &studio, false).write.unwrap();
+    phone.without_storage(|phone| {
+        assert!(phone.accept(begin).write.is_none());
+        assert_eq!(phone.waiting(), ["Studio"]);
+    });
+
+    let mut out = Output::default();
+    phone.viewer.retry_now(&mut out);
+    let request = out.write.unwrap();
+    assert!(matches!(request, DosiRecord::Ask { .. }));
+    phone.restart();
+    assert!(phone.items().iter().any(failed));
+    assert_eq!(server.lock().unwrap().records.len(), 1);
+}
+
+#[tokio::test]
+async fn cancelling_a_queued_request_requires_a_saved_withdrawal() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let begin = phone.submit("keep queued", &studio, false).write.unwrap();
+    phone.submit("cancel this", &studio, false);
+    let id = phone.items()[1].id.clone();
+    phone.without_storage(|phone| {
+        let mut out = Output::default();
+        assert!(phone.viewer.unqueue(&id, &mut out).is_err());
+        assert_eq!(phone.waiting(), ["Studio", "Studio"]);
+        assert!(out.write.is_none());
+    });
+
+    phone.act(|v, out| v.unqueue(&id, out).unwrap());
+    assert_eq!(phone.waiting(), ["Studio"]);
+    phone.store(begin);
+    phone.restart();
+    assert_eq!(people(&phone.items()), ["keep queued"]);
 }
