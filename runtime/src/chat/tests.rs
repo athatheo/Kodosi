@@ -2158,6 +2158,26 @@ fn copilot_groups_hosted_search_progress_per_response_position() {
 }
 
 #[test]
+fn copilot_context_readings_belong_to_the_current_model_and_conversation() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    play.take(&json!({"k":"hello","session":"one","model":"a","effort":"high"}));
+    let usage = json!({"k":"event","type":"session.usage_info","data":{"currentTokens":50,"tokenLimit":100}});
+    play.take(&usage);
+    play.take(&json!({"k":"event","type":"session.model_change","data":{"newModel":"a","contextTier":"long"}}));
+    assert!(play.view.facts.context.is_none());
+    assert_eq!(play.view.facts.effort.as_deref(), Some("high"));
+    play.take(&usage);
+    play.take(&json!({"k":"event","type":"session.context_changed","data":{"cwd":"/work"}}));
+    assert_eq!(play.view.facts.folder.as_deref(), Some("/work"));
+    assert_eq!(play.view.facts.context.as_ref().unwrap().used, 50);
+    play.take(&json!({"k":"event","type":"session.context_cleared","data":{}}));
+    assert!(play.view.facts.context.is_none());
+    play.take(&usage);
+    play.take(&json!({"k":"rewind"}));
+    assert!(play.view.facts.context.is_none());
+}
+
+#[test]
 fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
     let mut play = Play::copilot("", &[]);
     play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"run"}}));
