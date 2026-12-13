@@ -55,6 +55,9 @@ fn moved_lines(since: &[Ordered<Change>], sheet: &str) -> bool {
 fn is_behind(change: &Change, since: &[Ordered<Change>]) -> bool {
     match change {
         Change::Cells { sheet, .. }
+        | Change::Clear { sheet, .. }
+        | Change::Format { sheet, .. }
+        | Change::ColumnStyle { sheet, .. }
         | Change::Rows { sheet, .. }
         | Change::Columns { sheet, .. }
         | Change::Merges { sheet, .. }
@@ -84,6 +87,11 @@ pub(crate) fn apply(
         ));
     }
 
+    // Bound the number of blank cells a request can turn into stored cells.
+    // Whole columns use Excel's default style for unallocated rows.
+    let mut remaining = MOST_ROWS;
+    check_ranges(&change, &mut remaining)?;
+
     // Individual edits check their inputs before writing. Validate a whole
     // batch of cells first, so a bad last target cannot leave half a paste.
     // A structural batch can change what a later step targets.
@@ -99,12 +107,47 @@ pub(crate) fn apply(
     Ok(change)
 }
 
+fn whole_columns([top, _, bottom, _]: [u32; 4]) -> bool {
+    top == 0 && bottom == MOST_ROWS - 1
+}
+
+fn check_ranges(change: &Change, remaining: &mut u32) -> Result<(), Refused> {
+    match change {
+        Change::Clear { range, .. } | Change::Format { range, .. } => {
+            let [top, left, bottom, right] = *range;
+            if top > bottom || left > right || bottom >= MOST_ROWS || right >= MOST_COLUMNS {
+                return Err(not_there());
+            }
+            if matches!(change, Change::Format { .. }) && !whole_columns(*range) {
+                *remaining = (bottom - top + 1)
+                    .checked_mul(right - left + 1)
+                    .and_then(|area| remaining.checked_sub(area))
+                    .ok_or_else(|| {
+                        Refused::Invalid(format!("Format whole columns or at most {MOST_ROWS} individual cells at a time."))
+                    })?;
+            }
+        }
+        Change::Group { changes } => {
+            for inner in changes {
+                check_ranges(inner, remaining)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn validate_cell_batch(model: &mut Model, changes: &[Change]) -> Result<bool, Refused> {
     for change in changes {
-        let Change::Cells { sheet, cells } = change else {
-            return Ok(false);
-        };
-        cell_target(&mut model.sheets, sheet, cells)?;
+        match change {
+            Change::Cells { sheet, cells } => {
+                cell_target(&mut model.sheets, sheet, cells)?;
+            }
+            Change::Clear { sheet, .. } | Change::Format { sheet, .. } => {
+                sheet_with_cells(&mut model.sheets, sheet)?;
+            }
+            _ => return Ok(false),
+        }
     }
     Ok(true)
 }
@@ -132,6 +175,56 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
                     cell.style = Some(Some(look_index(&mut model.looks, look)));
                 }
                 set_cell(target, cell);
+            }
+        }
+        Change::Clear { sheet, range } => {
+            let cells = &mut sheet_with_cells(&mut model.sheets, sheet)?.cells;
+            let [top, left, bottom, right] = *range;
+            cells
+                .extract_if((top, left)..=(bottom, right), |&(_, column), cell| {
+                    if !(left..=right).contains(&column) {
+                        return false;
+                    }
+                    cell.value = None;
+                    cell.formula = None;
+                    cell.style.is_none()
+                })
+                .for_each(drop);
+        }
+        Change::Format { sheet, range, look } => {
+            let target = sheet_with_cells(&mut model.sheets, sheet)?;
+            let style = look_index(&mut model.looks, look);
+            let [top, left, bottom, right] = *range;
+            if whole_columns(*range) {
+                target
+                    .column_styles
+                    .extend((left..=right).map(|col| (col, style)));
+                for (&(_, column), cell) in &mut target.cells {
+                    if (left..=right).contains(&column) {
+                        cell.style = Some(style);
+                    }
+                }
+            } else {
+                for row in top..=bottom {
+                    for column in left..=right {
+                        target.cells.entry((row, column)).or_default().style = Some(style);
+                    }
+                }
+            }
+        }
+        Change::ColumnStyle {
+            sheet,
+            column,
+            look,
+        } => {
+            within([*column], false)?;
+            let target = sheet_with_cells(&mut model.sheets, sheet)?;
+            if let Some(look) = look {
+                target
+                    .column_styles
+                    .insert(*column, look_index(&mut model.looks, look));
+            } else {
+                target.column_styles.remove(column);
             }
         }
         Change::Rows { sheet, at, count } => move_lines(model, sheet, *at, *count, true)?,
@@ -258,6 +351,7 @@ fn look_index(looks: &mut Vec<Look>, look: &Look) -> u32 {
 fn set_cell(sheet: &mut Sheet, change: &CellChange) {
     let key = (change.row, change.column);
     let cell = sheet.cells.entry(key).or_default();
+    let new = cell.is_empty();
     if let Some(value) = &change.value {
         cell.value.clone_from(value);
     }
@@ -266,6 +360,8 @@ fn set_cell(sheet: &mut Sheet, change: &CellChange) {
     }
     if let Some(style) = change.style {
         cell.style = style;
+    } else if new && !cell.is_empty() {
+        cell.style = sheet.column_styles.get(&change.column).copied();
     }
     if cell.is_empty() {
         sheet.cells.remove(&key);
@@ -330,6 +426,9 @@ fn move_lines(model: &mut Model, id: &str, at: u32, count: i32, rows: bool) -> R
     };
     *sizes = moved_keys(sizes, shift);
     *looks = moved_keys(looks, shift);
+    if !rows {
+        sheet.column_styles = moved_keys(&sheet.column_styles, shift);
+    }
     *hidden = hidden.iter().filter_map(|line| shift.line(*line)).collect();
     sheet.frozen = sheet.frozen.moved(shift, rows);
     for anchor in &mut sheet.anchors {
@@ -353,20 +452,44 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
         });
     }
     for sheet in &to.sheets {
-        let Some(old) = from.sheet(&sheet.id) else {
+        let blank = Sheet::default();
+        let old = if let Some(old) = from.sheet(&sheet.id) {
+            if old.name != sheet.name {
+                changes.push(Change::RenameSheet {
+                    sheet: sheet.id.clone(),
+                    name: sheet.name.clone(),
+                });
+            }
+            old
+        } else {
             changes.push(Change::AddSheet {
                 id: sheet.id.clone(),
                 name: sheet.name.clone(),
             });
-            changes.extend(cells_change(&Sheet::default(), sheet));
-            changes.extend(layout_changes(&Sheet::default(), sheet));
-            continue;
+            &blank
         };
-        if old.name != sheet.name {
-            changes.push(Change::RenameSheet {
-                sheet: sheet.id.clone(),
-                name: sheet.name.clone(),
-            });
+        let columns: BTreeSet<_> = old
+            .column_styles
+            .keys()
+            .chain(sheet.column_styles.keys())
+            .copied()
+            .collect();
+        for column in columns {
+            let before = old
+                .column_styles
+                .get(&column)
+                .and_then(|index| from.looks.get(*index as usize));
+            let look = sheet
+                .column_styles
+                .get(&column)
+                .and_then(|index| to.looks.get(*index as usize));
+            if look != before {
+                changes.push(Change::ColumnStyle {
+                    sheet: sheet.id.clone(),
+                    column,
+                    look: look.cloned(),
+                });
+            }
         }
         changes.extend(cells_change(old, sheet));
         changes.extend(layout_changes(old, sheet));

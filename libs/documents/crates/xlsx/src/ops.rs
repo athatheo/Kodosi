@@ -6,7 +6,7 @@ use serde_json::{Value as Json, json};
 
 use crate::{
     calculate::calculated,
-    formula::{cell_name, grid_range, parse_cell},
+    formula::{MOST_ROWS, cell_name, grid_range, parse_cell},
     model::{Cell, CellChange, Change, Look, Model, Query, Sheet, Value},
 };
 
@@ -110,7 +110,7 @@ pub(crate) fn guide() -> Guide {
             ),
             op(
                 "formatRange",
-                "Sets the look of cells",
+                "Formats whole columns (B1:B1048576) or up to 1048576 individual cells per edit",
                 vec![
                     sheet(),
                     field("range", "range", true, "Such as A1:C9"),
@@ -155,14 +155,60 @@ fn bad_name(name: &str) -> Refused {
 
 type Address<'a> = (&'a str, u32, u32);
 
-fn overlap<'a>(change: &'a Change, requested: &HashSet<Address<'_>>) -> Option<Address<'a>> {
-    match change {
-        Change::Cells { sheet, cells } => cells
+#[derive(Default)]
+struct Targets<'a> {
+    cells: HashSet<Address<'a>>,
+    ranges: Vec<(&'a str, [u32; 4])>,
+}
+
+fn contains([top, left, bottom, right]: [u32; 4], row: u32, column: u32) -> bool {
+    (top..=bottom).contains(&row) && (left..=right).contains(&column)
+}
+
+impl Targets<'_> {
+    fn in_range<'a>(&self, sheet: &'a str, range: [u32; 4]) -> Option<Address<'a>> {
+        let [top, left, bottom, right] = range;
+        self.ranges
             .iter()
-            .map(|cell| (sheet.as_str(), cell.row, cell.column))
-            .find(|at| requested.contains(at)),
-        Change::Group { changes } => changes.iter().find_map(|change| overlap(change, requested)),
-        _ => None,
+            .find_map(|&(id, [t, l, b, r])| {
+                (id == sheet && t <= bottom && top <= b && l <= right && left <= r).then_some((
+                    sheet,
+                    t.max(top),
+                    l.max(left),
+                ))
+            })
+            .or_else(|| {
+                self.cells
+                    .iter()
+                    .filter_map(|&(id, row, column)| {
+                        (id == sheet && contains(range, row, column))
+                            .then_some((sheet, row, column))
+                    })
+                    .min()
+            })
+    }
+
+    fn overlap<'a>(&self, change: &'a Change) -> Option<Address<'a>> {
+        match change {
+            Change::Cells { sheet, cells } => cells
+                .iter()
+                .map(|cell| (sheet.as_str(), cell.row, cell.column))
+                .find(|&(id, row, column)| {
+                    self.cells.contains(&(id, row, column))
+                        || self
+                            .ranges
+                            .iter()
+                            .any(|&(sheet, range)| id == sheet && contains(range, row, column))
+                }),
+            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
+                self.in_range(sheet, *range)
+            }
+            Change::ColumnStyle { sheet, column, .. } => {
+                self.in_range(sheet, [0, *column, MOST_ROWS - 1, *column])
+            }
+            Change::Group { changes } => changes.iter().find_map(|change| self.overlap(change)),
+            _ => None,
+        }
     }
 }
 
@@ -176,18 +222,22 @@ pub(crate) fn check_conflicts(
     }
     // Use the cells actually being written. Short rows in a paste don't
     // overwrite the rest of the rectangle.
-    let mut requested = HashSet::new();
+    let mut requested = Targets::default();
     for change in changes {
-        if let Change::Cells { sheet, cells } = change {
-            requested.extend(
+        match change {
+            Change::Cells { sheet, cells } => requested.cells.extend(
                 cells
                     .iter()
                     .map(|cell| (sheet.as_str(), cell.row, cell.column)),
-            );
+            ),
+            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
+                requested.ranges.push((sheet, *range))
+            }
+            _ => {}
         }
     }
     for ordered in since {
-        if let Some((id, row, column)) = overlap(&ordered.change, &requested) {
+        if let Some((id, row, column)) = requested.overlap(&ordered.change) {
             let name = model.sheet(id).map_or(id, |sheet| &sheet.name);
             return Err(Refused::Behind(format!(
                 "{} changed {name}!{} after you read it. Read again.",
@@ -259,41 +309,15 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                     cells,
                 }
             }
-            Op::ClearRange { sheet, range } => {
-                let [top, left, bottom, right] =
-                    grid_range(range).ok_or_else(|| bad_name(range))?;
-                let cells = (top..=bottom)
-                    .flat_map(|row| (left..=right).map(move |column| (row, column)))
-                    .map(|(row, column)| CellChange {
-                        row,
-                        column,
-                        value: Some(None),
-                        formula: Some(None),
-                        ..CellChange::default()
-                    })
-                    .collect();
-                Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
-                    cells,
-                }
-            }
-            Op::FormatRange { sheet, range, look } => {
-                let [top, left, bottom, right] =
-                    grid_range(range).ok_or_else(|| bad_name(range))?;
-                let cells = (top..=bottom)
-                    .flat_map(|row| (left..=right).map(move |column| (row, column)))
-                    .map(|(row, column)| CellChange {
-                        row,
-                        column,
-                        look: Some(look.clone()),
-                        ..CellChange::default()
-                    })
-                    .collect();
-                Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
-                    cells,
-                }
-            }
+            Op::ClearRange { sheet, range } => Change::Clear {
+                sheet: sheet_named(model, sheet)?.id.clone(),
+                range: grid_range(range).ok_or_else(|| bad_name(range))?,
+            },
+            Op::FormatRange { sheet, range, look } => Change::Format {
+                sheet: sheet_named(model, sheet)?.id.clone(),
+                range: grid_range(range).ok_or_else(|| bad_name(range))?,
+                look: look.clone(),
+            },
             Op::InsertRows { sheet, at, count } => Change::Rows {
                 sheet: sheet_named(model, sheet)?.id.clone(),
                 at: *at,
