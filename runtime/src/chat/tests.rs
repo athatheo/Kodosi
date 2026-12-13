@@ -1077,6 +1077,49 @@ fn codex_recovers_replies_between_live_commands_without_reordering_them() {
 }
 
 #[test]
+fn codex_joining_in_a_reply_receives_the_rest_and_the_completed_commands_in_order() {
+    let mut play = Play::codex(&[], &[]);
+    let tag = format!("history:{}", play.chat.destination());
+    let reply = |text| json!({"id":"a","type":"agentMessage","text":text});
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[{
+        "id":"work","status":"inProgress","items":[
+            {"id":"run","type":"commandExecution","command":"ls","status":"inProgress"},
+            reply("Two ")
+        ]
+    }]}}));
+    codex_note(
+        &mut play,
+        "item/agentMessage/delta",
+        json!({"turnId":"work","itemId":"a","delta":"files"}),
+    );
+    assert_eq!(play.answers(), ["Two files"]);
+    let row = play.view.items.last().unwrap().id.clone();
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{
+            "id":"work","status":"completed","items":[
+                {"id":"run","type":"commandExecution","command":"ls","status":"completed","aggregatedOutput":"a b"},
+                {"id":"check","type":"commandExecution","command":"pwd","status":"completed"},
+                reply("Two files.")
+            ]
+        }}),
+    );
+    assert_eq!(play.answers(), ["Two files."]);
+    assert_eq!(play.view.items[2].id, row);
+    assert_eq!(play.tools().len(), 2);
+    assert!(
+        play.tools()
+            .iter()
+            .all(|tool| tool.state == ToolState::Done)
+    );
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Command {output,..}) if output == "a b")
+    );
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+}
+
+#[test]
 fn codex_offers_only_a_completed_proposal_from_the_still_active_history_turn() {
     for active in [true, false] {
         let mut play = Play::codex(&[], &[]);
@@ -2108,12 +2151,13 @@ fn copilot_follows_a_background_helper_until_the_worker_finishes() {
     ));
     assert_eq!(play.view.helpers[0].said, "Checked.");
     assert!(play.answers().is_empty());
-    play.take(&json!({"k":"event","type":"session.idle"}));
-    assert_eq!(play.view.helpers.len(), 1);
     play.take(&read("three"));
     play.take(
         &json!({"k":"ask","ask":"ask-helper","request":{"toolCallId":"three","kind":"read"}}),
     );
+    play.take(&json!({"k":"event","type":"assistant.idle"}));
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.view.helpers.len(), 1);
     assert_eq!(play.view.asks.len(), 1);
     play.take(&event("subagent.failed", json!({"toolCallId":"launch"})));
     assert!(play.view.asks.is_empty());
@@ -2121,6 +2165,30 @@ fn copilot_follows_a_background_helper_until_the_worker_finishes() {
     assert_eq!(play.tools()[0].state, ToolState::Failed);
     play.take(&json!({"k":"event","type":"tool.execution_complete","data":{"toolCallId":"launch","success":true}}));
     assert_eq!(play.tools()[0].state, ToolState::Failed);
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(play.view.state, ChatState::Idle);
+}
+
+#[test]
+fn copilot_accepts_the_next_prompt_while_an_attached_shell_finishes() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"work"}}));
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"cmd","toolName":"bash","arguments":{"command":"ls"}
+    }}));
+    play.take(&json!({"k":"event","type":"assistant.idle"}));
+    assert_eq!(play.view.state, ChatState::Idle);
+    assert_eq!(play.view.facts.background, 1);
+    play.take(&json!({"k":"event","type":"tool.shell_output","data":{"toolCallId":"cmd","text":"file.txt"}}));
+    play.take(&json!({"k":"event","type":"tool.execution_complete","data":{"toolCallId":"cmd","success":true}}));
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    assert_eq!(play.view.facts.background, 0);
+    assert_eq!(play.tools()[0].state, ToolState::Done);
+    assert!(
+        matches!(&play.tools()[0].detail, Some(ToolDetail::Command {output,..}) if output == "file.txt")
+    );
+    assert_eq!(play.ends(), [TurnEnd::Done]);
 }
 
 #[test]
@@ -2580,11 +2648,18 @@ fn codex_replaces_the_proposed_change_with_the_actual_file() {
     };
     codex_note(&mut play, "item/started", change("draft", "inProgress"));
     let row = play.view.items.last().unwrap().id.clone();
+    let update =
+        json!({"itemId":"edit","changes":change("revised","inProgress")["item"]["changes"]});
+    codex_note(&mut play, "item/fileChange/patchUpdated", update.clone());
+    assert!(
+        matches!(&play.tools()[0].detail,Some(ToolDetail::Change{lines,..}) if lines[0].text=="revised")
+    );
     codex_note(
         &mut play,
         "item/completed",
         change("saved\ncontents\n", "completed"),
     );
+    codex_note(&mut play, "item/fileChange/patchUpdated", update);
     assert_eq!(play.view.items.last().unwrap().id, row);
     assert_eq!(play.tools().len(), 1);
     let tool = play.tools()[0];
@@ -4351,11 +4426,11 @@ fn claude_keeps_the_starting_prompt_identifiable_until_it_reads_or_returns_it() 
     assert!(play.chat.queued()[0].starting);
     play.take(
         &json!({"k":"row", "door":"prompt", "origin":{"kind":"plugin","asUser":true},
-        "uuid":"one", "content":[{"type":"text","text":"rewritten first"}]}),
+        "uuid":"one", "content":[{"type":"text","text":"rewritten"},{"type":"image"},{"type":"text","text":"first"}]}),
     );
     assert_eq!(play.chat.items()[0].id, first);
     assert!(matches!(&play.chat.items()[0].body,
-        ChatBody::Person { text, by, .. } if text == "rewritten first" && *by == Some(sam())));
+        ChatBody::Person { text, by, pictures, .. } if text == "rewritten\nfirst" && pictures.len() == 1 && *by == Some(sam())));
     assert_eq!(play.chat.queued()[0].id, second);
     assert!(!play.chat.queued()[0].starting);
 

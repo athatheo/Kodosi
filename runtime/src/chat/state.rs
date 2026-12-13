@@ -157,6 +157,12 @@ pub(super) struct History<'a> {
 }
 
 impl History<'_> {
+    pub(super) fn before(&mut self, id: &str) {
+        if let Some(index) = self.live.iter().position(|item| item.id == id) {
+            self.gaps.push((None, index));
+        }
+    }
+
     pub(super) fn after(&mut self, id: &str) {
         let last = self.gaps.last().map_or(0, |(_, index)| *index);
         if let Some(offset) = self.live[last..].iter().position(|item| item.id == id) {

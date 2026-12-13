@@ -682,14 +682,7 @@ impl Codex {
                     return Vec::new();
                 }
                 self.last_ended = words(turn, "id");
-                // The observer can join after item/started or miss the last item/completed.
-                // Codex may include only the final answer in this list.
-                for item in list(turn, "items") {
-                    match text(item, "type") {
-                        "reasoning" | "agentMessage" | "plan" => self.item(chat, item, at, true),
-                        _ => {}
-                    }
-                }
+                self.completed_items(chat, turn, at);
                 let closed = self.end_turn(chat, turn, at);
                 let (steering, handed) = std::mem::take(&mut self.handed)
                     .into_iter()
@@ -738,6 +731,31 @@ impl Codex {
                 self.item(chat, &params["item"], at, true)
             }
             "item/reasoning/summaryTextDelta" if current => self.summary_delta(chat, params, at),
+            "item/fileChange/patchUpdated" if current => {
+                let id = text(params, "itemId");
+                if id.is_empty() || id.len() > MOST_TARGET {
+                    return Vec::new();
+                }
+                let known = self.items.get(id);
+                // Keep the exact proposal the user is being asked to approve.
+                if known.is_none_or(|row| {
+                    chat.tool(row).is_some_and(|tool| {
+                        tool.state == ToolState::Running
+                            && matches!(tool.kind, ToolKind::Edit | ToolKind::Write)
+                    })
+                }) && let Some(tool) = change(params, &Places::of(chat))
+                {
+                    let body = ChatBody::Tool {
+                        tool: Box::new(tool),
+                    };
+                    if let Some(row) = known {
+                        chat.put(row, body);
+                    } else {
+                        let row = chat.push(at, body);
+                        remember(&mut self.items, chat, id, row);
+                    }
+                }
+            }
             "item/mcpToolCall/progress" => {
                 if let Some(id) = self.items.get(text(params, "itemId")) {
                     chat.mcp_progress(id, text(params, "message"));
@@ -804,6 +822,50 @@ impl Codex {
             turn.observe_pause(method, params);
         }
         Vec::new()
+    }
+
+    // A turn summary normally contains just the answer. A fuller page can
+    // fill holes between live rows and finish tools that missed their result.
+    fn completed_items(&mut self, chat: &mut Chat, turn: &Value, at: u64) {
+        let mut missing = Vec::new();
+        for item in list(turn, "items") {
+            let kind = text(item, "type");
+            let Some(shown) = self.items.get(text(item, "id")) else {
+                // Queued prompts and compaction notices have their own lifetimes.
+                if !matches!(
+                    kind,
+                    "userMessage" | "contextCompaction" | "subAgentActivity"
+                ) {
+                    missing.push(item);
+                }
+                continue;
+            };
+            let finish = matches!(kind, "agentMessage" | "reasoning" | "plan")
+                || (text(item, "status") != "inProgress"
+                    && chat.tool(shown).is_some_and(|tool| tool.state.is_open()));
+            if !missing.is_empty() && chat.body(shown).is_some() {
+                let mut prior = Self::default();
+                let rows = missing.drain(..);
+                chat.restore_history(|history| {
+                    history.before(shown);
+                    for row in rows {
+                        prior.item(&mut history.chat, row, at, true);
+                    }
+                });
+                if prior.plan.is_some() {
+                    self.plan = prior.plan.take();
+                }
+                self.adopt_history(chat, prior);
+            }
+            // Replaying a finished tool can duplicate pictures or overwrite
+            // more detailed output with a summary.
+            if finish {
+                self.item(chat, item, at, true);
+            }
+        }
+        for item in missing {
+            self.item(chat, item, at, true);
+        }
     }
 
     fn message(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
@@ -1625,14 +1687,21 @@ impl Codex {
                     .unwrap_or_default()
                     .saturating_mul(1000);
                 let mut overlap = false;
-                for item in list(turn, "items") {
+                let mut items = list(turn, "items").peekable();
+                while let Some(item) = items.next() {
                     if let Some(shown) = self.items.get(text(item, "id")) {
                         history.after(shown);
                         overlap = true;
                         continue;
                     }
                     let at = item["startedAtMs"].as_u64().unwrap_or(at);
-                    let done = !active || text(item, "status") != "inProgress";
+                    // Text items have no status. A partial reply at the end
+                    // of an active page must still accept deltas and the final text.
+                    let streaming = current
+                        && items.peek().is_none()
+                        && item["completedAtMs"].is_null()
+                        && matches!(text(item, "type"), "agentMessage" | "reasoning");
+                    let done = !streaming && (!active || text(item, "status") != "inProgress");
                     prior.item(&mut history.chat, item, at, done);
                 }
                 if overlap
@@ -1666,8 +1735,12 @@ impl Codex {
         // A completed plan item can already be in the active turn when
         // we join. Its live completion may contain no items at all.
         if current && self.plan.is_none() {
-            self.plan = prior.plan;
+            self.plan = prior.plan.take();
         }
+        self.adopt_history(chat, prior);
+    }
+
+    fn adopt_history(&mut self, chat: &mut Chat, prior: Self) {
         self.restore_children(chat, prior.children);
         for (id, shown) in prior.items {
             remember(&mut self.items, chat, &id, shown);

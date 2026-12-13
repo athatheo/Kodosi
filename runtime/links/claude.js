@@ -1,4 +1,4 @@
-import { MOST_BATCH, brief, display, nextBatch, optional } from './chat.mjs'
+import { MOST_BATCH, brief, display, mcpInput, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -127,12 +127,7 @@ function settled($) {
 
 function toolInput(name, input) {
   if (typeof name !== 'string' || !name.startsWith('mcp__')) return brief(input)
-  const out = {}
-  for (const key of ['query', 'pattern', 'path', 'filename', 'owner', 'repo', 'name', 'title', 'url']) {
-    const value = input?.[key]
-    if (typeof value === 'string' && (key !== 'url' || value.length <= 2048)) out[key] = display(value, key === 'url' ? 2048 : 400)
-  }
-  return out
+  return mcpInput(input)
 }
 
 function source(hit) {
