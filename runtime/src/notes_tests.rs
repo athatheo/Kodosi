@@ -402,7 +402,11 @@ async fn a_notebook_stays_open_after_sign_out_and_sends_what_it_took_at_the_next
     let server = NotesServer::start().await;
     let mut mac = Device::sign_in(&server).await;
     mac.write("Finish the total").await;
-    until("the server has the note", || server.versions() == [1]).await;
+    // A server write can precede its acknowledgment on this device. The next
+    // edit switches unsent from false to true only after both have happened.
+    mac.hear(|frame| frame["type"] == "sync" && frame["unsent"] == false)
+        .await;
+    assert_eq!(server.versions(), [1]);
 
     let open = mac.notebook.state();
     mac.signed_out();
@@ -421,6 +425,35 @@ async fn a_notebook_stays_open_after_sign_out_and_sends_what_it_took_at_the_next
         .hear(|frame| frame["type"] == "sync" && frame["unsent"] == false)
         .await;
     assert_eq!(sent["reach"], "synced");
+}
+
+#[tokio::test]
+async fn signing_out_between_a_write_and_its_reply_keeps_the_following_edit() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in(&server).await;
+    let reply = server.hold_next_write_reply();
+    mac.write("Finish the total").await;
+    until("the server has the first edit", || server.versions() == [1]).await;
+
+    mac.signed_out();
+    let book = mac.book().await;
+    assert_eq!(book["reach"], "signIn");
+    assert_eq!(book["unsent"], true);
+    let final_text = "Finish the total\n[ ] Ask Leo";
+    mac.write(final_text).await;
+    // An already unsent notebook stays unsent without a second notification.
+    assert_eq!(mac.book().await["unsent"], true);
+    assert_eq!(server.versions(), [1]);
+    let _ = reply.send(());
+
+    mac.signed_in(&server);
+    mac.hear(|frame| frame["type"] == "sync" && frame["unsent"] == false)
+        .await;
+    assert_eq!(server.versions(), [2]);
+    assert_eq!(mac.text().await, final_text);
+
+    let mut phone = Device::sign_in(&server).await;
+    until_text("the phone has both edits", &mut phone, final_text).await;
 }
 
 #[tokio::test]

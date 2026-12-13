@@ -4,6 +4,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -34,6 +35,7 @@ struct State {
     key_states: Vec<Value>,
     items: Vec<Value>,
     sequence: u64,
+    hold_write_reply: Option<oneshot::Receiver<()>>,
     conflicts: usize,
     full: bool,
     refused_as_full: usize,
@@ -254,8 +256,20 @@ impl NotesServer {
                     let mut line = head.lines().next().unwrap().split(' ');
                     let (method, target) = (line.next().unwrap(), line.next().unwrap());
                     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-                    let (status, answer) =
-                        server.state().answer(&server, method, path, query, &body);
+                    let (status, answer, hold) = {
+                        let mut state = server.state();
+                        let before = state.sequence;
+                        let (status, answer) = state.answer(&server, method, path, query, &body);
+                        let hold = if state.sequence != before {
+                            state.hold_write_reply.take()
+                        } else {
+                            None
+                        };
+                        (status, answer, hold)
+                    };
+                    if let Some(hold) = hold {
+                        drop(hold.await);
+                    }
                     let answer = if answer.is_null() {
                         String::new()
                     } else {
@@ -332,6 +346,12 @@ impl NotesServer {
             .iter()
             .map(|item| item["version"].as_u64().unwrap())
             .collect()
+    }
+
+    pub(crate) fn hold_next_write_reply(&self) -> oneshot::Sender<()> {
+        let (release, hold) = oneshot::channel();
+        self.kept.state().hold_write_reply = Some(hold);
+        release
     }
 
     pub(crate) fn made(&self) -> usize {
