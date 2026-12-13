@@ -87,6 +87,7 @@ enum Follows {
     #[default]
     No,
     Asked,
+    RetryAfterReply,
     Yes,
 }
 
@@ -267,7 +268,13 @@ impl Codex {
                     // Live events may already have delivered part of this page.
                     self.request_history(chat, name);
                 }
-                None => self.follows = Follows::No,
+                None => {
+                    let retry = self.follows == Follows::RetryAfterReply;
+                    self.follows = Follows::No;
+                    if retry {
+                        self.follow();
+                    }
+                }
             },
             ("history", result) if chat.destination() == name => {
                 let by = std::mem::take(&mut self.reverted_by);
@@ -530,6 +537,17 @@ impl Codex {
         self.held = false;
     }
 
+    // Codex can announce a new thread before its first turn is on disk.
+    // If activity changes while resume is pending, keep that signal until
+    // the reply. A successful resume already requests the missed history.
+    fn activity_changed(&mut self) {
+        match self.follows {
+            Follows::No => self.follow(),
+            Follows::Asked => self.follows = Follows::RetryAfterReply,
+            Follows::RetryAfterReply | Follows::Yes => {}
+        }
+    }
+
     fn follow(&mut self) {
         let (Follows::No, Some(thread)) = (self.follows, self.thread.clone()) else {
             return;
@@ -625,10 +643,15 @@ impl Codex {
             }
             "thread/status/changed" => match text(&params["status"], "type") {
                 "active" => {
+                    if self.turn.is_none() || self.follows == Follows::No {
+                        self.activity_changed();
+                    }
                     self.turn.get_or_insert_default();
-                    self.follow();
                 }
-                // Before `thread/resume` succeeds, no `turn/completed` arrives to end the turn.
+                // A short first turn can finish before the observer attaches.
+                "idle" if self.follows != Follows::Yes && self.turn.take().is_some() => {
+                    self.activity_changed();
+                }
                 _ if self.follows != Follows::Yes => self.turn = None,
                 _ => {}
             },
@@ -1142,7 +1165,7 @@ impl Codex {
                 } else {
                     previous.cloned().unwrap_or_else(|| command(item, places))
                 };
-                end(&mut tool, item);
+                end(&mut tool, item, done);
                 if previous.is_some_and(|old| old.state == ToolState::Stopped) {
                     tool.state = ToolState::Stopped;
                 }
@@ -1156,13 +1179,10 @@ impl Codex {
                     Some(chat.push(at, body))
                 }
             }
-            (kind, None) => other(kind, item, places).map(|mut tool| {
+            (kind, None) => other(kind, item, places, done).map(|mut tool| {
                 let (looked_at, for_person) = pictures_of(kind, item);
                 tool.pictures = looked_at;
                 tool.detail = detail;
-                if done && kind == "webSearch" {
-                    tool.state = ToolState::Done;
-                }
                 let shown = chat.push(
                     at,
                     ChatBody::Tool {
@@ -1175,14 +1195,13 @@ impl Codex {
                 shown
             }),
             (kind, Some(shown)) if done => {
-                let state = if kind == "webSearch" {
-                    ToolState::Done
-                } else {
-                    state_of(item)
-                };
+                let state = state_of(item, done);
                 let (looked_at, for_person) = pictures_of(kind, item);
                 chat.change_tool(&shown, |tool| {
                     tool.state = state;
+                    if kind == "webSearch" && !text(item, "query").is_empty() {
+                        start_of(text(item, "query"), MOST_TARGET).clone_into(&mut tool.target);
+                    }
                     if let Some(detail) = detail {
                         tool.detail = Some(detail);
                     }
@@ -2071,8 +2090,8 @@ fn limits(chat: &mut Chat, result: &Value) {
     }
 }
 
-fn end(tool: &mut ChatTool, item: &Value) {
-    tool.state = state_of(item);
+fn end(tool: &mut ChatTool, item: &Value, done: bool) {
+    tool.state = state_of(item, done);
     if let Some(ToolDetail::Command {
         output, background, ..
     }) = &mut tool.detail
@@ -2084,12 +2103,14 @@ fn end(tool: &mut ChatTool, item: &Value) {
     }
 }
 
-fn state_of(item: &Value) -> ToolState {
+fn state_of(item: &Value, done: bool) -> ToolState {
     match text(item, "status") {
         "completed" => ToolState::Done,
         "failed" => ToolState::Failed,
         "declined" => ToolState::Denied,
         "interrupted" => ToolState::Stopped,
+        // These two Codex items have no status field, even in history.
+        "" if done && matches!(text(item, "type"), "webSearch" | "imageView") => ToolState::Done,
         _ => ToolState::Running,
     }
 }
@@ -2255,7 +2276,7 @@ fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
     );
 }
 
-fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
+fn other(kind: &str, item: &Value, places: &Places, done: bool) -> Option<ChatTool> {
     let (shown, subject) = match kind {
         "webSearch" => (ToolKind::Web, words(item, "query")),
         DELEGATION => (ToolKind::Agent, words(item, "prompt")),
@@ -2270,7 +2291,7 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
     Some(ChatTool {
         name: kind.to_owned(),
         kind: shown,
-        state: state_of(item),
+        state: state_of(item, done),
         target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
         pictures: Vec::new(),
