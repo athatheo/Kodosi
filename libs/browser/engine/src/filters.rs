@@ -7,7 +7,7 @@ use std::{
 
 use adblock::{
     Engine,
-    lists::{FilterSet, ParseOptions},
+    lists::{FilterSet, ParseOptions, RuleTypes},
     request::Request as Asked,
 };
 use cef::*;
@@ -58,15 +58,25 @@ pub(crate) fn load() {
             let Ok(lists) = fs::read_dir(folder) else {
                 return;
             };
-            let mut set = FilterSet::new(false);
-            for list in lists.flatten() {
-                if let Ok(text) = fs::read_to_string(list.path()) {
-                    set.add_filter_list(text, ParseOptions::default());
-                }
-            }
-            drop(FILTERS.set(Engine::new_with_filter_set(set)));
+            let texts = lists
+                .flatten()
+                .filter_map(|list| fs::read_to_string(list.path()).ok());
+            drop(FILTERS.set(network_filters(texts)));
         });
     drop(started);
+}
+
+fn network_filters(lists: impl IntoIterator<Item = String>) -> Engine {
+    // CEF only asks us to cancel requests. No renderer consumes cosmetic selectors.
+    let options = ParseOptions {
+        rule_types: RuleTypes::NetworkOnly,
+        ..Default::default()
+    };
+    let mut set = FilterSet::new(false);
+    for text in lists {
+        set.add_filter_list(text, options);
+    }
+    Engine::new_with_filter_set(set)
 }
 
 fn folder() -> Option<PathBuf> {
@@ -122,19 +132,15 @@ fn allows_page(page: &str) -> bool {
     if !config.enabled {
         return true;
     }
-    page_host(page).is_some_and(|host| config.excluded.contains(&host))
-}
-
-fn blocks(page: &str, url: &str, resource: ResourceType, method: &str) -> bool {
-    let (Some(filters), Some(kind)) = (FILTERS.get(), kind(resource)) else {
-        return false;
-    };
-    Asked::new(url, page, kind, method)
-        .is_ok_and(|asked| filters.check_network_request(&asked).should_block())
+    !config.excluded.is_empty()
+        && page_host(page).is_some_and(|host| config.excluded.contains(&host))
 }
 
 pub(crate) fn blocks_request(browser: Option<&mut Browser>, request: Option<&mut Request>) -> bool {
-    let (Some(browser), Some(request)) = (browser, request) else {
+    let (Some(browser), Some(request), Some(filters)) = (browser, request, FILTERS.get()) else {
+        return false;
+    };
+    let Some(kind) = kind(request.resource_type()) else {
         return false;
     };
     let page = browser
@@ -145,7 +151,8 @@ pub(crate) fn blocks_request(browser: Option<&mut Browser>, request: Option<&mut
     }
     let url = CefString::from(&request.url()).to_string();
     let method = CefString::from(&request.method()).to_string();
-    let blocked = blocks(&page, &url, request.resource_type(), &method);
+    let blocked = Asked::new(&url, &page, kind, &method)
+        .is_ok_and(|asked| filters.check_network_request(&asked).should_block());
     if blocked {
         record_blocked(i64::from(browser.identifier()));
         crate::engine::blocked_soon();
@@ -170,5 +177,32 @@ wrap_resource_request_handler! {
         ) -> ReturnValue {
             ReturnValue::CANCEL
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_filters_respect_exceptions_across_lists_without_building_cosmetic_rules() {
+        let filters = network_filters([
+            "||ads.example^$script\nreader.example##.sponsored".to_owned(),
+            "@@||ads.example/player.js$script,domain=reader.example".to_owned(),
+        ]);
+        let page = "https://reader.example/story";
+        let blocks = |url, kind| {
+            let request = Asked::new(url, page, kind, "GET").unwrap();
+            filters.check_network_request(&request).should_block()
+        };
+        assert!(blocks("https://ads.example/tracker.js", "script"));
+        assert!(!blocks("https://ads.example/player.js", "script"));
+        assert!(!blocks("https://ads.example/image.jpg", "image"));
+        assert!(
+            filters
+                .url_cosmetic_resources(page)
+                .hide_selectors
+                .is_empty()
+        );
     }
 }

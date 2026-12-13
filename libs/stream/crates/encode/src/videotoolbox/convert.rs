@@ -1,4 +1,7 @@
-use std::ptr::{self, NonNull};
+use std::{
+    ptr::{self, NonNull},
+    sync::{Mutex, PoisonError},
+};
 
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
@@ -54,11 +57,12 @@ kernel void nv12(texture2d<float, access::read> picture [[texture(0)]],
 
 type Device = ProtocolObject<dyn MTLDevice>;
 type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
+type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
 
 pub(super) struct Converter {
     device: Retained<Device>,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
-    pipeline: Retained<ProtocolObject<dyn MTLComputePipelineState>>,
+    pipeline: Pipeline,
     pictures: Option<Pool>,
     staging: Option<Pool>,
 }
@@ -143,19 +147,39 @@ fn kept(
     pool.as_ref().ok_or_else(|| "no picture pool".to_owned())
 }
 
+fn colour_pipeline() -> Result<Pipeline, String> {
+    // Preview and live encoders can start together. Cache the compiled shader
+    // and its device, never a stream's queue, textures or pixel buffers.
+    static PIPELINE: Mutex<Option<Pipeline>> = Mutex::new(None);
+    let mut cached = PIPELINE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(pipeline) = cached.as_ref() {
+        return Ok(pipeline.clone());
+    }
+    let device = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+    let library = device
+        .newLibraryWithSource_options_error(&NSString::from_str(KERNEL), None)
+        .map_err(|problem| format!("the colour shader did not compile: {problem}"))?;
+    let function = library
+        .newFunctionWithName(&NSString::from_str("nv12"))
+        .ok_or("no colour shader")?;
+    let pipeline = device
+        .newComputePipelineStateWithFunction_error(&function)
+        .map_err(|problem| format!("no colour pipeline: {problem}"))?;
+    if !device.isRemovable() {
+        *cached = Some(pipeline.clone());
+    }
+    Ok(pipeline)
+}
+
 impl Converter {
+    pub(super) fn prepare() {
+        drop(colour_pipeline());
+    }
+
     pub(super) fn new() -> Result<Self, String> {
-        let device = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+        let pipeline = colour_pipeline()?;
+        let device = pipeline.device();
         let queue = device.newCommandQueue().ok_or("no Metal queue")?;
-        let library = device
-            .newLibraryWithSource_options_error(&NSString::from_str(KERNEL), None)
-            .map_err(|problem| format!("the colour shader did not compile: {problem}"))?;
-        let function = library
-            .newFunctionWithName(&NSString::from_str("nv12"))
-            .ok_or("no colour shader")?;
-        let pipeline = device
-            .newComputePipelineStateWithFunction_error(&function)
-            .map_err(|problem| format!("no colour pipeline: {problem}"))?;
         Ok(Self {
             device,
             queue,
@@ -307,5 +331,25 @@ fn tag(picture: &CVBuffer) {
         ] {
             picture.set_attachment(key, value, CVAttachmentMode::ShouldPropagate);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_and_live_video_reuse_the_shader_but_keep_independent_work() {
+        objc2::rc::autoreleasepool(|_| {
+            let mut preview = Converter::new().unwrap();
+            let mut live = Converter::new().unwrap();
+            if !preview.device.isRemovable() {
+                assert!(ptr::eq(&*preview.pipeline, &*live.pipeline));
+            }
+            assert!(!ptr::eq(&*preview.queue, &*live.queue));
+            let still = preview.pixels(&[0; 256], 8, 8, 32).unwrap();
+            let frame = live.pixels(&[255; 256], 8, 8, 32).unwrap();
+            assert!(!ptr::eq(&*still, &*frame));
+        });
     }
 }
