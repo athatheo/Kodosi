@@ -15,8 +15,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQuickWindow>
-#include <QSGImageNode>
-#include <QSGOpacityNode>
 #include <QThreadPool>
 #include <QTimer>
 
@@ -37,22 +35,6 @@ constexpr qsizetype mostTyped = 16 * 1024;
 constexpr int mostWaitingStates = 64;
 constexpr qsizetype mostWaitingStateBytes = 8 * 1024 * 1024;
 constexpr qsizetype mostKeptBytes = 64 * 1024 * 1024;
-
-// This node lives on the render thread. A resize or a transition to
-// resting changes its geometry or opacity without uploading the page again.
-class BrowserNode final : public QSGOpacityNode {
-public:
-    explicit BrowserNode(QSGImageNode* image)
-        : page(image)
-    {
-        page->setOwnsTexture(true);
-        page->setFiltering(QSGTexture::Linear);
-        appendChildNode(page);
-    }
-
-    QSGImageNode* const page;
-    qint64 picture = 0;
-};
 
 int viewerModifiers(int modifiers)
 {
@@ -107,6 +89,13 @@ public:
 
     void hand(QByteArrayView message) noexcept override
     {
+        // Each wake reads the newest complete page. Keep motion out of the
+        // queue of state changes even while the GUI thread is busy.
+        if (message == QByteArrayView(R"({"paint":true})")) {
+            if (!m_paintPending.exchange(true))
+                emit layerReady();
+            return;
+        }
         if (m_behind.load())
             return;
         if (const auto waiting = m_waitingStates.load(); waiting >= mostWaitingStates
@@ -160,6 +149,7 @@ public:
     }
 
     void caughtUp() { m_behind = false; }
+    void readingLayer() { m_paintPending = false; }
 
     bool tookState(quint64 generation, qsizetype bytes)
     {
@@ -171,6 +161,7 @@ public:
 signals:
     void received(quint64 generation, const QByteArray& message);
     void pictureReady();
+    void layerReady();
     void soundReady(quint32 stream);
     void fellBehind();
 
@@ -209,6 +200,7 @@ private:
     Shown m_shown;
     bool m_pictured = false;
     std::atomic<bool> m_behind { false };
+    std::atomic<bool> m_paintPending { false };
     std::atomic<int> m_waitingStates { 0 };
     std::atomic<qsizetype> m_waitingStateBytes { 0 };
     std::atomic<quint64> m_stateGeneration { 0 };
@@ -313,9 +305,10 @@ StreamVideo::StreamVideo(const QString& key, QQuickItem* parent)
     connect(m_stream.get(), &VideoStream::soundReady, this, &StreamVideo::soundReady, Qt::QueuedConnection);
     connect(m_stream.get(), &VideoStream::fellBehind, this, &StreamVideo::fellBehind, Qt::QueuedConnection);
     if (m_key == QStringLiteral("browser")) {
-        m_layerPoll.setTimerType(Qt::PreciseTimer);
-        m_layerPoll.setInterval(16);
-        connect(&m_layerPoll, &QTimer::timeout, this, &StreamVideo::paintLayer);
+        connect(m_stream.get(), &VideoStream::layerReady, this, [this] {
+            m_stream->readingLayer();
+            paintLayer();
+        }, Qt::QueuedConnection);
         m_layerDeadline.setSingleShot(true);
         m_layerDeadline.setInterval(1500);
         connect(&m_layerDeadline, &QTimer::timeout, this, [this] {
@@ -395,6 +388,7 @@ void StreamVideo::forgetTerminal()
     m_tookUp = false;
     if (m_frame || !m_pixels.isNull()) {
         m_pixels = {};
+        m_changedRows = {};
         m_frame.reset();
         update();
     }
@@ -559,7 +553,6 @@ void StreamVideo::stopWatching()
 void StreamVideo::stopLayer()
 {
     m_layerDeadline.stop();
-    m_layerPoll.stop();
     m_layer.reset();
     m_layerRevision.reset();
 }
@@ -585,29 +578,26 @@ void StreamVideo::layerState(const QJsonObject& state)
     if (!m_layerDeadline.isActive())
         m_layerDeadline.start();
     if (!m_layer) {
-        m_layerPoll.stop();
         m_layerRevision.reset();
         return;
     }
     m_layerRevision = static_cast<quint32>(revision);
-    if (!m_layerPoll.isActive())
-        m_layerPoll.start();
     paintLayer();
 }
 
 void StreamVideo::paintLayer()
 {
     // CanvasBrowser makes the item visible only after its first picture.
-    // The view's active binding stops the feed and its timer in pause().
+    // The view's active binding stops the feed in pause().
     if (!m_layer)
         return;
-    auto image = m_layer->next();
-    if (image.isNull())
+    const auto changed = m_layer->read(m_pixels);
+    if (changed.isEmpty())
         return;
     m_layerDeadline.stop();
     m_frame.reset();
     m_region.reset();
-    m_pixels = std::move(image);
+    m_changedRows = (m_changedRows | changed) & m_pixels.rect();
     m_live = true;
     update();
     restate();
@@ -619,6 +609,7 @@ void StreamVideo::showPicture()
     if (picture.frame) {
         stopLayer();
         m_pixels = {};
+        m_changedRows = {};
         const bool moved = picture.region != m_region;
         m_frame = std::move(picture.frame);
         m_region = picture.region;
@@ -855,28 +846,8 @@ QRectF StreamVideo::pictureRect() const
 
 QSGNode* StreamVideo::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {
-    if (!m_pixels.isNull() && window()) {
-        auto* browser = dynamic_cast<BrowserNode*>(node);
-        if (!browser) {
-            delete node;
-            auto* image = window()->createImageNode();
-            if (!image)
-                return nullptr;
-            browser = new BrowserNode(image);
-        }
-        if (browser->picture != m_pixels.cacheKey()) {
-            auto* texture = window()->createTextureFromImage(m_pixels);
-            if (!texture) {
-                delete browser;
-                return nullptr;
-            }
-            browser->page->setTexture(texture);
-            browser->picture = m_pixels.cacheKey();
-        }
-        browser->page->setRect(pictureRect());
-        browser->setOpacity(1.0 - 0.5 * m_rest);
-        return browser;
-    }
+    if (!m_pixels.isNull() && window())
+        return BrowserSurface::draw(*window(), node, m_pixels, std::exchange(m_changedRows, {}), pictureRect(), 1.0 - 0.5 * m_rest);
     auto* video = dynamic_cast<VideoNode*>(node);
     if (!video)
         delete node;

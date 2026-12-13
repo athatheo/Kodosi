@@ -69,13 +69,13 @@ impl Layer {
         }
         if let Some(surface) = self.surface.as_mut() {
             surface.paint(pixels, rows);
-            if changed {
-                self.link.send(&FromEngine::Layer {
-                    window: self.window,
-                    context: surface.mapping.context(),
-                    revision: surface.revision,
-                });
-            }
+            // Send after the release store. The link keeps only the latest
+            // notification per window, including a resize that overtakes it.
+            self.link.send(&FromEngine::Layer {
+                window: self.window,
+                context: surface.mapping.context(),
+                revision: surface.revision,
+            });
         }
     }
 }
@@ -90,9 +90,12 @@ struct Header {
     height: u16,
     revision: u32,
     generation: AtomicU32,
+    // Start (low 16 bits) and exclusive end of this paint, per slot. A
+    // viewer that misses a generation reads the entire published slot.
+    rows: [AtomicU32; 2],
 }
 
-const _: () = assert!(size_of::<Header>() == 16);
+const _: () = assert!(size_of::<Header>() == 24);
 
 // File descriptors and handles can be reused by a different window before
 // Qt opens them. Give each allocation a distinct identity in this process.
@@ -122,11 +125,12 @@ impl Surface {
         // SAFETY: a new page-aligned mapping has room for the header and both slots.
         unsafe {
             mapping.view.cast::<Header>().as_ptr().write(Header {
-                magic: u32::from_le_bytes(*b"KBG2"),
+                magic: u32::from_le_bytes(*b"KBG3"),
                 width: width as u16,
                 height: height as u16,
                 revision,
                 generation: AtomicU32::new(0),
+                rows: [const { AtomicU32::new(0) }; 2],
             })
         };
         Ok(Self {
@@ -143,7 +147,8 @@ impl Surface {
         // SAFETY: the header remains initialized and mapped for the lifetime of self.
         let header = unsafe { self.mapping.view.cast::<Header>().as_ref() };
         let generation = header.generation.load(Ordering::Relaxed).wrapping_add(1);
-        let start = size_of::<Header>() + (generation as usize & 1) * bytes;
+        let slot = generation as usize & 1;
+        let start = size_of::<Header>() + slot * bytes;
         // The inactive slot is two paints behind. Both slots must get a full
         // picture after a resize, tab switch or skipped paint.
         let height = self.size.1;
@@ -154,18 +159,29 @@ impl Surface {
         };
         let prior = self.previous.replace(changed.clone()).unwrap_or(0..height);
         let stride = self.size.0 * 4;
-        let first = changed.start.min(prior.start) * stride;
-        let last = changed.end.max(prior.end) * stride;
-        let source = &pixels[first..last];
-        // SAFETY: the checked slice has the same offsets in the inactive
-        // slot. The CEF UI thread is its only writer.
-        unsafe {
-            self.mapping
-                .view
-                .as_ptr()
-                .add(start + first)
-                .copy_from_nonoverlapping(source.as_ptr(), source.len())
+        let copy = |first: usize, end: usize| {
+            let offset = first * stride;
+            let source = &pixels[offset..end * stride];
+            // SAFETY: the checked slice has the same offsets in the inactive
+            // slot. The CEF UI thread is its only writer.
+            unsafe {
+                self.mapping
+                    .view
+                    .as_ptr()
+                    .add(start + offset)
+                    .copy_from_nonoverlapping(source.as_ptr(), source.len())
+            }
         };
+        if prior.end < changed.start || changed.end < prior.start {
+            copy(prior.start, prior.end);
+            copy(changed.start, changed.end);
+        } else {
+            copy(prior.start.min(changed.start), prior.end.max(changed.end));
+        }
+        header.rows[slot].store(
+            (changed.start | (changed.end << 16)) as u32,
+            Ordering::Relaxed,
+        );
         header.generation.store(generation, Ordering::Release);
     }
 }
@@ -295,6 +311,7 @@ mod tests {
     fn alternating_slots_include_changes_from_the_previous_paint() {
         let mut surface = Surface::new(16, 32).unwrap();
         let mut image = vec![0x41; 16 * 32 * 4];
+        let mut viewer = vec![0; image.len()];
         for row in [1, 7, 4, 21, 6, 18, 20, 25] {
             if row == 18 {
                 image.fill(0x22);
@@ -311,6 +328,10 @@ mod tests {
                 std::slice::from_raw_parts(surface.mapping.view.as_ptr().add(offset), image.len())
             };
             assert_eq!(displayed, image);
+            let rows = header.rows[slot].load(Ordering::Relaxed) as usize;
+            let span = (rows & 0xffff) * 64..(rows >> 16) * 64;
+            viewer[span.clone()].copy_from_slice(&displayed[span]);
+            assert_eq!(viewer, image);
         }
     }
 }

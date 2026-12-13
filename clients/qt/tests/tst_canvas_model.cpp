@@ -32,8 +32,8 @@ namespace {
 #ifdef Q_OS_LINUX
 void writeBrowserSurface(int fd)
 {
-    // KBG2, one pixel in each slot. The second generation uses the first slot.
-    const quint32 data[] = { 0x3247424b, 0x00010001, 19, 2, 0xff457890, 0xffabcdef };
+    // KBG3, one pixel in each slot. The second generation uses the first slot.
+    const quint32 data[] = { 0x3347424b, 0x00010001, 19, 2, 0x10000, 0x10000, 0xff457890, 0xffabcdef };
     QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
     QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
 }
@@ -181,6 +181,17 @@ private slots:
         commands.say(pipe,
             { { QStringLiteral("layerProcess"), getpid() }, { QStringLiteral("layer"), fd }, { QStringLiteral("layerRevision"), 19 } });
         QTRY_COMPARE(video.showing(), QStringLiteral("live"));
+        // A busy page must not fill the queue for tab changes or clear the
+        // selected tab while Qt is waiting for its next turn.
+        const auto selection = QStringLiteral("selection");
+        commands.say(pipe, { { selection, 11 } });
+        QTRY_COMPARE(video.window().value(selection).toInt(), 11);
+        QSignalSpy changes(&video, &kodosi::BrowserVideo::windowChanged);
+        for (int paint = 0; paint < 100; ++paint)
+            commands.say(pipe, { { QStringLiteral("paint"), true } });
+        commands.say(pipe, { { selection, 12 } });
+        QTRY_COMPARE(video.window().value(selection).toInt(), 12);
+        QCOMPARE(changes.size(), 1);
         video.setActive(false);
         QVERIFY(commands.watched.isEmpty());
         QCOMPARE(video.showing(), QStringLiteral("resting"));
@@ -198,10 +209,48 @@ private slots:
         QVERIFY(!kodosi::BrowserSurface::open(process, descriptor, 18));
         auto current = kodosi::BrowserSurface::open(process, descriptor, 19);
         QVERIFY(current);
-        const auto image = current->next();
+        QImage image;
+        QCOMPARE(current->read(image), QRect(0, 0, 1, 1));
         QCOMPARE(image.size(), QSize(1, 1));
         QCOMPARE(image.pixel(0, 0), QRgb(0xff457890));
-        QVERIFY(current->next().isNull());
+        QVERIFY(current->read(image).isEmpty());
+    }
+
+    void localBrowserPatchesOnePaintAndCatchesUpAfterMissingAnother()
+    {
+        const int fd = memfd_create("browser-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        QVERIFY(fd >= 0);
+        const auto cleanup = qScopeGuard([fd] { close(fd); });
+        quint32 data[] = { 0x3347424b, 0x00040001, 19, 2, 0x40000, 0x30002,
+            0xff111111, 0xff222222, 0xff333333, 0xff444444, 0xff111111, 0xff222222, 0xff555555, 0xff444444 };
+        QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
+        auto surface = kodosi::BrowserSurface::open(getpid(), fd, 19);
+        QVERIFY(surface);
+        QImage image;
+        const auto page = QRect(0, 0, 1, 4);
+        QCOMPARE(surface->read(image), page);
+        const auto* first = image.constBits();
+        data[3] = 3;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), QRect(0, 2, 1, 1));
+        QVERIFY(image.constBits() == first);
+        QCOMPARE(image.pixel(0, 2), QRgb(0xff555555));
+
+        // Paint four also changed the first row. Paint five only reports row two.
+        data[3] = 5;
+        data[10] = 0xff667788;
+        data[12] = 0xff990011;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), page);
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff667788));
+        QCOMPARE(image.pixel(0, 2), QRgb(0xff990011));
+
+        data[3] = 6;
+        data[4] = 0xffff0002;
+        QCOMPARE(pwrite(fd, data, sizeof(data), 0), static_cast<ssize_t>(sizeof(data)));
+        QCOMPARE(surface->read(image), page);
+        QCOMPARE(image.pixel(0, 0), QRgb(0xff111111));
     }
 #endif
 
