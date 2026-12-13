@@ -22,6 +22,40 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
+    public async Task AnAlreadyQueuedExpiryCannotCloseARenewedConnection()
+    {
+        var clock = new ManualClock();
+        var directory = new ConnectionDirectory(clock);
+        await using var connection = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "viewer", directory.Relays, clock);
+        var first = clock.GetUtcNow() + TimeSpan.FromSeconds(5);
+        connection.ExtendUntil(first);
+        // Both callbacks are ready in the same tick. The renewal runs first.
+        using var renewal = clock.CreateTimer(_ => connection.ExtendUntil(first + TimeSpan.FromSeconds(5)), null,
+            TimeSpan.FromSeconds(4), Timeout.InfiniteTimeSpan);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(connection.Expired.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task ALongConnectionExpiresAtItsRenewedDeadline()
+    {
+        var clock = new ManualClock();
+        var directory = new ConnectionDirectory(clock);
+        await using var connection = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "viewer", directory.Relays, clock);
+        var first = clock.GetUtcNow() + TimeSpan.FromDays(60);
+        connection.ExtendUntil(first);
+        clock.Advance(TimeSpan.FromDays(50));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        connection.ExtendUntil(first + TimeSpan.FromDays(1));
+        clock.Advance(TimeSpan.FromDays(10));
+        Assert.False(connection.Expired.IsCancellationRequested);
+        clock.Advance(TimeSpan.FromDays(1));
+        Assert.True(connection.Expired.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task TheHostIsToldWhoConnectsAndOnlyTheTwoEndsOfAPipeCanUseIt()
     {
         var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();

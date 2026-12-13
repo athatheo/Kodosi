@@ -19,6 +19,7 @@ internal static class Authentication
             options.Authority = authority;
             options.RequireHttpsMetadata = issuer.Scheme == "https";
             options.MapInboundClaims = false;
+            options.SaveToken = false;
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,

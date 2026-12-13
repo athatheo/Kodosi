@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net.WebSockets;
-using System.Security.Claims;
 using System.Text.Json;
 using Kodosi.Accounts;
 using Kodosi.Data;
@@ -36,9 +35,11 @@ internal static partial class ConnectionEndpoints
         User user;
         await using (var scope = scopes.CreateAsyncScope())
             user = await scope.ServiceProvider.GetRequiredService<CurrentUser>().GetAsync(context, context.RequestAborted);
-        if (!long.TryParse(context.User.FindFirstValue("exp"), out var expiresSeconds)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
-        var expires = DateTimeOffset.FromUnixTimeSeconds(expiresSeconds);
-        if (expires <= clock.GetUtcNow()) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+        if (CurrentUser.ExpiresAt(context.User) is not { } expires || expires <= clock.GetUtcNow())
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         using var reader = new MessageReader(socket);
         DeviceConnection? connection = null;

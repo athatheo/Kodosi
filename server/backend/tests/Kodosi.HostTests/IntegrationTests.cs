@@ -143,8 +143,12 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.Equal(ContractVersions.Api, health.GetProperty("apiContractVersion").GetInt32());
         Assert.Equal(ContractVersions.OldestApi, health.GetProperty("oldestApiContractVersion").GetInt32());
         Assert.Equal(ContractVersions.OldestTerminalConnection, health.GetProperty("oldestTerminalConnectionProtocolVersion").GetInt32());
-        anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("bad", "wrong-audience"));
-        using var audience = await anonymous.GetAsync("/api/me", TestContext.Current.CancellationToken); Assert.Equal(HttpStatusCode.Unauthorized, audience.StatusCode);
+        foreach (var audience in new[] { "wrong-audience", "KODOSI-APP" })
+        {
+            anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("bad", audience));
+            using var rejected = await anonymous.GetAsync("/api/me", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        }
         anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", app.Token("unenrolled"));
         using var unenrolled = await anonymous.GetAsync("/api/sessions", TestContext.Current.CancellationToken); Assert.Equal(HttpStatusCode.PreconditionRequired, unenrolled.StatusCode);
         using var owner = await app.EnrollAsync("owner");
