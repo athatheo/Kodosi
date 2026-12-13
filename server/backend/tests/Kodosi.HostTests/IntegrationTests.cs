@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Kodosi.Admission;
 using Kodosi.Data;
+using Kodosi.TerminalConnections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -279,6 +280,17 @@ public sealed class IntegrationTests(PostgresFixture postgres)
             }
         }
         Assert.Equal(PipeFrame(pipe, toHost), await BinaryAsync(host));
+        // Mix fragmented full blocks with short and oversized tails. Reusing
+        // either socket's buffer must not leak bytes or reorder messages.
+        const int block = MessageReader.RelayBlockBytes;
+        var ct = TestContext.Current.CancellationToken;
+        foreach (int size in new[] { block, block, block - 1, 19, block + 1, block })
+        {
+            var frame = PipeFrame(pipe, toHost[..(size - ConnectionEndpoints.PipeIdBytes)]);
+            await viewer.SendAsync(frame.AsMemory(0, 8), WebSocketMessageType.Binary, false, ct);
+            await viewer.SendAsync(frame.AsMemory(8), WebSocketMessageType.Binary, true, ct);
+            Assert.Equal(frame, await BinaryAsync(host));
+        }
         var toViewer = new byte[] { 1, 2, 3 };
         await host.SendAsync(PipeFrame(pipe, toViewer), WebSocketMessageType.Binary, true, TestContext.Current.CancellationToken);
         Assert.Equal(PipeFrame(pipe, toViewer), await BinaryAsync(viewer));

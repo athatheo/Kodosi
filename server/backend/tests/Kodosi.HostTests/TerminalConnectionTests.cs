@@ -227,6 +227,27 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
+    public async Task PooledRelayBlocksStayChargedThroughTheWriteAndReleaseOnAbort()
+    {
+        const int cost = MessageReader.RelayBlockBytes + DeviceConnection.FrameOverhead;
+        var budget = new RelayBudget(2 * cost);
+        var socket = new StuckSocket();
+        var frame = new byte[MessageReader.RelayBlockBytes];
+        await using (var connection = Connection(socket, Guid.CreateVersion7(), "viewer", budget))
+        {
+            frame[0] = 1;
+            Assert.Equal(Relayed.Sent, connection.Relay(frame));
+            var sending = await socket.Sending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            frame[0] = 2;
+            Assert.Equal(Relayed.Sent, connection.Relay(frame));
+            Assert.Equal(Relayed.Busy, connection.Relay(frame));
+            Assert.Equal(1, sending[0]);
+            Assert.Equal(2 * cost, budget.Used);
+        }
+        Assert.Equal(0, budget.Used);
+    }
+
+    [Fact]
     public async Task APersonHoldsOnlyTheirShareOfTheRelayQueuesAndAFrameCountsTheMemoryThatItTakes()
     {
         var budget = new RelayBudget(4 * 1024 * 1024, 1024 * 1024);
@@ -234,8 +255,10 @@ public sealed class TerminalConnectionTests
         var phone = Connection(new FakeSocket(blockWrites: true), person, "phone", budget);
         await using var laptop = Connection(new FakeSocket(blockWrites: true), person, "laptop", budget);
         await using var other = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "other", budget);
+        // The reader reuses its source buffer. Count every queued copy.
+        var frame = new byte[17];
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        while (phone.Relay(new byte[17]) == Relayed.Sent) { }
+        while (phone.Relay(frame) == Relayed.Sent) { }
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Assert.InRange(budget.Used, allocated, 1024 * 1024);
         Assert.Equal(Relayed.Slow, laptop.Relay(new byte[17]));
@@ -385,8 +408,8 @@ public sealed class TerminalConnectionTests
 
     private sealed class StuckSocket : FakeSocket
     {
-        public TaskCompletionSource Sending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<ArraySegment<byte>> Sending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken ct)
-        { Sending.TrySetResult(); return Task.Delay(Timeout.Infinite, ct); }
+        { Sending.TrySetResult(buffer); return Task.Delay(Timeout.Infinite, ct); }
     }
 }
