@@ -202,14 +202,16 @@ function SignIn({
             />
           )}
           {!showName && !password && (
-            <button
-              type="submit"
-              name="login"
-              id="kc-login"
-              className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
-            >
-              {msgStr("kdsContinue")}
-            </button>
+            <div className="p-3">
+              <button
+                type="submit"
+                name="login"
+                id="kc-login"
+                className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
+              >
+                {msgStr("kdsContinue")}
+              </button>
+            </div>
           )}
           {showName && name.realm.rememberMe && (
             <SwitchRow
