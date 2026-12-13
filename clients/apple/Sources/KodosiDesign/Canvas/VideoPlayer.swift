@@ -22,6 +22,9 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         #if os(macOS)
             layer.displaySyncEnabled = false
         #endif
+        // Build the shared pipeline while the first frame arrives and decodes.
+        // On this queue the first draw then picks up the most recent picture.
+        drawing.async { _ = VideoGPU.shared }
     }
 
     func enqueue(_ sample: VideoSample) -> Bool {
