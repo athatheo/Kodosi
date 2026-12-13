@@ -4,8 +4,9 @@ const FRESH_MS = 15 * 60 * 1000;
 const SHAPE = /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/;
 
 function shaped(code: string | null | undefined): string | null {
-  const letters = (code?.trim() ?? "").toUpperCase();
-  if (!SHAPE.test(letters)) return null;
+  const trimmed = code?.trim() ?? "";
+  if (!SHAPE.test(trimmed)) return null;
+  const letters = trimmed.toUpperCase();
   return letters.includes("-") ? letters : `${letters.slice(0, 4)}-${letters.slice(4)}`;
 }
 
@@ -19,7 +20,7 @@ export function codeFromApp(): string | null {
 
 export function keepCode(code: string | null | undefined) {
   const kept = shaped(code);
-  if (!kept) return;
+  if (!kept) return dropCode();
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ code: kept, t: Date.now() }));
   } catch {}
@@ -31,7 +32,9 @@ export function heldCode(): string | null {
       code?: string;
       t?: number;
     } | null;
-    if (stored?.code && Date.now() - (stored.t ?? 0) < FRESH_MS) return shaped(stored.code);
+    if (typeof stored?.t !== "number" || typeof stored.code !== "string") return null;
+    const age = Date.now() - stored.t;
+    if (age >= 0 && age < FRESH_MS) return shaped(stored.code);
   } catch {}
   return null;
 }
