@@ -483,6 +483,8 @@
 "{sentence} {next}": "{sentence} {next}",
 "“{device}” is my device.": "«{device}» è un mio dispositivo.",
 "Could not reach the download server for {agent}.": "Impossibile raggiungere il server di download per {agent}.",
+"Check the install script settings for {agent} in {tool}, then try again.": "Controlla le impostazioni dello script di installazione di {agent} in {tool} e riprova.",
+"pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 potrebbe rimuovere le autorizzazioni di altri script. Aggiorna pnpm e riprova.",
 "Install {tool} on this computer first.": "Installa prima {tool} su questo computer.",
 "Installing {agent} took too long.": "L'installazione di {agent} ha richiesto troppo tempo.",
 "This computer did not allow changing {agent}.": "Questo computer non ha consentito di modificare {agent}.",

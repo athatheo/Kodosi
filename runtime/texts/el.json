@@ -483,6 +483,8 @@
 "{sentence} {next}": "{sentence} {next}",
 "“{device}” is my device.": "Η συσκευή «{device}» είναι δική μου.",
 "Could not reach the download server for {agent}.": "Δεν ήταν δυνατή η σύνδεση με τον διακομιστή λήψης για το {agent}.",
+"Check the install script settings for {agent} in {tool}, then try again.": "Έλεγξε τις ρυθμίσεις του σεναρίου εγκατάστασης για το {agent} στο {tool} και δοκίμασε ξανά.",
+"pnpm 10 could remove other script approvals. Update pnpm and try again.": "Το pnpm 10 μπορεί να καταργήσει τις εγκρίσεις άλλων σεναρίων. Ενημέρωσε το pnpm και δοκίμασε ξανά.",
 "Install {tool} on this computer first.": "Εγκαταστήστε πρώτα το {tool} σε αυτόν τον υπολογιστή.",
 "Installing {agent} took too long.": "Η εγκατάσταση του {agent} διήρκεσε υπερβολικά πολύ.",
 "This computer did not allow changing {agent}.": "Αυτός ο υπολογιστής δεν επέτρεψε την αλλαγή του {agent}.",
