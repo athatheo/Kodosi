@@ -1,5 +1,5 @@
 {
-  "apiContractVersion": 44,
+  "apiContractVersion": 45,
   "oldestApiContractVersion": 44,
   "authContractVersion": 1,
   "compatibility": {
@@ -239,10 +239,11 @@
   },
   "backendSecrets": "the client secret of Auth:AccountDeletion, the APNs key and the FCM service account of Push when they are set, and the device sessions in memory; the server relays TLS records between a host device and a viewer device, holds no terminal key and keeps project keys only as devices wrapped them, so it reads no terminal traffic or project content",
   "dosi": {
+    "messageBytes": 786432,
     "project": "POST /api/projects with dosi: true makes the person's one Dosi project; another Dosi project of the same person answers 409",
     "list": "GET /api/projects leaves the Dosi project out of projects and gives its ID as dosi, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
-    "content": "its keys and content work like those of any project; each message holds one encrypted Dosi record, the task whose ID is the project ID holds Dosi's instructions, and past 4194304 bytes, or a smaller ProjectBytes, the project drops its oldest messages"
+    "content": "only the owner's hidden Dosi project accepts a signed message body up to dosi.messageBytes, so that a complete reply fits in one encrypted record. A larger message is refused with the limit dosi-message. Tasks and repositories retain the ordinary project item limit. The task whose ID is the project ID holds Dosi's instructions. Past 4194304 bytes, or a smaller ProjectBytes, the project drops its oldest messages"
   },
   "notes": {
     "itemBytes": 1048576,

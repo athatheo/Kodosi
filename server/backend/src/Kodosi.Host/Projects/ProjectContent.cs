@@ -13,6 +13,7 @@ public sealed partial class ProjectService
 {
     private const int MaximumKeyStateBytes = 3 * 1024 * 1024;
     internal const int MaximumItemBytes = 64 * 1024;
+    internal const int MaximumDosiMessageBytes = 768 * 1024;
     internal const int MaximumNoteBytes = 1024 * 1024;
     private const int KeyHistoryPageBytes = 4 * 1024 * 1024;
     private const int KeyHistoryPageStates = 256;
@@ -205,15 +206,24 @@ public sealed partial class ProjectService
         var device = signer is not null && signer.UserId == userId && signer.Id == request.DeviceId
             ? signer
             : await devices.RequireDeviceAsync(userId, request.DeviceId, ct);
-        var largeNote = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
-            && await db.Projects.AnyAsync(p => p.Id == id && p.Notes && p.OwnerUserId == userId, ct);
-        var limit = largeNote ? MaximumNoteBytes : MaximumItemBytes;
-        var body = Limits.Base64(request.Body, "Project content", limit, largeNote ? "note-unit" : null);
+        var ownerProject = request.Body?.Length >= System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(MaximumItemBytes)
+            ? await db.Projects.Where(p => p.Id == id && p.OwnerUserId == userId)
+                .Select(p => new { p.Notes, p.Dosi }).SingleOrDefaultAsync(ct)
+            : null;
+        var (limit, quota) = ownerProject switch
+        {
+            { Notes: true } => (MaximumNoteBytes, "note-unit"),
+            { Dosi: true } => (MaximumDosiMessageBytes, "dosi-message"),
+            _ => (MaximumItemBytes, null)
+        };
+        var body = Limits.Base64(request.Body, "Project content", limit, quota);
         var signature = Limits.Base64(request.Signature, "Content signature", IdentityWireFormat.MlDsa65SignatureLength);
         if (!SignatureVerifier.Verify(device.SigningPublicKey, Proofs.Tagged(DomainTags.ProjectContentV1, body), signature))
             throw ApiException.Forbidden("Invalid project content signature.");
         var content = ReadBody<ContentBody>(body);
         var kind = content.Kind;
+        if (ownerProject is { Dosi: true } && body.Length > MaximumItemBytes && kind != "message")
+            throw ApiException.Invalid("Project content is too large.");
         var keyVersion = content.KeyVersion;
         var version = content.Version;
         if (kind is not ("message" or "task" or "repository") || content.ProjectId != id

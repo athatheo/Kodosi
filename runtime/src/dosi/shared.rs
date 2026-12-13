@@ -2,12 +2,15 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::{DosiBody, DosiRecord, conversation::clip, outbox::Outbox};
+use super::{
+    DosiBody, DosiRecord, MAX_MESSAGE_BYTES,
+    conversation::{MAX_TEXT_BYTES, clip},
+    outbox::Outbox,
+};
 #[cfg(feature = "host")]
 use super::{SharedInstructions, SharedMemory};
 use crate::network::Backoff;
 
-const TEXT_BYTES: usize = 24 * 1024;
 const REASONING_BYTES: usize = 8 * 1024;
 const TOOL_BYTES: usize = 4 * 1024;
 
@@ -268,69 +271,59 @@ impl Shared {
     }
 }
 
-fn fit(record: DosiRecord) -> DosiRecord {
-    let DosiRecord::Item {
-        conversation,
-        mut item,
-    } = record
-    else {
-        return fit_ask(record);
-    };
-    item.body = match item.body {
-        DosiBody::Person { text, attachments } => DosiBody::Person {
-            text: clip(&text, TEXT_BYTES),
-            attachments,
-        },
-        DosiBody::Text { text, live } => DosiBody::Text {
-            text: clip(&text, TEXT_BYTES),
-            live,
-        },
-        DosiBody::Reasoning {
-            text,
-            live,
-            seconds,
-        } => DosiBody::Reasoning {
-            text: clip(&text, REASONING_BYTES),
-            live,
-            seconds,
-        },
-        DosiBody::Tool {
-            action,
-            target,
-            text,
-            status,
-            output,
-        } => DosiBody::Tool {
-            action,
-            target,
-            text: text.map(|text| clip(&text, TOOL_BYTES)),
-            status,
-            output: output.map(|output| clip(&output, TOOL_BYTES)),
-        },
-        body => body,
-    };
-    DosiRecord::Item { conversation, item }
+fn shorten(text: &mut String, limit: usize) {
+    if text.len() > limit {
+        *text = clip(text, limit);
+    }
 }
 
-fn fit_ask(record: DosiRecord) -> DosiRecord {
-    let DosiRecord::Ask {
-        conversation,
-        computer,
-        context,
-        spoken,
-        mut item,
-    } = record
-    else {
-        return record;
+fn fit(mut record: DosiRecord) -> DosiRecord {
+    let item = match &mut record {
+        DosiRecord::Ask { context, item, .. } => {
+            if let Some(context) = context {
+                shorten(context, TOOL_BYTES);
+            }
+            item
+        }
+        DosiRecord::Item { item, .. } => item,
+        _ => return record,
     };
-    if let DosiBody::Person { text, .. } = &mut item.body {
-        *text = clip(text, TEXT_BYTES);
+    match &mut item.body {
+        DosiBody::Person { text, .. } => shorten(text, MAX_MESSAGE_BYTES),
+        DosiBody::Text { text, .. } => shorten(text, MAX_TEXT_BYTES),
+        DosiBody::Reasoning { text, .. } => shorten(text, REASONING_BYTES),
+        DosiBody::Tool { text, output, .. } => {
+            for value in [text, output].into_iter().flatten() {
+                shorten(value, TOOL_BYTES);
+            }
+        }
+        _ => {}
     }
-    DosiRecord::Ask {
-        conversation,
-        computer,
-        context: context.map(|context| clip(&context, TOOL_BYTES)),
-        spoken,
-        item,
+    record
+}
+
+impl DosiRecord {
+    pub(super) fn extra_reply_bytes(&self) -> usize {
+        if let Self::Item { item, .. } = self
+            && let DosiBody::Text { text, .. } = &item.body
+        {
+            text.len().saturating_sub(MAX_MESSAGE_BYTES)
+        } else {
+            0
+        }
+    }
+
+    // Only an assistant reply can be shortened under storage pressure.
+    // Never retry a command, question or user request with different words.
+    pub(crate) fn shorten_reply(&mut self) -> bool {
+        let Self::Item { item, .. } = self else {
+            return false;
+        };
+        let DosiBody::Text { text, .. } = &mut item.body else {
+            return false;
+        };
+        let before = text.len();
+        shorten(text, MAX_MESSAGE_BYTES);
+        text.len() < before
     }
 }

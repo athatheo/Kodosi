@@ -566,7 +566,7 @@ impl Runtime {
         );
         tokio::spawn(async move {
             let result = network
-                .dosi_write(&record)
+                .dosi_write(record)
                 .await
                 .map_err(|error| failure(&error));
             drop(messages.send(Message::Written { generation, result }).await);

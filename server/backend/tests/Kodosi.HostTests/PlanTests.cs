@@ -143,6 +143,50 @@ public sealed class PlanTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task OnlyPrivateDosiMessagesCanHoldAFullReply()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("ana");
+        var dosi = await KeyedProjectAsync(store, owner, dosi: true);
+        var ordinary = await KeyedProjectAsync(store, owner);
+        var id = Guid.CreateVersion7();
+        var reply = Item(owner, dosi, id, "message", 520 * 1024);
+        await store.Projects.PutContentAsync(dosi, id, owner.User.Id, reply, ct);
+        var page = JsonSerializer.SerializeToElement(await store.Projects.ContentAsync(dosi, owner.User.Id, null, 0, null, null, ct), TestJson.Options);
+        Assert.Equal(reply.Body, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("body").GetString());
+        foreach (var (project, kind) in new[] { (ordinary, "message"), (dosi, "task"), (dosi, "repository") })
+        {
+            var other = Guid.CreateVersion7();
+            var refusal = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+                project, other, owner.User.Id, Item(owner, project, other, kind, 64 * 1024), ct));
+            Assert.Equal(400, refusal.Status);
+        }
+        var over = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            dosi, id, owner.User.Id, Item(owner, dosi, id, "message", ProjectService.MaximumDosiMessageBytes), ct));
+        Assert.Equal("dosi-message", over.Limit);
+    }
+
+    [Fact]
+    public async Task AReplyLargerThanTheDosiQuotaLeavesExistingMessagesIntact()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        store.Plans = Catalog();
+        var owner = await store.UserAsync("ana");
+        var dosi = await KeyedProjectAsync(store, owner, dosi: true);
+        var first = Guid.CreateVersion7();
+        await store.Projects.PutContentAsync(dosi, first, owner.User.Id, Item(owner, dosi, first, "message"), ct);
+        var id = Guid.CreateVersion7();
+        var full = await Assert.ThrowsAsync<ApiException>(() => store.Projects.PutContentAsync(
+            dosi, id, owner.User.Id, Item(owner, dosi, id, "message", 128 * 1024), ct));
+        Assert.Equal("project-data", full.Limit);
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal(first, await store.Db.ProjectItems.Where(x => x.ProjectId == dosi).Select(x => x.Id).SingleAsync(ct));
+        Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == dosi, ct)).HistoryTrimmed);
+    }
+
+    [Fact]
     public async Task AProjectKeepsItsNewestMessagesInItsSpaceAndRefusesTasksThatFillIt()
     {
         var ct = TestContext.Current.CancellationToken;

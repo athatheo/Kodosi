@@ -552,6 +552,7 @@ struct FakeProject {
     user: String,
     items: std::sync::Mutex<Vec<Value>>,
     requests: std::sync::Mutex<Vec<String>>,
+    refusals: std::sync::Mutex<std::collections::VecDeque<Value>>,
     trimmed: AtomicBool,
     cleared: AtomicU64,
 }
@@ -707,11 +708,18 @@ async fn fake_project() -> (
         user,
         items: std::sync::Mutex::default(),
         requests: std::sync::Mutex::default(),
+        refusals: std::sync::Mutex::default(),
         trimmed: AtomicBool::default(),
         cleared: AtomicU64::default(),
     });
     let server = Arc::clone(&fake);
     let address = crate::network::fake_backend::serve(move |request| {
+        if request.line.starts_with("PUT ")
+            && let Some(refusal) = server.refusals.lock().unwrap().pop_front()
+        {
+            server.requests.lock().unwrap().push(request.line.clone());
+            return (403, refusal);
+        }
         (200, server.answer(&request.line, &request.body))
     })
     .await;
@@ -1151,11 +1159,13 @@ fn a_snapshot_has_the_newest_hundred_messages_and_every_message_not_shown_yet() 
     assert_eq!(content.messages.len(), KEPT_MESSAGES);
 }
 
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
-    use crate::dosi::{DosiRecord, SharedInstructions, SharedMemory};
-    let (_root, network, credentials, fake) = fake_project().await;
+async fn dosi_project() -> (
+    tempfile::TempDir,
+    BackendClient,
+    Credentials,
+    Arc<FakeProject>,
+) {
+    let (root, network, credentials, fake) = fake_project().await;
     let project = fake.project;
     {
         let mut cache = network.inner.projects.lock().await;
@@ -1165,10 +1175,90 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
         }
     }
     *network.inner.credentials.write().unwrap() = Some(credentials.clone());
+    (root, network, credentials, fake)
+}
+
+fn reply(text: String) -> crate::dosi::DosiRecord {
+    use crate::dosi::{DosiBody, DosiItem, DosiRecord};
+    DosiRecord::Item {
+        conversation: Uuid::now_v7().to_string(),
+        item: DosiItem {
+            id: Uuid::now_v7().to_string(),
+            turn: Uuid::now_v7().to_string(),
+            at: 1234,
+            computer: None,
+            body: DosiBody::Text { text, live: false },
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_complete_dosi_reply_fits_one_signed_message_even_with_json_escapes() {
+    let (_root, network, _credentials, fake) = dosi_project().await;
+    let record = reply("\t\\\"\n".repeat(64 * 1024));
+    assert_eq!(network.dosi_write(record.clone()).await.unwrap(), 1);
+    {
+        let items = fake.items.lock().unwrap();
+        assert_eq!(items.len(), 1);
+        let bytes = BASE64.decode(items[0]["body"].as_str().unwrap()).unwrap();
+        assert!(bytes.len() > crate::protocol::PROJECT_ITEM_BYTES);
+        assert!(bytes.len() <= crate::protocol::DOSI_MESSAGE_BYTES);
+    }
+    let log = network.dosi_read(0).await.unwrap();
+    assert_eq!(log.entries.len(), 1);
+    assert_eq!(log.entries[0].record, record);
+}
+
+#[tokio::test]
+async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_access() {
+    use crate::dosi::{DosiBody, DosiRecord};
+    let (_root, network, credentials, fake) = dosi_project().await;
+    let full = json!({"error": "Full", "limit": "project-data", "most": 131072});
+    fake.refusals.lock().unwrap().push_back(full.clone());
+    let long = reply("東京🌊".repeat(16 * 1024));
+    network.dosi_write(long.clone()).await.unwrap();
+    let writes = fake.take_requests();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0], writes[1]);
+    let saved = network.dosi_read(0).await.unwrap();
+    let DosiRecord::Item { item, .. } = &saved.entries[0].record else {
+        panic!()
+    };
+    assert!(matches!(&item.body, DosiBody::Text { text, .. }
+        if text.ends_with('…') && text.len() <= crate::dosi::MAX_MESSAGE_BYTES));
+    fake.take_requests();
+    fake.refusals.lock().unwrap().push_back(full);
     let begin = DosiRecord::Begin {
         conversation: Uuid::now_v7().to_string(),
     };
-    assert_eq!(network.dosi_write(&begin).await.unwrap(), 1);
+    assert!(network.dosi_write(begin).await.is_err());
+    assert_eq!(fake.take_requests().len(), 1);
+    assert_eq!(
+        network.pinned_hidden(&credentials, Hidden::Dosi).unwrap(),
+        Some(fake.project)
+    );
+    fake.refusals
+        .lock()
+        .unwrap()
+        .push_back(json!({"error": "Access denied"}));
+    assert!(network.dosi_write(long).await.is_err());
+    assert_eq!(fake.take_requests().len(), 1);
+    assert_eq!(
+        network.pinned_hidden(&credentials, Hidden::Dosi).unwrap(),
+        None
+    );
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
+    use crate::dosi::{DosiRecord, SharedInstructions, SharedMemory};
+    let (_root, network, credentials, fake) = dosi_project().await;
+    let project = fake.project;
+    let begin = DosiRecord::Begin {
+        conversation: Uuid::now_v7().to_string(),
+    };
+    assert_eq!(network.dosi_write(begin.clone()).await.unwrap(), 1);
     fake.add(Uuid::now_v7(), 1, &message("not for Dosi"));
     let brief = SharedInstructions {
         text: Some("Be brief.".into()),
@@ -1250,7 +1340,7 @@ async fn dosi_uses_no_project_that_someone_else_can_read() {
         conversation: Uuid::now_v7().to_string(),
     };
     assert!(matches!(
-        network.dosi_write(&begin).await,
+        network.dosi_write(begin).await,
         Err(Error::Invalid { .. })
     ));
     assert!(matches!(
