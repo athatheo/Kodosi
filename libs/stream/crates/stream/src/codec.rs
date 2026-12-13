@@ -96,6 +96,23 @@ mod tests {
     }
 
     #[test]
+    fn anchors_require_hardware_hevc_and_recovery_support_from_every_viewer() {
+        let both = [Codec::H264, Codec::Hevc];
+        let first = viewing(&[HEVC], true);
+        let together = |other| choose(&both, [first, other]);
+        assert!(together(viewing(&[H264, HEVC], true)).anchors);
+        assert_eq!(
+            together(viewing(&[HEVC], false)),
+            Format {
+                codec: Codec::Hevc,
+                anchors: false,
+            }
+        );
+        assert_eq!(together(viewing(&[SOFTWARE_HEVC], true)), Format::default());
+        assert_eq!(choose(&[Codec::H264], [first]), Format::default());
+    }
+
+    #[test]
     fn hevc_streams_only_when_the_source_encodes_it_and_every_viewer_decodes_it_in_hardware() {
         let both = [Codec::H264, Codec::Hevc];
         let apple = [H264, HEVC];

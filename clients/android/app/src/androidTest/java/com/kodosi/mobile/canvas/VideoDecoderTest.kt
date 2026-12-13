@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -84,9 +85,14 @@ class VideoDecoderTest {
     }
 
     @Test
-    fun anHevcKeyframeShowsItsPicture() {
+    fun anHevcRecoveryPictureNeedsTheRetainedReferenceAfterAGap() {
         VideoDecoder(reader.surface, {}, rendered = {}, refused = {}, lost = {}).use { decoder ->
-            assertEquals(IntSize(160, 96), stream(decoder, HEVC, IntSize(160, 96), VideoCodec.HEVC))
+            val size = IntSize(160, 96)
+            assertFalse(decoder.frame(frame(RECOVERY), key = false, VideoCodec.HEVC))
+            assertTrue(decoder.frame(frame(HEVC), key = true, VideoCodec.HEVC))
+            assertEquals(size, pictures.poll(5, TimeUnit.SECONDS))
+            assertTrue(decoder.frame(frame(RECOVERY), key = false, VideoCodec.HEVC))
+            assertEquals(size, pictures.poll(5, TimeUnit.SECONDS))
         }
     }
 
@@ -107,15 +113,10 @@ class VideoDecoderTest {
         }
     }
 
-    private fun stream(
-        decoder: VideoDecoder,
-        keyframe: String,
-        size: IntSize,
-        codec: VideoCodec = VideoCodec.H264
-    ): IntSize? {
+    private fun stream(decoder: VideoDecoder, keyframe: String, size: IntSize): IntSize? {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (System.nanoTime() < end) {
-            decoder.frame(frame(keyframe), key = true, codec)
+            decoder.frame(frame(keyframe), key = true, VideoCodec.H264)
             if (pictures.poll(100, TimeUnit.MILLISECONDS) == size) return size
         }
         return null
@@ -136,9 +137,12 @@ class VideoDecoderTest {
             "AAAAASdCwAyJigiGG8I83AgICB4QCEIwAAAAASjOPIAAAAABJbgAQACX///giigAfHAAEAuOAATn1/ffffffffPBm44Y++aDJf11" +
                 "11111110wZ11BlXXXXXXXXXTBnXUGVdddddddddMGddQZV111111110wZ11BlXXXXXXXXXTBnXg="
 
+        // VideoToolbox HEVC frames 0 and 2. Frame 1 was lost, so the encoder recovered from reference 0.
         const val HEVC =
             "AAAAAUABDAP//wFgAAADALAAAAMAAAMAPAAABDAkAAAAAUIBAwFgAAADALAAAAMAAAMAPAAAoBQgYWIBDuRSCC5+E9C+ob1Q" +
-                "/qoI9VQT6qoK9VVBfqqqDPVVVBvqqqoO9VVVQf6qqqoEPVVVVSmoCAgIH8IBBAAAAAFEAcBy8FskAAAAASgBrwrbL09AU3/6" +
-                "OTvfPh//vg++gnG5/9nP/+6FT+u773+KRsn1Ht/32tg0oLvTTDe2W2A="
+                "/qoI9VQT6qoK9VVBfqqqDPVVVBvqqqoO9VVVQf6qqqoEPVVVVSmoCAgIH8IBBAAAAAFEAcBy8FskAAAAASgBrxNsuizbwX/o" +
+                "eiCmCnWEkLl5f8Ju7EN7sbt82RK5DCLx2IwpLqDnrwgFlA=="
+
+        const val RECOVERY = "AAAAAQIB0AIVWIJtkhbmF35vrQFDgsCx5l6GziCm4EJlMw=="
     }
 }
