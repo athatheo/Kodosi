@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     fmt::Write as _,
-    io::Read as _,
+    io::{Read as _, Write as _},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::Duration,
@@ -15,7 +15,10 @@ use pdf::Pdf;
 use plain::Plain;
 use pptx::Pptx;
 use serde_json::{Value, json};
-use tokio::time::Instant;
+use tokio::{
+    sync::{OwnedMappedMutexGuard, OwnedMutexGuard},
+    time::Instant,
+};
 use xlsx::Xlsx;
 
 const ANSWER_LIMIT: Duration = Duration::from_mins(1);
@@ -206,26 +209,32 @@ fn is_cell(place: &str) -> bool {
     row.len() < place.len() && !row.is_empty() && row.bytes().all(|digit| digit.is_ascii_digit())
 }
 
-fn ops_change(kind: &str, ops: &Value, track: bool, author: &str) -> Value {
-    if kind == "docx" {
-        json!({ "kind": "ops", "ops": ops, "track": track, "author": author })
+fn ops_change(kind: &str, ops: Value, track: bool, author: &str) -> Value {
+    let mut body = if kind == "docx" {
+        json!({ "kind": "ops", "track": track, "author": author })
     } else {
-        json!({ "kind": "ops", "ops": ops })
-    }
+        json!({ "kind": "ops" })
+    };
+    body["ops"] = ops;
+    body
 }
 
-fn parse_ops(text: &str) -> Result<Value, Failed> {
-    let source = if text.trim_start().starts_with(['[', '{']) {
-        text.to_owned()
-    } else {
-        read_text(Path::new(text))?
-    };
-    let parsed: Value = serde_json::from_str(&source)
+async fn parse_ops(text: String) -> Result<Value, Failed> {
+    if text.trim_start().starts_with(['[', '{']) {
+        return decode_ops(&text);
+    }
+    tokio::task::spawn_blocking(move || decode_ops(&read_text(Path::new(&text))?))
+        .await
+        .map_err(std::io::Error::other)?
+}
+
+fn decode_ops(source: &str) -> Result<Value, Failed> {
+    let parsed: Value = serde_json::from_str(source)
         .map_err(|error| Failed::Says(format!("The ops are not JSON: {error}")))?;
     Ok(if parsed.is_array() {
         parsed
     } else {
-        json!([parsed])
+        Value::Array(vec![parsed])
     })
 }
 
@@ -286,8 +295,9 @@ fn guide_text(guide: &Guide, op: Option<&str>) -> Result<String, Failed> {
 }
 
 fn new_file(file: &Path, from: Option<&Path>) -> Result<String, Failed> {
-    if file.exists() {
-        return Err(Failed::Says(format!("The file {} exists.", file.display())));
+    let exists = || Failed::Says(format!("The file {} exists.", file.display()));
+    if file.try_exists()? {
+        return Err(exists());
     }
     let source = from.map(read_text).transpose()?;
     let extension = from
@@ -302,8 +312,28 @@ fn new_file(file: &Path, from: Option<&Path>) -> Result<String, Failed> {
         _ => Err("This command makes .docx, .xlsx and .pptx files.".to_owned()),
     }
     .map_err(Failed::Says)?;
-    std::fs::write(file, bytes)?;
+    publish_new(file, &bytes).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => exists(),
+        _ => Failed::Io(error),
+    })?;
     Ok(format!("Made {}.\n", file.display()))
+}
+
+// Another participant can create the destination while we build the document.
+// Publish the completed file only if the name is still free.
+fn publish_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".kodosi-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut staged = staging.tempfile_in(file.parent().unwrap_or_else(|| Path::new(".")))?;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_data()?;
+    staged.persist_noclobber(file)?;
+    Ok(())
 }
 
 fn read_text(path: &Path) -> Result<String, Failed> {
@@ -330,6 +360,7 @@ fn random_client() -> Result<String, Failed> {
 }
 
 struct Seat {
+    viewer: Viewer,
     pipe: Pipe,
     can_edit: bool,
     client: String,
@@ -340,7 +371,7 @@ struct Seat {
 
 impl Seat {
     async fn open(documents: &Documents, path: &Path, viewer: Viewer) -> Result<Self, Failed> {
-        let mut pipe = documents.open(path, viewer).await?;
+        let mut pipe = documents.open(path, viewer.clone()).await?;
         let client = random_client()?;
         let join = ToDocument::Join {
             contract: CONTRACT,
@@ -359,6 +390,7 @@ impl Seat {
                     ..
                 } => {
                     return Ok(Self {
+                        viewer,
                         pipe,
                         can_edit,
                         client,
@@ -448,7 +480,7 @@ async fn message(pipe: &mut Pipe) -> Result<ToClient, Failed> {
     }
 }
 
-type Seats = HashMap<(String, PathBuf), Arc<tokio::sync::Mutex<Seat>>>;
+type Seats = HashMap<(String, PathBuf), Arc<tokio::sync::Mutex<Option<Seat>>>>;
 
 fn lock(seats: &Mutex<Seats>) -> MutexGuard<'_, Seats> {
     seats.lock().unwrap_or_else(PoisonError::into_inner)
@@ -462,9 +494,14 @@ async fn forget_idle(seats: Weak<Mutex<Seats>>) {
             return;
         };
         let mut seats = lock(&seats);
-        seats.retain(|_, seat| {
-            seat.try_lock()
-                .map_or(true, |seat| seat.used_at.elapsed() < SEAT_KEPT)
+        seats.retain(|_, slot| {
+            // A holder or waiter owns another reference, even between commands.
+            let Some(idle) = Arc::get_mut(slot) else {
+                return true;
+            };
+            idle.get_mut()
+                .as_ref()
+                .is_some_and(|seat| !seat.pipe.is_closed() && seat.used_at.elapsed() < SEAT_KEPT)
         });
         if seats.is_empty() {
             return;
@@ -489,36 +526,42 @@ impl Agents {
         &self,
         viewer: &Viewer,
         path: &Path,
-    ) -> Result<Arc<tokio::sync::Mutex<Seat>>, Failed> {
-        let key = (viewer.id.clone(), documents::real_path(path).await?);
-        let known = lock(&self.seats).get(&key).cloned();
-        if let Some(seat) = known
-            && !seat.lock().await.pipe.is_closed()
-        {
-            return Ok(seat);
-        }
-        let seat = Arc::new(tokio::sync::Mutex::new(
-            Seat::open(&self.documents, path, viewer.clone()).await?,
-        ));
-        let mut seats = lock(&self.seats);
-        if seats.is_empty() {
-            tokio::spawn(forget_idle(Arc::downgrade(&self.seats)));
-        }
-        seats.insert(key, Arc::clone(&seat));
-        drop(seats);
-        Ok(seat)
+    ) -> Result<OwnedMappedMutexGuard<Option<Seat>, Seat>, Failed> {
+        let path = documents::real_path(path).await?;
+        // Reserve the slot before joining. Commands for the same viewer and file
+        // must share a client and its sequence numbers, even on first use.
+        let slot = {
+            let mut seats = lock(&self.seats);
+            if seats.is_empty() {
+                tokio::spawn(forget_idle(Arc::downgrade(&self.seats)));
+            }
+            Arc::clone(seats.entry((viewer.id.clone(), path.clone())).or_default())
+        };
+        let mut vacant = match OwnedMutexGuard::try_map(slot.lock_owned().await, |slot| {
+            slot.as_mut()
+                .filter(|seat| seat.viewer == *viewer && !seat.pipe.is_closed())
+        }) {
+            Ok(seat) => return Ok(seat),
+            Err(slot) => slot,
+        };
+        *vacant = None;
+        let seat = Seat::open(&self.documents, &path, viewer.clone()).await?;
+        Ok(OwnedMutexGuard::map(vacant, |slot| slot.insert(seat)))
     }
 
     pub async fn run(&self, viewer: &Viewer, command: Command) -> Result<String, Failed> {
         match command {
-            Command::New(arguments) => new_file(&arguments.file, arguments.from.as_deref()),
+            Command::New(arguments) => tokio::task::spawn_blocking(move || {
+                new_file(&arguments.file, arguments.from.as_deref())
+            })
+            .await
+            .map_err(std::io::Error::other)?,
             Command::Guide(arguments) => {
                 guide_text(&guide_of(&arguments.format)?, arguments.op.as_deref())
             }
             Command::Read(arguments) => {
                 let body = read_query(kind_of(&arguments.file)?, arguments.place.as_deref())?;
-                let seat = self.seat(viewer, &arguments.file).await?;
-                let mut seat = seat.lock().await;
+                let mut seat = self.seat(viewer, &arguments.file).await?;
                 let (rev, answer) = seat.query(body).await?;
                 seat.used_at = Instant::now();
                 let editable = seat.can_edit;
@@ -531,8 +574,7 @@ impl Agents {
             }
             Command::Check(arguments) => {
                 kind_of(&arguments.file)?;
-                let seat = self.seat(viewer, &arguments.file).await?;
-                let mut seat = seat.lock().await;
+                let mut seat = self.seat(viewer, &arguments.file).await?;
                 let (rev, answer) = seat.query(json!({ "kind": "check" })).await?;
                 seat.used_at = Instant::now();
                 drop(seat);
@@ -540,10 +582,9 @@ impl Agents {
             }
             Command::Apply(arguments) => {
                 let kind = kind_of(&arguments.file)?;
-                let ops = parse_ops(&arguments.ops)?;
-                let seat = self.seat(viewer, &arguments.file).await?;
-                let mut seat = seat.lock().await;
-                let body = ops_change(kind, &ops, arguments.track, &viewer.name);
+                let ops = parse_ops(arguments.ops).await?;
+                let mut seat = self.seat(viewer, &arguments.file).await?;
+                let body = ops_change(kind, ops, arguments.track, &viewer.name);
                 let rev = seat.apply(arguments.base, body).await?;
                 seat.used_at = Instant::now();
                 drop(seat);
@@ -551,8 +592,7 @@ impl Agents {
             }
             Command::Selection(arguments) => {
                 kind_of(&arguments.file)?;
-                let seat = self.seat(viewer, &arguments.file).await?;
-                let mut seat = seat.lock().await;
+                let mut seat = self.seat(viewer, &arguments.file).await?;
                 let (_, people) = seat.ask(|id| ToDocument::People { id }).await?;
                 seat.used_at = Instant::now();
                 drop(seat);

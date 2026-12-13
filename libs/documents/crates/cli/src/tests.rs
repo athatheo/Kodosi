@@ -117,3 +117,82 @@ async fn a_scoped_read_shows_the_agent_on_the_right_line_after_unicode_text() {
     let people: Value = serde_json::from_str(&selection).unwrap();
     assert!(people["people"][0]["place"].is_null());
 }
+
+#[tokio::test]
+async fn concurrent_commands_share_one_client_for_a_document() {
+    let rig = rig();
+    let file = rig.path("notes.txt");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let client = || async {
+        let seat = rig.agents.seat(&rig.agent, &file).await.unwrap();
+        seat.client.clone()
+    };
+    let (one, two) = tokio::join!(client(), client());
+    assert_eq!(one, two);
+    rig.agents.documents.close().await;
+}
+
+#[tokio::test]
+async fn a_rejoining_viewer_uses_the_current_edit_permission() {
+    let mut rig = rig();
+    let file = rig.path("notes.txt");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let initial = rig.read(&file).await;
+    rig.agent.can_edit = false;
+    let read = rig.read(&file).await;
+    assert_eq!(read["readOnly"], true);
+    assert!(
+        rig.apply(
+            &file,
+            rev_of(&initial),
+            json!([{ "op": "deleteLines", "from": 1 }])
+        )
+        .await
+        .is_err()
+    );
+    rig.agents.documents.close().await;
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\ntwo\n");
+}
+
+#[tokio::test]
+async fn a_second_writer_cannot_replace_the_first_document() {
+    let rig = rig();
+    let file = rig.path("result.docx");
+    let source = rig.path("source.md");
+    std::fs::write(&source, "First writer").unwrap();
+    rig.run(Command::New(crate::NewArguments {
+        file: file.clone(),
+        from: Some(source),
+    }))
+    .await
+    .unwrap();
+    let first = std::fs::read(&file).unwrap();
+    let conflict = crate::publish_new(&file, b"second").unwrap_err();
+    assert_eq!(conflict.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read(&file).unwrap(), first);
+    assert!(rig.read(&file).await.to_string().contains("First writer"));
+    rig.agents.documents.close().await;
+}
+
+#[tokio::test]
+async fn a_file_of_operations_and_an_inline_edit_produce_the_same_change() {
+    let rig = rig();
+    let file = rig.path("ops.json");
+    let op = json!({ "op": "insertLines", "text": "Ω", "after": 1 });
+    std::fs::write(&file, op.to_string()).unwrap();
+    let from_file = crate::parse_ops(file.display().to_string()).await.unwrap();
+    let inline = crate::parse_ops(json!([op]).to_string()).await.unwrap();
+    assert_eq!(from_file, inline);
+    assert_eq!(
+        crate::ops_change("docx", from_file, true, "Agent"),
+        json!({
+            "kind": "ops", "ops": [op], "track": true, "author": "Agent"
+        })
+    );
+    assert_eq!(
+        crate::ops_change("txt", inline, false, ""),
+        json!({
+            "kind": "ops", "ops": [op]
+        })
+    );
+}
