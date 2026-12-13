@@ -594,6 +594,106 @@ fn formulas_preserve_excel_text_and_date_rules_through_save() {
 }
 
 #[test]
+fn an_agent_paste_only_conflicts_with_cells_it_writes() {
+    let mut model = read(&xlsx_file());
+    let mut since = [document::Ordered {
+        rev: 1,
+        seq: 1,
+        author: "Alex".into(),
+        client: "editor".into(),
+        change: ops(&mut model, vec![set("B2", Value::Number(42.0))]).unwrap(),
+    }];
+    let paste = Change::Ops {
+        ops: vec![Op::SetRange {
+            sheet: "Data".into(),
+            start: "A1".into(),
+            rows: vec![
+                vec![Some(Value::Number(3.0)), None],
+                vec![Some(Value::Number(5.0))],
+            ],
+        }],
+    };
+    Xlsx::apply(&mut model, paste.clone(), &since, &mut Assets::default()).unwrap();
+    assert_eq!(cell_value(&model, "B2"), 42.0);
+    assert_eq!(cell_value(&model, "A2"), 5.0);
+    since[0].change = ops(&mut model, vec![set("A2", Value::Number(7.0))]).unwrap();
+    assert!(
+        matches!(Xlsx::apply(&mut model, paste.clone(), &since, &mut Assets::default()),
+        Err(Refused::Behind(reason)) if reason.contains("Data!A2") && reason.contains("Alex"))
+    );
+    since[0].change = Change::Rows {
+        sheet: "1".into(),
+        at: 0,
+        count: 1,
+    };
+    assert!(matches!(
+        Xlsx::apply(&mut model, paste, &since, &mut Assets::default()),
+        Err(Refused::Behind(_))
+    ));
+    assert_eq!(cell_value(&model, "A2"), 7.0);
+}
+
+#[test]
+fn a_refused_batch_leaves_values_and_style_tables_intact() {
+    let mut model = read(&xlsx_file());
+    let before = model.clone();
+    let paint = |sheet: &str| Change::Cells {
+        sheet: sheet.into(),
+        cells: vec![crate::CellChange {
+            look: Some(crate::model::Look {
+                fill: Some("FF3322".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+    };
+    for changes in [
+        vec![paint("1"), paint("missing")],
+        vec![paint("1"), Change::RemoveSheet { sheet: "1".into() }],
+    ] {
+        assert!(
+            Xlsx::apply(
+                &mut model,
+                Change::Group { changes },
+                &[],
+                &mut Assets::default()
+            )
+            .is_err()
+        );
+        assert_eq!(model, before);
+    }
+}
+
+#[test]
+fn reading_a_literal_range_never_waits_for_formulas_elsewhere() {
+    let model = read(&xlsx_file());
+    let read_range = |range: &str| {
+        crate::ops::answer(
+            &model,
+            &Query::Read {
+                sheet: Some("Data".into()),
+                range: Some(range.into()),
+            },
+            Duration::ZERO,
+        )
+    };
+    let result = read_range("A1:A2");
+    assert!(result.get("problem").is_none());
+    assert_eq!(result["sheets"][0]["cells"].as_array().unwrap().len(), 2);
+    let mixed = read_range("A2:A3");
+    assert!(mixed["problem"].is_string());
+    let cells = &mixed["sheets"][0]["cells"];
+    assert_eq!(cells[0]["value"], 3.0);
+    assert!(cells[1]["value"].is_null());
+    assert_eq!(cells[1]["formula"], "A1+A2");
+    for invalid in ["wrong", "C3:A1", "XFE1", "A1048577"] {
+        let result = read_range(invalid);
+        assert!(result["problem"].is_string());
+        assert_eq!(result["sheets"], json!([]));
+    }
+}
+
+#[test]
 fn a_literal_sheet_needs_no_evaluation_or_copy() {
     let file = xlsx_file_with(
         r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,

@@ -70,14 +70,7 @@ impl Format for Xlsx {
         if matches.next().is_some() {
             return None;
         }
-        let [row, column, end_row, end_column] = formula::parse_range(range)?;
-        if row > end_row
-            || column > end_column
-            || end_row >= apply::MOST_ROWS
-            || end_column >= apply::MOST_COLUMNS
-        {
-            return None;
-        }
+        let [row, column, end_row, end_column] = formula::grid_range(range)?;
         Some(serde_json::json!({
             "sheet": sheet.id, "row": row, "column": column, "endRow": end_row, "endColumn": end_column,
         }))
