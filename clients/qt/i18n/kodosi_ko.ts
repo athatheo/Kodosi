@@ -498,8 +498,8 @@
         <translation>로그인 정보 복사</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>도메인</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>정확한 도메인(example.com)</translation>
     </message>
     <message>
         <source>All sites</source>

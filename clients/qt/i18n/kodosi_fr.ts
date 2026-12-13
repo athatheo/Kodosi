@@ -499,8 +499,8 @@
         <translation>Copier les connexions</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Domaine</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Domaine exact (example.com)</translation>
     </message>
     <message>
         <source>All sites</source>

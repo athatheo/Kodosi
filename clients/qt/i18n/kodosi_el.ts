@@ -499,8 +499,8 @@
         <translation>Αντιγραφή συνδέσεων</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Τομέας</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Ακριβής τομέας (example.com)</translation>
     </message>
     <message>
         <source>All sites</source>

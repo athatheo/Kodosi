@@ -499,8 +499,8 @@
         <translation>Copia accessi</translation>
     </message>
     <message>
-        <source>Domain</source>
-        <translation>Dominio</translation>
+        <source>Exact domain (example.com)</source>
+        <translation>Dominio esatto (example.com)</translation>
     </message>
     <message>
         <source>All sites</source>

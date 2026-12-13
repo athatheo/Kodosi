@@ -300,10 +300,10 @@ ColumnLayout {
 
                 Layout.fillWidth: true
                 enabled: !allSites.checked
-                placeholderText: "example.com"
+                placeholderText: qsTr("Exact domain (example.com)")
                 objectName: "settings.browser.domain"
                 Accessible.id: objectName
-                Accessible.name: qsTr("Domain")
+                Accessible.name: placeholderText
             }
             RowLayout {
                 PlainLabel {
