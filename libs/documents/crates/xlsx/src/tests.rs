@@ -634,6 +634,150 @@ fn an_agent_paste_only_conflicts_with_cells_it_writes() {
 }
 
 #[test]
+fn a_sparse_clear_keeps_styles_and_round_trips_after_other_edits() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    let mut replay = model.clone();
+    let change = ops(
+        &mut model,
+        vec![
+            set("XFD1048576", Value::Bool(true)),
+            Op::FormatRange {
+                sheet: "Data".into(),
+                range: "D1:E2".into(),
+                look: crate::model::Look {
+                    bold: true,
+                    ..Default::default()
+                },
+            },
+            Op::ClearRange {
+                sheet: "Data".into(),
+                range: "A1:XFD1048576".into(),
+            },
+        ],
+    )
+    .unwrap();
+    let on_wire = serde_json::to_vec(&change).unwrap();
+    Xlsx::apply(
+        &mut replay,
+        serde_json::from_slice(&on_wire).unwrap(),
+        &[],
+        &mut Assets::default(),
+    )
+    .unwrap();
+    assert_eq!(replay, model);
+    let saved = read(&saved(&model, &file));
+    let cells = &saved.sheets[0].cells;
+    assert_eq!(cells.len(), 5);
+    assert_eq!(cells[&(0, 0)].style, Some(1));
+    assert_eq!(cells[&(1, 4)].style, Some(2));
+    assert!(
+        cells
+            .values()
+            .all(|cell| cell.value.is_none() && cell.formula.is_none())
+    );
+}
+
+#[test]
+fn a_stale_range_conflicts_even_when_another_editor_cleared_it() {
+    let mut model = read(&xlsx_file());
+    let clear = |range: &str| Op::ClearRange {
+        sheet: "Data".into(),
+        range: range.into(),
+    };
+    let since = [document::Ordered {
+        rev: 1,
+        seq: 1,
+        author: "Alex".into(),
+        client: "editor".into(),
+        change: ops(&mut model, vec![clear("B2:C3")]).unwrap(),
+    }];
+    assert_eq!(cell_value(&model, "A2"), 3.0);
+    assert!(!model.sheets[0].cells.contains_key(&(2, 1)));
+    for op in [clear("C3:F9"), set("C3", Value::Bool(true))] {
+        assert!(matches!(
+            Xlsx::apply(&mut model, Change::Ops { ops: vec![op] }, &since, &mut Assets::default()),
+            Err(Refused::Behind(reason)) if reason.contains("Data!C3")
+        ));
+    }
+    Xlsx::apply(
+        &mut model,
+        Change::Ops {
+            ops: vec![clear("D1:D4")],
+        },
+        &since,
+        &mut Assets::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn whole_column_formats_stay_sparse_and_follow_insertions_and_new_cells() {
+    let original = xlsx_file();
+    let mut model = read(&original);
+    let look = crate::model::Look {
+        bold: true,
+        ..Default::default()
+    };
+    let count = model.sheets[0].cells.len();
+    format(&mut model, "B1:C1048576", look);
+    assert_eq!(model.sheets[0].cells.len(), count);
+    assert_eq!(model.sheets[0].cells[&(0, 1)].style, Some(2));
+    let file = saved(&model, &original);
+    let mut opened = read(&file);
+    assert_eq!(opened.sheets[0].cells.len(), count);
+    assert_eq!(
+        Xlsx::snapshot(&opened).0["sheets"][0]["columnStyles"],
+        json!({"1":2,"2":2})
+    );
+    let mut again = read(&original);
+    for change in Xlsx::compare(&again, &opened) {
+        Xlsx::apply(&mut again, change, &[], &mut Assets::default()).unwrap();
+    }
+    assert_eq!(
+        again.sheets[0].column_styles,
+        opened.sheets[0].column_styles
+    );
+    assert_eq!(again.looks, opened.looks);
+    ops(
+        &mut opened,
+        vec![
+            Op::InsertColumns {
+                sheet: "Data".into(),
+                at: 1,
+                count: 1,
+            },
+            set("D19", Value::Number(17.0)),
+        ],
+    )
+    .unwrap();
+    let moved = read(&saved(&opened, &file));
+    assert_eq!(
+        Xlsx::snapshot(&moved).0["sheets"][0]["columnStyles"],
+        json!({"2":2,"3":2})
+    );
+    assert_eq!(moved.sheets[0].cells[&(18, 3)].style, Some(2));
+}
+
+#[test]
+fn an_oversized_format_is_refused_before_writing_any_part_of_the_batch() {
+    let mut model = read(&xlsx_file());
+    let before = model.clone();
+    let style = |range: &str| Op::FormatRange {
+        sheet: "Data".into(),
+        range: range.into(),
+        look: Default::default(),
+    };
+    for batch in [
+        vec![set("A1", Value::Bool(false)), style("A2:XFD1048576")],
+        vec![style("A2:A1048576"), style("B1:B4")],
+    ] {
+        assert!(matches!(ops(&mut model, batch), Err(Refused::Invalid(_))));
+        assert_eq!(model, before);
+    }
+}
+
+#[test]
 fn a_refused_batch_leaves_values_and_style_tables_intact() {
     let mut model = read(&xlsx_file());
     let before = model.clone();

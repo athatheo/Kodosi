@@ -62,6 +62,7 @@ pub(crate) struct Sheet {
     pub(crate) frozen: Frozen,
     pub(crate) row_looks: BTreeMap<u32, String>,
     pub(crate) column_looks: BTreeMap<u32, String>,
+    pub(crate) column_styles: BTreeMap<u32, u32>,
     pub(crate) anchors: Vec<Anchor>,
     pub(crate) moved: bool,
     pub(crate) chart: bool,
@@ -218,6 +219,20 @@ pub enum Change {
         sheet: String,
         cells: Vec<CellChange>,
     },
+    Clear {
+        sheet: String,
+        range: [u32; 4],
+    },
+    Format {
+        sheet: String,
+        range: [u32; 4],
+        look: Look,
+    },
+    ColumnStyle {
+        sheet: String,
+        column: u32,
+        look: Option<Look>,
+    },
     Rows {
         sheet: String,
         at: u32,
@@ -319,7 +334,8 @@ impl Sheet {
             "id": self.id,
             "name": self.name,
             "rows": last_row,
-            "columns": last_column,
+            "columns": last_column.max(self.column_styles.last_key_value().map_or(0, |(index, _)| index + 1)),
+            "columnStyles": self.column_styles,
             "cells": rows,
             "merges": self.merges,
             "widths": self.widths,
