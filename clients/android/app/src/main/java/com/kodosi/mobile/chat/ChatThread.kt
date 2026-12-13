@@ -35,7 +35,6 @@ import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -130,19 +129,6 @@ private sealed interface ThreadEntry {
     data object Live : ThreadEntry {
         override val key = "live"
     }
-}
-
-private class Arrived {
-    val keys = mutableSetOf<String>()
-    private var settled = false
-
-    fun settle(shown: List<ThreadEntry>) {
-        if (settled) return
-        shown.mapTo(keys) { it.key }
-        settled = true
-    }
-
-    fun fresh(key: String) = settled && key !in keys
 }
 
 private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boolean): List<ThreadEntry> = buildList {
@@ -258,8 +244,6 @@ internal fun ChatThread(
         }
     }
     val end by rememberUpdatedState(entries.size)
-    val arrived = remember { Arrived() }
-    SideEffect { arrived.settle(entries) }
     LaunchedEffect(sent) {
         if (sent == 0) return@LaunchedEffect
         following.on = true
@@ -298,17 +282,11 @@ internal fun ChatThread(
                     key = { it.key },
                     contentType = { if (it is ThreadEntry.Agent) it.row.kind::class else it::class }
                 ) { entry ->
-                    val fresh = remember { arrived.fresh(entry.key) }
-                    SideEffect { arrived.keys += entry.key }
                     val selected = matchHit != null && entries[matchHit.entryIndex].key == entry.key
                     val target = if (selected) matchHit.targetId else null
-                    Rising(
-                        fresh,
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp).matchMark(selected).animateItem(
-                            fadeInSpec = null,
-                            placementSpec = snappy(),
-                            fadeOutSpec = fade()
-                        )
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp).matchMark(selected)
+                            .animateItem(fade(), snappy(), fade())
                     ) {
                         Entry(entry, doing, agent, terminals, latestAnswerId, target, openFile) { following.on = false }
                     }

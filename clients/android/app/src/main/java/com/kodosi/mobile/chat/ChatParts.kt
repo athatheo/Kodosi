@@ -181,21 +181,6 @@ internal fun TypingCursor(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun Rising(fresh: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val reduced = reducedMotion()
-    val progress = remember { Animatable(if (fresh && !reduced) 0f else 1f) }
-    val rising = snappy<Float>()
-    LaunchedEffect(progress) { if (progress.value < 1f) progress.animateTo(1f, rising) }
-    Box(
-        modifier.graphicsLayer {
-            alpha = progress.value.coerceIn(0f, 1f)
-            translationY = (1f - progress.value) * 8.dp.toPx()
-        },
-        content = content
-    )
-}
-
-@Composable
 internal fun WavingHand(cue: Any, size: Dp, modifier: Modifier = Modifier) {
     val reduced = reducedMotion()
     val turn = remember { Animatable(0f) }
