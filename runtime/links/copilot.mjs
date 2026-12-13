@@ -42,9 +42,9 @@ const READ = {
   'elicitation.requested': ['requestId', 'toolCallId'],
   'elicitation.completed': ['requestId', 'action', 'content'],
   'exit_plan_mode.completed': ['requestId', 'approved'],
-  'subagent.started': ['toolCallId', 'agentName', 'agentDisplayName'],
-  'subagent.completed': [],
-  'subagent.failed': [],
+  'subagent.started': ['toolCallId', 'agentName', 'agentDisplayName', 'executionMode'],
+  'subagent.completed': ['toolCallId', 'cancelled'],
+  'subagent.failed': ['toolCallId'],
   'session.usage_info': ['tokenLimit', 'currentTokens'],
   'session.model_change': ['newModel', 'reasoningEffort', 'contextTier'],
   'session.mode_changed': ['newMode'],
@@ -67,6 +67,8 @@ let reading = null
 let readAgain = false
 const steered = new Map()
 let idle = 0
+let early = []
+let restoring
 
 function post(path, body) {
   return new Promise(resolve => {
@@ -258,7 +260,7 @@ function readTasks() {
   return reading
 }
 
-async function hello(early) {
+async function hello() {
   const facts = { agent: 'copilot', session: session.sessionId, cwd: process.cwd() }
   try {
     const current = await session.rpc.model.getCurrent()
@@ -286,18 +288,28 @@ async function hello(early) {
   } catch (error) {
     facts.context = undefined
   }
-  let events = []
-  try {
-    events = (await session.getEvents()).filter(Boolean)
-  } catch (error) {
-    events = []
-  }
+  await restore(facts)
+}
+
+async function restore(facts) {
+  // Copilot returns the retained journal, including background work
+  // interleaved with withdrawn events. A second rewind supersedes this read.
+  let events, arriving
+  do {
+    arriving = early
+    try {
+      events = (await session.getEvents()).filter(Boolean)
+    } catch {
+      events = []
+    }
+  } while (arriving !== early)
+  const live = new Set(arriving.map(event => event.id).filter(Boolean))
   const assets = new Map()
   for (const event of events) {
     if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
   }
   const earlier = events
-    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta' && event.type !== 'assistant.reasoning_delta')
+    .filter(event => !live.has(event.id) && READ[event.type] && event.type !== 'assistant.message_delta' && event.type !== 'assistant.reasoning_delta')
     .slice(-HISTORY)
     .map(event => shaped(event, assets))
     .filter(Boolean)
@@ -306,7 +318,7 @@ async function hello(early) {
     const { attachments, pictures } = earlier[at].data
     left = within([...(attachments || []), ...(pictures || [])], left)
   }
-  tell('hello', facts)
+  if (facts) tell('hello', facts)
   let part = []
   let size = 0
   for (const event of earlier) {
@@ -319,12 +331,12 @@ async function hello(early) {
     part.push(event)
     size += length
   }
-  if (part.length > 0) tell('history', { events: part, more: false })
-  const known = new Set(events.map(event => event.id))
-  for (const event of early.splice(0)) if (!known.has(event.id)) tell('event', event)
-  await readTasks()
-  await readQuota()
-  await readCredits()
+  tell('history', { events: part, more: false })
+  early = null
+  for (const event of arriving) tell('event', event)
+  readTasks()
+  readQuota()
+  readCredits()
 }
 
 async function readQuota() {
@@ -395,6 +407,7 @@ async function change(command) {
 }
 
 async function run(command) {
+  const loadedHistory = restoring
   if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
     // Copilot's abort drops unread messages, so they are withdrawn first and resent after the stop.
@@ -409,9 +422,9 @@ async function run(command) {
         if (await takeBack(n, timeout)) interrupted = true
       }
       if (!interrupted && idle === before) await Promise.race([session.abort(), timeout])
-      tell('did', { stop: true })
+      if (loadedHistory === restoring) tell('did', { stop: true })
     } catch (error) {
-      tell('did', error === expired ? { stop: true, timedOut: true } : { stop: true, error: reason(error) })
+      if (loadedHistory === restoring) tell('did', error === expired ? { stop: true, timedOut: true } : { stop: true, error: reason(error) })
     } finally {
       clearTimeout(timer)
     }
@@ -420,6 +433,7 @@ async function run(command) {
   if (command.do !== 'prompt') return
   try {
     if (command.mode) await session.rpc.mode.set({ mode: String(command.mode) })
+    if (loadedHistory !== restoring) return
     const pictures = Array.isArray(command.pictures) ? command.pictures.map(String) : []
     if (command.text || pictures.length > 0) {
       const prompt = String(command.text || '')
@@ -469,7 +483,9 @@ async function listen() {
       commands = []
     }
     if (!Array.isArray(commands)) commands = []
-    for (const command of commands) run(command)
+    if (!early) {
+      for (const command of commands) run(command)
+    }
     if (commands.length === 0 && Date.now() - began < QUICK_MS) {
       quick += 1
       if (quick < FAILURES) await new Promise(resolve => setTimeout(resolve, 100))
@@ -490,6 +506,11 @@ async function ask(body) {
 }
 
 async function wait(kind, request) {
+  if (early) {
+    const ready = restoring
+    await ready
+    if (ready !== restoring) return { closed: true }
+  }
   if (!socket) return null
   asks += 1
   const id = loaded + '-' + asks
@@ -539,15 +560,26 @@ if (socket && sessionId) {
     permissions: { onRequest: decide },
     interaction: { onElicitationRequest: form, onExitPlanModeRequest: plan },
   })
-  const early = []
-  let started = false
   session.on(event => {
-    if (event && event.type === 'session.todos_changed' && started) readTasks()
-    if (event && event.type === 'session.session_limits_changed' && started) readCredits()
+    if (event?.type === 'session.snapshot_rewind') {
+      const loading = early !== null
+      early = []
+      idle += 1
+      steered.clear()
+      recent.clear()
+      recentSize = 0
+      if (!loading) {
+        tell('rewind')
+        restoring = restore()
+      }
+      return
+    }
+    if (event && event.type === 'session.todos_changed' && !early) readTasks()
+    if (event && event.type === 'session.session_limits_changed' && !early) readCredits()
     if (event && event.type === 'session.idle') {
       idle += 1
       steered.clear()
-      if (started) {
+      if (!early) {
         readQuota()
         readCredits()
       }
@@ -555,12 +587,11 @@ if (socket && sessionId) {
     remember(event)
     const shown = shaped(event, recent)
     if (!shown) return
-    if (started) tell('event', shown)
-    else early.push(shown)
+    if (early) early.push(shown)
+    else tell('event', shown)
   })
-  await hello(early)
-  started = true
-  for (const event of early.splice(0)) tell('event', event)
+  restoring = hello()
+  await restoring
   await settled()
   listen()
 }

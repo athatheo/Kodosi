@@ -1636,6 +1636,130 @@ fn claude_reports_api_tools_once_even_when_a_step_is_cut_short() {
 }
 
 #[test]
+fn copilot_rewind_returns_pending_prompts_and_follows_the_retained_history() {
+    let mut play = Play::copilot("", &[]);
+    let person = |id| json!({"k":"event","id":id,"type":"user.message","data":{"content":"same"}});
+    let answer =
+        |id| json!({"k":"event","type":"assistant.message","data":{"messageId":id,"content":id}});
+    play.chat
+        .queue("same".to_owned(), Some(sam()), vec![])
+        .unwrap();
+    let first = play.agent.commands(&mut play.chat);
+    play.take(&person("kept"));
+    play.take(&answer("retained reply"));
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    play.take(&person("removed"));
+    play.take(&answer("withdrawn reply"));
+    play.chat
+        .queue("old draft".to_owned(), None, vec![])
+        .unwrap();
+    let handed = play.agent.commands(&mut play.chat);
+    let before = play.view.destination.clone();
+
+    play.take(&json!({"k":"rewind"}));
+    assert_ne!(play.view.destination, before);
+    assert!(play.answers().is_empty());
+    assert_eq!(play.view.queued[0].said, "old draft");
+    assert!(play.view.queued[0].refused.is_some());
+    play.chat.queue("new".to_owned(), None, vec![]).unwrap();
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    play.take(&json!({"k":"history","more":true,"events":[person("kept")]}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    play.take(&json!({"k":"history","events":[answer("retained reply")]}));
+    assert_eq!(play.answers(), ["retained reply"]);
+    assert_eq!(play.view.state, ChatState::Idle);
+    let sent = play.agent.commands(&mut play.chat);
+    assert_eq!(sent[0]["text"], "new");
+    assert_ne!(sent[0]["n"], first[0]["n"]);
+    assert_ne!(sent[0]["n"], handed[0]["n"]);
+    play.take(&json!({"k":"did","n":handed[0]["n"],"error":"late receipt"}));
+    play.take(&json!({"k":"event","type":"user.message","data":{"content":"new"}}));
+    play.take(&person("other"));
+    assert_eq!(play.view.queued.len(), 1);
+    assert_eq!(play.people(), ["same", "new", "same"]);
+    let authors = play
+        .view
+        .items
+        .iter()
+        .filter_map(|item| match &item.body {
+            ChatBody::Person { by, .. } => Some(by.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(authors, [Some(sam()), None, None]);
+}
+
+#[test]
+fn copilot_rewinding_to_empty_clears_a_live_step_before_new_text_arrives() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"old"}}));
+    play.take(&json!({"k":"event","type":"assistant.message_delta","data":{"messageId":"a","deltaContent":"old"}}));
+    play.take(&json!({"k":"rewind"}));
+    play.take(&json!({"k":"history","events":[]}));
+    assert!(play.view.items.is_empty());
+    assert_eq!(play.view.state, ChatState::Idle);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"new"}}));
+    play.take(&json!({"k":"event","type":"assistant.message_delta","data":{"messageId":"a","deltaContent":"new"}}));
+    play.take(&json!({"k":"event","type":"assistant.message","data":{"messageId":"a","content":"new reply"}}));
+    assert_eq!(play.answers(), ["new reply"]);
+    assert_eq!(play.view.state, ChatState::Working);
+}
+
+#[test]
+fn copilot_follows_a_background_helper_until_the_worker_finishes() {
+    let mut play = Play::copilot("", &[]);
+    let event = |kind, data: Value| json!({"k":"event","type":kind,"agent":"helper","data":data});
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"parent"}}));
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"launch","toolName":"task","arguments":{"description":"Check formatting","mode":"background"}
+    }}));
+    play.take(&event("subagent.started", json!({"toolCallId":"launch","agentName":"general-purpose","agentDisplayName":"Reviewer","executionMode":"background"})));
+    play.take(&json!({"k":"event","type":"tool.execution_complete","data":{"toolCallId":"launch","success":true}}));
+    assert_eq!(play.view.helpers.len(), 1);
+    assert_eq!(play.view.helpers[0].name, "Reviewer");
+    let read = |name| {
+        event(
+            "tool.execution_start",
+            json!({"toolCallId":name,"toolName":"view","arguments":{"path":name}}),
+        )
+    };
+    play.take(&read("one"));
+    play.take(&read("two"));
+    play.take(&read("two"));
+    assert_eq!(play.view.helpers[0].steps, 2);
+    assert_eq!(play.view.helpers[0].doing.as_ref().unwrap().target, "two");
+    let done = |name| {
+        event(
+            "tool.execution_complete",
+            json!({"toolCallId":name,"success":true}),
+        )
+    };
+    play.take(&done("two"));
+    assert_eq!(play.view.helpers[0].doing.as_ref().unwrap().target, "one");
+    play.take(&done("one"));
+    assert!(play.view.helpers[0].doing.is_none());
+    play.take(&event(
+        "assistant.message",
+        json!({"messageId":"inside","content":"Checked."}),
+    ));
+    assert_eq!(play.view.helpers[0].said, "Checked.");
+    assert!(play.answers().is_empty());
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    assert_eq!(play.view.helpers.len(), 1);
+    play.take(&read("three"));
+    play.take(
+        &json!({"k":"ask","ask":"ask-helper","request":{"toolCallId":"three","kind":"read"}}),
+    );
+    assert_eq!(play.view.asks.len(), 1);
+    play.take(&event("subagent.failed", json!({"toolCallId":"launch"})));
+    assert!(play.view.asks.is_empty());
+    assert!(play.view.helpers.is_empty());
+    assert_eq!(play.tools()[0].state, ToolState::Failed);
+    play.take(&json!({"k":"event","type":"tool.execution_complete","data":{"toolCallId":"launch","success":true}}));
+    assert_eq!(play.tools()[0].state, ToolState::Failed);
+}
+
+#[test]
 fn copilot_groups_hosted_search_progress_per_response_position() {
     let mut play = Play::copilot("", &[]);
     let start = |id| json!({"k":"event","type":"assistant.turn_start","data":{"turnId":id}});

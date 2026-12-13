@@ -9,8 +9,8 @@ use super::{
     TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, mcp, mcp_text, native_command, open_items,
-        person, pictured, plan_command, reasoning, remember, show_state, sources, stop_open, text,
-        words,
+        person, pictured, plan_command, reasoning, remember, show_state, sources, stop_except,
+        stop_open, text, words,
     },
     diff,
     form::Form,
@@ -29,12 +29,13 @@ const MOST_CHANGES: usize = 16;
 pub(super) struct Copilot {
     linked: bool,
     session: Option<String>,
+    restoring: bool,
+    senders: VecDeque<(String, ChatPerson)>,
     stopping: bool,
     turn: Option<Turn>,
     items: HashMap<String, String>,
     thoughts: HashMap<String, String>,
     helpers: HashMap<String, Helper>,
-    helper_calls: HashMap<String, HelperCall>,
     asked: HashMap<String, Asked>,
     named: VecDeque<(String, String)>,
     handed: Option<Handed>,
@@ -60,13 +61,12 @@ struct Turn {
 }
 
 struct Helper {
+    item: String,
     call: String,
-    working: bool,
-}
-
-struct HelperCall {
-    helper: String,
-    tool: ChatTool,
+    background: bool,
+    // Only pending calls can still ask for permission. The last one is
+    // the visible step until it completes, even if others finish first.
+    calls: Vec<(String, ChatTool)>,
 }
 
 struct Asked {
@@ -138,6 +138,25 @@ impl Copilot {
         closed
     }
 
+    fn rewind(&mut self, chat: &mut Chat) -> Vec<String> {
+        chat.return_pending();
+        let closed = chat.close_asks(|_| true);
+        chat.reset();
+        *self = Self {
+            linked: true,
+            restoring: true,
+            session: self.session.take(),
+            planning: self.planning,
+            permissions: self.permissions,
+            tier: self.tier.take(),
+            // Late command receipts still belong to the previous transcript.
+            sent: self.sent,
+            senders: std::mem::take(&mut self.senders),
+            ..Self::default()
+        };
+        closed
+    }
+
     const fn mode(&self) -> Option<ChatMode> {
         if self.planning {
             Some(ChatMode::Plan)
@@ -170,6 +189,7 @@ impl Copilot {
             self.event(chat, earlier, at);
         }
         if event.get("more").and_then(Value::as_bool) != Some(true) {
+            self.restoring = false;
             let at = chat.items().last().map_or(0, |item| item.at);
             self.end_turn(chat, at);
         }
@@ -186,13 +206,21 @@ impl Copilot {
             "elicitation.completed" | "exit_plan_mode.completed" => {
                 return self.settled(chat, data);
             }
-            _ if !helper.is_empty() => self.helper_event(chat, helper, event),
+            _ if !helper.is_empty() => {
+                self.helper_event(chat, helper, event);
+                if matches!(
+                    text(event, "type"),
+                    "subagent.completed" | "subagent.failed" | "tool.execution_complete"
+                ) {
+                    return self.close_finished(chat, None);
+                }
+            }
             "user.message" => {
                 self.turn.get_or_insert_with(|| Turn {
                     began: at,
                     ..Turn::default()
                 });
-                self.said_by_person(chat, data, at);
+                self.said_by_person(chat, text(event, "id"), data, at);
             }
             "assistant.turn_start" => {
                 let turn = self.turn.get_or_insert_with(|| Turn {
@@ -398,98 +426,110 @@ impl Copilot {
         self.now = Some(ChatNow::Retrying);
     }
 
-    fn helper_event(&mut self, chat: &mut Chat, helper: &str, event: &Value) {
-        let data = event.get("data").unwrap_or(&Value::Null);
-        match text(event, "type") {
-            "subagent.started" => {
-                let call = text(data, "toolCallId");
-                if call.is_empty() {
+    fn helper_event(&mut self, chat: &mut Chat, id: &str, event: &Value) {
+        let data = &event["data"];
+        let kind = text(event, "type");
+        let call = text(data, "toolCallId");
+        if kind == "subagent.started" {
+            let Some(item) = self.items.get(call) else {
+                return;
+            };
+            if self.helpers.contains_key(id)
+                || self.helpers.len() >= MOST_HELPERS
+                || !chat
+                    .tool(item)
+                    .is_some_and(|tool| tool.kind == ToolKind::Agent)
+            {
+                return;
+            }
+            self.helpers.insert(
+                id.to_owned(),
+                Helper {
+                    item: item.clone(),
+                    call: call.to_owned(),
+                    background: text(data, "executionMode") == "background",
+                    calls: Vec::new(),
+                },
+            );
+            chat.change_tool(item, |tool| {
+                if let Some(ToolDetail::Agent { name, .. }) = &mut tool.detail
+                    && let Some(label) =
+                        words(data, "agentDisplayName").or_else(|| words(data, "agentName"))
+                {
+                    *name = label;
+                }
+            });
+            return;
+        }
+        if kind == "tool.execution_start"
+            && self.helpers.values().map(|h| h.calls.len()).sum::<usize>() >= MOST_ITEMS
+        {
+            return;
+        }
+        let Some(helper) = self.helpers.get_mut(id) else {
+            return;
+        };
+        match kind {
+            "tool.execution_start" | "tool.execution_complete" => {
+                let started = kind == "tool.execution_start";
+                let known = helper.calls.iter().position(|(key, _)| key == call);
+                if started {
+                    if call.is_empty() || known.is_some() {
+                        return;
+                    }
+                    helper
+                        .calls
+                        .push((call.to_owned(), described(data, &Places::of(chat))));
+                } else if let Some(index) = known {
+                    helper.calls.remove(index);
+                    if index < helper.calls.len() {
+                        return;
+                    }
+                } else {
                     return;
                 }
-                if self.helpers.len() >= MOST_HELPERS {
-                    self.helpers.retain(|_, helper| helper.working);
-                }
-                self.helpers.insert(
-                    helper.to_owned(),
-                    Helper {
-                        call: call.to_owned(),
-                        working: true,
-                    },
-                );
-                let name = words(data, "agentName")
-                    .or_else(|| words(data, "agentDisplayName"))
-                    .unwrap_or_default();
-                if let Some(item) = self.items.get(call) {
-                    chat.change_tool(item, |tool| {
-                        if let Some(ToolDetail::Agent { name: shown, .. }) = &mut tool.detail {
-                            *shown = name;
+                chat.change_tool(&helper.item, |tool| {
+                    if let Some(ToolDetail::Agent { steps, doing, .. }) = &mut tool.detail {
+                        *steps = steps.saturating_add(u32::from(started));
+                        *doing = helper.calls.last().map(|(_, next)| ChatStep {
+                            kind: next.kind,
+                            target: next.target.clone(),
+                        });
+                    }
+                });
+            }
+            "assistant.message" => {
+                let content = text(data, "content");
+                if !content.is_empty() {
+                    chat.change_tool(&helper.item, |tool| {
+                        if let Some(ToolDetail::Agent { said, .. }) = &mut tool.detail {
+                            start_of(content, MOST_SAID).clone_into(said);
                         }
                     });
                 }
             }
-            "tool.execution_start" => {
-                let call = text(data, "toolCallId");
-                let tool = described(data, &Places::of(chat));
-                let step = ChatStep {
-                    kind: tool.kind,
-                    target: tool.target.clone(),
-                };
-                if !call.is_empty() && self.helpers.contains_key(helper) {
-                    self.helper_calls.insert(
-                        call.to_owned(),
-                        HelperCall {
-                            helper: helper.to_owned(),
-                            tool,
-                        },
-                    );
-                }
-                self.change_helper(chat, helper, |steps, doing, _| {
-                    *steps += 1;
-                    *doing = Some(step);
+            "subagent.completed" | "subagent.failed" if call.is_empty() || call == helper.call => {
+                chat.change_tool(&helper.item, |tool| {
+                    if tool.state.is_open() {
+                        tool.state = if data["cancelled"] == true {
+                            ToolState::Stopped
+                        } else if kind == "subagent.failed" {
+                            ToolState::Failed
+                        } else {
+                            ToolState::Done
+                        };
+                    }
+                    if let Some(ToolDetail::Agent { doing, .. }) = &mut tool.detail {
+                        *doing = None;
+                    }
                 });
-            }
-            "assistant.message" => {
-                let said = text(data, "content");
-                if !said.is_empty() {
-                    self.change_helper(chat, helper, |_, _, shown| {
-                        start_of(said, MOST_SAID).clone_into(shown);
-                    });
-                }
-            }
-            "subagent.completed" | "subagent.failed" => {
-                if let Some(ended) = self.helpers.get_mut(helper) {
-                    ended.working = false;
-                }
-                self.helper_calls.retain(|_, call| call.helper != helper);
+                self.helpers.remove(id);
             }
             _ => {}
         }
     }
 
-    fn change_helper(
-        &self,
-        chat: &mut Chat,
-        helper: &str,
-        change: impl FnOnce(&mut u32, &mut Option<ChatStep>, &mut String),
-    ) {
-        let Some(item) = self
-            .helpers
-            .get(helper)
-            .and_then(|helper| self.items.get(&helper.call))
-        else {
-            return;
-        };
-        chat.change_tool(item, |tool| {
-            if let Some(ToolDetail::Agent {
-                steps, doing, said, ..
-            }) = &mut tool.detail
-            {
-                change(steps, doing, said);
-            }
-        });
-    }
-
-    fn said_by_person(&mut self, chat: &mut Chat, data: &Value, at: u64) {
+    fn said_by_person(&mut self, chat: &mut Chat, id: &str, data: &Value, at: u64) {
         let said = text(data, "content");
         let pictures = list(data, "attachments")
             .filter(|attached| is_picture(attached))
@@ -502,22 +542,31 @@ impl Copilot {
         if said.is_empty() && pictures.is_empty() {
             return;
         }
-        let (queued, by) = match self.handed.as_ref() {
-            Some(handed) if handed.text == said => self
-                .handed
-                .take()
-                .map_or((None, None), |handed| (Some(handed.queued), handed.by)),
-            _ => {
-                self.held = false;
-                (None, None)
+        if let Some(handed) = self.handed.take_if(|handed| handed.text == said) {
+            // Repeated prompts can have different authors. Keep names only
+            // for events that Copilot can identify in its retained history.
+            if let Some(author) = &handed.by
+                && !id.is_empty()
+                && id.len() <= MOST_TARGET
+            {
+                if self.senders.len() == MOST_ITEMS {
+                    self.senders.pop_front();
+                }
+                self.senders.push_back((id.to_owned(), author.clone()));
             }
-        };
-        let body = pictured(said, by, pictures);
-        match queued {
-            Some(id) => chat.read_queued(id, at, body),
-            None => {
-                chat.push(at, body);
-            }
+            chat.read_queued(handed.queued, at, pictured(said, handed.by, pictures));
+        } else {
+            self.held = false;
+            let by = if self.restoring {
+                self.senders
+                    .iter()
+                    .rev()
+                    .find(|(event, _)| event == id)
+                    .map(|(_, by)| by.clone())
+            } else {
+                None
+            };
+            chat.push(at, pictured(said, by, pictures));
         }
     }
 
@@ -624,9 +673,19 @@ impl Copilot {
             .find(|shown| shown.id == item)
             .filter(|shown| shown.at != 0)
             .and_then(|shown| at.checked_sub(shown.at));
+        // A successful task receipt can mean the helper has just launched.
+        let success = data["success"] == true;
+        if !success {
+            self.helpers.retain(|_, helper| helper.item != item);
+        }
         chat.change_tool(&item, |tool| {
-            if tool.state != ToolState::Denied {
-                tool.state = if data.get("success").and_then(Value::as_bool) == Some(true) {
+            if tool.kind == ToolKind::Agent
+                && self.helpers.values().any(|helper| helper.item == item)
+            {
+                return;
+            }
+            if tool.state.is_open() {
+                tool.state = if success {
                     ToolState::Done
                 } else {
                     ToolState::Failed
@@ -659,17 +718,32 @@ impl Copilot {
                 },
             );
         }
-        let ended = self
-            .asked
-            .iter()
-            .filter(|(_, asked)| asked.call == call)
-            .map(|(ask, _)| ask.clone())
-            .collect::<Vec<_>>();
-        if ended.is_empty() {
-            return Vec::new();
+        self.close_finished(chat, Some(call))
+    }
+
+    fn helper_call(&self, call: &str) -> Option<(&Helper, &ChatTool)> {
+        self.helpers.values().find_map(|helper| {
+            helper
+                .calls
+                .iter()
+                .find(|(key, _)| key == call)
+                .map(|(_, tool)| (helper, tool))
+        })
+    }
+
+    fn close_finished(&mut self, chat: &mut Chat, completed: Option<&str>) -> Vec<String> {
+        let ended = chat.close_asks(|open| {
+            self.asked.get(&open.id).is_some_and(|ask| {
+                completed == Some(ask.call.as_str())
+                    || (ask.item.is_none()
+                        && matches!(ask.kind, AskKind::Permission { .. })
+                        && self.helper_call(&ask.call).is_none())
+            })
+        });
+        for id in &ended {
+            self.asked.remove(id);
         }
-        self.asked.retain(|ask, _| !ended.contains(ask));
-        chat.close_asks(|open| ended.contains(&open.id))
+        ended
     }
 
     fn waiting(&self, chat: &Chat, name: &str) -> Option<(String, String)> {
@@ -714,17 +788,14 @@ impl Copilot {
                 return;
             };
             (Some(item), tool, String::new())
-        } else if let Some(of_helper) = self.helper_calls.get(call) {
-            let mut tool = of_helper.tool.clone();
+        } else if let Some((helper, pending)) = self.helper_call(call) {
+            let mut tool = pending.clone();
             tool.state = ToolState::Asking;
             if given.is_some() {
                 tool.detail = given;
             }
-            let task = self
-                .helpers
-                .get(&of_helper.helper)
-                .and_then(|helper| self.items.get(&helper.call))
-                .and_then(|item| chat.tool(item))
+            let task = chat
+                .tool(&helper.item)
                 .map_or_default(|task| task.target.clone());
             (None, tool, task)
         } else {
@@ -949,7 +1020,11 @@ impl Copilot {
             }
             return Vec::new();
         };
-        stop_open(chat);
+        self.helpers
+            .retain(|_, helper| helper.background && !turn.stopped && !turn.failed);
+        stop_except(chat, |item| {
+            self.helpers.values().any(|helper| helper.item == item)
+        });
         // Withdrawing a queued message can itself end the turn. Wait for
         // the extension to say which messages it got back before retiring them.
         if !self.stopping {
@@ -970,7 +1045,6 @@ impl Copilot {
         );
         self.asked.clear();
         self.named.clear();
-        self.helpers.retain(|_, helper| helper.working);
         chat.close_asks(|_| true)
     }
 
@@ -1067,6 +1141,7 @@ impl Agent for Copilot {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         let closed = match text(event, "k") {
             "hello" => self.hello(chat, event),
+            "rewind" => self.rewind(chat),
             "history" => {
                 self.history(chat, event);
                 Vec::new()
@@ -1130,7 +1205,6 @@ impl Agent for Copilot {
         self.stopping = false;
         chat.take_back_all();
         self.helpers.clear();
-        self.helper_calls.clear();
         stop_open(chat);
         self.asked.clear();
         self.named.clear();
@@ -1239,6 +1313,7 @@ impl Agent for Copilot {
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
         if !self.linked
+            || self.restoring
             || self.stopping
             || self.held
             || self.handed.is_some()
@@ -1332,7 +1407,7 @@ impl Agent for Copilot {
             "/model" => words.any(|word| word.starts_with("--")),
             _ => false,
         };
-        if !self.linked || !runs {
+        if !self.linked || self.restoring || !runs {
             return None;
         }
         self.sent += 1;
