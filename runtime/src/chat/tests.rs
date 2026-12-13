@@ -897,6 +897,30 @@ fn codex_does_not_dispatch_queued_work_into_a_different_conversation() {
 }
 
 #[test]
+fn codex_retries_a_late_resume_failure_once_even_if_the_first_turn_already_ended() {
+    let mut play = Play::codex(&[], &[]);
+    open_thread(&mut play, "fresh");
+    let first = play.agent.commands(&mut play.chat);
+    let resume = first
+        .iter()
+        .find(|call| call["m"] == "thread/resume")
+        .unwrap();
+    for status in ["active", "idle"] {
+        codex_note(
+            &mut play,
+            "thread/status/changed",
+            json!({"status":{"type":status}}),
+        );
+    }
+    let failure = json!({"k":"reply","tag":resume["tag"],"e":{"message":"no rollout found for thread id fresh"}});
+    play.take(&failure);
+    let again = play.agent.commands(&mut play.chat);
+    assert_eq!(again.as_slice(), std::slice::from_ref(resume));
+    play.take(&failure);
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+}
+
+#[test]
 fn codex_follows_only_the_last_thread_in_a_batch() {
     let mut play = Play::codex(&[], &[]);
     open_thread(&mut play, "first");
@@ -908,6 +932,20 @@ fn codex_follows_only_the_last_thread_in_a_batch() {
         .map(|call| call["p"]["threadId"].as_str().unwrap())
         .collect();
     assert_eq!(followed, ["second"]);
+}
+
+#[test]
+fn codex_finishes_image_views_without_a_status_field() {
+    let mut play = Play::codex(&[], &[]);
+    let seen = json!({"item":{"type":"imageView","id":"seen","path":"sketch.png"}});
+    codex_note(&mut play, "item/started", seen.clone());
+    codex_note(&mut play, "item/completed", seen);
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"a","status":"completed"}}),
+    );
+    assert_eq!(play.tools()[0].state, ToolState::Done);
 }
 
 #[test]
@@ -1561,9 +1599,15 @@ fn codex_projects_only_readable_mcp_fields_and_explicit_web_results() {
         {"title":"Fonts","url":"https://docs.example/fonts"},{"title":"duplicate","url":"https://docs.example/fonts"},
         {"url":"javascript:private"},{"url":"file:///private"},{"url":"http://127.0.0.1/private"},{"url":"https://person:private@docs.example"},
         {"url":"https://docs.example/?access_token=private"},{"url":"https://docs.example/#token=private"}]});
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"item":{"type":"webSearch","id":"web","query":""}}),
+    );
     for _ in 0..2 {
         codex_note(&mut play, "item/completed", json!({"item":web}));
     }
+    assert_eq!(play.tools()[1].target, "https://not-a-source.test");
     assert!(
         matches!(&play.tools()[0].detail, Some(ToolDetail::Mcp { server, tool, input, output, error, ms:Some(243) })
         if server == "docs" && tool == "find" && input == "query: fonts" && output == "One public result." && error.is_empty())
