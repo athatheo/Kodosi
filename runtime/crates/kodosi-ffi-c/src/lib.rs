@@ -424,12 +424,12 @@ pub unsafe extern "C" fn kodosi_send_command(
             Ok(value) => value,
             Err(error) => return error,
         };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
-            return KODOSI_FFI_DESER_FAILED;
-        };
-        let envelope = match serde_json::from_value::<CommandEnvelope>(value.clone()) {
+        let envelope = match serde_json::from_slice::<CommandEnvelope>(bytes) {
             Ok(envelope) => envelope,
             Err(error) => {
+                let Ok(value) = serde_json::from_slice(bytes) else {
+                    return KODOSI_FFI_DESER_FAILED;
+                };
                 return refusal(&value, &error.to_string()).map_or(
                     KODOSI_FFI_DESER_FAILED,
                     |answer| {
@@ -439,48 +439,7 @@ pub unsafe extern "C" fn kodosi_send_command(
                 );
             }
         };
-        let target = match &envelope.command {
-            Command::Resize {
-                session_id,
-                identity,
-            } => Some((
-                session_id.clone(),
-                identity.subscription_id.clone(),
-                identity.subscription_generation,
-                identity.expected_runtime_incarnation_id.clone(),
-            )),
-            Command::Focus {
-                session_id,
-                expected_runtime_incarnation_id,
-                client_id,
-                subscription_generation,
-                ..
-            }
-            | Command::Blur {
-                session_id,
-                expected_runtime_incarnation_id,
-                client_id,
-                subscription_generation,
-                ..
-            } => Some((
-                session_id.clone(),
-                client_id.clone(),
-                *subscription_generation,
-                expected_runtime_incarnation_id.clone(),
-            )),
-            _ => None,
-        };
-        match target {
-            Some((session, subscription, generation, incarnation)) => control(
-                &instance,
-                &session,
-                &subscription,
-                generation,
-                &incarnation,
-                &envelope,
-            ),
-            None => instance.link.command(value, &envelope),
-        }
+        dispatch(&instance, envelope)
     })
 }
 
@@ -501,14 +460,38 @@ fn refusal(command: &serde_json::Value, message: &str) -> Option<serde_json::Val
     }))
 }
 
-fn control(
-    instance: &Instance,
-    session: &str,
-    subscription: &str,
-    generation: u64,
-    incarnation: &str,
-    envelope: &CommandEnvelope,
-) -> i32 {
+fn dispatch(instance: &Instance, envelope: CommandEnvelope) -> i32 {
+    let (session, subscription, generation, incarnation) = match &envelope.command {
+        Command::Resize {
+            session_id,
+            identity,
+        } => (
+            session_id,
+            &identity.subscription_id,
+            identity.subscription_generation,
+            &identity.expected_runtime_incarnation_id,
+        ),
+        Command::Focus {
+            session_id,
+            expected_runtime_incarnation_id,
+            client_id,
+            subscription_generation,
+            ..
+        }
+        | Command::Blur {
+            session_id,
+            expected_runtime_incarnation_id,
+            client_id,
+            subscription_generation,
+            ..
+        } => (
+            session_id,
+            client_id,
+            *subscription_generation,
+            expected_runtime_incarnation_id,
+        ),
+        _ => return instance.link.command(envelope),
+    };
     let (Ok(session), Ok(incarnation)) = (Uuid::parse_str(session), Uuid::parse_str(incarnation))
     else {
         return KODOSI_FFI_DESER_FAILED;

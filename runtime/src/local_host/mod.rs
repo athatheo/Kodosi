@@ -104,7 +104,7 @@ struct TerminalWelcome {
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum ClientRequest {
     Command {
-        command: Value,
+        command: Box<CommandEnvelope>,
     },
     Stop {
         force: bool,
@@ -170,9 +170,9 @@ pub use client::{
     Client, Commands, Events, TerminalClient, VideoClient, connect_or_start, stop_other_host,
 };
 use framing::{
-    CONTROL, DATA, INPUT, REFRESH, RESIZE, TERMINAL_FRAME_MAX, VIDEO_FRAME_MAX, checkpoint_frame,
-    control_frame, input_ack_frame, read_frame, read_json, read_took, resize_frame, write_frame,
-    write_json, write_shown,
+    CONTROL, INPUT, REFRESH, RESIZE, TERMINAL_FRAME_MAX, VIDEO_FRAME_MAX, control_frame,
+    input_ack_frame, read_frame, read_json, read_took, resize_frame, write_checkpoint, write_data,
+    write_frame, write_json, write_shown,
 };
 pub use framing::{
     FrameReader, TerminalFrame, read_shown, read_terminal, write_control, write_input,

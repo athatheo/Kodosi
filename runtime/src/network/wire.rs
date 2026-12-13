@@ -351,7 +351,8 @@ pub(crate) fn snapshot_parts(
 }
 
 pub(crate) fn snapshot(packed: &[u8]) -> Result<crate::terminal::Checkpoint> {
-    decode_checkpoint(&packing::unpack(packed, SNAPSHOT_LIMIT)?)
+    let encoded = packing::unpack(packed, SNAPSHOT_LIMIT)?;
+    decode_checkpoint(bytes::Bytes::from(encoded.into_boxed_slice()))
 }
 
 fn encode_metadata(metadata: &crate::terminal::TerminalMetadata) -> Result<Vec<u8>> {
@@ -379,7 +380,13 @@ fn decode_metadata(encoded: &[u8]) -> Result<crate::terminal::TerminalMetadata> 
 #[cfg(any(feature = "host", test))]
 fn encode_checkpoint(checkpoint: &crate::terminal::Checkpoint) -> Result<Vec<u8>> {
     let bytes = checkpoint.snapshot();
-    let mut encoded = Vec::with_capacity(bytes.len() + CHECKPOINT_HEADER);
+    let metadata = checkpoint
+        .metadata
+        .as_deref()
+        .map(encode_metadata)
+        .transpose()?
+        .unwrap_or_default();
+    let mut encoded = Vec::with_capacity(CHECKPOINT_HEADER + bytes.len() + metadata.len());
     encoded.extend_from_slice(&TERMINAL_CHECKPOINT_SCHEMA_VERSION.to_be_bytes());
     encoded.push(u8::from(checkpoint.console));
     encoded.extend_from_slice(
@@ -388,13 +395,11 @@ fn encode_checkpoint(checkpoint: &crate::terminal::Checkpoint) -> Result<Vec<u8>
             .to_be_bytes(),
     );
     encoded.extend_from_slice(bytes);
-    if let Some(metadata) = &checkpoint.metadata {
-        encoded.extend_from_slice(&encode_metadata(metadata)?);
-    }
+    encoded.extend_from_slice(&metadata);
     Ok(encoded)
 }
 
-fn decode_checkpoint(encoded: &[u8]) -> Result<crate::terminal::Checkpoint> {
+fn decode_checkpoint(encoded: bytes::Bytes) -> Result<crate::terminal::Checkpoint> {
     use crate::terminal::Checkpoint;
     if encoded.len() < CHECKPOINT_HEADER || encoded.len() > SNAPSHOT_LIMIT {
         return Err(invalid("Checkpoint plaintext has invalid length."));
@@ -424,7 +429,7 @@ fn decode_checkpoint(encoded: &[u8]) -> Result<crate::terminal::Checkpoint> {
     {
         return Err(invalid("Checkpoint length disagrees with envelope."));
     }
-    let snapshot = encoded[CHECKPOINT_HEADER..CHECKPOINT_HEADER + len].to_vec();
+    let snapshot = encoded.slice(CHECKPOINT_HEADER..CHECKPOINT_HEADER + len);
     let mut checkpoint =
         Checkpoint::new(snapshot, console).map_err(|error| invalid(error.to_string()))?;
     if encoded.len() > CHECKPOINT_HEADER + len {

@@ -14,9 +14,8 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use super::pending::Pending;
 use super::{
-    Arc, Bytes, CommandEnvelope, Config, Duration, Error, Instance, KODOSI_FFI_BUSY,
-    KODOSI_FFI_DESER_FAILED, KODOSI_FFI_OK, KODOSI_FFI_PAYLOAD_TOO_LARGE,
-    KODOSI_FFI_RUNTIME_STOPPED, KODOSI_FFI_SESSION_NOT_FOUND,
+    Arc, Bytes, CommandEnvelope, Config, Duration, Error, Instance, KODOSI_FFI_BUSY, KODOSI_FFI_OK,
+    KODOSI_FFI_PAYLOAD_TOO_LARGE, KODOSI_FFI_RUNTIME_STOPPED, KODOSI_FFI_SESSION_NOT_FOUND,
     KODOSI_FFI_TERMINAL_CHECKPOINT_REJECTED, KodosiStartFailure, Mutex, Ordering, State,
     SubscriptionState, Uuid, code, lock, start_error, terminal, video,
 };
@@ -32,17 +31,16 @@ fn lost() -> Text {
     )
 }
 
+#[derive(Clone)]
 pub(super) struct Link {
-    queue: mpsc::Sender<Value>,
+    queue: Arc<Mutex<mpsc::Sender<Box<CommandEnvelope>>>>,
     pending: Arc<Pending>,
     root: PathBuf,
 }
 
 pub(super) struct Runner {
     client: local_host::Client,
-    queue: mpsc::Receiver<Value>,
-    pending: Arc<Pending>,
-    root: PathBuf,
+    queue: mpsc::Receiver<Box<CommandEnvelope>>,
 }
 
 pub(super) struct Connected {
@@ -53,7 +51,7 @@ pub(super) struct Connected {
 
 enum Outgoing {
     Input(Bytes),
-    Control(Value),
+    Control(Box<CommandEnvelope>),
 }
 
 #[derive(Default)]
@@ -73,28 +71,28 @@ impl Link {
                 start_error(&error)
             })?;
         let (queue, receiver) = mpsc::channel(COMMAND_QUEUE);
-        let pending = Arc::new(Pending::default());
         let link = Self {
-            queue,
-            pending: Arc::clone(&pending),
+            queue: Arc::new(Mutex::new(queue)),
+            pending: Arc::default(),
             root: config.data_root.clone(),
         };
-        let runner = Runner {
-            client,
-            queue: receiver,
-            pending,
-            root: config.data_root.clone(),
-        };
-        Ok((link, runner))
+        Ok((
+            link,
+            Runner {
+                client,
+                queue: receiver,
+            },
+        ))
     }
 
-    pub(super) fn command(&self, value: Value, envelope: &CommandEnvelope) -> i32 {
-        self.pending
-            .submit(envelope, || match self.queue.try_send(value) {
+    pub(super) fn command(&self, envelope: CommandEnvelope) -> i32 {
+        self.pending.submit(envelope, |command| {
+            match lock(&self.queue).try_send(Box::new(command)) {
                 Ok(()) => KODOSI_FFI_OK,
                 Err(TrySendError::Full(_)) => KODOSI_FFI_BUSY,
                 Err(TrySendError::Closed(_)) => KODOSI_FFI_RUNTIME_STOPPED,
-            })
+            }
+        })
     }
 
     pub(super) fn connect_terminal(
@@ -151,12 +149,9 @@ impl Connected {
         &self,
         _instance: &Instance,
         _subscription: &Arc<SubscriptionState>,
-        envelope: &CommandEnvelope,
+        envelope: CommandEnvelope,
     ) -> i32 {
-        let Ok(value) = serde_json::to_value(envelope) else {
-            return KODOSI_FFI_DESER_FAILED;
-        };
-        match self.outbox.try_send(Outgoing::Control(value)) {
+        match self.outbox.try_send(Outgoing::Control(Box::new(envelope))) {
             Ok(()) => KODOSI_FFI_OK,
             Err(TrySendError::Full(_)) => KODOSI_FFI_BUSY,
             Err(TrySendError::Closed(_)) => KODOSI_FFI_SESSION_NOT_FOUND,
@@ -189,48 +184,43 @@ impl Connected {
 impl Runner {
     pub(super) fn spawn(self, instance: &Instance) -> bool {
         let state = Arc::clone(&instance.state);
-        self.pending.monitor(instance)
+        let link = instance.link.clone();
+        link.pending.monitor(instance)
             && instance.spawn(async move {
                 let cancel = state.cancel.clone();
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => {}
-                    () = self.run(&state) => {}
+                    () = self.run(link, &state) => {}
                 }
             })
     }
 
-    async fn run(self, state: &State) {
+    async fn run(self, link: Link, state: &State) {
         let Self {
-            client,
+            mut client,
             mut queue,
-            pending,
-            root,
         } = self;
-        let mut client = Some(client);
         loop {
-            let current = match client.take() {
-                Some(current) => current,
-                None => match reconnect(&root, &mut queue, &pending, state).await {
-                    Some(current) => current,
-                    None => return,
-                },
-            };
-            if !serve(current, &mut queue, &pending, state).await {
-                return;
-            }
-            pending.fail_all(state, &json!(lost()));
+            // Drop this connection's receiver before reporting failed commands.
+            // A replacement host must never execute requests we just refused.
+            serve(client, queue, &link.pending, state).await;
+            link.pending.fail_all(state, &json!(lost()));
             tracing::warn!("the Kodosi host stopped, so Kodosi starts it again");
+            client = reconnect(&link.root).await;
+            let (sender, receiver) = mpsc::channel(COMMAND_QUEUE);
+            *lock(&link.queue) = sender;
+            queue = receiver;
         }
     }
 }
 
 async fn serve(
     mut client: local_host::Client,
-    queue: &mut mpsc::Receiver<Value>,
+    mut queue: mpsc::Receiver<Box<CommandEnvelope>>,
     pending: &Pending,
     state: &State,
-) -> bool {
+) {
     for event in std::mem::take(&mut client.initial_events) {
         pending.deliver(state, event);
     }
@@ -248,28 +238,25 @@ async fn serve(
     };
     let writing = async {
         while let Some(command) = queue.recv().await {
-            let request = command
-                .get("requestId")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            if !pending.waiting(&command) {
+                continue;
+            }
+            let request = command.command.request_id().to_owned();
             match commands.command(command).await {
                 Ok(()) => {}
                 Err(Error::Invalid(message)) => {
-                    if let Some(request) = request {
-                        pending.fail(state, &request, &json!(Text::plain(message)));
-                    }
+                    pending.fail(state, &request, &json!(Text::plain(message)));
                 }
                 Err(error) => {
                     tracing::info!(%error, "a command did not reach the Kodosi host");
-                    return true;
+                    return;
                 }
             }
         }
-        false
     };
     tokio::select! {
-        () = reading => true,
-        open = writing => open,
+        () = reading => {},
+        () = writing => {},
     }
 }
 
@@ -297,43 +284,17 @@ fn receive(mut frame: Value, pending: &Pending, state: &State) {
     }
 }
 
-async fn reconnect(
-    root: &Path,
-    queue: &mut mpsc::Receiver<Value>,
-    pending: &Pending,
-    state: &State,
-) -> Option<local_host::Client> {
+async fn reconnect(root: &Path) -> local_host::Client {
     let mut delay = RECONNECT_FIRST;
     loop {
-        let attempt = local_host::connect_or_start(root, ClientKind::App);
-        tokio::pin!(attempt);
-        let result = loop {
-            tokio::select! {
-                result = &mut attempt => break result,
-                command = queue.recv() => refuse(&command?, pending, state),
-            }
-        };
-        match result {
-            Ok(client) => return Some(client),
+        match local_host::connect_or_start(root, ClientKind::App).await {
+            Ok(client) => return client,
             Err(error) => {
                 tracing::warn!(%error, "could not start the Kodosi host again");
             }
         }
-        let pause = tokio::time::sleep(delay);
-        tokio::pin!(pause);
-        loop {
-            tokio::select! {
-                () = &mut pause => break,
-                command = queue.recv() => refuse(&command?, pending, state),
-            }
-        }
+        tokio::time::sleep(delay).await;
         delay = (delay * 2).min(RECONNECT_LAST);
-    }
-}
-
-fn refuse(command: &Value, pending: &Pending, state: &State) {
-    if let Some(request) = command.get("requestId").and_then(Value::as_str) {
-        pending.fail(state, request, &json!(lost()));
     }
 }
 
@@ -526,7 +487,7 @@ async fn stream_video(
 fn restore(
     state: &State,
     token: &SubscriptionState,
-    bytes: Vec<u8>,
+    bytes: Bytes,
     console: bool,
     next_sequence: u64,
 ) -> bool {

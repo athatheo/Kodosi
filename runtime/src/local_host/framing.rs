@@ -1,3 +1,5 @@
+use bytes::Buf;
+
 use super::{
     AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Bytes, Error, MAX_FRAME, Result, Serialize,
     Value, WRITE_TIMEOUT, io, json, terminal,
@@ -26,7 +28,7 @@ pub enum TerminalFrame {
         message: Option<crate::text::Text>,
     },
     Checkpoint {
-        bytes: Vec<u8>,
+        bytes: Bytes,
         console: bool,
         next_sequence: u64,
     },
@@ -48,15 +50,29 @@ pub enum TerminalFrame {
 }
 pub(super) const TERMINAL_FRAME_MAX: usize = terminal::TERMINAL_SNAPSHOT_MAX_BYTES + 10;
 
-pub(super) fn checkpoint_frame(checkpoint: &terminal::Checkpoint, next: u64) -> Vec<u8> {
-    let snapshot = checkpoint.snapshot();
-    let mut bytes = Vec::with_capacity(10 + snapshot.len());
-    bytes.push(CHECKPOINT);
-    bytes.extend(next.to_be_bytes());
-    bytes.push(u8::from(checkpoint.console));
-    bytes.extend(snapshot);
-    bytes
+pub(super) async fn write_checkpoint<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    checkpoint: &terminal::Checkpoint,
+    next: u64,
+) -> Result<()> {
+    let mut header = [0; 10];
+    header[0] = CHECKPOINT;
+    header[1..9].copy_from_slice(&next.to_be_bytes());
+    header[9] = u8::from(checkpoint.console);
+    write_parts(writer, &header, checkpoint.snapshot()).await
 }
+
+pub(super) async fn write_data<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    sequence: u64,
+    data: &[u8],
+) -> Result<()> {
+    let mut header = [0; 9];
+    header[0] = DATA;
+    header[1..].copy_from_slice(&sequence.to_be_bytes());
+    write_parts(writer, &header, data).await
+}
+
 pub(super) fn resize_frame(
     rows: u16,
     cols: u16,
@@ -68,19 +84,24 @@ pub(super) fn resize_frame(
 }
 
 pub(super) fn input_ack_frame(result: &Result<()>) -> Result<Vec<u8>> {
-    let mut frame = vec![INPUT_ACK];
-    frame.extend(serde_json::to_vec(&json!({
-        "accepted": result.is_ok(),
-        "ended": matches!(result, Err(Error::Stopped | Error::NotFound)),
-        "shown": matches!(result, Err(Error::Unsent(_))),
-        "message": result.as_ref().err().map(Error::text),
-    }))?);
+    let mut frame = Vec::with_capacity(128);
+    frame.push(INPUT_ACK);
+    serde_json::to_writer(
+        &mut frame,
+        &json!({
+            "accepted": result.is_ok(),
+            "ended": matches!(result, Err(Error::Stopped | Error::NotFound)),
+            "shown": matches!(result, Err(Error::Unsent(_))),
+            "message": result.as_ref().err().map(Error::text),
+        }),
+    )?;
     Ok(frame)
 }
 
-pub(super) fn control_frame(value: &Value) -> Result<Vec<u8>> {
-    let mut bytes = vec![CONTROL];
-    bytes.extend(serde_json::to_vec(value)?);
+pub(super) fn control_frame(value: &impl Serialize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(256);
+    bytes.push(CONTROL);
+    serde_json::to_writer(&mut bytes, value)?;
     Ok(bytes)
 }
 pub async fn read_terminal<R: AsyncRead + Unpin>(
@@ -99,7 +120,7 @@ pub async fn read_terminal<R: AsyncRead + Unpin>(
                 1 => true,
                 _ => return Err(Error::Invalid("invalid checkpoint console state".into())),
             },
-            bytes: bytes[10..].to_vec(),
+            bytes: Bytes::from(bytes).slice(10..),
         }),
         Some(&DATA) if bytes.len() >= 9 => Ok(TerminalFrame::Data {
             sequence: u64::from_be_bytes(
@@ -207,11 +228,12 @@ pub async fn write_input<W: AsyncWrite + Unpin>(writer: &mut W, bytes: &[u8]) ->
     if bytes.len() > terminal::TERMINAL_INPUT_MAX_BYTES {
         return Err(Error::Invalid("terminal input exceeds 1 MiB".into()));
     }
-    let mut frame = vec![INPUT];
-    frame.extend(bytes);
-    write_frame(writer, &frame).await
+    write_parts(writer, &[INPUT], bytes).await
 }
-pub async fn write_control<W: AsyncWrite + Unpin>(writer: &mut W, command: &Value) -> Result<()> {
+pub async fn write_control<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    command: &super::CommandEnvelope,
+) -> Result<()> {
     write_frame(writer, &control_frame(command)?).await
 }
 pub async fn write_refresh<W: AsyncWrite + Unpin>(writer: &mut W) -> Result<()> {
@@ -296,14 +318,26 @@ pub(super) async fn read_frame<R: AsyncRead + Unpin>(
     Ok(std::mem::take(&mut reader.body))
 }
 pub(super) async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, bytes: &[u8]) -> Result<()> {
-    if bytes.is_empty() || bytes.len() > TERMINAL_FRAME_MAX {
+    write_parts(writer, &[], bytes).await
+}
+
+// Keep the length, terminal header and payload separate. Unix sockets can
+// write all three together, and write_all_buf handles partial writes.
+async fn write_parts<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    header: &[u8],
+    payload: &[u8],
+) -> Result<()> {
+    let length = header.len() + payload.len();
+    if length == 0 || length > TERMINAL_FRAME_MAX {
         return Err(Error::Invalid("local frame exceeds its bound".into()));
     }
-    let size = u32::try_from(bytes.len())
-        .map_err(|_| Error::Invalid("local frame length overflow".into()))?;
+    let size = u32::try_from(length)
+        .map_err(|_| Error::Invalid("local frame length overflow".into()))?
+        .to_be_bytes();
+    let mut frame = Buf::chain(size.as_slice(), header).chain(payload);
     tokio::time::timeout(WRITE_TIMEOUT, async {
-        writer.write_u32(size).await?;
-        writer.write_all(bytes).await?;
+        writer.write_all_buf(&mut frame).await?;
         writer.flush().await
     })
     .await

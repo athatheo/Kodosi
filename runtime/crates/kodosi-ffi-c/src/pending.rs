@@ -25,10 +25,14 @@ pub(super) struct Pending {
 }
 
 impl Pending {
-    pub(super) fn submit(&self, envelope: &CommandEnvelope, send: impl FnOnce() -> i32) -> i32 {
+    pub(super) fn submit(
+        &self,
+        envelope: CommandEnvelope,
+        send: impl FnOnce(CommandEnvelope) -> i32,
+    ) -> i32 {
         let operation = envelope.command.operation();
         if !kodosi_runtime::protocol::answers(operation) {
-            return send();
+            return send(envelope);
         }
         let id = envelope.command.request_id();
         let deadline =
@@ -42,11 +46,12 @@ impl Pending {
         }
         // Both links enqueue synchronously. A successful enqueue must be
         // visible here before the receiver can consume its answer.
-        let result = send();
+        let id = id.to_owned();
+        let result = send(envelope);
         if result == KODOSI_FFI_OK {
             let earlier = requests.values().all(|request| request.deadline > deadline);
             requests.insert(
-                id.to_owned(),
+                id,
                 Request {
                     operation,
                     deadline,
@@ -58,6 +63,12 @@ impl Pending {
             }
         }
         result
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) fn waiting(&self, command: &CommandEnvelope) -> bool {
+        !kodosi_runtime::protocol::answers(command.command.operation())
+            || lock(&self.requests).contains_key(command.command.request_id())
     }
 
     // A snapshot can restore the current state after a broadcast overrun,
@@ -226,7 +237,7 @@ mod tests {
         command["accountUserId"] = Value::Null;
         command["accountEpoch"] = json!(0);
         let envelope = serde_json::from_value(command).unwrap();
-        assert_eq!(pending.submit(&envelope, || KODOSI_FFI_OK), KODOSI_FFI_OK);
+        assert_eq!(pending.submit(envelope, |_| KODOSI_FFI_OK), KODOSI_FFI_OK);
         id
     }
 
