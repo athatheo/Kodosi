@@ -4,6 +4,7 @@ use std::{
 };
 
 use bytes::{BufMut, Bytes, BytesMut};
+use reed_solomon_simd::{ReedSolomonDecoder, ReedSolomonEncoder};
 
 use crate::viewer;
 
@@ -118,6 +119,20 @@ enum Rest {
 }
 
 impl Packed {
+    fn supersede(&mut self) {
+        self.rest = Rest::Passed;
+        self.shards = Vec::new();
+        self.sent_at = Vec::new();
+    }
+
+    // A frame can still arrive intact if only redundant shards were left.
+    fn report_shortfall(&mut self, lost: &mut Vec<u32>) {
+        if self.unsent().len() > self.recoveries && !self.told {
+            self.told = true;
+            lost.extend(self.id);
+        }
+    }
+
     fn forget_at(&self) -> Instant {
         self.deadline
             .max(self.last_sent_at.unwrap_or(self.deadline))
@@ -171,9 +186,7 @@ impl Packer {
             for earlier in &mut self.frames {
                 // Keep the id for late reports and loss accounting, but a
                 // superseded frame can never be sent or retransmitted again.
-                earlier.rest = Rest::Passed;
-                earlier.shards = Vec::new();
-                earlier.sent_at = Vec::new();
+                earlier.supersede();
             }
             self.again.clear();
         }
@@ -194,49 +207,51 @@ impl Packer {
             let start = (index * shard_bytes).min(message.len());
             &message[start..(start + shard_bytes).min(message.len())]
         };
-        let recoveries = if parity > 0 {
-            let pieces = (0..originals).map(|index| {
+        // Keep the codec's output borrowed until the datagrams are built.
+        let mut encoder = if parity == 0 {
+            None
+        } else {
+            ReedSolomonEncoder::new(originals, parity, shard_bytes).ok()
+        };
+        let encoded = encoder.as_mut().and_then(|encoder| {
+            for index in 0..originals {
                 let bytes = piece(index);
                 if bytes.len() == shard_bytes {
-                    std::borrow::Cow::Borrowed(bytes)
+                    encoder.add_original_shard(bytes).ok()?;
                 } else {
                     let mut padded = vec![0; shard_bytes];
                     padded[..bytes.len()].copy_from_slice(bytes);
-                    std::borrow::Cow::Owned(padded)
+                    encoder.add_original_shard(padded).ok()?;
                 }
-            });
-            reed_solomon_simd::encode(originals, parity, pieces).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+            }
+            encoder.encode().ok()
+        });
+        let recoveries = if encoded.is_some() { parity } else { 0 };
         let count = |shards: usize| u16::try_from(shards).unwrap_or(u16::MAX);
         let header = Header {
             flow: self.flow,
             frame,
             index: 0,
             originals: count(originals),
-            recoveries: count(recoveries.len()),
+            recoveries: count(recoveries),
             length: u32::try_from(message.len()).unwrap_or(u32::MAX),
         };
-        let shards: Vec<Bytes> = (0..originals)
-            .map(piece)
-            .chain(recoveries.iter().map(Vec::as_slice))
-            .enumerate()
-            .map(|(index, piece)| {
+        let mut shards = Vec::with_capacity(originals + recoveries);
+        let extra = encoded.iter().flat_map(|result| result.recovery_iter());
+        for (index, bytes) in (0..originals).map(piece).chain(extra).enumerate() {
+            let length = if recoveries == 0 {
+                bytes.len()
+            } else {
+                shard_bytes
+            };
+            shards.push(
                 Header {
                     index: count(index),
                     ..header
                 }
-                .shard(
-                    piece,
-                    if recoveries.is_empty() {
-                        piece.len()
-                    } else {
-                        shard_bytes
-                    },
-                )
-            })
-            .collect();
+                .shard(bytes, length),
+            );
+        }
         let own: usize = shards.iter().map(|shard| shard.len() + PACKET_BYTES).sum();
         let crossing = crossing(ahead.saturating_add(own), link.pacing);
         let deadline = now + (crossing + frame_wait(link.rtt)).min(LONGEST_FRAME);
@@ -251,7 +266,7 @@ impl Packer {
             first_sent_at: now,
             sent_at: Vec::new(),
             last_sent_at: None,
-            recoveries: recoveries.len(),
+            recoveries,
             rest: Rest::Waits,
             told: false,
         });
@@ -344,16 +359,7 @@ impl Packer {
                     }
                     self.settle(position);
                 }
-                LOST => {
-                    let packed = &mut self.frames[position];
-                    if packed.rest == Rest::Waits {
-                        self.protection.lost(1.0, now);
-                    }
-                    if !std::mem::replace(&mut packed.told, true) {
-                        self.lost.extend(packed.id);
-                    }
-                    self.settle(position);
-                }
+                LOST => self.give_up(position, now),
                 _ => self.resend(position, &entry.indices, now, rtt),
             }
         }
@@ -430,6 +436,39 @@ impl Packer {
         });
     }
 
+    fn give_up(&mut self, position: usize, now: Instant) {
+        let Some(missed) = self.frames.remove(position) else {
+            return;
+        };
+        if missed.rest == Rest::Waits {
+            self.protection.lost(1.0, now);
+        }
+        if !missed.told {
+            self.lost.extend(missed.id);
+        }
+        // No delta in this chain can be decoded after the viewer gives up
+        // on its reference. Stop at a refresh or a gap in the video IDs,
+        // which may be a switch to reliable delivery.
+        let mut last = missed.frame;
+        if missed.rest != Rest::Passed
+            && let Some(mut id) = missed.id
+        {
+            for next in self.frames.range_mut(position..) {
+                id = id.wrapping_add(1);
+                if next.starts_over || next.id != Some(id) {
+                    break;
+                }
+                // Keep delivery accounting for pictures already on the wire.
+                next.report_shortfall(&mut self.lost);
+                next.supersede();
+                last = next.frame;
+            }
+        }
+        let span = last.wrapping_sub(missed.frame);
+        self.again
+            .retain(|again| again.frame.wrapping_sub(missed.frame) > span);
+    }
+
     fn settle(&mut self, position: usize) {
         if let Some(settled) = self.frames.remove(position) {
             self.again.retain(|again| again.frame != settled.frame);
@@ -441,10 +480,9 @@ impl Packer {
             if packed.unsent().is_empty() || packed.deadline > now {
                 continue;
             }
-            let dropped = packed.unsent().len();
+            packed.report_shortfall(&mut self.lost);
             packed.rest = Rest::Dropped;
-            if dropped > packed.recoveries && !std::mem::replace(&mut packed.told, true) {
-                self.lost.extend(packed.id);
+            if packed.told {
                 self.again.retain(|again| again.frame != packed.frame);
             }
         }
@@ -706,43 +744,40 @@ impl Assembly {
     }
 
     fn assemble(&self) -> Option<Bytes> {
-        let originals = &self.shards[..self.originals];
-        if originals.iter().all(Option::is_some) {
-            return Some(self.joined(originals.iter().flatten().map(AsRef::as_ref)));
+        let (originals, parity) = self.shards.split_at(self.originals);
+        if let [Some(only)] = originals {
+            return Some(only.slice(..self.length));
         }
-        if self.recoveries == 0 {
-            return None;
-        }
-        let present = |range: std::ops::Range<usize>| {
-            self.shards[range]
-                .iter()
-                .enumerate()
-                .filter_map(|(index, shard)| shard.as_ref().map(|shard| (index, shard.as_ref())))
-                .collect::<Vec<_>>()
-        };
-        let restored = reed_solomon_simd::decode(
-            self.originals,
-            self.recoveries,
-            present(0..self.originals),
-            present(self.originals..self.shards.len()),
-        )
-        .ok()?;
-        let pieces = (0..self.originals).map(|index| {
-            self.shards[index]
-                .as_deref()
-                .or_else(|| restored.get(&index).map(Vec::as_slice))
-        });
-        let pieces: Option<Vec<&[u8]>> = pieces.collect();
-        Some(self.joined(pieces?.into_iter()))
-    }
 
-    fn joined<'a>(&self, pieces: impl Iterator<Item = &'a [u8]>) -> Bytes {
+        let mut decoder;
+        let restored = if originals.iter().all(Option::is_some) {
+            None
+        } else {
+            let width = part_bytes(self.length, self.originals);
+            decoder = ReedSolomonDecoder::new(self.originals, self.recoveries, width).ok()?;
+            for (index, shard) in originals.iter().enumerate() {
+                if let Some(shard) = shard {
+                    decoder.add_original_shard(index, shard).ok()?;
+                }
+            }
+            for (index, shard) in parity.iter().enumerate() {
+                if let Some(shard) = shard {
+                    decoder.add_recovery_shard(index, shard).ok()?;
+                }
+            }
+            Some(decoder.decode().ok()?)
+        };
+
         let mut whole = BytesMut::with_capacity(self.length);
-        for piece in pieces {
-            whole.put_slice(piece);
+        for (index, shard) in originals.iter().enumerate() {
+            let piece = shard
+                .as_deref()
+                .or_else(|| restored.as_ref()?.restored_original(index))?;
+            // Appending padding before truncating can double the buffer.
+            let take = piece.len().min(self.length - whole.len());
+            whole.put_slice(&piece[..take]);
         }
-        whole.truncate(self.length);
-        whole.freeze()
+        Some(whole.freeze())
     }
 
     fn packet_time(&self) -> Duration {
@@ -1184,6 +1219,44 @@ mod tests {
     }
 
     #[test]
+    fn recovery_padding_does_not_grow_the_finished_picture() {
+        let now = Instant::now();
+        let link = Link {
+            rtt: LEAST_WAIT,
+            ..FAST
+        };
+        let sent = message(81, 131_066, false);
+        let mut sender = Packer::new(1);
+        sender.pack(&sent, DATAGRAM, link, now);
+        let packets = drain(&mut sender, now);
+        let originals = usize::from(Header::read(&packets[0]).unwrap().0.originals);
+        assert!(packets.len() > originals);
+        for omitted in [None, Some(0), Some(originals - 1)] {
+            let mut receiver = Unpacker::new(1);
+            let mut pictures = packets
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| Some(*i) != omitted)
+                .flat_map(|(_, p)| receiver.shard(p, now));
+            let frame = pictures.next().unwrap();
+            assert!(pictures.next().is_none());
+            assert_eq!(frame.as_ref(), sent);
+            assert_eq!(frame.try_into_mut().unwrap().capacity(), sent.len());
+        }
+    }
+
+    #[test]
+    fn a_one_packet_picture_reuses_the_received_payload() {
+        let now = Instant::now();
+        let sent = message(3, 512, false);
+        let datagram = pack(&mut Packer::new(1), &sent, now).pop().unwrap();
+        let mut receiver = Unpacker::new(1);
+        let pictures = receiver.shard(&datagram, now);
+        assert_eq!(pictures, [sent.as_slice()]);
+        assert_eq!(pictures[0].as_ptr(), datagram[SHARD_HEADER..].as_ptr());
+    }
+
+    #[test]
     fn a_large_update_on_a_long_path_recovers_first_loss_before_a_round_trip() {
         let now = Instant::now();
         let long = Link {
@@ -1456,6 +1529,110 @@ mod tests {
         assert!(packer.next(at).is_none());
         packer.resend(0, &[], at + RTT, RTT);
         assert_eq!(drain(&mut packer, at + RTT), shards);
+    }
+
+    #[test]
+    fn confirmed_loss_stops_already_queued_repairs_of_dependent_pictures() {
+        let now = Instant::now();
+        let at = now + RTT;
+        let mut packer = Packer::new(1);
+        packer.next = u16::MAX - 1;
+        let first = pack(&mut packer, &message(u32::MAX - 1, 4500, true), now);
+        pack(&mut packer, &message(u32::MAX, 4000, false), now);
+        pack(&mut packer, &message(0, 120_000, false), now);
+        packer.pack(&message(1, 55_000, false), DATAGRAM, FAST, now);
+        packer.resend(0, &[1], at, RTT);
+        packer.resend(2, &[], at, RTT);
+        let mut report = Report::new(1, ROOM);
+        assert!(report.add(u64::from(u16::MAX), LOST, None));
+        let loss = report.finish().unwrap();
+        packer.report(&loss, at, RTT);
+        packer.report(&loss, at, RTT);
+        let sent = drain(&mut packer, at);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0], first[1]);
+        // Report the confirmed loss and unsent update. The picture
+        // already on the wire still gets its own delivery report.
+        assert_eq!(packer.lost(), [u32::MAX, 1]);
+        let mut arrived = Report::new(1, ROOM);
+        assert!(arrived.add(0, COMPLETE, None));
+        packer.report(&arrived.finish().unwrap(), at, RTT);
+        assert!(packer.lost().is_empty());
+        assert_eq!(packer.end(), [u32::MAX - 1]);
+    }
+
+    #[test]
+    fn a_request_beside_a_loss_only_retries_pictures_outside_the_broken_chain() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let key = pack(&mut packer, &message(1, 1900, true), now);
+        let dependent = pack(&mut packer, &message(2, 1900, false), now);
+        // Picture 3 may have arrived over a reliable transport.
+        let later = pack(&mut packer, &message(4, 1900, false), now);
+        viewer.shard(&key[0], now);
+        let at = now + frame_wait(RTT);
+        viewer.shard(&dependent[0], at);
+        viewer.shard(&later[0], at);
+        let (_, report) = viewer.tick(at + QUIET, RTT, ROOM);
+        let report = report.unwrap();
+        assert_eq!(states(&report, LOST), [0]);
+        assert_eq!(states(&report, MISSING), [1, 2]);
+        packer.report(&report, at + RTT, RTT);
+        assert_eq!(packer.lost(), [1]);
+        assert_eq!(drain(&mut packer, at + RTT), [later[1].clone()]);
+        let (_, report) = viewer.tick(at + 2 * frame_wait(RTT), RTT, ROOM);
+        packer.report(&report.unwrap(), at + 3 * frame_wait(RTT), RTT);
+        assert_eq!(packer.lost(), [2, 4]);
+    }
+
+    #[test]
+    fn cancelling_only_parity_keeps_the_original_delivery_accounting() {
+        let now = Instant::now();
+        let mut packer = Packer::new(1);
+        pack(&mut packer, &message(1, 100, true), now);
+        let link = Link {
+            rtt: LEAST_WAIT,
+            ..FAST
+        };
+        packer.pack(&message(2, 40_000, false), DATAGRAM, link, now);
+        let parity = packer.frames[1].recoveries;
+        assert!(parity > 0);
+        for _ in 0..packer.frames[1].shards.len() - parity {
+            packer.sent(now);
+        }
+        assert_eq!(packer.frames[1].unsent().len(), parity);
+
+        let mut report = Report::new(1, ROOM);
+        assert!(report.add(0, LOST, None));
+        assert!(report.add(1, COMPLETE, None));
+        packer.report(&report.finish().unwrap(), now + link.rtt, link.rtt);
+        assert_eq!(packer.lost(), [1]);
+        assert!(packer.frames.is_empty());
+    }
+
+    #[test]
+    fn a_late_loss_does_not_discard_a_new_key_or_anchor_and_its_deltas() {
+        for flag in [viewer::KEY, viewer::ANCHOR] {
+            let now = Instant::now();
+            let mut packer = Packer::new(1);
+            pack(&mut packer, &message(1, 4500, true), now);
+            pack(&mut packer, &message(2, 1400, false), now);
+            let mut refresh = message(3, 6000, false);
+            refresh[5] = flag;
+            let shards = pack(&mut packer, &refresh, now);
+            let delta = message(4, 512, false);
+            packer.pack(&delta, DATAGRAM, FAST, now + RTT);
+            packer.resend(2, &[2], now + RTT, RTT);
+            let mut report = Report::new(1, ROOM);
+            assert!(report.add(1, LOST, None));
+            packer.report(&report.finish().unwrap(), now + RTT, RTT);
+            let sent = drain(&mut packer, now + RTT);
+            assert_eq!(sent.len(), 2);
+            assert_eq!(sent[0], shards[2]);
+            assert_eq!(&sent[1][SHARD_HEADER..], delta);
+            assert_eq!(packer.lost(), [2]);
+        }
     }
 
     #[test]
