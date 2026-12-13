@@ -1573,6 +1573,19 @@ fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded(
         json!({"itemId":"next","turnId":"working","delta":"Live."}),
     );
     assert_eq!(play.answers().last(), Some(&"Live."));
+    // A late page fills a gap near the bottom after the retained window
+    // has filled up. Replaying it must keep the same live suffix.
+    let recent = json!({"k":"reply","tag":tag,"r":{"data":[
+        {"id":"working","status":"inProgress","items":[
+            items.last().unwrap(),
+            {"id":"missed","type":"agentMessage","text":"Checking."},
+            {"id":"next","type":"agentMessage","text":"Live."}
+        ]}
+    ]}});
+    play.take(&recent);
+    play.take(&recent);
+    assert_eq!(play.view.items.len(), MOST_ITEMS);
+    assert!(play.answers().ends_with(&["Checking.", "Live."]));
     codex_note(
         &mut play,
         "turn/completed",

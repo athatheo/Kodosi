@@ -295,10 +295,6 @@ impl Chat {
     // Project history separately so replay cannot answer a question, alter the
     // queue or close a turn that is still streaming.
     pub(super) fn restore_history(&mut self, load: impl FnOnce(&mut History<'_>)) {
-        let room = MOST_ITEMS - self.items.len();
-        if room == 0 {
-            return;
-        }
         let mut history = History {
             chat: Self {
                 made: self.made,
@@ -313,20 +309,29 @@ impl Chat {
         let History { chat, gaps, .. } = history;
         self.made = chat.made;
         let mut rows = chat.items;
-        let skip = Self::outside_window(&rows, room);
-        rows.drain(..skip);
-        // Insert from the end so every index still names the original live row.
-        for (boundary, index) in gaps.into_iter().rev() {
+        // Work back from the newest gap. Even a full transcript can be
+        // missing a recent reply. Only newer rows take priority over it.
+        for (boundary, index) in gaps.into_iter().rev().chain([(None, 0)]) {
+            let newer = self.items.len() - index;
+            if rows.is_empty() || newer >= MOST_ITEMS {
+                break;
+            }
             let start = boundary
                 .and_then(|id| rows.iter().rposition(|item| item.id == id))
                 .map_or(0, |i| i + 1);
-            if start < rows.len() {
-                self.insert_rows(index, rows.split_off(start));
+            if start == rows.len() {
+                continue;
+            }
+            let skip = Self::outside_window(&rows, MOST_ITEMS - newer);
+            if skip < rows.len() {
+                self.insert_rows(index, rows.split_off(start.max(skip)));
+            }
+            if skip > start {
+                break;
             }
         }
-        if !rows.is_empty() {
-            self.insert_rows(0, rows);
-        }
+        // Removing the old prefix earlier would shift the remaining indices.
+        self.trim();
     }
 
     fn insert_rows(&mut self, index: usize, rows: Vec<ChatItem>) {
@@ -396,21 +401,23 @@ impl Chat {
     }
 
     fn trim(&mut self) {
-        for _ in 0..Self::outside_window(&self.items, MOST_ITEMS) {
-            let oldest = self.items.remove(0);
+        let count = Self::outside_window(&self.items, MOST_ITEMS);
+        if count == 0 {
+            return;
+        }
+        for oldest in self.items.drain(..count) {
             self.activity_dirty |= oldest.body.affects_activity();
-            self.forget(&oldest.id);
+            Self::forget(&mut self.changes, &oldest.id);
             self.changes.push(ChatChange::Remove { id: oldest.id });
         }
     }
 
-    fn forget(&mut self, id: &str) {
+    fn forget(changes: &mut Vec<ChatChange>, id: &str) {
         // Keep the indices of pending history changes valid until publication.
-        let history = self
-            .changes
+        let history = changes
             .iter()
             .any(|change| matches!(change, ChatChange::Insert { .. }));
-        self.changes.retain(|change| match change {
+        changes.retain(|change| match change {
             ChatChange::Item { item } => history || item.id != id,
             ChatChange::Text { id: text, .. } | ChatChange::ToolText { id: text, .. } => text != id,
             _ => true,
@@ -687,7 +694,7 @@ impl Chat {
         self.items.retain(|item| item.id != id);
         if self.items.len() != before {
             self.activity_dirty = true;
-            self.forget(id);
+            Self::forget(&mut self.changes, id);
             self.changes.push(ChatChange::Remove { id: id.to_owned() });
         }
     }
