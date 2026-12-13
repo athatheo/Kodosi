@@ -2,9 +2,10 @@ import { useScript as usePasskeyFill } from "keycloakify/login/pages/Login.useSc
 import { useScript as usePasskeyFillAtPassword } from "keycloakify/login/pages/LoginPassword.useScript";
 import { useScript as usePasskeyFillAtName } from "keycloakify/login/pages/LoginUsername.useScript";
 import { FingerprintPattern } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { BrandMark } from "../../parts/brands";
+import { buttonClass } from "../../parts/button";
 import { CodeTiles } from "../../parts/code";
 import { Go, PasswordRow, SwitchRow, TextRow } from "../../parts/rows";
 import { Note, QuietLink, Way } from "../../parts/text";
@@ -42,7 +43,6 @@ function OtherWays({
   problem,
   providers,
   register,
-  onPasskey,
 }: {
   i18n: I18n;
   forgot?: string | undefined;
@@ -50,7 +50,6 @@ function OtherWays({
   problem?: string | undefined;
   providers?: Provider[] | undefined;
   register?: string | undefined;
-  onPasskey: () => void;
 }) {
   const { msgStr } = i18n;
   const [last] = useState(lastWay);
@@ -66,7 +65,7 @@ function OtherWays({
             <Way
               id={PASSKEY_BUTTON}
               icon={<FingerprintPattern />}
-              onClick={onPasskey}
+              onClick={() => keepWay(null)}
               aria-describedby={problem ? "passkey-note" : undefined}
             >
               {msgStr("kdsPasskeySignIn")}
@@ -103,20 +102,38 @@ function OtherWays({
   );
 }
 
-function Frame({
+export function Login(props: Page<"login.ftl">) {
+  usePasskeyFill({ webAuthnButtonId: PASSKEY_BUTTON, ...props });
+  return <SignIn {...props} />;
+}
+
+export function LoginUsername(props: Page<"login-username.ftl">) {
+  usePasskeyFillAtName({ webAuthnButtonId: PASSKEY_BUTTON, ...props });
+  return <SignIn {...props} />;
+}
+
+export function LoginPassword(props: Page<"login-password.ftl">) {
+  usePasskeyFillAtPassword({ webAuthnButtonId: PASSKEY_BUTTON, ...props });
+  return <SignIn {...props} />;
+}
+
+function SignIn({
   kcContext,
   i18n,
-  wrong,
-  problem,
-  below,
-  children,
-}: Page<"login.ftl" | "login-username.ftl" | "login-password.ftl"> & {
-  wrong: boolean;
-  problem: string | undefined;
-  below: ReactNode;
-  children: ReactNode;
-}) {
+}: Page<"login.ftl" | "login-username.ftl" | "login-password.ftl">) {
+  const { messagesPerField, url } = kcContext;
   const { msgStr } = i18n;
+  const name = kcContext.pageId === "login-password.ftl" ? undefined : kcContext;
+  const password = kcContext.pageId === "login-username.ftl" ? undefined : kcContext;
+  const showName = name && !name.usernameHidden;
+  const fields: [string, ...string[]] = !name
+    ? ["password"]
+    : password
+      ? ["username", "password"]
+      : ["username"];
+  const wrong = messagesPerField.existsError(...fields);
+  const passkey = kcContext.enableWebAuthnConditionalUI === true;
+  const note = passkey ? passkeyProblem(kcContext, i18n) : undefined;
   const client = kcContext.client as typeof kcContext.client | undefined;
   const app = client?.attributes["oauth2.device.authorization.grant.enabled"] === "true";
   const code = app ? heldCode() : null;
@@ -127,220 +144,97 @@ function Frame({
       title={msgStr("kdsSignIn")}
       lead={code && <CodeTiles small code={code} label={msgStr("kdsCodeFromApp")} />}
       wrong={wrong}
-      problem={problem}
-      quiet={wrong || !!passkeyProblem(kcContext, i18n)}
-      below={below}
+      problem={wrong ? messagesPerField.getFirstError(...fields) : undefined}
+      quiet={wrong || !!note}
+      below={
+        <OtherWays
+          i18n={i18n}
+          forgot={
+            password?.realm.resetPasswordAllowed ? password.url.loginResetCredentialsUrl : undefined
+          }
+          passkey={passkey}
+          problem={note}
+          providers={name?.social?.providers}
+          register={
+            name?.realm.password && name.realm.registrationAllowed && !name.registrationDisabled
+              ? name.url.registrationUrl
+              : undefined
+          }
+        />
+      }
     >
-      {children}
+      {(!name || name.realm.password) && (
+        <form
+          id="kc-form-login"
+          action={url.loginAction}
+          method="post"
+          noValidate
+          onSubmit={() => keepWay(null)}
+        >
+          {showName && (
+            <TextRow
+              id="username"
+              name="username"
+              label={nameLabel(i18n, name.realm)}
+              defaultValue={name.login.username ?? ""}
+              autoFocus={!password || !name.login.username}
+              autoComplete={passkey ? "username webauthn" : "username"}
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-invalid={wrong}
+              end={!password && <Go label={msgStr("kdsContinue")} name="login" id="kc-login" />}
+            />
+          )}
+          {password && (
+            <PasswordRow
+              id="password"
+              name="password"
+              label={msgStr("kdsPassword")}
+              autoComplete="current-password"
+              autoFocus={!showName || !!name.login.username}
+              required
+              aria-invalid={wrong}
+              show={msgStr("kdsShowPassword")}
+              hide={msgStr("kdsHidePassword")}
+              capsLock={msgStr("kdsCapsLock")}
+              end={<Go label={msgStr("kdsSignIn")} name="login" id="kc-login" />}
+            />
+          )}
+          {!showName && !password && (
+            <button
+              type="submit"
+              name="login"
+              id="kc-login"
+              className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
+            >
+              {msgStr("kdsContinue")}
+            </button>
+          )}
+          {showName && name.realm.rememberMe && (
+            <SwitchRow
+              id="rememberMe"
+              name="rememberMe"
+              label={msgStr("kdsKeepSignedIn")}
+              defaultChecked={!!name.login.rememberMe}
+            />
+          )}
+          {kcContext.pageId === "login.ftl" && (
+            <input
+              type="hidden"
+              id="id-hidden-input"
+              name="credentialId"
+              value={kcContext.auth.selectedCredential}
+            />
+          )}
+        </form>
+      )}
+      {passkey && (
+        <PasskeyForms
+          action={url.loginAction}
+          known={kcContext.authenticators?.authenticators.map((one) => one.credentialId)}
+        />
+      )}
     </Stage>
-  );
-}
-
-export function Login({ kcContext, i18n }: Page<"login.ftl">) {
-  const { realm, url, login, usernameHidden, auth, messagesPerField, social } = kcContext;
-  const { msgStr } = i18n;
-  const passkey = kcContext.enableWebAuthnConditionalUI === true;
-  usePasskeyFill({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
-  const wrong = messagesPerField.existsError("username", "password");
-
-  return (
-    <Frame
-      kcContext={kcContext}
-      i18n={i18n}
-      wrong={wrong}
-      problem={wrong ? messagesPerField.getFirstError("username", "password") : undefined}
-      below={
-        <OtherWays
-          i18n={i18n}
-          forgot={realm.resetPasswordAllowed ? url.loginResetCredentialsUrl : undefined}
-          passkey={passkey}
-          problem={passkeyProblem(kcContext, i18n)}
-          providers={social?.providers}
-          register={
-            realm.password && realm.registrationAllowed && !kcContext.registrationDisabled
-              ? url.registrationUrl
-              : undefined
-          }
-          onPasskey={() => keepWay(null)}
-        />
-      }
-    >
-      {realm.password && (
-        <form
-          id="kc-form-login"
-          action={url.loginAction}
-          method="post"
-          noValidate
-          onSubmit={() => keepWay(null)}
-        >
-          {!usernameHidden && (
-            <TextRow
-              id="username"
-              name="username"
-              label={nameLabel(i18n, realm)}
-              defaultValue={login.username ?? ""}
-              autoFocus={!login.username}
-              autoComplete={passkey ? "username webauthn" : "username"}
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              aria-invalid={wrong}
-            />
-          )}
-          <PasswordRow
-            id="password"
-            name="password"
-            label={msgStr("kdsPassword")}
-            autoComplete="current-password"
-            autoFocus={!!login.username || !!usernameHidden}
-            required
-            aria-invalid={wrong}
-            show={msgStr("kdsShowPassword")}
-            hide={msgStr("kdsHidePassword")}
-            capsLock={msgStr("kdsCapsLock")}
-            end={<Go label={msgStr("kdsSignIn")} name="login" id="kc-login" />}
-          />
-          {realm.rememberMe && !usernameHidden && (
-            <SwitchRow
-              id="rememberMe"
-              name="rememberMe"
-              label={msgStr("kdsKeepSignedIn")}
-              defaultChecked={!!login.rememberMe}
-            />
-          )}
-          <input
-            type="hidden"
-            id="id-hidden-input"
-            name="credentialId"
-            value={auth.selectedCredential}
-          />
-        </form>
-      )}
-      {passkey && (
-        <PasskeyForms
-          action={url.loginAction}
-          known={kcContext.authenticators?.authenticators.map((one) => one.credentialId)}
-        />
-      )}
-    </Frame>
-  );
-}
-
-export function LoginUsername({ kcContext, i18n }: Page<"login-username.ftl">) {
-  const { realm, url, login, usernameHidden, messagesPerField, social } = kcContext;
-  const { msgStr } = i18n;
-  const passkey = kcContext.enableWebAuthnConditionalUI === true;
-  usePasskeyFillAtName({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
-  const wrong = messagesPerField.existsError("username");
-
-  return (
-    <Frame
-      kcContext={kcContext}
-      i18n={i18n}
-      wrong={wrong}
-      problem={wrong ? messagesPerField.getFirstError("username") : undefined}
-      below={
-        <OtherWays
-          i18n={i18n}
-          passkey={passkey}
-          problem={passkeyProblem(kcContext, i18n)}
-          providers={social?.providers}
-          register={
-            realm.password && realm.registrationAllowed && !kcContext.registrationDisabled
-              ? url.registrationUrl
-              : undefined
-          }
-          onPasskey={() => keepWay(null)}
-        />
-      }
-    >
-      {realm.password && (
-        <form
-          id="kc-form-login"
-          action={url.loginAction}
-          method="post"
-          noValidate
-          onSubmit={() => keepWay(null)}
-        >
-          {!usernameHidden && (
-            <TextRow
-              id="username"
-              name="username"
-              label={nameLabel(i18n, realm)}
-              defaultValue={login.username ?? ""}
-              autoFocus
-              autoComplete={passkey ? "username webauthn" : "username"}
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              aria-invalid={wrong}
-              end={<Go label={msgStr("kdsContinue")} name="login" id="kc-login" />}
-            />
-          )}
-          {realm.rememberMe && !usernameHidden && (
-            <SwitchRow
-              id="rememberMe"
-              name="rememberMe"
-              label={msgStr("kdsKeepSignedIn")}
-              defaultChecked={!!login.rememberMe}
-            />
-          )}
-        </form>
-      )}
-      {passkey && (
-        <PasskeyForms
-          action={url.loginAction}
-          known={kcContext.authenticators?.authenticators.map((one) => one.credentialId)}
-        />
-      )}
-    </Frame>
-  );
-}
-
-export function LoginPassword({ kcContext, i18n }: Page<"login-password.ftl">) {
-  const { realm, url, messagesPerField } = kcContext;
-  const { msgStr } = i18n;
-  const passkey = kcContext.enableWebAuthnConditionalUI === true;
-  usePasskeyFillAtPassword({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
-  const wrong = messagesPerField.existsError("password");
-
-  return (
-    <Frame
-      kcContext={kcContext}
-      i18n={i18n}
-      wrong={wrong}
-      problem={wrong ? messagesPerField.get("password") : undefined}
-      below={
-        <OtherWays
-          i18n={i18n}
-          forgot={realm.resetPasswordAllowed ? url.loginResetCredentialsUrl : undefined}
-          passkey={passkey}
-          problem={passkeyProblem(kcContext, i18n)}
-          onPasskey={() => keepWay(null)}
-        />
-      }
-    >
-      <form id="kc-form-login" action={url.loginAction} method="post" noValidate>
-        <PasswordRow
-          id="password"
-          name="password"
-          label={msgStr("kdsPassword")}
-          autoComplete="current-password"
-          autoFocus
-          required
-          aria-invalid={wrong}
-          show={msgStr("kdsShowPassword")}
-          hide={msgStr("kdsHidePassword")}
-          capsLock={msgStr("kdsCapsLock")}
-          end={<Go label={msgStr("kdsSignIn")} name="login" id="kc-login" />}
-        />
-      </form>
-      {passkey && (
-        <PasskeyForms
-          action={url.loginAction}
-          known={kcContext.authenticators?.authenticators.map((one) => one.credentialId)}
-        />
-      )}
-    </Frame>
   );
 }
