@@ -324,11 +324,21 @@ impl TerminalSession {
         connection: Uuid,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.write_for(bytes, None, |write| Request::Input { connection, write })
+    }
+
+    fn write_for(
+        &self,
+        bytes: Bytes,
+        authorization: Option<CancellationToken>,
+        command: impl FnOnce(PendingWrite) -> Request,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Input { connection, write })
-        });
+        let admission =
+            PendingWrite::new(bytes, &self.input_budget, authorization).and_then(|mut write| {
+                write.completion = Some(InputCompletion::Local(reply));
+                self.send(command(write))
+            });
         await_reply(admission, response)
     }
 
@@ -341,31 +351,22 @@ impl TerminalSession {
         &self,
         bytes: Bytes,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
-        let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Send {
-                write,
-                message: false,
-            })
-        });
-        await_reply(admission, response)
+        self.write_for(bytes, None, |write| Request::Send {
+            write,
+            message: false,
+        })
     }
 
     pub(crate) fn message(&self, bytes: Bytes) -> impl Future<Output = Result<()>> + Send + use<> {
-        let (reply, response) = oneshot::channel();
-        let admission = PendingWrite::new(bytes, &self.input_budget, None).and_then(|mut write| {
-            write.completion = Some(InputCompletion::Local(reply));
-            self.send(Request::Send {
-                write,
-                message: true,
-            })
-        });
-        await_reply(admission, response)
+        self.write_for(bytes, None, |write| Request::Send {
+            write,
+            message: true,
+        })
     }
 
     pub(crate) fn await_resume(&self) -> Result<CancellationToken> {
         let token = CancellationToken::new();
+        self.chat.await_resume(token.clone().drop_guard())?;
         self.send(Request::AwaitResume(token.clone().drop_guard()))?;
         Ok(token)
     }
@@ -375,13 +376,7 @@ impl TerminalSession {
         bytes: Bytes,
         token: CancellationToken,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
-        let (reply, response) = oneshot::channel();
-        let admission =
-            PendingWrite::new(bytes, &self.input_budget, Some(token)).and_then(|mut write| {
-                write.completion = Some(InputCompletion::Local(reply));
-                self.send(Request::Resume(write))
-            });
-        await_reply(admission, response)
+        self.write_for(bytes, Some(token), Request::Resume)
     }
 
     pub(crate) fn read(

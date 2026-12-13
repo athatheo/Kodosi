@@ -838,6 +838,7 @@ enum Completion {
     #[cfg(feature = "host")]
     WentOn {
         id: Uuid,
+        token: CancellationToken,
         result: Result<()>,
     },
     #[cfg(feature = "host")]

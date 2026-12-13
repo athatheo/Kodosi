@@ -1968,8 +1968,8 @@ impl Runtime {
                 }
             }
             #[cfg(feature = "host")]
-            Completion::WentOn { id, result } => {
-                if current {
+            Completion::WentOn { id, token, result } => {
+                if current && !token.is_cancelled() {
                     self.went_on(id, result);
                 }
             }

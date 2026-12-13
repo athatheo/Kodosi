@@ -116,10 +116,7 @@ impl Runtime {
                 });
             self.spawn(async move {
                 let result = delivery.await;
-                Completion::WentOn {
-                    id,
-                    result: if token.is_cancelled() { Ok(()) } else { result },
-                }
+                Completion::WentOn { id, token, result }
             });
         }
     }

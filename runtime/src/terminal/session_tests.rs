@@ -395,6 +395,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         resize_owner: None,
         requested: HashMap::new(),
         typed_at: None,
+        resume: None,
         size: TerminalSize::default(),
         cell: CellPixels::default(),
         sequence: 0,
