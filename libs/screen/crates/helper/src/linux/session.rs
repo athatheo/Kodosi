@@ -15,13 +15,12 @@ use super::{
     away::Watch,
     capture::{Video, Wanted},
     clipboard::Clipboard,
-    frames::Frames,
     hand::Hand,
     input::{Hands, Placed},
     notice::Tray,
     portal::{Desktop, Grant, Portal, Problem, Shared},
 };
-use crate::common::{lets_go, read, write};
+use crate::common::{Frames, lets_go, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -62,14 +61,6 @@ impl Told for Event {
 
     fn changed() -> Self {
         Self::Changed
-    }
-
-    fn failed(generation: u64, problem: String) -> Self {
-        Self::Failed(generation, problem)
-    }
-
-    fn redraw() -> Self {
-        Self::Redraw
     }
 }
 
@@ -237,11 +228,13 @@ impl Session {
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
-            ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
+            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
+            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
+            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
+            ToHelper::Bitrate { bitrate } => {
+                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            }
+            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
@@ -290,11 +283,18 @@ impl Session {
         let frames = if let Some(frames) = &self.frames
             && frames.generation == generation
         {
-            frames.encode_as(settings);
+            frames.configure(|current| *current = settings);
             Arc::clone(frames)
         } else {
             self.pointed = None;
-            let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+            let frames = Frames::new(
+                generation,
+                settings,
+                self.say.clone(),
+                self.events.clone(),
+                Event::Failed,
+                || Event::Redraw,
+            );
             self.frames = Some(Arc::clone(&frames));
             frames
         };
@@ -350,9 +350,9 @@ impl Session {
         .await;
     }
 
-    fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
+    fn with_frames(&self, work: impl FnOnce(&Frames)) {
         if let Some(frames) = &self.frames {
-            frames.encoder(work);
+            work(frames);
         }
     }
 

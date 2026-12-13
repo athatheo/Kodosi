@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use super::{
     app,
-    capture::{Capture, Frames, Wanted},
+    capture::{Capture, Wanted},
     clipboard::{self, Clipboard},
     hand,
     input::Hands,
@@ -21,7 +21,7 @@ use super::{
     raise,
     sources::{self, Content},
 };
-use crate::common::{lets_go, read, write};
+use crate::common::{Frames, lets_go, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -209,11 +209,13 @@ impl Session {
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
-            ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
+            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
+            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
+            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
+            ToHelper::Bitrate { bitrate } => {
+                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            }
+            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => self.play(&input).await,
             ToHelper::Notice { notice } => {
                 let first = notice.is_some() && !self.watched;
@@ -261,11 +263,17 @@ impl Session {
             .as_ref()
             .ok_or("Kodosi Screen has not listed the screens yet")?;
         if let Some(capture) = &self.capture {
-            capture.frames.encode_as(settings);
+            capture.frames.configure(|current| *current = settings);
             return capture.update(content, wanted).await;
         }
         self.clipboard.settle();
-        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        let frames = Frames::new(
+            generation,
+            settings,
+            self.say.clone(),
+            self.events.clone(),
+            Event::Failed,
+        );
         self.capture = Some(Capture::start(content, wanted, frames).await?);
         self.power.keep_awake(true);
         self.follow();
@@ -344,9 +352,9 @@ impl Session {
             .filter(|_| self.away.is_none() && self.access.screen)
     }
 
-    fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
+    fn with_frames(&self, work: impl FnOnce(&Frames)) {
         if let Some(capture) = self.active() {
-            capture.frames.encoder(work);
+            work(&capture.frames);
         }
     }
 

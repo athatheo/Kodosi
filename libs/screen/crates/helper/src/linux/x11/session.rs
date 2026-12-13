@@ -14,11 +14,10 @@ use super::{
     desk::Desk,
 };
 use crate::{
-    common::{lets_go, read, write},
+    common::{Frames, lets_go, read, write},
     linux::{
         Told,
         away::Watch,
-        frames::Frames,
         hand::Hand,
         notice::Tray,
         session::{LOOK_EVERY, MESSAGES, same_size},
@@ -43,14 +42,6 @@ impl Told for Event {
 
     fn changed() -> Self {
         Self::Changed
-    }
-
-    fn failed(generation: u64, problem: String) -> Self {
-        Self::Failed(generation, problem)
-    }
-
-    fn redraw() -> Self {
-        Self::Redraw
     }
 }
 
@@ -210,11 +201,13 @@ impl Session {
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.encoder(Encoder::want_key),
-            ToHelper::Recover { marks } => self.encoder(|encoder| encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.encoder(|encoder| encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => self.encoder(|encoder| encoder.set_bitrate(bitrate)),
-            ToHelper::Pace { pace } => self.encoder(|encoder| encoder.set_pace(pace)),
+            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
+            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
+            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
+            ToHelper::Bitrate { bitrate } => {
+                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            }
+            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => self.play(input),
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
@@ -265,7 +258,7 @@ impl Session {
         if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
             && frames.generation == generation
         {
-            frames.encode_as(settings);
+            frames.configure(|current| *current = settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -273,7 +266,14 @@ impl Session {
             desk.copies(None);
             earlier.stop().await;
         }
-        let frames = Frames::new(generation, settings, self.say.clone(), self.events.clone());
+        let frames = Frames::new(
+            generation,
+            settings,
+            self.say.clone(),
+            self.events.clone(),
+            Event::Failed,
+            || Event::Redraw,
+        );
         self.frames = Some(Arc::clone(&frames));
         let started = Capture::start(
             self.server,
@@ -311,9 +311,9 @@ impl Session {
         self.look().await;
     }
 
-    fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
+    fn with_frames(&self, work: impl FnOnce(&Frames)) {
         if let Some(frames) = &self.frames {
-            frames.encoder(work);
+            work(frames);
         }
     }
 

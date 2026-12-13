@@ -1,71 +1,16 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-use bytes::Bytes;
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
     images::{Image, ImageRef},
 };
 use stream::Region;
-use stream_encode::{Crop, Dmabuf, Encoder, Imported, Picture, Settings};
-use tokio::sync::mpsc;
+use stream_encode::{Crop, Dmabuf, Imported};
 
-use super::Told;
+use crate::common::Frames;
 
 const WHOLE: f64 = 0.5;
 pub(super) const LARGEST_POINTER: u16 = 256;
 
-pub(super) struct Frames {
-    pub(super) generation: u64,
-    encoding: Mutex<Encoding>,
-}
-
-struct Encoding {
-    encoder: Encoder,
-    settings: Settings,
-}
-
 impl Frames {
-    pub(super) fn new<E: Told>(
-        generation: u64,
-        settings: Settings,
-        say: mpsc::Sender<Bytes>,
-        events: mpsc::UnboundedSender<E>,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            generation,
-            encoding: Mutex::new(Encoding {
-                encoder: Encoder::with_imports(
-                    settings,
-                    Arc::new(crate::common::Pictures {
-                        generation,
-                        say,
-                        events,
-                        failed: E::failed,
-                        redraw: E::redraw,
-                    }),
-                ),
-                settings,
-            }),
-        })
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Encoding> {
-        self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn encode_as(&self, next: Settings) {
-        let Encoding { encoder, settings } = &mut *self.lock();
-        crate::common::apply_settings(encoder, settings, next);
-    }
-
-    pub(super) fn encoder(&self, work: impl FnOnce(&mut Encoder)) {
-        work(&mut self.lock().encoder);
-    }
-
-    pub(super) fn encode(&self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
-        self.lock().encoder.encode(picture, region, changed);
-    }
-
     pub(super) fn imports(&self) -> bool {
         self.lock().encoder.imports()
     }
