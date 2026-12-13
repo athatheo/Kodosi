@@ -6,6 +6,27 @@
 class DesktopFilesTest final : public QObject {
     Q_OBJECT
 private slots:
+    void closingHistoryOnlyDismissesItsOwnFolderPicker()
+    {
+        QTemporaryDir directory;
+        kodosi::DesktopFileIntegration files;
+        const auto history = QStringLiteral("history");
+        const auto branches = QStringLiteral("branches");
+        QVERIFY(files.requestDirectory(history, directory.path()));
+        files.cancelDirectory(history);
+        QVERIFY(!files.busy());
+
+        QVERIFY(files.requestDirectory(branches, directory.path()));
+        files.cancelDirectory(history);
+        QVERIFY(files.busy());
+        files.cancelDirectory(branches);
+        QVERIFY(!files.busy());
+
+        QVERIFY(files.requestPageFiles(QStringLiteral("browser"), QStringLiteral("picker"), false));
+        files.cancelDirectory(history);
+        QVERIFY(files.busy());
+    }
+
     void opensOriginalFileWithoutChangingIt()
     {
         QTemporaryDir directory;
@@ -34,5 +55,5 @@ private slots:
         QCOMPARE(opened.last(), QUrl(QStringLiteral("http://127.0.0.1:18080/realms/kodosi/auth")));
     }
 };
-QTEST_GUILESS_MAIN(DesktopFilesTest)
+QTEST_MAIN(DesktopFilesTest)
 #include "tst_desktop_file_integration.moc"
