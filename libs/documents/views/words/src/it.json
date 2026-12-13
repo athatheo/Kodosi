@@ -127,6 +127,7 @@
   "Text": "Testo",
   "Text box": "Casella di testo",
   "The computer with this file is offline. Your edits wait here.": "Il computer che ospita questo file è offline. Le tue modifiche restano qui in attesa.",
+  "The editor could not load. Close the file and open it again.": "Impossibile caricare l’editor. Chiudi il file e riaprilo.",
   "This deletes {name} and its cells. Undo brings them back.": "{name} e le sue celle verranno eliminati. Puoi ripristinarli con Annulla.",
   "This document closed.": "Questo documento è stato chiuso.",
   "Time": "Ora",

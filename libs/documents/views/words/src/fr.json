@@ -127,6 +127,7 @@
   "Text": "Texte",
   "Text box": "Zone de texte",
   "The computer with this file is offline. Your edits wait here.": "L'ordinateur qui héberge ce fichier est hors ligne. Vos modifications sont conservées ici.",
+  "The editor could not load. Close the file and open it again.": "Impossible de charger l’éditeur. Fermez le fichier et ouvrez-le à nouveau.",
   "This deletes {name} and its cells. Undo brings them back.": "{name} et ses cellules seront supprimées. Vous pouvez les récupérer avec Annuler.",
   "This document closed.": "Ce document a été fermé.",
   "Time": "Heure",

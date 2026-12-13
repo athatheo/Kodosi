@@ -74,14 +74,10 @@ function setTheme(element: HTMLElement, theme: Theme | undefined): void {
 }
 
 export function mount(element: HTMLElement, options: Options): View & Pictures {
-  const away = document.createElement("div");
-  away.className = "document-away";
-  const client = new Client(() => {
-    away.remove();
-    options.ready?.();
-  });
+  const client = new Client(options.ready);
   let editor: FileEditor | undefined;
-  let waitingPipe: Pipe | undefined;
+  // Before the editor loads, remember the last connection event, including a disconnect.
+  let waitingPipe: Pipe | null | undefined;
   element.classList.add("document-view");
   if (options.render) element.dataset.render = "";
   setTheme(element, options.theme);
@@ -92,21 +88,28 @@ export function mount(element: HTMLElement, options: Options): View & Pictures {
     .then((factory) => {
       editor = factory(element, client);
       client.use(editor);
-      if (waitingPipe) {
-        client.attach(waitingPipe);
-        waitingPipe = undefined;
-      }
-    }, console.error);
+      if (waitingPipe) client.attach(waitingPipe);
+      else if (waitingPipe === null) editor.status.away();
+      waitingPipe = undefined;
+    })
+    .catch((error) => {
+      console.error(error);
+      const notice = document.createElement("div");
+      notice.className = "document-closed";
+      notice.setAttribute("role", "status");
+      notice.textContent = say("The editor could not load. Close the file and open it again.");
+      element.replaceChildren(notice);
+      options.ready?.();
+    });
   return {
     attach(pipe) {
       if (editor) client.attach(pipe);
       else waitingPipe = pipe;
     },
     detach() {
-      waitingPipe = undefined;
       client.detach();
-      away.textContent = say("The computer with this file is offline. Your edits wait here.");
-      element.append(away);
+      if (editor) editor.status.away();
+      else waitingPipe = null;
     },
     selection: () => editor?.selection() ?? "",
     restyle: (theme) => setTheme(element, theme),

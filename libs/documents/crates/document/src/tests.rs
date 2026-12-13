@@ -199,6 +199,33 @@ fn messages_for(pipe: PipeId, effects: &[Effect]) -> Vec<ToClient> {
 }
 
 #[test]
+fn joining_during_a_delayed_save_reports_it_only_to_the_new_viewer() {
+    let mut document = opened();
+    connect(&mut document, 1, "a");
+    message_to(&mut document, 1, change_frame(1, 0, &set("k", "v")));
+    document.step(Input::SaveWaits);
+    let joined = connect(&mut document, 2, "b");
+    assert!(matches!(
+        &messages_for(2, &joined)[..],
+        [
+            ToClient::Joined { rev: 1, .. },
+            ToClient::Saved {
+                rev: 0,
+                waits: true
+            }
+        ]
+    ));
+    assert!(matches!(&messages_for(1, &joined)[..], [ToClient::Peer(_)]));
+    assert!(document.step(Input::SaveWaits).is_empty());
+    document.step(Input::Saved { rev: 1 });
+    let again = connect(&mut document, 3, "c");
+    assert!(matches!(
+        &messages_for(3, &again)[..],
+        [ToClient::Joined { .. }]
+    ));
+}
+
+#[test]
 fn only_a_targeted_agent_read_moves_its_own_place_and_repeated_reads_are_quiet() {
     let mut document = opened();
     connect(&mut document, 1, "agent-3");

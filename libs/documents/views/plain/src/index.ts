@@ -10,7 +10,7 @@ import {
   settled,
   type Editor as ViewEditor,
 } from "@documents/client";
-import type { Changed, ClosedReason, Peer } from "@documents/contract";
+import type { Changed, Peer } from "@documents/contract";
 import { peersPlugin, showPeers, Waiting } from "@documents/peers";
 import { say } from "@documents/words";
 import { baseKeymap } from "@tiptap/pm/commands";
@@ -35,7 +35,7 @@ class PlainEditor implements ViewEditor, Pictures {
   private view: EditorView | undefined;
   private unloaded: EditorState | undefined;
   private readonly bar: Bar;
-  private readonly status: Status;
+  readonly status: Status;
   private readonly zoom: Zoom;
   private readonly undoKey: Key;
   private readonly redoKey: Key;
@@ -217,7 +217,6 @@ class PlainEditor implements ViewEditor, Pictures {
   }
 
   apply(changed: Changed, own: boolean): void {
-    if (!own) this.status.edited(changed.client);
     const view = this.view;
     if (!view) return;
     const body = changed.body as { steps?: unknown[] };
@@ -238,19 +237,13 @@ class PlainEditor implements ViewEditor, Pictures {
   }
 
   peers(peers: readonly Peer[]): void {
-    this.status.peers(peers);
     if (this.view) showPeers(this.view, peers);
   }
 
-  saved(_rev: number, waits: boolean): void {
-    this.status.saved(waits);
-  }
-
-  closed(reason: ClosedReason): void {
+  closed(): void {
     this.canEdit = false;
     this.view?.setProps({});
     this.showBar();
-    this.status.closed(reason);
   }
 
   selection(): string {

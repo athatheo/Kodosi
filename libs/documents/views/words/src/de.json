@@ -127,6 +127,7 @@
   "Text": "Text",
   "Text box": "Textfeld",
   "The computer with this file is offline. Your edits wait here.": "Der Computer mit dieser Datei ist offline. Deine Änderungen warten hier.",
+  "The editor could not load. Close the file and open it again.": "Der Editor konnte nicht geladen werden. Schließe die Datei und öffne sie erneut.",
   "This deletes {name} and its cells. Undo brings them back.": "{name} und seine Zellen werden gelöscht. Mit Rückgängig holst du sie zurück.",
   "This document closed.": "Dieses Dokument wurde geschlossen.",
   "Time": "Uhrzeit",

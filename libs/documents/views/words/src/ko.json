@@ -127,6 +127,7 @@
   "Text": "텍스트",
   "Text box": "텍스트 상자",
   "The computer with this file is offline. Your edits wait here.": "이 파일이 있는 컴퓨터가 오프라인이에요. 수정한 내용은 여기에 보관돼요.",
+  "The editor could not load. Close the file and open it again.": "편집기를 불러올 수 없습니다. 파일을 닫았다가 다시 열어 주세요.",
   "This deletes {name} and its cells. Undo brings them back.": "{name}과(와) 그 셀이 삭제돼요. 실행 취소로 되돌릴 수 있어요.",
   "This document closed.": "이 문서가 닫혔어요.",
   "Time": "시간",
