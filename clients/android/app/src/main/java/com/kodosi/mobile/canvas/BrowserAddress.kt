@@ -18,8 +18,8 @@ class BrowserAddress(address: String) {
     }
 
     fun place(address: String) {
-        shown = address
-        state.setTextAndPlaceCursorAtEnd(address)
+        shown = shownAddress(address)
+        state.setTextAndPlaceCursorAtEnd(shown)
     }
 }
 

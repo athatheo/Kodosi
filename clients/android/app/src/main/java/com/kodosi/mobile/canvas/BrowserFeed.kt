@@ -26,8 +26,8 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
     private var nextListener = 0
     val window: StateFlow<JsonObject>
         field = MutableStateFlow(fields())
-    val pointers: StateFlow<Map<String, JsonObject>>
-        field = MutableStateFlow(emptyMap<String, JsonObject>())
+    private val remote = RemotePointers(emptyMap<String, JsonObject>())
+    val pointers = remote.shown
     val icons: StateFlow<Map<String, ImageBitmap>>
         field = MutableStateFlow(emptyMap<String, ImageBitmap>())
 
@@ -88,20 +88,21 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
     override fun disconnected() {
         mute()
         window.value = JsonObject(window.value - "selection")
-        pointers.value = emptyMap()
+        remote.replace(emptyMap())
         files.disconnected()
     }
 
     override fun take(message: JsonObject) {
         val motion = "motion" in message
-        pointers.value = buildMap {
-            if (motion) putAll(pointers.value)
+        val positions = buildMap {
+            if (motion) putAll(remote.latest)
             for (pointer in message.objects(if (motion) "motion" else "pointers")) {
                 val viewer = pointer.string("viewer") ?: continue
                 put(viewer, pointer)
             }
         }
-        if (motion) return
+        if (motion) return remote.move(positions)
+        remote.replace(positions)
         if (window.value["selection"] != message["selection"]) mute()
         files.received(message["chooser"] as? JsonObject)
         val changed = message["icons"] as? JsonObject

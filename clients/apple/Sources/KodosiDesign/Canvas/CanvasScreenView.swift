@@ -142,7 +142,7 @@ private struct ScreenStage: View {
                     VideoView(feed: feed, placement: placement, resting: showing == .resting)
                         .opacity(pictured ? 1 : 0)
                 }
-                if pictured, feed.access?.input != false {
+                if feed.canControl {
                     ScreenInputArea(feed: feed, typing: typing, inside: $inside)
                         .onDisappear { inside = false }
                 }

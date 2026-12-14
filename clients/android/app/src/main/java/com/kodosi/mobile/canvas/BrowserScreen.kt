@@ -24,6 +24,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -268,10 +270,19 @@ fun BrowserScreen(
         if (browser.state == "asleep") scope.launch { model.runAction { model.canvas.wake(session) } }
     }
     val colors = KodosiTheme.colors
-    val suggestions = history.filter {
+    val suggestions = if (addressFocused) {
         val query = if (address.edited) address.state.text.toString().trim() else ""
-        query.isEmpty() || it.address.contains(query, ignoreCase = true) || it.title.contains(query, ignoreCase = true)
-    }.take(6)
+        remember(history, query) {
+            history.asSequence().filter {
+                query.isEmpty() || it.address.contains(query, ignoreCase = true) || it.title.contains(query, true)
+            }.take(6).toList()
+        }
+    } else {
+        emptyList()
+    }
+    val currentAddress = activeFeedTab?.string("address") ?: tab?.url.orEmpty()
+    val shownText = address.state.text.toString()
+    val site = remember(shownText) { pageHost(shownText, includePort = true) }
     val open: (String) -> Unit = {
         address.place(it)
         feed.input(fields("kind" to "open", "address" to it))
@@ -286,24 +297,28 @@ fun BrowserScreen(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LazyRow(Modifier.weight(1f), state = strip, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(tabs, key = { it.id }) { tab ->
-                    CanvasTab(
-                        tab.title.ifBlank { tab.url }.ifBlank { stringResource(R.string.browser) },
-                        tab.active,
-                        choose = { feed.input(fields("kind" to "tab", "id" to tab.id)) },
-                        icon = {
-                            val icon = icons[tab.id]
-                            if (feedTabs.any { it.string("id") == tab.id && it.flag("loading") }) {
-                                KodosiSpinner(Modifier.size(12.dp))
-                            } else if (icon != null) {
-                                Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
-                            } else {
-                                AppIcon(AppSymbol.WEB, Modifier.size(12.dp), tint = colors.accent)
-                            }
-                        },
-                        close = { feed.input(fields("kind" to "closeTab", "id" to tab.id)) }
-                    )
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val tabWidth = maxWidth
+                LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(tabs, key = { it.id }) { tab ->
+                        CanvasTab(
+                            tab.title.ifBlank { tab.url }.ifBlank { stringResource(R.string.browser) },
+                            tab.active,
+                            choose = { feed.input(fields("kind" to "tab", "id" to tab.id)) },
+                            icon = {
+                                val icon = icons[tab.id]
+                                if (feedTabs.any { it.string("id") == tab.id && it.flag("loading") }) {
+                                    KodosiSpinner(Modifier.size(12.dp))
+                                } else if (icon != null) {
+                                    Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
+                                } else {
+                                    AppIcon(AppSymbol.WEB, Modifier.size(12.dp), tint = colors.accent)
+                                }
+                            },
+                            modifier = Modifier.widthIn(max = tabWidth),
+                            close = { feed.input(fields("kind" to "closeTab", "id" to tab.id)) }
+                        )
+                    }
                 }
             }
             ActionIcon(
@@ -326,25 +341,41 @@ fun BrowserScreen(
                 solid = sound != null
             )
             ActionIcon(AppSymbol.KEY, R.string.browser_sign_in_options, { signInHelp = true }, enabled = awake)
+            if (browser.ownSignIns) {
+                Row(
+                    Modifier.clickable(role = Role.Button) { explaining = true }
+                        .widthIn(max = 100.dp).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIcon(AppSymbol.SHARED, Modifier.size(11.dp), tint = colors.inkMuted, solid = true)
+                    Text(
+                        stringResource(R.string.shared),
+                        style = KodosiType.footnote,
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ActionIcon(AppSymbol.BACK, R.string.browser_back, { feed.input(fields("kind" to "back")) }, enabled = awake)
-            ActionIcon(AppSymbol.FORWARD, R.string.browser_forward, {
-                feed.input(fields("kind" to "forward"))
-            }, enabled = awake)
-            ActionIcon(AppSymbol.REFRESH, R.string.browser_reload, {
-                feed.input(fields("kind" to "reload"))
-            }, enabled = awake)
+            if (!addressFocused) BrowserNavigation(feed, awake)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 Box(Modifier.widthIn(max = 620.dp).fillMaxWidth()) {
                     val addressLabel = stringResource(R.string.browser_address)
                     BasicTextField(
                         address.state,
                         lineLimits = TextFieldLineLimits.SingleLine,
+                        outputTransformation = if (!addressFocused && site != null) {
+                            OutputTransformation { replace(0, length, site) }
+                        } else {
+                            null
+                        },
                         enabled = awake,
                         textStyle = KodosiType.footnote.copy(color = colors.ink),
                         cursorBrush = SolidColor(colors.accent),
@@ -372,11 +403,7 @@ fun BrowserScreen(
                                 AppIcon(
                                     if (addressFocused) {
                                         AppSymbol.SEARCH
-                                    } else if (address.state.text.startsWith(
-                                            "https://",
-                                            true
-                                        )
-                                    ) {
+                                    } else if (currentAddress.startsWith("https://", true)) {
                                         AppSymbol.LOCK
                                     } else {
                                         AppSymbol.WEB
@@ -400,7 +427,7 @@ fun BrowserScreen(
                     )
                     KodosiMenu(
                         expanded = addressFocused && suggestions.isNotEmpty(),
-                        onDismissRequest = { addressFocused = false },
+                        onDismissRequest = { focus.clearFocus() },
                         modifier = Modifier.heightIn(max = 320.dp),
                         properties = PopupProperties(focusable = false)
                     ) {
@@ -421,29 +448,25 @@ fun BrowserScreen(
                     }
                 }
             }
-            BrowserAdblockKey(
-                enabled = awake,
-                adblockEnabled = adblockEnabled,
-                adblockPaused = adblockPaused,
-                blocked = blockedCount,
-                address = activeFeedTab?.string("address") ?: tab?.url.orEmpty(),
-                onChange = { allowBlocking, site ->
-                    feed.input(fields("kind" to "adblock", "enabled" to allowBlocking, "site" to site))
-                }
-            )
-            if (browser.ownSignIns) {
-                Row(
-                    Modifier.clip(CircleShape).background(colors.ink.copy(alpha = 0.06f))
-                        .clickable(role = Role.Button) { explaining = true }
-                        .heightIn(min = 36.dp).padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(AppSymbol.SHARED, Modifier.size(11.dp), tint = colors.inkMuted, solid = true)
-                    Text(stringResource(R.string.shared), style = KodosiType.footnote, color = colors.inkMuted)
-                }
+            if (addressFocused) {
+                ActionIcon(AppSymbol.CLOSE, R.string.cancel, {
+                    address.place(currentAddress)
+                    focus.clearFocus()
+                    keyboard?.hide()
+                })
+            } else {
+                BrowserAdblockKey(
+                    enabled = awake,
+                    adblockEnabled = adblockEnabled,
+                    adblockPaused = adblockPaused,
+                    blocked = blockedCount,
+                    address = currentAddress,
+                    onChange = { allowBlocking, forSite ->
+                        feed.input(fields("kind" to "adblock", "enabled" to allowBlocking, "site" to forSite))
+                    }
+                )
+                KeyboardButton(view, enabled = shows == BrowserShows.LIVE && awake)
             }
-            KeyboardButton(view, enabled = shows == BrowserShows.LIVE && awake)
         }
         window.objects("downloads").firstOrNull { !it.flag("done") }?.let {
             ProgressCaption(it.string("name").orEmpty())
@@ -754,11 +777,41 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
     }
 }
 
-private fun pageHost(address: String): String? {
+@Composable
+private fun BrowserNavigation(feed: BrowserFeed, enabled: Boolean) {
+    BoxWithConstraints {
+        fun navigate(kind: String) = feed.input(fields("kind" to kind))
+        if (maxWidth >= 500.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ActionIcon(AppSymbol.BACK, R.string.browser_back, { navigate("back") }, enabled)
+                ActionIcon(AppSymbol.FORWARD, R.string.browser_forward, { navigate("forward") }, enabled)
+                ActionIcon(AppSymbol.REFRESH, R.string.browser_reload, { navigate("reload") }, enabled)
+            }
+        } else {
+            var open by remember { mutableStateOf(false) }
+            ActionIcon(AppSymbol.MENU, R.string.more, { open = true }, enabled, open)
+            KodosiMenu(open, { open = false }) {
+                for ((label, kind) in listOf(
+                    R.string.browser_back to "back",
+                    R.string.browser_forward to "forward",
+                    R.string.browser_reload to "reload"
+                )) {
+                    KodosiMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                        open = false
+                        navigate(kind)
+                    })
+                }
+            }
+        }
+    }
+}
+
+private fun pageHost(address: String, includePort: Boolean = false): String? {
     val parsed = runCatching { address.toUri() }.getOrNull() ?: return null
     val scheme = parsed.scheme?.lowercase() ?: return null
     if (scheme != "http" && scheme != "https") return null
-    return parsed.host?.trimEnd('.')?.lowercase()?.takeIf { it.isNotEmpty() }
+    val host = parsed.host?.trimEnd('.')?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (includePort && parsed.port >= 0) "$host:${parsed.port}" else host
 }
 
 @Composable
@@ -784,7 +837,7 @@ private fun BrowserAdblockKey(
     val label = stringResource(R.string.adblock)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, snappy(), label = "adblock press")
+    val scale by animateFloatAsState(if (pressed && !colors.paper) 0.9f else 1f, snappy(), label = "adblock press")
     val faceWidth = when {
         badge == null -> 32.dp
         blocked > 99 -> 42.dp
@@ -794,7 +847,7 @@ private fun BrowserAdblockKey(
         !enabled -> colors.inkFaint.copy(alpha = 0.4f)
         adblockPaused -> colors.caution
         !adblockEnabled -> if (open) colors.inkMuted else colors.inkFaint
-        open -> colors.accentStrong
+        open || pressed -> colors.accentStrong
         else -> colors.inkMuted
     }
     Box {

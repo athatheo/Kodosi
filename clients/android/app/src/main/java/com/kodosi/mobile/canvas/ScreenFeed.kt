@@ -133,7 +133,7 @@ internal data class VideoZoom(val scale: Float = 1f, private val center: Offset 
 }
 
 class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
-    VideoFeed(pipes, session, "screen", scope, decoders) {
+    VideoFeed(pipes, session, "screen", scope, decoders, textureBacked = true) {
     data class Source(val kind: String, val id: Long)
 
     data class Display(val id: Long)
@@ -163,8 +163,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     val source: StateFlow<Source?>
         field = MutableStateFlow<Source?>(null)
     internal val aiming = MutableStateFlow<Offset?>(null)
-    val pointer: StateFlow<Pointer?>
-        field = MutableStateFlow<Pointer?>(null)
+    private val remote = RemotePointers<Pointer?>(null)
+    val pointer = remote.shown
     val shapes: StateFlow<Map<String, Shape>>
         field = MutableStateFlow(emptyMap<String, Shape>())
     val access: StateFlow<Access?>
@@ -206,7 +206,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     internal fun trackpadPoint(delta: Offset, viewWidth: Float, viewHeight: Float): Offset? {
         val before = placement(viewWidth, viewHeight) ?: return null
-        val start = aiming.value ?: pointer.value?.let { Offset(it.x, it.y) }
+        val start = aiming.value ?: remote.latest?.let { Offset(it.x, it.y) }
         val panning = control.value && zoom.value.scale > 1f
         val point = before.trackpadPoint(start, delta, viewWidth, viewHeight, panning) ?: return null
         if (delta != Offset.Zero) aiming.value = point
@@ -249,9 +249,11 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         looking?.cancel()
         looking = null
         aiming.value = null
+        remote.replace(null)
     }
 
-    override val takesInput: Boolean get() = access.value?.input != false
+    override val takesInput: Boolean
+        get() = liveOrUnstarted && away.value == null && access.value?.screen != false && access.value?.input != false
 
     override fun watched() = sendLook()
 
@@ -295,7 +297,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     override fun take(message: JsonObject) {
         if ("move" in message) {
-            pointer.value = message.pointerAt("move")
+            val move = message.pointerAt("move")
+            if (move == null) remote.replace(null) else remote.move(move)
             return
         }
         (message["sources"] as? JsonObject)?.let { sources ->
@@ -322,7 +325,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
             size.value = measured
             placing.value++
         }
-        pointer.value = message.pointerAt("pointer")
+        remote.replace(message.pointerAt("pointer"))
         (message["access"] as? JsonObject)?.let { access.value = Access(it.flag("screen"), it.flag("input")) }
         away.value = when (message.string("away")) {
             "locked" -> Away.LOCKED
@@ -373,6 +376,10 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     internal fun keptTexture(): SurfaceTexture? = texture?.takeUnless { viewed }?.also { viewed = true }
+
+    internal fun textureUpdated(shown: SurfaceTexture) {
+        if (shown === texture && viewed) presented(shown.timestamp)
+    }
 
     internal fun textureLeft(left: SurfaceTexture) {
         if (left !== texture) {

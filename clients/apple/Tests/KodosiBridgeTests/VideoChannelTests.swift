@@ -4,7 +4,14 @@ import Foundation
 @testable import KodosiBridge
 import Testing
 
-private struct ScreenDisplay: VideoDisplay {
+struct ScreenDisplay: VideoDisplay {
+    static let sequence: [UInt8] = [
+        0, 0, 0, 1, 0x27, 0x64, 0x0C, 0x2A, 0xAC, 0x13, 0x14, 0x50,
+        0x1E, 0, 0x89, 0xF9, 0x66, 0xA0, 0x20, 0x20, 0x20, 0xF0, 0x80, 0x42, 0x58,
+    ]
+    static let slice: [UInt8] = [0, 0, 0, 1, 0x25, 0xB8, 0, 0x40]
+    static let frame = sequence + [0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0] + slice
+
     var accepted: @Sendable () -> Bool = { true }
 
     func enqueue(_: VideoSample) -> Bool {
@@ -52,17 +59,8 @@ struct VideoChannelTests {
         #expect(sound.waiting)
     }
 
-    /// Parameter sets and a slice header from Kodosi's H.264 encoder.
-    /// The display double controls decode success and never reads pixels.
-    private let sequence: [UInt8] = [
-        0, 0, 0, 1, 0x27, 0x64, 0x0C, 0x2A, 0xAC, 0x13, 0x14, 0x50,
-        0x1E, 0, 0x89, 0xF9, 0x66, 0xA0, 0x20, 0x20, 0x20, 0xF0, 0x80, 0x42, 0x58,
-    ]
-    private let parameters: [UInt8] = [0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0]
-    private let slice: [UInt8] = [0, 0, 0, 1, 0x25, 0xB8, 0, 0x40]
-
     private func frame(x: CGFloat = 20) throws -> Bool {
-        try (sequence + parameters + slice).withUnsafeBytes { buffer in
+        try ScreenDisplay.frame.withUnsafeBytes { buffer in
             let region = CGRect(x: x, y: 30, width: 640, height: 360)
             return try link.frame(#require(VideoFrame(codec: 0, region: region, bytes: buffer)))
         }
@@ -167,11 +165,11 @@ struct VideoChannelTests {
         func accepted(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBytes { samples.sample(of: $0, codec: .h264) != nil }
         }
-        #expect(accepted(sequence + parameters + slice))
-        #expect(accepted(slice))
-        #expect(!accepted(sequence + slice))
-        #expect(!accepted(slice))
-        #expect(accepted(sequence + parameters + slice))
+        #expect(accepted(ScreenDisplay.frame))
+        #expect(accepted(ScreenDisplay.slice))
+        #expect(!accepted(ScreenDisplay.sequence + ScreenDisplay.slice))
+        #expect(!accepted(ScreenDisplay.slice))
+        #expect(accepted(ScreenDisplay.frame))
     }
 
     @Test func `mixed start codes skip padding but preserve escaped data and the last payload`() {

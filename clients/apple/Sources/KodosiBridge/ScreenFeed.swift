@@ -178,7 +178,12 @@ public final class ScreenFeed {
         return true
     }
 
+    public var canControl: Bool {
+        showing == .live && access?.input != false
+    }
+
     public func send(_ input: ViewerInput) {
+        guard canControl || input.isRelease else { return }
         channel.post(ToScreen.input(input), motion: input.isMotion)
         if !input.isPlainMove {
             sendSize()
@@ -186,7 +191,7 @@ public final class ScreenFeed {
     }
 
     public func sendClipboard(_ text: String) {
-        guard !text.isEmpty, text.utf8.count <= Self.mostClipboard else { return }
+        guard canControl, !text.isEmpty, text.utf8.count <= Self.mostClipboard else { return }
         channel.post(ToScreen.clipboard(text))
     }
 

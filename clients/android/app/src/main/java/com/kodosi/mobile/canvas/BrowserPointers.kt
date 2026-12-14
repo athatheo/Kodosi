@@ -1,6 +1,5 @@
 package com.kodosi.mobile.canvas
 
-import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,7 +39,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -75,8 +76,8 @@ internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: B
 
 @Composable
 private fun HumanPointers(feed: BrowserFeed, project: (Offset) -> Offset) {
-    val latest by feed.pointers.collectAsStateWithLifecycle()
-    for ((viewer, pointer) in sampled(latest, POINTERS_MILLIS)) {
+    val pointers by feed.pointers.collectAsStateWithLifecycle()
+    for ((viewer, pointer) in pointers) {
         val x = pointer.decimal("x")?.toFloat() ?: continue
         val y = pointer.decimal("y")?.toFloat() ?: continue
         if (!x.isFinite() || !y.isFinite()) continue
@@ -92,39 +93,45 @@ private fun HumanPointers(feed: BrowserFeed, project: (Offset) -> Offset) {
 }
 
 @Composable
-private fun <T> sampled(value: T, every: Long): T {
-    if (!KodosiTheme.colors.paper) return value
-    var shown by remember { mutableStateOf(value) }
-    var shownAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(value) {
-        delay(shownAt + every - SystemClock.uptimeMillis())
-        shown = value
-        shownAt = SystemClock.uptimeMillis()
-    }
-    return shown
-}
-
-private const val POINTERS_MILLIS = 333L
-
-@Composable
 private fun HumanPointer(target: Offset, project: (Offset) -> Offset, name: String, tint: Color) {
     val point by animateOffsetAsState(
         target,
         if (reducedMotion() || KodosiTheme.colors.paper) snap() else tween(33, easing = LinearEasing),
         label = "person pointer"
     )
-    val at = project(point)
-    Box(Modifier.offset { IntOffset(at.x.dp.roundToPx(), at.y.dp.roundToPx()) }) {
+    Layout(content = {
         PointerArrow(tint, false)
         if (name.isNotBlank()) {
             Text(
                 name,
-                Modifier.offset(12.dp, 18.dp)
-                    .background(tint, CircleShape).padding(horizontal = 5.dp, vertical = 1.dp),
+                Modifier.background(tint, CircleShape).padding(horizontal = 5.dp, vertical = 1.dp),
                 style = KodosiType.caption,
                 color = Color.White,
+                overflow = TextOverflow.Ellipsis,
                 maxLines = 1
             )
+        }
+    }) { children, constraints ->
+        val arrow = children.first().measure(constraints)
+        val badge = children.getOrNull(1)?.measure(constraints)
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        layout(width, height) {
+            val at = project(point)
+            val x = at.x.dp.roundToPx()
+            val y = at.y.dp.roundToPx()
+            if (x !in 0..width || y !in 0..height) return@layout
+            arrow.place(x, y)
+            if (badge != null) {
+                fun edge(tip: Int, gap: Int, size: Int, limit: Int): Int {
+                    val near = if (tip + gap + size <= limit) tip + gap else tip - gap - size
+                    return near.coerceIn(0, limit - size)
+                }
+                badge.place(
+                    edge(x, 12.dp.roundToPx(), badge.width, width),
+                    edge(y, 18.dp.roundToPx(), badge.height, height)
+                )
+            }
         }
     }
 }

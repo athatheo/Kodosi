@@ -118,6 +118,8 @@ Item {
             Behavior on color { ColorAnimation { duration: KodosiTheme.motionFade } }
 
             Keys.onPressed: event => {
+                if (!root.live || !root.controls)
+                    return;
                 if (event.matches(StandardKey.Paste))
                     video.giveClipboard();
                 event.accepted = video.key(event.key, event.text, event.modifiers, true);
@@ -128,7 +130,7 @@ Item {
                 id: area
 
                 anchors.fill: parent
-                enabled: root.pictured
+                enabled: root.live
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 hoverEnabled: true
 
@@ -171,12 +173,12 @@ Item {
             }
             PinchHandler {
                 target: null
-                enabled: root.pictured
+                enabled: root.live
                 onScaleChanged: delta => video.zoom(delta, centroid.position.x, centroid.position.y)
             }
             DragHandler {
                 target: null
-                enabled: root.pictured
+                enabled: root.live
                 minimumPointCount: 2
                 onTranslationChanged: delta => video.pan(-delta.x, -delta.y)
             }
@@ -184,7 +186,7 @@ Item {
                 readonly property real dx: root.edgePan(root.mouseAt.x, surface.width)
                 readonly property real dy: root.edgePan(root.mouseAt.y, surface.height)
 
-                running: root.pictured && video.zoomed && !video.follows && (area.containsMouse || area.pressed) && !root.panStopped
+                running: root.live && video.zoomed && !video.follows && (area.containsMouse || area.pressed) && !root.panStopped
                     && surface.width > root.panBand * 3 && surface.height > root.panBand * 3 && (dx !== 0 || dy !== 0)
                 onTriggered: {
                     if (!video.pan(dx * frameTime, dy * frameTime)) {

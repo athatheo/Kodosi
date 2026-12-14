@@ -28,6 +28,13 @@ public enum ViewerInput: Encodable, Equatable, Sendable {
         return action == .mouseMoved || action == .mouseWheel
     }
 
+    var isRelease: Bool {
+        switch self {
+        case .mouse(.mouseReleased, _, _, _, _, _, _, _), .key(.keyUp, _, _, _, _, _): true
+        default: false
+        }
+    }
+
     var isPlainMove: Bool {
         if case .mouse(.mouseMoved, _, _, .none, _, _, _, _) = self {
             return true

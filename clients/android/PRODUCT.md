@@ -86,7 +86,9 @@ background file edits, and closed panels stay hidden on this device until update
 Files open as tabs or cards, with support for adding files via the system file picker, saving a
 copy, removing items, or asking the agent about selected content. Documents, spreadsheets,
 presentations, PDFs, and text files edit live, images support zoom, and the shared browser
-provides tabs, history, an address bar, named remote cursors, keyboard input, and downloads.
+provides tabs, history, named remote cursors, keyboard input, and downloads. The address bar
+shows the site name and expands to edit the full address. On a phone, **More** holds Back,
+Forward and Reload when they don't fit beside it.
 Pinch to read a detail and use two fingers to move around the page. Only your view changes;
 everyone else keeps their place.
 

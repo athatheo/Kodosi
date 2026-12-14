@@ -171,6 +171,11 @@ public final class BrowserFeed {
         }
     }
 
+    public func requestMissingPicture() {
+        guard joined, showing == .opening || showing == .resting else { return }
+        channel.restart()
+    }
+
     public func show(on surface: AnyObject, _ display: any VideoDisplay) {
         let fresh = surface !== self.surface
         if fresh {
@@ -238,13 +243,7 @@ public final class BrowserFeed {
 
     public func send(_ event: BrowserInput) {
         if case let .viewer(input) = event {
-            if showing == .resting {
-                // An existing gesture or key must still be allowed to end.
-                switch input {
-                case .mouse(.mouseReleased, _, _, _, _, _, _, _), .key(.keyUp, _, _, _, _, _): break
-                default: return
-                }
-            }
+            guard showing != .resting || input.isRelease else { return }
             channel.post(ToBrowserWindow.input(event), motion: input.isMotion)
             if input.isPlainMove { return }
         } else {
@@ -315,6 +314,7 @@ public final class BrowserFeed {
 
     private func settleSize() {
         settling?.cancel()
+        guard joined else { return }
         settling = Task { [weak self] in
             try? await Task.sleep(for: Self.settle)
             guard !Task.isCancelled else { return }

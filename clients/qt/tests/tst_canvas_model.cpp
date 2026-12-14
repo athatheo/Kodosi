@@ -533,10 +533,14 @@ private slots:
 
     void aZoomKeepsThePointUnderThePointerAndAsksTheScreenForThatPartOfItsSource()
     {
+        class View final : public kodosi::ScreenVideo {
+        public:
+            using ScreenVideo::streamPoint;
+        };
         Commands commands;
         kodosi::SessionCatalogModel sessions;
         kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::ScreenVideo video;
+        View video;
         video.setSize(QSizeF(800, 500));
         video.setDocuments(&documents);
         video.setSessionId(test::id(1));
@@ -545,13 +549,13 @@ private slots:
         const auto state = screen({ { QStringLiteral("control"), false } });
         commands.say(pipe, state);
         QTRY_VERIFY(!video.source().isEmpty());
-        const auto pointed = [&] {
-            video.pointer(QStringLiteral("move"), 600, 120, Qt::NoButton, 0, 0);
-            const auto input = commands.told(QStringLiteral("input")).value(QStringLiteral("input")).toObject();
-            return QPointF(input.value(QStringLiteral("x")).toDouble(), input.value(QStringLiteral("y")).toDouble());
-        };
+        video.pointer(QStringLiteral("press"), 600, 120, Qt::LeftButton, 1, 0);
+        video.key(Qt::Key_A, QStringLiteral("a"), 0, true);
+        QVERIFY(commands.told(QStringLiteral("input")).isEmpty());
+        const auto pointed = [&] { return video.streamPoint(QPointF(600, 120), false); };
 
         const auto before = pointed();
+        QVERIFY(before.has_value());
         video.zoom(2, 600, 120);
 
         QCOMPARE(pointed(), before);

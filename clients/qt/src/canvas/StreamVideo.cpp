@@ -725,10 +725,11 @@ QJsonObject StreamVideo::sizeMessage() const
 
 void StreamVideo::input(const QJsonObject& event)
 {
-    if (!takesInput())
-        return;
     const auto kind = event.value(QStringLiteral("kind")).toString();
     const auto action = event.value(QStringLiteral("action")).toString();
+    if (!takesInput() && !(kind == QStringLiteral("key") && action == QStringLiteral("up"))
+        && !(m_holding && kind == QStringLiteral("mouse") && action == QStringLiteral("release")))
+        return;
     const bool motion = kind == QStringLiteral("mouse") && (action == QStringLiteral("move") || action == QStringLiteral("wheel"));
     post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } }, motion);
     if (kind == QStringLiteral("cancelInput")) {

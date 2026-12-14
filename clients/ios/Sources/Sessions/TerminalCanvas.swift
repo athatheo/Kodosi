@@ -185,7 +185,7 @@ struct CanvasScreen: View {
                     ToolbarItem(placement: .primaryAction) {
                         IconButton(title: "Keyboard", symbol: typing ? .hideKeyboard : .keyboard,
                                    identifier: "canvas.keyboard", size: 32, active: typing) { typing.toggle() }
-                            .disabled(current.section == .screen && store.screenFeed(session.id).access?.input == false)
+                            .disabled(current.section == .screen && !store.screenFeed(session.id).canControl)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }

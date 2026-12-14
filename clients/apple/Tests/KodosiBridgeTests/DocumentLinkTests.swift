@@ -218,6 +218,31 @@ func `a rejected part retires the whole pipe before another edit can complete th
     }
 
     try await publish(true, x: 1)
+    let surface = NSObject()
+    feed.show(on: surface, ScreenDisplay())
+    defer { feed.hide(from: surface) }
+    try ScreenDisplay.frame.withUnsafeBytes { buffer in
+        let frame = try #require(VideoFrame(codec: 0, region: nil, bytes: buffer))
+        #expect(video.frame(pipe, frame))
+    }
+    try await waitForUpdate { feed.showing == .live }
+    feed.send(.mouse(.mousePressed, x: 20, y: 10, button: .left))
+    feed.send(.key(.keyDown, key: "a", code: "KeyA"))
+    _ = try nextMessage()
+    _ = try nextMessage()
+    video.stale(pipe, true)
+    try await waitForUpdate { feed.showing == .resting }
+    feed.send(.text("not visible"))
+    feed.send(.key(.keyDown, key: "b", code: "KeyB"))
+    feed.send(.mouse(.mousePressed, x: 40, y: 10, button: .right))
+    feed.paste("clipboard")
+    #expect(log.take("document.send") == nil)
+    feed.send(.mouse(.mouseReleased, x: 20, y: 10, button: .left))
+    feed.send(.key(.keyUp, key: "a", code: "KeyA"))
+    #expect(try (nextMessage()["input"] as? [String: Any])?["action"] as? String == "release")
+    #expect(try (nextMessage()["input"] as? [String: Any])?["action"] as? String == "up")
+    video.stale(pipe, false)
+    try await waitForUpdate { feed.showing == .live }
     feed.send(.text("first"))
     #expect(try nextMessage()["type"] as? String == "input")
     try await publish(false, x: 2)

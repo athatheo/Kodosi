@@ -93,12 +93,14 @@ public struct CanvasBrowserView: View {
             bar.zIndex(1)
             ZStack {
                 theme.colors.terminal
-                BrowserPicture(feed: feed, shows: pictured && !blank, resting: showing == .resting)
-                if pictured, browser.state == .awake {
+                if onScreen || pictured {
+                    BrowserPicture(feed: feed, shows: pictured && !blank, resting: showing == .resting)
+                }
+                if onScreen, pictured, browser.state == .awake {
                     BrowserInputArea(feed: feed, typing: typing, ask: ask)
                         .allowsHitTesting(showing == .live)
                 }
-                if showing == .live {
+                if onScreen, showing == .live {
                     BrowserPointersLayer(feed: feed)
                     AgentHighlightLayer(browser: browser, feed: feed)
                     AgentPointerLayer(browser: browser, feed: feed)
@@ -109,6 +111,12 @@ public struct CanvasBrowserView: View {
                         .foregroundStyle(theme.colors.inkFaint.opacity(0.6))
                         .allowsHitTesting(false)
                         .transition(.opacity)
+                } else if !onScreen, !showing.speaks {
+                    if !pictured {
+                        SessionStateCard(symbol: .eyeOff, title: String(localized: "Viewing paused", bundle: .module),
+                                         message: nil, working: false) { EmptyView() }
+                            .accessibilityIdentifier("canvas.browser.paused")
+                    }
                 } else if !showing.speaks, browser.state == .starting, let getting = browser.getting {
                     GettingBrowser(percent: getting).transition(.opacity)
                 } else {
@@ -170,6 +178,8 @@ public struct CanvasBrowserView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 feed.mute()
+            } else if phase == .active, onScreen {
+                feed.requestMissingPicture()
             }
         }
         .task(id: feed.waitingForSound) {
@@ -271,7 +281,7 @@ public struct CanvasBrowserView: View {
         return Button { feed.send(.tab(tab.id)) } label: {
             HStack(spacing: 6) {
                 Group {
-                    if tab.loading {
+                    if tab.loading, onScreen {
                         Spinner(size: 10)
                     } else if let icon = feed.icons[tab.id] {
                         Image(decorative: icon, scale: 2).resizable().interpolation(.high)

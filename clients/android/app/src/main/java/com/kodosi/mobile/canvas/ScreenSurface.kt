@@ -100,7 +100,7 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         return false
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = feed.textureUpdated(texture)
 
     private companion object {
         const val MOST_PASTED = 1024 * 1024

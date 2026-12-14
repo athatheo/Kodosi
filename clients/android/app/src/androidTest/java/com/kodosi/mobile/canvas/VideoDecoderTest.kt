@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -24,10 +25,14 @@ import org.junit.runner.RunWith
 class VideoDecoderTest {
     private val thread = HandlerThread("Browser pictures").apply { start() }
     private val pictures = LinkedBlockingQueue<IntSize>()
+    private val timestamps = LinkedBlockingQueue<Long>()
     private val reader =
         ImageReader.newInstance(320, 240, ImageFormat.PRIVATE, 2, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE).apply {
             val take = ImageReader.OnImageAvailableListener { ready ->
-                ready.acquireNextImage()?.use { pictures.add(IntSize(it.cropRect.width(), it.cropRect.height())) }
+                ready.acquireNextImage()?.use {
+                    pictures.add(IntSize(it.cropRect.width(), it.cropRect.height()))
+                    timestamps.add(it.timestamp)
+                }
             }
             setOnImageAvailableListener(take, Handler(thread.looper))
         }
@@ -86,11 +91,11 @@ class VideoDecoderTest {
 
     @Test
     fun anHevcRecoveryPictureNeedsTheRetainedReferenceAfterAGap() {
+        val size = IntSize(160, 96)
+        assumeTrue("No HEVC decoder on this device", deviceDecoders(VideoCodec.HEVC, size).isNotEmpty())
         VideoDecoder(reader.surface, {}, rendered = {}, refused = {}, lost = {}).use { decoder ->
-            val size = IntSize(160, 96)
             assertFalse(decoder.frame(frame(RECOVERY), key = false, VideoCodec.HEVC))
-            assertTrue(decoder.frame(frame(HEVC), key = true, VideoCodec.HEVC))
-            assertEquals(size, pictures.poll(5, TimeUnit.SECONDS))
+            assertEquals(size, stream(decoder, HEVC, size, VideoCodec.HEVC))
             assertTrue(decoder.frame(frame(RECOVERY), key = false, VideoCodec.HEVC))
             assertEquals(size, pictures.poll(5, TimeUnit.SECONDS))
         }
@@ -113,10 +118,15 @@ class VideoDecoderTest {
         }
     }
 
-    private fun stream(decoder: VideoDecoder, keyframe: String, size: IntSize): IntSize? {
+    private fun stream(
+        decoder: VideoDecoder,
+        keyframe: String,
+        size: IntSize,
+        codec: VideoCodec = VideoCodec.H264
+    ): IntSize? {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (System.nanoTime() < end) {
-            decoder.frame(frame(keyframe), key = true, VideoCodec.H264)
+            decoder.frame(frame(keyframe), key = true, codec)
             if (pictures.poll(100, TimeUnit.MILLISECONDS) == size) return size
         }
         return null

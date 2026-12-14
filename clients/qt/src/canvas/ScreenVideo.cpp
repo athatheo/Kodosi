@@ -50,6 +50,7 @@ ScreenVideo::ScreenVideo(QQuickItem* parent)
 {
     m_looking.setSingleShot(true);
     connect(&m_looking, &QTimer::timeout, this, [this] { sendLook(); });
+    connect(this, &StreamVideo::showingChanged, this, &ScreenVideo::followShape);
 }
 
 ScreenVideo::~ScreenVideo()
@@ -221,7 +222,7 @@ void ScreenVideo::setShared(bool shared)
 
 bool ScreenVideo::takesInput() const
 {
-    return !m_access.contains(QStringLiteral("input")) || m_access.value(QStringLiteral("input")).toBool();
+    return showing() == QStringLiteral("live") && m_access.value(QStringLiteral("input"), true).toBool();
 }
 
 QString ScreenVideo::away() const
@@ -391,8 +392,10 @@ void ScreenVideo::show(const QString& kind, qint64 id)
 
 void ScreenVideo::giveClipboard()
 {
+    if (!takesInput())
+        return;
     const auto text = QGuiApplication::clipboard()->text();
-    if (text.isEmpty() || !takesInput() || text.toUtf8().size() > mostClipboardBytes)
+    if (text.isEmpty() || text.toUtf8().size() > mostClipboardBytes)
         return;
     post({ { QStringLiteral("type"), QStringLiteral("clipboard") }, { QStringLiteral("text"), text } });
 }

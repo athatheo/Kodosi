@@ -9,6 +9,7 @@ struct ScreenInputArea {
 
 extension ScreenFeed {
     func paste(_ text: String?) {
+        guard canControl else { return }
         if let text {
             sendClipboard(text)
         }

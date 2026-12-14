@@ -13,12 +13,15 @@ import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.string
 import java.nio.ByteBuffer
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -37,7 +40,8 @@ abstract class VideoFeed(
     internal val session: String,
     internal val part: String,
     scope: CoroutineScope,
-    private val decoders: List<JsonObject>
+    private val decoders: List<JsonObject>,
+    private val textureBacked: Boolean = false
 ) : AutoCloseable {
     val picture: StateFlow<Boolean>
         field = MutableStateFlow(false)
@@ -84,6 +88,7 @@ abstract class VideoFeed(
     private var sent: JsonObject? = null
     private var settling: Job? = null
     private var holding = false
+    private var staleAt = Long.MIN_VALUE
 
     @Volatile
     private var inputAt = 0L
@@ -140,25 +145,70 @@ abstract class VideoFeed(
             decoder = VideoDecoder(
                 surface,
                 sized = { shown -> pictureSize.value = shown },
-                rendered = { shown -> pipes.execute { if (decoder === shown) rendered() } },
+                rendered = { shown ->
+                    pipes.execute {
+                        if (decoder === shown) {
+                            picture.value = true
+                            live.value = true
+                        }
+                    }
+                },
                 refused = { refused -> pipes.execute { if (decoder === refused) refuse() } },
                 lost = { failed -> pipes.execute { if (decoder === failed) restart() } },
                 heat = { pipes.heat },
-                pace = ::pace
+                pace = ::pace,
+                textureBacked = textureBacked
             )
         }
         shows()
-    }
-
-    private fun rendered() {
-        picture.value = true
-        live.value = true
     }
 
     private fun pace(): Long = when {
         !pipes.paced -> 0L
         System.nanoTime() - inputAt < WORKING_NANOS -> WORKING_PACE_NANOS
         else -> WATCHING_PACE_NANOS
+    }
+
+    protected inner class RemotePointers<T>(initial: T) {
+        val shown: StateFlow<T>
+            field = MutableStateFlow(initial)
+
+        @Volatile
+        var latest = initial
+            private set
+
+        private var presented: TimeMark? = null
+        private var pending: Job? = null
+
+        fun move(value: T) {
+            latest = value
+            if (pipes.paced) {
+                if (pending != null) return
+                val wait = presented?.let { WORKING_PACE_NANOS.nanoseconds - it.elapsedNow() }
+                if (wait != null && wait.isPositive()) {
+                    pending = work.launch {
+                        delay(wait)
+                        pending = null
+                        publish()
+                    }
+                    return
+                }
+            }
+            publish()
+        }
+
+        fun replace(value: T) {
+            pending?.cancel()
+            pending = null
+            presented = null
+            latest = value
+            shown.value = value
+        }
+
+        private fun publish() {
+            if (pipes.paced) presented = pipes.time.markNow()
+            shown.value = latest
+        }
     }
 
     private fun refuse() {
@@ -169,8 +219,21 @@ abstract class VideoFeed(
         undecodable.value = true
     }
 
-    protected fun stale() {
+    protected fun stale(at: Long = System.nanoTime() / 1000) {
+        staleAt = at
         live.value = false
+    }
+
+    protected fun presented(timestamp: Long) {
+        val current = decoder ?: return
+        current.presented(timestamp) { crop ->
+            region.value = crop
+            execute {
+                if (decoder !== current) return@execute
+                picture.value = true
+                live.value = timestamp / 1000 > staleAt
+            }
+        }
     }
 
     internal fun shows(surface: Surface) = this.surface === surface && picture.value
@@ -248,15 +311,23 @@ abstract class VideoFeed(
         if (watching) watch()
     }
 
-    protected open val takesInput: Boolean get() = true
+    protected val liveOrUnstarted: Boolean get() = if (decoder != null) live.value else staleAt == Long.MIN_VALUE
+
+    protected open val takesInput: Boolean get() = liveOrUnstarted
 
     fun input(value: JsonObject) = pipes.execute {
-        if (!takesInput) return@execute
+        val kind = value.string("kind")
+        val action = value.string("action")
+        val releasing =
+            kind == "cancelInput" || (kind == "mouse" && action == "release") || (kind == "key" && action == "up")
+        if (!takesInput && !releasing) return@execute
         inputAt = System.nanoTime()
         pipes.wake(this)
-        val kind = value.string("kind")
-        val action = if (kind == "mouse") value.string("action") else null
-        post(fields("type" to "input", "input" to value), motion = action == "move" || action == "wheel")
+        post(
+            fields("type" to "input", "input" to value),
+            motion =
+                kind == "mouse" && (action == "move" || action == "wheel")
+        )
         if (kind == "cancelInput") holding = false
         if (kind == "mouse") {
             when (action) {
@@ -332,14 +403,11 @@ abstract class VideoFeed(
     internal fun frame(pipe: String, codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
         val decoder = decoder ?: return true
         if (openPipe != pipe) return true
-        val took = decoder.frame(bytes, key, codec)
+        val took = decoder.frame(bytes, key, codec, shows)
         execute {
             if (openPipe != pipe || this.decoder !== decoder) return@execute
             pipes.wake(this)
-            if (took) {
-                region.value = shows
-                live.value = decoder.showed
-            }
+            if (took && (!textureBacked || !decoder.showed)) live.value = decoder.showed
         }
         return took
     }
@@ -354,14 +422,18 @@ abstract class VideoFeed(
         }
     }
 
-    internal fun stale(pipe: String, stale: Boolean) = execute {
-        if (openPipe != pipe) return@execute
-        if (stale) {
-            stale()
-        } else if (decoder?.showed == true) {
-            live.value = true
+    internal fun stale(pipe: String, stale: Boolean) {
+        val at = System.nanoTime() / 1000
+        execute {
+            if (openPipe != pipe) return@execute
+            if (stale) {
+                stale(at)
+            } else {
+                staleAt = Long.MIN_VALUE
+                if (decoder?.showed == true && picture.value) live.value = true
+                if (pipes.paced) decoder?.newest()
+            }
         }
-        if (!stale && pipes.paced) decoder?.newest()
     }
 
     private fun restart() {
@@ -437,6 +509,7 @@ internal class VideoDecoder(
     private val lost: (VideoDecoder) -> Unit,
     private val heat: () -> Int = { PowerManager.THERMAL_STATUS_NONE },
     private val pace: () -> Long = { 0L },
+    private val textureBacked: Boolean = false,
     private val decoders: (VideoCodec, IntSize) -> List<String> = ::deviceDecoders,
     private val fullSpeed: (String) -> Map<String, Int> = { fullSpeedRequest(it) }
 ) : AutoCloseable {
@@ -464,11 +537,13 @@ internal class VideoDecoder(
     private var again: Keyframe? = null
     private val failures = mutableMapOf<String, Int>()
     private val buffers = ArrayDeque<Int>()
+    private val crops = TreeMap<Long, FrameRegion?>()
+    private var lastStamp = Long.MIN_VALUE
 
     private val pacer = VideoPacer()
     private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
-    fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec): Boolean = lock.withLock {
+    fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec, crop: FrameRegion? = null): Boolean = lock.withLock {
         if (closed) return true
         if (bytes.remaining() > MAX_FRAME) return false
         calling = true
@@ -479,7 +554,7 @@ internal class VideoDecoder(
                 val stream = Stream(type, size)
                 if (stream != configured) {
                     reset()
-                    start = Keyframe(bytes.copied(), stream)
+                    start = Keyframe(bytes.copied(), stream, crop)
                     create(stream)
                 }
             } else if (waiting || configured?.codec != type) {
@@ -498,7 +573,7 @@ internal class VideoDecoder(
                 if (closed) return true
                 if (codec !== current) return false
             }
-            queue(current, bytes)
+            queue(current, bytes, crop)
             true
         } catch (_: NoDecoder) {
             refused(this)
@@ -533,7 +608,8 @@ internal class VideoDecoder(
                         if (keyframe != null) {
                             again = null
                             try {
-                                queue(codec, ByteBuffer.wrap(keyframe.bytes))
+                                queue(codec, ByteBuffer.wrap(keyframe.bytes), keyframe.crop)
+                                waiting = false
                             } catch (_: Exception) {
                                 failed()
                                 return
@@ -605,7 +681,12 @@ internal class VideoDecoder(
 
     private fun show(codec: MediaCodec, index: Int) {
         try {
-            codec.releaseOutputBuffer(index, System.nanoTime())
+            // The boolean overload carries the input presentation time through to SurfaceTexture.
+            if (textureBacked) {
+                codec.releaseOutputBuffer(index, true)
+            } else {
+                codec.releaseOutputBuffer(index, System.nanoTime())
+            }
         } catch (_: IllegalStateException) {
             failed()
             return
@@ -615,8 +696,16 @@ internal class VideoDecoder(
             showed = true
             start = null
             name?.let(failures::remove)
-            rendered(this)
+            if (!textureBacked) rendered(this)
         }
+    }
+
+    fun presented(timestamp: Long, publish: (FrameRegion?) -> Unit) {
+        val crop = synchronized(crops) {
+            if (!crops.containsKey(timestamp)) return
+            crops[timestamp].also { crops.headMap(timestamp, true).clear() }
+        }
+        publish(crop)
     }
 
     private fun showHeld() {
@@ -629,14 +718,22 @@ internal class VideoDecoder(
         handler.post(showHeld)
     }
 
-    private fun queue(codec: MediaCodec, bytes: ByteBuffer) {
+    private fun queue(codec: MediaCodec, bytes: ByteBuffer, crop: FrameRegion?) {
         val index = buffers.removeFirst()
         val input = codec.getInputBuffer(index) ?: throw IllegalStateException()
         val size = bytes.remaining()
         if (size > input.capacity()) throw IllegalStateException()
         input.clear()
         input.put(bytes.duplicate())
-        codec.queueInputBuffer(index, 0, size, System.nanoTime() / 1000, 0)
+        val stamp = maxOf(System.nanoTime() / 1000, lastStamp + 1)
+        lastStamp = stamp
+        if (textureBacked) {
+            synchronized(crops) {
+                if (crops.size >= MAX_CROPS) crops.pollFirstEntry()
+                crops[stamp * 1000] = crop
+            }
+        }
+        codec.queueInputBuffer(index, 0, size, stamp, 0)
     }
 
     private fun failed() {
@@ -682,6 +779,7 @@ internal class VideoDecoder(
             Log.w("Kodosi", "Could not release the video decoder.", error)
         }
         buffers.clear()
+        synchronized(crops) { crops.clear() }
         waiting = true
         changed.signalAll()
     }
@@ -720,11 +818,12 @@ internal class VideoDecoder(
 
     private data class Stream(val codec: VideoCodec, val size: IntSize)
 
-    private class Keyframe(val bytes: ByteArray, val stream: Stream)
+    private class Keyframe(val bytes: ByteArray, val stream: Stream, val crop: FrameRegion?)
 
     private companion object {
         const val TRIES = 3
         const val MAX_FRAME = 16 * 1024 * 1024
+        const val MAX_CROPS = 128
         const val REALTIME = 0
         val QUALCOMM = listOf("c2.qti.", "OMX.qcom.")
         const val CLOSE_MS = 500L
