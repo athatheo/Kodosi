@@ -610,6 +610,46 @@ async fn next_status(changes: &mut mpsc::Receiver<SessionChange>) -> Option<Prog
 }
 
 #[tokio::test]
+async fn a_delayed_agent_can_tell_the_end_of_a_message_from_enter() {
+    let (session, mut changes, _root) = shell(
+        "stty raw -echo; printf '\\033[?2004h\\033]7501;state=idle:app=codex\\007'; exec /bin/cat",
+    )
+    .await;
+    next_status(&mut changes).await.expect("ready");
+    let mut viewer = session.subscribe().await.expect("subscribe");
+    let connection = Uuid::now_v7();
+    let authorization = CancellationToken::new();
+    for bytes in [b"[Kodosi] Remote".as_slice(), b"\r"] {
+        remote_control(
+            &session,
+            connection,
+            &authorization,
+            TerminalControl::Message {
+                bytes: bytes.to_vec(),
+            },
+        )
+        .await;
+    }
+    assert_eq!(
+        wait_text(&mut viewer, b"\r").await,
+        b"\x1b[200~[Kodosi] Remote\x1b[201~\r"
+    );
+    session
+        .message(Bytes::from_static(b"[Kodosi] Local"))
+        .await
+        .expect("message");
+    session
+        .message(Bytes::from_static(b"\r"))
+        .await
+        .expect("Enter");
+    assert_eq!(
+        wait_text(&mut viewer, b"\r").await,
+        b"\x1b[200~[Kodosi] Local\x1b[201~\r"
+    );
+    session.close().await.expect("close");
+}
+
+#[tokio::test]
 async fn typing_in_a_restored_session_cancels_its_automatic_enter() {
     let (session, mut changes, _root) =
         shell("printf '\\033]7501;state=idle:app=claude-code\\007'; exec /bin/cat").await;

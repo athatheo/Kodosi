@@ -555,7 +555,7 @@ struct PendingWrite {
     offset: usize,
     authorization: Option<CancellationToken>,
     completion: Option<InputCompletion>,
-    _budget: OwnedSemaphorePermit,
+    budget: OwnedSemaphorePermit,
 }
 
 impl Drop for PendingWrite {
@@ -569,24 +569,27 @@ impl Drop for PendingWrite {
 }
 
 impl PendingWrite {
+    fn reserve(budget: &Arc<Semaphore>, size: usize, held: usize) -> Result<OwnedSemaphorePermit> {
+        if size > super::TERMINAL_INPUT_MAX_BYTES {
+            return Err(Error::Invalid("terminal input exceeds 1 MiB".to_owned()));
+        }
+        let count = u32::try_from(size - held).map_err(|_| Error::Busy)?;
+        Arc::clone(budget)
+            .try_acquire_many_owned(count)
+            .map_err(|_| Error::Busy)
+    }
+
     fn new(
         bytes: Bytes,
         budget: &Arc<Semaphore>,
         authorization: Option<CancellationToken>,
     ) -> Result<Self> {
-        if bytes.len() > super::TERMINAL_INPUT_MAX_BYTES {
-            return Err(Error::Invalid("terminal input exceeds 1 MiB".to_owned()));
-        }
-        let count = u32::try_from(bytes.len()).map_err(|_| Error::Busy)?;
-        let permit = Arc::clone(budget)
-            .try_acquire_many_owned(count)
-            .map_err(|_| Error::Busy)?;
         Ok(Self {
+            budget: Self::reserve(budget, bytes.len(), 0)?,
             bytes,
             offset: 0,
             authorization,
             completion: None,
-            _budget: permit,
         })
     }
 
@@ -1683,13 +1686,35 @@ impl LocalActor {
         })
     }
 
-    fn accept_command_input(&mut self, mut write: PendingWrite, message: bool) {
-        let refused = if message {
-            self.takes_message().err()
+    async fn prepare_message(&mut self, write: &mut PendingWrite) -> Result<()> {
+        self.takes_message()?;
+        if write.bytes.as_ref() == b"\r" || write.bytes.starts_with(b"/") {
+            return Ok(());
+        }
+        // A slow agent can read both writes together and mistake Enter for part of the paste.
+        let text = std::str::from_utf8(&write.bytes)
+            .map_err(|_| Error::Invalid("A message must be text.".to_owned()))?;
+        let bytes = self.emulator.paste(text.to_owned()).await?;
+        if bytes.len() > write.bytes.len() {
+            write.budget.merge(PendingWrite::reserve(
+                &self.input_budget,
+                bytes.len(),
+                write.bytes.len(),
+            )?);
+        }
+        write.bytes = bytes.into();
+        Ok(())
+    }
+
+    async fn accept_command_input(&mut self, mut write: PendingWrite, message: bool) {
+        let allowed = if message {
+            self.prepare_message(&mut write).await
+        } else if self.typing() {
+            Err(Error::Text(someone_typing()))
         } else {
-            self.typing().then(|| Error::Text(someone_typing()))
+            Ok(())
         };
-        if let Some(error) = refused {
+        if let Err(error) = allowed {
             if let Some(completion) = write.completion.take() {
                 completion.send(Err(error));
             }
@@ -1792,7 +1817,7 @@ impl LocalActor {
                 self.paste_text(None, &text, InputCompletion::Local(reply))
                     .await;
             }
-            Request::Send { write, message } => self.accept_command_input(write, message),
+            Request::Send { write, message } => self.accept_command_input(write, message).await,
             Request::AwaitResume(guard) => {
                 if self.typed_at.is_none() {
                     self.resume = Some(guard);
@@ -2230,7 +2255,7 @@ impl LocalActor {
                     Ok(mut write) => {
                         write.completion = Some(InputCompletion::Remote(reply));
                         if message {
-                            self.accept_command_input(write, true);
+                            self.accept_command_input(write, true).await;
                         } else {
                             self.type_keys(write);
                         }

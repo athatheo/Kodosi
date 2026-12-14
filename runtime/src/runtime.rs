@@ -1224,7 +1224,7 @@ impl TerminalTarget {
         }
     }
 
-    // Agent CLIs treat text and Enter that arrive together as a paste.
+    // Agents without bracketed paste need a pause before Enter.
     fn type_line(
         &self,
         text: String,
@@ -1243,10 +1243,7 @@ impl TerminalTarget {
             typed.await?;
             tokio::time::sleep(ENTER_PAUSE).await;
             match write(Bytes::from_static(b"\r")).await {
-                Err(error) if waits_for_a_person(&error) => {
-                    tracing::debug!(%error, "the typed text waits for Enter");
-                    Ok(())
-                }
+                Err(error) if waits_for_a_person(&error) => Err(Error::EnterHeld),
                 result => result,
             }
         })
@@ -3386,8 +3383,8 @@ impl Runtime {
         result: Result<()>,
         current: bool,
     ) {
-        let done = match result {
-            Ok(()) => true,
+        let done = match &result {
+            Ok(()) | Err(Error::EnterHeld) => true,
             Err(error) => {
                 tracing::debug!(%id, error = %error.text(), "a change of the agent waits");
                 false
@@ -3400,7 +3397,9 @@ impl Runtime {
             return;
         }
         self.show_pending(id);
-        if done && let Some(local) = self.local.get_mut(&id) {
+        if result.is_ok()
+            && let Some(local) = self.local.get_mut(&id)
+        {
             local.changed = local.changed.changed(&part);
             local.conversation.choices_changed();
             let settings = local
@@ -3428,7 +3427,7 @@ impl Runtime {
             return;
         }
         match result {
-            Ok(()) => {
+            Ok(()) | Err(Error::EnterHeld) => {
                 self.mentions.told.insert(id, tokio::time::Instant::now());
             }
             Err(error) => {

@@ -123,6 +123,7 @@
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi sendet noch frühere Dateien an diese Session. Sende dies gleich noch einmal.",
 "Kodosi stopped waiting for the confirmation.": "Kodosi hat aufgehört, auf die Bestätigung zu warten.",
 "Kodosi stopped.": "Kodosi wurde gestoppt.",
+"Kodosi typed the text. Wait for a person to press Enter. Don't resend it.": "Kodosi hat den Text eingegeben. Warte, bis jemand die Eingabetaste drückt. Sende ihn nicht erneut.",
 "Kodosi was updated, but its host still runs the earlier version.": "Kodosi wurde aktualisiert, aber sein Host läuft noch mit der früheren Version.",
 "Leave a project before you join or make another.": "Verlasse ein Projekt, bevor du einem anderen beitrittst oder ein neues erstellst.",
 "Leave the project to leave its shared sessions.": "Verlasse das Projekt, um seine geteilten Sessions zu verlassen.",

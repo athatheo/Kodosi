@@ -123,6 +123,7 @@
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi はこのセッションに前のファイルをまだ送っています。少ししてから送ってください。",
 "Kodosi stopped waiting for the confirmation.": "確定の待機がタイムアウトしました。",
 "Kodosi stopped.": "Kodosi は停止しました。",
+"Kodosi typed the text. Wait for a person to press Enter. Don't resend it.": "Kodosi がテキストを入力しました。ユーザーが Enter キーを押すまで待ってください。再送しないでください。",
 "Kodosi was updated, but its host still runs the earlier version.": "Kodosi はアップデートされましたが、ホストはまだ以前のバージョンで動いています。",
 "Leave a project before you join or make another.": "別のプロジェクトに参加したり作成したりする前に、プロジェクトから退出してください。",
 "Leave the project to leave its shared sessions.": "共有セッションから抜けるには、プロジェクトから退出してください。",

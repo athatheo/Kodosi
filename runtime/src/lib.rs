@@ -68,6 +68,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
     Busy,
+    EnterHeld,
     Stopped,
     NotFound,
     Stale,
@@ -90,6 +91,9 @@ impl Error {
     pub fn text(&self) -> text::Text {
         match self {
             Self::Busy => text!("Kodosi is busy. Try again."),
+            Self::EnterHeld => {
+                text!("Kodosi typed the text. Wait for a person to press Enter. Don't resend it.")
+            }
             Self::Stopped => text!("Kodosi has stopped."),
             Self::NotFound => text!("This session is not available."),
             Self::Stale => text!("The session or the account changed. Try again."),

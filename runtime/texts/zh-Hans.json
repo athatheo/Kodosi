@@ -123,6 +123,7 @@
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi 仍在向此会话发送之前的文件。请稍后再发送。",
 "Kodosi stopped waiting for the confirmation.": "Kodosi 已停止等待确认。",
 "Kodosi stopped.": "Kodosi 已停止。",
+"Kodosi typed the text. Wait for a person to press Enter. Don't resend it.": "Kodosi 已输入文本。请等待用户按下回车键。请勿重复发送。",
 "Kodosi was updated, but its host still runs the earlier version.": "Kodosi 已更新，但其主机仍在运行旧版本。",
 "Leave a project before you join or make another.": "加入或创建其他项目前，请先离开一个项目。",
 "Leave the project to leave its shared sessions.": "离开项目即可离开其共享会话。",
