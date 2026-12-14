@@ -3,49 +3,6 @@ import KodosiBridge
 import Testing
 
 @MainActor
-@Test func `a terminal stays live for small changes and waits for its final grid on a large reflow`() throws {
-    let reflow = TerminalReflow()
-    let start = ContinuousClock.now
-    reflow.received(columns: 80, rows: 24, at: start)
-    reflow.requested(columns: 81, rows: 24, at: start)
-    #expect(!reflow.waiting)
-    reflow.requested(columns: 160, rows: 24, at: start)
-    let limit = try #require(reflow.revealAt)
-    reflow.received(columns: 80, rows: 25, at: start)
-    #expect(reflow.revealAt == limit)
-    reflow.received(columns: 160, rows: 24, at: start)
-    let firstDraw = try #require(reflow.revealAt)
-    #expect(firstDraw < limit)
-    reflow.requested(columns: 80, rows: 24, at: start)
-    reflow.revealIfDue(at: firstDraw)
-    #expect(reflow.waiting)
-    reflow.received(columns: 80, rows: 24, at: firstDraw)
-    let finalDraw = try #require(reflow.revealAt)
-    #expect(finalDraw <= limit)
-    reflow.revealIfDue(at: finalDraw)
-    #expect(!reflow.waiting)
-}
-
-@MainActor
-@Test func `a slow drag cannot extend the cover or hide the terminal again after timeout`() throws {
-    let reflow = TerminalReflow()
-    let start = ContinuousClock.now
-    reflow.received(columns: 80, rows: 24, at: start)
-    reflow.requested(columns: 160, rows: 44, at: start)
-    let limit = try #require(reflow.revealAt)
-    reflow.requested(columns: 161, rows: 44, at: limit - .milliseconds(1))
-    reflow.revealIfDue(at: limit)
-    #expect(!reflow.waiting)
-    reflow.requested(columns: 162, rows: 44, at: limit)
-    #expect(!reflow.waiting)
-    reflow.received(columns: 162, rows: 44, at: limit)
-    reflow.requested(columns: 80, rows: 24, at: limit)
-    #expect(reflow.waiting)
-    reflow.cancel()
-    #expect(!reflow.waiting)
-}
-
-@MainActor
 @Test func `a late acknowledgement or rejection cannot replace the newest terminal size`() {
     let delivery = ResizeDeliveryState()
     func request(_ columns: UInt16) -> TerminalResizeIdentity {

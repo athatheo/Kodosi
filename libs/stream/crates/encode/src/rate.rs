@@ -11,7 +11,6 @@ const BURST: Duration = Duration::from_millis(67);
 const PASS: Duration = Duration::from_millis(33);
 const MOTION: Duration = Duration::from_millis(50);
 const MOVING_AREA: f64 = 1.0 / 8.0;
-const PREVIEW_PIXELS: f64 = 160.0 * 90.0;
 const LARGE_CHANGE: f64 = 0.5;
 const MOTION_QUALITY: u8 = 29;
 const BUSY_MOTION_QUALITY: u8 = 35;
@@ -124,18 +123,16 @@ impl Rate {
         Ok(choice)
     }
 
-    // A video can keep moving long after the last input. A preview on a
-    // large desktop can be substantial even at a small share of the screen.
+    // A video can keep moving long after the last input. Allow an early
+    // picture when a substantial area changes and we can preserve detail
+    // with headroom for variation. Small updates keep the passive cadence.
     fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
-        let moving_pixels = pixels * changed;
-        if (changed < MOVING_AREA && moving_pixels < PREVIEW_PIXELS)
-            || !self.changed_within(now, MOTION)
-        {
+        if changed < MOVING_AREA || !self.changed_within(now, MOTION) {
             return false;
         }
         self.drain(now);
         let budget = self.carried(Pace::Acting.frame_time());
-        let cost = moving_pixels * self.motion.max(SIMPLEST) * scale(SHARP);
+        let cost = pixels * changed * self.motion.max(SIMPLEST) * scale(SHARP);
         // Enter with spare capacity. Once motion is flowing, let single
         // frames use the full budget, but fall back as soon as it is exceeded.
         if self.queued + self.reserved > budget || cost > budget {
@@ -548,23 +545,6 @@ mod tests {
         rate.set_bitrate(3_000_000, at);
         assert!(rate.picture(0.9, false, pixels, at + FRAME).is_err());
         assert!(rate.picture(0.9, false, pixels, at + 2 * FRAME).is_ok());
-    }
-
-    #[test]
-    fn watching_a_preview_on_a_large_canvas_keeps_up_while_capacity_allows() {
-        let start = Instant::now();
-        let canvas = pixels(1920, 1080);
-        let preview = pixels(160, 90) / canvas;
-        let indicator = pixels(16, 16) / canvas;
-        let mut rate = Rate::new(5_000_000, Pace::Watching, start);
-        for at in [start, start + FRAME] {
-            let choice = rate.picture(preview, false, canvas, at).unwrap();
-            rate.coded(choice, 800, at);
-        }
-        let at = start + 2 * FRAME;
-        assert!(rate.picture(indicator, false, canvas, at).is_err());
-        rate.set_bitrate(250_000, at);
-        assert!(rate.picture(preview, false, canvas, at).is_err());
     }
 
     #[test]

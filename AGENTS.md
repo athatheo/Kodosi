@@ -23,8 +23,9 @@ A Kodosi session has a terminal. A provider owns a conversation. A device sessio
   is clean, merged and idle with no unpublished work. Keep at most four idle worktrees per machine.
   Leave other people's worktrees alone. Stop simulators, emulators and containers you start.
 - Use the [affected checks](docs/DEVELOPMENT.md#commands). Verify UI changes in the target app
-  and contract changes with a consumer. Test risks such as lost data, broken consent or incompatible
-  protocols. Avoid smoke drivers and timing-dependent tests.
+  and contract changes with a consumer. Keep tests only for security, encryption, consent,
+  auth/sharing boundaries, protocol/FFI contracts, provider-data safety, or data loss. Avoid
+  smoke drivers, constant/default/mock tests, and timing-dependent tests.
 - Translate new [user-facing text](docs/DEVELOPMENT.md#texts-and-languages) and update translated
   guides with the originals. Keep design rationale in the relevant document and implementation
   details in code.

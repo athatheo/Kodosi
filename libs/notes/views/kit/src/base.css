@@ -3146,6 +3146,14 @@ svg {
   margin-inline-end: 0.75rem;
 }
 
+.shell[data-narrow="true"] .tools {
+  --key: 2.125rem;
+}
+
+.shell[data-narrow="true"] .tools-body {
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 0.75rem), transparent);
+}
+
 .tool.shape-tool {
   anchor-name: --shape;
 }
@@ -3918,6 +3926,14 @@ svg {
 
 .said:not(:empty) {
   opacity: 1;
+}
+
+.shell[data-narrow="true"] .said {
+  inset-block-end: 4rem;
+}
+
+.shell[data-narrow="true"] .paper:has(.week:not([hidden])) .said {
+  inset-block-end: 7.25rem;
 }
 
 .said[data-quiet] {

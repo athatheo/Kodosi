@@ -69,6 +69,8 @@ struct AgentSettingsView: View {
                 SegmentedPill(selection: Binding(get: { agent }, set: { chosen = $0 }), options: agents.map {
                     SegmentOption(value: $0, title: AgentKind(program: $0).label)
                 }, compact: true, identifier: "settings.agents")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
             if let info, info.installed {
                 AgentDefaults(info: info)

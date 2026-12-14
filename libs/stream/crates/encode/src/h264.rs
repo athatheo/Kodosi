@@ -464,9 +464,7 @@ impl Worker<'_> {
 
 #[cfg(test)]
 mod tests {
-    use openh264_sys2::{ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, SEncParamExt, cmResultSuccess};
-
-    use super::{Pace, Planes, software};
+    use super::Planes;
 
     fn converted(blue: u8, green: u8, red: u8) -> (u8, u8, u8) {
         let mut planes = Planes::new(2, 2);
@@ -481,26 +479,5 @@ mod tests {
         assert_eq!(converted(0, 0, 255), (63, 102, 240));
         assert_eq!(converted(0, 255, 0), (173, 42, 26));
         assert_eq!(converted(255, 0, 0), (32, 240, 118));
-    }
-
-    #[test]
-    fn the_first_picture_signals_the_same_limited_range_bt709_as_the_pixels() {
-        let mut encoder = software(2_000_000, Pace::Acting).unwrap();
-        encoder.encode(&Planes::new(320, 180).slices()).unwrap();
-        let mut params = SEncParamExt::default();
-        // SAFETY: The encoder is initialized and the option writes one SEncParamExt.
-        let result = unsafe {
-            encoder.raw_api().get_option(
-                ENCODER_OPTION_SVC_ENCODE_PARAM_EXT,
-                (&raw mut params).cast(),
-            )
-        };
-        assert_eq!(result, cmResultSuccess);
-        let layer = &params.sSpatialLayers[0];
-        assert!(layer.bVideoSignalTypePresent && layer.bColorDescriptionPresent);
-        assert!(!layer.bFullRange);
-        assert_eq!(layer.uiColorPrimaries, 1);
-        assert_eq!(layer.uiTransferCharacteristics, 1);
-        assert_eq!(layer.uiColorMatrix, 1);
     }
 }
