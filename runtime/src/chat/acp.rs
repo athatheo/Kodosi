@@ -419,11 +419,58 @@ impl Typed {
 struct Open {
     calls: HashMap<u64, String>,
     prompts: Vec<u64>,
+    reply: Option<Reply>,
     requests: HashSet<String>,
     forms: HashSet<String>,
     ended: Option<&'static str>,
     made: u64,
     shown: Option<&'static str>,
+}
+
+struct Reply {
+    prompt: u64,
+    session: String,
+    notice: Option<String>,
+}
+
+impl Reply {
+    fn update(&mut self, params: &Value) {
+        let Some(notice) = &mut self.notice else {
+            return;
+        };
+        let update = &params["update"];
+        if params["sessionId"] != self.session || update["sessionUpdate"] != "agent_message_chunk" {
+            return;
+        }
+        let content = &update["content"];
+        if content["type"] == "text"
+            && let Some(text) = content["text"].as_str()
+            && notice.len() + text.len() <= 256
+        {
+            notice.push_str(text);
+        } else {
+            self.notice = None;
+        }
+    }
+
+    fn quota_reached(&self) -> bool {
+        const LIMIT: &str =
+            "⚠ Individual quota reached. Please upgrade your subscription to increase your limits.";
+        let Some(rest) = self
+            .notice
+            .as_deref()
+            .and_then(|s| s.trim().strip_prefix(LIMIT))
+        else {
+            return false;
+        };
+        rest.is_empty()
+            || rest.strip_prefix(" Resets in ").is_some_and(|time| {
+                time.starts_with(|c: char| c.is_ascii_digit())
+                    && time
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || "dhms .".contains(c))
+            })
+    }
 }
 
 impl Open {
@@ -497,14 +544,13 @@ async fn relay(
     let (decided, mut decisions) = mpsc::channel::<(Value, Value)>(MOST_WAITING);
     let posting = tokio::spawn(post(Arc::clone(&link), waiting, decided, lost.clone()));
     let polling = tokio::spawn(poll(Arc::clone(&link), commands_in, lost.clone()));
+    let (read_plan, requests) = mpsc::channel(1);
+    let planning = tokio::spawn(read_plans(program.to_owned(), requests, events.clone()));
     let mut relay = Relay {
         server,
         events,
         open: Open::default(),
-        plan: Plan {
-            program: program.to_owned(),
-            read: None,
-        },
+        read_plan,
     };
     relay.open.show();
     let ended = loop {
@@ -537,6 +583,7 @@ async fn relay(
         }
     };
     polling.abort();
+    planning.abort();
     let Relay {
         server,
         events,
@@ -564,12 +611,7 @@ struct Relay {
     server: Server,
     events: mpsc::Sender<Value>,
     open: Open,
-    plan: Plan,
-}
-
-struct Plan {
-    program: String,
-    read: Option<tokio::time::Instant>,
+    read_plan: mpsc::Sender<()>,
 }
 
 impl Relay {
@@ -598,9 +640,6 @@ impl Relay {
                 self.open.requests.insert(ask);
             }
         }
-        if heard.began || heard.ended {
-            self.read_plan();
-        }
         if let Some(id) = heard.refuse {
             let refusal = json!({
                 "jsonrpc": "2.0",
@@ -623,6 +662,9 @@ impl Relay {
         if let Some(error) = refusal {
             say(&error);
             return Some(Ended::Code(1));
+        }
+        if ended.is_none() && (heard.began || heard.ended) {
+            let _ = self.read_plan.try_send(());
         }
         ended
     }
@@ -647,32 +689,35 @@ impl Relay {
         self.say(&json!({"jsonrpc": "2.0", "id": id, "result": decision}))
             .await
     }
+}
 
-    fn read_plan(&mut self) {
-        if self
-            .plan
-            .read
-            .is_some_and(|read| read.elapsed() < PLAN_EVERY)
+async fn read_plans(
+    program: String,
+    mut requests: mpsc::Receiver<()>,
+    events: mpsc::Sender<Value>,
+) {
+    // A short turn can finish during the opening read. Serialize reads and
+    // keep one refresh pending through the cooldown, even if no more turns run.
+    let mut opening = true;
+    while requests.recv().await.is_some() {
+        if let Some(usage) = plan_of(&program).await
+            && events
+                .send(json!({"k": "usage", "t": now_ms(), "usage": usage}))
+                .await
+                .is_err()
         {
             return;
         }
-        self.plan.read = Some(tokio::time::Instant::now());
-        let (program, events) = (self.plan.program.clone(), self.events.clone());
-        tokio::spawn(async move {
-            if let Some(usage) = plan_of(&program).await {
-                drop(
-                    events
-                        .send(json!({"k": "usage", "t": now_ms(), "usage": usage}))
-                        .await,
-                );
-            }
-        });
+        if !opening {
+            tokio::time::sleep(PLAN_EVERY).await;
+        }
+        opening = false;
     }
 }
 
 async fn plan_of(program: &str) -> Option<Value> {
     let mut child = tokio::process::Command::new(program)
-        .args(["-p", "/usage", "--output-format", "json"])
+        .args(["usage", "--json"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -721,11 +766,18 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
                 }
             }
         }
-        (Some(method), None) => Heard {
-            title: session_title(&params),
-            event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": marked(params)})),
-            ..Heard::default()
-        },
+        (Some(method), None) => {
+            if method == "session/update"
+                && let Some(reply) = &mut open.reply
+            {
+                reply.update(&params);
+            }
+            Heard {
+                title: session_title(&params),
+                event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": marked(params)})),
+                ..Heard::default()
+            }
+        }
         (None, Some(id)) => {
             let Some(number) = id.as_u64() else {
                 return Heard::default();
@@ -733,13 +785,22 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
             let Some(tag) = open.calls.remove(&number) else {
                 return Heard::default();
             };
-            let result = message.get("result").cloned();
+            let mut result = message.get("result").cloned();
             let ended = open
                 .prompts
                 .iter()
                 .position(|prompt| *prompt == number)
                 .is_some_and(|at| {
                     open.prompts.remove(at);
+                    if let Some(reply) = open.reply.take_if(|reply| reply.prompt == number)
+                        // Antigravity can end normally with only its quota notice. Normalize
+                        // it here so the terminal and the chat receive the same outcome.
+                        && let Some(result) = &mut result
+                        && result["stopReason"] == "end_turn"
+                        && reply.quota_reached()
+                    {
+                        result["stopReason"] = json!("quota_reached");
+                    }
                     open.ended = turn_end(result.as_ref());
                     open.prompts.is_empty()
                 });
@@ -815,6 +876,14 @@ fn call(open: &mut Open, command: &Value) -> Value {
     let tag = command["tag"].as_str().unwrap_or_default().to_owned();
     if command["m"] == "session/prompt" {
         open.prompts.push(open.made);
+        open.reply = Some(Reply {
+            prompt: open.made,
+            session: command["p"]["sessionId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            notice: Some(String::new()),
+        });
         open.ended = None;
     }
     open.calls.insert(open.made, tag);
@@ -924,6 +993,50 @@ async fn wait_for_decision(
             }
             Ok((204, _)) => {}
             _ => return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quota_notice_changes_both_the_terminal_and_chat_outcome_only_for_its_own_prompt() {
+        for (session, tail, reason, status) in [
+            ("reef", "", "end_turn", Some("state=error")),
+            ("elsewhere", "", "end_turn", Some("state=done")),
+            (
+                "reef",
+                "\nThis was the reported error.",
+                "end_turn",
+                Some("state=done"),
+            ),
+            ("reef", "", "cancelled", None),
+        ] {
+            let mut open = Open::default();
+            let sent = call(
+                &mut open,
+                &json!({"m":"session/prompt","p":{"sessionId":"reef"},"tag":"prompt:1"}),
+            );
+            for text in [
+                "⚠ Individual quota ",
+                "reached. Please upgrade your subscription to increase your limits. Resets in 4h23m31s.",
+                tail,
+            ] {
+                hear(
+                    &mut open,
+                    &json!({"method":"session/update","params":{"sessionId":session,
+                        "update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}
+                    }}),
+                );
+            }
+            let reply = hear(
+                &mut open,
+                &json!({"id":sent["id"],"result":{"stopReason":reason}}),
+            );
+            assert_eq!(open.ended, status);
+            assert_eq!(turn_end(reply.event.unwrap().get("r")), status);
         }
     }
 }
