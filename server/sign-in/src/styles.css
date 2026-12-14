@@ -239,27 +239,29 @@
   border-radius: 30%;
 }
 
-@property --rim-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
 @keyframes rim-turn {
   to {
-    --rim-angle: 360deg;
+    transform: rotate(1turn);
   }
 }
-.working-rim {
-  position: relative;
-  isolation: isolate;
-}
-.working-rim::before,
-.working-rim::after {
-  content: "";
+.working-rim,
+.working-glow {
   position: absolute;
   border-radius: inherit;
+  overflow: clip;
+  container-type: size;
+  pointer-events: none;
+}
+.working-rim::before,
+.working-glow::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: hypot(100cqw, 100cqh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
   background: conic-gradient(
-    from var(--rim-angle),
     var(--glow-amber),
     var(--glow-orange),
     var(--glow-rose),
@@ -268,7 +270,7 @@
   );
   animation: rim-turn 3.2s linear infinite;
 }
-.working-rim::before {
+.working-rim {
   inset: -1.5px;
   z-index: -1;
   padding: 1.5px;
@@ -278,7 +280,7 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-.working-rim::after {
+.working-glow {
   inset: -6px;
   z-index: -2;
   filter: blur(12px);
@@ -321,6 +323,7 @@
   pointer-events: none;
   background-color: var(--accent);
   mix-blend-mode: var(--cursor-blend);
+  transform-origin: left bottom;
   will-change: transform;
 }
 #cursor[data-hidden] {
@@ -360,7 +363,6 @@
   .arrive #cursor {
     animation: cursor-in 0.34s var(--ease-out) both;
     animation-delay: calc(0.52s - var(--arrived, 0s));
-    transform-origin: 50% 100%;
   }
 }
 @keyframes roll-in {
@@ -647,7 +649,7 @@ form:has(.row-input:autofill) .go {
     animation: none !important;
   }
   .working-rim::before,
-  .working-rim::after {
+  .working-glow::before {
     animation: none;
   }
 }

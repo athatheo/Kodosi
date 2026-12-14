@@ -69,15 +69,19 @@ function measure(field: HTMLInputElement): Metrics {
   };
 }
 
-export function liveCursor(): Cursor {
+export function liveCursor(): Cursor | null {
+  let node = document.getElementById("cursor");
+  if (!matchMedia("(pointer: fine)").matches) {
+    node?.remove();
+    return null;
+  }
   const root = document.documentElement;
   const reduced = still();
-  const fine = matchMedia("(pointer: fine)").matches;
   const { stiffness, damping, mass = 1 } = spring;
 
-  let node = document.getElementById("cursor");
   const from = carried();
-  let start: Box | null = node && from ? { x: from.cx, y: from.cy, w: from.cw, h: from.ch } : null;
+  let start: Box | null =
+    node && from?.cw ? { x: from.cx, y: from.cy, w: from.cw, h: from.ch } : null;
   if (node?.dataset.x) {
     start = node.hasAttribute("data-hidden")
       ? null
@@ -109,15 +113,18 @@ export function liveCursor(): Cursor {
   let quiet = false;
   let frame = 0;
   let last = 0;
-  let watchUntil = 0;
+  let destination: Box | null = null;
+  let width = 0;
+  let height = 0;
   let quietTimer = 0;
 
   const caretBox = (): Box | null => {
     if (!field || composing || !field.isConnected) return null;
+    if (destination) return destination;
     const host = field.closest("[data-cursor-host]");
     if (host) {
       const slot = host.querySelector("[data-cursor-slot]")?.getBoundingClientRect();
-      return slot
+      return slot?.width && slot.height
         ? { x: slot.left + scrollX, y: slot.top + scrollY, w: slot.width, h: slot.height }
         : null;
     }
@@ -147,21 +154,35 @@ export function liveCursor(): Cursor {
     cursor.toggleAttribute("data-hidden", !on);
   };
 
-  const draw = () => {
+  const draw = (cell: Box) => {
+    const style = cursor.style;
+    if (width !== cell.w || height !== cell.h) {
+      width = cell.w;
+      height = cell.h;
+      style.width = `${width.toFixed(2)}px`;
+      style.height = `${height.toFixed(2)}px`;
+      style.borderRadius = `${Math.max(1, width * 0.1).toFixed(1)}px`;
+    }
     const long = Math.min(Math.abs(speed.x) * 0.012, at.w * 2);
     const tall = Math.min(Math.abs(speed.y) * 0.012, at.h * 1.2);
     const x = speed.x > 0 ? at.x - long : at.x;
-    const y = speed.y > 0 ? at.y - tall : at.y;
-    const style = cursor.style;
-    style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px)`;
-    style.width = `${(at.w + long).toFixed(2)}px`;
-    style.height = `${(at.h + tall).toFixed(2)}px`;
-    style.borderRadius = `${Math.max(1, at.w * 0.1).toFixed(1)}px`;
-    cursor.dataset.x = `${at.x}`;
-    cursor.dataset.y = `${at.y}`;
-    cursor.dataset.w = `${at.w}`;
-    cursor.dataset.h = `${at.h}`;
+    const bottom = at.y + at.h + (speed.y < 0 ? tall : 0);
+    const shift = `translate(${x.toFixed(2)}px,${(bottom - height).toFixed(2)}px)`;
+    style.transform = `${shift} scale(${(at.w + long) / width},${(at.h + tall) / height})`;
   };
+
+  const fieldMoves = () =>
+    !reduced &&
+    document
+      .getAnimations()
+      .some(
+        ({ effect, playState }) =>
+          playState === "running" &&
+          effect instanceof KeyframeEffect &&
+          effect.target?.contains(field) &&
+          effect.getTiming().iterations !== Infinity &&
+          effect.getKeyframes().some((key) => key.transform || key.width || key.height),
+      );
 
   const step = (now: number) => {
     let time = reduced ? 0 : Math.min((now - last) / 1000, 0.6);
@@ -169,14 +190,14 @@ export function liveCursor(): Cursor {
     const to = caretBox();
     if (!to) {
       show(false);
-      frame = now < watchUntil ? requestAnimationFrame(step) : 0;
+      frame = 0;
       return;
     }
+    if (!destination && !fieldMoves()) destination = to;
     if (!shown) {
       at = { ...to };
       speed.x = speed.y = speed.w = speed.h = 0;
     }
-    let moves = false;
     while (time > 0) {
       const dt = Math.min(time, 1 / 120);
       time -= dt;
@@ -185,23 +206,25 @@ export function liveCursor(): Cursor {
         at[side] += speed[side] * dt;
       }
     }
-    for (const side of SIDES)
-      if (Math.abs(to[side] - at[side]) > 0.05 || Math.abs(speed[side]) > 2) moves = true;
-    if (!moves || reduced) {
+    const moves =
+      !reduced &&
+      SIDES.some((side) => Math.abs(to[side] - at[side]) > 0.05 || Math.abs(speed[side]) > 2);
+    if (!moves) {
       at = { ...to };
       speed.x = speed.y = speed.w = speed.h = 0;
     }
-    draw();
+    draw(to);
     show(true);
-    frame = moves || now < watchUntil ? requestAnimationFrame(step) : 0;
+    frame = moves || !destination ? requestAnimationFrame(step) : 0;
   };
 
-  const watch = (ms = 700) => {
-    watchUntil = Math.max(watchUntil, performance.now() + ms);
-    if (frame) return;
+  const watch = () => {
+    destination = null;
+    if (frame || (!field && !shown) || signal.aborted) return;
     last = performance.now();
     frame = requestAnimationFrame(step);
   };
+  const fieldSize = new ResizeObserver(watch);
 
   const mood = () => {
     field?.toggleAttribute("data-block", !composing);
@@ -222,15 +245,17 @@ export function liveCursor(): Cursor {
 
   const enter = (event: FocusEvent) => {
     const target = event.target;
-    if (!fine || !(target instanceof HTMLInputElement) || !target.matches(TYPED)) return;
+    if (!(target instanceof HTMLInputElement) || !target.matches(TYPED)) return;
     if (getComputedStyle(target).direction === "rtl") return;
     field = target;
+    fieldSize.observe(field);
     metrics = null;
     typed();
   };
   const leave = (event: FocusEvent) => {
     if (event.target !== field) return;
     field?.removeAttribute("data-block");
+    fieldSize.disconnect();
     field = null;
     composing = false;
     mood();
@@ -248,11 +273,13 @@ export function liveCursor(): Cursor {
     metrics = null;
     watch();
   };
-  const moved = () => watch(1200);
+  const moved = (event: Event) => {
+    if (event.target instanceof Element && event.target.contains(field)) watch();
+  };
 
   const listening = new AbortController();
   const { signal } = listening;
-  document.addEventListener(MOVES, moved, { signal });
+  document.addEventListener(MOVES, watch, { signal });
   document.addEventListener("focusin", enter, { signal });
   document.addEventListener("focusout", leave, { signal });
   document.addEventListener("input", changed, { signal });
@@ -263,16 +290,16 @@ export function liveCursor(): Cursor {
   document.addEventListener("compositionend", compose, { signal });
   document.addEventListener("animationstart", moved, { signal });
   document.addEventListener("transitionstart", moved, { signal });
-  document.addEventListener("scroll", moved, { capture: true, signal });
+  document.addEventListener("scroll", watch, { capture: true, signal });
   window.addEventListener("resize", resized, { signal });
   void document.fonts?.ready.then(resized);
 
   const first = document.activeElement;
   if (first instanceof HTMLInputElement) enter({ target: first } as unknown as FocusEvent);
-  if (shown) draw();
+  if (shown) draw(at);
   show(shown);
   mood();
-  watch(1400);
+  watch();
 
   return {
     works(on) {
@@ -282,8 +309,10 @@ export function liveCursor(): Cursor {
     box: () => (shown ? { x: at.x - scrollX, y: at.y - scrollY, w: at.w, h: at.h } : null),
     destroy() {
       listening.abort();
+      fieldSize.disconnect();
       clearTimeout(quietTimer);
       cancelAnimationFrame(frame);
+      for (const side of SIDES) cursor.dataset[side] = String(at[side]);
       field?.removeAttribute("data-block");
     },
   };

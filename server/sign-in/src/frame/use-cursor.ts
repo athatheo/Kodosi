@@ -8,7 +8,7 @@ export function useCursor({ busy }: { busy?: boolean }) {
     const live = liveCursor();
     cursor.current = live;
     return () => {
-      live.destroy();
+      live?.destroy();
       cursor.current = null;
     };
   }, []);

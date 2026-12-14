@@ -23,6 +23,7 @@ export function Shell({
 }) {
   const node = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const working = busy || waits;
   useImperativeHandle(ref, () => node.current as HTMLDivElement);
   const shaken = useRef<string | undefined>(undefined);
 
@@ -106,7 +107,7 @@ export function Shell({
         wrong
           ? "shadow-[var(--e-lifted),0_0_0_1.5px_var(--danger)]"
           : "has-[:is(input:not([type=checkbox],[type=radio]),select,textarea):focus]:shadow-[var(--e-lifted),0_0_0_3px_color-mix(in_srgb,var(--accent)_22%,transparent)]",
-        (busy || waits) && "working-rim",
+        working && "isolate",
       )}
     >
       <div className="h-full overflow-hidden rounded-[inherit] bg-raised">
@@ -114,6 +115,12 @@ export function Shell({
           {children}
         </div>
       </div>
+      {working && (
+        <>
+          <span aria-hidden className="working-rim" />
+          <span aria-hidden className="working-glow" />
+        </>
+      )}
     </div>
   );
 }
