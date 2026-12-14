@@ -489,7 +489,7 @@ Mac은 Kodosi가 로컬 네트워크를 사용할 수 있을 때만 깨우기 �
 | `kodosi session start --directory <repository> --branch <name>` | 전용 Git worktree의 새 브랜치에서 세션을 시작해요. |
 | `kodosi session start --computer <computer> --directory <folder>` | 내 다른 컴퓨터에서 세션을 시작해요. 상대 경로와 `~`는 해당 컴퓨터의 홈 디렉터리를 기준으로 해석돼요. 온라인 상태인 컴퓨터는 `kodosi devices list`로 확인할 수 있어요. |
 | `kodosi agent list` | 설치된 에이전트, 등록된 계정, 마지막으로 사용한 설정 목록을 보여 줘요. |
-| `kodosi agent usage` | 로그인된 Claude Code, Codex, Copilot CLI 계정의 현재 요금제 사용량과 초기화 시각, 그리고 실행 중인 Antigravity CLI 세션이 알려 주는 사용량을 보여 줘요. |
+| `kodosi agent usage` | 열린 세션이 없어도 로그인한 Claude Code, Codex, Copilot CLI, Antigravity CLI 계정의 요금제 사용량과 초기화 시각을 보여 줘요. |
 | `kodosi session list` | 세션 목록을 이름과 ID와 함께 보여 줘요. 둘 중 어느 쪽이든 `<session>` 인자로 쓸 수 있어요. |
 | `kodosi session read <session>` | 현재 화면 내용을 출력해요. `--history`를 붙이면 스크롤 기록까지 함께 출력되고, `--conversation`을 붙이면 대신 채팅에 보이는 그대로 에이전트의 대화를 출력해요. |
 | `kodosi session message <session> "Can you review my branch?"` | 보낸 사람과 출처 정보를 붙여 세션의 에이전트에게 메시지를 전달해요. |

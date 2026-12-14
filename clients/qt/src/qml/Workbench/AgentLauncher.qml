@@ -145,7 +145,7 @@ ColumnLayout {
         return info && entry ? root.launcher.accountTitle(entry.name, info.program) : ""
     }
     function usageOf(entry: var): var {
-        const usage = entry.identity ? root.launcher.usage[info.agent + "/" + entry.name] : null
+        const usage = root.launcher.usage[info.agent + "/" + entry.name]
         return usage ? root.launcher.headline(usage, root.modelId) ?? null : null
     }
     function loadsUsage(entry: var): bool {
@@ -777,6 +777,18 @@ ColumnLayout {
                         text: root.info ? root.info.program : ""
                         color: KodosiTheme.mix(Identity.kindTint(root.agentId), root.look.ink, 0.35)
                         font: root.commandFont
+                    }
+                    UsageDial {
+                        visible: !accountKey.visible && root.accountUsage !== null
+                        objectName: "launcher.usage"
+                        Accessible.id: objectName
+                        limit: root.accountUsage
+                        look: root.look
+                        size: KodosiTheme.scaled(24)
+                        ToolTip.visible: usageHover.hovered
+                        ToolTip.text: limit ? Models.Launcher.spokenWithReset(limit, Date.now()) : ""
+                        ToolTip.delay: Tip.delay
+                        HoverHandler { id: usageHover }
                     }
                     PickerKey {
                         id: accountKey

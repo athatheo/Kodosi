@@ -61,6 +61,13 @@ KMenu {
 
                 required property var modelData
                 required property int index
+                readonly property var windows: modelData.windows
+                readonly property bool grouped: windows.length > 0 && windows.every(entry => entry.scope && entry.minutes)
+                readonly property var scopes: grouped
+                    ? windows.map(entry => entry.scope).filter((name, i, names) => names.indexOf(name) === i).sort() : []
+                readonly property var columns: grouped
+                    ? windows.filter((entry, index) => windows.findIndex(other => other.minutes === entry.minutes) === index)
+                    : windows
 
                 width: parent.width
 
@@ -80,7 +87,7 @@ KMenu {
                 }
                 Item {
                     width: parent.width
-                    height: section.modelData.windows.some(entry => entry.scope && entry.minutes) ? 36 : 24
+                    height: !section.grouped && section.windows.some(entry => entry.scope && entry.minutes) ? 36 : 24
 
                     Row {
                         x: 8
@@ -106,7 +113,7 @@ KMenu {
                         anchors.verticalCenter: parent.verticalCenter
 
                         Repeater {
-                            model: section.modelData.windows
+                            model: section.grouped ? [] : section.windows
 
                             delegate: PlainLabel {
                                 required property var modelData
@@ -136,7 +143,7 @@ KMenu {
                         readonly property bool stale: !!usage && root.now - usage.readAtMs > 60000
 
                         width: section.width
-                        height: section.modelData.windows.length > 0 ? 50 : 38
+                        height: section.grouped ? groups.implicitHeight + 36 : section.windows.length > 0 ? 50 : 38
                         hoverEnabled: true
                         activeFocusOnTab: true
                         objectName: "sidebar.usage." + section.modelData.agent + "." + modelData.name
@@ -162,7 +169,7 @@ KMenu {
 
                             Row {
                                 x: 8
-                                anchors.verticalCenter: parent.verticalCenter
+                                y: section.grouped ? 6 : (parent.height - height) / 2
                                 spacing: 9
 
                                 AccountMark {
@@ -175,7 +182,7 @@ KMenu {
                                 }
                                 PlainLabel {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: account.width - 16 - 29 - dials.width - 10
+                                    width: account.width - 16 - 29 - Math.max(1, section.columns.length) * root.column - 10
                                     text: account.modelData.title
                                     color: KodosiTheme.ink
                                     font.weight: Font.Medium
@@ -183,56 +190,113 @@ KMenu {
                                 }
                             }
                             Row {
-                                id: dials
-
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
+                                y: section.grouped ? 6 : (parent.height - height) / 2
 
                                 Repeater {
-                                    model: section.modelData.windows.length > 0 ? section.modelData.windows : [null]
+                                    model: section.grouped ? section.columns : []
+
+                                    delegate: PlainLabel {
+                                        required property var modelData
+                                        width: root.column
+                                        height: 20
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData.period
+                                        color: KodosiTheme.inkFaint
+                                        font.pixelSize: KodosiTheme.fontCaption
+                                    }
+                                }
+                            }
+                            Column {
+                                id: groups
+                                x: 8
+                                y: section.grouped ? 30 : (parent.height - height) / 2
+                                width: parent.width - 16
+                                spacing: 4
+
+                                Repeater {
+                                    model: section.grouped ? section.scopes : [""]
 
                                     delegate: Item {
-                                        id: slot
-
+                                        id: group
                                         required property var modelData
-                                        readonly property var limit: account.usage && modelData
-                                            ? account.usage.limits.find(entry => entry.id === modelData.id) ?? null : null
-                                        readonly property string reset: slot.limit ? Models.Launcher.resetIn(slot.limit, root.now) : ""
+                                        width: groups.width
+                                        height: Math.max(label.implicitHeight, gauges.height)
 
-                                        width: root.column
-                                        height: slot.modelData ? root.dial + 16 : root.dial
-
-                                        UsageDial {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            anchors.top: parent.top
-                                            visible: slot.limit !== null || !account.usage
-                                            limit: slot.limit
-                                            loading: !account.usage && !!account.modelData.identity && Models.Launcher.loadingUsage
-                                            size: root.dial
-                                        }
                                         PlainLabel {
-                                            anchors.bottom: parent.bottom
-                                            width: parent.width
-                                            visible: slot.reset.length > 0
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: slot.reset
-                                            color: KodosiTheme.inkFaint
-                                            font.pixelSize: KodosiTheme.fontCaption2
-                                            font.weight: Font.Medium
-                                            font.features: { "tnum": 1 }
-                                            fontSizeMode: Text.HorizontalFit
-                                            minimumPixelSize: Math.round(KodosiTheme.fontCaption2 * 0.75)
-                                            elide: Text.ElideRight
+                                            id: label
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - gauges.width - 8
+                                            color: KodosiTheme.inkMuted
+                                            font.pixelSize: KodosiTheme.fontFootnote
+                                            text: group.modelData
+                                            wrapMode: Text.Wrap
+                                        }
+                                        Row {
+                                            id: gauges
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+
+                                            Repeater {
+                                                model: section.columns.length ? section.columns : [null]
+                                                delegate: Gauge {
+                                                    required property var modelData
+                                                    usage: account.usage
+                                                    loading: !account.usage && !!account.modelData.identity && Models.Launcher.loadingUsage
+                                                    period: modelData
+                                                    scope: group.modelData
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+
                         }
                         KFocusIndicator { active: account.visualFocus }
                     }
                 }
             }
+        }
+    }
+
+    component Gauge: Item {
+        id: slot
+
+        required property var usage
+        required property var period
+        required property string scope
+        required property bool loading
+        readonly property var limit: usage && period
+            ? usage.limits.find(entry => scope ? entry.scope === scope && entry.minutes === period.minutes : entry.id === period.id) ?? null : null
+        readonly property string reset: limit ? Models.Launcher.resetIn(limit, root.now) : ""
+
+        width: root.column
+        height: period ? root.dial + 16 : root.dial
+
+        UsageDial {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            visible: slot.limit !== null || !slot.usage
+            limit: slot.limit
+            loading: slot.loading
+            size: root.dial
+        }
+        PlainLabel {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: slot.reset.length > 0
+            horizontalAlignment: Text.AlignHCenter
+            text: slot.reset
+            color: KodosiTheme.inkFaint
+            font.pixelSize: KodosiTheme.fontCaption2
+            font.weight: Font.Medium
+            font.features: { "tnum": 1 }
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Math.round(KodosiTheme.fontCaption2 * 0.75)
+            elide: Text.ElideRight
         }
     }
 }

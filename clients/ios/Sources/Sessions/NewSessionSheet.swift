@@ -160,6 +160,9 @@ struct NewSessionSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { startBar(launcher, agent: agent) }
         .task(id: launcher.computer) { await load(launcher) }
+        .task(id: agent?.reportsUsage == true ? launcher.usageSourceID : nil) {
+            if agent?.reportsUsage == true { await launcher.refreshUsage() }
+        }
         .task(id: "\(launcher.computer ?? "")|\(agent?.agent ?? "")") {
             if let agent {
                 await launcher.loadModels(agent.agent)
@@ -208,6 +211,15 @@ struct NewSessionSheet: View {
     private func agentRows(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         if agent.accounts.count > 1 || agent.addsAccounts {
             accountRow(agent, plan: plan, launcher: launcher)
+        } else if let limit = plan.usage(of: plan.account) {
+            SheetRow(title: limit.window) {
+                UsageRing(limit: limit).frame(width: 24, height: 24)
+            } trailing: {
+                UsagePercent(limit: limit)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: limit.spoken))
+            .accessibilityIdentifier("terminals.new.usage")
         }
         if plan.listsModels {
             modelRow(agent, plan: plan, launcher: launcher)

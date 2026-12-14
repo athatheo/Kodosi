@@ -604,7 +604,7 @@ compare subito nell'app.
 | `kodosi session start --directory <repository> --branch <name>` | Avvia una sessione su un nuovo branch dentro il proprio worktree Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Avvia una sessione su un altro dei tuoi computer. I percorsi relativi e `~` fanno riferimento alla tua directory home su quella macchina. Usa `kodosi devices list` per vedere quali computer sono online. |
 | `kodosi agent list` | Elenca gli agenti installati, i loro account e le ultime impostazioni usate. |
-| `kodosi agent usage` | Mostra l'utilizzo attuale del piano e gli orari di ripristino per gli account connessi di Claude Code, Codex e Copilot CLI, e l'utilizzo che riportano le sessioni di Antigravity CLI in corso. |
+| `kodosi agent usage` | Mostra l'utilizzo del piano e gli orari di ripristino per gli account connessi di Claude Code, Codex, Copilot CLI e Antigravity CLI, anche senza sessioni aperte. |
 | `kodosi session list` | Elenca le sessioni con i loro nomi e ID (puoi passare uno qualsiasi dei due come `<session>`). |
 | `kodosi session read <session>` | Stampa il contenuto attuale dello schermo. Aggiungi `--history` per includere la cronologia di scorrimento, oppure `--conversation` per stampare invece la conversazione dell'agente come la mostra la chat. |
 | `kodosi session message <session> "Can you review my branch?"` | Invia un messaggio all'agente di una sessione, indicando mittente e provenienza. |

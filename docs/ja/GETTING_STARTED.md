@@ -260,7 +260,7 @@ Mac がスリープ解除の信号を送れるのは、Kodosi にローカルネ
 | `kodosi session start --directory <repository> --branch <name>` | 専用の Git worktree 上の新しいブランチでセッションを開始します。 |
 | `kodosi session start --computer <computer> --directory <folder>` | 別の自分のコンピュータでセッションを開始します。相対パスや `~` はそのコンピュータのホームディレクトリ基準で解決されます。オンラインのコンピュータを確認するには `kodosi devices list` を使います。 |
 | `kodosi agent list` | インストール済みのエージェント、アカウント、前回の設定を一覧表示します。 |
-| `kodosi agent usage` | サインイン中の Claude Code、Codex、Copilot CLI アカウントの現在のプラン使用量とリセット時刻、および実行中の Antigravity CLI のセッションが報告する使用量を表示します。 |
+| `kodosi agent usage` | セッションを開いていなくても、サインイン中の Claude Code、Codex、Copilot CLI、Antigravity CLI の各アカウントのプラン使用量とリセット時刻を表示します。 |
 | `kodosi session list` | セッションを名前と ID 付きで一覧表示します（どちらも `<session>` に指定できます）。 |
 | `kodosi session read <session>` | 現在の画面内容を出力します。`--history` を付けるとスクロールバックも含まれ、`--conversation` を付けると代わりにチャットに表示されるとおりのエージェントの会話を出力します。 |
 | `kodosi session message <session> "Can you review my branch?"` | 送信者と送信元を添えて、セッション内のエージェントへメッセージを送信します。 |

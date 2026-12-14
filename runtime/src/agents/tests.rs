@@ -31,9 +31,17 @@ impl FakeAntigravity {
         executable(
             &programs.join("agy"),
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n[ \"$1\" = models ] && printf '{}'\nexit 0\n",
-                started.display(),
-                r"gemini-4-neon-low  Gemini 4 Neon (Low)\ngemini-4-neon-high  Gemini 4 Neon (High)\n"
+                r#"#!/bin/sh
+printf '%s\n' "$*" >> '{started}'
+case "$*" in
+    models) printf 'gemini-4-neon-low  Gemini 4 Neon (Low)\ngemini-4-neon-high  Gemini 4 Neon (High)\n' ;;
+    'login --status') test -f '{home}/login' && /bin/cat '{home}/login' ;;
+    'usage --json') /bin/cat '{home}/usage' ;;
+    *) exit 1 ;;
+esac
+"#,
+                started = started.display(),
+                home = home.display()
             ),
         );
         let shell = root.join("sh");
@@ -81,7 +89,47 @@ async fn usage_shown(
 
 #[cfg(unix)]
 #[tokio::test]
-async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
+async fn antigravity_usage_without_a_session_follows_the_current_sign_in() {
+    let agy = FakeAntigravity::new();
+    let readings = usage::Readings::default();
+    let login = agy.home.join("login");
+    let report = |remaining: f64| {
+        fs::write(
+            agy.home.join("usage"),
+            serde_json::json!({"command":{"name":"usage","data":{"groups":[{
+                "name":"Gemini Models","description":"Models within this group: Gemini 4 Neon",
+                "buckets":[{"window":"5h","remaining_fraction":remaining},
+                           {"window":"weekly","remaining_fraction":0.25}]
+            }]}}})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    report(0.8);
+    assert!(usage_shown(&agy, &readings, &[]).await.is_empty());
+    assert_eq!(agy.starts(), "login --status\n");
+    fs::write(&login, "Signed in as ana@example.com (Personal Account)\n").unwrap();
+    let first = usage_shown(&agy, &readings, &[]).await;
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].account, "agy");
+    assert_eq!(first[0].limits[0].used, 20);
+    assert_eq!(first[0].limits[1].used, 75);
+    assert_eq!(usage_shown(&agy, &readings, &[]).await, first);
+    assert_eq!(agy.starts().matches("usage --json").count(), 1);
+    fs::write(&login, "Signed in as sam@example.com (Personal Account)\n").unwrap();
+    report(0.1);
+    assert_eq!(
+        usage_shown(&agy, &readings, &[]).await[0].limits[0].used,
+        90
+    );
+    fs::remove_file(login).unwrap();
+    assert!(usage_shown(&agy, &readings, &[]).await.is_empty());
+    assert_eq!(agy.starts().matches("usage --json").count(), 2);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn antigravity_session_usage_never_combines_different_accounts() {
     let agy = FakeAntigravity::new();
     let readings = usage::Readings::default();
     let shown = |account: Option<&str>, read_at_ms, resets_at_ms| PlanReading {
@@ -98,7 +146,8 @@ async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
         }],
     };
     let later = Some(u64::MAX);
-    let ana = shown(Some("ana@example.com"), 7, later);
+    let at = crate::identity::now_ms();
+    let ana = shown(Some("ana@example.com"), at, later);
 
     assert!(usage_shown(&agy, &readings, &[]).await.is_empty());
     assert_eq!(
@@ -107,14 +156,14 @@ async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
             agent: Agent::Antigravity,
             account: "agy".to_owned(),
             limits: ana.limits.clone(),
-            read_at_ms: 7,
+            read_at_ms: at,
         }]
     );
     assert!(
         usage_shown(
             &agy,
             &readings,
-            &[ana.clone(), shown(Some("sam@example.com"), 8, later)]
+            &[ana.clone(), shown(Some("sam@example.com"), at + 1, later)]
         )
         .await
         .is_empty(),
@@ -124,27 +173,23 @@ async fn passive_plan_and_model_reads_start_no_antigravity_cli() {
         usage_shown(
             &agy,
             &readings,
-            &[shown(Some("ana@example.com"), 7, Some(1))]
+            &[shown(Some("ana@example.com"), at, Some(1))]
         )
         .await
         .is_empty(),
         "a reading from before its limit reset shows nothing"
     );
     assert_eq!(
-        usage_shown(&agy, &readings, &[ana, shown(None, 9, later)]).await[0].read_at_ms,
-        7,
+        usage_shown(&agy, &readings, &[ana, shown(None, at + 2, later)]).await[0].read_at_ms,
+        at,
         "an unnamed ACP reading must not replace a known native account's quota"
     );
     assert_eq!(
-        usage_shown(&agy, &readings, &[shown(None, 9, later)]).await[0].read_at_ms,
-        9,
+        usage_shown(&agy, &readings, &[shown(None, at + 2, later)]).await[0].read_at_ms,
+        at + 2,
         "an ACP-only session can still show its own reading"
     );
-    assert_eq!(
-        agy.starts(),
-        "",
-        "Antigravity CLI opens the browser to sign in when it runs without a sign-in"
-    );
+    assert!(agy.starts().lines().all(|args| args == "login --status"));
 }
 
 #[cfg(unix)]
@@ -199,6 +244,7 @@ fn antigravity_shows_its_quota_only_while_it_is_signed_in() {
         "email": "developer@example.com",
         "quota": {
             "gemini-weekly": {"remaining_fraction": 0.9378, "reset_time": "2026-07-06T07:50:32Z", "reset_in_seconds": 560_580},
+            "3p-5h": {"remaining_fraction": 0.5},
             "claude-weekly": {"remaining_fraction": 0.1, "disabled": true},
             "credits": {"remaining_amount": 12},
         },
@@ -211,11 +257,15 @@ fn antigravity_shows_its_quota_only_while_it_is_signed_in() {
             .iter()
             .map(|limit| (
                 limit.scope.as_deref(),
+                limit.minutes,
                 limit.used,
                 limit.resets_at_ms.is_some()
             ))
             .collect::<Vec<_>>(),
-        [(Some("gemini-weekly"), 6, true)]
+        [
+            (Some("Claude / GPT"), Some(300), 50, false),
+            (Some("Gemini"), Some(10080), 6, true)
+        ]
     );
     assert_eq!(
         antigravity_status(&serde_json::json!({"quota": status["quota"]}), 0),

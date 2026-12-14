@@ -260,7 +260,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 | `kodosi session start --directory <repository> --branch <name>` | 在新的分支和独立的 Git worktree 中启动会话。 |
 | `kodosi session start --computer <computer> --directory <folder>` | 在你的另一台电脑上启动会话。相对路径和 `~` 会按那台电脑上你的主目录解析。使用 `kodosi devices list` 可查看哪些电脑在线。 |
 | `kodosi agent list` | 列出已安装的 Agent、它们的账号以及你上次使用的设置。 |
-| `kodosi agent usage` | 显示已登录的 Claude Code、Codex 和 Copilot CLI 账号当前的套餐用量与重置时间，以及正在运行的 Antigravity CLI 会话报告的用量。 |
+| `kodosi agent usage` | 即使没有打开任何会话，也会显示已登录的 Claude Code、Codex、Copilot CLI 和 Antigravity CLI 账号的套餐用量与重置时间。 |
 | `kodosi session list` | 列出所有会话及其名称和 ID（两者均可作为 `<session>` 参数使用）。 |
 | `kodosi session read <session>` | 输出终端当前的屏幕内容。加上 `--history` 可包含回滚历史记录，加上 `--conversation` 则改为按聊天视图的样子输出 Agent 的对话。 |
 | `kodosi session message <session> "Can you review my branch?"` | 向指定会话内的 Agent 发送一条附带发送者和来源标记的消息。 |

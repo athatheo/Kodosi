@@ -103,11 +103,12 @@ struct UsagePanel: View {
                     Rectangle().fill(theme.colors.hairline).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
                 }
                 let windows = section.windows
-                header(section, windows: windows)
+                let grouped = !windows.isEmpty && windows.allSatisfy { $0.scope != nil && $0.minutes != nil }
+                header(section, windows: grouped ? [] : windows)
                 ForEach(section.rows, id: \.account.name) { row in
                     UsageAccountRow(
                         info: section.info, account: row.account, usage: row.usage, windows: windows, dial: Self.dial,
-                        column: Self.column, loading: row.usage == nil && row.account.identity != nil && launcher.loadingUsage,
+                        column: Self.column, grouped: grouped, loading: row.usage == nil && row.account.identity != nil && launcher.loadingUsage,
                     ) {
                         start(section.info, row.account)
                     }
@@ -167,42 +168,58 @@ private struct UsageAccountRow: View {
     let windows: [UsageLimit]
     let dial: CGFloat
     let column: CGFloat
+    let grouped: Bool
     let loading: Bool
     let start: () -> Void
     @State private var hovered = false
 
     var body: some View {
         let title = account.title(program: info.program)
+        let periods = grouped ? windows.filter { limit in windows.first { $0.minutes == limit.minutes } == limit } : []
         Button(action: start) {
-            HStack(spacing: 9) {
-                AccountMark(
-                    initial: String(title.prefix(1)), key: account.signIn, signedIn: true, size: 20,
-                    tint: info.kind.tint(account: info.accounts.firstIndex { $0.name == account.name }),
-                )
-                Text(verbatim: title)
-                    .font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 10)
-                HStack(spacing: 0) {
-                    ForEach(windows) { window in
-                        let limit = usage?.limits.first { $0.id == window.id }
-                        VStack(spacing: 2) {
-                            if usage == nil || limit != nil {
-                                UsageDial(limit: limit, size: dial, loading: loading)
-                            } else {
-                                Color.clear.frame(width: dial, height: dial)
+            VStack(spacing: 4) {
+                HStack(spacing: 9) {
+                    AccountMark(
+                        initial: String(title.prefix(1)), key: account.signIn, signedIn: true, size: 20,
+                        tint: info.kind.tint(account: info.accounts.firstIndex { $0.name == account.name }),
+                    )
+                    Text(verbatim: title)
+                        .font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 10)
+                    HStack(spacing: 0) {
+                        if grouped {
+                            ForEach(periods) { limit in
+                                Text(verbatim: limit.period).appTextStyle(.caption)
+                                    .foregroundStyle(theme.colors.inkFaint).frame(width: column)
                             }
-                            UsageReset(limit: limit)
+                        } else if windows.isEmpty {
+                            UsageDial(limit: nil, size: dial, loading: loading).frame(width: column)
+                        } else {
+                            ForEach(windows) { window in
+                                gauge(usage?.limits.first { $0.id == window.id })
+                            }
                         }
-                        .frame(width: column)
                     }
-                    if windows.isEmpty {
-                        UsageDial(limit: nil, size: dial, loading: loading).frame(width: column)
+                }
+                if grouped {
+                    let scopes = Set(windows.compactMap(\.scope)).sorted()
+                    ForEach(scopes, id: \.self) { scope in
+                        HStack(spacing: 0) {
+                            Text(verbatim: scope).appTextStyle(.footnote)
+                                .foregroundStyle(theme.colors.inkMuted)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            ForEach(periods) { period in
+                                gauge(usage?.limits.first { $0.scope == scope && $0.minutes == period.minutes })
+                            }
+                        }
                     }
                 }
             }
             .opacity(usage?.stale == true ? 0.55 : 1)
-            .padding(.horizontal, 8).frame(height: windows.isEmpty ? 38 : 50)
+            .padding(.horizontal, 8).padding(.vertical, grouped ? 6 : 0)
+            .frame(minHeight: windows.isEmpty ? 38 : 50)
             .background {
                 RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                     .fill(hovered ? theme.colors.raised.mix(with: theme.colors.ink, by: 0.06) : .clear)
@@ -219,5 +236,17 @@ private struct UsageAccountRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { start() }
         .accessibilityIdentifier("sidebar.usage.\(info.agent).\(AccessibilityIdentifier.token(account.name))")
+    }
+
+    private func gauge(_ limit: UsageLimit?) -> some View {
+        VStack(spacing: 2) {
+            if usage == nil || limit != nil {
+                UsageDial(limit: limit, size: dial, loading: loading)
+            } else {
+                Color.clear.frame(width: dial, height: dial)
+            }
+            UsageReset(limit: limit)
+        }
+        .frame(width: column)
     }
 }

@@ -93,22 +93,31 @@ impl Readings {
         reported: &[PlanReading],
     ) -> AgentUsageReply {
         let mut readings = self.0.lock().await;
-        let reporting = || {
-            catalog
-                .agents
-                .iter()
-                .filter(|info| info.installed && info.reports_usage)
-        };
-        // An agent that runs without a sign-in starts one, as Antigravity CLI opens the browser, so
-        // Kodosi runs an agent only for an account whose own files show its sign-in.
-        let accounts = reporting()
-            .flat_map(|info| {
+        let mut accounts = Vec::new();
+        let mut shown = Vec::new();
+        for info in catalog
+            .agents
+            .iter()
+            .filter(|info| info.installed && info.reports_usage)
+        {
+            if info.agent == Agent::Antigravity {
+                let now = crate::identity::now_ms();
+                if let Some(usage) = shown_by_sessions(info, reported, now)
+                    && Duration::from_millis(now.saturating_sub(usage.read_at_ms)) < READING_LIFE
+                {
+                    shown.push(usage);
+                } else if let Some(account) = antigravity_account(info, shell).await {
+                    accounts.push((info.agent, account));
+                }
+                continue;
+            }
+            accounts.extend(
                 info.accounts
                     .iter()
                     .filter(|account| account.identity.is_some())
-                    .map(|account| (info.agent, account.clone()))
-            })
-            .collect::<Vec<_>>();
+                    .map(|account| (info.agent, account.clone())),
+            );
+        }
         let stale = accounts
             .iter()
             .filter(|key| {
@@ -151,19 +160,29 @@ impl Readings {
         }
         readings.retain(|key, _| accounts.contains(key));
         let now = crate::identity::now_ms();
-        let mut accounts = accounts
-            .iter()
-            .filter_map(|key| readings.get(key)?.usage.clone())
-            .filter_map(|usage| current(usage, now))
-            .collect::<Vec<_>>();
-        drop(readings);
-        accounts.extend(
-            reporting()
-                .filter(|info| info.agent.home().is_none())
-                .filter_map(|info| shown_by_sessions(info, reported, now)),
+        shown.extend(
+            accounts
+                .iter()
+                .filter_map(|key| readings.get(key)?.usage.clone())
+                .filter_map(|usage| current(usage, now)),
         );
-        AgentUsageReply { accounts }
+        AgentUsageReply { accounts: shown }
     }
+}
+
+async fn antigravity_account(info: &AgentInfo, shell: &Path) -> Option<AgentAccount> {
+    let mut account = info.accounts.first()?.clone();
+    let facts = super::shell::facts(shell, false).await;
+    let program = facts.executable(info.agent.program())?;
+    // Only --status is safe before sign-in. Its output keys the private cache,
+    // never the account name sent to a viewer.
+    let status = super::models::run(&facts, Some(&program), &["login", "--status"]).await?;
+    let status = status.trim();
+    if status.is_empty() || status.len() > MAX_ACCOUNT_CHARS {
+        return None;
+    }
+    account.identity = Some(status.to_owned());
+    Some(account)
 }
 
 fn shown_by_sessions(info: &AgentInfo, reported: &[PlanReading], now: u64) -> Option<AccountUsage> {
@@ -235,7 +254,8 @@ fn arguments(agent: Agent) -> Result<&'static [&'static str], String> {
         ],
         Agent::Codex => &["app-server"],
         Agent::Copilot => COPILOT_SERVER,
-        Agent::Cursor | Agent::Opencode | Agent::Antigravity => {
+        Agent::Antigravity => &["usage", "--json"],
+        Agent::Cursor | Agent::Opencode => {
             return Err(format!(
                 "Kodosi reads no plan usage from {}.",
                 agent.label()
@@ -275,7 +295,14 @@ async fn ask(process: &mut Process, agent: Agent) -> Result<Vec<UsageLimit>, Str
         Agent::Copilot => Ok(copilot(
             &process.request(agent, 1, "account.getQuota").await?,
         )),
-        Agent::Cursor | Agent::Opencode | Agent::Antigravity => Ok(Vec::new()),
+        Agent::Antigravity => {
+            let reply = process.line().await?.ok_or_else(|| server::ended(agent))?;
+            let now = crate::identity::now_ms();
+            Ok(antigravity_plan(&reply, now, now)
+                .map(|plan| plan.reading().limits)
+                .unwrap_or_default())
+        }
+        Agent::Cursor | Agent::Opencode => Ok(Vec::new()),
     }
 }
 
@@ -420,6 +447,14 @@ fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
         .collect()
 }
 
+fn antigravity_window(window: &str) -> Option<u32> {
+    match window {
+        "5h" => Some(SESSION_MINUTES),
+        "weekly" => Some(WEEK_MINUTES),
+        _ => None,
+    }
+}
+
 pub(crate) fn antigravity_plan(
     result: &Value,
     read_at_ms: u64,
@@ -442,11 +477,7 @@ pub(crate) fn antigravity_plan(
                 .flatten()
                 .filter(|bucket| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
                 .filter_map(|bucket| {
-                    let minutes = match bucket.get("window")?.as_str()? {
-                        "5h" => SESSION_MINUTES,
-                        "weekly" => WEEK_MINUTES,
-                        _ => return None,
-                    };
+                    let minutes = antigravity_window(bucket.get("window")?.as_str()?)?;
                     let left = bucket.get("remaining_fraction")?.as_f64()?;
                     Some(UsageLimit {
                         scope: scope.clone(),
@@ -493,13 +524,20 @@ pub(crate) fn antigravity_status(status: &Value, now_ms: u64) -> Option<PlanRead
         .filter(|(_, bucket)| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
         .filter_map(|(id, bucket)| {
             let left = bucket.get("remaining_fraction")?.as_f64()?;
+            let (group, window) = id.rsplit_once('-')?;
+            let minutes = antigravity_window(window)?;
+            let scope = match group {
+                "gemini" => "Gemini",
+                "3p" => "Claude / GPT",
+                _ => group,
+            };
             Some(UsageLimit {
-                scope: Some(scope_name(id)?),
+                scope: Some(scope_name(scope)?),
                 resets_at_ms: bucket
                     .get("reset_time")
                     .and_then(Value::as_str)
                     .and_then(rfc3339_ms),
-                ..limit(None, (1.0 - left) * 100.0, false, false)?
+                ..limit(Some(minutes), (1.0 - left) * 100.0, false, false)?
             })
         })
         .collect::<Vec<_>>();

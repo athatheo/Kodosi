@@ -322,7 +322,7 @@ public struct LaunchPlan {
     }
 
     public func usage(of account: AgentAccount?) -> UsageLimit? {
-        guard let info, let account, account.identity != nil else { return nil }
+        guard let info, let account else { return nil }
         return usage[AccountUsage.key(info.agent, account.name)]?.headline(for: modelId)
     }
 

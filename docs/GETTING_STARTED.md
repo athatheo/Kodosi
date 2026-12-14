@@ -547,7 +547,7 @@ app immediately.
 | `kodosi session start --directory <repository> --branch <name>` | Starts a session on a new branch inside its own Git worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Starts a session on another of your computers. Relative paths and `~` resolve against your home directory there. Use `kodosi devices list` to see which computers are online. |
 | `kodosi agent list` | Lists installed agents, their accounts, and your last-used settings. |
-| `kodosi agent usage` | Shows current plan usage and reset times for signed-in Claude Code, Codex, and Copilot CLI accounts, and the usage that running Antigravity CLI sessions report. |
+| `kodosi agent usage` | Shows plan usage and reset times for signed-in Claude Code, Codex, Copilot CLI, and Antigravity CLI accounts, even with no sessions open. |
 | `kodosi session list` | Lists sessions with their names and IDs (pass either as `<session>`). |
 | `kodosi session read <session>` | Prints the current screen contents. Add `--history` to include scrollback, or `--conversation` to print the agent's conversation as its chat shows it. |
 | `kodosi session message <session> "Can you review my branch?"` | Sends a message to the agent in a session, tagged with sender and origin. |

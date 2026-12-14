@@ -254,6 +254,11 @@ struct AgentLauncher: View {
                     .foregroundStyle(info.kind.commandInk(in: terminalTheme))
                     .fixedSize()
                     .layoutPriority(1)
+                if !info.addsAccounts, info.accounts.count == 1, let limit = plan.usage(of: plan.account) {
+                    UsageDial(limit: limit, size: 24)
+                        .tip(verbatim: limit.spokenWithReset)
+                        .accessibilityIdentifier("launcher.usage")
+                }
             }
             Spacer(minLength: 0)
         }
