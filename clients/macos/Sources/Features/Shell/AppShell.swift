@@ -12,29 +12,34 @@ struct AppShell: View {
         @Bindable var workbench = deps.workbench
         ZStack {
             GroundBackdrop()
-            HStack(spacing: 0) {
-                SidebarView()
-                    .frame(width: workbench.shownSidebarWidth)
-                    .overlay(alignment: .trailing) {
-                        if !workbench.sidebarCollapsed {
-                            SidebarResizeHandle().offset(x: 4)
+            GeometryReader { window in
+                let extra = max(0, window.size.width - AppDelegate.minimumWindowSize.width)
+                let limit = WorkbenchState.dosiWidths.lowerBound + extra
+                let width = min(workbench.shownSidebarWidth, limit)
+                HStack(spacing: 0) {
+                    SidebarView(limit: limit)
+                        .frame(width: width)
+                        .overlay(alignment: .trailing) {
+                            if !workbench.sidebarCollapsed {
+                                SidebarResizeHandle(limit: limit).offset(x: 4)
+                            }
                         }
-                    }
-                    .zIndex(1)
-                destination
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background {
-                        RaisedBackground(
-                            shape: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous),
-                            fill: theme.colors.surface, elevation: .resting,
-                        )
-                    }
-                    .padding([.top, .trailing, .bottom], Metrics.frameInset)
-                    .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
-            }
-            .accessibilityHidden(covered)
-            .overlay(alignment: .top) {
-                if !covered { notice }
+                        .zIndex(1)
+                    destination
+                        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                        .background {
+                            RaisedBackground(
+                                shape: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous),
+                                fill: theme.colors.surface, elevation: .resting,
+                            )
+                        }
+                        .padding([.top, .trailing, .bottom], Metrics.frameInset)
+                        .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
+                }
+                .accessibilityHidden(covered)
+                .overlay(alignment: .top) {
+                    if !covered { notice.padding(.leading, width) }
+                }
             }
             .disabled(covered)
             .onChatPictureViewing { picture = $0 }
@@ -213,7 +218,6 @@ struct AppShell: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .padding(.leading, deps.workbench.shownSidebarWidth)
         .animation(theme.motion.spring, value: deps.errorMessage)
         .animation(theme.motion.spring, value: deps.doneMessage)
         .animation(theme.motion.spring, value: deps.updateRequired && !deps.updateNoticeDismissed)

@@ -1,12 +1,13 @@
+import Combine
 import SwiftUI
 #if os(macOS)
     import AppKit
-    import Combine
 #endif
 
 private struct KodosiThemeModifier: ViewModifier {
     let ground: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @AppStorage(ThemePreference.storageKey) private var preference: String = ThemePreference.system.rawValue
     @AppStorage(MotionPreference.storageKey) private var reducesMotion = false
     @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
@@ -32,7 +33,8 @@ private struct KodosiThemeModifier: ViewModifier {
 
     private var resolved: AppTheme {
         let pref = ThemePreference(rawValue: preference) ?? .system
-        let theme = pref.resolve(systemColorScheme: systemColorScheme).reducingMotion(reduceMotion || reducesMotion || !onScreen)
+        let theme = pref.resolve(systemColorScheme: systemColorScheme)
+            .reducingMotion(reduceMotion || reducesMotion || !onScreen, lowPower: lowPower)
             .usingFont(AppFont(rawValue: appFont) ?? .system)
         #if os(macOS)
             return theme.scalingText((TextSize(rawValue: textSize) ?? .normal).scale)
@@ -62,6 +64,9 @@ private struct KodosiThemeModifier: ViewModifier {
             }
             .environment(\.theme, theme)
             .environment(\.onScreen, onScreen)
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
             .transformEnvironment(\.font) { font in
                 if font == nil {
                     font = theme.defaultFont

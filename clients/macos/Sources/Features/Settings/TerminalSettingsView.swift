@@ -37,17 +37,20 @@ struct TerminalSettingsView: View {
                         SegmentOption(value: ThemePreference.light.rawValue, title: String(localized: "Light"), symbol: .sun),
                         SegmentOption(value: ThemePreference.dark.rawValue, title: String(localized: "Dark"), symbol: .moon),
                     ], compact: true, identifier: "settings.appearance")
+                        .fittingSettingsRow("Appearance")
                 }
                 ListRow(String(localized: "Text size"), symbol: .textSize, tint: TileTint.graphite) {
                     SegmentedPill(selection: $textSize, options: TextSize.allCases.map {
                         SegmentOption(value: $0.rawValue, title: $0.label)
                     }, compact: true, identifier: "settings.textSize")
+                        .fittingSettingsRow("Text size")
                 }
                 ListRow(String(localized: "App font"), symbol: .textFormat, tint: TileTint.graphite) {
                     SegmentedPill(selection: $appFont, options: [
                         SegmentOption(value: AppFont.system.rawValue, title: String(localized: "System")),
                         SegmentOption(value: AppFont.kodosi.rawValue, title: "Kodosi"),
                     ], compact: true, identifier: "settings.appFont")
+                        .fittingSettingsRow("App font")
                 }
                 Toggle(isOn: $settings.keepsTerminalsDark) {
                     HStack(spacing: 12) {
@@ -62,6 +65,7 @@ struct TerminalSettingsView: View {
                         SegmentOption(value: false, title: String(localized: "Name")),
                         SegmentOption(value: true, title: String(localized: "Summary")),
                     ], compact: true, identifier: "settings.terminal.title")
+                        .fittingSettingsRow("Title")
                 }
                 Toggle(isOn: systemReducesMotion ? .constant(true) : $reducesMotion) {
                     HStack(spacing: 12) {
@@ -95,6 +99,7 @@ struct TerminalSettingsView: View {
                     SegmentedPill(selection: $draft.cursorStyle, options: DesktopSettings.CursorStyle.allCases.map {
                         SegmentOption(value: $0, title: $0.label)
                     }, compact: true, identifier: "settings.terminal.cursor")
+                        .fittingSettingsRow("Cursor")
                 }
                 Toggle(isOn: $draft.cursorBlink) {
                     HStack(spacing: 12) {

@@ -318,7 +318,7 @@ private struct LivePage {
     func show(in view: LiveTextView, _ environment: EnvironmentValues) {
         let theme = environment.theme
         let key = LiveTextView.Key(
-            look: look, font: font, dark: theme.isDark, caret: caret ? (theme.motion.reduced ? .steady : .typing) : nil,
+            look: look, font: font, dark: theme.isDark, caret: caret ? (theme.motion.loops ? .typing : .steady) : nil,
         )
         view.set(reading, part: part, key: key) {
             (

@@ -69,7 +69,8 @@ export class Status {
 
   edited(id: string): void {
     const mark = this.marks.get(id)?.mark;
-    if (!mark || this.reducedMotion.matches || mark.getAnimations().length) return;
+    if (!mark || this.root.dataset.motion === "reduce" || this.reducedMotion.matches) return;
+    if (mark.getAnimations().length) return;
     mark.animate([{ outlineColor: mark.style.backgroundColor }, { outlineColor: "transparent" }], {
       duration: 1200,
       easing: "ease-out",

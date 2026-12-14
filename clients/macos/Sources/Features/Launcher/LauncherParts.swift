@@ -39,8 +39,18 @@ struct AgentTabs: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
-            ForEach(agents) { item in
-                mark(item).transition(AnyTransition.pop)
+            if !agents.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    agentMarks
+                    ScrollViewReader { reader in
+                        SteadyScrollView(.horizontal) { agentMarks.padding(.horizontal, 8) }
+                            .scrollIndicators(.never)
+                            .onChange(of: selection, initial: true) { _, id in
+                                reader.scrollTo(id, anchor: .center)
+                            }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             if hidden > 0 {
                 Button {
@@ -73,6 +83,14 @@ struct AgentTabs: View {
         }
         .animation(theme.motion.spring, value: items.map(\.id))
         .animation(theme.motion.snappy, value: selection)
+    }
+
+    private var agentMarks: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(agents) { item in
+                mark(item).id(item.id).transition(AnyTransition.pop)
+            }
+        }
     }
 
     private func mark(_ item: Item) -> some View {

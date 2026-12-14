@@ -288,7 +288,7 @@ public struct SkeletonBlock: View {
             .frame(width: width, height: height)
             .frame(maxWidth: width == nil ? .infinity : nil)
             .overlay {
-                if !theme.motion.reduced {
+                if theme.motion.loops {
                     LayerArt(setup: Sweep(color: theme.colors.ink.opacity(0.08), radius: radius), draw: Sweep.draw)
                 }
             }

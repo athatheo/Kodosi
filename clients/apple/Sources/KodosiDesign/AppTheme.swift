@@ -26,8 +26,8 @@ public struct AppTheme: Sendable {
         }
     }
 
-    public func reducingMotion(_ reduced: Bool) -> AppTheme {
-        AppTheme(colors: colors, motion: Motion(reduced: reduced), isDark: isDark, textScale: textScale, appFont: appFont)
+    public func reducingMotion(_ reduced: Bool, lowPower: Bool = false) -> AppTheme {
+        AppTheme(colors: colors, motion: Motion(reduced: reduced, lowPower: lowPower), isDark: isDark, textScale: textScale, appFont: appFont)
     }
 
     public func scalingText(_ scale: CGFloat) -> AppTheme {
@@ -181,9 +181,11 @@ public extension AppTheme {
 public extension AppTheme {
     struct Motion: Sendable {
         public let reduced: Bool
+        public let loops: Bool
 
-        public init(reduced: Bool) {
+        public init(reduced: Bool, lowPower: Bool = false) {
             self.reduced = reduced
+            loops = !reduced && !lowPower
         }
 
         public static let springShape = Spring(mass: 0.9, stiffness: 420, damping: 34)

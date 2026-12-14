@@ -394,7 +394,7 @@ private struct ProseRow: View, Equatable {
             if let ink {
                 LiveText(reading: ink, part: .block(row), look: .body(quoted: block.quote > 0), caret: live)
             } else {
-                Text(runs.marked(code: code))
+                ChatFindText(words: runs.marked(code: code))
                     .appTextStyle(.body).lineSpacing(3)
                     .foregroundStyle(block.quote > 0 ? theme.colors.inkMuted : theme.colors.ink)
                     .messageTextSelection().tint(theme.colors.accentStrong)
@@ -405,7 +405,7 @@ private struct ProseRow: View, Equatable {
                 if let ink {
                     LiveText(reading: ink, part: .block(row), look: .heading(level))
                 } else {
-                    Text(runs.marked(code: code))
+                    ChatFindText(words: runs.marked(code: code))
                         .proseHeading(level).foregroundStyle(theme.colors.ink)
                         .messageTextSelection().tint(theme.colors.accentStrong)
                 }
@@ -580,7 +580,7 @@ private struct ProseTableView: View {
         case .center: .center
         case .end: .trailing
         }
-        return Text(runs.marked(code: theme.colors.ink.opacity(0.08)))
+        return ChatFindText(words: runs.marked(code: theme.colors.ink.opacity(0.08)))
             .font(mac: 13, ios: .subheadline, weight: title ? .semibold : .regular).lineSpacing(2)
             .foregroundStyle(theme.colors.ink).messageTextSelection().tint(theme.colors.accentStrong)
             .multilineTextAlignment(side == .end ? .trailing : side == .center ? .center : .leading)

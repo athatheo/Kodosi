@@ -305,47 +305,54 @@ struct AgentLauncher: View {
     }
 
     private var footer: some View {
-        HStack(alignment: .center, spacing: 8) {
+        let options = HStack(spacing: 2) {
             if let info, info.installed {
-                HStack(spacing: 2) {
-                    if info.accounts.count > 1 || info.addsAccounts {
-                        accountKey(info).transition(AnyTransition.pop)
-                    }
-                    if plan.listsModels || !plan.efforts.isEmpty || info.fast {
-                        modelKey(info)
-                            .layoutPriority(1)
-                            .transition(AnyTransition.pop)
-                    }
-                    if info.permissions.count > 1 || !plan.outputs.isEmpty {
-                        modesKey(info).transition(AnyTransition.pop)
-                    }
+                if info.accounts.count > 1 || info.addsAccounts {
+                    accountKey(info).transition(AnyTransition.pop)
                 }
-                .padding(.leading, -10)
+                if plan.listsModels || !plan.efforts.isEmpty || info.fast {
+                    modelKey(info)
+                        .layoutPriority(1)
+                        .transition(AnyTransition.pop)
+                }
+                if info.permissions.count > 1 || !plan.outputs.isEmpty {
+                    modesKey(info).transition(AnyTransition.pop)
+                }
             }
-            Spacer(minLength: 4)
+        }
+        .padding(.leading, -10)
+        let controls = HStack(spacing: 8) {
+            if let info, info.installed, info.chat {
+                LauncherViewSwitch(chat: plan.chat) { chat in
+                    setView(chat: chat)
+                }
+                .transition(AnyTransition.pop)
+            }
+            Button(action: start) {
+                HStack(spacing: 7) {
+                    Text(startTitle).fixedSize(horizontal: true, vertical: false)
+                    Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
+                }
+                .shimmer(starting)
+            }
+            .buttonStyle(.kodosi(.primary))
+            .keyboardShortcut(.defaultAction)
+            .disabled(starting || !ready)
+            .accessibilityIdentifier("launcher.start")
+            .kodosiPopover(isPresented: $asking, arrowEdge: .top, alignment: .trailing) {
+                ViewQuestion(chat: plan.chat, answer: answer)
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                if let info, info.installed, info.chat {
-                    LauncherViewSwitch(chat: plan.chat) { chat in
-                        setView(chat: chat)
-                    }
-                    .transition(AnyTransition.pop)
-                }
-                Button(action: start) {
-                    HStack(spacing: 7) {
-                        Text(startTitle).fixedSize(horizontal: true, vertical: false)
-                        Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
-                    }
-                    .shimmer(starting)
-                }
-                .buttonStyle(.kodosi(.primary))
-                .keyboardShortcut(.defaultAction)
-                .disabled(starting || !ready)
-                .accessibilityIdentifier("launcher.start")
-                .kodosiPopover(isPresented: $asking, arrowEdge: .top, alignment: .trailing) {
-                    ViewQuestion(chat: plan.chat, answer: answer)
-                }
+                options
+                Spacer(minLength: 4)
+                controls
             }
-            .layoutPriority(2)
+            VStack(alignment: .leading, spacing: 8) {
+                options
+                controls.frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 

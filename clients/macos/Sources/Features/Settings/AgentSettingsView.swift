@@ -52,7 +52,7 @@ struct AgentSettingsView: View {
             HStack(spacing: 14) {
                 AgentMark(kind: kind, size: 52, activity: activity)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(kind.label).appTextStyle(.title).foregroundStyle(theme.colors.ink)
+                    Text(kind.label).appTextStyle(.title).foregroundStyle(theme.colors.ink).fixedSize()
                     if loading {
                         Text("Looking on this Mac").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).shimmer()
                     } else if let executable = configuration?.executable {
@@ -69,8 +69,7 @@ struct AgentSettingsView: View {
                 SegmentedPill(selection: Binding(get: { agent }, set: { chosen = $0 }), options: agents.map {
                     SegmentOption(value: $0, title: AgentKind(program: $0).label)
                 }, compact: true, identifier: "settings.agents")
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
+                    .fittingSettingsRow("Agents")
             }
             if let info, info.installed {
                 AgentDefaults(info: info)

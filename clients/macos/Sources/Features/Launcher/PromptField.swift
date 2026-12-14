@@ -54,7 +54,7 @@ struct PromptField: NSViewRepresentable {
         view.insertionPointColor = monospaced ? .clear : NSColor(theme.colors.accent)
         view.hintColor = NSColor(theme.colors.inkFaint)
         view.inverseColor = NSColor(theme.colors.terminal)
-        view.blinks = !theme.motion.reduced
+        view.blinks = theme.motion.loops
         view.hint = hint
         view.setAccessibilityLabel(label)
         view.setAccessibilityPlaceholderValue(hint)

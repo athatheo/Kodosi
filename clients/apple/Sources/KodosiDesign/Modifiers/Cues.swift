@@ -76,7 +76,7 @@ public struct Spinner: View {
     }
 
     public var body: some View {
-        LayerArt(setup: Spin(track: theme.colors.hairline, arc: theme.colors.accent, turns: !theme.motion.reduced), draw: Spin.draw)
+        LayerArt(setup: Spin(track: theme.colors.hairline, arc: theme.colors.accent, turns: theme.motion.loops), draw: Spin.draw)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

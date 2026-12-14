@@ -50,7 +50,7 @@ public struct DosiFace: View {
                 LinearGradient(colors: [.white.opacity(0.18), .clear, .black.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing),
                 lineWidth: max(0.5, size * 0.03),
             )
-            FaceHost(art: FaceArt(mood: mood, loops: !still && !theme.motion.reduced, eases: !theme.motion.reduced,
+            FaceHost(art: FaceArt(mood: mood, loops: !still && theme.motion.loops, eases: !theme.motion.reduced,
                                   copper: AppTheme.dark.colors.accent),
                      look: still ? .zero : look, reacts: still ? 0 : reacts)
                 .allowsHitTesting(false)

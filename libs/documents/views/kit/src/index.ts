@@ -68,8 +68,11 @@ function setPreferences(
 }
 
 function setTheme(element: HTMLElement, theme: Theme | undefined): void {
+  if (theme?.motion === "reduce" && element.dataset.motion !== "reduce") {
+    for (const animation of element.getAnimations({ subtree: true })) animation.cancel();
+  }
   for (const [name, value] of Object.entries(theme ?? {})) {
-    if (name === "scheme") element.dataset.scheme = value;
+    if (name === "scheme" || name === "motion") element.dataset[name] = value;
     else element.style.setProperty(`--${name}`, value);
   }
 }

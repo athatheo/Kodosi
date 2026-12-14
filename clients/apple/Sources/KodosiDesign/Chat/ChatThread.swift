@@ -123,21 +123,24 @@ private struct ChatTranscript: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(turn.lines) { line in
                                     lineView(line, working: line.id == working, waiting: line.id == starting, latest: turn.id == turns.last?.id)
+                                        .environment(\.chatFindQuery, hit?.row == line.id ? query : nil)
                                         .overlay {
                                             if hit?.row == line.id {
                                                 RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(theme.colors.accent, lineWidth: 1)
+                                                    .anchorPreference(key: ChatFindLine.self, value: .center) { $0 }
                                                     .allowsHitTesting(false)
                                             }
                                         }
-                                        .id("line.\(line.id)")
                                 }
                             }
+                            .id(turn.id)
                         }
                         Color.clear.frame(height: 16).id("latest")
                     }
                     .environment(\.measuresProseBlocks, true)
                     .padding(.horizontal, 14).padding(.top, 6)
                     .chatColumn()
+                    .scrollToChatLine($position, token: hit.map { "\($0.row):\($0.target):\(query)" })
                 }
                 .followsEnd($following, position: $position, atEnd: $endShown, holding: finding)
                 .environment(\.chatFindTarget, hit?.target)
@@ -151,14 +154,6 @@ private struct ChatTranscript: View {
                         }
                     }
                     .animation(theme.motion.fade, value: empty)
-                }
-                .overlay(alignment: .bottom) {
-                    ZStack {
-                        if !following, !endShown {
-                            LatestKey(action: toEnd)
-                        }
-                    }
-                    .animation(theme.motion.spring, value: !following && !endShown)
                 }
                 .onChange(of: onScreen) { _, shown in
                     if shown, following, !finding, !turns.isEmpty {
@@ -186,9 +181,9 @@ private struct ChatTranscript: View {
                     }
                 }
                 .onChange(of: hit) { _, selected in
-                    if let selected {
+                    if let selected, let turn = turns.first(where: { $0.lines.contains { $0.id == selected.row } }) {
                         following = false
-                        reader.scrollTo("line.\(selected.row)", anchor: .center)
+                        reader.scrollTo(turn.id, anchor: .top)
                     }
                 }
                 .onChange(of: newest?.id) { _, id in
@@ -201,6 +196,12 @@ private struct ChatTranscript: View {
                     }
                 }
             }
+            ZStack {
+                if !following, !endShown {
+                    LatestKey(action: toEnd)
+                }
+            }
+            .animation(theme.motion.spring, value: !following && !endShown)
         }
     }
 

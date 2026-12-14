@@ -229,7 +229,7 @@ At most one element animates continuously for a given state: the orbiting light 
 session icon or Dosi's face while working. Text and the wordmark stay static, and keyboard
 navigation through lists updates immediately without lag. When reduced motion is enabled (in macOS
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
-stop.
+stop. Low Power Mode stops the loops but keeps feedback for individual actions.
 
 - Terminals take their new size and place in the frame of a change while the canvas waist settles
   around the seam; single and grid views, a dropped tile, and a note under a terminal switch in one

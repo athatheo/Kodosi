@@ -220,6 +220,7 @@ private struct ModeSetting<Value: Hashable>: View {
                     pick(picked)
                 }
             }), options: options, compact: true, identifier: identifier)
+                .fittingSettingsRow(LocalizedStringKey(title))
         }
         .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 52)
         .accessibilityElement(children: .contain)

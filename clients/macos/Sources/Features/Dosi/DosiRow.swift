@@ -232,6 +232,7 @@ private extension View {
 struct SidebarResizeHandle: View {
     @Environment(AppDependencies.self) private var deps
     @State private var start: CGFloat?
+    let limit: CGFloat
 
     var body: some View {
         Color.clear
@@ -241,9 +242,9 @@ struct SidebarResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
-                        let origin = start ?? deps.workbench.shownSidebarWidth
+                        let origin = start ?? min(limit, deps.workbench.shownSidebarWidth)
                         start = origin
-                        deps.workbench.resizeSidebar(to: origin + drag.translation.width)
+                        deps.workbench.resizeSidebar(to: min(limit, origin + drag.translation.width))
                     }
                     .onEnded { _ in start = nil },
             )

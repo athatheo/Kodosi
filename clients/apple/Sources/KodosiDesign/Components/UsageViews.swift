@@ -69,7 +69,7 @@ private struct LoadingArc: View {
     let lineWidth: CGFloat
 
     var body: some View {
-        LayerArt(setup: Turn(color: theme.colors.inkMuted, lineWidth: lineWidth, turns: !theme.motion.reduced), draw: Turn.draw)
+        LayerArt(setup: Turn(color: theme.colors.inkMuted, lineWidth: lineWidth, turns: theme.motion.loops), draw: Turn.draw)
     }
 }
 

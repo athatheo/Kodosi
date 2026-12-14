@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct ProjectMessageText: View {
     @Environment(\.theme) private var theme
+    @Environment(\.chatFindQuery) private var query
     let text: String
     let targets: [ProjectMention]
     @State private var expanded = false
@@ -11,8 +12,6 @@ public struct ProjectMessageText: View {
     private static let maxInlineLines = 24
     private static let previewLines = 16
     private static let previewBytes = 1400
-    private static let chunkLines = 40
-    private static let chunkBytes = 2400
     private static let plainThresholdBytes = 8192
 
     public init(text: String, targets: [ProjectMention]) {
@@ -31,6 +30,11 @@ public struct ProjectMessageText: View {
     public var body: some View {
         if Self.isLong(text) {
             longBody
+                .onChange(of: query, initial: true) { _, query in
+                    if let query, text.localizedCaseInsensitiveContains(query) {
+                        expanded = true
+                    }
+                }
         } else {
             inlineBody(text)
         }
@@ -39,35 +43,18 @@ public struct ProjectMessageText: View {
     private var longBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             if expanded {
-                let chunks = Self.chunks(of: text)
-                let plain = text.utf8.count > Self.plainThresholdBytes
-                let content = LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(chunks.indices, id: \.self) { index in
-                        if plain {
-                            Text(verbatim: chunks[index])
-                        } else {
-                            inlineBody(chunks[index])
-                        }
-                    }
-                }
+                let chunks = TextChunks.split(text)
                 if chunks.count > 3 {
-                    SteadyScrollView {
-                        content.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 520)
+                    MessageChunks(chunks: chunks, content: inlineBody)
+                        .frame(height: 520)
                 } else {
-                    content
+                    inlineBody(text).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                let preview = Self.preview(of: text)
-                if text.utf8.count > Self.plainThresholdBytes {
-                    Text(verbatim: preview)
-                } else {
-                    inlineBody(preview)
-                }
+                inlineBody(Self.preview(of: text))
             }
             Button {
-                expanded.toggle()
+                withTransaction(\.disablesAnimations, true) { expanded.toggle() }
             } label: {
                 Text(expanded ? "Show less" : "Show more", bundle: .module)
             }
@@ -78,13 +65,17 @@ public struct ProjectMessageText: View {
 
     @ContentBuilder
     private func inlineBody(_ segment: String) -> some View {
-        let named = ProjectMentions.Named(targets)
-        let runs = PersonWords.runs(of: segment, names: named.names)
-        let code = theme.colors.ink.opacity(0.08)
-        if runs.allSatisfy({ named.target(of: $0) == nil }) {
-            Text(runs.marked(code: code))
+        if text.utf8.count > Self.plainThresholdBytes {
+            ChatFindText(words: AttributedString(segment))
         } else {
-            words(runs, named: named, code: code).textRenderer(MentionRenderer())
+            let named = ProjectMentions.Named(targets)
+            let runs = PersonWords.runs(of: segment, names: named.names)
+            let code = theme.colors.ink.opacity(0.08)
+            if runs.allSatisfy({ named.target(of: $0) == nil }) {
+                ChatFindText(words: runs.marked(code: code))
+            } else {
+                words(runs, named: named, code: code).textRenderer(MentionRenderer())
+            }
         }
     }
 
@@ -113,10 +104,6 @@ public struct ProjectMessageText: View {
         }
         let head = text[..<index].trimmingCharacters(in: .newlines)
         return head.isEmpty ? "…" : "\(head)\n…"
-    }
-
-    private static func chunks(of text: String) -> [String] {
-        TextChunks.split(text, chunkLines: chunkLines, chunkBytes: chunkBytes)
     }
 
     private func words(_ runs: [ProseRun], named: ProjectMentions.Named, code: Color) -> Text {
@@ -162,6 +149,33 @@ public struct ProjectMessageText: View {
             isSelf ? theme.colors.accentStrong : PersonTint.color(for: target.id).mix(with: theme.colors.ink, by: 0.25)
         case let .terminal(kind):
             kind.isAgent ? kind.tint.mix(with: theme.colors.ink, by: 0.2) : theme.colors.accentStrong
+        }
+    }
+}
+
+private struct MessageChunks<Content: View>: View {
+    @Environment(\.chatFindQuery) private var query
+    @State private var position = ScrollPosition(idType: Int.self)
+    let chunks: [String]
+    @ContentBuilder let content: (String) -> Content
+
+    var body: some View {
+        let match = query.flatMap { query in chunks.firstIndex { $0.localizedCaseInsensitiveContains(query) } }
+        let findToken = match.map { "\($0):\(query ?? "")" }
+        SteadyScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(chunks.indices, id: \.self) { index in
+                    content(chunks[index]).environment(\.chatFindQuery, index == match ? query : nil)
+                }
+            }
+            .scrollTargetLayout()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollToChatLine($position, token: findToken)
+        }
+        .scrollPosition($position)
+        .preference(key: ChatFindLine.self, value: nil)
+        .onChange(of: match, initial: true) { _, index in
+            if let index { position.scrollTo(id: index, anchor: .center) }
         }
     }
 }

@@ -6,7 +6,7 @@ private struct Shimmer: ViewModifier {
     let active: Bool
 
     func body(content: Content) -> some View {
-        if active, !theme.motion.reduced {
+        if active, theme.motion.loops {
             content.overlay {
                 LayerArt(setup: Sheen(light: theme.colors.ink), draw: Sheen.draw)
                     .mask(content)
@@ -72,7 +72,7 @@ public struct LightRim: View {
         let rim = RimShape(cornerRadius: cornerRadius).inset(by: lineWidth / 2)
         ZStack {
             switch mode {
-            case .working where theme.motion.reduced:
+            case .working where !theme.motion.loops:
                 rim.stroke(onTile ? Self.tileGlow : light, lineWidth: lineWidth)
             case .working:
                 if !onTile {
@@ -213,7 +213,7 @@ struct LightLine: View {
             .fill(mode == .done ? theme.colors.accent : theme.colors.accentSoft)
             .overlay {
                 if mode == .flowing {
-                    LayerArt(setup: GlidingLight(light: theme.colors.accent, still: theme.motion.reduced), draw: GlidingLight.draw)
+                    LayerArt(setup: GlidingLight(light: theme.colors.accent, still: !theme.motion.loops), draw: GlidingLight.draw)
                         .clipShape(Capsule())
                 }
             }
@@ -262,7 +262,7 @@ public struct BreathingDot: View {
     public var body: some View {
         Circle().fill(color).frame(width: size, height: size)
             .overlay {
-                if !theme.motion.reduced {
+                if theme.motion.loops {
                     LayerArt(setup: Breath(color: color, size: size), draw: Breath.draw)
                         .frame(width: size * 2.6, height: size * 2.6)
                 }
@@ -321,7 +321,7 @@ public struct CursorBlock: View {
     public var body: some View {
         let radius = max(1, width * 0.14)
         Group {
-            if blink == .steady || theme.motion.reduced {
+            if blink == .steady || !theme.motion.loops {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(theme.colors.accent)
             } else {
                 LayerArt(setup: Cursor(color: theme.colors.accent, radius: radius, blink: blink), draw: Cursor.draw)
