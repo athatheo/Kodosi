@@ -179,6 +179,35 @@ class ChatFrameTest {
     }
 
     @Test
+    fun restoredAttachmentsCannotSilentlyBecomeATextOnlyRetry() = runTest {
+        for (words in listOf("Look at this", "")) {
+            val sent = SentCommands()
+            val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+            val chat = store.chat("session")
+            val saved = SessionChat.Attempt("original", words, listOf("photo.jpg", "report.pdf")).saved()
+            chat.restore(SessionChat.Attempt.of(saved))
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { chat.watch() }
+            val pipe = sent.last("document.open").string("pipe")
+            sent.reply("document.open")
+            store.receive(event("document.opened", """"pipe":"$pipe""""))
+            chat.receive(
+                """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[]}}"""
+                    .encodeToByteArray()
+            )
+            assertEquals(words, chat.draft.text.toString())
+            assertTrue(!chat.submit(ChatTarget("one"), "More"))
+            assertEquals(listOf("document.open"), sent.types)
+            assertEquals(listOf("photo.jpg", "report.pdf"), chat.missingFiles)
+            chat.removeMissingFiles()
+            assertNull(chat.attempt.value)
+            assertTrue(chat.submit(ChatTarget("one"), "More"))
+            assertTrue(sent.last("chat.send").string("messageId") != "original")
+            sent.reply("chat.send")
+            testScheduler.runCurrent()
+        }
+    }
+
+    @Test
     fun lostSpokenReplyKeepsItsWordsAndRetryIdAndLateSuccessLeavesEditsAlone() = runTest {
         val sent = SentCommands()
         val store = CanvasStore(sent.sink, TestWords, backgroundScope)

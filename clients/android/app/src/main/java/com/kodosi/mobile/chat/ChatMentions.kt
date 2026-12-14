@@ -219,7 +219,7 @@ internal fun PersonWords(
         mentionChips(runs, targets, fill, colors, links) { opening(it) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
+    PassageText(
         shown.words,
         modifier.drawBehind { layout?.let { laidOut -> shown.chips.forEach { drawChip(laidOut, it) } } },
         style = KodosiType.body,

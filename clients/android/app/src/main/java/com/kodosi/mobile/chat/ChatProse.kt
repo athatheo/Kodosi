@@ -415,7 +415,7 @@ private fun ProseRow(block: ProseBlock, before: ProseBlock?, live: Boolean) {
         when (block.kind) {
             ProseBlock.Kind.TEXT -> ProseText(block.runs, block.quote > 0, live, content)
 
-            ProseBlock.Kind.HEADING -> Text(
+            ProseBlock.Kind.HEADING -> PassageText(
                 rememberRuns(block.runs),
                 content.semantics { heading() },
                 style = headingType(block.level),
@@ -514,7 +514,7 @@ private fun ProseText(runs: List<ProseRun>, quoted: Boolean, live: Boolean, modi
             words
         }
     }
-    Text(
+    PassageText(
         shown,
         modifier,
         style = KodosiType.body,
@@ -631,8 +631,8 @@ private fun ProseCode(language: String, text: String, modifier: Modifier) {
                 }
             }
             Box(Modifier.fillMaxWidth().height(Hairline).background(colors.hairline))
-            Text(
-                text,
+            PassageText(
+                AnnotatedString(text),
                 Modifier.horizontalScroll(rememberScrollState())
                     .padding(horizontal = CodePadding, vertical = CodeLinePadding),
                 style = ChatType.mono,
@@ -713,7 +713,7 @@ private fun columnWidths(ideal: List<Int>, room: Int, narrowest: Int, scrolled: 
 
 @Composable
 private fun TableCell(runs: List<ProseRun>, side: ProseBlock.Side, title: Boolean) {
-    Text(
+    PassageText(
         rememberRuns(runs),
         Modifier.padding(horizontal = CellPadding, vertical = CellLinePadding),
         style = if (title) KodosiType.subhead else CellType,

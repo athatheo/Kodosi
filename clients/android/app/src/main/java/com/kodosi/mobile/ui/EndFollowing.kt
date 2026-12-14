@@ -52,8 +52,8 @@ internal fun rememberEndFollowing(list: LazyListState, end: Int): EndFollowing {
     val following = remember(list) { EndFollowing(list, on) }
     val last by rememberUpdatedState(end)
     LaunchedEffect(list) {
-        snapshotFlow { !list.canScrollForward && list.layoutInfo.totalItemsCount > 0 }
-            .collect { if (it) following.on = true }
+        snapshotFlow { list.layoutInfo.totalItemsCount > 0 && !list.canScrollForward }
+            .collect { atEnd -> if (atEnd) following.on = true }
     }
     LaunchedEffect(list) {
         snapshotFlow { following.on && list.canScrollForward && !list.isScrollInProgress }.collect {
@@ -72,7 +72,7 @@ internal fun LatestKey(following: EndFollowing, list: LazyListState, end: Int, m
     val fading = fade<Float>()
     AnimatedVisibility(
         behind,
-        modifier.padding(8.dp),
+        modifier.padding(horizontal = 8.dp),
         enter = fadeIn(fading) + slideInVertically(sliding) { it / 2 },
         exit = fadeOut(fading) + slideOutVertically(sliding) { it / 2 }
     ) {

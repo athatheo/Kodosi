@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -11,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +27,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.ui.ActionIcon
@@ -32,6 +44,64 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+
+internal class FindPassage(val needle: String) {
+    var revealed = false
+}
+
+internal val LocalFindPassage = compositionLocalOf<FindPassage?> { null }
+
+@Composable
+internal fun PassageText(
+    text: AnnotatedString,
+    modifier: Modifier,
+    style: TextStyle,
+    color: Color,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    softWrap: Boolean = true,
+    textAlign: TextAlign? = null,
+    onTextLayout: (TextLayoutResult) -> Unit = {}
+) {
+    val passage = LocalFindPassage.current
+    val start = passage?.let { text.text.indexOf(it.needle, ignoreCase = true) } ?: -1
+    var shown = text
+    var area = modifier
+    var measured = onTextLayout
+    if (passage != null && start >= 0) {
+        val end = start + passage.needle.length
+        val tint = KodosiTheme.colors.accentSoft
+        shown = remember(text, start, end, tint) {
+            AnnotatedString.Builder(text).apply { addStyle(SpanStyle(background = tint), start, end) }
+                .toAnnotatedString()
+        }
+        val request = remember { BringIntoViewRequester() }
+        val margin = with(LocalDensity.current) { 8.dp.toPx() }
+        var bounds by remember(passage, text) { mutableStateOf<Rect?>(null) }
+        area = area.bringIntoViewRequester(request)
+        measured = { layout ->
+            onTextLayout(layout)
+            bounds = layout.getPathForRange(start, end).getBounds()
+        }
+        bounds?.let { match ->
+            LaunchedEffect(passage, match) {
+                if (!passage.revealed) {
+                    passage.revealed = true
+                    request.bringIntoView(match.inflate(margin))
+                }
+            }
+        }
+    }
+    Text(
+        shown,
+        area,
+        color = color,
+        style = style,
+        inlineContent = inlineContent,
+        softWrap = softWrap,
+        textAlign = textAlign,
+        onTextLayout = measured
+    )
+}
 
 @Composable
 internal fun Modifier.matchMark(selected: Boolean): Modifier {

@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import com.kodosi.mobile.sessions.changesAgent
 import com.kodosi.mobile.sessions.rememberAgentModels
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
+import com.kodosi.mobile.ui.compactIme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -71,8 +73,11 @@ fun SessionChatView(
     }
     val draft = chat.draft
     var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
+    var savedMissingFiles by rememberSaveable(session.id) { mutableStateOf(chat.missingFiles) }
     LaunchedEffect(chat) {
-        chat.restore(unsentMessage?.let { SessionChat.Attempt.of(it) })
+        chat.restore(unsentMessage?.let { SessionChat.Attempt.of(it) }, savedMissingFiles)
+        launch { snapshotFlow { draft.text.toString() }.collect(chat::draftChanged) }
+        launch { snapshotFlow { chat.missingFiles }.collect { savedMissingFiles = it } }
         chat.attempt.collect { unsentMessage = it?.saved() }
     }
     val haptics = LocalHapticFeedback.current
@@ -178,6 +183,10 @@ fun SessionChatView(
                         },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
+                }
+                if (finding && compactIme() && !talk.on) {
+                    if (chat.focusDraft) LaunchedEffect(Unit) { closeFind() }
+                    return@Column
                 }
                 ChatDock(
                     chat,

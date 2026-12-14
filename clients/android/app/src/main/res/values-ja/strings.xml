@@ -351,6 +351,7 @@
     <string name="file_too_large">Kodosi で送れるファイルは %1$d MB までです。</string>
     <string name="file_unavailable">このファイルは利用できません。</string>
     <string name="file_unreadable">Kodosi はこのファイルを読み込めません。</string>
+    <string name="chat_attach_again">もう一度添付してください：%1$s</string>
     <plurals name="paste_too_many_files">
         <item quantity="other">Kodosi が別のコンピュータのセッションに一度に送れるファイルは %1$d 個までです。</item>
     </plurals>

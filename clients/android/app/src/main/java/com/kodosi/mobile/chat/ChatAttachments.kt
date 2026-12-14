@@ -85,11 +85,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-sealed class DraftAttachment(val file: File, val bytes: Long) {
+sealed class DraftAttachment(val file: File, val bytes: Long, val name: String = file.name) {
     abstract suspend fun discard()
 }
 
-class DraftPicture(file: File, bytes: Long, val thumbnail: Painter) : DraftAttachment(file, bytes) {
+class DraftPicture(file: File, bytes: Long, val thumbnail: Painter, name: String) : DraftAttachment(file, bytes, name) {
     override suspend fun discard() {
         withContext(NonCancellable + Dispatchers.IO) { file.delete() }
     }
@@ -109,7 +109,7 @@ internal object ChatAttachments {
         val source = SentFiles.copy(context, uri, SentFiles.MOST_BYTES, tooMany)
         var kept = false
         try {
-            if (AgentPictures.decodes(source)) return picture(context, Uri.fromFile(source), side)
+            if (AgentPictures.decodes(source)) return picture(context, source, side)
             val bytes = withContext(Dispatchers.IO) { source.length() }
             return DraftFile(source, bytes).also { kept = true }
         } finally {
@@ -120,14 +120,14 @@ internal object ChatAttachments {
     fun fits(attached: List<DraftAttachment>, added: DraftAttachment): Boolean =
         attached.size < MOST && attached.sumOf { it.bytes } + added.bytes <= MOST_BYTES
 
-    private suspend fun picture(context: Context, uri: Uri, side: Int): DraftPicture {
+    private suspend fun picture(context: Context, source: File, side: Int): DraftPicture {
         val file = AgentPictures.file(context)
         var made = false
         try {
-            AgentPictures.ready(context, uri, file)
+            AgentPictures.ready(context, Uri.fromFile(source), file)
             return withContext(Dispatchers.IO) {
                 try {
-                    DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()))
+                    DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()), source.name)
                 } catch (_: IOException) {
                     AgentPictures.unreadable(context)
                 }
@@ -158,15 +158,19 @@ internal class DockAttachments(
             draft.refusal = value
         }
 
-    fun composer(enabled: Boolean, sendable: Boolean, ready: Boolean) = ComposerAttachments(
-        sendable,
-        ready,
-        take,
-        key = { AttachKey(enabled && attached.size + preparing < ChatAttachments.MOST, pickPhotos, pickFiles) },
-        attached = {
-            Unfolding(attached.isNotEmpty() || preparing > 0) { DraftRow(attached, preparing, remove) }
-        }
-    )
+    @Composable
+    fun Preview() {
+        Unfolding(attached.isNotEmpty() || preparing > 0) { DraftRow(attached, preparing, remove) }
+    }
+
+    fun composer(enabled: Boolean, sendable: Boolean, ready: Boolean, showPreview: Boolean = true) =
+        ComposerAttachments(
+            sendable,
+            ready,
+            take,
+            key = { AttachKey(enabled && attached.size + preparing < ChatAttachments.MOST, pickPhotos, pickFiles) },
+            attached = { if (showPreview) Preview() }
+        )
 }
 
 @Composable
@@ -298,7 +302,7 @@ private fun Removable(index: Int, remove: () -> Unit, content: @Composable () ->
     val removeWords = stringResource(R.string.remove)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, snappy(), label = "remove press")
+    val scale by animateFloatAsState(if (pressed && !colors.paper) 0.9f else 1f, snappy(), label = "remove press")
     Box(Modifier.testTag("chat.draft.$index")) {
         content()
         Box(
@@ -312,7 +316,7 @@ private fun Removable(index: Int, remove: () -> Unit, content: @Composable () ->
                 Modifier.size(22.dp).graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.bezel(colors, CircleShape, colors.raised),
+                }.bezel(colors, CircleShape, if (pressed && colors.paper) colors.well else colors.raised),
                 contentAlignment = Alignment.Center
             ) {
                 AppIcon(AppSymbol.CLOSE, Modifier.size(10.dp), tint = colors.ink)

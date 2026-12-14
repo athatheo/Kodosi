@@ -1,6 +1,7 @@
 package com.kodosi.mobile.ui
 
 import android.content.ContentResolver
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -16,9 +17,12 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +52,14 @@ class ComposerAttachments(
     val key: @Composable () -> Unit,
     val attached: @Composable () -> Unit
 )
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun compactIme(): Boolean {
+    val window = LocalConfiguration.current
+    return WindowInsets.isImeVisible && window.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+        window.smallestScreenWidthDp < 600
+}
 
 @Composable
 fun MessageComposer(
@@ -64,13 +77,15 @@ fun MessageComposer(
     leading: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
+    val compact = compactIme()
+    val oneRow = facts == null || compact
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(20.dp)
     val paste = attachments?.paste?.takeIf { enabled && !busy }
     val field: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
         BasicTextField(
             draft,
-            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (compact) 2 else 6),
             interactionSource = interaction,
             textStyle = KodosiType.body.copy(color = if (enabled) colors.ink else colors.inkFaint),
             cursorBrush = SolidColor(colors.accent),
@@ -81,7 +96,14 @@ fun MessageComposer(
             enabled = enabled,
             decorator = { input ->
                 Box {
-                    if (draft.text.isEmpty()) Text(placeholder, style = KodosiType.body, color = colors.inkMuted)
+                    if (draft.text.isEmpty()) {
+                        Text(
+                            placeholder,
+                            style = KodosiType.body,
+                            color = colors.inkMuted,
+                            maxLines = if (compact) 1 else Int.MAX_VALUE
+                        )
+                    }
                     input()
                 }
             }
@@ -129,25 +151,35 @@ fun MessageComposer(
         }
     }
     Column(
-        Modifier.fillMaxWidth().padding(10.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (compact) 2.dp else 10.dp)
             .raised(
                 colors,
                 shape,
                 fill = colors.lifted,
                 elevation = if (focused) Elevation.LIFTED else Elevation.RESTING
             )
-            .padding(5.dp)
+            .padding(horizontal = 5.dp, vertical = if (compact) 2.dp else 5.dp)
     ) {
         attachments?.attached?.invoke()
-        if (facts == null) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (oneRow) {
                 if (leading == null) attachments?.key?.invoke() else leading()
-                field(Modifier.weight(1f), PaddingValues(horizontal = 8.dp, vertical = 11.dp))
+            }
+            val padding = when {
+                compact -> PaddingValues(horizontal = 8.dp)
+                oneRow -> PaddingValues(horizontal = 8.dp, vertical = 11.dp)
+                else -> PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp)
+            }
+            field(Modifier.weight(1f), padding)
+            if (oneRow) {
                 if (leading != null) attachments?.key?.invoke()
                 keys()
             }
-        } else {
-            field(Modifier.fillMaxWidth(), PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp))
+        }
+        if (!oneRow) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 attachments?.key?.invoke()
                 Box(Modifier.weight(1f)) { facts() }

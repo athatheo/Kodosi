@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -93,6 +94,7 @@ import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
+import com.kodosi.mobile.ui.compactIme
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberEndFollowing
@@ -227,6 +229,7 @@ internal fun ChatThread(
     val search = if (finding) rememberChatFind(needle, matches) else null
     val matchHit = search?.hit
     val matchRow = matchHit?.entryIndex
+    val passage = remember(matchHit, needle) { matchHit?.let { FindPassage(needle) } }
     val latestAnswerId = remember(rows) {
         rows.lastOrNull { row ->
             when (val k = row.kind) {
@@ -252,6 +255,7 @@ internal fun ChatThread(
     val window = LocalView.current
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
+    val compact = compactIme()
     var top by remember { mutableFloatStateOf(0f) }
     val doing = if (now) ChatWords.now(view) else ""
     Column(modifier) {
@@ -259,7 +263,7 @@ internal fun ChatThread(
             ChatFind(query, search, close = closeFind)
         }
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y }.pointerInput(Unit) {
+            Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y }.pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     do {
@@ -288,17 +292,23 @@ internal fun ChatThread(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp).matchMark(selected)
                             .animateItem(fade(), snappy(), fade())
                     ) {
-                        Entry(entry, doing, agent, terminals, latestAnswerId, target, openFile) { following.on = false }
+                        CompositionLocalProvider(LocalFindPassage provides passage.takeIf { target == entry.key }) {
+                            Entry(entry, doing, agent, terminals, latestAnswerId, target, openFile) {
+                                following.on = false
+                            }
+                        }
                     }
                 }
                 item(key = "tail") {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
                 }
             }
             if (rows.isEmpty() && view.state != ChatState.WORKING) {
                 AgentMark(agent, 40.dp, Modifier.align(Alignment.Center))
             }
-            LatestKey(following, list, end, Modifier.align(Alignment.BottomCenter))
+        }
+        if (!finding && !compact) {
+            LatestKey(following, list, end, Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
@@ -449,18 +459,7 @@ private fun AgentRow(row: ChatRow, latest: Boolean, findTarget: String?, openFil
 @Composable
 private fun TurnFoot(end: ChatRow.End, words: String?) {
     val colors = KodosiTheme.colors
-    Row(
-        Modifier.heightIn(
-            min = if (words ==
-                null
-            ) {
-                0.dp
-            } else {
-                FootHeight
-            }
-        ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         if (words != null) MessageKeys(words)
         val tag = when (end.how) {
             TurnEnd.STOPPED -> R.string.chat_stopped
@@ -488,9 +487,10 @@ private val FootKeyInset = (-4).dp
 
 @Composable
 internal fun MessageKeys(text: String) {
+    val reads = MessageReader.reading == text
+    if (compactIme() && !reads) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val reads = MessageReader.reading == text
     Row(
         Modifier.height(FootHeight).offset(x = FootKeyInset),
         horizontalArrangement = Arrangement.spacedBy(2.dp),

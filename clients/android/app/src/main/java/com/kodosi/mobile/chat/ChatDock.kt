@@ -30,10 +30,12 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,6 +105,7 @@ import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Unfolding
+import com.kodosi.mobile.ui.compactIme
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -207,7 +210,10 @@ internal fun ChatDock(
     val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
-    val ready = attachments.preparing == 0 || view.question != null
+    val missing = chat.missingFiles
+    val ready = missing.isEmpty() && (attachments.preparing == 0 || view.question != null)
+    val away = view.chat != null && view.state == ChatState.AWAY
+    val compact = compactIme()
     val ask = view.displayedQuestion
     val fading = fade<Float>()
     val exitFade = if (reducedMotion()) snap<Float>() else tween(120)
@@ -270,7 +276,27 @@ internal fun ChatDock(
                 }
             }
         },
-        below = {
+        notices = {
+            if (missing.isNotEmpty()) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        stringResource(R.string.chat_attach_again, missing.joinToString()),
+                        Modifier.weight(1f).heightIn(min = 48.dp).wrapContentHeight(),
+                        style = KodosiType.footnote,
+                        color = colors.inkMuted
+                    )
+                    Text(
+                        stringResource(R.string.remove),
+                        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = chat::removeMissingFiles)
+                            .padding(horizontal = 8.dp).wrapContentHeight(),
+                        style = KodosiType.footnote,
+                        color = colors.ink
+                    )
+                }
+            }
             val unconfirmed = if (ask != null && ask.id in view.unconfirmed) {
                 stringResource(if (view.linked) R.string.chat_answer_unconfirmed else R.string.reconnecting)
             } else {
@@ -301,15 +327,7 @@ internal fun ChatDock(
                     }
                 }
             }
-            if (view.chat != null && view.state == ChatState.AWAY) {
-                Text(
-                    stringResource(R.string.chat_no_agent),
-                    style = KodosiType.footnote,
-                    color = colors.inkFaint,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 14.dp)
-                )
-            } else {
+            if (!away) {
                 Unfolding(suggestions.isNotEmpty()) {
                     ChatCommandList(
                         suggestions.ifEmpty { shownSuggestions.value },
@@ -327,6 +345,19 @@ internal fun ChatDock(
                 }
                 TalkNoteLine(talk.note, startTalk) { talk.note = null }
                 TalkBubble(talk, if (talk.on) draft.text.toString() else "", type)
+                if (compact && !talk.on) attachments.Preview()
+            }
+        },
+        below = {
+            if (away) {
+                Text(
+                    stringResource(R.string.chat_no_agent),
+                    style = KodosiType.footnote,
+                    color = colors.inkFaint,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 14.dp)
+                )
+            } else {
                 AnimatedContent(
                     talk.on,
                     Modifier.navigationBarsPadding(),
@@ -339,7 +370,7 @@ internal fun ChatDock(
                         TalkBar(
                             talk,
                             asking = view.question != null,
-                            canWrite = view.canCompose,
+                            canWrite = view.canCompose && missing.isEmpty(),
                             typed = draft.text.isNotBlank() || attachedSend,
                             stop = talk::end,
                             sendTyped = sendDraft
@@ -363,8 +394,13 @@ internal fun ChatDock(
                                 focus.clearFocus()
                                 keyboard?.hide()
                                 startTalk()
-                            }.takeIf { talk.recognizes },
-                            attachments = attachments.composer(view.canCompose && !sending, attachedSend, ready),
+                            }.takeIf { talk.recognizes && missing.isEmpty() },
+                            attachments = attachments.composer(
+                                view.canCompose && !sending,
+                                attachedSend,
+                                ready,
+                                showPreview = !compact
+                            ),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -396,12 +432,19 @@ private fun DockLayout(
     asking: Boolean,
     above: @Composable () -> Unit,
     card: @Composable () -> Unit,
+    notices: @Composable () -> Unit,
     below: @Composable () -> Unit
 ) {
-    Layout(contents = listOf(above, card, below)) { (tops, cards, bottoms), constraints ->
-        val free = Constraints(maxWidth = constraints.maxWidth)
+    val details: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { notices() }
+    }
+    Layout(contents = listOf(above, card, details, below)) { (tops, cards, messages, bottoms), constraints ->
+        val free = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
         val bottom = bottoms.map { it.measure(free) }
-        val available = (constraints.maxHeight - bottom.sumOf { it.height }).coerceAtLeast(0)
+        val space = (constraints.maxHeight - bottom.sumOf { it.height }).coerceAtLeast(0)
+        val noticeRoom = (space - ThreadKeeps.roundToPx()).coerceAtLeast(48.dp.roundToPx()).coerceAtMost(space)
+        val notice = messages.single().measure(free.copy(maxHeight = noticeRoom))
+        val available = space - notice.height
         val activity = (available * if (asking) 0.22f else 0.4f).toInt()
             .coerceIn(48.dp.roundToPx(), 220.dp.roundToPx()).coerceAtMost(available)
         val top = tops.map { it.measure(free.copy(maxHeight = activity)) }
@@ -412,7 +455,7 @@ private fun DockLayout(
             Constraints.Infinity
         }
         val middle = cards.map { it.measure(free.copy(maxHeight = room)) }
-        val placed = top + middle + bottom
+        val placed = top + middle + notice + bottom
         layout(constraints.maxWidth, placed.sumOf { it.height }) {
             var y = 0
             placed.forEach {

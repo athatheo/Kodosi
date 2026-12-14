@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -109,6 +111,7 @@ import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SwitchRow
 import com.kodosi.mobile.ui.TileTint
+import com.kodosi.mobile.ui.compactIme
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberLocalNetworkGate
@@ -180,32 +183,35 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
         sheetGesturesEnabled = !busy,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy)
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AnimatedContent(
-                    browsing,
-                    Modifier.weight(1f),
-                    transitionSpec = { (fadeIn(fading) togetherWith fadeOut(fading)).using(null) },
-                    contentAlignment = Alignment.CenterStart,
-                    label = "title"
-                ) { folders ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (folders) ActionIcon(AppSymbol.BACK, R.string.back, { browsing = false })
-                        Text(
-                            stringResource(if (folders) R.string.folder else R.string.new_session),
-                            style = KodosiType.title,
-                            color = colors.ink
-                        )
+        val short = compactIme()
+        Column(Modifier.fillMaxWidth().imePadding().fillMaxHeight(0.94f)) {
+            if (!short || browsing) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AnimatedContent(
+                        browsing,
+                        Modifier.weight(1f),
+                        transitionSpec = { (fadeIn(fading) togetherWith fadeOut(fading)).using(null) },
+                        contentAlignment = Alignment.CenterStart,
+                        label = "title"
+                    ) { folders ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (folders) ActionIcon(AppSymbol.BACK, R.string.back, { browsing = false })
+                            Text(
+                                stringResource(if (folders) R.string.folder else R.string.new_session),
+                                style = KodosiType.title,
+                                color = colors.ink
+                            )
+                        }
                     }
+                    KodosiTextButton(onClick = dismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
                 }
-                KodosiTextButton(onClick = dismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
             }
             val step = when {
                 !account.online -> LaunchStep.OFFLINE
@@ -253,10 +259,12 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         browsing = false
                     }
 
-                    else -> Column(Modifier.fillMaxSize()) {
+                    else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
                         val agent = state.agents.firstOrNull { it.agent == state.agent }
+                        val focus = LocalFocusManager.current
+                        val choices = if (short) Modifier.height(0.dp) else Modifier.weight(1f)
                         LazyColumn(
-                            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                            choices.fillMaxWidth().padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             item {
@@ -325,12 +333,6 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                     LauncherOptions(launcher, state, model, !busy)
                                 }
                             }
-                            if (agent != null) {
-                                item {
-                                    val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                    FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
-                                }
-                            }
                             failure?.let { error ->
                                 item {
                                     Column {
@@ -375,13 +377,33 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 }
                             }
                         }
-                        KodosiButton(
-                            if (busy) stringResource(R.string.working) else startTitle,
-                            onClick = { if (state.asksForView) asking = true else begin() },
-                            enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
-                            size = ButtonSize.LARGE,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
-                        )
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (short) 4.dp else 12.dp),
+                            maxItemsInEachRow = if (short) 2 else 1,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (agent != null) {
+                                val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
+                                FirstPrompt(
+                                    prompt,
+                                    !busy,
+                                    shownLook(known?.look ?: TerminalLook.DARK),
+                                    Modifier.weight(2f)
+                                )
+                            }
+                            KodosiButton(
+                                if (busy) stringResource(R.string.working) else startTitle,
+                                onClick = {
+                                    focus.clearFocus()
+                                    if (state.asksForView) asking = true else begin()
+                                },
+                                enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
+                                size = ButtonSize.LARGE,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         if (asking && agent != null) {
                             ViewQuestion(
                                 agent,
@@ -426,7 +448,7 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.97f else 1f,
+        if (pressed && !colors.paper) 0.97f else 1f,
         snappy(),
         label = "program press"
     )
@@ -445,7 +467,17 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
                     Modifier.well(colors, CircleShape)
                 }
             )
-            .border(1.5.dp, if (focused) colors.accentStrong else Color.Transparent, CircleShape)
+            .border(
+                1.5.dp,
+                if (focused ||
+                    (colors.paper && pressed)
+                ) {
+                    colors.accentStrong
+                } else {
+                    Color.Transparent
+                },
+                CircleShape
+            )
             .defaultMinSize(minHeight = 38.dp).padding(start = 8.dp, end = 13.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -515,14 +547,14 @@ private fun ViewChoice(symbol: AppSymbol, title: String, detail: String, suggest
 }
 
 @Composable
-internal fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook) {
+private fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook, modifier: Modifier) {
     val ground = KodosiTheme.colors
     KodosiTheme(dark = look == TerminalLook.DARK) {
         val colors = KodosiTheme.colors
         val focus = LocalFocusManager.current
         val label = stringResource(R.string.first_prompt)
         Row(
-            Modifier.fillMaxWidth().terminalTile(ground, Radius.lg, look = colors).padding(14.dp),
+            modifier.heightIn(min = 48.dp).terminalTile(ground, Radius.lg, look = colors).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("\u276f", style = KodosiType.mono, color = colors.accent)
@@ -530,7 +562,7 @@ internal fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: Termina
                 prompt,
                 enabled = enabled,
                 inputTransformation = LineBreaksAsSpaces,
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (compactIme()) 1 else 6),
                 textStyle = KodosiType.mono.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),

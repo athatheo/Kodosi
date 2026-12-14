@@ -76,7 +76,9 @@ import com.kodosi.mobile.chat.ChatProse
 import com.kodosi.mobile.chat.ChatWords
 import com.kodosi.mobile.chat.DraftActions
 import com.kodosi.mobile.chat.FileTiles
+import com.kodosi.mobile.chat.FindPassage
 import com.kodosi.mobile.chat.LocalDraftActions
+import com.kodosi.mobile.chat.LocalFindPassage
 import com.kodosi.mobile.chat.MessageActions
 import com.kodosi.mobile.chat.MessageKeys
 import com.kodosi.mobile.chat.PersonWords
@@ -120,6 +122,7 @@ import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.Unfolding
+import com.kodosi.mobile.ui.compactIme
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.notificationSettingsIntent
 import com.kodosi.mobile.ui.raised
@@ -249,6 +252,7 @@ fun DosiScreen(
     val search = if (finding) rememberChatFind(needle, matches) else null
     val matchHit = search?.hit
     val matchRow = matchHit?.entryIndex
+    val passage = remember(matchHit, needle) { matchHit?.let { FindPassage(needle) } }
     LaunchedEffect(matchHit, needle) {
         if (matchRow != null) {
             following.on = false
@@ -275,21 +279,23 @@ fun DosiScreen(
     }
     var dosiMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        PageHeader(stringResource(R.string.dosi), back, actions = {
-            if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
-            ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
-            if (rows.isNotEmpty()) {
-                Box {
-                    ActionIcon(AppSymbol.MENU, R.string.more, { dosiMenu = true }, open = dosiMenu)
-                    KodosiMenu(dosiMenu, { dosiMenu = false }) {
-                        KodosiMenuItem(text = { Text(stringResource(R.string.chat_find)) }, onClick = {
-                            dosiMenu = false
-                            finding = true
-                        })
+        if (!compactIme()) {
+            PageHeader(stringResource(R.string.dosi), back, actions = {
+                if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
+                ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
+                if (rows.isNotEmpty()) {
+                    Box {
+                        ActionIcon(AppSymbol.MENU, R.string.more, { dosiMenu = true }, open = dosiMenu)
+                        KodosiMenu(dosiMenu, { dosiMenu = false }) {
+                            KodosiMenuItem(text = { Text(stringResource(R.string.chat_find)) }, onClick = {
+                                dosiMenu = false
+                                finding = true
+                            })
+                        }
                     }
                 }
-            }
-        })
+            })
+        }
         if (search != null) {
             ChatFind(query, search, close = {
                 finding = false
@@ -428,7 +434,10 @@ fun DosiScreen(
                                     }
 
                                     DosiRow.Kind.ITEM -> {
-                                        CompositionLocalProvider(LocalDraftActions provides drafts) {
+                                        CompositionLocalProvider(
+                                            LocalDraftActions provides drafts,
+                                            LocalFindPassage provides passage.takeIf { isMatchRow }
+                                        ) {
                                             DosiItemView(
                                                 model = model,
                                                 item = row.items.first(),
@@ -480,7 +489,9 @@ fun DosiScreen(
                 }
                 item(key = "tail") { Spacer(Modifier.height(1.dp)) }
             }
-            LatestKey(following, scroll, end, Modifier.align(Alignment.BottomCenter))
+        }
+        if (!finding && !compactIme()) {
+            LatestKey(following, scroll, end, Modifier.align(Alignment.CenterHorizontally))
         }
         val reachable = computer != null && account.online && computer.device in account.onlineHosts &&
             (attachments.attached.isEmpty() || shown?.isConnected == true)

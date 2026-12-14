@@ -111,6 +111,7 @@ import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.TextEntryDialog
 import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.colors
+import com.kodosi.mobile.ui.compactIme
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberLocalNetworkGate
@@ -223,10 +224,11 @@ fun SessionScreen(
     }
     BackHandler(composing && !chatShown && !typing, onBack = closeComposer)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val hideHeader = if (chatShown) compactIme() else typing && landscape
     val textSize = (if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 14f else 12f) + preferences.textSize
     val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
     Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
-        if (!(typing && landscape) || chatShown) {
+        if (!hideHeader) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
