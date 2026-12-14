@@ -39,7 +39,28 @@ open class AppTerminalView: NSView {
     }
 
     open func setSurfaceVisible(_ visible: Bool) {
+        guard visible != core.isDisplayVisible else { return }
         core.setDisplayVisible(visible)
+        if visible { drawIfCovered() }
+    }
+
+    func drawIfCovered() {
+        guard let session = configuration?.session, let raw = surface?.rawValue, session.shows(raw) else { return }
+        guard core.isDisplayVisible, !core.isWindowVisible,
+              let window, window.isVisible, !window.isMiniaturized, !NSApp.isHidden
+        else {
+            session.observeScreenChanges(nil)
+            return
+        }
+        // The first write can be just a title or prompt mark. Ghostty skips
+        // covered frames, so wait for visible text before waking it once.
+        session.observeScreenChanges(core.onScreenChange)
+        guard session.readViewportText()?.contains(where: { !$0.isWhitespace }) == true else { return }
+        session.observeScreenChanges(nil)
+        ghostty_surface_set_occlusion(raw, true)
+        ghostty_surface_refresh(raw)
+        ghostty_surface_draw(raw)
+        ghostty_surface_set_occlusion(raw, false)
     }
 
     open func tearDownSurface() {
@@ -102,6 +123,9 @@ open class AppTerminalView: NSView {
         }
         core.onMetricsUpdate = { [weak self] in
             self?.updateLayerScale()
+        }
+        core.onScreenChange = { [weak self] in
+            self?.drawIfCovered()
         }
     }
 

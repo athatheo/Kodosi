@@ -56,8 +56,8 @@ final class TerminalSurfaceCoordinator {
     private var lastAppliedScale: Double?
     private var lastAppliedPixelSize: (UInt32, UInt32)?
     private var lastReportedOcclusion: Bool?
-    private var isDisplayVisible = true
-    private var isWindowVisible = true
+    private(set) var isDisplayVisible = true
+    private(set) var isWindowVisible = true
     private var isSurfaceFocused = false
     private var pendingRebuild = false
 

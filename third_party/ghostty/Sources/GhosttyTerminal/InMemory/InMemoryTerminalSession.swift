@@ -50,13 +50,17 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
         _ surface: ghostty_surface_t?,
         onScreenChange: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        screenChange.setHandler(surface == nil ? nil : onScreenChange)
+        observeScreenChanges(surface == nil ? nil : onScreenChange)
         surfaceAccess.setSurface(surface)
         shownLock.withLock { shownSurface = surface }
         TerminalDebugLog.log(
             .lifecycle,
             "in-memory session surface=\(surface == nil ? "nil" : "set")"
         )
+    }
+
+    func observeScreenChanges(_ handler: (@MainActor @Sendable () -> Void)?) {
+        screenChange.setHandler(handler)
     }
 
     func clearSurface(ifMatches expectedSurface: ghostty_surface_t?) {

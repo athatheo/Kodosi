@@ -60,6 +60,7 @@ extension AppTerminalView {
             }
             updateLayerScale()
             updateColorScheme()
+            drawIfCovered()
 
             NotificationCenter.default.addObserver(
                 self,
