@@ -21,19 +21,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +49,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
+import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.R
 import com.kodosi.mobile.dosi.computer
 import com.kodosi.mobile.runtime.CommandSink
@@ -60,10 +67,14 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
+import com.kodosi.mobile.ui.IconTile
+import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.SwitchRow
+import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.ViewReply
 import com.kodosi.mobile.ui.launchExternal
@@ -94,6 +105,17 @@ fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun FastPenSwitch(preferences: AppPreferences, enabled: Boolean) {
+    SwitchRow(
+        stringResource(R.string.boox_fast_pen),
+        enabled,
+        { on -> preferences.update { it.copy(booxFastPen = on) } },
+        leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
+        subtitle = stringResource(R.string.boox_fast_pen_description)
+    )
+}
+
+@Composable
 fun NotesScreen(model: AppModel, lower: () -> Unit) {
     val title = stringResource(R.string.notes)
     val colors = KodosiTheme.colors
@@ -117,12 +139,15 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val colors = KodosiTheme.colors
     val still = reducedMotion()
     val paper = colors.paper
+    val textScale = LocalDensity.current.fontScale
+    var penSettings by rememberSaveable { mutableStateOf(false) }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
     val dosiState by model.dosi.state.collectAsStateWithLifecycle()
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
     val links by rememberUpdatedState(LocalLinkOpener.current)
+    val invalidLink by rememberUpdatedState(stringResource(R.string.invalid_link))
 
     val targetsJson = remember(
         sessionsState.sessions,
@@ -162,6 +187,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
+        page.onPenSettings = { penSettings = true }
         page.onSend = { reply, targetId, text, immediate ->
             scope.launch {
                 val ok = sendToTarget(model, targetId, text, immediate) { lowering() }
@@ -178,7 +204,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
         page.onOpenUrl = { url ->
             when (url.toUri().scheme?.lowercase()) {
                 "http", "https" -> links.open(url)
-                else -> model.notify(context.getString(R.string.invalid_link))
+                else -> model.notify(invalidLink)
             }
         }
         page.onPickFile = { markdown, reply ->
@@ -196,6 +222,20 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     LifecycleStartEffect(page) {
         page.show()
         onStopOrDispose { page.hide() }
+    }
+    if (penSettings && page.stylus && BooxPen.available) {
+        KodosiDialog(
+            onDismissRequest = { penSettings = false },
+            title = { Text(stringResource(R.string.notes)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    FastPenSwitch(model.preferences, preferences.booxFastPen)
+                }
+            },
+            confirmButton = {
+                KodosiTextButton(onClick = { penSettings = false }) { Text(stringResource(R.string.close)) }
+            }
+        )
     }
     if (page.stopped || page.problem != null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -217,6 +257,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
                 update = {
                     page.paper = paper
                     page.booxFastPen = preferences.booxFastPen
+                    page.textScale = textScale
                     page.restyle(colors, still)
                 }
             )
@@ -490,6 +531,7 @@ internal class NotesPage(
     private val gone: (NotesPage) -> Unit
 ) : ViewHost(context, scope, name = "notes", bundle = "notes", zoom = 100) {
     var lower: () -> Unit = {}
+    var onPenSettings: () -> Unit = {}
     var onSend: (ViewReply, String, String, Boolean) -> Unit = { reply, _, _, _ -> reply.send("false") }
     var onShare: (String) -> Unit = {}
     var onOpenUrl: (String) -> Unit = {}
@@ -520,13 +562,19 @@ internal class NotesPage(
             field = value
             if (!value) layer?.stopFastPen()
         }
+    var textScale = context.resources.configuration.fontScale
+        set(value) {
+            if (field == value) return
+            field = value
+            call("rescale($value)")
+        }
 
     var ink: InkState? = null
         private set
     var layer: InkLayer? = null
 
     override fun options() = listOfNotNull(
-        "scale: ${context.resources.configuration.fontScale}",
+        "scale: $textScale",
         "targets: $targetsJson",
         """close: () => tell("close")""",
         """copy: text => tell("copy", text)""",
@@ -537,6 +585,12 @@ internal class NotesPage(
         """readClipboardImage: () => ask("readClipboardImage")""",
         """importMarkdown: () => ask("importMarkdown")""",
         """saveFile: file => tell("saveFile", JSON.stringify(file))""",
+        if (stylus && BooxPen.available) {
+            val label = JsonPrimitive(context.getString(R.string.boox_fast_pen))
+            """penSettings: { label: $label, open: () => tell("penSettings") }"""
+        } else {
+            null
+        },
         """ink: state => tell("ink", state)""".takeIf { stylus },
         """drawn: stroke => tell("drawn", stroke)""".takeIf { stylus }
     ).joinToString()
@@ -546,6 +600,8 @@ internal class NotesPage(
             "frame" -> message.string("data")?.let(send)
 
             "close" -> lower()
+
+            "penSettings" -> if (shown && stylus && BooxPen.available) onPenSettings()
 
             "copy" -> message.string("data")?.let(::copy)
 
@@ -663,6 +719,7 @@ internal class NotesPage(
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
+        onPenSettings = {}
         onSend = { reply, _, _, _ -> reply.send("false") }
         onShare = {}
         onOpenUrl = {}

@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,18 +29,24 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -52,7 +61,6 @@ import com.kodosi.mobile.account.DeviceTrust
 import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.sessions.AgentKind
-import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -72,9 +80,7 @@ import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ScanCode
 import com.kodosi.mobile.ui.ScanCodeCard
-import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Still
-import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.Wordmark
 import com.kodosi.mobile.ui.canScanCodes
 import com.kodosi.mobile.ui.fade
@@ -113,11 +119,12 @@ fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit, notes:
                 label = "sign-in stage"
             ) { stage ->
                 when (stage) {
-                    SignInStage.Idle, SignInStage.SignedIn -> Welcome(account, failure = null, starting = false, notes)
-
-                    SignInStage.Starting -> Welcome(account, failure = null, starting = true, notes)
-
-                    is SignInStage.Failed -> Welcome(account, failure = stage.message, starting = false, notes)
+                    SignInStage.Idle, SignInStage.SignedIn, SignInStage.Starting, is SignInStage.Failed -> Welcome(
+                        account,
+                        failure = (stage as? SignInStage.Failed)?.message,
+                        starting = stage == SignInStage.Starting,
+                        notes
+                    )
 
                     SignInStage.AwaitingBrowser -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,17 +180,14 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean, 
                 Still { AgentMark(AgentKind.CLAUDE, 34.dp, activity = MarkActivity.WORKING) }
             }
             Feature(stringResource(R.string.feature_answer_title), stringResource(R.string.feature_answer_detail)) {
-                Box {
-                    AgentMark(AgentKind.CODEX, 34.dp)
-                    StatusSign(StatusForm.HAND, 11.dp, Modifier.align(Alignment.TopEnd).padding(start = 30.dp))
-                }
+                AgentMark(AgentKind.CODEX, 34.dp)
             }
             Feature(stringResource(R.string.feature_projects_title), stringResource(R.string.feature_projects_detail)) {
                 ProjectMark("kodosi-room", 34.dp)
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Unfolding(failure) { ErrorNote(it, Modifier.fillMaxWidth().padding(bottom = 12.dp)) }
+        val retry = remember { BringIntoViewRequester() }
+        Column(Modifier.bringIntoViewRequester(retry), horizontalAlignment = Alignment.CenterHorizontally) {
             KodosiButton(
                 stringResource(if (starting) R.string.opening_sign_in else R.string.sign_in),
                 onClick = account::signIn,
@@ -191,13 +195,28 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean, 
                 enabled = !starting,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(AppSymbol.LOCK, Modifier.size(12.dp), tint = colors.inkFaint, solid = true)
-                Spacer(Modifier.width(5.dp))
-                Text(stringResource(R.string.encrypted_end_to_end), style = KodosiType.caption, color = colors.inkFaint)
+            val twoLines = with(LocalDensity.current) { KodosiType.footnote.lineHeight.toDp() * 2 }
+            Box(Modifier.padding(top = 12.dp).heightIn(min = twoLines + 20.dp), Alignment.TopCenter) {
+                if (failure != null) {
+                    ErrorNote(failure, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                    LaunchedEffect(failure) {
+                        withFrameNanos {}
+                        retry.bringIntoView()
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(AppSymbol.LOCK, Modifier.size(12.dp), tint = colors.inkFaint, solid = true)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            stringResource(R.string.encrypted_end_to_end),
+                            style = KodosiType.caption,
+                            color = colors.inkFaint
+                        )
+                    }
+                }
             }
-            notes?.let { NotesKey(it, Modifier.padding(top = 12.dp)) }
         }
+        notes?.let { NotesKey(it) }
     }
 }
 

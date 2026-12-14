@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 data class Preferences(
     val appearance: String = "system",
     val appFont: String = "system",
+    val appTextIncrease: Int = 0,
     val epaper: String = "automatic",
     val booxFastPen: Boolean = false,
     val textSize: Int = 0,
@@ -35,6 +36,7 @@ class AppPreferences(context: Context) {
             Preferences(
                 saved.getString("appearance", "system").orEmpty(),
                 saved.getString("appFont", "system").orEmpty(),
+                saved.getInt("appTextIncrease", 0).coerceIn(0, 40),
                 saved.getString("epaper", "automatic").orEmpty(),
                 saved.getBoolean("booxFastPen", false),
                 saved.getInt("textSize", 0),
@@ -122,6 +124,7 @@ class AppPreferences(context: Context) {
         saved.edit {
             putString("appearance", next.appearance)
             putString("appFont", next.appFont)
+            putInt("appTextIncrease", next.appTextIncrease)
             putString("epaper", next.epaper)
             putBoolean("booxFastPen", next.booxFastPen)
             putInt("textSize", next.textSize)

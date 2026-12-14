@@ -490,7 +490,8 @@
     <string name="local_network_off_system">请在“设置”中为 Kodosi 打开“附近的设备”</string>
     <string name="permission_allow">允许</string>
     <string name="open_settings">打开设置</string>
-    <string name="size">大小</string>
+    <string name="app_text_size">应用文字大小</string>
+    <string name="terminal_text_size">终端文字大小</string>
     <string name="title">标题</string>
     <string name="summary">摘要</string>
     <string name="folder">文件夹</string>

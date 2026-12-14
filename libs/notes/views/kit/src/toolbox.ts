@@ -15,7 +15,13 @@ import {
   WIDTHS,
 } from "./pens";
 
+export interface PenSettings {
+  readonly label: string;
+  open(): void;
+}
+
 interface Hooks {
+  readonly penSettings?: PenSettings | undefined;
   changed(): void;
   painted(color: Color | undefined): boolean;
   paperChanged(paper: PaperKind): void;
@@ -212,6 +218,13 @@ export class Toolbox {
       this.body.append(key);
     }
 
+    const settings = hooks.penSettings;
+    if (settings) {
+      const key = button("tool pen-settings", settings.label);
+      key.setAttribute("aria-haspopup", "dialog");
+      key.addEventListener("click", () => settings.open());
+      this.body.append(key);
+    }
     this.body.append(make("span", "sep"));
 
     for (let i = 0; i < this.presets.length; i += 1) {

@@ -36,7 +36,7 @@ import {
   SelectionBubble,
   SlashMenu,
 } from "./toolbar";
-import { Toolbox } from "./toolbox";
+import { type PenSettings, Toolbox } from "./toolbox";
 import { Week } from "./week";
 
 export interface ImportedMarkdown {
@@ -48,6 +48,7 @@ export interface Host {
   readonly close?: (() => void) | undefined;
   copy(text: string): Promise<void>;
   readonly ink?: InkHost | undefined;
+  readonly penSettings?: PenSettings | undefined;
   readonly send?:
     | ((targetId: string, payload: SharePayload) => Promise<boolean> | boolean | void)
     | undefined;
@@ -288,6 +289,7 @@ export class Sheet {
     this.week = new Week({ picked: (day) => this.selectLeaf(`day:${day}`, this.fine.matches) });
 
     this.toolbox = new Toolbox({
+      penSettings: host.penSettings,
       changed: () => {
         this.editor.mode = this.toolbox.doing;
         this.editor.shapeKind = this.toolbox.shape;

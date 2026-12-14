@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
@@ -126,7 +127,10 @@ private fun ComputerDetail(model: AppModel, id: String, back: (() -> Unit)?, ter
             }
         }
         launch { launcher.checkUpdates() }
-        launch { launcher.watchTasks() }
+    }
+    LifecycleResumeEffect(launcher, online) {
+        val watching = if (online) scope.launch { launcher.watchTasks() } else null
+        onPauseOrDispose { watching?.cancel() }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PageHeader(device?.label.orEmpty(), back)

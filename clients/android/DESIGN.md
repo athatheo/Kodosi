@@ -51,7 +51,8 @@ and ergonomics:
   turn to paper and ink, with grays the panel shows without dithering and text dark enough for its
   fast black-and-white modes. Surfaces are flat, with outlines in place of shadows, bevels,
   gradients, and scrims, and floating ones such as dialogs and menus carry a heavier ink outline.
-  The compact bar stays open while a page scrolls. Terminals follow the app's light or dark rather
+  Buttons change fill or outline on press without shrinking. The compact bar stays open while
+  a page scrolls. Terminals follow the app's light or dark rather
   than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
   light, with reverse video and selections as solid ink. Automatic appearance means light, since a
   dark page ghosts more.

@@ -490,7 +490,8 @@
     <string name="local_network_off_system">설정에서 Kodosi의 “근처 기기”를 켜세요</string>
     <string name="permission_allow">허용</string>
     <string name="open_settings">설정 열기</string>
-    <string name="size">크기</string>
+    <string name="app_text_size">앱 글자 크기</string>
+    <string name="terminal_text_size">터미널 글자 크기</string>
     <string name="title">제목</string>
     <string name="summary">요약</string>
     <string name="folder">폴더</string>

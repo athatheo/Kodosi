@@ -173,11 +173,13 @@ its rail and has no More.
 On a phone, **Notes** is a place of the bar when it has a key there, and else a page from the
 list of the bar's last key that fills the screen until Back lowers it. On a tablet or another wide
 window it is a place of the rail. While nobody is signed in, a device that kept a notebook has a
-**Notes** key on the sign-in pages, which opens the notebook over them until Back lowers it. On a device with a pen, the app draws each of the pen's strokes
+**Notes** key on the sign-in pages, which opens the notebook over them until Back lowers it.
+On a device with a pen, the app draws each of the pen's strokes
 itself while the pen moves, so the ink keeps up with the pen, and a palm that rests on the screen
-while the pen is near does not scroll the page. The marker's see-through strokes stay with the page. On a BOOX, those strokes show in the panel's quick update, and the Fast
-pen setting lets the panel draw them itself instead, which is quicker still. It is off at first
-while it is tried on more BOOX models.
+while the pen is near does not scroll the page. The marker's see-through strokes stay with the page.
+BOOX readers use the panel's quick update for ink. On supported models, **Fast pen** lets the panel
+draw strokes as you write. This experimental option is off by default. The drawing tools and
+Settings open the same switch.
 
 ## E-paper displays
 
@@ -197,8 +199,11 @@ explains which battery settings let notifications arrive.
 **Machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
 and choose when it stays awake, with the agents on it. The page also opens from Settings.
 
-**Settings** covers linked devices, recovery key management, theme, the e-paper look, terminal
-font size, the keys of a phone's bar, whether session lists lead with the agent summary before the
+In Settings, **App text size** can enlarge Android's text size by 20% or 40%, including in Notes
+and the navigation rail. **Terminal text size** changes just the terminal.
+
+**Settings** also covers linked devices, recovery key management, theme, the e-paper look,
+the keys of a phone's bar, whether session lists lead with the agent summary before the
 session name, whether agents open in their terminal or their chat, keep-screen-on, document
 viewers, notifications, app lock, language, open-source licenses, legal/support links, sign-out,
 and account deletion. Where agents open applies to all your computers that are on, and Settings

@@ -55,6 +55,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         super.onAttachedToWindow()
         page.layer = this
         updatePrediction()
+        if (page.ink != null) inked()
     }
 
     override fun onDetachedFromWindow() {
@@ -121,8 +122,9 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
             cancelPen()
             hovering = false
             handBack()
-        } else if (BooxPen.drawsFor(this)) {
-            panelDraws(ink)
+        } else {
+            if (page.paper) shapes()
+            if (BooxPen.drawsFor(this)) panelDraws(ink)
         }
     }
 

@@ -145,12 +145,20 @@ fun KodosiButton(
 
         !enabled -> colors.lifted
 
+        pressed && colors.paper -> if (kind == ButtonKind.PRIMARY ||
+            kind == ButtonKind.DANGER
+        ) {
+            colors.ink
+        } else {
+            colors.well
+        }
+
         pressed -> lerp(fill, Color.Black, 0.08f)
 
         else -> fill
     }
     val scale by animateFloatAsState(
-        if (pressed) 0.97f else 1f,
+        if (pressed && !colors.paper) 0.97f else 1f,
         snappy(),
         label = "button press"
     )
@@ -305,7 +313,7 @@ private fun ComposerKey(
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.95f else 1f,
+        if (pressed && !colors.paper) 0.95f else 1f,
         snappy(),
         label = "composer key press"
     )
@@ -330,7 +338,11 @@ private fun ComposerKey(
                         Modifier.bezel(colors, shape, fill, quiet = quiet)
                     }
                 )
-                .border(1.5.dp, if (focused || ring) colors.accentStrong else Color.Transparent, shape),
+                .border(
+                    1.5.dp,
+                    if (focused || ring || (pressed && colors.paper)) colors.accentStrong else Color.Transparent,
+                    shape
+                ),
             contentAlignment = Alignment.Center,
             content = content
         )
@@ -511,12 +523,12 @@ fun KodosiCard(
     val focused by interaction.collectIsFocusedAsState()
     val lifted = onClick != null && (pressed || hovered || focused)
     val scale by animateFloatAsState(
-        if (pressed) 0.98f else 1f,
+        if (pressed && !colors.paper) 0.98f else 1f,
         snappy(),
         label = "card press"
     )
     val rise by animateFloatAsState(
-        if (lifted) -1f else 0f,
+        if (lifted && !colors.paper) -1f else 0f,
         snappy(),
         label = "card lift"
     )
@@ -528,7 +540,11 @@ fun KodosiCard(
         }.raised(
             colors,
             shape,
-            fill = if (lifted) colors.lifted else colors.raised,
+            fill = when {
+                pressed && colors.paper -> colors.well
+                lifted -> colors.lifted
+                else -> colors.raised
+            },
             elevation = if (lifted) Elevation.LIFTED else Elevation.RESTING
         ).border(1.5.dp, if (focused) colors.accent.copy(alpha = 0.55f) else Color.Transparent, shape)
             .clip(shape).then(

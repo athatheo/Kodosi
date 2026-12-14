@@ -504,7 +504,8 @@
     <string name="local_network_off_system">Attiva «Dispositivi nelle vicinanze» per Kodosi in Impostazioni</string>
     <string name="permission_allow">Consenti</string>
     <string name="open_settings">Apri Impostazioni</string>
-    <string name="size">Dimensione</string>
+    <string name="app_text_size">Dimensione testo dell\'app</string>
+    <string name="terminal_text_size">Dimensione testo del terminale</string>
     <string name="title">Titolo</string>
     <string name="summary">Riepilogo</string>
     <string name="folder">Cartella</string>

@@ -505,7 +505,8 @@
     <string name="local_network_off_system">Turn on nearby devices for Kodosi in Settings</string>
     <string name="permission_allow">Allow</string>
     <string name="open_settings">Open settings</string>
-    <string name="size">Size</string>
+    <string name="app_text_size">App text size</string>
+    <string name="terminal_text_size">Terminal text size</string>
     <string name="title">Title</string>
     <string name="summary">Summary</string>
     <string name="folder">Folder</string>

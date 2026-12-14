@@ -497,7 +497,8 @@
     <string name="local_network_off_system">Schalte „Geräte in der Nähe“ für Kodosi in den Einstellungen ein</string>
     <string name="permission_allow">Erlauben</string>
     <string name="open_settings">Einstellungen öffnen</string>
-    <string name="size">Größe</string>
+    <string name="app_text_size">Schriftgröße der App</string>
+    <string name="terminal_text_size">Schriftgröße im Terminal</string>
     <string name="title">Titel</string>
     <string name="summary">Zusammenfassung</string>
     <string name="folder">Ordner</string>

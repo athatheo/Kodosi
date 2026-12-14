@@ -14,8 +14,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.unit.Density
 import androidx.core.net.toUri
 import androidx.core.view.doOnAttach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,7 +79,11 @@ class MainActivity : ComponentActivity() {
                     view.windowInsetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
                 }
             }
-            CompositionLocalProvider(LocalEpaper provides epaper) {
+            val system = LocalDensity.current
+            val density = remember(system, preferences.appTextIncrease) {
+                Density(system.density, system.fontScale * (1f + preferences.appTextIncrease / 100f))
+            }
+            CompositionLocalProvider(LocalEpaper provides epaper, LocalDensity provides density) {
                 KodosiTheme(dark) {
                     if (epaper) {
                         ScreenRefresh { App(model, openSignIn = ::openSignIn) }

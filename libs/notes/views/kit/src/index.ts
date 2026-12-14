@@ -3,7 +3,7 @@ import type { ToView } from "@notes/contract";
 import { language, useLanguage } from "@notes/words";
 import type { PickedFile } from "./attachments";
 import type { SharePayload, ShareTarget } from "./share";
-import { type ImportedMarkdown, Sheet } from "./sheet";
+import { type Host, type ImportedMarkdown, Sheet } from "./sheet";
 
 type Theme = Readonly<Record<string, string>>;
 
@@ -17,6 +17,7 @@ export interface Options {
   copy?(text: string): void;
   ink?(state: string): void;
   drawn?(stroke: number): void;
+  penSettings?: Host["penSettings"];
   send?(targetId: string, payload: SharePayload): Promise<boolean> | boolean | void;
   share?(payload: SharePayload): void;
   pickFile?(): Promise<readonly PickedFile[] | undefined>;
@@ -70,6 +71,7 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     copy: async (text: string) =>
       options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
     ink: ink && drawn ? { ink, drawn } : undefined,
+    penSettings: options.penSettings,
     send: options.send,
     share: options.share,
     pickFile: options.pickFile,

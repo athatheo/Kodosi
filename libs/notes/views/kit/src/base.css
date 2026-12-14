@@ -3226,6 +3226,15 @@ svg {
     background-color 120ms ease;
 }
 
+.tool.pen-settings {
+  inline-size: auto;
+  min-block-size: 48px;
+  padding-inline: 0.625rem;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .tool svg {
   inline-size: 1rem;
   block-size: 1rem;

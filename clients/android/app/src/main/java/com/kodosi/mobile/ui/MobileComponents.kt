@@ -137,7 +137,7 @@ fun ActionIcon(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.9f else 1f,
+        if (pressed && !colors.paper) 0.9f else 1f,
         snappy(),
         label = "icon press"
     )

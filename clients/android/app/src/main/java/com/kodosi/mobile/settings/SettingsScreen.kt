@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
 import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.notes.BooxPen
+import com.kodosi.mobile.notes.FastPenSwitch
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.TerminalPreview
@@ -90,6 +92,7 @@ import com.kodosi.mobile.ui.canScanCodes
 import com.kodosi.mobile.ui.notificationSettingsIntent
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberRuntimePermission
+import java.text.NumberFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -342,10 +345,7 @@ internal fun SettingsScreen(
                 }
             }
             item {
-                TerminalPreview(preferences.textSize)
-            }
-            item {
-                ListGroup(title = stringResource(R.string.sessions)) {
+                ListGroup {
                     ListLine(stringResource(R.string.appearance), leading = {
                         IconTile(AppSymbol.APPEARANCE, TileTint.graphite)
                     }) {
@@ -377,6 +377,27 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(appFont = listOf("system", "kodosi")[index]) }
                         }
                     }
+                    ListLine(stringResource(R.string.app_text_size), leading = {
+                        IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)
+                    }) {
+                        val locale = LocalConfiguration.current.locales[0]
+                        val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }
+                        val increases = listOf(0, 20, 40)
+                        SegmentedPill(
+                            increases.map { increase ->
+                                SegmentOption(
+                                    if (increase == 0) {
+                                        stringResource(R.string.system_font)
+                                    } else {
+                                        "+${percent.format(increase / 100.0)}"
+                                    }
+                                )
+                            },
+                            increases.indexOf(preferences.appTextIncrease).coerceAtLeast(0)
+                        ) { index ->
+                            model.preferences.update { it.copy(appTextIncrease = increases[index]) }
+                        }
+                    }
                     ListLine(
                         stringResource(R.string.epaper_display),
                         subtitle = EpaperMaker.device?.takeIf { preferences.epaper == "automatic" }?.let {
@@ -399,16 +420,13 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
                         }
                     }
-                    if (BooxPen.available) {
-                        SwitchRow(
-                            stringResource(R.string.boox_fast_pen),
-                            preferences.booxFastPen,
-                            { on -> model.preferences.update { it.copy(booxFastPen = on) } },
-                            leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
-                            subtitle = stringResource(R.string.boox_fast_pen_description)
-                        )
-                    }
-                    ListLine(stringResource(R.string.size), leading = {
+                    if (BooxPen.available) FastPenSwitch(model.preferences, preferences.booxFastPen)
+                }
+            }
+            item { TerminalPreview(preferences.textSize) }
+            item {
+                ListGroup(title = stringResource(R.string.sessions)) {
+                    ListLine(stringResource(R.string.terminal_text_size), leading = {
                         IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)
                     }) {
                         SegmentedPill(

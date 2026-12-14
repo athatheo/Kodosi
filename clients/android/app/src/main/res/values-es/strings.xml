@@ -504,7 +504,8 @@
     <string name="local_network_off_system">Activa «Dispositivos cercanos» para Kodosi en Ajustes</string>
     <string name="permission_allow">Permitir</string>
     <string name="open_settings">Abrir Ajustes</string>
-    <string name="size">Tamaño</string>
+    <string name="app_text_size">Tamaño del texto de la app</string>
+    <string name="terminal_text_size">Tamaño del texto del terminal</string>
     <string name="title">Título</string>
     <string name="summary">Resumen</string>
     <string name="folder">Carpeta</string>

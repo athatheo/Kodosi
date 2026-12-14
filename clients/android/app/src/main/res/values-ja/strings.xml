@@ -490,7 +490,8 @@
     <string name="local_network_off_system">設定で Kodosi の「付近のデバイス」をオンにしてください</string>
     <string name="permission_allow">許可</string>
     <string name="open_settings">設定を開く</string>
-    <string name="size">サイズ</string>
+    <string name="app_text_size">アプリの文字サイズ</string>
+    <string name="terminal_text_size">ターミナルの文字サイズ</string>
     <string name="title">タイトル</string>
     <string name="summary">概要</string>
     <string name="folder">フォルダ</string>

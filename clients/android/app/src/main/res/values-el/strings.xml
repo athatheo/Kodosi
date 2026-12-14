@@ -497,7 +497,8 @@
     <string name="local_network_off_system">Ενεργοποιήστε την άδεια «Συσκευές σε κοντινή απόσταση» για το Kodosi στις Ρυθμίσεις</string>
     <string name="permission_allow">Να επιτρέπεται</string>
     <string name="open_settings">Άνοιγμα Ρυθμίσεων</string>
-    <string name="size">Μέγεθος</string>
+    <string name="app_text_size">Μέγεθος κειμένου εφαρμογής</string>
+    <string name="terminal_text_size">Μέγεθος κειμένου τερματικού</string>
     <string name="title">Τίτλος</string>
     <string name="summary">Σύνοψη</string>
     <string name="folder">Φάκελος</string>

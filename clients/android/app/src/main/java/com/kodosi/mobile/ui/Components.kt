@@ -155,7 +155,7 @@ fun Unfolding(message: String?, modifier: Modifier = Modifier, content: @Composa
 fun KodosiSpinner(modifier: Modifier = Modifier) {
     val colors = KodosiTheme.colors
     val sign = rememberSignNode()
-    if (reducedMotion()) SideEffect { sign.turn(0f) } else SpinnerSteps(sign)
+    if (signsMove()) SpinnerSteps(sign) else SideEffect { sign.turn(0f) }
     Spacer(
         modifier
             .size(14.dp)
