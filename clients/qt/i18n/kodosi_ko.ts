@@ -977,8 +977,8 @@
         <translation>승인 필요</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>허용</translation>
+        <source>Allow once</source>
+        <translation>한 번 허용</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -989,8 +989,8 @@
         <translation>항상 %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>이번 세션 · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>이 세션에서 %1 허용</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

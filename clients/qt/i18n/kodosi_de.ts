@@ -979,8 +979,8 @@
         <translation>Braucht deine Freigabe</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>Erlauben</translation>
+        <source>Allow once</source>
+        <translation>Einmal erlauben</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -991,8 +991,8 @@
         <translation>Immer %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>Diese Sitzung · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>%1 für diese Sitzung erlauben</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

@@ -979,8 +979,8 @@
         <translation>Approvazione richiesta</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>Consenti</translation>
+        <source>Allow once</source>
+        <translation>Consenti una volta</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -991,8 +991,8 @@
         <translation>Sempre %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>Questa sessione · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>Consenti %1 per questa sessione</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

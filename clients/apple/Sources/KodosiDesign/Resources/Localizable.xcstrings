@@ -3228,54 +3228,54 @@
         }
       }
     },
-    "Allow" : {
+    "Allow once" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erlauben"
+            "value" : "Einmal erlauben"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Να επιτρέπεται"
+            "value" : "Να επιτραπεί μία φορά"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permitir"
+            "value" : "Permitir una vez"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autoriser"
+            "value" : "Autoriser une fois"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Consenti"
+            "value" : "Consenti una volta"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "許可"
+            "value" : "1回だけ許可"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "허용"
+            "value" : "한 번 허용"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许"
+            "value" : "仅允许一次"
           }
         }
       }
@@ -17530,54 +17530,54 @@
         }
       }
     },
-    "This session · %@" : {
+    "Allow %@ for this session" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Sitzung · %@"
+            "value" : "%@ für diese Sitzung erlauben"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αυτή η συνεδρία · %@"
+            "value" : "Να επιτρέπεται το %@ για αυτή τη συνεδρία"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta sesión · %@"
+            "value" : "Permitir %@ en esta sesión"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette session · %@"
+            "value" : "Autoriser %@ pour cette session"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questa sessione · %@"
+            "value" : "Consenti %@ per questa sessione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このセッション · %@"
+            "value" : "このセッションで%@を許可"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이번 세션 · %@"
+            "value" : "이 세션에서 %@ 허용"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本次会话 · %@"
+            "value" : "本次会话允许 %@"
           }
         }
       }

@@ -120,12 +120,17 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                 addAll(outputs)
                 firstSource?.let { add(ChatRow(it.id, it.at, Kind.Sources(citations))) }
 
-                // A turn with multiple groups gets one total duration at the end.
                 var footer = end
                 if (groups == 1 && (reply >= 0 || !end.says)) {
                     val row = this[group]
-                    this[group] = row.copy(kind = (row.kind as Kind.Work).copy(ms = end.ms))
-                    footer = end.copy(ms = 0)
+                    val work = row.kind as Kind.Work
+                    if (work.items.any { it.body is ChatBody.Tool }) {
+                        this[group] = row.copy(kind = work.copy(ms = end.ms))
+                        footer = end.copy(ms = 0)
+                    } else if (reply == group + 1 && work.items.size == 1 && row.at > 0 && this[reply].at > row.at) {
+                        val elapsed = this[reply].at - row.at
+                        if (elapsed <= end.ms) this[group] = row.copy(kind = work.copy(ms = elapsed))
+                    }
                 }
                 if (reply < 0) {
                     if (close != null && end.says) add(ChatRow(close.id, close.at, Kind.Ended(end)))

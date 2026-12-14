@@ -261,10 +261,11 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
     }
     val helpersCount = remember(tools) { tools.count { it.kind == ChatToolKind.AGENT } }
     val stepCount = tools.size
+    val thoughtOnly = tools.isEmpty() && reasoning.isNotEmpty()
     val summary = when {
         asking -> stringResource(R.string.sign_question)
 
-        tools.isEmpty() && reasoning.isNotEmpty() -> stringResource(R.string.chat_thought)
+        thoughtOnly -> stringResource(R.string.chat_thought)
 
         decisions > 0 -> {
             val s = pluralStringResource(R.plurals.chat_steps, stepCount, stepCount)
@@ -334,7 +335,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
         val showRail = !hasChips || railOpen
         Unfolding(open) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasChips) {
+                if (hasChips && !thoughtOnly) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -428,7 +429,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
                     }
                 }
 
-                if (thoughtOpen && reasoning.isNotEmpty()) {
+                if ((thoughtOnly || thoughtOpen) && reasoning.isNotEmpty()) {
                     Box(
                         Modifier.fillMaxWidth()
                             .heightIn(max = 160.dp)

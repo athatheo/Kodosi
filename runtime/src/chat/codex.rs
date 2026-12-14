@@ -37,6 +37,7 @@ pub(super) struct Codex {
     selected: Option<u64>,
     turn: Option<Turn>,
     last_ended: Option<String>,
+    reverted_turns: VecDeque<String>,
     items: HashMap<String, String>,
     reverted_by: HashMap<String, ChatPerson>,
     summary_part: Option<(String, u64)>,
@@ -457,6 +458,7 @@ impl Codex {
         if self.thread.as_deref() != Some(id) {
             if let Some(before) = self.thread.replace(id.to_owned()) {
                 self.reset_transcript(chat, &before);
+                self.reverted_turns.clear();
                 self.reverted_by.clear();
                 self.default_mode = None;
                 chat.change_facts(|facts| {
@@ -596,11 +598,35 @@ impl Codex {
     fn accepts_turn(&self, id: &str) -> bool {
         id.is_empty()
             || (self.last_ended.as_deref() != Some(id)
+                && !self.reverted_turns.iter().any(|turn| turn == id)
                 && self
                     .turn
                     .as_ref()
                     .and_then(|turn| turn.id.as_deref())
                     .is_none_or(|current| current == id))
+    }
+
+    fn background_completion(&self, chat: &Chat, item: &Value) -> bool {
+        match text(item, "type") {
+            "subAgentActivity" => self
+                .children
+                .iter()
+                .any(|(id, _)| id == text(item, "agentThreadId")),
+            "commandExecution" => self
+                .items
+                .get(text(item, "id"))
+                .and_then(|id| chat.tool(id))
+                .is_some_and(|tool| {
+                    tool.in_background()
+                        || (tool.state == ToolState::Stopped && tool.kind == ToolKind::Command)
+                }),
+            DELEGATION => self
+                .items
+                .get(text(item, "id"))
+                .and_then(|id| chat.tool(id))
+                .is_some_and(|tool| matches!(tool.detail, Some(ToolDetail::Agent { .. }))),
+            _ => false,
+        }
     }
 
     fn note(&mut self, chat: &mut Chat, event: &Value, at: u64) -> Vec<String> {
@@ -629,10 +655,14 @@ impl Codex {
                 // Editing an earlier prompt replaces history under the same thread ID.
                 // Codex already restored its settings and kept the subscription.
                 let thread = text(params, "threadId");
-                let interrupted = self.turn.take().and_then(|turn| turn.id);
+                if let Some(turn) = self.turn.take() {
+                    self.reverted_turns.extend(turn.id);
+                    self.reverted_turns.extend(turn.root);
+                }
+                self.reverted_turns.extend(self.last_ended.take());
+                self.reverted_turns.retain_back(HISTORY);
                 self.keep_senders(chat);
                 self.reset_transcript(chat, thread);
-                self.last_ended = interrupted;
                 chat.change_facts(|facts| facts.context = None);
                 chat.push(
                     at,
@@ -728,7 +758,16 @@ impl Codex {
                 }
                 self.item(chat, &params["item"], at, false);
             }
-            "item/completed" if text(&params["item"], "type") != "plan" || current => {
+            "item/completed"
+                if current
+                    || (text(&params["item"], "type") == "agentMessage"
+                        && self
+                            .turn
+                            .as_ref()
+                            .is_some_and(|turn| turn.finishes_review(turn_id)))
+                    || (!self.reverted_turns.iter().any(|turn| turn == turn_id)
+                        && self.background_completion(chat, &params["item"])) =>
+            {
                 self.item(chat, &params["item"], at, true)
             }
             "item/reasoning/summaryTextDelta" if current => self.summary_delta(chat, params, at),

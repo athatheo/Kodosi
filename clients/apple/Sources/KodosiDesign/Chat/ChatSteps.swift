@@ -200,7 +200,8 @@ struct ChatWork: View {
         }
         let helpersCount = tools.count { $0.kind == .agent }
         let railEntries = TrailRailEntry.coalesce(items, folder: folder)
-        let hasChips = failedCount > 0 || !reasoningTexts.isEmpty || !changedFiles.isEmpty || helpersCount > 0
+        let thoughtOnly = tools.isEmpty && !reasoningTexts.isEmpty
+        let hasChips = !thoughtOnly && (failedCount > 0 || !reasoningTexts.isEmpty || !changedFiles.isEmpty || helpersCount > 0)
         let showRail = !hasChips || railOpen
 
         VStack(alignment: .leading, spacing: 6) {
@@ -216,7 +217,7 @@ struct ChatWork: View {
                         Text("Needs your answer", bundle: .module)
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.accent)
                             .lineLimit(1)
-                    } else if tools.isEmpty, !reasoningTexts.isEmpty {
+                    } else if thoughtOnly {
                         Text("Thought", bundle: .module)
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                             .lineLimit(1)
@@ -322,7 +323,7 @@ struct ChatWork: View {
                         }
                     }
 
-                    if thoughtOpen, !reasoningTexts.isEmpty {
+                    if thoughtOnly || thoughtOpen, !reasoningTexts.isEmpty {
                         ReasoningBox(texts: reasoningTexts)
                             .transition(.opacity)
                     }

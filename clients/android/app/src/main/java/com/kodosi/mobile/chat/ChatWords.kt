@@ -19,6 +19,7 @@ import com.kodosi.mobile.ui.AppSymbol
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.roundToLong
 
 internal object ChatWords {
     fun symbol(kind: ChatToolKind): AppSymbol = when (kind) {
@@ -158,7 +159,7 @@ internal object ChatWords {
     fun duration(ms: Long): String {
         val locale = locale()
         return remember(ms, locale) {
-            val seconds = ms / 1000
+            val seconds = (ms / 1000.0).roundToLong()
             val parts = listOfNotNull(
                 (seconds / 3600).takeIf { it > 0 }?.let { Measure(it, MeasureUnit.HOUR) },
                 (seconds / 60 % 60).takeIf { it > 0 }?.let { Measure(it, MeasureUnit.MINUTE) },

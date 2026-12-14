@@ -36,17 +36,19 @@ class ChatFrameTest {
             chat.receive(
                 """{"snapshot":{"destination":"$destination","revision":1,"state":"asking","facts":{},"items":[],"asks":[
                     {"id":"form","body":{"kind":"question","questions":[
-                        {"question":"$title","options":[]},{"question":"Route","options":[{"label":"Rail"}]}
+                        {"question":"$title","options":[]},{"question":"Route","optional":true,"options":[{"label":"Rail"}]}
                     ]}}
                 ]}}""".encodeToByteArray()
             )
             return chat.questions(requireNotNull(chat.view.value.question))
         }
         val draft = show()
-        draft.picked[1] = listOf("Rail")
         draft.fields[0]!!.setTextAndPlaceCursorAtEnd(" ")
         assertTrue(!draft.complete)
         draft.fields[0]!!.setTextAndPlaceCursorAtEnd(" Zürich 🚃 ")
+        assertTrue(draft.complete)
+        assertEquals(ChatAnswer.Answers(listOf(listOf("Zürich 🚃"), emptyList())), draft.answers())
+        draft.picked[1] = listOf("Rail")
         val restored = show()
         assertTrue(restored.complete)
         assertEquals(ChatAnswer.Answers(listOf(listOf("Zürich 🚃"), listOf("Rail"))), restored.answers())

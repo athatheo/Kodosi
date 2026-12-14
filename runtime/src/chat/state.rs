@@ -1132,7 +1132,13 @@ impl Chat {
     // A live reply, thought or plan is its own progress indicator. Keep
     // unrelated work visible even when the previous stream is still open.
     fn status(&self) -> Option<&ChatNow> {
-        if self.state != ChatState::Working || !self.asks.is_empty() {
+        if !self.asks.is_empty() {
+            return None;
+        }
+        if self.state == ChatState::Idle && self.queued.iter().any(|message| message.starting) {
+            return Some(&ChatNow::Waiting);
+        }
+        if self.state != ChatState::Working {
             return None;
         }
         let now = self.now.as_ref();

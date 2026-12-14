@@ -222,7 +222,7 @@ Item {
                     terminalLook: root.look
                     answer: "allow"
                     variant: KButton.Primary
-                    text: qsTr("Allow")
+                    text: qsTr("Allow once")
                     objectName: "chat.ask.allow"
                 }
                 AnswerKey {
@@ -237,7 +237,7 @@ Item {
                 AnswerKey {
                     id: always
 
-                    readonly property string label: root.ask.sessionOnly ? qsTr("This session · %1") : qsTr("Always %1")
+                    readonly property string label: root.ask.sessionOnly ? qsTr("Allow %1 for this session") : qsTr("Always %1")
                     readonly property var words: label.split("%1")
 
                     x: keys.together ? keys.width - width : 0
@@ -328,7 +328,8 @@ Item {
             readonly property var picked: root.chat.picks
             readonly property var sent: (root.chat.answers[root.ask.id] || {}).answers || null
             readonly property var questions: root.ask.questions || []
-            readonly property bool complete: questions.every((entry, index) => (picked[index] || []).some(value => value.trim().length > 0))
+            readonly property bool markRequired: questions.some(entry => entry.optional)
+            readonly property bool complete: questions.every((entry, index) => entry.optional || (picked[index] || []).some(value => value.trim().length > 0))
 
             function choose(label: string, index: int): void {
                 if (root.ask.direct) {
@@ -343,7 +344,7 @@ Item {
                     else
                         chosen.push(label)
                 } else {
-                    chosen = [label]
+                    chosen = questions[index].optional && chosen.includes(label) ? [] : [label]
                 }
                 root.chat.pick(root.ask.version, index, chosen)
             }
@@ -390,13 +391,14 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property var chosen: card.sent ? card.sent[index] || [] : card.picked[index] || []
+                            readonly property string label: modelData.question + (card.markRequired && !modelData.optional ? " *" : "")
 
                             width: list.width
                             spacing: 8
 
                             KReadOnlyText {
                                 width: parent.width
-                                text: asked.modelData.question
+                                text: asked.label
                                 color: root.look.ink
                                 selectionColor: root.look.accent
                             }
@@ -418,7 +420,7 @@ Item {
                                     enabled: !card.sent
                                     objectName: "chat.ask.field." + asked.index
                                     text: asked.chosen[0] || ""
-                                    Accessible.name: asked.modelData.question
+                                    Accessible.name: asked.label
                                     onTextEdited: root.chat.pick(root.ask.version, asked.index, [text])
                                     onActiveFocusChanged: reveal()
 

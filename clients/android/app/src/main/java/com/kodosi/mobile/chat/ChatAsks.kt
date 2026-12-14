@@ -308,7 +308,8 @@ private fun Questions(
     val colors = KodosiTheme.colors
     val haptics = LocalHapticFeedback.current
     val draft = remember(chat, view.chat?.destination, ask) { chat.questions(ask) }
-    val direct = questions.size == 1 && !questions[0].multiple
+    val direct = draft.direct
+    val markRequired = questions.any { it.optional }
     val sent = (view.answers[ask.id] as? ChatAnswer.Answers)?.answers
     val headers = questions.map { it.header }.filter { it.isNotEmpty() }.joinToString(" · ")
     val title = headers.ifEmpty { stringResource(R.string.sign_question) }
@@ -331,16 +332,17 @@ private fun Questions(
             questions.forEachIndexed { index, question ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val field = draft.fields[index]
+                    val label = if (markRequired && !question.optional) "${question.question} *" else question.question
                     if (field != null) {
                         KodosiField(
                             state = field,
-                            label = question.question,
+                            label = label,
                             enabled = sent == null,
                             lineLimits = TextFieldLineLimits.SingleLine
                         )
                     } else {
                         SelectionContainer {
-                            Text(question.question, style = KodosiType.callout, color = colors.ink)
+                            Text(label, style = KodosiType.callout, color = colors.ink)
                         }
                     }
                     if (question.options.isNotEmpty()) {
@@ -353,6 +355,7 @@ private fun Questions(
                             } else {
                                 val now = draft.picked[index].orEmpty()
                                 draft.picked[index] = when {
+                                    question.optional && it.label in now -> now - it.label
                                     !question.multiple -> listOf(it.label)
                                     it.label in now -> now - it.label
                                     else -> now + it.label

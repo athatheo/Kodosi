@@ -88,7 +88,7 @@ QString ChatWords::modeIcon(const QString& mode)
 
 QString ChatWords::duration(qint64 ms)
 {
-    const auto seconds = ms / 1000;
+    const auto seconds = ms / 1000 + (ms % 1000 >= 500 ? 1 : 0);
     QStringList parts;
     if (seconds >= 3600)
         parts.append(tr("%1h").arg(seconds / 3600));

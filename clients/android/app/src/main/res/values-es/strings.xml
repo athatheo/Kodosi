@@ -566,10 +566,10 @@
     <string name="chat">Chat</string>
     <string name="chat_message_agent">Mensaje a %1$s</string>
     <string name="chat_say_instead">O di qué hacer en su lugar</string>
-    <string name="chat_allow">Permitir</string>
+    <string name="chat_allow">Permitir una vez</string>
     <string name="chat_deny">Denegar</string>
     <string name="chat_always">Siempre %1$s</string>
-    <string name="chat_this_session">Esta sesión · %1$s</string>
+    <string name="chat_this_session">Permitir %1$s en esta sesión</string>
     <string name="chat_answer_terminal">Responder en la terminal</string>
     <string name="chat_keep_planning">Seguir planificando</string>
     <string name="chat_approve_ask">Aprobar y preguntar antes de cada cambio</string>

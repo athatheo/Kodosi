@@ -979,8 +979,8 @@
         <translation>Χρειάζεται την έγκρισή σας</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>Να επιτρέπεται</translation>
+        <source>Allow once</source>
+        <translation>Να επιτραπεί μία φορά</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -991,8 +991,8 @@
         <translation>Πάντα %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>Αυτή η συνεδρία · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>Να επιτρέπεται το %1 για αυτή τη συνεδρία</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

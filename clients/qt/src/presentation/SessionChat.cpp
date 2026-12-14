@@ -298,8 +298,15 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
         }
         auto footer = close;
         if (groups == 1 && (reply >= 0 || !close.says())) {
-            rows[group].durationMs = close.ms;
-            footer.ms = 0;
+            auto& trail = rows[group];
+            if (std::ranges::any_of(trail.work, [](const auto& item) { return kindOf(item) == QStringLiteral("tool"); })) {
+                trail.durationMs = close.ms;
+                footer.ms = 0;
+            } else if (reply == group + 1 && trail.work.size() == 1 && trail.at > 0 && rows.at(reply).at > trail.at) {
+                const auto elapsed = rows.at(reply).at - trail.at;
+                if (elapsed <= close.ms)
+                    trail.durationMs = elapsed;
+            }
         }
         if (reply < 0) {
             if (closing && close.says())
@@ -1526,11 +1533,13 @@ QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
                     { QStringLiteral("description"), text(option.toObject(), "description") } });
             shapedQuestions.append(QVariantMap { { QStringLiteral("question"), text(question, "question") },
                 { QStringLiteral("multiple"), question.value(QStringLiteral("multiple")).toBool() },
+                { QStringLiteral("optional"), question.value(QStringLiteral("optional")).toBool() },
                 { QStringLiteral("options"), options } });
         }
         shaped.insert({ { QStringLiteral("questions"), shapedQuestions },
             { QStringLiteral("topics"), topics.join(QStringLiteral(" · ")) },
             { QStringLiteral("direct"), questions.size() == 1
+                    && !questions.first().toObject().value(QStringLiteral("optional")).toBool()
                     && !questions.first().toObject().value(QStringLiteral("multiple")).toBool() } });
     } else if (kind == QStringLiteral("plan")) {
         QVariantList choices;

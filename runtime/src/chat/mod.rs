@@ -39,7 +39,9 @@ pub(crate) use acp::{Choices as AcpChoices, run as run_acp};
 #[cfg(feature = "host")]
 pub(crate) use claude::MODULE as CLAUDE_MODULE;
 #[cfg(feature = "host")]
-pub(crate) use copilot::EXTENSION as COPILOT_EXTENSION;
+pub(crate) use copilot::{
+    EXTENSION as COPILOT_EXTENSION, tool_succeeded as copilot_tool_succeeded,
+};
 #[cfg(feature = "host")]
 pub(crate) use link::{Links, SessionChat, report_shown};
 #[cfg(feature = "host")]
@@ -491,6 +493,8 @@ pub struct ChatQuestion {
     pub options: Vec<ChatOption>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub multiple: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

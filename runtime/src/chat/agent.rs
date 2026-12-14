@@ -363,6 +363,7 @@ pub(super) fn question(question: &Value, multiple: bool) -> ChatQuestion {
             })
             .collect(),
         multiple,
+        optional: false,
     }
 }
 

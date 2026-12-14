@@ -98,11 +98,12 @@ class ChatWriting internal constructor(text: String) {
 @Stable
 internal class QuestionDraft(private val questions: List<ChatQuestion>) {
     val picked = mutableStateMapOf<Int, List<String>>()
-    val fields = questions.map { if (questions.size > 1 && it.options.isEmpty()) TextFieldState() else null }
+    val direct = questions.size == 1 && !questions[0].multiple && !questions[0].optional
+    val fields = questions.map { if (!direct && it.options.isEmpty()) TextFieldState() else null }
 
     val complete: Boolean
         get() = questions.indices.all { index ->
-            fields[index]?.text?.isNotBlank() ?: !picked[index].isNullOrEmpty()
+            questions[index].optional || (fields[index]?.text?.isNotBlank() ?: !picked[index].isNullOrEmpty())
         }
 
     fun answers(): ChatAnswer.Answers = ChatAnswer.Answers(

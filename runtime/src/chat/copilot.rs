@@ -111,6 +111,9 @@ impl Copilot {
 
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let session = words(event, "session");
+        if let Some(handed) = self.handed.take() {
+            chat.return_unconfirmed(&handed.queued);
+        }
         if session.is_none() || session != self.session {
             chat.return_pending();
         }
@@ -685,7 +688,7 @@ impl Copilot {
             .filter(|shown| shown.at != 0)
             .and_then(|shown| at.checked_sub(shown.at));
         // A successful task receipt can mean the helper has just launched.
-        let success = data["success"] == true;
+        let success = tool_succeeded(data);
         if !success {
             self.helpers.retain(|_, helper| helper.item != item);
         }
@@ -817,20 +820,16 @@ impl Copilot {
         } else {
             return;
         };
-        let mut commands = if text(request, "kind") == "shell"
-            && request
-                .get("canOfferSessionApproval")
-                .and_then(Value::as_bool)
-                != Some(false)
-        {
-            list(request, "commands")
-                .map(|command| text(command, "identifier"))
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
+        let mut commands =
+            if text(request, "kind") == "shell" && request["canOfferSessionApproval"] == true {
+                list(request, "commands")
+                    .map(|command| text(command, "identifier"))
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
         let always = AskAlways::rule(commands.join(", "), true);
         if always.is_none() {
             commands.clear();
@@ -1224,9 +1223,7 @@ impl Agent for Copilot {
         self.linked = false;
         self.turn = None;
         self.now = None;
-        if let Some(handed) = self.handed.take()
-            && (handed.uncertain || self.stopping)
-        {
+        if let Some(handed) = self.handed.take() {
             chat.return_unconfirmed(&handed.queued);
         }
         self.stopping = false;
@@ -1444,6 +1441,13 @@ impl Agent for Copilot {
         }
         Some(json!({"do": "change", "n": self.sent, "text": line}))
     }
+}
+
+pub(crate) fn tool_succeeded(data: &Value) -> bool {
+    data["success"] == true
+        && data["shellExecution"]["exitCode"]
+            .as_i64()
+            .is_none_or(|code| code == 0)
 }
 
 fn credits(event: &Value) -> Option<ChatCredits> {

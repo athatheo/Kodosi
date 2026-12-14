@@ -109,13 +109,18 @@ struct ChatRow: Identifiable, Equatable {
                 rows.append(ChatRow(id: firstSource.id, kind: .sources(citations), at: firstSource.at))
             }
 
-            // A single group can show the duration. With several groups the
-            // elapsed time belongs to the turn, alongside the last reply.
             var footer = end
             if groups == 1, reply != nil || !end.says, case let .work(items, _) = rows[group].kind {
                 let row = rows[group]
-                rows[group] = ChatRow(id: row.id, kind: .work(items, ms: end.ms), at: row.at)
-                footer.ms = 0
+                if !items.tools.isEmpty {
+                    rows[group] = ChatRow(id: row.id, kind: .work(items, ms: end.ms), at: row.at)
+                    footer.ms = 0
+                } else if let reply, reply == group + 1, items.count == 1, row.at > 0, rows[reply].at > row.at {
+                    let elapsed = rows[reply].at - row.at
+                    if elapsed <= end.ms {
+                        rows[group] = ChatRow(id: row.id, kind: .work(items, ms: elapsed), at: row.at)
+                    }
+                }
             }
             guard let reply else {
                 if let close, end.says {

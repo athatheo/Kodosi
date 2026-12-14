@@ -175,6 +175,8 @@ function shaped(event, assets) {
   }
   if (event.type === 'tool.execution_complete') {
     const result = raw.result?.sensitivityLabel?.isEncrypted === true ? undefined : raw.result
+    const exitCode = raw.shellExecution?.exitCode
+    if (Number.isSafeInteger(exitCode)) data.shellExecution = { exitCode }
     if (result) {
       data.result = {}
       for (const key of ['content', 'detailedContent']) {

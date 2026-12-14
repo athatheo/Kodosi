@@ -130,7 +130,7 @@ private struct ChatPermission: View {
 
     @ContentBuilder
     private var decisions: some View {
-        AnswerKey(chat: chat, ask: ask, answer: .allow, kind: .primary, label: Text("Allow", bundle: .module))
+        AnswerKey(chat: chat, ask: ask, answer: .allow, kind: .primary, label: Text("Allow once", bundle: .module))
             .accessibilityIdentifier("chat.ask.allow")
         AnswerKey(chat: chat, ask: ask, answer: .deny(nil), kind: .secondary, label: Text("Deny", bundle: .module))
             .accessibilityIdentifier("chat.ask.deny")
@@ -142,7 +142,7 @@ private struct ChatPermission: View {
             let offer = label(for: always.target)
             let offered = Text(verbatim: offer.text).monospaced(offer.code).foregroundStyle(theme.colors.inkMuted)
             let label = always.session
-                ? Text("This session · \(offered)", bundle: .module)
+                ? Text("Allow \(offered) for this session", bundle: .module)
                 : Text("Always \(offered)", bundle: .module)
             AnswerKey(chat: chat, ask: ask, answer: .always, kind: .secondary, label: label)
                 .help(label)
@@ -169,7 +169,7 @@ private struct ChatQuestions: View {
     }
 
     private var direct: Bool {
-        questions.count == 1 && !questions[0].multiple
+        questions.count == 1 && !questions[0].multiple && !questions[0].optional
     }
 
     private var sent: [[String]]? {
@@ -214,8 +214,9 @@ private struct ChatQuestions: View {
         let sent = sent
         ForEach(questions.indices, id: \.self) { index in
             let question = questions[index]
+            let label = !question.optional && questions.contains(where: \.optional) ? question.question + " *" : question.question
             VStack(alignment: .leading, spacing: 8) {
-                Text(question.question).appTextStyle(.body).foregroundStyle(theme.colors.ink).textSelection(.enabled)
+                Text(verbatim: label).appTextStyle(.body).foregroundStyle(theme.colors.ink).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if !question.options.isEmpty {
                     ChatOptions(question: question, chosen: sent.map { index < $0.count ? $0[index] : [] } ?? picked[index] ?? [],
@@ -227,7 +228,7 @@ private struct ChatQuestions: View {
                     )) { EmptyView() }
                         .textFieldStyle(WellTextFieldStyle())
                         .disabled(sent != nil)
-                        .accessibilityLabel(Text(verbatim: question.question))
+                        .accessibilityLabel(Text(verbatim: label))
                         .accessibilityIdentifier("chat.ask.field.\(index)")
                 }
             }
@@ -240,7 +241,7 @@ private struct ChatQuestions: View {
             Button { send() } label: { Text("Send", bundle: .module) }
                 .buttonStyle(.kodosi(.primary, size: .small))
                 .disabled(!chat.canWrite || sent != nil || questions.indices.contains { index in
-                    (picked[index] ?? []).allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    !questions[index].optional && (picked[index] ?? []).allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 })
                 .accessibilityIdentifier("chat.ask.send")
         }
@@ -259,7 +260,7 @@ private struct ChatQuestions: View {
                 chosen.append(label)
             }
         } else {
-            chosen = [label]
+            chosen = questions[index].optional && chosen.contains(label) ? [] : [label]
         }
         withAnimation(theme.motion.snappy) { chat.pick(chosen, at: index, for: ask) }
     }

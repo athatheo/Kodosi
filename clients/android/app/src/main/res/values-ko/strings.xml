@@ -548,10 +548,10 @@
     <string name="chat">채팅</string>
     <string name="chat_message_agent">%1$s에 메시지</string>
     <string name="chat_say_instead">또는 대신 할 일을 알려 주세요</string>
-    <string name="chat_allow">허용</string>
+    <string name="chat_allow">한 번 허용</string>
     <string name="chat_deny">거부</string>
     <string name="chat_always">항상 %1$s</string>
-    <string name="chat_this_session">이번 세션 · %1$s</string>
+    <string name="chat_this_session">이 세션에서 %1$s 허용</string>
     <string name="chat_answer_terminal">터미널에서 답변</string>
     <string name="chat_keep_planning">계속 계획하기</string>
     <string name="chat_approve_ask">승인하고 변경마다 묻기</string>

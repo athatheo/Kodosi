@@ -845,7 +845,7 @@ impl Copilot {
                 if id.is_empty() {
                     return Vec::new();
                 }
-                let failed = data.get("success").and_then(Value::as_bool) != Some(true);
+                let failed = !crate::chat::copilot_tool_succeeded(data);
                 let result = data.get("result").unwrap_or(&Value::Null);
                 let output = non_empty(result, "detailedContent")
                     .or_else(|| non_empty(result, "content"))

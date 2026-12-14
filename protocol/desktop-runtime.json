@@ -326,6 +326,9 @@
                                                     "multiple": {
                                                       "type": "boolean"
                                                     },
+                                                    "optional": {
+                                                      "type": "boolean"
+                                                    },
                                                     "options": {
                                                       "items": {
                                                         "additionalProperties": false,
@@ -636,6 +639,9 @@
                                       "type": "string"
                                     },
                                     "multiple": {
+                                      "type": "boolean"
+                                    },
+                                    "optional": {
                                       "type": "boolean"
                                     },
                                     "options": {
@@ -1621,6 +1627,9 @@
                                                       "type": "string"
                                                     },
                                                     "multiple": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "optional": {
                                                       "type": "boolean"
                                                     },
                                                     "options": {
@@ -2980,6 +2989,9 @@
                                                               "multiple": {
                                                                 "type": "boolean"
                                                               },
+                                                              "optional": {
+                                                                "type": "boolean"
+                                                              },
                                                               "options": {
                                                                 "items": {
                                                                   "additionalProperties": false,
@@ -3940,6 +3952,9 @@
                                                             "multiple": {
                                                               "type": "boolean"
                                                             },
+                                                            "optional": {
+                                                              "type": "boolean"
+                                                            },
                                                             "options": {
                                                               "items": {
                                                                 "additionalProperties": false,
@@ -4821,6 +4836,9 @@
                                                               "multiple": {
                                                                 "type": "boolean"
                                                               },
+                                                              "optional": {
+                                                                "type": "boolean"
+                                                              },
                                                               "options": {
                                                                 "items": {
                                                                   "additionalProperties": false,
@@ -5131,6 +5149,9 @@
                                                 "type": "string"
                                               },
                                               "multiple": {
+                                                "type": "boolean"
+                                              },
+                                              "optional": {
                                                 "type": "boolean"
                                               },
                                               "options": {

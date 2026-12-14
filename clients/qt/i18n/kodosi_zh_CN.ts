@@ -977,8 +977,8 @@
         <translation>需要你的批准</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>允许</translation>
+        <source>Allow once</source>
+        <translation>仅允许一次</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -989,8 +989,8 @@
         <translation>始终 %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>本次会话 · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>本次会话允许 %1</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

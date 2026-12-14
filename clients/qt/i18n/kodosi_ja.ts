@@ -977,8 +977,8 @@
         <translation>承認が必要</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>許可</translation>
+        <source>Allow once</source>
+        <translation>1回だけ許可</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -989,8 +989,8 @@
         <translation>常に %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>このセッション · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>このセッションで%1を許可</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

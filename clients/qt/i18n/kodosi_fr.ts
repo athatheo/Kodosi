@@ -979,8 +979,8 @@
         <translation>Approbation requise</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <translation>Autoriser</translation>
+        <source>Allow once</source>
+        <translation>Autoriser une fois</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -991,8 +991,8 @@
         <translation>Toujours %1</translation>
     </message>
     <message>
-        <source>This session · %1</source>
-        <translation>Cette session · %1</translation>
+        <source>Allow %1 for this session</source>
+        <translation>Autoriser %1 pour cette session</translation>
     </message>
     <message>
         <source>Answer in terminal</source>

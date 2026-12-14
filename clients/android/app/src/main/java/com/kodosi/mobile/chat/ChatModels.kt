@@ -580,7 +580,8 @@ data class ChatQuestion(
     val question: String,
     val header: String = "",
     val options: List<ChatOption>,
-    val multiple: Boolean = false
+    val multiple: Boolean = false,
+    val optional: Boolean = false
 )
 
 @Serializable

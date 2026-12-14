@@ -5,9 +5,10 @@ public struct ChatQuestion: Decodable, Equatable, Sendable {
     public let header: String
     public let options: [ChatOption]
     public let multiple: Bool
+    public let optional: Bool
 
     private enum Key: String, CodingKey {
-        case question, header, options, multiple
+        case question, header, options, multiple, optional
     }
 
     public init(from decoder: any Decoder) throws {
@@ -16,6 +17,7 @@ public struct ChatQuestion: Decodable, Equatable, Sendable {
         header = try fields.decodeIfPresent(String.self, forKey: .header) ?? ""
         options = try fields.decode([ChatOption].self, forKey: .options)
         multiple = try fields.decodeIfPresent(Bool.self, forKey: .multiple) ?? false
+        optional = try fields.decodeIfPresent(Bool.self, forKey: .optional) ?? false
     }
 }
 

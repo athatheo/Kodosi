@@ -557,10 +557,10 @@
     <string name="chat">Συνομιλία</string>
     <string name="chat_message_agent">Μήνυμα στο %1$s</string>
     <string name="chat_say_instead">Ή πείτε τι να γίνει αντί γι’ αυτό</string>
-    <string name="chat_allow">Να επιτρέπεται</string>
+    <string name="chat_allow">Να επιτραπεί μία φορά</string>
     <string name="chat_deny">Απόρριψη</string>
     <string name="chat_always">Πάντα %1$s</string>
-    <string name="chat_this_session">Αυτή η συνεδρία · %1$s</string>
+    <string name="chat_this_session">Να επιτρέπεται το %1$s για αυτή τη συνεδρία</string>
     <string name="chat_answer_terminal">Απάντηση στο τερματικό</string>
     <string name="chat_keep_planning">Συνέχιση σχεδιασμού</string>
     <string name="chat_approve_ask">Έγκριση, με ερώτηση πριν από κάθε αλλαγή</string>

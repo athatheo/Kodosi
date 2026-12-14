@@ -499,6 +499,68 @@ fn codex_note(play: &mut Play, method: &str, mut params: Value) {
 }
 
 #[test]
+fn codex_ignores_items_from_a_reverted_turn_after_history_arrives() {
+    let mut play = Play::codex(&[], &[]);
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"old"}}));
+    codex_note(&mut play, "thread/reverted", json!({}));
+    let calls = play.agent.commands(&mut play.chat);
+    play.take(&json!({"k":"reply","tag":calls[0]["tag"],"r":{"data":[]}}));
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({
+            "turnId":"old","item":{"id":"old-output","type":"agentMessage","text":"earlier draft"}
+        }),
+    );
+    assert!(play.answers().is_empty());
+    codex_note(&mut play, "turn/started", json!({"turn":{"id":"new"}}));
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"new","status":"completed"}}),
+    );
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({
+            "turnId":"old","item":{"id":"late","type":"agentMessage","text":"earlier draft"}
+        }),
+    );
+    assert!(play.answers().is_empty());
+}
+
+#[test]
+fn copilot_does_not_resubmit_an_acknowledged_prompt_when_the_echo_was_lost() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    let hello = json!({"k":"hello","agent":"copilot","session":"same"});
+    play.take(&hello);
+    play.chat
+        .queue("Count chairs".to_owned(), None, Vec::new())
+        .unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    assert_eq!(commands[0]["do"], "prompt");
+    play.take(&json!({"k":"did","n":commands[0]["n"]}));
+    play.agent.lost(&mut play.chat);
+    play.agent.relinked(&mut play.chat);
+    play.take(&hello);
+    play.take(&json!({"k":"history","more":false,"events":[
+        {"id":"logged","type":"user.message","data":{"content":"Count chairs"}}
+    ]}));
+    assert_eq!(play.people(), ["Count chairs"]);
+    assert!(play.view.queued[0].refused.is_some());
+    assert!(
+        play.agent
+            .commands(&mut play.chat)
+            .iter()
+            .all(|call| call["do"] != "prompt")
+    );
+    play.chat
+        .queue("Count chairs".to_owned(), None, Vec::new())
+        .unwrap();
+    assert_eq!(play.agent.commands(&mut play.chat)[0]["do"], "prompt");
+}
+
+#[test]
 fn reconnecting_only_keeps_messages_for_the_same_conversation() {
     for name in ["claude", "copilot", "codex", "antigravity"] {
         for resume in ["first", "second"] {
@@ -3228,6 +3290,24 @@ async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_sess
 }
 
 #[test]
+fn copilot_does_not_infer_repeat_consent_from_the_command_name() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"a","toolName":"bash","arguments":{"command":"ls"}
+    }}));
+    play.take(&json!({"k":"ask","ask":"once","request":{
+        "kind":"shell","toolCallId":"a","commands":[{"identifier":"ls"}]
+    }}));
+    let ask = &play.view.asks[0];
+    assert_eq!(play.chat.provider_ask(&ask.id, &ChatAnswer::Always), None);
+    assert_eq!(
+        play.agent
+            .decision(&mut play.chat, "once", &ChatAnswer::Allow, None),
+        Some(json!({"kind":"approve-once"}))
+    );
+}
+
+#[test]
 fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_nothing() {
     let play = Play::copilot(copilot!("always"), &[ChatAnswer::Always]);
 
@@ -3654,6 +3734,52 @@ fn with_form(schema: &Value) -> [Play; 2] {
 }
 
 #[test]
+fn provider_forms_can_omit_an_optional_comment_but_not_the_required_city() {
+    let schema = json!({"required":["city"],"properties":{
+        "city":{"type":"string","title":"City"},
+        "comment":{"type":"string","title":"Comment"}
+    }});
+    for mut play in with_form(&schema) {
+        let AskBody::Question { questions } = &play.view.asks[0].body else {
+            panic!("a question")
+        };
+        assert!(!questions[0].optional && questions[1].optional);
+        let answer = |a: &str, b: &str| ChatAnswer::Answers {
+            answers: vec![vec![a.to_owned()], vec![b.to_owned()]],
+        };
+        assert_eq!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &answer("Paris", ""), None),
+            Some(json!({"action":"accept","content":{"city":"Paris"}}))
+        );
+        assert!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &answer("", "note"), None)
+                .is_none()
+        );
+        let typed = ChatAnswer::Deny {
+            text: Some("Actually skip this".into()),
+        };
+        assert_eq!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &typed, None),
+            Some(json!({"action":"decline"}))
+        );
+        assert_eq!(play.chat.queued().len(), 1);
+    }
+    for mut play in with_form(&json!({"properties":{"rail":{"type":"boolean"}}})) {
+        let empty = ChatAnswer::Answers {
+            answers: vec![vec![]],
+        };
+        assert_eq!(
+            play.agent
+                .decision(&mut play.chat, "squestion", &empty, None),
+            Some(json!({"action":"accept","content":{}}))
+        );
+    }
+}
+
+#[test]
 fn provider_forms_keep_typed_text_and_numbers_and_distinguish_declines() {
     for (kind, typed, value) in [
         ("string", " Montréal 🚃 ", json!("Montréal 🚃")),
@@ -3792,7 +3918,7 @@ fn provider_forms_respect_input_bounds_and_boolean_values() {
 
 #[test]
 fn provider_forms_require_all_fields_and_send_each_under_its_own_key() {
-    let schema = json!({"properties":{
+    let schema = json!({"required":["city","route","travellers"],"properties":{
         "city":{"title":"Destination","type":"string"},
         "route":{"title":"Route","type":"string","enum":["Rail","Air"]},
         "travellers":{"title":"Travellers","type":"integer","minimum":1}
@@ -3881,6 +4007,8 @@ fn form_instructions_stay_in_order_and_leave_the_card_open_if_there_is_no_room()
 fn provider_forms_never_ask_a_blank_question_or_offer_a_partial_form() {
     for schema in [
         json!({}),
+        json!({"required":["unknown"],"properties":{"city":{"type":"string"}}}),
+        json!({"required":"city","properties":{"city":{"type":"string"}}}),
         json!({"properties":{"nested":{"type":"object","title":"Not a field"}}}),
         json!({"properties":{"route":{"type":"string","oneOf":[{"title":"Same","const":"one"},{"title":"Same","const":"two"}]}}}),
         json!({"properties":{"route":{"type":"string","enum":(0..=MOST_OPTIONS).map(|n| n.to_string()).collect::<Vec<_>>()}}}),
@@ -4787,6 +4915,31 @@ async fn a_viewer_that_cannot_receive_an_acknowledgement_does_not_send_a_message
 }
 
 #[test]
+fn copilot_reports_the_shell_exit_even_when_the_tool_delivered_its_result() {
+    let mut play = Play::copilot("", &[]);
+    play.take(&json!({"k":"event","type":"assistant.turn_start","data":{}}));
+    for (call, code) in [("missing", 1), ("retry", 0)] {
+        play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+            "toolCallId":call,"toolName":"bash","arguments":{"command":"ls reading"}
+        }}));
+        play.take(
+            &json!({"k":"event","type":"tool.execution_complete","data":{
+                "toolCallId":call,"success":true,"shellExecution":{"exitCode":code},
+                "result":{"content":"command output"}
+            }}),
+        );
+    }
+    play.take(&json!({"k":"event","type":"session.idle"}));
+    assert_eq!(play.tools()[0].state, ToolState::Failed);
+    assert_eq!(play.tools()[1].state, ToolState::Done);
+    assert_eq!(play.ends(), [TurnEnd::Done]);
+    assert_eq!(
+        transcript(&play.view, &[]).as_deref(),
+        Some("  ran ls reading (failed)\n  ran ls reading")
+    );
+}
+
+#[test]
 fn copilot_shell_output_is_incremental_and_stops_after_the_final_result() {
     let mut play = Play::copilot("", &[]);
     play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"work"}}));
@@ -5293,10 +5446,13 @@ fn copilot_marks_initial_prompt_starting_and_keeps_its_id_when_echoed() {
         play.view.queued[0].starting,
         "idle prompt must render in thread without flashing queued"
     );
+    assert_eq!(play.view.now, Some(ChatNow::Waiting));
+    assert!(!play.chat.can_stop(play.view.revision));
 
     play.take(&json!({"k": "event", "t": 1, "type": "user.message", "data": {"content": "hello"}}));
     play.follow();
     assert!(play.view.queued.is_empty());
+    assert_eq!(play.view.now, Some(ChatNow::Thinking));
     assert_eq!(
         play.view.items.last().map(|item| item.id.as_str()),
         Some(queued.as_str())
@@ -5323,6 +5479,7 @@ fn refused_starting_prompt_clears_given_so_it_remains_removable() {
     assert!(!play.view.queued[0].starting);
     assert_eq!(play.view.queued[0].given, None);
     assert_eq!(play.view.queued[0].refused.as_deref(), Some("rate limited"));
+    assert_eq!(play.view.now, None);
 
     let mut lost_play = Play::new(Box::new(Copilot::default()));
     lost_play.more(copilot!("start"), &[]);

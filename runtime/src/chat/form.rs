@@ -14,6 +14,7 @@ pub(super) struct Form(Vec<Field>);
 
 struct Field {
     name: String,
+    optional: bool,
     other: Option<String>,
     kind: Kind,
 }
@@ -44,9 +45,8 @@ impl Form {
         if request.get("mode").is_some_and(|mode| mode != "form") || request.get("url").is_some() {
             return None;
         }
-        let properties = request
-            .pointer("/requestedSchema/properties")?
-            .as_object()?;
+        let schema = request.get("requestedSchema")?;
+        let properties = schema.get("properties")?.as_object()?;
         if properties.is_empty() || properties.len() > MOST_QUESTIONS * 2 {
             return None;
         }
@@ -66,10 +66,21 @@ impl Form {
         if keys.is_empty() || keys.len() > MOST_QUESTIONS {
             return None;
         }
+        let mut required = Vec::new();
+        if let Some(names) = schema.get("required") {
+            for name in names.as_array()? {
+                let name = name.as_str()?;
+                if !keys.iter().any(|key| *key == name) || required.contains(&name) {
+                    return None;
+                }
+                required.push(name);
+            }
+        }
         let mut fields = Vec::new();
         let mut questions = Vec::new();
         let message = text(request, "message").trim();
         for &name in &keys {
+            let optional = !required.contains(&name.as_str());
             let schema = &properties[name];
             let kind = Kind::read(schema)?;
             let mut options = Vec::new();
@@ -121,9 +132,11 @@ impl Form {
                 question: start_of(question, MOST_TARGET * 2).to_owned(),
                 options,
                 multiple,
+                optional,
             });
             fields.push(Field {
                 name: name.clone(),
+                optional,
                 kind,
                 other,
             });
@@ -141,8 +154,6 @@ impl Form {
         match answer {
             ChatAnswer::Deny { text: None } => return Some(json!({"action":"decline"})),
             ChatAnswer::Deny { text: Some(words) } => {
-                // The composer answers one open field. On cards with several
-                // questions or fixed choices it can give a different instruction.
                 if let [field] = self.0.as_slice()
                     && field.takes_text(words)
                 {
@@ -254,13 +265,17 @@ impl Field {
     fn takes_text(&self, words: &str) -> bool {
         match &self.kind {
             Kind::Choice { options, .. } => {
-                self.other.is_some() || options.iter().any(|(label, _)| label == words.trim())
+                (self.optional && self.other.is_some())
+                    || options.iter().any(|(label, _)| label == words.trim())
             }
             Kind::Text(_) | Kind::Number { .. } => true,
         }
     }
 
     fn answer(&self, given: &[String], content: &mut Map<String, Value>) -> Option<()> {
+        if self.optional && given.iter().all(|word| word.trim().is_empty()) {
+            return Some(());
+        }
         let first = given.first()?.trim();
         if first.is_empty()
             || given.len() > 1 && !matches!(self.kind, Kind::Choice { multiple: true, .. })
@@ -297,7 +312,7 @@ impl Field {
                 for label in given {
                     let label = label.trim();
                     let Some((_, value)) = options.iter().find(|(name, _)| name == label) else {
-                        if given.len() != 1 {
+                        if given.len() != 1 || !self.optional {
                             return None;
                         }
                         content.insert(self.other.clone()?, Value::String(label.to_owned()));
