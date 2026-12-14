@@ -578,18 +578,25 @@ impl Copilot {
     fn message(&mut self, chat: &mut Chat, data: &Value, at: u64) {
         let id = text(data, "messageId");
         let said = text(data, "content");
-        match (self.items.get(id), said.is_empty()) {
-            (Some(item), _) if !matches!(chat.body(item), Some(ChatBody::Text { .. })) => return,
-            (_, true) => retract(&mut self.items, chat, id),
-            (Some(item), false) => chat.put(item, answer(said, false)),
-            (None, false) => {
-                let item = chat.push(at, answer(said, false));
-                remember(&mut self.items, chat, id, item);
+        let empty = said.trim().is_empty();
+        if let Some(item) = self.items.get(id) {
+            let Some(ChatBody::Text { text, .. }) = chat.body(item) else {
+                return;
+            };
+            if !empty {
+                chat.put(item, answer(said, false));
+            } else if text.trim().is_empty() {
+                chat.remove(item);
+            } else {
+                chat.finish_text(item);
             }
+        } else if empty {
+            retract(&mut self.items, chat, id);
+        } else {
+            let item = chat.push(at, answer(said, false));
+            remember(&mut self.items, chat, id, item);
         }
-        if !said.is_empty()
-            && let Some(item) = self.items.get(id)
-        {
+        if let Some(item) = self.items.get(id) {
             chat.set_sources(item, at, sources(list(data, "sources")));
         }
         if matches!(self.now, Some(ChatNow::Writing | ChatNow::Retrying)) {

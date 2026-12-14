@@ -2360,6 +2360,41 @@ fn copilot_context_readings_belong_to_the_current_model_and_conversation() {
 }
 
 #[test]
+fn copilot_keeps_a_streamed_reply_when_the_final_event_has_no_text() {
+    for closing in [
+        json!({"messageId":"a","content":""}),
+        json!({"messageId":"a"}),
+        json!({"messageId":"a","content":"\n "}),
+    ] {
+        let mut play = Play::copilot("", &[]);
+        play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"t"}}));
+        play.take(&json!({"k":"event","type":"assistant.message_delta",
+            "data":{"messageId":"a","deltaContent":"I found the source."}}));
+        let id = play.view.items[0].id.clone();
+        play.take(&json!({"k":"event","type":"assistant.message","data":closing}));
+        assert_eq!(play.answers(), ["I found the source."]);
+        play.take(&json!({"k":"event","type":"assistant.message_delta",
+            "data":{"messageId":"a","deltaContent":"Late."}}));
+        play.take(&json!({"k":"event","type":"assistant.reasoning_delta",
+            "data":{"reasoningId":"a","deltaContent":"Checking."}}));
+        assert_eq!(play.answers(), ["I found the source."]);
+        assert_eq!(play.view.items[0].id, id);
+        assert!(matches!(
+            play.view.items[0].body,
+            ChatBody::Text { live: false, .. }
+        ));
+        play.take(&json!({"k":"event","type":"assistant.message",
+            "data":{"messageId":"tool","content":""}}));
+        play.take(&json!({"k":"event","type":"assistant.message_delta",
+            "data":{"messageId":"tool","deltaContent":"Late."}}));
+        play.take(&json!({"k":"event","type":"assistant.message",
+            "data":{"messageId":"b","content":"Done."}}));
+        play.take(&json!({"k":"event","type":"session.idle"}));
+        assert_eq!(play.answers(), ["I found the source.", "Done."]);
+    }
+}
+
+#[test]
 fn copilot_finishing_one_reply_keeps_the_other_one_writing() {
     let mut play = Play::copilot("", &[]);
     play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"run"}}));
@@ -2446,6 +2481,10 @@ fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     send(
         "assistant.message_delta",
         json!({"messageId":"partial","deltaContent":"Unfinished"}),
+    );
+    send(
+        "assistant.message",
+        json!({"messageId":"partial","content":""}),
     );
     let wait = |id| {
         json!({"k":"event","type":"assistant.service_tier_wait","data":{
