@@ -125,7 +125,11 @@ impl Adapter {
 
     pub(super) fn ended(&mut self) -> Option<Event> {
         match self {
-            Self::Claude(_) | Self::Copilot(_) => None,
+            Self::Claude(claude) => claude.problem.take().map(|message| Event::TurnEnd {
+                failed: true,
+                message: Some(message),
+            }),
+            Self::Copilot(_) => None,
             Self::Codex(codex) => codex.ended(),
         }
     }
@@ -151,6 +155,7 @@ struct Block {
 #[derive(Default)]
 pub(super) struct Claude {
     message: Option<String>,
+    problem: Option<String>,
     open: Vec<Block>,
     finished: u64,
 }
@@ -218,6 +223,12 @@ impl Claude {
                     .collect()
             }
             Some("stream_event") => self.stream(value.get("event").unwrap_or_default()),
+            Some("assistant") if value["is_api_error_message"] == true => {
+                let problem = plain(value.pointer("/message/content"));
+                self.problem = (!problem.trim().is_empty())
+                    .then(|| super::conversation::clip(problem.trim(), 2000));
+                Vec::new()
+            }
             Some("assistant") => self.assistant(value.get("message").unwrap_or_default()),
             Some("user") => results(value.pointer("/message/content")),
             Some("result") => {
@@ -227,9 +238,12 @@ impl Claude {
                         .and_then(Value::as_str)
                         .is_some_and(|subtype| subtype != "success");
                 self.open.clear();
+                let problem = self.problem.take();
                 vec![Event::TurnEnd {
                     failed,
-                    message: failed.then(|| text("result")).flatten(),
+                    message: failed
+                        .then(|| non_empty(value, "result").or(problem))
+                        .flatten(),
                 }]
             }
             Some("control_request") => vec![Event::Reply(answer(value))],

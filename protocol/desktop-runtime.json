@@ -15868,6 +15868,9 @@
           "requestId": {
             "type": "string"
           },
+          "timedOut": {
+            "type": "boolean"
+          },
           "type": {
             "const": "app.error"
           }
@@ -23600,6 +23603,16 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "cancellation": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "computer": {
                       "additionalProperties": false,
                       "properties": {

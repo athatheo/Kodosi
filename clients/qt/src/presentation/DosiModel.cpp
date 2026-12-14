@@ -733,7 +733,7 @@ void DosiModel::applySnapshot(const QJsonObject& dosi)
     m_workspace.m_desktop.setDosiOn(state() != QStringLiteral("off"));
     const auto items = dosi.value(QStringLiteral("items")).toArray().toVariantList();
     qsizetype start = -1;
-    if (!replaced && !items.isEmpty()) {
+    if (!replaced && dosi.value(QStringLiteral("earlier")).toBool() && !items.isEmpty()) {
         const auto first = idOf(items.first());
         for (qsizetype index = 0; index < m_items.size(); ++index) {
             if (idOf(m_items.at(index)) == first) {
@@ -1025,9 +1025,11 @@ QVariantMap DosiModel::row(const QVariantMap& item, bool starts) const
         shown.insert(QStringLiteral("files"), files);
         for (const auto& ask : m_snapshot.value(QStringLiteral("asks")).toArray()) {
             const auto waiting = ask.toObject();
-            if (waiting.value(QStringLiteral("item")).toString() == id)
+            if (waiting.value(QStringLiteral("item")).toString() == id) {
                 shown.insert(QStringLiteral("waiting"),
                     waiting.value(QStringLiteral("computer")).toObject().value(QStringLiteral("name")).toString());
+                shown.insert(QStringLiteral("cancellation"), waiting.value(QStringLiteral("cancellation")).toString());
+            }
         }
     }
     if (type == QStringLiteral("reasoning"))

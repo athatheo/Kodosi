@@ -26,6 +26,7 @@
 "Ask this friend for a new invite, and verify their identity with it.": "このフレンドに新しい招待を頼み、それで ID を確認してください。",
 "Be friends only with people you would let use your computer.": "自分のコンピュータを使わせてもよい人とだけフレンドになってください。",
 "Call {day} {time}": "通話 {day} {time}",
+"Cancellation pending": "キャンセル待ち",
 "Change linked issues from a computer.": "リンクされた Issue はコンピュータから変更してください。",
 "Choose GitHub or Gitea.": "GitHub か Gitea を選んでください。",
 "Choose a folder by its full path on that computer.": "そのコンピュータ上のフルパスでフォルダを指定してください。",

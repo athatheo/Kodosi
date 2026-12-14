@@ -1210,6 +1210,17 @@ async fn a_complete_dosi_reply_fits_one_signed_message_even_with_json_escapes() 
 }
 
 #[tokio::test]
+async fn a_second_dosi_quota_refusal_is_not_a_transport_retry() {
+    let (_root, network, _, fake) = dosi_project().await;
+    let full = json!({"error":"Full", "limit":"project-data", "most":131072});
+    fake.refusals.lock().unwrap().extend([full.clone(), full]);
+    let long = reply("\t\\\"\n".repeat(32 * 1024));
+    let error = network.dosi_write(long).await.unwrap_err();
+    assert!(error.never_taken());
+    assert_eq!(fake.take_requests().len(), 2);
+}
+
+#[tokio::test]
 async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_access() {
     use crate::dosi::{DosiBody, DosiRecord};
     let (_root, network, credentials, fake) = dosi_project().await;

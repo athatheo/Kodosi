@@ -71,7 +71,8 @@ enum Reading {
 }
 
 pub(super) struct Written {
-    pub settled: Option<DosiRecord>,
+    pub record: Option<DosiRecord>,
+    pub follows: bool,
     pub write: Option<DosiRecord>,
     pub sync: Option<u64>,
 }
@@ -144,7 +145,7 @@ impl Shared {
 
     pub(super) fn written(&mut self, sequence: u64) -> Written {
         self.backoff.worked();
-        let record = self.outbox.complete(false);
+        let record = self.outbox.complete();
         let follows = self.synced.is_some_and(|synced| synced + 1 == sequence);
         if follows {
             self.synced = Some(sequence);
@@ -152,7 +153,8 @@ impl Shared {
         self.heard = self.heard.max(sequence);
         let write = self.outbox.next();
         Written {
-            settled: record.filter(|_| follows),
+            record,
+            follows,
             write,
             sync: self.needs_sync().then(|| self.sync()).flatten(),
         }

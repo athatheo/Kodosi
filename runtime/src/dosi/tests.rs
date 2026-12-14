@@ -289,6 +289,29 @@ fn parse(agent: Agent, lines: &[Value]) -> Vec<Event> {
 }
 
 #[test]
+fn claude_api_failure_is_not_an_answer_and_survives_a_missing_result() {
+    let failure = json!({"type":"assistant","is_api_error_message":true,"error":"authentication_failed",
+        "message":{"content":[{"type":"text","text":"Not logged in · Please run /login"}]}});
+    for final_result in [false, true] {
+        let mut adapter = Adapter::new(Agent::Claude).unwrap();
+        let mut events = adapter.parse(&failure.to_string());
+        if final_result {
+            events.extend(adapter.parse(
+                r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#,
+            ));
+        }
+        events.extend(adapter.ended());
+        assert_eq!(
+            events,
+            [Event::TurnEnd {
+                failed: true,
+                message: Some("Not logged in · Please run /login".to_owned()),
+            }]
+        );
+    }
+}
+
+#[test]
 fn claude_streams_one_text_block_and_ends_the_turn() {
     let events = parse(
         Agent::Claude,
@@ -422,11 +445,11 @@ fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
     for _ in 0..20 {
         assert!(shared.push(reply.clone()).unwrap().is_none());
     }
-    let mut saved = shared.written(1).settled.unwrap();
+    let mut saved = shared.written(1).record.unwrap();
     assert_eq!(saved, reply);
     assert!(saved.shorten_reply());
     for sequence in 2..=21 {
-        let record = shared.written(sequence).settled.unwrap();
+        let record = shared.written(sequence).record.unwrap();
         if sequence == 21 {
             assert_eq!(record, saved);
         }

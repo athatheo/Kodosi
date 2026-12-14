@@ -22,6 +22,22 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class DosiLifecycleTest {
     @Test
+    fun confirmingAWithdrawalRemovesTheFirstMessageButKeepsTheFollowingOne() = runTest {
+        val dosi = DosiStore(SentCommands().sink, backgroundScope)
+        val first = """{"id":"a","turn":"first","body":{"kind":"person","text":"Stop"}}"""
+        val second = """{"id":"b","turn":"second","body":{"kind":"person","text":"Keep"}}"""
+        val pending = """{"item":"a","computer":{"device":"mac","name":"Mac"},"cancellation":"Pending"}"""
+        fun show(items: String, asks: String) {
+            val snapshot = """{"state":"idle","shared":true,"items":[$items],"asks":[$asks],"earlier":false}"""
+            dosi.receive(event("dosi.snapshot", """"dosi":$snapshot"""))
+        }
+        show("$first,$second", pending)
+        assertEquals("Pending", dosi.state.value.snapshot?.asks?.first()?.string("cancellation"))
+        show(second, "")
+        assertEquals(listOf("b"), dosi.state.value.items.map { it.id })
+    }
+
+    @Test
     fun aLiveCorrectionCanShortenAnAnswerWithoutRollingBackAnotherRow() = runTest {
         val dosi = DosiStore(SentCommands().sink, backgroundScope)
         fun item(id: String, text: String) =

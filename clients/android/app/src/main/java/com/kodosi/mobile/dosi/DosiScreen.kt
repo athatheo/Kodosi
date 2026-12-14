@@ -444,15 +444,18 @@ fun DosiScreen(
                             }
                             row.items.forEach { item ->
                                 state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
+                                    val cancellation = it.string("cancellation")
                                     Row {
                                         Text(
-                                            stringResource(R.string.queued_message),
+                                            cancellation ?: stringResource(R.string.queued_message),
                                             style = KodosiType.footnote,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        KodosiTextButton(onClick = {
-                                            model.dosi.takeBack(item.id)
-                                        }) { Text(stringResource(R.string.take_back)) }
+                                        if (cancellation == null) {
+                                            KodosiTextButton(onClick = {
+                                                model.dosi.takeBack(item.id)
+                                            }) { Text(stringResource(R.string.take_back)) }
+                                        }
                                     }
                                 }
                             }

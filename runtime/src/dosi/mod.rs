@@ -113,6 +113,8 @@ pub struct DosiComputer {
 pub struct DosiAsk {
     pub item: String,
     pub computer: DosiComputer,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cancellation: Option<crate::text::Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

@@ -1161,10 +1161,11 @@ impl Engine {
             },
             self.chat.sender(),
         );
+        let agent = key.agent;
         match spawned {
             Ok(child) => {
                 if !launch.initial.into_iter().all(|line| child.write(line)) {
-                    return self.finish(true, None, out);
+                    return self.finish_for(Some(agent), true, None, out);
                 }
                 if adapter.setting_up() {
                     self.later(SETUP_WAIT, Run::SetupExpired { process: child.id });
@@ -1186,7 +1187,7 @@ impl Engine {
                     resuming,
                 });
             }
-            Err(error) => self.finish(true, Some(error.to_string()), out),
+            Err(error) => self.finish_for(Some(agent), true, Some(error.to_string()), out),
         }
     }
 
@@ -1340,9 +1341,10 @@ impl Engine {
         if self.phase != wanted {
             return;
         }
+        let agent = key.agent;
         match result {
             Ok(runner) => self.start(runner, key, message.as_deref(), text, out),
-            Err(error) => self.finish(true, Some(error), out),
+            Err(error) => self.finish_for(Some(agent), true, Some(error), out),
         }
     }
 
@@ -1478,6 +1480,17 @@ impl Engine {
     }
 
     fn finish(&mut self, failed: bool, message: Option<String>, out: &mut Output) {
+        let provider = self.process.as_ref().map(|running| running.key.agent);
+        self.finish_for(provider, failed, message, out);
+    }
+
+    fn finish_for(
+        &mut self,
+        provider: Option<Agent>,
+        failed: bool,
+        message: Option<String>,
+        out: &mut Output,
+    ) {
         // A failed server can still send an idle event without a turn identifier.
         if failed {
             self.end_process();
@@ -1505,11 +1518,24 @@ impl Engine {
                 text: None,
             })
         } else if failed {
+            let tone = message
+                .as_deref()
+                .map_or(DosiTone::Failed, conversation::tone);
             Some(DosiBody::Notice {
-                tone: message
-                    .as_deref()
-                    .map_or(DosiTone::Failed, conversation::tone),
-                text: message.map(|text| conversation::clip(text.trim(), 2000)),
+                tone,
+                text: message.map(|message| {
+                    let text = conversation::clip(message.trim(), 2000);
+                    if tone == DosiTone::SignIn
+                        && let Some(agent) = provider
+                    {
+                        let name = agent.label();
+                        if computer.is_empty() {
+                            return format!("{name}\n{text}");
+                        }
+                        return format!("{name} · {computer}\n{text}");
+                    }
+                    text
+                }),
             })
         } else {
             None
@@ -1592,9 +1618,10 @@ impl Engine {
         if running.resuming && missing {
             return self.session_missing(running, out);
         }
+        let agent = running.key.agent;
         match running.adapter.ended() {
             Some(Event::TurnEnd { failed, message }) => {
-                self.finish(failed, message.or(error), out);
+                self.finish_for(Some(agent), failed, message.or(error), out);
             }
             // A provider can run a prompt before sending its first reply.
             _ => {
@@ -1602,7 +1629,7 @@ impl Engine {
                     text!("Dosi lost contact with the agent. Check what ran before sending again.")
                         .to_string()
                 });
-                self.finish(true, Some(reason), out);
+                self.finish_for(Some(agent), true, Some(reason), out);
             }
         }
     }

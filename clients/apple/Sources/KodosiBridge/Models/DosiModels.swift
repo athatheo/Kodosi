@@ -64,6 +64,7 @@ public struct DosiComputer: Decodable, Equatable, Hashable, Sendable, Identifiab
 public struct DosiAsk: Decodable, Equatable, Sendable {
     public let item: String
     public let computer: DosiComputer
+    public let cancellation: String?
 }
 
 public struct DosiAgent: Decodable, Equatable, Sendable, Identifiable {

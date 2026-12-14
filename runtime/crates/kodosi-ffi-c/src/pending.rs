@@ -166,23 +166,34 @@ impl Pending {
         }
     }
 
-    fn refuse(&self, state: &State, request: &str, operation: &str, message: &Value) {
+    fn refuse(
+        &self,
+        state: &State,
+        request: &str,
+        operation: &str,
+        message: &Value,
+        expired: bool,
+    ) {
         let area = operation.split('.').next().unwrap_or(operation);
-        state.event(self.scoped(json!({"type":format!("{area}.error"),
-            "requestId":request,"operation":operation,"message":message})));
+        let mut event = json!({"type":format!("{area}.error"),
+            "requestId":request,"operation":operation,"message":message});
+        if expired && matches!(operation, "app.lifecycle" | "app.presence") {
+            event["timedOut"] = Value::Bool(true);
+        }
+        state.event(self.scoped(event));
     }
     #[cfg(feature = "host")]
     pub(super) fn fail(&self, state: &State, request: &str, message: &Value) {
         let entry = lock(&self.requests).remove(request);
         if let Some(entry) = entry {
-            self.refuse(state, request, entry.operation, message);
+            self.refuse(state, request, entry.operation, message, false);
         }
     }
     #[cfg(feature = "host")]
     pub(super) fn fail_all(&self, state: &State, message: &Value) {
         let requests: Vec<_> = lock(&self.requests).drain().collect();
         for (request, entry) in requests {
-            self.refuse(state, &request, entry.operation, message);
+            self.refuse(state, &request, entry.operation, message, false);
         }
     }
     fn expire(&self, state: &State, now: tokio::time::Instant) {
@@ -190,7 +201,7 @@ impl Pending {
             .extract_if(|_, entry| entry.deadline <= now)
             .collect();
         for (request, entry) in due {
-            self.refuse(state, &request, entry.operation, &json!(late()));
+            self.refuse(state, &request, entry.operation, &json!(late()), true);
         }
     }
 }
@@ -265,7 +276,7 @@ mod tests {
                 answer,
                 json!({
                     "type":"app.error","requestId":waiting,"operation":"app.lifecycle",
-                    "message":late().to_string(),"accountUserId":"me","accountEpoch":7
+                    "message":late().to_string(),"timedOut":true,"accountUserId":"me","accountEpoch":7
                 })
             ]
         );

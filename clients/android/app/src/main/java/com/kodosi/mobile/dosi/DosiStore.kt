@@ -451,15 +451,15 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
                 if (replaced) growing.clear()
                 state.update { previous ->
                     val first = next.items.firstOrNull()?.id
-                    val start = previous.items.indexOfFirst { it.id == first }
+                    val start = if (!replaced && next.earlier) previous.items.indexOfFirst { it.id == first } else -1
                     previous.copy(
                         snapshot = next,
-                        items = if (!replaced && start > 0) {
+                        items = if (start > 0) {
                             previous.items.subList(0, start).current(next.items.size).apply { addAll(next.items) }
                         } else {
                             next.items
                         },
-                        earlier = if (!replaced && start >= 0) previous.earlier else next.earlier,
+                        earlier = if (start >= 0) previous.earlier else next.earlier,
                         seenTurn = if (previous.snapshot == null && next.state !in setOf("working", "stopping")) {
                             next.items.lastOrNull()?.turn
                         } else {

@@ -561,6 +561,50 @@ fn failed(item: &DosiItem) -> bool {
 }
 
 #[tokio::test]
+async fn a_withdrawal_that_failed_to_upload_survives_a_restart() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    phone.ask("withdraw this", studio.computer("Studio"));
+    let id = phone.items()[0].id.clone();
+    let mut out = Output::default();
+    phone.viewer.unqueue(&id, &mut out).unwrap();
+    assert!(matches!(out.write, Some(DosiRecord::Stop { .. })));
+    phone.reject(true);
+    let mut snapshot = phone.snapshot();
+    crate::text::render(&mut snapshot, crate::text::Language::English);
+    assert!(snapshot["asks"][0]["cancellation"].is_string());
+    assert_eq!(people(&phone.items()), ["withdraw this"]);
+    phone.restart();
+    phone.act(Viewer::retry_now);
+    studio.nudge();
+    studio.idle().await;
+    assert!(!studio.file("input").contains("withdraw this"));
+    assert!(phone.waiting().is_empty());
+}
+
+#[tokio::test]
+async fn an_unconfirmed_stop_cannot_disappear_when_the_outbox_is_unwritable() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    phone.ask("still waiting", studio.computer("Studio"));
+    let id = phone.items()[0].id.clone();
+    phone.without_storage(|phone| {
+        let mut out = Output::default();
+        assert!(phone.viewer.unqueue(&id, &mut out).is_err());
+        assert!(out.write.is_none());
+        assert!(phone.snapshot()["asks"][0]["cancellation"].is_null());
+    });
+    phone.restart();
+    assert_eq!(people(&phone.items()), ["still waiting"]);
+    phone.act(|viewer, out| viewer.unqueue(&id, out).unwrap());
+    assert!(phone.items().is_empty());
+}
+
+#[tokio::test]
 async fn withdrawal_before_dispatch_keeps_typed_and_spoken_prompts_off_the_mac() {
     for spoken in [true, false] {
         let server = Arc::new(Mutex::new(Server::default()));
@@ -708,6 +752,31 @@ async fn restarting_during_a_write_reconciles_a_receipt_or_shows_uncertainty_wit
             .count();
         assert_eq!(count, expected.len());
     }
+}
+
+#[tokio::test]
+async fn restarting_before_the_failure_notice_is_saved_keeps_the_only_copy_of_a_request() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let studio = Rig::shared(&server, user, "Studio");
+    let mut phone = Phone::new(&server, user);
+    let begin = phone.submit("keep this", &studio, false).write.unwrap();
+    let request = phone.accept(begin).write.unwrap();
+    let store = crate::dosi::store::Store::open(phone._root.path());
+    let mut recovering = store.outbox(user, &phone.device.to_string());
+    assert!(recovering.recovered(None).is_some());
+    drop(recovering);
+    phone.restart();
+    assert_eq!(people(&phone.items()), ["keep this"]);
+    assert!(phone.items().iter().any(failed));
+    assert!(
+        !server
+            .lock()
+            .unwrap()
+            .records
+            .iter()
+            .any(|(_, record)| record == &request)
+    );
 }
 
 #[tokio::test]

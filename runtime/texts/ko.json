@@ -26,6 +26,7 @@
 "Ask this friend for a new invite, and verify their identity with it.": "이 친구에게 새 초대를 요청하고 그 초대로 신원을 확인하세요.",
 "Be friends only with people you would let use your computer.": "내 컴퓨터를 맡겨도 되는 사람과만 친구가 되세요.",
 "Call {day} {time}": "통화 {day} {time}",
+"Cancellation pending": "취소 대기 중",
 "Change linked issues from a computer.": "연결된 이슈는 컴퓨터에서 바꾸세요.",
 "Choose GitHub or Gitea.": "GitHub나 Gitea를 고르세요.",
 "Choose a folder by its full path on that computer.": "그 컴퓨터의 전체 경로로 폴더를 고르세요.",

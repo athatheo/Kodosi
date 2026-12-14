@@ -1528,6 +1528,8 @@ pub enum EventBody {
         request_id: String,
         operation: String,
         message: Text,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        timed_out: bool,
     },
     #[serde(rename = "auth.ready")]
     AuthReady {

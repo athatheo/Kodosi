@@ -155,6 +155,7 @@ impl Remote {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Asked {
     Waiting,
+    Withdrawing,
     Failed,
     Taken,
     Withdrawn,
@@ -589,10 +590,12 @@ impl Chat {
     pub(super) fn waiting(&self) -> Vec<DosiAsk> {
         self.asks
             .iter()
-            .filter(|ask| ask.state == Asked::Waiting)
+            .filter(|ask| matches!(ask.state, Asked::Waiting | Asked::Withdrawing))
             .map(|ask| DosiAsk {
                 item: ask.item.clone(),
                 computer: ask.computer.clone(),
+                cancellation: (ask.state == Asked::Withdrawing)
+                    .then(|| text!("Cancellation pending")),
             })
             .collect()
     }
@@ -719,27 +722,24 @@ impl Chat {
     ) -> Result<Option<String>> {
         let Some(ask) = self
             .asks
-            .iter()
+            .iter_mut()
             .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)
         else {
             return Ok(None);
         };
-        let sent = match &mut self.log {
-            Log::Local { .. } => false,
-            Log::Shared(shared) => shared.outbox.cancel(turn)?,
-        };
         let text = ask.text.clone();
-        self.hold(|chat| {
-            chat.withdrawn(turn, out);
-            chat.settle_turn(turn);
-        });
-        if sent {
-            self.append(
-                DosiRecord::Stop {
-                    turn: turn.to_owned(),
-                },
-                out,
-            );
+        if let Log::Shared(shared) = &mut self.log
+            && shared.outbox.cancel(turn)?
+        {
+            ask.state = Asked::Withdrawing;
+            out.snapshot = true;
+            let write = shared.outbox.next();
+            self.send_or_retry(write, out);
+        } else {
+            self.hold(|chat| {
+                chat.withdrawn(turn, out);
+                chat.settle_turn(turn);
+            });
         }
         Ok(Some(text))
     }
@@ -955,7 +955,11 @@ impl Chat {
                 if written.sync.is_some() {
                     out.sync = written.sync;
                 }
-                if let Some(record) = written.settled {
+                if let Some(DosiRecord::Stop { turn }) = &written.record {
+                    self.settle_turn(turn);
+                    self.withdrawn(turn, out);
+                }
+                if let Some(record) = written.record.filter(|_| written.follows) {
                     let entry = DosiEntry {
                         sequence,
                         mine: true,
@@ -967,15 +971,39 @@ impl Chat {
                 }
             }
             Err(failure) => {
-                let rejected = shared.outbox.complete(failure.retry);
-                let write = if shared.outbox.retrying() {
-                    None
-                } else {
-                    shared.outbox.next()
-                };
-                self.send_or_retry(write, out);
-                if let Some(DosiRecord::Ask { item, .. }) = rejected {
-                    self.fail_requests(&[item.turn], failure.message, out);
+                match shared.outbox.rejected(failure.retry) {
+                    Some(DosiRecord::Ask { item, .. }) => {
+                        self.fail_requests(&[item.turn], failure.message, out);
+                    }
+                    Some(DosiRecord::Item { conversation, item })
+                        if matches!(item.body, DosiBody::Text { .. })
+                            && let Some(current) = self
+                                .conversation
+                                .as_mut()
+                                .filter(|current| current.id == conversation) =>
+                    {
+                        let notice = DosiItem::failure(&item.turn, &failure.message);
+                        current.place(notice.clone());
+                        out.item(&notice);
+                        self.write(notice, out);
+                    }
+                    Some(DosiRecord::Stop { turn }) => {
+                        if let Some(ask) = self
+                            .asks
+                            .iter_mut()
+                            .find(|ask| ask.turn == turn && ask.state == Asked::Withdrawing)
+                        {
+                            ask.state = Asked::Waiting;
+                            out.snapshot = true;
+                        }
+                    }
+                    _ => {}
+                }
+                if let Log::Shared(shared) = &mut self.log {
+                    let write = (!shared.outbox.retrying())
+                        .then(|| shared.outbox.next())
+                        .flatten();
+                    self.send_or_retry(write, out);
                 }
             }
         }
@@ -1119,15 +1147,16 @@ impl Chat {
                 .as_ref()
                 .filter(|current| !current.confirmed)
                 .map(|current| current.id.clone());
-            let uncertain = shared.outbox.recovered(begin);
-            let write = shared.outbox.next();
-            self.send_or_retry(write, out);
-            if let Some(turn) = uncertain {
+            if let Some(turn) = shared.outbox.recovered(begin) {
                 self.fail_requests(
                     &[turn],
                     text!("Dosi could not confirm delivery. Check before sending again."),
                     out,
                 );
+            }
+            if let Log::Shared(shared) = &mut self.log {
+                let write = shared.outbox.next();
+                self.send_or_retry(write, out);
             }
         }
         if again {
@@ -1309,6 +1338,9 @@ impl Chat {
                 }
             }
             DosiRecord::Stop { turn } => {
+                if let Log::Shared(shared) = &mut self.log {
+                    shared.outbox.stopped(&turn);
+                }
                 self.settle_turn(&turn);
                 if !self.withdrawn(&turn, out) && !seen.mine {
                     heard.push(Heard::Stopped(turn));
@@ -1384,11 +1416,9 @@ impl Chat {
     }
 
     fn withdrawn(&mut self, turn: &str, out: &mut Output) -> bool {
-        let Some(ask) = self
-            .asks
-            .iter_mut()
-            .find(|ask| ask.turn == turn && ask.state == Asked::Waiting)
-        else {
+        let Some(ask) = self.asks.iter_mut().find(|ask| {
+            ask.turn == turn && matches!(ask.state, Asked::Waiting | Asked::Withdrawing)
+        }) else {
             return false;
         };
         ask.state = Asked::Withdrawn;
@@ -1471,6 +1501,9 @@ impl Chat {
                 Asked::Withdrawn
             } else if self.marks.settled(&item.turn) {
                 Asked::Taken
+            } else if matches!(&self.log, Log::Shared(shared) if shared.outbox.stopping(&item.turn))
+            {
+                Asked::Withdrawing
             } else {
                 Asked::Waiting
             };
@@ -1580,7 +1613,7 @@ impl Chat {
             let done = self
                 .asks
                 .iter()
-                .position(|ask| ask.state != Asked::Waiting)
+                .position(|ask| !matches!(ask.state, Asked::Waiting | Asked::Withdrawing))
                 .unwrap_or(0);
             self.asks.remove(done);
         }

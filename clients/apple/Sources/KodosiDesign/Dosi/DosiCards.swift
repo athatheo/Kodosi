@@ -5,17 +5,17 @@ struct DosiWaiting: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
     let item: DosiItem
-    let computer: DosiComputer
+    let ask: DosiAsk
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 line.lineLimit(1)
-                key
+                if ask.cancellation == nil { key }
             }
             VStack(alignment: .trailing, spacing: 2) {
                 line.multilineTextAlignment(.trailing)
-                key
+                if ask.cancellation == nil { key }
             }
         }
         .accessibilityElement(children: .contain)
@@ -25,7 +25,11 @@ struct DosiWaiting: View {
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(icon: .clock).font(mac: 9, ios: .caption2, weight: .semibold)
-            Text("Waiting for \(computer.name)", bundle: .module)
+            if let cancellation = ask.cancellation {
+                Text(verbatim: cancellation)
+            } else {
+                Text("Waiting for \(ask.computer.name)", bundle: .module)
+            }
         }
         .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
         .accessibilityElement(children: .combine)
@@ -121,6 +125,7 @@ struct DosiNoticeView: View {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
     let notice: DosiNotice
+    let currentHere: Bool
 
     private func mark(_ words: LocalizedStringKey) -> some View {
         Text(words, bundle: .module).font(mac: 10, ios: .caption2, design: .monospaced).foregroundStyle(theme.colors.inkFaint)
@@ -145,7 +150,7 @@ struct DosiNoticeView: View {
                 if let text = notice.text, !text.isEmpty {
                     Text(text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).textSelection(.enabled)
                 }
-                if notice.tone == .signIn, let openSettings = place.openSettings {
+                if notice.tone == .signIn, currentHere, let openSettings = place.openSettings {
                     Button(action: openSettings) { Text("Open Settings", bundle: .module) }
                         .buttonStyle(.kodosi(.secondary, size: .small))
                 }

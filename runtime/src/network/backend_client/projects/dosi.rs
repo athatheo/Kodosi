@@ -96,12 +96,8 @@ impl BackendClient {
         let mut written = self
             .project_write(&credentials, project, id, "message", 0, &payload)
             .await;
-        if let Err(Error::Backend {
-            status: 403,
-            limit: Some(limit),
-            ..
-        }) = &written
-            && matches!(limit.as_str(), "dosi-message" | "project-data")
+        if let Err(error) = &written
+            && error.dosi_quota()
             && let Payload::Dosi { record } = &mut payload
             && record.shorten_reply()
         {

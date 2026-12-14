@@ -55,8 +55,8 @@ public final class DosiStore {
         snapshot?.queued ?? []
     }
 
-    public func waiting(_ item: DosiItem) -> DosiComputer? {
-        snapshot?.asks.first { $0.item == item.id }?.computer
+    public func waiting(_ item: DosiItem) -> DosiAsk? {
+        snapshot?.asks.first { $0.item == item.id }
     }
 
     public var unseen: Bool {
@@ -134,7 +134,7 @@ public final class DosiStore {
     private func apply(_ next: DosiSnapshot) {
         let replaced = next.conversation?.id != snapshot?.conversation?.id
         snapshot = next
-        if !replaced, let first = next.items.first, let start = kept.firstIndex(where: { $0.id == first.id }) {
+        if !replaced, next.earlier, let first = next.items.first, let start = kept.firstIndex(where: { $0.id == first.id }) {
             show(Array(kept[..<start]) + next.items)
         } else {
             show(next.items)

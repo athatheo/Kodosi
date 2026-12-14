@@ -507,15 +507,15 @@ struct DosiRowView: View, Equatable {
             LabeledDivider(label: label).padding(.top, 14).padding(.bottom, 2)
         case let .item(item):
             if case let .person(text, attachments) = item.body {
-                let computer = place.dosi.waiting(item)
+                let waiting = place.dosi.waiting(item)
                 VStack(alignment: .trailing, spacing: 4) {
                     PersonBubble(text: text, files: attachments.map(\.name))
-                    if let computer {
-                        DosiWaiting(item: item, computer: computer).transition(AnyTransition.rise)
+                    if let waiting {
+                        DosiWaiting(item: item, ask: waiting).transition(AnyTransition.rise)
                     }
                 }
                 .padding(.top, 12)
-                .animation(theme.motion.snappy, value: computer)
+                .animation(theme.motion.snappy, value: waiting)
             } else {
                 DosiTurnRow(turn: item.turn, starts: row.startsTurn, live: live) {
                     DosiItemContent(item: item, deferFooter: deferFooter, find: find, hold: hold)
@@ -605,7 +605,7 @@ struct DosiItemContent: View {
         case let .question(question):
             DosiQuestionView(item: item, question: question)
         case let .notice(notice):
-            DosiNoticeView(notice: notice)
+            DosiNoticeView(notice: notice, currentHere: item.computer == nil && place.dosi.items.last?.id == item.id)
         case .person, .tool:
             EmptyView()
         }

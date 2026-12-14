@@ -193,6 +193,7 @@ impl Answer {
 struct Wait {
     since: Instant,
     next: Option<Instant>,
+    check: Instant,
     step: Option<Progress>,
     announced: bool,
     unreachable: usize,
@@ -203,6 +204,7 @@ impl Wait {
         Self {
             since: now,
             next: Some(now + FILL_AFTER),
+            check: now + UNREACHED_AFTER,
             step: None,
             announced: false,
             unreachable: 0,
@@ -308,7 +310,9 @@ impl Floor {
             self.words_by,
             self.news_at,
             self.quiet_until,
-            self.wait.as_ref().and_then(|wait| wait.next),
+            self.wait
+                .as_ref()
+                .map(|wait| wait.next.unwrap_or(wait.check)),
         ]
         .into_iter()
         .flatten()
@@ -1002,6 +1006,8 @@ impl Floor {
     fn fill(&mut self, reached: bool, now: Instant) -> Option<Action> {
         let busy = self.wait.is_some() && self.busy();
         let wait = self.wait.as_mut()?;
+        // Playback controls repetition, not the next reachability check.
+        wait.check = now + UNREACHED_AFTER;
         if reached && wait.unreachable > 0 {
             wait.unreachable = 0;
             wait.next = Some(now);

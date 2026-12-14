@@ -363,7 +363,7 @@ Item {
                         }
                         PlainLabel {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: qsTr("Waiting for %1").arg(entry.row.waiting || "")
+                            text: entry.row.cancellation || qsTr("Waiting for %1").arg(entry.row.waiting || "")
                             color: KodosiTheme.inkFaint
                             font.pixelSize: KodosiTheme.fontFootnote
                         }
@@ -372,6 +372,7 @@ Item {
                             glyph: "close"
                             size: 20
                             objectName: "dosi.waiting.remove"
+                            visible: !entry.row.cancellation
                             Accessible.id: objectName
                             Accessible.name: qsTr("Do not send")
                             onClicked: Models.Dosi.unqueue(entry.row.id)
@@ -512,7 +513,7 @@ Item {
                                 font.pixelSize: KodosiTheme.fontFootnote
                             }
                             KButton {
-                                visible: entry.row.tone === "signIn"
+                                visible: entry.row.tone === "signIn" && !entry.row.computer && entry.index === root.rows.length - 1
                                 compact: true
                                 text: qsTr("Open Settings")
                                 onClicked: root.settingsRequested()

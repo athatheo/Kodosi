@@ -185,14 +185,19 @@ impl Error {
         ) || matches!(self, Self::Backend { status, .. } if *status == 429 || *status >= 500)
     }
 
-    pub(crate) const fn never_taken(&self) -> bool {
+    pub(crate) fn dosi_quota(&self) -> bool {
+        matches!(self, Self::Backend { status: 403, limit: Some(limit), .. }
+            if matches!(limit.as_str(), "dosi-message" | "project-data"))
+    }
+
+    pub(crate) fn never_taken(&self) -> bool {
         matches!(
             self,
             Self::Backend {
                 status: 400 | 413,
                 ..
             }
-        )
+        ) || self.dosi_quota()
     }
 }
 
