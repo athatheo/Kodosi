@@ -130,6 +130,20 @@ pub trait Format: 'static {
 
     fn compare(from: &Self::Model, to: &Self::Model) -> Vec<Self::Change>;
 
+    fn can_merge(
+        _base: &Self::Model,
+        _live: &Self::Model,
+        _outside: &Self::Model,
+        _since: &[Ordered<Self::Change>],
+    ) -> bool {
+        true
+    }
+
+    /// A format whose entire base is one asset needs those bytes to replay external edits.
+    fn base_asset(_model: &Self::Model) -> Option<Hash> {
+        None
+    }
+
     fn distance(changes: &[Self::Change]) -> usize {
         changes.len()
     }

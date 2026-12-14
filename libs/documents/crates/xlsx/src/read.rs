@@ -81,9 +81,10 @@ pub(crate) fn read(file: &[u8]) -> Result<Model, Unreadable> {
         locals(names, "definedName")
             .map(|name| DefinedName {
                 name: name.attribute("name").unwrap_or_default().to_owned(),
-                sheet: name
+                sheet_number: name
                     .attribute("localSheetId")
-                    .and_then(|place| place.parse().ok()),
+                    .and_then(|place| sheets.get(place.parse::<usize>().ok()?))
+                    .map(|sheet| sheet.number),
                 text: name.text().unwrap_or_default().to_owned(),
             })
             .collect()

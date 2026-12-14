@@ -20,6 +20,10 @@ fn page_content(words: &[(&str, i64, i64)]) -> Vec<u8> {
 }
 
 fn pdf_file() -> Vec<u8> {
+    pdf_with("visible words")
+}
+
+fn pdf_with(visible: &str) -> Vec<u8> {
     let mut document = Document::with_version("1.7");
     let pages = document.new_object_id();
     let font = document.add_object(dictionary! {
@@ -32,7 +36,7 @@ fn pdf_file() -> Vec<u8> {
     });
     let mut kids = Vec::new();
     for words in [
-        vec![("visible words", 72, 700), ("secret number", 72, 600)],
+        vec![(visible, 72, 700), ("secret number", 72, 600)],
         vec![("second page", 72, 700)],
     ] {
         let content = document.add_object(Stream::new(Dictionary::new(), page_content(&words)));
@@ -135,6 +139,85 @@ fn a_note_goes_after_each_old_byte() {
     assert_eq!(note.text, "Look here");
     assert_eq!(note.kind, "Text");
     assert_eq!(again.pages, model.pages);
+}
+
+#[test]
+fn a_field_save_keeps_external_page_edits_with_unchanged_geometry() {
+    use document::{Changed, Effect, Input, Restored};
+    let original = pdf_file();
+    let restored = Restored {
+        epoch: 1,
+        first_rev: 0,
+        seqs: Default::default(),
+        saved: vec![],
+    };
+    let mut records = vec![
+        serde_json::to_vec(&Changed {
+            rev: 1,
+            seq: 1,
+            author: "Ana".into(),
+            client: "form".into(),
+            body: serde_json::json!({"kind":"field", "name":"name", "value":"Lee"}),
+        })
+        .unwrap(),
+    ];
+    let mut live =
+        document::Document::<Pdf>::restore(original.clone(), restored.clone(), &records).unwrap();
+    let replacement = pdf_with("updated words");
+    let mut other = read(&replacement);
+    ops(
+        &mut other,
+        vec![Op::SetField {
+            name: "name".into(),
+            value: Some("Pat".into()),
+        }],
+    )
+    .unwrap();
+    let theirs = saved(&other, &replacement);
+    let conflict = live.step(Input::FileChanged {
+        file: theirs.clone(),
+        writer: "editor".into(),
+    });
+    assert!(!conflict.contains(&Effect::FileTaken));
+    assert_eq!(live.model().fields["name"], "Lee");
+
+    for effect in live.step(Input::FileChanged {
+        file: replacement.clone(),
+        writer: "editor".into(),
+    }) {
+        if let Effect::Append(record) = effect {
+            records.push(record);
+        }
+    }
+    let mut reopened = document::Document::<Pdf>::restore(original, restored, &records).unwrap();
+    assert_eq!(live.model(), reopened.model());
+    let result = saved(reopened.model(), &replacement);
+    assert_eq!(text_of(&result, 1), text_of(&replacement, 1));
+    assert_eq!(read(&result).fields["name"], "Lee");
+
+    reopened.step(Input::Rebased {
+        file: result,
+        epoch: 2,
+    });
+    let accepted = reopened.step(Input::FileChanged {
+        file: theirs.clone(),
+        writer: "editor".into(),
+    });
+    assert!(accepted.contains(&Effect::FileTaken));
+    assert_eq!(reopened.model().fields["name"], "Pat");
+    assert_eq!(saved(reopened.model(), &theirs), theirs);
+
+    // Consecutive external writes before auto-save must both be accepted.
+    let second = pdf_with("third version");
+    let accepted_second = reopened.step(Input::FileChanged {
+        file: second.clone(),
+        writer: "editor".into(),
+    });
+    assert!(accepted_second.contains(&Effect::FileTaken));
+    assert_eq!(
+        text_of(&saved(reopened.model(), &second), 1),
+        text_of(&second, 1)
+    );
 }
 
 #[test]
@@ -543,7 +626,8 @@ fn blank_fields_are_editable_but_missing_fields_and_host_replacements_are_refuse
             &model,
             &Change::Group {
                 changes: vec![Change::Base {
-                    asset: model.asset.clone()
+                    asset: model.asset.clone(),
+                    pages: model.pages.clone()
                 }]
             }
         )

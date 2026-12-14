@@ -282,7 +282,7 @@ fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::R
                 rev: expected,
                 body,
             } => {
-                let changed: ChangeHead = serde_json::from_slice(body)?;
+                let changed: ChangeHead = serde_json::from_slice(document::journal_parts(body).0)?;
                 if changed.rev != expected {
                     return Err(io::ErrorKind::InvalidData.into());
                 }

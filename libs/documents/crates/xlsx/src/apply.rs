@@ -4,7 +4,8 @@ use document::{Ordered, Refused};
 
 use crate::{
     formula::{
-        MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, shift_formula, shift_ranges,
+        MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, parse_range, shift_formula,
+        shift_ranges,
     },
     model::{CellChange, Change, Frozen, Look, Model, Sheet, SheetSource},
     ops,
@@ -139,10 +140,7 @@ fn sheet_edits(model: &Model, change: &Change, names: &mut SheetEdits) {
     match change {
         Change::RenameSheet { sheet, name } => {
             if let Some(old) = model.sheet(sheet) {
-                names.insert(
-                    old.name.to_uppercase(),
-                    Some(format!("'{}'!", name.replace('\'', "''"))),
-                );
+                names.insert(old.name.to_uppercase(), Some(name.clone()));
             }
         }
         Change::RemoveSheet { sheet } => {
@@ -181,7 +179,7 @@ pub(crate) fn apply(
     since: &[Ordered<Change>],
 ) -> Result<Change, Refused> {
     let mut change = if let Change::Ops { ops } = change {
-        let changes = ops::to_changes(model, &ops)?;
+        let changes = ops::to_changes(model, &ops, since)?;
         ops::check_conflicts(&changes, model, since)?;
         let expanded = Change::Group { changes };
         submission(model, &expanded).map_err(Refused::Invalid)?;
@@ -383,7 +381,12 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
                     "A workbook keeps its last sheet.".to_owned(),
                 ));
             }
-            model.sheets.retain(|known| known.id != *sheet);
+            if let Some(index) = model.sheets.iter().position(|known| known.id == *sheet) {
+                let removed = model.sheets.remove(index);
+                model
+                    .names
+                    .retain(|name| name.sheet_number != Some(removed.number));
+            }
         }
         Change::Size {
             sheet,
@@ -491,13 +494,44 @@ fn set_cell(sheet: &mut Sheet, change: &CellChange) {
     }
 }
 
+fn would_overflow(sheet: &Sheet, rows: bool, limit: u32) -> bool {
+    let (sizes, looks, hidden) = if rows {
+        (&sheet.heights, &sheet.row_looks, &sheet.hidden_rows)
+    } else {
+        (&sheet.widths, &sheet.column_looks, &sheet.hidden_columns)
+    };
+    let outside = |[_, _, bottom, right]: [u32; 4]| (if rows { bottom } else { right }) >= limit;
+    sizes.range(limit..).next().is_some()
+        || looks.range(limit..).next().is_some()
+        || hidden.range(limit..).next().is_some()
+        || (!rows && sheet.column_styles.range(limit..).next().is_some())
+        || sheet
+            .cells
+            .keys()
+            .any(|&(r, c)| (if rows { r } else { c }) >= limit)
+        || sheet.merges.iter().copied().any(outside)
+        || sheet
+            .anchors
+            .iter()
+            .flat_map(|anchor| anchor.ranges.split_whitespace())
+            .filter_map(parse_range)
+            .any(outside)
+}
+
 fn move_lines(model: &mut Model, id: &str, at: u32, count: i32, rows: bool) -> Result<(), Refused> {
     let limit = if rows { MOST_ROWS } else { MOST_COLUMNS };
     if count == 0 || at.saturating_add(count.unsigned_abs()) > limit {
         return Err(not_there());
     }
     let shift = Shift { at, count };
-    let name = sheet_with_cells(&mut model.sheets, id)?.name.clone();
+    let target = sheet_with_cells(&mut model.sheets, id)?;
+    if count > 0 && would_overflow(target, rows, limit - count.unsigned_abs()) {
+        return Err(not_there());
+    }
+    let frozen = target.frozen.moved(shift, rows);
+    within([frozen.top.saturating_add(frozen.rows)], true)?;
+    within([frozen.left.saturating_add(frozen.columns)], false)?;
+    let name = target.name.clone();
     let (row_shift, column_shift) = (rows.then_some(shift), (!rows).then_some(shift));
     for defined in &mut model.names {
         defined.text = shift_formula(&defined.text, false, &name, row_shift, column_shift);
@@ -553,7 +587,7 @@ fn move_lines(model: &mut Model, id: &str, at: u32, count: i32, rows: bool) -> R
         sheet.column_styles = moved_keys(&sheet.column_styles, shift);
     }
     *hidden = hidden.iter().filter_map(|line| shift.line(*line)).collect();
-    sheet.frozen = sheet.frozen.moved(shift, rows);
+    sheet.frozen = frozen;
     for anchor in &mut sheet.anchors {
         anchor.ranges = shift_ranges(&anchor.ranges, shift, rows);
     }

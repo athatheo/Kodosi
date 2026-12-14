@@ -570,6 +570,113 @@ fn a_new_sheet_cannot_inherit_references_to_a_deleted_sheet() {
 }
 
 #[test]
+fn a_stale_edit_cannot_follow_a_numeric_tab_name_to_another_sheet() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    ops(&mut model, vec![Op::AddSheet { name: "1".into() }]).unwrap();
+    let since = [document::Ordered {
+        rev: 2,
+        seq: 1,
+        author: "Alex".into(),
+        client: "other".into(),
+        change: ops(
+            &mut model,
+            vec![Op::RenameSheet {
+                sheet: "1".into(),
+                name: "Notes".into(),
+            }],
+        )
+        .unwrap(),
+    }];
+    let edit = Change::Ops {
+        ops: vec![Op::SetCell {
+            sheet: "1".into(),
+            cell: "A1".into(),
+            value: Some(Value::Number(90.0)),
+            formula: None,
+        }],
+    };
+    assert!(matches!(
+        Xlsx::apply(&mut model, edit, &since, &mut Assets::default()),
+        Err(Refused::Behind(_))
+    ));
+    let unrelated = Change::Ops {
+        ops: vec![set("B1", Value::Number(5.0))],
+    };
+    Xlsx::apply(&mut model, unrelated, &since, &mut Assets::default()).unwrap();
+    let again = read(&saved(&model, &file));
+    assert_eq!(cell_value(&again, "A1"), json!(2.0));
+    assert_eq!(cell_value(&again, "B1"), json!(5.0));
+}
+
+#[test]
+fn a_sheet_local_name_follows_its_sheet_through_tab_insertion() {
+    let workbook = WORKBOOK.replace(
+        "</sheets>",
+        r#"</sheets><definedNames><definedName name="Top" localSheetId="0">Data!$A$2</definedName><definedName name="All">Data!$A$1</definedName></definedNames>"#,
+    );
+    let file = xlsx_file_with(
+        &SHEET.replace(" x14ac:custom=\"kept\"", ""),
+        &workbook,
+        STYLES,
+    );
+    let mut model = read(&file);
+    change(
+        &mut model,
+        Change::AddSheet {
+            id: "new".into(),
+            index: Some(0),
+            name: "Overview".into(),
+            source: None,
+        },
+    );
+    let inserted = saved(&model, &file);
+    let mut again = read(&inserted);
+    assert_eq!(
+        again.names[0].sheet_number,
+        Some(again.named("Data").unwrap().number)
+    );
+    ops(
+        &mut again,
+        vec![Op::RemoveSheet {
+            sheet: "Data".into(),
+        }],
+    )
+    .unwrap();
+    let after = read(&saved(&again, &inserted));
+    assert_eq!(after.names.len(), 1);
+    assert_eq!(after.names[0].name, "All");
+    assert_eq!(after.names[0].text, "#REF!");
+}
+
+#[test]
+fn insertion_cannot_push_a_formatted_column_off_the_sheet() {
+    let file = xlsx_file();
+    let mut model = read(&file);
+    format(
+        &mut model,
+        "XFD1:XFD1048576",
+        crate::model::Look {
+            bold: true,
+            ..Default::default()
+        },
+    );
+    let before = model.sheets[0].column_styles.clone();
+    assert!(
+        ops(
+            &mut model,
+            vec![Op::InsertColumns {
+                sheet: "Data".into(),
+                at: 0,
+                count: 1
+            }]
+        )
+        .is_err()
+    );
+    assert_eq!(model.sheets[0].column_styles, before);
+}
+
+#[test]
 fn numeric_tab_names_select_the_same_sheet_for_reading_pointing_and_editing() {
     let mut model = read(&xlsx_file());
     ops(&mut model, vec![Op::AddSheet { name: "1".into() }]).unwrap();

@@ -85,7 +85,7 @@ type Change =
   | { kind: "field"; name: string; value: string | null }
   | { kind: "work"; work: PageWork }
   | { kind: "worked"; work: PageWork; asset: string; pages: Page[] }
-  | { kind: "base"; asset: string }
+  | { kind: "base"; asset: string; pages: Page[] }
   | { kind: "group"; changes: Change[] };
 
 interface Annotation {
@@ -874,12 +874,11 @@ class PdfEditor implements Editor, Pictures {
         snapshot.fields[change.name] = change.value ?? "";
         break;
       case "worked":
-        if (change.work.kind === "redact") this.removeRedactedDrafts(change.work);
+      case "base":
+        if (change.kind === "worked" && change.work.kind === "redact")
+          this.removeRedactedDrafts(change.work);
         snapshot.asset = change.asset;
         snapshot.pages = change.pages;
-        break;
-      case "base":
-        snapshot.asset = change.asset;
         break;
       case "group":
         for (const inner of change.changes) this.showChange(inner);

@@ -769,6 +769,11 @@ fn workbook_edits(
             Some((number, sheet.attribute_node("name")?, sheet.range()))
         })
         .collect();
+    let mut edits = name_edits(
+        model,
+        parsed.root_element(),
+        known.iter().map(|entry| entry.0),
+    );
     let same = known.len() == model.sheets.len()
         && known
             .iter()
@@ -777,6 +782,12 @@ fn workbook_edits(
                 *number == sheet.number && name.value() == sheet.name
             });
     if same {
+        if !edits.is_empty() {
+            parts.insert(
+                WORKBOOK_PART.to_owned(),
+                Some(spliced(&xml, edits).into_bytes()),
+            );
+        }
         return Ok(());
     }
     let (relations_xml, types_xml, removed) = removed_sheets(model, list, package, parts)?;
@@ -820,9 +831,10 @@ fn workbook_edits(
     let end = known
         .last()
         .map_or_else(|| list.range().end, |(_, _, range)| range.end);
+    edits.push((start..end, entries));
     parts.insert(
         WORKBOOK_PART.to_owned(),
-        Some(format!("{}{entries}{}", &xml[..start], &xml[end..]).into_bytes()),
+        Some(spliced(&xml, edits).into_bytes()),
     );
     if !relations_added.is_empty() || removed {
         let relations = with_added(&relations_xml, &relations_added)?;
@@ -842,27 +854,53 @@ fn workbook_so_far(package: &mut Package<'_>, parts: &Parts) -> Result<String, S
         .ok_or_else(|| "the workbook is missing".to_owned())
 }
 
-fn names_edit(model: &Model, package: &mut Package<'_>, parts: &mut Parts) -> Result<(), String> {
-    let xml = workbook_so_far(package, parts)?;
-    let parsed = Document::parse(&xml).map_err(|error| error.to_string())?;
-    let Some(names) = local(parsed.root_element(), "definedNames") else {
-        return Ok(());
+fn name_edits(model: &Model, root: Xml<'_, '_>, original: impl Iterator<Item = u32>) -> Vec<Edit> {
+    let Some(names) = local(root, "definedNames") else {
+        return Vec::new();
     };
-    let edits: Vec<Edit> = locals(names, "definedName")
-        .zip(&model.names)
-        .filter(|(name, defined)| name.text().unwrap_or_default() != defined.text)
-        .filter_map(|(name, defined)| {
-            let node = name.first_child().filter(Xml::is_text)?;
-            Some((node.range(), escape(&defined.text)))
-        })
+    let original: Vec<_> = original.collect();
+    let positions: HashMap<_, _> = model
+        .sheets
+        .iter()
+        .enumerate()
+        .map(|(index, sheet)| (sheet.number, index))
         .collect();
-    if !edits.is_empty() {
-        parts.insert(
-            WORKBOOK_PART.to_owned(),
-            Some(spliced(&xml, edits).into_bytes()),
-        );
+    let definitions: HashMap<_, _> = model
+        .names
+        .iter()
+        .map(|name| ((name.sheet_number, name.name.as_str()), &name.text))
+        .collect();
+    let mut edits = Vec::new();
+    for name in locals(names, "definedName") {
+        let scope = if let Some(attr) = name.attribute_node("localSheetId") {
+            let Some(&number) = attr
+                .value()
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| original.get(i))
+            else {
+                continue;
+            };
+            let Some(index) = positions.get(&number) else {
+                edits.push((name.range(), String::new()));
+                continue;
+            };
+            if attr.value() != index.to_string() {
+                edits.push((attr.range_value(), index.to_string()));
+            }
+            Some(number)
+        } else {
+            None
+        };
+        let key = (scope, name.attribute("name").unwrap_or_default());
+        if let Some(&text) = definitions.get(&key)
+            && name.text().unwrap_or_default() != text
+            && let Some(node) = name.first_child().filter(Xml::is_text)
+        {
+            edits.push((node.range(), escape(text)));
+        }
     }
-    Ok(())
+    edits
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1137,7 +1175,6 @@ fn write_parts(
         }
     }
     workbook_edits(model, &mut package, &mut parts)?;
-    names_edit(model, &mut package, &mut parts)?;
     recalculation_edit(&mut package, &mut parts, recalculation)?;
     add_looks(model, &mut package, &mut parts)?;
     if parts.is_empty() {

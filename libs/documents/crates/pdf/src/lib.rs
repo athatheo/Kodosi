@@ -46,6 +46,21 @@ impl Format for Pdf {
         ops::compare(from, to)
     }
 
+    fn can_merge(base: &Model, live: &Model, outside: &Model, since: &[Ordered<Change>]) -> bool {
+        ops::can_merge(base, live, outside, since)
+    }
+
+    fn base_asset(model: &Model) -> Option<document::Hash> {
+        document::hash_from_hex(&model.asset)
+    }
+
+    fn distance(changes: &[Change]) -> usize {
+        match changes {
+            [Change::Group { changes }] => changes.len(),
+            _ => changes.len(),
+        }
+    }
+
     fn write(model: &Model, _file: &[u8], _assets: &Assets) -> Result<Vec<u8>, Unwritable> {
         Ok(write::current(model)?.into_owned())
     }
@@ -80,7 +95,9 @@ impl Format for Pdf {
     fn retarget(place: &Value, change: &Change) -> Option<Value> {
         let page = place.get("page")?.as_str()?;
         match change {
-            Change::Worked { pages, .. } if !pages.iter().any(|known| known.id == page) => {
+            Change::Worked { pages, .. } | Change::Base { pages, .. }
+                if !pages.iter().any(|known| known.id == page) =>
+            {
                 Some(Value::Null)
             }
             Change::Note { id, note: None } if place.get("note")?.as_str()? == id => {

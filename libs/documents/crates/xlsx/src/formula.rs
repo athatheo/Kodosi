@@ -128,8 +128,7 @@ type ReferenceEnds = (Reference, Option<Reference>);
 type MapReference<'a> =
     dyn Fn(Option<&str>, Reference, Option<Reference>) -> Option<ReferenceEnds> + 'a;
 
-// A removed sheet invalidates its references even when a later tab
-// reuses the name. Other entries contain the escaped replacement prefix.
+// A removed sheet invalidates its references even when a later tab reuses the name.
 pub(crate) type SheetEdits = BTreeMap<String, Option<String>>;
 
 enum Edit<'a> {
@@ -160,6 +159,27 @@ fn quoted_end(letters: &[char], start: usize) -> usize {
         index += 1;
     }
     index
+}
+
+fn sheet_token(token: &[char]) -> String {
+    match token {
+        ['\'', name @ .., '\''] => name.iter().collect::<String>().replace("''", "'"),
+        _ => token.iter().collect(),
+    }
+}
+
+fn renamed_sheet(sheet: &str, names: &SheetEdits) -> Option<String> {
+    let renamed = |name: &str| {
+        names
+            .get(&name.to_uppercase())
+            .cloned()
+            .unwrap_or_else(|| Some(name.to_owned()))
+    };
+    if let Some((first, last)) = sheet.split_once(':') {
+        Some(format!("{}:{}", renamed(first)?, renamed(last)?))
+    } else {
+        renamed(sheet)
+    }
 }
 
 fn rewrite(formula: &str, edit: Edit<'_>) -> String {
@@ -194,14 +214,30 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
                 continue;
             }
         }
-        if first != '"' && letters.get(index) == Some(&'!') {
-            let sheet = if first == '\'' {
-                letters[start + 1..index - 1]
-                    .iter()
-                    .collect::<String>()
-                    .replace("''", "'")
+        let mut split = None;
+        if first != '"'
+            && letters.get(index) == Some(&':')
+            && (start == 0 || letters[start - 1] != '!')
+        {
+            let next = index + 1;
+            let end = if letters.get(next) == Some(&'\'') {
+                quoted_end(&letters, next)
             } else {
-                letters[start..index].iter().collect()
+                word_at(&letters, next).1
+            };
+            if end > next && letters.get(end) == Some(&'!') {
+                split = Some(index);
+                index = end;
+            }
+        }
+        if first != '"' && letters.get(index) == Some(&'!') {
+            let sheet = match split {
+                Some(colon) => format!(
+                    "{}:{}",
+                    sheet_token(&letters[start..colon]),
+                    sheet_token(&letters[colon + 1..index])
+                ),
+                None => sheet_token(&letters[start..index]),
             };
             index += 1;
             match edit {
@@ -212,12 +248,17 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
                 }
                 Edit::Sheets(names) => {
                     // [Book]Data!A1 belongs to another workbook.
-                    if (start == 0 || !matches!(letters[start - 1], ']' | '#'))
-                        && let Some(prefix) = names.get(&sheet.to_uppercase())
+                    if sheet.contains('[') || (start > 0 && matches!(letters[start - 1], ']' | '#'))
                     {
-                        if let Some(prefix) = prefix {
-                            out.push_str(prefix);
-                        } else {
+                        out.extend(&letters[start..index]);
+                        continue;
+                    }
+                    match renamed_sheet(&sheet, names) {
+                        Some(name) if name == sheet => out.extend(&letters[start..index]),
+                        Some(name) => {
+                            let _ = write!(out, "'{}'!", name.replace('\'', "''"));
+                        }
+                        None => {
                             out.push_str("#REF!");
                             let (_, end) = word_at(&letters, index);
                             index = end;
@@ -228,8 +269,6 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
                                 }
                             }
                         }
-                    } else {
-                        out.extend(&letters[start..index]);
                     }
                 }
             }
@@ -442,11 +481,26 @@ mod tests {
     }
 
     #[test]
+    fn a_rename_preserves_both_ends_of_a_three_dimensional_reference() {
+        let mut text =
+            r#"SUM(Jan:Mar!A1,'Jan:End Month'!B2,'First Month:Jan'!C3,[2]Jan:Mar!D4)&"Jan:Mar!A1""#
+                .to_owned();
+        edit_sheets(
+            &mut text,
+            &BTreeMap::from([("JAN".into(), Some("New Year".into()))]),
+        );
+        assert_eq!(
+            text,
+            r#"SUM('New Year:Mar'!A1,'New Year:End Month'!B2,'First Month:New Year'!C3,[2]Jan:Mar!D4)&"Jan:Mar!A1""#
+        );
+    }
+
+    #[test]
     fn only_local_sheet_references_follow_a_rename() {
         let mut text = r#"SUM(Data!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#.to_owned();
         edit_sheets(
             &mut text,
-            &BTreeMap::from([("DATA".into(), Some("'June'!".into()))]),
+            &BTreeMap::from([("DATA".into(), Some("June".into()))]),
         );
         assert_eq!(text, r#"SUM('June'!B1,[2]Data!A1,Tab[Data!A1])&"Data!A1""#);
     }

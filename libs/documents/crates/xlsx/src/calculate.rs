@@ -98,7 +98,7 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
     }
     for name in &model.names {
         if let Some(address) = address(&name.text) {
-            let scope = if name.sheet.is_some() {
+            let scope = if name.sheet_number.is_some() {
                 NamedRangeScope::Sheet
             } else {
                 NamedRangeScope::Workbook

@@ -141,10 +141,20 @@ pub(crate) fn guide() -> Guide {
     }
 }
 
-fn sheet_named<'m>(model: &'m Model, name: &str) -> Result<&'m Sheet, Refused> {
-    model
-        .named(name)
-        .ok_or_else(|| Refused::Invalid(format!("There is no sheet {name}.")))
+fn changed_tabs<'a>(change: &'a Change, tabs: &mut HashSet<&'a str>) {
+    match change {
+        Change::AddSheet { id, .. }
+        | Change::RenameSheet { sheet: id, .. }
+        | Change::RemoveSheet { sheet: id } => {
+            tabs.insert(id);
+        }
+        Change::Group { changes } => {
+            for change in changes {
+                changed_tabs(change, tabs);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn bad_name(name: &str) -> Refused {
@@ -262,7 +272,32 @@ fn next_sheet_id(model: &Model, taken: u32) -> String {
     (u64::from(highest) + u64::from(taken) + 1).to_string()
 }
 
-pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refused> {
+pub(crate) fn to_changes(
+    model: &Model,
+    ops: &[Op],
+    since: &[Ordered<Change>],
+) -> Result<Vec<Change>, Refused> {
+    let mut tabs = HashSet::new();
+    for ordered in since {
+        changed_tabs(&ordered.change, &mut tabs);
+    }
+    let target = |name: &str| {
+        let found = model.named(name);
+        // The log has no old tab names. After a tab edit, an ID fallback may
+        // resolve a former visible name like "1" to a different sheet.
+        if !tabs.is_empty()
+            && found.is_none_or(|sheet| {
+                tabs.contains(sheet.id.as_str()) || sheet.name.to_uppercase() != name.to_uppercase()
+            })
+        {
+            return Err(Refused::Behind(format!(
+                "The sheet {name} may have changed. Read the workbook again before editing."
+            )));
+        }
+        found
+            .map(|sheet| sheet.id.clone())
+            .ok_or_else(|| Refused::Invalid(format!("There is no sheet {name}.")))
+    };
     let mut changes = Vec::with_capacity(ops.len());
     let mut added = 0;
     for op in ops {
@@ -278,7 +313,7 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                     .as_ref()
                     .map(|formula| formula.trim_start_matches('=').to_owned());
                 Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
+                    sheet: target(sheet)?,
                     cells: vec![CellChange {
                         row,
                         column,
@@ -303,36 +338,36 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                     }
                 }
                 Change::Cells {
-                    sheet: sheet_named(model, sheet)?.id.clone(),
+                    sheet: target(sheet)?,
                     cells,
                 }
             }
             Op::ClearRange { sheet, range } => Change::Clear {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 range: grid_range(range).ok_or_else(|| bad_name(range))?,
             },
             Op::FormatRange { sheet, range, look } => Change::Format {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 range: grid_range(range).ok_or_else(|| bad_name(range))?,
                 look: look.clone(),
             },
             Op::InsertRows { sheet, at, count } => Change::Rows {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 at: *at,
                 count: signed(*count)?,
             },
             Op::DeleteRows { sheet, at, count } => Change::Rows {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 at: *at,
                 count: -signed(*count)?,
             },
             Op::InsertColumns { sheet, at, count } => Change::Columns {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 at: *at,
                 count: signed(*count)?,
             },
             Op::DeleteColumns { sheet, at, count } => Change::Columns {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 at: *at,
                 count: -signed(*count)?,
             },
@@ -346,11 +381,11 @@ pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refus
                 }
             }
             Op::RenameSheet { sheet, name } => Change::RenameSheet {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
                 name: name.clone(),
             },
             Op::RemoveSheet { sheet } => Change::RemoveSheet {
-                sheet: sheet_named(model, sheet)?.id.clone(),
+                sheet: target(sheet)?,
             },
         });
     }

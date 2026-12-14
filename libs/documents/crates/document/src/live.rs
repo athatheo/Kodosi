@@ -17,6 +17,14 @@ const MOST_SAVED_STATES: usize = 32;
 
 pub type PipeId = u64;
 
+// A single journal record holds compact JSON and, only for an imported base, its raw bytes.
+pub fn journal_parts(record: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match record.iter().position(|byte| *byte == b'\n') {
+        Some(end) => (&record[..end], Some(&record[end + 1..])),
+        None => (record, None),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     Connected {
@@ -138,6 +146,10 @@ impl<F: Format> Document<F> {
         let mut document = Self::start(original, restored.epoch, restored.first_rev)?;
         document.seqs = restored.seqs;
         for record in records {
+            let (record, asset) = journal_parts(record);
+            if let Some(bytes) = asset {
+                document.assets.put(bytes);
+            }
             let changed: Changed = serde_json::from_slice(record)
                 .map_err(|error| Unreadable(format!("the journal is broken: {error}")))?;
             document.replay(changed)?;
@@ -451,7 +463,7 @@ impl<F: Format> Document<F> {
         match F::apply(&mut self.model, change, &self.log[at..], &mut self.assets) {
             Ok(change) => {
                 self.seqs.insert(client.clone(), seq);
-                self.ordered(change, author, client, seq)
+                self.ordered(change, author, client, seq, None)
             }
             Err(Refused::Behind(detail)) => {
                 vec![refuse(pipe, seq, RefusedReason::Behind, Some(detail))]
@@ -468,6 +480,7 @@ impl<F: Format> Document<F> {
         author: String,
         client: String,
         seq: Seq,
+        imported: Option<&[u8]>,
     ) -> Vec<Effect> {
         self.rev += 1;
         if F::seals(&change) {
@@ -489,8 +502,12 @@ impl<F: Format> Document<F> {
             change,
         };
         let changed = changed_of(&ordered);
+        let mut record = serde_json::to_vec(&changed).unwrap_or_default();
+        if let Some(bytes) = imported {
+            record.push(b'\n');
+            record.extend_from_slice(bytes);
+        }
         self.log.push(ordered);
-        let record = serde_json::to_vec(&changed).unwrap_or_default();
         let mut effects = vec![
             Effect::Append(record),
             send_to(self.joined_pipes().collect(), &ToClient::Changed(changed)),
@@ -593,21 +610,29 @@ impl<F: Format> Document<F> {
         let Ok(new) = F::read(file, &mut assets) else {
             return Vec::new();
         };
-        self.assets = assets;
         let Some(changes) = self.nearest_changes(&new) else {
             return Vec::new();
         };
+        let imported = F::base_asset(&new).map(|_| file);
+        // A replacement base and its overlay changes must commit as one record.
+        if imported.is_some() && changes.len() > 1 {
+            return Vec::new();
+        }
         let mut effects = vec![Effect::FileTaken];
         for change in changes {
-            if let Ok(change) = F::apply(&mut self.model, change, &[], &mut self.assets) {
-                effects.extend(self.ordered(
+            match F::apply(&mut self.model, change, &[], &mut assets) {
+                Ok(change) => effects.extend(self.ordered(
                     change,
                     writer.to_owned(),
                     format!("file:{writer}"),
                     0,
-                ));
+                    imported,
+                )),
+                Err(_) if imported.is_some() => return Vec::new(),
+                Err(_) => {}
             }
         }
+        self.assets = assets;
         effects
     }
 
@@ -615,7 +640,7 @@ impl<F: Format> Document<F> {
         let mut assets = self.assets.clone();
         let mut state = F::read(&self.original, &mut assets).ok()?;
         let mut applied = self.first_rev;
-        let mut nearest: Option<(usize, Vec<F::Change>)> = None;
+        let mut nearest: Option<(usize, Option<Vec<F::Change>>)> = None;
         let mut log = self.log.iter();
         for saved in self.saved_states.clone() {
             while applied < saved {
@@ -623,13 +648,42 @@ impl<F: Format> Document<F> {
                 F::apply(&mut state, ordered.change.clone(), &[], &mut assets).ok()?;
                 applied = ordered.rev;
             }
-            let changes = F::compare(&state, new);
+            let since = log.as_slice();
+            let has_local = since
+                .iter()
+                .any(|ordered| !ordered.client.starts_with("file:"));
+            let has_file = since
+                .iter()
+                .any(|ordered| ordered.client.starts_with("file:"));
+            let (changes, safe) = if !has_local {
+                (F::compare(&self.model, new), true)
+            } else if has_file {
+                let mut merged_assets = self.assets.clone();
+                let mut merged = F::read(&self.original, &mut merged_assets).ok()?;
+                for ordered in &self.log {
+                    if ordered.rev <= saved || ordered.client.starts_with("file:") {
+                        F::apply(&mut merged, ordered.change.clone(), &[], &mut merged_assets)
+                            .ok()?;
+                    }
+                }
+                (
+                    F::compare(&merged, new),
+                    F::can_merge(&merged, &self.model, new, since),
+                )
+            } else {
+                (
+                    F::compare(&state, new),
+                    F::can_merge(&state, &self.model, new, since),
+                )
+            };
             let distance = F::distance(&changes);
-            if nearest.as_ref().is_none_or(|(best, _)| distance < *best) {
-                nearest = Some((distance, changes));
+            if nearest.as_ref().is_none_or(|(best, chosen)| {
+                distance < *best || (distance == *best && chosen.is_none())
+            }) {
+                nearest = Some((distance, safe.then_some(changes)));
             }
         }
-        nearest.map(|(_, changes)| changes)
+        nearest.and_then(|(_, changes)| changes)
     }
 
     pub fn save(&mut self, file: &[u8]) -> Vec<Effect> {
@@ -681,6 +735,9 @@ impl<F: Format> Document<F> {
     }
 
     fn rebased(&mut self, file: Vec<u8>, epoch: u64) -> Vec<Effect> {
+        if let Some(hash) = F::base_asset(&self.model) {
+            self.assets.retain_only(&hash);
+        }
         self.original = file;
         self.first_rev = self.rev;
         self.log.clear();

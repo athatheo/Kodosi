@@ -10,7 +10,7 @@ pub use format::{
     Answer, Assets, Format, Guide, GuideField, GuideOp, Ordered, Refused, Snapshot, Unreadable,
     Unwritable, guide_field, guide_op, short_hash,
 };
-pub use live::{Document, Effect, Input, PipeId, Restored};
+pub use live::{Document, Effect, Input, PipeId, Restored, journal_parts};
 
 #[cfg(test)]
 mod tests;

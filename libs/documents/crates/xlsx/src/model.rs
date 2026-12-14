@@ -160,7 +160,7 @@ pub struct Model {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DefinedName {
     pub(crate) name: String,
-    pub(crate) sheet: Option<usize>,
+    pub(crate) sheet_number: Option<u32>,
     pub(crate) text: String,
 }
 

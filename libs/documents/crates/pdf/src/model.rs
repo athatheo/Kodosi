@@ -67,6 +67,7 @@ pub enum Change {
     },
     Base {
         asset: String,
+        pages: Vec<Page>,
     },
     Ops {
         ops: Vec<Op>,
