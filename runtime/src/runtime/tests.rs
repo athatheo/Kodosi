@@ -1803,6 +1803,36 @@ pub(super) fn sign_in(runtime: &mut Runtime, enrolled: bool) {
     runtime.scope.user = Some("owner".to_owned());
 }
 
+#[tokio::test]
+async fn a_known_empty_project_does_not_swallow_the_first_unread_post_after_restart() {
+    let (mut runtime, root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    let project = Uuid::now_v7().to_string();
+    let unread = |runtime: &mut Runtime| {
+        runtime.with_unread(json!({"projects":[{"id":project}]}))["projects"][0]["unread"] == true
+    };
+    runtime.content_changed(&json!({"projectId":project,"messages":[]}));
+    runtime.project_seen.saved().await;
+    runtime.project_seen = project_seen::ProjectSeen::load(&root.path().join("core"));
+    let post = json!({"projectId":project,"messages":[{"position":1,"authorId":"ana"}]});
+    runtime.content_changed(&post);
+    assert!(unread(&mut runtime));
+    runtime.see_project(&project, 1, true).unwrap();
+    assert!(!unread(&mut runtime));
+
+    runtime.scope.user = Some("another".to_owned());
+    runtime.project_latest.clear();
+    runtime.content_changed(&post);
+    assert!(
+        !unread(&mut runtime),
+        "initial history belongs to the new account"
+    );
+    runtime.content_changed(
+        &json!({"projectId":project,"messages":[{"position":2,"authorId":"ana"}]}),
+    );
+    assert!(unread(&mut runtime));
+}
+
 fn my_terminal(computer: &str) -> RemoteSession {
     RemoteSession {
         owner_user_id: "owner".to_owned(),

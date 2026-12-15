@@ -4091,23 +4091,20 @@ impl Runtime {
         if let Some(latest) = latest {
             self.project_latest.insert(id.clone(), latest);
         }
-        let first = latest.filter(|_| {
-            self.seen_projects()
-                .is_some_and(|seen| !seen.contains_key(&id))
-        });
         let cleared = content["clearedPosition"].as_u64().unwrap_or_default();
-        let mark = first.unwrap_or_default().max(cleared);
-        let marked = mark > 0
-            && self.seen_projects().is_some_and(|seen| {
-                let seen = seen.entry(id).or_default();
-                let later = mark > *seen;
-                *seen = (*seen).max(mark);
-                later
-            });
+        let marked = self.seen_projects().is_some_and(|seen| {
+            let previous = seen.get(&id).copied();
+            let mark = previous.or(latest).unwrap_or_default().max(cleared);
+            if previous == Some(mark) {
+                return false;
+            }
+            seen.insert(id, mark);
+            true
+        });
         if marked {
             self.project_seen.save();
         }
-        if latest.is_some() || marked {
+        if latest.is_some() || (marked && cleared > 0) {
             self.publish_projects();
         }
     }
@@ -4125,7 +4122,7 @@ impl Runtime {
         let seen = self
             .seen_projects()
             .ok_or_else(|| Error::Refused(text!("Sign in to use projects.")))?;
-        if position == 0 || seen.get(project).is_some_and(|seen| *seen >= position) {
+        if seen.get(project).is_some_and(|seen| *seen >= position) {
             return Ok(());
         }
         seen.insert(project.to_owned(), position);

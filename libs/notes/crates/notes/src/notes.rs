@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    body::{Body, OPEN, subsequence, task},
+    body::{Body, subsequence, task, task_with_indent},
     book::{self, PAGES, PageEntry, Unit},
     contract::{
         DayEntry, LeafState, MOST_EDIT_BYTES, MOST_EDIT_PARTS, MOST_FILE_BYTES, MOST_NAME_CHARS,
@@ -1502,72 +1502,90 @@ impl Notes {
     }
 
     fn carry(&mut self, today: &str, out: &mut Vec<ToView>) -> io::Result<()> {
-        let mut carried: Vec<String> = Vec::new();
-        let mut cleared: Vec<(String, Body)> = Vec::new();
-        for replica in self.units.values() {
-            let Unit::Week { days } = &replica.local else {
-                continue;
-            };
-            for (day, body) in days.iter().filter(|(day, _)| day.as_str() < today) {
-                let mut open = Vec::new();
-                let mut rest = Vec::new();
-                let mut in_fence = false;
-                for line in body.lines() {
-                    if line.trim_start().starts_with("```") {
-                        in_fence = !in_fence;
-                        rest.push(line);
-                        continue;
-                    }
-                    if !in_fence && line.trim_start_matches([' ', '\t']).starts_with(OPEN) {
-                        open.push(line.to_owned());
-                    } else {
-                        rest.push(line);
-                    }
-                }
-                if open.is_empty() {
-                    continue;
-                }
-                carried.extend(open);
-                let rest = Body {
-                    text: rest.join("\n"),
-                    ink: body.ink.clone(),
-                    files: body.files.clone(),
-                };
-                cleared.push((format!("day:{day}"), rest));
-            }
-        }
-        if carried.is_empty() {
-            return Ok(());
-        }
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
-        let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        let mut kept = BTreeSet::new();
-        let mut in_fence = false;
-        for line in &lines {
-            if line.trim_start().starts_with("```") {
-                in_fence = !in_fence;
-                continue;
+        let mut lines = body.lines();
+        if lines.is_empty() {
+            lines.push("");
+        }
+        let originals = lines.len();
+        let mut kept = BTreeMap::new();
+        let mut added = BTreeMap::<Option<usize>, Vec<usize>>::new();
+        let mut cleared: Vec<(String, Body)> = Vec::new();
+        let earlier = self
+            .units
+            .values()
+            .filter_map(|replica| match &replica.local {
+                Unit::Week { days } => Some(days),
+                _ => None,
+            })
+            .flatten()
+            .filter(|(day, _)| day.as_str() < today)
+            .map(|(day, page)| (day.as_str(), page));
+        for (day, page) in std::iter::once((today, &body)).chain(earlier) {
+            let mut path = Vec::<(usize, &str)>::new();
+            let mut rest = Vec::new();
+            let mut moved = false;
+            let mut in_fence = false;
+            for (index, line) in page.lines().into_iter().enumerate() {
+                if line.trim_start().starts_with("```") {
+                    in_fence = !in_fence;
+                }
+                let Some((indent, done, words)) = task_with_indent(line).filter(|_| !in_fence)
+                else {
+                    path.clear();
+                    rest.push(line);
+                    continue;
+                };
+                let depth = indent.len() + indent.matches('\t').count();
+                while path.last().is_some_and(|(level, _)| *level >= depth) {
+                    path.pop();
+                }
+                let parent = kept.get(&path).copied();
+                path.push((depth, words));
+                if day == today {
+                    kept.insert(path.clone(), index);
+                } else if done {
+                    rest.push(line);
+                } else {
+                    moved = true;
+                    kept.entry(path.clone()).or_insert_with(|| {
+                        let at = lines.len();
+                        lines.push(line);
+                        added.entry(parent).or_default().push(at);
+                        at
+                    });
+                }
             }
-            if !in_fence && let Some((_, words)) = task(line) {
-                kept.insert(words.to_owned());
+            if moved {
+                cleared.push((
+                    format!("day:{day}"),
+                    Body {
+                        text: rest.join("\n"),
+                        ink: page.ink.clone(),
+                        files: page.files.clone(),
+                    },
+                ));
             }
         }
-        carried.retain(|open| task(open).is_some_and(|(_, words)| kept.insert(words.to_owned())));
-        if !carried.is_empty() {
-            if lines.is_empty() {
-                lines.push(String::new());
+        if !added.is_empty() {
+            let mut order = (0..originals).map(Some).collect::<Vec<_>>();
+            let first = lines[0].trim();
+            let title = !first.starts_with("```")
+                && !(first.starts_with('|') && first.ends_with('|'))
+                && task(first).is_none();
+            order.insert(usize::from(title), None);
+            order.reverse();
+            let mut merged = Vec::new();
+            while let Some(row) = order.pop() {
+                if let Some(at) = row {
+                    merged.push(lines[at]);
+                }
+                if let Some(children) = added.remove(&row) {
+                    order.extend(children.into_iter().rev().map(Some));
+                }
             }
-            // Insert after the title line unless line 0 starts a code fence or table.
-            let insert_at = if lines[0].trim_start().starts_with("```")
-                || (lines[0].trim().starts_with('|') && lines[0].trim().ends_with('|'))
-            {
-                0
-            } else {
-                1
-            };
-            lines.splice(insert_at..insert_at, carried);
-            body.text = lines.join("\n");
+            body.text = merged.join("\n");
             if !self.put(&leaf, body.clone())? {
                 return Ok(());
             }
@@ -3207,6 +3225,49 @@ mod tests {
             &found[0],
             ToView::SearchResult { leaves, .. } if leaves == &["day:2026-10-12"]
         ));
+    }
+
+    #[test]
+    fn rollover_keeps_equal_subtasks_under_their_own_parents_after_reopening() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-27");
+        let yesterday = "day:2026-11-27";
+        let today = "day:2026-11-28";
+        let tasks = "[ ] Ship Mac\n  [ ] Run tests\n[ ] Ship Android\n  [ ] Run tests";
+        edit(&mut notes, "v", yesterday, 1, tasks);
+        open(&mut notes, "v", "2026-11-28");
+        assert_eq!(text(&notes, yesterday), "");
+        drop(notes);
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-28");
+        assert_eq!(text(&notes, today), format!("\n{tasks}"));
+    }
+
+    #[test]
+    fn rollover_merges_missing_children_into_the_matching_task_and_respects_done_copies() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        open(&mut notes, "v", "2026-11-27");
+        edit(
+            &mut notes,
+            "v",
+            "day:2026-11-27",
+            1,
+            "[ ] A\n  [ ] Build\n    [ ] Test\n[ ] B\n  [ ] Build\n    [ ] Test",
+        );
+        edit(
+            &mut notes,
+            "v",
+            "day:2026-11-28",
+            1,
+            "Release\n[ ] A\n  [ ] Build\n[ ] B\n  [ ] Build\n    [x] Test",
+        );
+        open(&mut notes, "v", "2026-11-28");
+        assert_eq!(
+            text(&notes, "day:2026-11-28"),
+            "Release\n[ ] A\n  [ ] Build\n    [ ] Test\n[ ] B\n  [ ] Build\n    [x] Test"
+        );
     }
 
     #[test]

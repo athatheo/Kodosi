@@ -83,7 +83,8 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionA
             var delivery = await services[token.Platform].SendAsync(token, notice, ct);
             // A provider timeout can follow acceptance. Avoid notifying the
             // owner twice if another device cancels while this one is sending.
-            if (delivery.Outcome is Delivered.Sent or Delivered.Unknown) alerts.Reached(notice, token.Platform == "fcm");
+            if (delivery.Outcome != Delivered.Retry || attempt == Attempts)
+                alerts.RecordDelivery(notice, delivery.Outcome, token.Platform == "fcm");
             if (delivery.Outcome == Delivered.Sent && token.Platform == "apns") Got(token.DeviceId, notice);
             if (delivery.Outcome == Delivered.Unknown) Unconfirmed(logger, token.Platform, delivery.Detail);
             if (delivery.Outcome == Delivered.Refused) Refused(logger, token.Platform, delivery.Detail);

@@ -47,7 +47,9 @@ public sealed class SessionAlertTests
         List<PushNotice> notices = [];
         foreach (var work in queued)
         {
-            notices.AddRange(alerts.Take(work, hasDevices: true));
+            var selected = alerts.Take(work, hasDevices: true);
+            foreach (var notice in selected) alerts.RecordDelivery(notice, Delivered.Sent, wholeList: false);
+            notices.AddRange(selected);
             alerts.Finish(work);
         }
         return notices;
@@ -98,7 +100,9 @@ public sealed class SessionAlertTests
 
         Report(computer, seen, "done", attention: false);
         Report(computer, changed, "working", attention: false);
-        var alert = Alert(alerts.Take(work, hasDevices: true));
+        var notice = Assert.Single(alerts.Take(work, hasDevices: true));
+        alerts.RecordDelivery(notice, Delivered.Sent, wholeList: false);
+        var alert = notice.Alert!;
         alerts.Finish(work);
         Assert.True(alert.Sound);
         Assert.Equal(waiting.Id, alert.SessionId);
@@ -176,11 +180,67 @@ public sealed class SessionAlertTests
         Assert.NotNull(first);
         directory.Present(phone, Presence.Here);
         Assert.All(notices, notice => Assert.Null(alerts.Current(notice)));
-        alerts.Reached(first, wholeList);
+        alerts.RecordDelivery(first, Delivered.Sent, wholeList);
         alerts.Finish(work);
         var remaining = alerts.TakeUnsaved().Values.OfType<PushRecord>().ToArray();
         Assert.Equal(wholeList ? 2 : 1, remaining.Length);
         Assert.Contains(remaining, record => record.SessionId == first.Alert!.SessionId);
+    }
+
+    [Fact]
+    public async Task ExhaustedDeliveryRetriesOnceAfterGraceWithoutPersistingAPhantomAlert()
+    {
+        await using var computer = Connect("computer", hosts: true);
+        var session = Hosted(computer);
+        Report(computer, session, "blocked");
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            clock.Advance(SessionAlerts.Delay);
+            List<PushWork> queue = [];
+            alerts.QueueDue(work => { queue.Add(work); return true; });
+            var work = Assert.Single(queue);
+            var notice = Assert.Single(alerts.Take(work, hasDevices: true));
+            Assert.Equal(session.Id, notice.Alert!.SessionId);
+            Assert.True(notice.Alert.Sound);
+            Assert.Empty(alerts.TakeUnsaved().Values.OfType<PushRecord>());
+            alerts.RecordDelivery(notice, Delivered.Retry, wholeList: true);
+            alerts.RecordDelivery(notice, Delivered.Refused, wholeList: false);
+            alerts.Finish(work);
+            Report(computer, session, "blocked");
+            Assert.Empty(alerts.TakeUnsaved().Values.OfType<PushRecord>());
+            Assert.Empty(After(TimeSpan.Zero));
+        }
+        Assert.Empty(After(SessionAlerts.Delay));
+        Report(computer, session, "blocked", kind: "question");
+        Assert.True(Alert(After(SessionAlerts.Delay)).Sound);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyPotentialDeliveryConsumesTheSoundSlotAndSuppressesAnotherAttempt(bool uncertain)
+    {
+        await using var computer = Connect("computer", hosts: true);
+        var first = Hosted(computer);
+        var second = Hosted(computer);
+        Report(computer, first, "blocked");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Report(computer, second, "blocked");
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
+        List<PushWork> queue = [];
+        alerts.QueueDue(work => { queue.Add(work); return true; });
+        var work = Assert.Single(queue);
+        var notice = Assert.Single(alerts.Take(work, hasDevices: true));
+        alerts.RecordDelivery(notice, uncertain ? Delivered.Unknown : Delivered.Gone, wholeList: false);
+        alerts.RecordDelivery(notice, Delivered.Retry, wholeList: true);
+        alerts.Finish(work);
+        Assert.Equal(uncertain, alerts.TakeUnsaved().GetValueOrDefault(first.Id) is not null);
+        var next = Alert(After(TimeSpan.FromSeconds(1)));
+        Assert.Equal(second.Id, next.SessionId);
+        Assert.Equal(!uncertain, next.Sound);
+        var retried = After(SessionAlerts.Delay);
+        if (uncertain) Assert.Empty(retried);
+        else Assert.Equal(first.Id, Alert(retried).SessionId);
     }
 
     [Fact]

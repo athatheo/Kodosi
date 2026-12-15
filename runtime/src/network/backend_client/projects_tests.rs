@@ -972,6 +972,36 @@ fn kept(snapshot: &Snapshot) -> Vec<(u64, &str, bool, Option<&str>)> {
 }
 
 #[tokio::test]
+async fn reading_older_messages_also_delivers_new_posts_consumed_by_the_sync() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let project = fake.project;
+    for _ in 0..=SHOWN_MESSAGES {
+        fake.add(Uuid::now_v7(), 1, &message("earlier"));
+    }
+    let first = act(&network, &credentials, project, json!({"type":"read"})).await;
+    let before = first.messages[0].position;
+    assert_eq!(before, 2);
+    let newest = fake.add(Uuid::now_v7(), 1, &message("just arrived"));
+    let read = || json!({"projectId":project, "requestId":Uuid::now_v7(), "action":{"type":"read","before":before}});
+    let events = network.act_in_project(&read()).await.unwrap();
+    assert_eq!(events[0]["type"], "project.snapshot");
+    let live: Snapshot = serde_json::from_value(events[0]["content"].clone()).unwrap();
+    assert_eq!(live.messages.last().unwrap().text, "just arrived");
+    assert_eq!(events[1]["type"], "project.result");
+    let page: Snapshot = serde_json::from_value(events[1]["content"].clone()).unwrap();
+    assert_eq!(kept(&page), [(1, "earlier", false, None)]);
+    assert!(
+        !network
+            .sync_project(&credentials, project, Some(newest))
+            .await
+            .unwrap()
+    );
+    let unchanged = network.act_in_project(&read()).await.unwrap();
+    assert_eq!(unchanged.len(), 1);
+    assert_eq!(unchanged[0]["type"], "project.result");
+}
+
+#[tokio::test]
 async fn a_deleted_message_keeps_its_place_and_loses_its_text_on_every_device() {
     let (_root, network, credentials, fake) = fake_project().await;
     let project = fake.project;

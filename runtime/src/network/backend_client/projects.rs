@@ -1773,7 +1773,7 @@ impl BackendClient {
             Action::Read { before } => before,
             _ => None,
         };
-        if !matches!(action, Action::Post { .. })
+        let refreshed = if !matches!(action, Action::Post { .. })
             || self
                 .inner
                 .projects
@@ -1782,8 +1782,10 @@ impl BackendClient {
                 .sequence(&credentials, project)?
                 .is_none()
         {
-            self.sync_project(&credentials, project, None).await?;
-        }
+            self.sync_project(&credentials, project, None).await?
+        } else {
+            false
+        };
         let snapshot = self.project_view(&credentials, project).await?;
         let mut written = None;
         if cfg!(feature = "host") && matches!(action, Action::Read { before: None }) {
@@ -2075,20 +2077,26 @@ impl BackendClient {
             self.sync_project(&credentials, project, Some(sequence))
                 .await?;
         }
-        let answer = json!({"type":"project.result","requestId":request,"operation":"project.act","projectId":project,"itemId":item_id,"action":args["action"]["type"]});
-        Ok(match before {
-            Some(before) => {
-                let mut answer = answer;
-                answer["content"] = serde_json::to_value(
-                    self.older_messages(&credentials, project, before).await?,
-                )?;
-                vec![answer]
+        let mut answer = json!({"type":"project.result","requestId":request,"operation":"project.act","projectId":project,"itemId":item_id,"action":args["action"]["type"]});
+        let mut events = Vec::new();
+        if before.is_none() || refreshed {
+            events.push(json!({"type":"project.snapshot","content":self.show_project(&credentials, project).await?}));
+        }
+        if let Some(before) = before {
+            let page = self.older_messages(&credentials, project, before).await;
+            if page.is_err()
+                && let Some(snapshot) = events.pop()
+            {
+                self.emit_for(
+                    credentials.generation,
+                    Some(credentials.user_id.clone()),
+                    snapshot,
+                );
             }
-            None => vec![
-                json!({"type":"project.snapshot","content":self.show_project(&credentials, project).await?}),
-                answer,
-            ],
-        })
+            answer["content"] = serde_json::to_value(page?)?;
+        }
+        events.push(answer);
+        Ok(events)
     }
 
     #[cfg(feature = "host")]

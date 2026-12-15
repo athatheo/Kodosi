@@ -4,7 +4,7 @@ namespace Kodosi.Push;
 
 internal sealed record PushedSession(Guid SessionId, SessionStatus Status);
 
-internal sealed record PushAlert(Guid SessionId, SessionStatus Status, bool Sound, int Waits);
+internal sealed record PushAlert(Guid SessionId, SessionStatus Status, bool Sound, int Waits, bool Retried = false);
 
 internal sealed record PushWork(Guid OwnerId, List<Guid> Sessions, string? DeviceId = null);
 
@@ -172,16 +172,23 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
             foreach (var alert in batch.Alerts)
             {
                 var id = alert.SessionId;
-                if (batch.Cancelled.Contains(id) && !batch.Reached.Contains(id))
+                if (!batch.Reached.Contains(id))
                 {
                     Forget(owner, id);
-                    // Away may have run while the provisional alert still
-                    // masked this session. Give it a fresh grace period.
-                    if (directory.Away(owner) && directory.Live(id) is (true, { Attention: true } status))
-                        WaitIfBlocked(owner, id, status, clock.GetUtcNow() + Delay);
+                    if (batch.Cancelled.Contains(id))
+                    {
+                        // Away may have run while the provisional alert still masked this session.
+                        if (directory.Away(owner) && directory.Live(id) is (true, { Attention: true } status))
+                            WaitIfBlocked(owner, id, status, clock.GetUtcNow() + Delay);
+                    }
+                    else if (!alert.Retried && batch.Retry.Contains(id) && waiting.Count < ConnectionDirectory.MaximumHostedSessions
+                             && Current(owner, id, alert.Status))
+                        waiting.TryAdd(id, new Waiting(owner, alert.Status, clock.GetUtcNow() + Delay, "no device took the alert", Retried: true));
                     removed = true;
                     continue;
                 }
+                if (pushed.GetValueOrDefault(owner)?.GetValueOrDefault(id) is { } push)
+                    unsaved[id] = new PushRecord(owner, id, push.Status, push.At);
                 if (!sent.TryGetValue(owner, out var times)) sent[owner] = times = new Queue<DateTimeOffset>();
                 times.Enqueue(batch.At);
                 if (alert.Sound) sounded[owner] = batch.At;
@@ -217,7 +224,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
                 quiet |= sound;
                 Decided(logger, ownerId, id, wait.Status.State, sound, wait.Reason);
                 Remember(ownerId, id, new Pushed(wait.Status, now));
-                alerts.Add(new PushAlert(id, wait.Status, sound, 0));
+                alerts.Add(new PushAlert(id, wait.Status, sound, 0, wait.Retried));
             }
             if (alerts.Count == 0 && !withdraw) return [];
             var listed = Listed(ownerId);
@@ -259,16 +266,17 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     private static bool SameStatus(SessionStatus status, SessionStatus expected) =>
         status == expected || status with { Helpers = expected.Helpers } == expected;
 
-    public void Reached(PushNotice notice, bool wholeList)
+    public void RecordDelivery(PushNotice notice, Delivered outcome, bool wholeList)
     {
-        if (notice.Alert is not { } alert) return;
+        if (notice.Alert is not { } alert || outcome is Delivered.Gone or Delivered.Refused) return;
         lock (sync)
         {
             if (queued.GetValueOrDefault(notice.OwnerId) is not { } batch) return;
+            var affected = outcome == Delivered.Retry ? batch.Retry : batch.Reached;
             // FCM delivers the entire group. APNs displays one session.
             if (wholeList)
-                foreach (var session in notice.Pushed) batch.Reached.Add(session.SessionId);
-            else batch.Reached.Add(alert.SessionId);
+                foreach (var session in notice.Pushed) affected.Add(session.SessionId);
+            else affected.Add(alert.SessionId);
         }
     }
 
@@ -298,7 +306,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         if (!pushed.TryGetValue(ownerId, out var sessions)) pushed[ownerId] = sessions = [];
         if (sessions.TryAdd(sessionId, push)) remembered++;
         else sessions[sessionId] = push;
-        unsaved[sessionId] = new PushRecord(ownerId, sessionId, push.Status, push.At);
         if (remembered <= MostRemembered) return;
         var oldest = pushed.SelectMany(owner => owner.Value.Select(session => (Owner: owner.Key, Session: session.Key, session.Value.At)))
             .MinBy(x => x.At);
@@ -354,9 +361,10 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     {
         public HashSet<Guid> Cancelled { get; } = [];
         public HashSet<Guid> Reached { get; } = [];
+        public HashSet<Guid> Retry { get; } = [];
     }
 
-    private sealed record Waiting(Guid OwnerId, SessionStatus Status, DateTimeOffset Due, string Reason);
+    private sealed record Waiting(Guid OwnerId, SessionStatus Status, DateTimeOffset Due, string Reason, bool Retried = false);
 
     private sealed record Pushed(SessionStatus Status, DateTimeOffset At);
 
