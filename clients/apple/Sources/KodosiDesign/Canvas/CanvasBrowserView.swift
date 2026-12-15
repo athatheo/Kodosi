@@ -11,6 +11,7 @@ private let control = CanvasBar.key
 
 public struct CanvasBrowserView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var width
     @AppStorage(BrowserHistory.storageKey) private var history = BrowserHistory()
     @Namespace private var thumb
     let browser: CanvasBrowser
@@ -61,6 +62,9 @@ public struct CanvasBrowserView: View {
             if browser.state == .awake {
                 HStack(spacing: 4) {
                     tabStrip
+                    if width == .compact, browser.ownSignIns {
+                        SharedBrowserKey(height: control - 6)
+                    }
                     IconButton(title: feed.listening ? "Mute on this device" : "Turn on sound on this device", bundle: .module,
                                symbol: feed.listening ? .speaker.fill : .speaker, identifier: "canvas.browser.sound",
                                size: max(control, 26), active: feed.listening)
@@ -245,7 +249,7 @@ public struct CanvasBrowserView: View {
             HStack(spacing: 4) {
                 ScrollViewReader { reader in
                     SteadyScrollView(.horizontal) {
-                        tabKeys(tabs)
+                        tabKeys(tabs, scrolling: true)
                     }
                     .scrollIndicators(.never)
                     .touchRoom(height: control)
@@ -261,13 +265,19 @@ public struct CanvasBrowserView: View {
         .padding(.horizontal, 6).padding(.top, 4)
     }
 
-    private func tabKeys(_ tabs: [BrowserWindow.Tab]) -> some View {
+    private func tabKeys(_ tabs: [BrowserWindow.Tab], scrolling: Bool = false) -> some View {
         let active = tabs.first(where: \.active)?.id
         return HStack(spacing: 2) {
             ForEach(tabs) { tab in
-                tabKey(tab)
-                    .id(tab.id)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                Group {
+                    if scrolling, width == .compact {
+                        tabKey(tab).containerRelativeFrame(.horizontal) { available, _ in min(available, 200) }
+                    } else {
+                        tabKey(tab)
+                    }
+                }
+                .id(tab.id)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         }
         .padding(.vertical, 1)
@@ -333,14 +343,16 @@ public struct CanvasBrowserView: View {
         let activeTab = tabs.first(where: \.active)
         return HStack(spacing: 2) {
             HStack(spacing: 2) {
-                IconButton(title: "Back", bundle: .module, symbol: .chevronLeft, identifier: "canvas.browser.back", size: control) {
-                    feed.send(.back)
-                }
-                IconButton(title: "Forward", bundle: .module, symbol: .chevronRight, identifier: "canvas.browser.forward", size: control) {
-                    feed.send(.forward)
-                }
-                IconButton(title: "Reload", bundle: .module, symbol: .refresh, identifier: "canvas.browser.reload", size: control) {
-                    feed.send(.reload)
+                if width != .compact || !editing {
+                    IconButton(title: "Back", bundle: .module, symbol: .chevronLeft, identifier: "canvas.browser.back", size: control) {
+                        feed.send(.back)
+                    }
+                    IconButton(title: "Forward", bundle: .module, symbol: .chevronRight, identifier: "canvas.browser.forward", size: control) {
+                        feed.send(.forward)
+                    }
+                    IconButton(title: "Reload", bundle: .module, symbol: .refresh, identifier: "canvas.browser.reload", size: control) {
+                        feed.send(.reload)
+                    }
                 }
                 addressField
                 BrowserAdblockKey(
@@ -354,7 +366,7 @@ public struct CanvasBrowserView: View {
                 .padding(.leading, 4)
             }
             .disabled(browser.state != .awake)
-            if browser.ownSignIns {
+            if browser.ownSignIns, width != .compact || browser.state != .awake {
                 SharedBrowserKey(height: control - 6)
             }
             Spacer(minLength: 0)
@@ -362,14 +374,32 @@ public struct CanvasBrowserView: View {
         .padding(.horizontal, 6).frame(height: control + 8)
     }
 
+    private var site: String? {
+        guard width == .compact, !editing, address == browser.activeTab?.url,
+              let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", let host = url.host(), !host.isEmpty else { return nil }
+        return url.port.map { "\(host):\($0)" } ?? host
+    }
+
     private var addressField: some View {
+        let site = site
         let suggestions = suggestions
         return HStack(spacing: 6) {
             Image(icon: editing ? .search : secure ? .lock.fill : .web).font(scaled: 9.5, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint)
             TextField(String(localized: "Search or enter an address", bundle: .module), text: $address)
-                .textFieldStyle(.plain).appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                .textFieldStyle(.plain).appTextStyle(.footnote).foregroundStyle(site == nil ? theme.colors.ink : .clear)
+                .overlay(alignment: .leading) {
+                    if let site {
+                        Text(verbatim: site).appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
+                            .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.middle)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
                 .focused($editing)
+                #if os(iOS)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
+                #endif
                 .onSubmit { open(suggestions.indices.contains(choice) ? suggestions[choice] : nil) }
                 .onKeyPress(.downArrow) { move(1, in: suggestions) }
                 .onKeyPress(.upArrow) { move(-1, in: suggestions) }

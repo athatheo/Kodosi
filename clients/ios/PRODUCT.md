@@ -51,6 +51,7 @@ turn speech into text in any of your languages shows no mic key.
 The canvas opens full screen on demand and never interrupts you automatically. When an agent shows
 or updates something, a banner names the item so you can tap to open it.
 
+On a narrow screen the browser shows the site name. Tap it to edit the full address.
 In the shared browser, pinch to read a detail and use two fingers to move around the page.
 Only your view changes; everyone else keeps their place.
 
