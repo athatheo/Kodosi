@@ -1,25 +1,36 @@
 import Foundation
 
 public extension ProjectStore {
-    func post(in projectId: String) async {
+    func post(in projectId: String) {
         let state = view(projectId)
-        let text = state.message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !state.sending else { return }
-        let revision = state.messageRevision
-        state.sending = true
+        guard state.canPost, let userId else { return }
+        let draft = state.message
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let id = UUIDv7.generate()
+        state.pendingPost = ProjectMessage(
+            id: id, position: 0, authorId: userId, authorName: member(userId, in: projectId)?.personName ?? userId,
+            agent: nil, terminalId: nil, text: text, deleted: false, createdAt: Date.now.ISO8601Format(),
+        )
+        state.message = ""
         state.failure = nil
         state.followsLatest = true
-        defer { state.sending = false }
-        do {
-            try await act(projectId, ProjectAction.post(text))
-            if state.messageRevision == revision {
-                state.message = ""
+        commands.request("project.act", [
+            "requestId": .string(id), "projectId": .string(projectId), "action": .object(ProjectAction.post(text)),
+        ]) { [weak state] result in
+            guard let state, state.pendingPost?.id == id else { return }
+            switch result {
+            case .success:
+                state.confirmPost(id)
+            case let .failure(error):
+                state.pendingPost = nil
+                if state.message.isEmpty {
+                    state.message = draft
+                    state.failure = error.localizedDescription
+                } else {
+                    state.returnedPost = (draft, error.localizedDescription)
+                }
             }
-            state.sent += 1
-        } catch is CancellationError {
-            return
-        } catch {
-            state.failure = error.localizedDescription
         }
     }
 

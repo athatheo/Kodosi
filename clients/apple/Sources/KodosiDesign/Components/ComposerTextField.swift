@@ -107,18 +107,7 @@
             view.setAccessibilityLabel(accessibilityLabelText ?? placeholder)
             view.setAccessibilityPlaceholderValue(placeholder)
 
-            if !coordinator.updatingFromView, view.string != text {
-                coordinator.updatingFromBinding = true
-                view.string = text
-                if text.isEmpty {
-                    coordinator.undo.removeAllActions()
-                }
-                let end = (text as NSString).length
-                view.setSelectedRange(NSRange(location: end, length: 0))
-                coordinator.updatingFromBinding = false
-                view.needsDisplay = true
-                scroll.scheduleLayoutSync(remeasure: true)
-            }
+            coordinator.applyDraft(to: view)
 
             if let caretRequest, coordinator.lastCaretToken != caretRequest.token {
                 coordinator.lastCaretToken = caretRequest.token
@@ -174,6 +163,20 @@
 
             public func undoManager(for _: NSTextView) -> UndoManager? {
                 undo
+            }
+
+            func applyDraft(to view: NSTextView) {
+                let text = parent.text
+                guard !updatingFromView, view.string != text else { return }
+                updatingFromBinding = true
+                view.string = text
+                if text.isEmpty {
+                    undo.removeAllActions()
+                }
+                view.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+                updatingFromBinding = false
+                view.needsDisplay = true
+                (view.enclosingScrollView as? ComposerScrollView)?.scheduleLayoutSync(remeasure: true)
             }
 
             func focusChanged(_ focused: Bool) {
@@ -241,6 +244,8 @@
                         view.insertNewlineIgnoringFieldEditor(nil)
                     } else {
                         parent.onSubmit()
+                        // AppKit can deliver the next key before SwiftUI applies a cleared draft.
+                        applyDraft(to: view)
                     }
                     return true
                 case #selector(NSResponder.insertTab(_:)):
@@ -272,7 +277,6 @@
             hasHorizontalScroller = false
             hasVerticalScroller = true
             autohidesScrollers = true
-            scrollerStyle = .overlay
             textView.autoresizingMask = [.width]
             documentView = textView
         }
@@ -351,6 +355,10 @@
         }
 
         func syncDocumentWidth() {
+            // AppKit can restore legacy scrollers on attachment, narrowing a line as it wraps.
+            if scrollerStyle != .overlay {
+                scrollerStyle = .overlay
+            }
             let width = contentSize.width
             guard width > 0 else { return }
             if abs(textView.frame.width - width) > 0.5 || textView.frame.height < contentSize.height {
@@ -385,6 +393,18 @@
         private var fittedFont: NSFont?
         private var lineHeight: CGFloat = 18
 
+        /// SwiftUI probes multiple widths, including infinity. Resizing the live container
+        /// to answer those probes rewraps the editor and scrolls its caret on every key.
+        private lazy var measuringContainer: NSTextContainer = {
+            let container = NSTextContainer(size: .zero)
+            container.lineFragmentPadding = 0
+            let layout = NSLayoutManager()
+            layout.backgroundLayoutEnabled = false
+            layout.addTextContainer(container)
+            textStorage?.addLayoutManager(layout)
+            return container
+        }()
+
         func fit(_ theme: AppTheme) {
             let next = KodosiFont.native(theme.appFont, size: theme.scaled(14), weight: .regular)
             guard next != fittedFont else { return }
@@ -397,6 +417,12 @@
 
         var maxHeight: CGFloat {
             ceil(lineHeight * CGFloat(maxLines)) + textContainerInset.height * 2
+        }
+
+        override public func scrollToVisible(_ rect: NSRect) -> Bool {
+            // AppKit scrolls the insertion point before SwiftUI has grown the field by a line.
+            guard frame.height > maxHeight else { return false }
+            return super.scrollToVisible(rect)
         }
 
         /// Fast O(1) check avoiding full TextKit layout when a huge paste already fills the max box height.
@@ -426,19 +452,11 @@
 
         func exactHeight(forWidth width: CGFloat) -> CGFloat {
             let inset = textContainerInset.height * 2
-            guard let layoutManager, let textContainer else { return lineHeight + inset }
-            let previousSize = textContainer.containerSize
-            let targetWidth = max(20, width)
-            let changed = abs(previousSize.width - targetWidth) > 0.5 || previousSize.height != .greatestFiniteMagnitude
-            if changed {
-                textContainer.containerSize = NSSize(width: targetWidth, height: .greatestFiniteMagnitude)
-            }
-            layoutManager.ensureLayout(for: textContainer)
-            let height = max(lineHeight, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
-            if changed, previousSize.width > 0 {
-                textContainer.containerSize = previousSize
-            }
-            return height
+            let container = measuringContainer
+            guard let layout = container.layoutManager else { return lineHeight + inset }
+            container.containerSize = NSSize(width: min(width, .greatestFiniteMagnitude), height: .greatestFiniteMagnitude)
+            layout.ensureLayout(for: container)
+            return max(lineHeight, ceil(layout.usedRect(for: container).height)) + inset
         }
 
         override public func becomeFirstResponder() -> Bool {

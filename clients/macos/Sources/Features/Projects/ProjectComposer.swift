@@ -16,7 +16,9 @@ struct ProjectComposer: View {
         let query = completion.query(in: state.message, focused: focused)
         let suggestions = completion.suggestions(for: query, targets: targets)
         VStack(spacing: 6) {
-            if let failure = state.failure ?? state.readFailure {
+            if state.returnedPost != nil {
+                ProjectPostRecovery(state: state)
+            } else if let failure = state.failure ?? state.readFailure {
                 CautionNote(message: failure, identifier: "project.failure") {
                     state.failure = nil
                     state.readFailure = nil
@@ -60,6 +62,7 @@ struct ProjectComposer: View {
                 .padding(.vertical, 7)
                 SendKey(enabled: state.canPost, working: state.sending, action: send)
                     .accessibilityLabel(Text("Send message")).accessibilityIdentifier("project.message.send")
+                    .animation(theme.motion.snappy, value: state.canPost)
             }
             .composerField(focused: focused)
         }
@@ -67,14 +70,11 @@ struct ProjectComposer: View {
         .onChange(of: query) { completion.queryChanged() }
         .animation(theme.motion.snappy, value: suggestions)
         .animation(theme.motion.hover, value: focused)
-        .animation(theme.motion.snappy, value: state.canPost)
         .animation(theme.motion.spring, value: state.failure ?? state.readFailure)
     }
 
     private func send() {
         completion.sent()
-        let projects = deps.projects
-        let projectId = projectId
-        Task { await projects.post(in: projectId) }
+        deps.projects.post(in: projectId)
     }
 }

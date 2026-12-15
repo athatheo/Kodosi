@@ -10,16 +10,9 @@ public enum ProjectPart: Hashable, Sendable {
 @MainActor
 @Observable
 public final class ProjectViewState {
-    public var message = "" {
-        didSet {
-            if message != oldValue {
-                messageRevision += 1
-            }
-        }
-    }
-
-    public private(set) var messageRevision = 0
-    public internal(set) var sending = false
+    public var message = ""
+    public internal(set) var pendingPost: ProjectMessage?
+    public var returnedPost: (text: String, reason: String)?
     public internal(set) var sent = 0
     public var failure: String?
     public internal(set) var loading = false
@@ -71,7 +64,22 @@ public final class ProjectViewState {
         shown.contains(.conversation) && followsLatest
     }
 
+    public var sending: Bool {
+        pendingPost != nil
+    }
+
     public var canPost: Bool {
-        !sending && message.contains { !$0.isWhitespace }
+        !sending && returnedPost == nil && message.contains { !$0.isWhitespace }
+    }
+
+    public func displayedMessages(_ confirmed: [ProjectMessage]) -> [ProjectMessage] {
+        guard let pendingPost else { return confirmed }
+        return confirmed + [pendingPost]
+    }
+
+    func confirmPost(_ id: String) {
+        guard pendingPost?.id == id else { return }
+        pendingPost = nil
+        sent += 1
     }
 }

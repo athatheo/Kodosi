@@ -8,6 +8,7 @@ struct ProjectMessageRow: View {
     @Environment(\.openURL) private var openURL
     let projectId: String
     let message: ProjectMessage
+    let pending: Bool
     let previous: ProjectMessage?
     let next: ProjectMessage?
     let targets: [ProjectMention]
@@ -54,7 +55,7 @@ struct ProjectMessageRow: View {
             }
             .padding(.top, startsGroup ? 12 : 3)
             .accessibilityActions {
-                if !message.deleted {
+                if !message.deleted, !pending {
                     Button("Make a task", action: makeTask)
                 }
             }
@@ -79,9 +80,9 @@ struct ProjectMessageRow: View {
                 ProjectMessageBody(text: message.text, targets: targets)
                     .projectBubble()
                     .contentShape(.contextMenuPreview, ProjectBubble())
-                    .contextMenu { actions }
+                    .contextMenu { if !pending { actions } }
                 if endsGroup, let date {
-                    ProjectMessageTime(date: date).padding(.trailing, 4)
+                    ProjectMessageTime(date: date, pending: pending).padding(.trailing, 4)
                 }
             }
         }

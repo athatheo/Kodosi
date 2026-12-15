@@ -7,6 +7,7 @@ struct ProjectMessageRow: View {
     @Environment(\.theme) private var theme
     let projectId: String
     let message: ProjectMessage
+    let pending: Bool
     let previous: ProjectMessage?
     let targets: [ProjectMention]
     let state: ProjectViewState
@@ -53,7 +54,7 @@ struct ProjectMessageRow: View {
             .projectMention(mentioned)
             .padding(.top, startsGroup ? 12 : 3)
             .overlay(alignment: .topTrailing) {
-                if hovered, !message.deleted {
+                if hovered, !message.deleted, !pending {
                     actions.offset(y: startsGroup ? 2 : -10).transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .trailing)))
                 }
             }
@@ -80,11 +81,12 @@ struct ProjectMessageRow: View {
             ProjectMessageBody(text: message.text, targets: targets).projectBubble()
                 .overlay(alignment: .bottomLeading) {
                     if let date {
-                        ProjectMessageTime(date: date)
+                        ProjectMessageTime(date: date, pending: pending)
                             .fixedSize()
-                            .opacity(hovered ? 1 : 0)
+                            .opacity(pending || hovered ? 1 : 0)
                             .allowsHitTesting(false)
-                            .alignmentGuide(.leading) { $0[.trailing] + 6 }
+                            .padding(.trailing, 6)
+                            .frame(width: 0, alignment: .trailing)
                     }
                 }
         }

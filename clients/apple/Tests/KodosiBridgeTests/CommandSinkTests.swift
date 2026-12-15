@@ -3,6 +3,82 @@ import KodosiBridge
 import Testing
 
 @MainActor
+@Test func `a project post never becomes part of the next draft while awaiting confirmation`() throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        RuntimeContract.verify(data)
+        log.append(data)
+        return 0
+    }
+    commands.setAccount(userId: "owner", epoch: 1)
+    let projects = ProjectStore(commands: commands)
+    projects.reset(userId: "owner")
+    let project = UUIDv7.generate()
+    let state = projects.view(project)
+    state.message = "First\nmessage"
+    projects.post(in: project)
+    let command = try #require(log.take("project.act"))
+    let id = try #require(command["requestId"] as? String)
+    #expect(state.pendingPost?.id == id)
+    #expect(state.pendingPost?.text == "First\nmessage")
+    #expect(state.message.isEmpty)
+    state.message += "Second message"
+    let snapshot: [String: Any] = [
+        "type": "project.snapshot", "accountUserId": "owner", "accountEpoch": 1,
+        "content": [
+            "projectId": project, "replacements": [], "clearedPosition": 0, "hasOlder": false,
+            "historyTrimmed": false, "tasks": [], "repositories": [],
+            "messages": [["id": id, "authorId": "owner", "authorName": "Alex", "position": 1, "text": "First\nmessage",
+                          "createdAt": "2026-12-14T10:00:00Z", "deleted": false]],
+        ] as [String: Any],
+    ]
+    try projects.receive(JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: snapshot)))
+    let confirmed = try #require(projects.snapshots[project])
+    #expect(state.displayedMessages(confirmed.messages).map(\.id) == [id])
+    #expect(state.message == "Second message")
+    projects.post(in: project)
+    let second = try #require(log.take("project.act")?["requestId"] as? String)
+    let answer: [String: Any] = [
+        "type": "project.result", "operation": "project.act", "requestId": id, "itemId": id,
+        "accountUserId": "owner", "accountEpoch": 1, "projectId": project,
+    ]
+    let event = try JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: answer))
+    #expect(commands.receive(event) == .caller)
+    #expect(state.pendingPost?.id == second)
+    #expect(state.displayedMessages(confirmed.messages).map(\.text) == ["First\nmessage", "Second message"])
+}
+
+@MainActor
+@Test(arguments: ["", "New words"])
+func `a refused project post keeps both the original and any newer draft`(_ next: String) throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    commands.setAccount(userId: "owner", epoch: 1)
+    let projects = ProjectStore(commands: commands)
+    projects.reset(userId: "owner")
+    let project = UUIDv7.generate()
+    let state = projects.view(project)
+    let original = "  First\nmessage\n"
+    state.message = original
+    projects.post(in: project)
+    let id = try #require(log.take("project.act")?["requestId"] as? String)
+    state.message = next
+    let answer: [String: Any] = [
+        "type": "project.error", "operation": "project.act", "requestId": id, "message": "Offline",
+        "accountUserId": "owner", "accountEpoch": 1, "projectId": project,
+    ]
+    let event = try JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: answer))
+    #expect(commands.receive(event) == .caller)
+    #expect(!state.sending)
+    #expect(state.message == (next.isEmpty ? original : next))
+    #expect(state.returnedPost?.text == (next.isEmpty ? nil : original))
+    #expect((state.returnedPost?.reason ?? state.failure) == "Offline")
+}
+
+@MainActor
 @Test func `dosi composer retains refused files and never attaches them to standalone messages`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

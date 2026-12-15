@@ -86,15 +86,23 @@ public struct ProjectMessageAuthor: View {
 public struct ProjectMessageTime: View {
     @Environment(\.theme) private var theme
     let date: Date
+    let pending: Bool
 
-    public init(date: Date) {
+    public init(date: Date, pending: Bool = false) {
         self.date = date
+        self.pending = pending
     }
 
     public var body: some View {
-        Text(date, format: .dateTime.hour().minute())
-            .appTextStyle(.caption2)
-            .foregroundStyle(theme.colors.inkFaint)
+        Group {
+            if pending {
+                Image(icon: .clock).accessibilityLabel(Text("waiting", bundle: .module))
+            } else {
+                Text(date, format: .dateTime.hour().minute())
+            }
+        }
+        .appTextStyle(.caption2)
+        .foregroundStyle(theme.colors.inkFaint)
     }
 }
 

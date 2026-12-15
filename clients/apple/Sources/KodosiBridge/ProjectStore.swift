@@ -254,6 +254,9 @@ public final class ProjectStore {
         var next = received
         let projectId = next.projectId
         let state = view(projectId)
+        if let post = state.pendingPost, received.messages.contains(where: { $0.id == post.id && isOwn($0) }) {
+            state.confirmPost(post.id)
+        }
         if let previous = snapshots[projectId] {
             if next.clearedPosition > previous.clearedPosition {
                 state.unread = 0

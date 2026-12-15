@@ -85,11 +85,12 @@ struct ProjectConversationView: View {
     }
 
     private func transcript(_ targets: [ProjectMention]) -> some View {
-        let messages = messages
+        let messages = state.displayedMessages(messages)
+        let pending = state.pendingPost?.id
         return ScrollViewReader { proxy in
             SteadyScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if deps.projects.snapshots[projectId]?.hasOlder == true, let first = messages.first {
+                    if let snapshot = deps.projects.snapshots[projectId], snapshot.hasOlder, let first = snapshot.messages.first {
                         ProjectEarlierKey(loading: state.loading, identifier: "project.messages.earlier") {
                             state.followsLatest = false
                             Task {
@@ -106,7 +107,8 @@ struct ProjectConversationView: View {
                     ForEach(messages.enumerated(), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         ProjectMessageRow(
-                            projectId: projectId, message: message, previous: previous, targets: targets, state: state, workspace: workspace,
+                            projectId: projectId, message: message, pending: message.id == pending, previous: previous,
+                            targets: targets, state: state, workspace: workspace,
                         )
                         .id(message.id)
                     }
@@ -163,7 +165,10 @@ struct ProjectConversationView: View {
                 .animation(theme.motion.spring, value: state.followsLatest)
             }
             .onChange(of: messages.last?.id) { _, _ in
-                if state.followsLatest {
+                guard state.followsLatest else { return }
+                if state.sending || state.returnedPost != nil || state.failure != nil {
+                    withTransaction(\.disablesAnimations, true) { proxy.scrollTo("latest", anchor: .bottom) }
+                } else {
                     withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
                 }
             }

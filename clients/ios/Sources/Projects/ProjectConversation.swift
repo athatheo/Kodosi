@@ -49,11 +49,12 @@ struct ProjectConversation: View {
     }
 
     private func transcript(_ snapshot: ProjectSnapshot, state: ProjectViewState, targets: [ProjectMention]) -> some View {
-        let messages = snapshot.messages
+        let messages = state.displayedMessages(snapshot.messages)
+        let pending = state.pendingPost?.id
         let unread = state.unread
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if snapshot.hasOlder, let first = messages.first {
+                if snapshot.hasOlder, let first = snapshot.messages.first {
                     ProjectEarlierKey(loading: state.loading, identifier: "projects.messages.earlier") {
                         state.followsLatest = false
                         Task {
@@ -71,6 +72,7 @@ struct ProjectConversation: View {
                     ProjectMessageRow(
                         projectId: projectId,
                         message: message,
+                        pending: message.id == pending,
                         previous: index > 0 ? messages[index - 1] : nil,
                         next: index + 1 < messages.count ? messages[index + 1] : nil,
                         targets: targets,
@@ -122,7 +124,9 @@ struct ProjectConversation: View {
             }
         }
         .onChange(of: messages.last?.id) { _, _ in
-            if state.followsLatest, !touching {
+            if state.sending {
+                withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+            } else if state.followsLatest, !touching {
                 withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
             }
         }

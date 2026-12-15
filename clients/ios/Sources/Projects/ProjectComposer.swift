@@ -14,7 +14,9 @@ struct ProjectComposer: View {
         @Bindable var state = model.projects.view(projectId)
         let suggestions = completion.suggestions(in: state.message, focused: focused, targets: targets)
         VStack(spacing: 8) {
-            if let failure = state.failure {
+            if state.returnedPost != nil {
+                ProjectPostRecovery(state: state)
+            } else if let failure = state.failure {
                 failureNote(failure, state: state)
             }
             if !suggestions.isEmpty {
@@ -41,6 +43,7 @@ struct ProjectComposer: View {
                 SendKey(enabled: state.canPost, working: state.sending, size: 34, action: send)
                     .accessibilityLabel(Text("Send message"))
                     .accessibilityIdentifier("projects.composer.send")
+                    .animation(theme.motion.snappy, value: state.canPost)
             }
             .composerField(focused: focused)
             .animation(theme.motion.hover, value: focused)
@@ -51,7 +54,6 @@ struct ProjectComposer: View {
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .animation(theme.motion.snappy, value: suggestions)
-        .animation(theme.motion.snappy, value: state.canPost)
         .animation(theme.motion.spring, value: state.failure)
         .sensoryFeedback(.impact(weight: .light), trigger: state.sent)
     }
@@ -69,8 +71,6 @@ struct ProjectComposer: View {
 
     private func send() {
         completion.sent()
-        let projects = model.projects
-        let projectId = projectId
-        Task { await projects.post(in: projectId) }
+        model.projects.post(in: projectId)
     }
 }
