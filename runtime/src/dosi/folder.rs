@@ -12,10 +12,7 @@ const READY_SKILLS: [(&str, &str); 10] = [
     ("kodosi-canvas", crate::agents::CANVAS_SKILL),
     ("kodosi-documents", crate::agents::DOCUMENTS_SKILL),
     ("kodosi-dosi", SKILL),
-    (
-        "kodosi-call-notes",
-        include_str!("../../skills/kodosi-dosi/skills/kodosi-call-notes/SKILL.md"),
-    ),
+    ("kodosi-call-notes", crate::agents::MEETING_SKILL),
     (
         "kodosi-end-of-day",
         include_str!("../../skills/kodosi-dosi/skills/kodosi-end-of-day/SKILL.md"),

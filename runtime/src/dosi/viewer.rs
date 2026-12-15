@@ -107,7 +107,6 @@ impl Viewer {
             queued: Vec::new(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
-            listen: None,
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }

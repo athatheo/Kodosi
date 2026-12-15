@@ -151,6 +151,7 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         }
         ("project.result", _) | ("power.result", "power.keepAwake") => "Done.".to_owned(),
         ("session.result", _) => session_result(event, context),
+        ("meeting.result", "meeting.control") => super::meeting::report(&event["report"]),
         ("provider.result", "provider.agents") => agents(&event["result"]),
         ("provider.result", "provider.agentModels") => agent_models(&event["result"]),
         ("provider.result", "provider.usage") => usage(&event["result"], crate::identity::now_ms()),

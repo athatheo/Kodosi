@@ -25,16 +25,23 @@ struct AppShell: View {
                             }
                         }
                         .zIndex(1)
-                    destination
-                        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-                        .background {
-                            RaisedBackground(
-                                shape: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous),
-                                fill: theme.colors.surface, elevation: .resting,
-                            )
+                    VStack(spacing: 0) {
+                        destination.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if deps.listener.target != nil || !workbench.dosiOpen || workbench.sidebarCollapsed,
+                           deps.listener.busy || deps.listener.audioIssue != nil
+                        {
+                            MeetingStatus().padding(.vertical, 8)
                         }
-                        .padding([.top, .trailing, .bottom], Metrics.frameInset)
-                        .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        RaisedBackground(
+                            shape: RoundedRectangle(cornerRadius: Radius.xl, style: .continuous),
+                            fill: theme.colors.surface, elevation: .resting,
+                        )
+                    }
+                    .padding([.top, .trailing, .bottom], Metrics.frameInset)
+                    .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
                 }
                 .accessibilityHidden(covered)
                 .overlay(alignment: .top) {

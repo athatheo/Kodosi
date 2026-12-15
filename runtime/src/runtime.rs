@@ -49,6 +49,8 @@ mod faces;
 #[cfg(feature = "host")]
 mod look;
 #[cfg(feature = "host")]
+mod meeting;
+#[cfg(feature = "host")]
 mod messages;
 mod notes;
 mod order;
@@ -730,6 +732,8 @@ struct Opening {
 struct Answer {
     consumer: Uuid,
     lifetime: CancellationToken,
+    #[cfg(feature = "host")]
+    recorder: Option<Uuid>,
 }
 
 #[cfg(feature = "talk")]
@@ -787,6 +791,11 @@ struct Job {
 }
 
 enum Completion {
+    #[cfg(feature = "host")]
+    MeetingNotes {
+        app: Uuid,
+        result: Result<()>,
+    },
     #[cfg(feature = "host")]
     Input {
         result: Result<()>,
@@ -1527,6 +1536,8 @@ struct Runtime {
     #[cfg(feature = "host")]
     dosi_canvas: Option<Box<dosi_canvas::DosiCanvas>>,
     #[cfg(feature = "host")]
+    meeting: Option<meeting::Active>,
+    #[cfg(feature = "host")]
     dosi_shown: dosi_canvas::Kept,
     dosi_canvases_told: Vec<SessionEntry>,
     notes: crate::notes::Notebook,
@@ -1788,6 +1799,8 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         #[cfg(feature = "host")]
         dosi_canvas: None,
         #[cfg(feature = "host")]
+        meeting: None,
+        #[cfg(feature = "host")]
         dosi_shown,
         dosi_canvases_told: Vec::new(),
         dosi_watch: dosi::Watch::default(),
@@ -1940,9 +1953,9 @@ impl Runtime {
                     | Command::NotesSend { .. }
             ) {
             Err(Error::Stale)
-        } else if origin != Origin::App && command.listens_to_a_call() {
+        } else if origin != Origin::App && command.from_recorder() {
             Err(Error::Invalid(
-                "Only the user lets Dosi listen to a call, in the Kodosi app.".to_owned(),
+                "Only the recording app can write a meeting transcript.".to_owned(),
             ))
         } else {
             let requester = sharing::Requester {
@@ -1982,7 +1995,15 @@ impl Runtime {
         {
             return Err(Error::Busy);
         }
-        answers.insert(request.to_owned(), Answer { consumer, lifetime });
+        answers.insert(
+            request.to_owned(),
+            Answer {
+                consumer,
+                lifetime,
+                #[cfg(feature = "host")]
+                recorder: None,
+            },
+        );
         drop(answers);
         Ok(())
     }
@@ -2005,7 +2026,7 @@ impl Runtime {
         self.consumers
             .retain(|_, joined| !joined.lifetime.is_cancelled());
         #[cfg(feature = "host")]
-        self.end_call_without_its_app();
+        self.meeting_app_left();
     }
 
     fn know_consumer(&mut self, consumer: Uuid, origin: Origin, lifetime: &CancellationToken) {
@@ -2061,6 +2082,8 @@ impl Runtime {
     }
 
     fn publish_catalog(&mut self) {
+        #[cfg(feature = "host")]
+        self.check_meeting_target();
         let mut entries = self.entries();
         let watched = self.watched();
         let now = tokio::time::Instant::now();
@@ -2398,6 +2421,8 @@ impl Runtime {
         }
         events.push(self.listing(self.entries()).event());
         events.push(self.event(self.dosi.snapshot())?);
+        #[cfg(feature = "host")]
+        events.push(self.event(self.meeting_state())?);
         #[cfg(feature = "talk")]
         if let Some(state) = self.talk.snapshot() {
             events.push(self.event(state)?);
@@ -2735,8 +2760,9 @@ impl Runtime {
         }
         self.connections.clear();
         #[cfg(feature = "host")]
-        if let Some(file) = self.dosi.shutdown() {
-            self.dosi_shown.forget(&file);
+        {
+            self.finish_meeting(false);
+            self.dosi.shutdown();
         }
         #[cfg(feature = "host")]
         self.save_terminals(self.agent_lines().await);
@@ -3790,6 +3816,14 @@ impl Runtime {
         let generation = self.network.generation();
         if user == self.scope.user && generation == self.scope.network_generation {
             return Ok(());
+        }
+        #[cfg(feature = "host")]
+        {
+            self.finish_meeting(false);
+            self.fail_meeting_requests(
+                false,
+                &Error::Stale.text().in_language(crate::text::language()),
+            );
         }
         #[cfg(feature = "host")]
         if user.is_some() {

@@ -279,39 +279,6 @@ public final class DosiStore {
         _ = try await commands.request("dosi.setup", ["change": change.json])
     }
 
-    /// The person lets Dosi listen to a call, or with `room` to a meeting that only the microphone
-    /// hears. The transcript grows in a file on Dosi's canvas. The call ends at the latest when this
-    /// app's connection to the runtime closes.
-    public func listen(to source: String, utcOffsetMinutes: Int, notes: Bool, room: Bool) async throws -> DosiListen {
-        try await commands.request(
-            "dosi.listen.start",
-            [
-                "source": .string(source), "utcOffsetMinutes": .int(Int64(utcOffsetMinutes)), "notes": .bool(notes),
-                "room": .bool(room),
-            ],
-        ).value("listen")
-    }
-
-    /// `until` is the time of the call, in milliseconds, up to which this side has no more words.
-    public func hear(call: String, others: Bool, words: [DosiHeardWord], until: Int) {
-        let words = words.map { word -> JSONValue in
-            var fields: [String: JSONValue] = [
-                "text": .string(word.text), "start": .int(Int64(word.start)), "end": .int(Int64(word.end)),
-            ]
-            if let speaker = word.speaker {
-                fields["speaker"] = .int(Int64(speaker))
-            }
-            return .object(fields)
-        }
-        commands.perform("dosi.listen.heard", [
-            "call": .string(call), "side": .string(others ? "others" : "you"), "words": .array(words), "until": .int(Int64(until)),
-        ])
-    }
-
-    public func stopListening(_ call: String) async throws {
-        _ = try await commands.request("dosi.listen.stop", ["call": .string(call)])
-    }
-
     public func instructions() async throws -> DosiInstructions {
         try await commands.request("dosi.instructions.read").value("instructions")
     }

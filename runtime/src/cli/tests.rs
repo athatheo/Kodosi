@@ -81,6 +81,7 @@ fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
         ("kodosi skill", "kodosi"),
         ("kodosi skill canvas", "kodosi-canvas"),
         ("kodosi skill documents", "kodosi-documents"),
+        ("kodosi skill meeting", "kodosi-call-notes"),
     ] {
         let args = Arguments::try_parse_from(command.split_whitespace()).unwrap();
         let text = skill(&args.command).unwrap();

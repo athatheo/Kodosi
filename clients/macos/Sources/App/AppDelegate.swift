@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let local = dependencies.sessions.count(where: { $0.kind == .local })
         let restarting = dependencies.updater.restarting
         let stops = dependencies.restartStops
-        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.listener.recordingOnHost)
         if dependencies.updater.restartingQuietly {
             guard dependencies.updater.canRestartQuietly else {
                 dependencies.updater.restartCancelled()
@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                restartStops: stops,
                localSessions: local,
                dosiWorkingHere: dependencies.dosi.workingHere,
-               dosiListening: listening,
+               recording: listening,
            )
         {
             let alert = NSAlert()
@@ -205,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         restartStops: Int,
         localSessions: Int,
         dosiWorkingHere: Bool,
-        dosiListening: Bool,
+        recording: Bool,
     ) -> QuitWarning? {
         var parts: [String] = []
         if restarting {
@@ -215,8 +215,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } else if stopsHost, localSessions > 0 {
             parts.append(String(localized: "\(localSessions) sessions on this Mac stop. They start again when Kodosi opens."))
         }
-        if let dosi = dosiQuitNote(stopsHost: stopsHost, workingHere: dosiWorkingHere, listening: dosiListening) {
-            parts.append(dosi)
+        if let note = workQuitNote(stopsHost: stopsHost, workingHere: dosiWorkingHere, recording: recording) {
+            parts.append(note)
         }
         guard !parts.isEmpty else { return nil }
         return QuitWarning(
@@ -226,9 +226,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         )
     }
 
-    static func dosiQuitNote(stopsHost: Bool, workingHere: Bool, listening: Bool) -> String? {
-        if listening {
-            return String(localized: "Dosi stops listening.")
+    static func workQuitNote(stopsHost: Bool, workingHere: Bool, recording: Bool) -> String? {
+        if recording {
+            return String(localized: "Recording stops.")
         }
         if stopsHost, workingHere {
             return String(localized: "Dosi's work on this Mac stops.")
@@ -283,13 +283,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let alert = NSAlert()
         alert.messageText = String(localized: "Keep Kodosi running when you close the window?")
         let stopsHost = !dependencies.hostForeground
-        let listening = dependencies.listener.busy || (stopsHost && dependencies.dosi.snapshot?.listen != nil)
+        let listening = dependencies.listener.busy || (stopsHost && dependencies.listener.recordingOnHost)
         var lines = [
             String(localized: "Your sessions keep running, and Kodosi stays in the menu bar."),
             String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."),
         ]
-        if let dosi = Self.dosiQuitNote(stopsHost: stopsHost, workingHere: dependencies.dosi.workingHere, listening: listening) {
-            lines.append(dosi)
+        if let note = Self.workQuitNote(stopsHost: stopsHost, workingHere: dependencies.dosi.workingHere, recording: listening) {
+            lines.append(note)
         }
         lines.append(String(localized: "You can change it later in Settings."))
         alert.informativeText = lines.joined(separator: " ")

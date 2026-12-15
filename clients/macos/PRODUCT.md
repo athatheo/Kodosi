@@ -101,20 +101,13 @@ The mic beside **Ask Dosi**, in the sidebar and in the conversation, dictates in
 Your words appear after any you typed. Stop keeps them to edit, Cancel discards only the dictation,
 and only Send or Return sends the message. Dosi does not answer aloud on the Mac.
 
-The separate **Record meeting** key beside the mic lets Dosi listen to a call or a meeting: you pick the
-app that plays the call, with the apps that play sound now first, all the sound of this Mac, or the
-people in this room, whom only the microphone hears; choose whether Dosi writes notes at the end;
-and confirm that everyone who speaks knows. Opening the popover starts the download of the speech
-models of the chosen language in the background, unless the Mac is on a hotspot or in Low Data Mode;
-the download goes on when the popover closes, and the start waits for it or makes it. While Dosi listens, a bar above the message box shows
-the time, how loud you and the call are, or the room, and a Stop key, and Dosi's row in the sidebar
-has a red dot.
-When the call starts, the transcript opens on this Mac's Dosi canvas, and a page on the canvas that
-is at its end stays there while its file grows. Dosi stops listening when the Mac goes to sleep,
-when Dosi turns off, or when Kodosi quits, which first gives the last words to the transcript.
-Kodosi asks for the microphone before it starts the call, and it frees the models when the call
-ends. When the call gives no sound for a while, the bar says where System
-Settings allows Kodosi to hear it, with a key that opens it there.
+**Record meeting** sits beside the canvas key in a local agent's header and beside Dosi's mic.
+One meeting can run at a time. The picker lists apps playing audio first, then offers all Mac
+audio or the room. It starts downloading the language models unless the Mac is on a hotspot or in
+Low Data Mode. Closing the picker leaves the download running. The recording bar names the
+session and source, shows elapsed time and audio levels, and keeps **Stop** within reach when
+you switch sessions. Dosi's bar sits above its composer while the panel is open. The menu bar
+also offers Stop. Sleep and quitting end the recording.
 
 ## Shortcuts, permissions, and trust
 

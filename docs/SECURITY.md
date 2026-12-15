@@ -116,16 +116,17 @@ it gives the computer that device's text. Text that a password manager marks as 
 the computer. While the person at the computer uses its mouse or keyboard, viewers' input waits a
 moment, and a locked screen stays locked: viewers see that it is locked, not what it shows.
 
-### A call that Dosi listens to
+### Meeting transcripts
 
-On a Mac, only you start a listen, in the Kodosi app, after you confirm that everyone who speaks
-knows; agents and the `kodosi` command cannot start one. The sound of the call or the room and of
-your microphone turns into text on the Mac and is never kept or sent anywhere. The transcript is a
-file in Dosi's folder on that Mac, which Dosi's agent reads like its other files, so its provider
-gets the text when Dosi writes the notes. Listening to a call asks macOS for the microphone and for
-the sound of other apps, and a meeting in the room only for the microphone; the programs in your
-terminals inherit both, as they inherit Kodosi's other permissions. The speech models come from
-Hugging Face over an encrypted connection, each at a fixed version, when you first open Listen.
+An agent can start recording in its own session with `kodosi meeting start`. The
+`--everyone-knows` flag confirms that everyone speaking knows about the transcript. Kodosi
+doesn't ask again. macOS requires microphone access and, for calls, system audio access.
+Programs in Kodosi terminals inherit these permissions.
+
+Kodosi transcribes speech on your Mac without saving or sending the audio. It downloads fixed
+versions of speech models from Hugging Face over HTTPS. The transcript is a Markdown file on the
+Mac. Anyone sharing the session can read it live on the canvas. Dosi's meetings use Dosi's own
+canvas. When the agent reads the transcript to write notes, its provider receives the text.
 
 ### Agent versions and installs
 

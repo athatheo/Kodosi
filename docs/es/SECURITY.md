@@ -129,17 +129,19 @@ marca como privado se queda en el ordenador. Mientras la persona en el ordenador
 teclado, la entrada de los espectadores espera un momento, y una pantalla bloqueada sigue bloqueada:
 los espectadores ven que está bloqueada, no lo que muestra.
 
-### Una llamada que Dosi escucha
+### Transcripciones de reuniones
 
-En un Mac, solo tú inicias la escucha, en la app Kodosi, después de confirmar que todos los que
-hablan lo saben; los agentes y el comando `kodosi` no pueden iniciarla. El sonido de la llamada o de
-la sala y de tu micrófono se convierte en texto en el Mac y nunca se guarda ni se envía a ningún
-sitio. La transcripción es un archivo en la carpeta de Dosi en ese Mac, que el agente de Dosi lee
-como sus otros archivos, así que su proveedor recibe el texto cuando Dosi escribe las notas.
-Escuchar una llamada pide a macOS el micrófono y el sonido de otras apps, y una reunión en la sala,
-solo el micrófono; los programas de tus terminales heredan ambos, como heredan los demás permisos de
-Kodosi. Los modelos de voz llegan de Hugging Face por una conexión cifrada, cada uno en una versión
-fija, la primera vez que haces clic en el botón de escuchar.
+Un agente puede iniciar una grabación en su propia sesión con `kodosi meeting start`. Con la
+opción `--everyone-knows` confirma que todas las personas que hablan saben que se está
+transcribiendo la conversación. Kodosi no vuelve a preguntar. macOS requiere acceso al micrófono
+y, para las llamadas, al audio del sistema. Los programas de los terminales de Kodosi heredan
+estos permisos.
+
+Kodosi transcribe la conversación en tu Mac sin guardar ni enviar el audio. Descarga versiones
+fijas de los modelos de voz de Hugging Face mediante HTTPS. La transcripción es un archivo
+Markdown en el Mac. Las personas con las que compartes la sesión pueden leerla en directo en el
+lienzo. Las reuniones de Dosi aparecen en su propio lienzo. Cuando el agente lee la
+transcripción para redactar las notas, su proveedor recibe el texto.
 
 ### Versiones e instalaciones de los agentes
 

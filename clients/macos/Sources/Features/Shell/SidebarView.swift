@@ -112,8 +112,8 @@ struct SidebarView: View {
             }
             KodosiWordmark(size: 16)
             Spacer(minLength: 8)
-            if deps.workbench.dosiOpen, deps.canAskDosi || deps.listener.busy {
-                DosiListenKey().transition(Self.back(theme))
+            if deps.workbench.dosiOpen, deps.canAskDosi || (deps.listener.busy && deps.listener.target == nil) {
+                MeetingKey().transition(Self.back(theme))
             }
             if deps.workbench.dosiOpen, deps.dosiCanvas != nil {
                 DosiCanvasKey().transition(Self.back(theme))

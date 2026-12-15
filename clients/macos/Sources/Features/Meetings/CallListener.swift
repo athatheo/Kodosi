@@ -20,6 +20,9 @@ final class CallListener {
     }
 
     private(set) var phase = Phase.off
+    private(set) var target: MeetingTarget?
+    private(set) var recordingOnHost = false
+    private(set) var problem: String?
     private(set) var source: CallListenSource?
     private(set) var since: Date?
     private(set) var levels: [CallListenSide: Double] = [:]
@@ -42,14 +45,14 @@ final class CallListener {
     }
 
     var failed: ((String) -> Void)?
-    var started: (() -> Void)?
+    var started: ((MeetingTarget?) -> Void)?
 
-    @ObservationIgnored private let dosi: DosiStore
+    @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let driver: any CallListenDriver
     @ObservationIgnored private var session: any CallListenSessionHandle?
-    @ObservationIgnored private var call: DosiListen?
+    @ObservationIgnored private(set) var call: Meeting?
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
     @ObservationIgnored private var hearing: Task<Void, Never>?
@@ -62,8 +65,8 @@ final class CallListener {
     private static let notesKey = "listen.notes"
     private static let languageKey = "listen.language"
 
-    init(dosi: DosiStore, folder: URL, defaults: UserDefaults, driver: any CallListenDriver = NoopListenDriver()) {
-        self.dosi = dosi
+    init(commands: CommandSink, folder: URL, defaults: UserDefaults, driver: any CallListenDriver = NoopListenDriver()) {
+        self.commands = commands
         self.folder = folder
         self.defaults = defaults
         self.driver = driver
@@ -161,9 +164,11 @@ final class CallListener {
         }
     }
 
-    func start(_ source: CallListenSource) {
-        guard phase == .off, downloadError?.retryable != false else { return }
+    func start(_ source: CallListenSource, target: MeetingTarget?, notes: Bool) {
+        guard !busy, !recordingOnHost, downloadError?.retryable != false else { return }
+        self.target = target
         self.source = source
+        problem = nil
         audioIssue = nil
         levels = [:]
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
@@ -178,7 +183,7 @@ final class CallListener {
         let before = starting
         starting = Task {
             await before?.value
-            await open(source, events: events)
+            await open(source, target: target, notes: notes, events: events)
         }
     }
 
@@ -197,16 +202,17 @@ final class CallListener {
         }
     }
 
-    func follow(_ listen: DosiListen?, on: Bool) {
-        if !on || (call != nil && listen?.call != call?.call) {
-            call = nil
-            stop()
-        }
+    func follow(_ id: String?) {
+        recordingOnHost = id != nil
+        if let call, call.call != id { drop() }
     }
 
     func drop() {
         call = nil
+        target = nil
         stop()
+        audioIssue = nil
+        problem = nil
     }
 
     func end(within limit: Duration) async {
@@ -217,7 +223,7 @@ final class CallListener {
         }
     }
 
-    private func open(_ source: CallListenSource, events: AsyncStream<CallListenEvent>.Continuation) async {
+    private func open(_ source: CallListenSource, target: MeetingTarget?, notes: Bool, events: AsyncStream<CallListenEvent>.Continuation) async {
         do {
             try Task.checkCancellation()
             MessageReader.shared.stop()
@@ -256,15 +262,15 @@ final class CallListener {
             case .room: String(localized: "this room")
             case .app: source.name
             }
-            let (dosi, offset, notes, room) = (dosi, TimeZone.current.secondsFromGMT() / 60, notes, source.kind == .room)
             // A cancelled request would leave its call on the runtime with nobody to end it.
-            let call = try await Task { try await dosi.listen(to: name, utcOffsetMinutes: offset, notes: notes, room: room) }.value
+            let call = try await Task { [commands] in
+                try await commands.startMeeting(name, target: target, notes: notes, room: source.kind == .room)
+            }.value
             guard !Task.isCancelled else {
-                Task { try? await dosi.stopListening(call.call) }
+                Task { [commands] in try? await commands.stopMeeting(call.call) }
                 return
             }
             self.call = call
-            started?()
             let session = try await driver.start(source, language: locale, models: models) { events.yield($0) }
             guard !Task.isCancelled else {
                 await session.stop()
@@ -273,6 +279,7 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
+            started?(target)
         } catch {
             guard !Task.isCancelled else { return }
             report(error)
@@ -287,18 +294,19 @@ final class CallListener {
         case let .noSound(status) where source?.kind != .room:
             audioIssue = status == kAudioDevicePermissionsError ? .systemAudio : .noCallAudio
         default:
-            failed?(Self.message(error))
+            let message = Self.message(error)
+            problem = message
+            failed?(message)
+            return
         }
+        problem = audioIssue?.message
     }
 
     private func take(_ event: CallListenEvent) {
         switch event {
         case let .heard(side, words, until):
             guard let call else { return }
-            let heard = words.map { word in
-                DosiHeardWord(text: word.text, start: Self.milliseconds(word.start), end: Self.milliseconds(word.end), speaker: word.speaker)
-            }
-            dosi.hear(call: call.call, others: side == .others, words: heard, until: Self.milliseconds(until))
+            commands.hear(call: call.call, side: side, words: words, until: until)
         case let .level(side, level):
             levels[side] = level
             if side == .others, level > 0, audioIssue == .quiet {
@@ -338,9 +346,12 @@ final class CallListener {
         if audioIssue == .quiet { audioIssue = nil }
         if let endingCall {
             phase = .stopping
-            let dosi = dosi
-            Task { [weak self] in
-                try? await dosi.stopListening(endingCall.call)
+            Task { [weak self, commands] in
+                do {
+                    try await commands.stopMeeting(endingCall.call)
+                } catch {
+                    self?.failed?(error.localizedDescription)
+                }
                 if self?.phase == .stopping, self?.session == nil {
                     self?.phase = .off
                 }
@@ -348,10 +359,6 @@ final class CallListener {
         } else {
             phase = .off
         }
-    }
-
-    private static func milliseconds(_ seconds: Double) -> Int {
-        Int((seconds * 1000).rounded())
     }
 
     private static func message(_ error: any Error) -> String {
@@ -365,7 +372,7 @@ final class CallListener {
         case .noSound:
             String(localized: "Couldn't start audio capture.")
         case nil:
-            String(localized: "Dosi could not listen to the call: \(error.localizedDescription)")
+            error.localizedDescription
         }
     }
 }

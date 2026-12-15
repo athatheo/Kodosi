@@ -610,6 +610,25 @@ async fn next_status(changes: &mut mpsc::Receiver<SessionChange>) -> Option<Prog
 }
 
 #[tokio::test]
+async fn meeting_notes_cannot_answer_a_question_or_go_to_a_different_agent() {
+    use crate::agents::Agent;
+    let (session, mut changes, _root) =
+        shell("printf '\\033]7501;state=blocked:kind=permission:app=codex\\007'; exec /bin/cat")
+            .await;
+    next_status(&mut changes).await.expect("waiting");
+    let request = Bytes::from_static(b"write meeting notes");
+    assert!(matches!(
+        session.prompt(request.clone(), Agent::Claude).await,
+        Err(Error::Stale)
+    ));
+    assert!(matches!(
+        session.prompt(request, Agent::Codex).await,
+        Err(Error::Text(_))
+    ));
+    session.close().await.expect("close");
+}
+
+#[tokio::test]
 async fn a_delayed_agent_can_tell_the_end_of_a_message_from_enter() {
     let (session, mut changes, _root) = shell(
         "stty raw -echo; printf '\\033[?2004h\\033]7501;state=idle:app=codex\\007'; exec /bin/cat",

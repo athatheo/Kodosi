@@ -8,14 +8,13 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiListen,
-    DosiLive, DosiLiveItem, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone,
-    DosiToolStatus, Ended, ListenSide, ListenWord, Listening, MAX_INSTRUCTIONS_BYTES,
-    MAX_MEMORY_BYTES, MAX_MEMORY_LINES, SharedInstructions, SharedMemory, TOKEN_VARIABLE,
+    AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiLive,
+    DosiLiveItem, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone,
+    DosiToolStatus, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_BYTES, MAX_MEMORY_LINES, SharedInstructions,
+    SharedMemory, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
     check_memory, context, conversation, folder, live, memory_lines,
@@ -191,7 +190,7 @@ pub(crate) struct Engine {
     turn_ran_tool: bool,
     dirty: Vec<String>,
     told: live::Book,
-    listening: Option<Listening>,
+    pub(crate) transcript: Option<String>,
     migrating_memory: Option<String>,
 }
 
@@ -226,7 +225,7 @@ impl Engine {
             turn_ran_tool: false,
             dirty: Vec::new(),
             told: live::Book::default(),
-            listening: None,
+            transcript: None,
             migrating_memory: None,
             chat,
             store,
@@ -256,7 +255,7 @@ impl Engine {
         if !self.chat.differs(account.as_ref()) {
             return;
         }
-        self.hang_up(false, out);
+        self.transcript = None;
         self.quiet();
         let joining = matches!(self.chat.book(), super::store::Book::Local) && account.is_some();
         let local_memory = if joining {
@@ -387,7 +386,6 @@ impl Engine {
                 .collect(),
             asks: self.chat.waiting(),
             last: self.chat.last(),
-            listen: self.listening.as_ref().map(Listening::state),
         };
         json!({"type":"dosi.snapshot","dosi":snapshot})
     }
@@ -474,7 +472,7 @@ impl Engine {
     /// A call that Dosi listens to is work too, so that the computer neither sleeps nor restarts
     /// for an update during it.
     pub(crate) fn works(&self) -> bool {
-        self.phase != Phase::Idle || self.listening.is_some()
+        self.phase != Phase::Idle || self.transcript.is_some()
     }
 
     pub(crate) fn folder(&mut self) -> std::io::Result<PathBuf> {
@@ -752,10 +750,9 @@ impl Engine {
         if spoken {
             parts.push(SPOKEN.to_owned());
         }
-        if let Some(listening) = &self.listening {
+        if let Some(file) = &self.transcript {
             parts.push(format!(
-                "(The person listens to a call now. Its transcript grows in the file \"{}\" of your folder.)",
-                listening.name()
+                "(The meeting transcript is growing in \"{file}\" in your folder.)"
             ));
         }
         parts.push(text.to_owned());
@@ -1796,7 +1793,7 @@ impl Engine {
         self.saved.on = on;
         self.save();
         if !on {
-            self.hang_up(false, out);
+            self.transcript = None;
             self.queue.clear();
             self.notes.clear();
             self.wake = false;
@@ -1913,16 +1910,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Only the person starts it, in the app: everyone in a call must know that it is written down.
-    pub(crate) fn listen(
-        &mut self,
-        source: &str,
-        offset_minutes: i16,
-        notes: bool,
-        room: bool,
-        app: CancellationToken,
-        out: &mut Output,
-    ) -> Result<(DosiListen, PathBuf)> {
+    pub(crate) fn meeting_folder(&mut self) -> Result<PathBuf> {
         if !self.saved.on {
             return Err(Error::Refused(text!(
                 "Dosi is off on this computer. Turn it on in Settings."
@@ -1933,90 +1921,7 @@ impl Engine {
                 "Install Claude Code, Codex, or Copilot CLI, then choose it for Dosi in Settings."
             )));
         }
-        if self.listening.is_some() {
-            return Err(Error::Refused(text!("Dosi listens to a call already.")));
-        }
-        let folder = self.folder().map_err(Error::Io)?;
-        let listening = Listening::start(
-            &folder,
-            source,
-            conversation::now(),
-            offset_minutes,
-            notes,
-            room,
-            app,
-        )
-        .map_err(Error::Io)?;
-        let started = (listening.state(), listening.path().to_owned());
-        self.listening = Some(listening);
-        out.snapshot = true;
-        Ok(started)
-    }
-
-    pub(crate) fn hear_call(
-        &mut self,
-        call: &str,
-        side: ListenSide,
-        words: Vec<ListenWord>,
-        until: u32,
-        out: &mut Output,
-    ) -> Result<()> {
-        let Some(listening) = self
-            .listening
-            .as_mut()
-            .filter(|listening| listening.is(call))
-        else {
-            return Ok(());
-        };
-        listening.hear(side, words, until).map_err(Error::Io)?;
-        if listening.is_over(conversation::now()) {
-            self.hang_up(true, out);
-        }
-        Ok(())
-    }
-
-    pub(crate) fn end_call(&mut self, call: &str, out: &mut Output) {
-        if self
-            .listening
-            .as_ref()
-            .is_some_and(|listening| listening.is(call))
-        {
-            self.hang_up(true, out);
-        }
-    }
-
-    pub(crate) fn end_call_without_its_app(&mut self, out: &mut Output) {
-        if self
-            .listening
-            .as_ref()
-            .is_some_and(Listening::has_lost_its_app)
-        {
-            self.hang_up(true, out);
-        }
-    }
-
-    /// With `ask`, Dosi gets the person's request for the notes when they want them and Dosi is on.
-    fn hang_up(&mut self, ask: bool, out: &mut Output) {
-        let Some(listening) = self.listening.take() else {
-            return;
-        };
-        out.snapshot = true;
-        match listening.finish() {
-            Ended::Empty(file) => out.gone = Some(file),
-            Ended::Transcript { name, notes, room } => {
-                if ask && notes && self.saved.on {
-                    let request = if room {
-                        text!("Write the notes of the meeting from “{file}”.", file = name)
-                    } else {
-                        text!("Write the notes of the call from “{file}”.", file = name)
-                    }
-                    .in_language(crate::text::language());
-                    if let Err(error) = self.send(&request, Vec::new(), None, None, false, out) {
-                        tracing::warn!(%error, "Dosi did not get the request for a call's notes");
-                    }
-                }
-            }
-        }
+        self.folder().map_err(Error::Io)
     }
 
     pub(crate) fn search(&self, words: &str) -> Vec<DosiFound> {
@@ -2092,15 +1997,10 @@ impl Engine {
         }
     }
 
-    /// Gives the file of a call with no words, which is gone. A call ends with the host and asks
-    /// for no notes, since Dosi's agent ends too.
-    pub(crate) fn shutdown(&mut self) -> Option<PathBuf> {
-        let mut out = Output::default();
-        self.hang_up(false, &mut out);
+    pub(crate) fn shutdown(&mut self) {
         if let Some(running) = self.process.take() {
             running.child.end_now();
         }
-        out.gone
     }
 }
 

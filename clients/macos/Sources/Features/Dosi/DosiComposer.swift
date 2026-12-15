@@ -159,9 +159,9 @@ struct DosiVoiceKeys: View {
 
     var body: some View {
         let talk = deps.dosiDictation
-        if deps.canAskDosi || deps.listener.busy {
+        if deps.canAskDosi || (deps.listener.busy && deps.listener.target == nil) {
             HStack(spacing: 2) {
-                DosiListenKey()
+                MeetingKey()
                 if talk.phase != .off {
                     StopKey(tint: theme.colors.accent, label: Text("Stop dictation")) {
                         talk.end()

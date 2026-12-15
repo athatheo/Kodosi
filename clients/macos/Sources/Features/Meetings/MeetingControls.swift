@@ -1,41 +1,47 @@
 import AppKit
+import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct DosiListenKey: View {
+struct MeetingKey: View {
     @Environment(AppDependencies.self) private var deps
     @State private var choosing = false
     @State private var epoch: UInt64 = 0
+    var target: MeetingTarget?
 
     var body: some View {
         let listener = deps.listener
+        let recording = listener.busy && listener.target == target
+        let identifier = target.map { "\(AccessibilityIdentifier.stageSession($0.sessionId)).meeting" } ?? "dosi.listen"
         IconButton(
-            title: listener.busy ? "Stop listening" : "Record meeting", symbol: .listen, identifier: "dosi.listen",
-            active: listener.busy, open: choosing,
+            title: recording ? "Stop listening" : "Record meeting", symbol: recording ? .stop : .listen, identifier: identifier,
+            size: target == nil ? 28 : 26, active: recording, open: choosing,
         ) {
-            if listener.busy {
+            if recording {
                 listener.stop()
             } else {
-                deps.dosiDictation.end()
                 epoch = deps.accountEpoch
                 choosing = true
             }
         }
-        .kodosiPopover(isPresented: $choosing, arrowEdge: .top, alignment: .trailing) {
-            DosiListenStart { source in
+        .disabled(listener.phase == .stopping || (!recording && (listener.busy || listener.recordingOnHost)))
+        .kodosiPopover(isPresented: $choosing, arrowEdge: target == nil ? .top : .bottom, alignment: .trailing) {
+            MeetingStart(identifier: identifier) { source in
                 choosing = false
-                guard deps.accountEpoch == epoch, deps.canAskDosi else { return }
-                deps.workbench.openDosi()
-                listener.start(source)
+                guard deps.accountEpoch == epoch else { return }
+                deps.startMeeting(source, target: target, notes: listener.notes)
             }
         }
         .onChange(of: deps.accountEpoch) { choosing = false }
+        .onChange(of: target) { choosing = false }
+        .onChange(of: listener.busy) { choosing = false }
     }
 }
 
-private struct DosiListenStart: View {
+struct MeetingStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    let identifier: String
     let start: (CallListenSource) -> Void
     @State private var sources: [CallListenSource] = []
     @State private var chosen: CallListenSource.Kind?
@@ -47,11 +53,16 @@ private struct DosiListenStart: View {
         let choice = chosen ?? sources.first(where: \.playing)?.kind
         let selected = offered.first { $0.kind == choice }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Listen to a call or meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
-            VStack(alignment: .leading, spacing: 1) {
+            Text("Record meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
+            let rows = VStack(alignment: .leading, spacing: 1) {
                 ForEach(offered) { source in
                     row(source, selected: choice == source.kind)
                 }
+            }
+            if offered.count > 6 {
+                ScrollView { rows }.frame(height: 197)
+            } else {
+                rows
             }
             if CallListener.languages.count > 1 {
                 Picker("Language", selection: $listener.language) {
@@ -60,23 +71,23 @@ private struct DosiListenStart: View {
                     }
                 }
                 .pickerStyle(.menu).fixedSize()
-                .accessibilityIdentifier("dosi.listen.language")
+                .accessibilityIdentifier("\(identifier).language")
             }
             Toggle(isOn: $listener.notes) { Text("Write notes at the end") }
                 .toggleStyle(TickStyle())
-                .accessibilityIdentifier("dosi.listen.notes")
+                .accessibilityIdentifier("\(identifier).notes")
             Toggle(isOn: Binding(get: { selected != nil && acknowledged == selected?.kind }, set: { knows in
                 acknowledged = knows ? selected?.kind : nil
                 if knows {
                     chosen = selected?.kind
                 }
-            })) { Text("Everyone who speaks knows that Dosi writes it down") }
+            })) { Text("Everyone knows about the transcript") }
                 .toggleStyle(TickStyle())
                 .disabled(selected == nil)
-                .accessibilityIdentifier("dosi.listen.known")
+                .accessibilityIdentifier("\(identifier).known")
             if let share = listener.downloading {
                 ModelDownloadProgress(share: share, label: Text("Downloading the speech models (\(listener.downloadSize))"))
-                    .accessibilityIdentifier("dosi.listen.downloading")
+                    .accessibilityIdentifier("\(identifier).downloading")
             } else if let error = listener.downloadError {
                 HStack {
                     Text(verbatim: error.message).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
@@ -99,7 +110,7 @@ private struct DosiListenStart: View {
                 .buttonStyle(.kodosi(.primary, size: .small))
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected == nil || acknowledged != selected?.kind || listener.downloadError?.retryable == false)
-                .accessibilityIdentifier("dosi.listen.start")
+                .accessibilityIdentifier("\(identifier).start")
             }
         }
         .padding(14).frame(width: 300)
@@ -144,7 +155,7 @@ private struct DosiListenStart: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("dosi.listen.source.\(Self.token(of: source))")
+        .accessibilityIdentifier("\(identifier).source.\(Self.token(of: source))")
     }
 
     private static func name(of source: CallListenSource) -> String {
@@ -184,78 +195,102 @@ private struct ModelDownloadProgress: View {
     }
 }
 
-struct ListenAudioNote: View {
-    let issue: CallListener.AudioIssue
-    let dismiss: () -> Void
-
-    private var message: String {
-        switch issue {
+extension CallListener.AudioIssue {
+    var message: String {
+        switch self {
         case .microphone: String(localized: "Kodosi may not use the microphone.")
         case .systemAudio: String(localized: "Allow System Audio Recording Only.")
         case .noCallAudio, .quiet: String(localized: "No call audio. Check System Audio Recording Only.")
         }
     }
+}
+
+struct MeetingStatus: View {
+    @Environment(AppDependencies.self) private var deps
 
     var body: some View {
-        let id = issue == .microphone ? "dosi.listen.microphone" : "dosi.listen.audio"
-        CautionNote(message: message, lines: 3, identifier: id, dismiss: dismiss) {
-            IconButton(title: "Open System Settings", symbol: .settings, identifier: "\(id).settings", size: 24) {
-                Privacy.open(issue == .microphone ? .microphone : .screenRecording)
-                dismiss()
+        let listener = deps.listener
+        let id = listener.target == nil ? "dosi.listen" : "meeting"
+        VStack(spacing: 6) {
+            if listener.busy {
+                MeetingBar(identifier: id)
+            }
+            if let issue = listener.audioIssue {
+                let key = issue == .microphone ? "\(id).microphone" : "\(id).audio"
+                CautionNote(message: issue.message, lines: 3, identifier: key, dismiss: { listener.audioIssue = nil }) {
+                    IconButton(title: "Open System Settings", symbol: .settings, identifier: "\(key).settings", size: 24) {
+                        Privacy.open(issue == .microphone ? .microphone : .screenRecording)
+                        listener.audioIssue = nil
+                    }
+                }
+                .padding(.horizontal, 10)
             }
         }
     }
 }
 
-struct DosiListeningBar: View {
+private struct MeetingBar: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    let identifier: String
 
     var body: some View {
         let listener = deps.listener
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                switch listener.phase {
-                case let .preparing(share):
-                    if share < 1 {
-                        ModelDownloadProgress(share: share, label: Text("Downloading the speech models"))
-                    } else {
-                        Spinner(size: 14)
-                        Text("Starting").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+        HStack(spacing: 8) {
+            if let target = listener.target, let session = deps.session(target.sessionId) {
+                Button {
+                    if deps.activateSession(session.id) {
+                        deps.workbench.openCanvas(session.id, at: .files)
                     }
-                case .listening, .stopping:
-                    if listener.phase == .listening {
-                        BreathingDot(color: theme.colors.danger, size: 7)
-                    } else {
-                        Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
+                } label: {
+                    HStack(spacing: 6) {
+                        AgentMark(session: session, size: 18)
+                        Text(session.name).appTextStyle(.subhead).lineLimit(1)
                     }
-                    Text(listener.source.map(Self.listening(to:)) ?? "")
-                        .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
-                    if let since = listener.since, listener.phase == .listening {
-                        Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
-                    }
-                    Spacer(minLength: 4)
-                    if listener.source?.kind == .room {
-                        LevelBar(level: listener.levels[.others] ?? 0).tip("The room").accessibilityLabel(Text("The room"))
-                    } else {
-                        LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
-                        LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
-                    }
-                case .off:
-                    EmptyView()
                 }
-                Spacer(minLength: 0)
-                Button(listener.phase == .stopping ? "Stopping" : "Stop") { listener.stop() }
-                    .buttonStyle(.kodosi(.secondary, size: .small))
-                    .disabled(listener.phase == .stopping)
-                    .accessibilityIdentifier("dosi.listen.stop")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("meeting.session")
             }
+            switch listener.phase {
+            case let .preparing(share):
+                if share < 1 {
+                    ModelDownloadProgress(share: share, label: Text("Downloading the speech models"))
+                } else {
+                    Spinner(size: 14)
+                    Text("Starting").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                }
+            case .listening, .stopping:
+                if listener.phase == .listening {
+                    BreathingDot(color: theme.colors.danger, size: 7)
+                } else {
+                    Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
+                }
+                Text(listener.source.map(Self.listening(to:)) ?? "")
+                    .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
+                if let since = listener.since, listener.phase == .listening {
+                    Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
+                }
+                Spacer(minLength: 4)
+                if listener.source?.kind == .room {
+                    LevelBar(level: listener.levels[.others] ?? 0).tip("The room").accessibilityLabel(Text("The room"))
+                } else {
+                    LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
+                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
+                }
+            case .off:
+                EmptyView()
+            }
+            Spacer(minLength: 0)
+            Button(listener.phase == .stopping ? "Stopping" : "Stop") { listener.stop() }
+                .buttonStyle(.kodosi(.secondary, size: .small))
+                .disabled(listener.phase == .stopping)
+                .accessibilityIdentifier("\(identifier).stop")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background { BezelBackground(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), fill: theme.colors.raised, bezel: .quiet) }
         .padding(.horizontal, 10)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dosi.listening")
+        .accessibilityIdentifier(listener.target == nil ? "dosi.listening" : "meeting.recording")
     }
 
     private static func listening(to source: CallListenSource) -> String {

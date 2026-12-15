@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 146;
+pub const VERSION: u32 = 147;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -66,6 +66,66 @@ pub struct CommandEnvelope {
 pub struct PromptRecipient {
     pub agent: Agent,
     pub incarnation_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MeetingTarget {
+    pub session_id: String,
+    pub incarnation_id: String,
+    pub agent: Agent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum MeetingAction {
+    Sources,
+    Start {
+        source: String,
+        notes: bool,
+        #[serde(rename = "everyoneKnows")]
+        everyone_knows: bool,
+    },
+    Status,
+    Stop,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+pub enum MeetingReport {
+    Sources { apps: Vec<String> },
+    Off,
+    Preparing,
+    Recording { source: String, file: String },
+    Stopping,
+    Failed { message: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Meeting {
+    pub call: String,
+    pub since: i64,
+    pub source: String,
+    pub file: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ListenSide {
+    You,
+    Others,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListenWord {
+    pub text: String,
+    /// Milliseconds from the start of the call.
+    pub start: u32,
+    pub end: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -1060,35 +1120,50 @@ pub enum Command {
         #[serde(rename = "itemId")]
         item_id: String,
     },
-    /// The person lets Dosi listen to a call. The transcript grows in a file on Dosi's canvas, and
-    /// the call ends at the latest when the app that sent this closes.
-    #[serde(rename = "dosi.listen.start")]
-    DosiListenStart {
+    /// A local agent controls the app's recorder. No target means Dosi.
+    #[serde(rename = "meeting.control")]
+    MeetingControl {
         #[serde(rename = "requestId")]
         request_id: String,
-        /// What Dosi listens to, as the person names it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<MeetingTarget>,
+        action: MeetingAction,
+    },
+    #[serde(rename = "meeting.reply")]
+    MeetingReply {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        ticket: String,
+        report: MeetingReport,
+    },
+    /// Only the recording app opens a transcript and feeds it recognized words.
+    #[serde(rename = "meeting.start")]
+    MeetingStart {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<MeetingTarget>,
         source: String,
         #[serde(rename = "utcOffsetMinutes")]
         utc_offset_minutes: i16,
-        /// Dosi writes the notes of the call when it ends.
         notes: bool,
         /// A meeting of the people in one room, which only the microphone hears. The engine tells
         /// all their voices apart, the person's too, so all words come on the others' side.
         room: bool,
     },
     /// The words that an engine heard on one side of the call, in the order of their times.
-    #[serde(rename = "dosi.listen.heard")]
-    DosiListenHeard {
+    #[serde(rename = "meeting.heard")]
+    MeetingHeard {
         #[serde(rename = "requestId")]
         request_id: String,
         call: String,
-        side: crate::dosi::ListenSide,
-        words: Vec<crate::dosi::ListenWord>,
+        side: ListenSide,
+        words: Vec<ListenWord>,
         /// The time of the call, in milliseconds, up to which this side has no more words.
         until: u32,
     },
-    #[serde(rename = "dosi.listen.stop")]
-    DosiListenStop {
+    #[serde(rename = "meeting.stop")]
+    MeetingStop {
         #[serde(rename = "requestId")]
         request_id: String,
         call: String,
@@ -1977,11 +2052,34 @@ pub enum EventBody {
         live: Option<crate::dosi::DosiLive>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         found: Option<Vec<crate::dosi::DosiFound>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        listen: Option<crate::dosi::DosiListen>,
     },
     #[serde(rename = "dosi.error")]
     DosiError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
+    #[serde(rename = "meeting.request")]
+    MeetingRequest {
+        ticket: String,
+        target: Option<MeetingTarget>,
+        action: MeetingAction,
+    },
+    #[serde(rename = "meeting.state")]
+    MeetingState { call: Option<String> },
+    #[serde(rename = "meeting.notice")]
+    MeetingNotice { message: Text },
+    #[serde(rename = "meeting.result")]
+    MeetingResult {
+        request_id: String,
+        operation: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        meeting: Option<Meeting>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        report: Option<MeetingReport>,
+    },
+    #[serde(rename = "meeting.error")]
+    MeetingError {
         request_id: String,
         operation: String,
         message: Text,
@@ -2569,6 +2667,8 @@ impl EventBody {
             | Self::FoldersError { request_id, .. }
             | Self::DosiResult { request_id, .. }
             | Self::DosiError { request_id, .. }
+            | Self::MeetingResult { request_id, .. }
+            | Self::MeetingError { request_id, .. }
             | Self::TalkResult { request_id, .. }
             | Self::TalkError { request_id, .. }
             | Self::CanvasResult { request_id, .. }
@@ -2654,6 +2754,11 @@ impl EventBody {
             Self::DosiCanvases { .. } => "dosi.canvases",
             Self::DosiResult { .. } => "dosi.result",
             Self::DosiError { .. } => "dosi.error",
+            Self::MeetingRequest { .. } => "meeting.request",
+            Self::MeetingState { .. } => "meeting.state",
+            Self::MeetingNotice { .. } => "meeting.notice",
+            Self::MeetingResult { .. } => "meeting.result",
+            Self::MeetingError { .. } => "meeting.error",
             Self::TalkState { .. } => "talk.state",
             Self::TalkFinish { .. } => "talk.finish",
             Self::TalkResult { .. } => "talk.result",
@@ -2856,9 +2961,11 @@ impl Command {
             Self::DosiAsk { .. } => "dosi.ask",
             Self::DosiSearch { .. } => "dosi.search",
             Self::DosiRead { .. } => "dosi.read",
-            Self::DosiListenStart { .. } => "dosi.listen.start",
-            Self::DosiListenHeard { .. } => "dosi.listen.heard",
-            Self::DosiListenStop { .. } => "dosi.listen.stop",
+            Self::MeetingControl { .. } => "meeting.control",
+            Self::MeetingReply { .. } => "meeting.reply",
+            Self::MeetingStart { .. } => "meeting.start",
+            Self::MeetingHeard { .. } => "meeting.heard",
+            Self::MeetingStop { .. } => "meeting.stop",
             Self::DosiNew { .. } => "dosi.new",
             Self::DosiUse { .. } => "dosi.use",
             Self::DosiConfigure { .. } => "dosi.setup",
@@ -2886,9 +2993,6 @@ impl Command {
                 | Self::DosiAsk { .. }
                 | Self::DosiSearch { .. }
                 | Self::DosiRead { .. }
-                | Self::DosiListenStart { .. }
-                | Self::DosiListenHeard { .. }
-                | Self::DosiListenStop { .. }
                 | Self::DosiNew { .. }
                 | Self::DosiUse { .. }
                 | Self::DosiConfigure { .. }
@@ -2902,14 +3006,13 @@ impl Command {
         )
     }
 
-    /// Everyone in a call must know that it is written down, so only the person lets Dosi
-    /// listen, in the app.
-    pub const fn listens_to_a_call(&self) -> bool {
+    pub const fn from_recorder(&self) -> bool {
         matches!(
             self,
-            Self::DosiListenStart { .. }
-                | Self::DosiListenHeard { .. }
-                | Self::DosiListenStop { .. }
+            Self::MeetingReply { .. }
+                | Self::MeetingStart { .. }
+                | Self::MeetingHeard { .. }
+                | Self::MeetingStop { .. }
         )
     }
 
@@ -3075,9 +3178,11 @@ impl Command {
             | Self::DosiAsk { request_id, .. }
             | Self::DosiSearch { request_id, .. }
             | Self::DosiRead { request_id, .. }
-            | Self::DosiListenStart { request_id, .. }
-            | Self::DosiListenHeard { request_id, .. }
-            | Self::DosiListenStop { request_id, .. }
+            | Self::MeetingControl { request_id, .. }
+            | Self::MeetingReply { request_id, .. }
+            | Self::MeetingStart { request_id, .. }
+            | Self::MeetingHeard { request_id, .. }
+            | Self::MeetingStop { request_id, .. }
             | Self::DosiNew { request_id }
             | Self::DosiUse { request_id, .. }
             | Self::DosiConfigure { request_id, .. }
@@ -3505,38 +3610,6 @@ impl Command {
                     return Err(Error::Invalid("Give the words to find.".to_owned()));
                 }
             }
-            Self::DosiListenStart {
-                source,
-                utc_offset_minutes,
-                ..
-            } => {
-                text(source, "source", crate::dosi::MAX_LISTEN_SOURCE_BYTES)?;
-                if source.trim().is_empty() || !(-720..=840).contains(utc_offset_minutes) {
-                    return Err(Error::Invalid(
-                        "Name what Dosi listens to, and a time zone of the world.".to_owned(),
-                    ));
-                }
-            }
-            Self::DosiListenHeard {
-                call, words, until, ..
-            } => {
-                parse_id(call)?;
-                let fits = words.len() <= crate::dosi::MAX_LISTEN_WORDS
-                    && *until <= crate::dosi::MAX_LISTEN_TIME
-                    && words.iter().all(|word| {
-                        word.text.len() <= crate::dosi::MAX_LISTEN_WORD_BYTES
-                            && word.start <= word.end
-                            && word.end <= crate::dosi::MAX_LISTEN_TIME
-                    });
-                if !fits {
-                    return Err(Error::Invalid(
-                        "Give the words of a call in small parts, each with its times.".to_owned(),
-                    ));
-                }
-            }
-            Self::DosiListenStop { call, .. } => {
-                parse_id(call)?;
-            }
             Self::DosiWriteInstructions {
                 text: Some(instructions),
                 ..
@@ -3551,6 +3624,90 @@ impl Command {
             Self::DosiWriteMemory {
                 text: Some(memory), ..
             } => crate::dosi::check_memory(memory)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn validate_meeting(&self) -> Result<()> {
+        if let Self::MeetingStart {
+            target: Some(target),
+            ..
+        }
+        | Self::MeetingControl {
+            target: Some(target),
+            ..
+        } = self
+        {
+            parse_id(&target.session_id)?;
+            parse_id(&target.incarnation_id)?;
+        }
+        match self {
+            Self::MeetingControl {
+                action:
+                    MeetingAction::Start {
+                        source,
+                        everyone_knows,
+                        ..
+                    },
+                ..
+            } => {
+                check_source(source)?;
+                if !everyone_knows {
+                    return Err(Error::Invalid(
+                        "Confirm that everyone knows about the transcript.".to_owned(),
+                    ));
+                }
+            }
+            Self::MeetingReply { ticket, report, .. } => {
+                parse_id(ticket)?;
+                match report {
+                    MeetingReport::Sources { apps } => {
+                        if apps.len() > 256 {
+                            return Err(Error::Invalid("Too many meeting sources.".to_owned()));
+                        }
+                        for app in apps {
+                            check_source(app)?;
+                        }
+                    }
+                    MeetingReport::Recording { source, file } => {
+                        check_source(source)?;
+                        absolute_input(file, "transcript")?;
+                    }
+                    MeetingReport::Failed { message } => text(message, "message", 4096)?,
+                    _ => {}
+                }
+            }
+            Self::MeetingStart {
+                source,
+                utc_offset_minutes,
+                ..
+            } => {
+                check_source(source)?;
+                if !(-720..=840).contains(utc_offset_minutes) {
+                    return Err(Error::Invalid("Give a valid time zone offset.".to_owned()));
+                }
+            }
+            Self::MeetingHeard {
+                call, words, until, ..
+            } => {
+                parse_id(call)?;
+                let fits = words.len() <= MAX_LISTEN_WORDS
+                    && *until <= MAX_LISTEN_TIME
+                    && words.iter().all(|word| {
+                        word.text.len() <= MAX_LISTEN_WORD_BYTES
+                            && word.start <= word.end
+                            && word.end <= MAX_LISTEN_TIME
+                    });
+                if !fits {
+                    return Err(Error::Invalid(
+                        "Give the words of a call in small parts, each with its times.".to_owned(),
+                    ));
+                }
+            }
+            Self::MeetingStop { call, .. } => {
+                parse_id(call)?;
+            }
             _ => {}
         }
         Ok(())
@@ -3683,6 +3840,7 @@ impl Command {
         self.validate_resource_ids()?;
         self.validate_provider()?;
         self.validate_dosi()?;
+        self.validate_meeting()?;
         self.validate_canvas()?;
         match self {
             Self::RevokeDevice { device_id, .. }
@@ -3977,6 +4135,18 @@ fn agent_start(start: &AgentStart) -> Result<()> {
     Ok(())
 }
 
+const MAX_LISTEN_WORDS: usize = 400;
+const MAX_LISTEN_WORD_BYTES: usize = 400;
+const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
+
+fn check_source(source: &str) -> Result<()> {
+    text(source, "source", 200)?;
+    if source.trim().is_empty() || source.chars().any(char::is_control) {
+        return Err(Error::Invalid("Name a meeting source.".to_owned()));
+    }
+    Ok(())
+}
+
 fn directory_input(value: &str) -> Result<()> {
     absolute_input(value, "working directory")
 }
@@ -4221,9 +4391,11 @@ pub(crate) mod tests {
             json!({"type":"dosi.instructions.read","requestId":ID}),
             json!({"type":"dosi.instructions.write","requestId":ID,"text":"# Dosi\n\nBe brief."}),
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
-            json!({"type":"dosi.listen.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true,"room":false}),
-            json!({"type":"dosi.listen.heard","requestId":ID,"call":ID,"side":"others","words":[{"text":" Hello.","start":0,"end":400,"speaker":0}],"until":400}),
-            json!({"type":"dosi.listen.stop","requestId":ID,"call":ID}),
+            json!({"type":"meeting.control","requestId":ID,"target":{"sessionId":ID,"incarnationId":ID,"agent":"codex"},"action":{"kind":"start","source":"Zoom","notes":true,"everyoneKnows":true}}),
+            json!({"type":"meeting.reply","requestId":ID,"ticket":ID,"report":{"state":"preparing"}}),
+            json!({"type":"meeting.start","requestId":ID,"source":"Zoom","utcOffsetMinutes":120,"notes":true,"room":false}),
+            json!({"type":"meeting.heard","requestId":ID,"call":ID,"side":"others","words":[{"text":" Hello.","start":0,"end":400,"speaker":0}],"until":400}),
+            json!({"type":"meeting.stop","requestId":ID,"call":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"chat.send","requestId":ID,"pipe":ID,"destination":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),

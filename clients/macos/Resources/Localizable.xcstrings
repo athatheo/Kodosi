@@ -2085,6 +2085,58 @@
         }
       }
     },
+    "A meeting is already being recorded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Besprechung wird bereits aufgenommen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μια συνάντηση ηχογραφείται ήδη."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya se está grabando una reunión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une réunion est déjà en cours d’enregistrement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È già in corso la registrazione di una riunione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに会議を録音中です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이미 회의를 녹음하고 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有会议正在录制。"
+          }
+        }
+      }
+    },
     "A new phone scans a code" : {
       "localizations" : {
         "de" : {
@@ -6921,6 +6973,58 @@
         }
       }
     },
+    "Choose a meeting source." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle eine Audioquelle für die Besprechung."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιλέξτε πηγή ήχου για τη συνάντηση."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una fuente de audio para la reunión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une source audio pour la réunion."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una sorgente audio per la riunione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会議の音声ソースを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "회의 오디오 소스를 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择会议音频来源。"
+          }
+        }
+      }
+    },
     "Choose another folder, or switch the agent." : {
       "localizations" : {
         "de" : {
@@ -10691,58 +10795,6 @@
         }
       }
     },
-    "Dosi could not listen to the call: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi konnte dem Anruf nicht zuhören: %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Dosi δεν μπόρεσε να ακούσει την κλήση: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi no pudo escuchar la llamada: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi n’a pas pu écouter l’appel : %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi non è riuscito ad ascoltare la chiamata: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi は通話を聞けませんでした：%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi가 통화를 듣지 못했어요: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi 无法收听通话：%@"
-          }
-        }
-      }
-    },
     "Dosi forgets this chat, here and on your other computers." : {
       "localizations" : {
         "de" : {
@@ -11103,58 +11155,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dosi 运行在 Claude Code、Codex 或 Copilot CLI 上。请先安装其中一个，再回到这里。"
-          }
-        }
-      }
-    },
-    "Dosi stops listening." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi beendet das Zuhören."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Dosi σταματά να ακούει."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi deja de escuchar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi arrête d'écouter."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi smette di ascoltare."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi の聞き取りが停止します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi가 듣기를 멈춰요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dosi 将停止收听。"
           }
         }
       }
@@ -11991,54 +11991,54 @@
         }
       }
     },
-    "Everyone who speaks knows that Dosi writes it down" : {
+    "Everyone knows about the transcript" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle, die sprechen, wissen, dass Dosi mitschreibt"
+            "value" : "Alle wissen, dass mitgeschrieben wird"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Όλοι όσοι μιλούν γνωρίζουν ότι το Dosi καταγράφει όσα λένε"
+            "value" : "Όλοι γνωρίζουν ότι γίνεται απομαγνητοφώνηση"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todos los que hablan saben que Dosi lo transcribe"
+            "value" : "Todos saben que se está transcribiendo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tous ceux qui parlent savent que Dosi transcrit ce qui se dit"
+            "value" : "Tout le monde est au courant de la transcription"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tutti quelli che parlano sanno che Dosi trascrive ciò che si dice"
+            "value" : "Tutti sanno della trascrizione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "話す人全員が、Dosi が書き起こすことを知っています"
+            "value" : "全員が文字起こしを知っています"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "말하는 사람 모두가 Dosi가 기록한다는 것을 알고 있어요"
+            "value" : "모두가 받아쓰는 사실을 알고 있어요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每个说话的人都知道 Dosi 会记录下来"
+            "value" : "所有人都知道会议会转成文字"
           }
         }
       }
@@ -17165,54 +17165,54 @@
         }
       }
     },
-    "Lets you talk in chats and Dosi listen to calls" : {
+    "Lets you talk in chats and record meetings" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lässt dich in Chats sprechen und Dosi Anrufen zuhören"
+            "value" : "Zum Sprechen in Chats und Aufnehmen von Besprechungen"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Σας επιτρέπει να μιλάτε σε συνομιλίες και στο Dosi να ακούει κλήσεις"
+            "value" : "Για ομιλία στις συνομιλίες και ηχογράφηση συναντήσεων"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Te permite hablar en chats y a Dosi escuchar llamadas"
+            "value" : "Para hablar en chats y grabar reuniones"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous permet de parler dans les discussions et à Dosi d’écouter les appels"
+            "value" : "Pour parler dans les chats et enregistrer des réunions"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ti permette di parlare nelle chat e a Dosi di ascoltare le chiamate"
+            "value" : "Per parlare in chat e registrare riunioni"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで話したり、Dosi が通話を聞いたりできるようにします"
+            "value" : "チャットでの音声入力と会議の録音に使います"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 말하고 Dosi가 통화를 들을 수 있게 해요"
+            "value" : "채팅에서 말하고 회의를 녹음할 수 있어요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让你在聊天中说话，并让 Dosi 收听通话"
+            "value" : "用于在聊天中说话和录制会议"
           }
         }
       }
@@ -17421,58 +17421,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关联仓库"
-          }
-        }
-      }
-    },
-    "Listen to a call or meeting" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einem Anruf oder einer Besprechung zuhören"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ακρόαση κλήσης ή σύσκεψης"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escuchar una llamada o reunión"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Écouter un appel ou une réunion"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ascolta una chiamata o una riunione"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通話や会議を聞く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "통화나 회의 듣기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收听通话或会议"
           }
         }
       }
@@ -24909,6 +24857,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "录制会议"
+          }
+        }
+      }
+    },
+    "Recording stops." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme endet."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η ηχογράφηση σταματά."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La grabación se detiene."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’enregistrement s’arrête."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La registrazione si interrompe."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音が停止します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "녹음이 중지돼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制将停止。"
           }
         }
       }

@@ -614,6 +614,8 @@ pub(crate) const CANVAS_SKILL: &str = include_str!("../../skills/kodosi-canvas/S
 #[cfg(feature = "host")]
 pub(crate) const DOCUMENTS_SKILL: &str = include_str!("../../skills/kodosi-documents/SKILL.md");
 #[cfg(feature = "host")]
+pub(crate) const MEETING_SKILL: &str = include_str!("../../skills/kodosi-call-notes/SKILL.md");
+#[cfg(feature = "host")]
 pub(crate) const PAGE: &str = include_str!("../../skills/kodosi-canvas/assets/page.html");
 #[cfg(feature = "host")]
 const PLUGIN: &str = "plugin";
@@ -727,6 +729,10 @@ pub(crate) fn write_notes(folder: &Path) -> std::io::Result<()> {
             (
                 skills.join("kodosi-documents").join("SKILL.md"),
                 DOCUMENTS_SKILL.to_owned(),
+            ),
+            (
+                skills.join("kodosi-call-notes").join("SKILL.md"),
+                MEETING_SKILL.to_owned(),
             ),
         ]
     };

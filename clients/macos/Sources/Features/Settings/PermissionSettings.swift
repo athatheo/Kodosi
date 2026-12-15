@@ -116,7 +116,7 @@ struct PermissionsGroup: View {
         switch microphone {
         case .granted: String(localized: "On")
         case .denied: String(localized: "Off")
-        case .undetermined: String(localized: "Lets you talk in chats and Dosi listen to calls")
+        case .undetermined: String(localized: "Lets you talk in chats and record meetings")
         default: nil
         }
     }

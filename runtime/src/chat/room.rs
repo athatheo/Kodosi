@@ -89,6 +89,11 @@ pub(super) enum Job {
     CanvasLink {
         reply: oneshot::Sender<Option<u64>>,
     },
+    Prompt {
+        agent: crate::agents::Agent,
+        text: String,
+        reply: oneshot::Sender<Result<(), Text>>,
+    },
     CanvasFiles {
         generation: u64,
         files: Vec<(String, String)>,
@@ -224,6 +229,20 @@ impl ChatHandle {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::AppConversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
+    }
+
+    pub(crate) async fn prompt(
+        &self,
+        agent: crate::agents::Agent,
+        text: String,
+    ) -> crate::Result<()> {
+        let (reply, sent) = oneshot::channel();
+        self.jobs
+            .try_send(Job::Prompt { agent, text, reply })
+            .map_err(|_| crate::Error::Busy)?;
+        sent.await
+            .map_err(|_| crate::Error::Stopped)?
+            .map_err(crate::Error::Text)
     }
 
     #[cfg(unix)]
@@ -459,6 +478,12 @@ impl Room {
             Job::CanvasLink { reply } => {
                 let _ = reply.send(self.is_linked().then_some(self.generation));
             }
+            Job::Prompt { agent, text, reply } => {
+                let result = self
+                    .message(None, &text, Attached::default(), Some(agent.name()))
+                    .await;
+                drop(reply.send(result));
+            }
             Job::CanvasFiles { generation, files } => {
                 // A slow show must not cross a conversation reset or provider replacement.
                 if self.generation == generation && self.is_linked() {
@@ -630,7 +655,7 @@ impl Room {
                 }
                 Ok(attached) => {
                     self.message(
-                        viewer,
+                        Some(source.person.clone()),
                         &text,
                         attached,
                         prompt_for.map(crate::agents::Agent::name),
@@ -676,7 +701,7 @@ impl Room {
 
     async fn message(
         &mut self,
-        viewer: u64,
+        by: Option<ChatPerson>,
         text: &str,
         attached: Attached,
         prompt_for: Option<&str>,
@@ -698,10 +723,6 @@ impl Room {
         if self.chat.is_full() {
             return Err(full());
         }
-        let by = self
-            .viewers
-            .get(&viewer)
-            .map(|viewer| viewer.person.clone());
         if prompt_for.is_some() {
             if text.trim().is_empty() || text.len() > MOST_MESSAGE {
                 return Err(text!("The text is empty or too long."));

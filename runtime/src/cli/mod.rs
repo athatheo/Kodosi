@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 mod canvas;
 mod dosi;
+mod meeting;
 mod projects;
 mod render;
 mod terminal;
@@ -59,6 +60,11 @@ enum Action {
     Project(projects::Arguments),
     #[command(subcommand, about = "Work with Dosi, an agent for your other agents.")]
     Dosi(DosiAction),
+    #[command(
+        subcommand,
+        about = "Transcribe a meeting on this Mac into this session's canvas."
+    )]
+    Meeting(meeting::Action),
     #[command(subcommand, about = "Add, verify and remove friends.")]
     Friends(FriendAction),
     #[command(
@@ -77,7 +83,7 @@ enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: Kodosi's short note for an agent; canvas: how to show files, URLs, or a remote desktop and use the shared browser; documents: how to edit documents, sheets, presentations, PDFs and text files with people; page: the page template of the canvas.
+        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; documents: co-edit files; meeting: record a call or meeting and write notes; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
@@ -188,6 +194,7 @@ enum SkillTopic {
     Context,
     Canvas,
     Documents,
+    Meeting,
     Page,
 }
 #[derive(Subcommand)]
@@ -976,6 +983,9 @@ const fn skill(action: &Action) -> Option<&'static str> {
             topic: Some(SkillTopic::Documents),
         } => Some(crate::agents::DOCUMENTS_SKILL),
         Action::Skill {
+            topic: Some(SkillTopic::Meeting),
+        } => Some(crate::agents::MEETING_SKILL),
+        Action::Skill {
             topic: Some(SkillTopic::Page),
         } => Some(crate::agents::PAGE),
         Action::Dosi(DosiAction::Skill) => Some(crate::dosi::SKILL),
@@ -1030,6 +1040,7 @@ async fn command(
 ) -> Result<Value> {
     let request = Uuid::now_v7().to_string();
     Ok(match action {
+        Action::Meeting(action) => meeting::command(action, &request, context)?,
         Action::Session(action) => session_command(action, &request, client, context).await?,
         Action::Agent(AgentAction::List) => json!({"type":"provider.agents","requestId":request}),
         Action::Agent(AgentAction::Models { agent }) => {

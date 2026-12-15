@@ -1389,7 +1389,7 @@ impl Runtime {
         0
     }
 
-    fn apps(&self) -> impl Iterator<Item = Uuid> + '_ {
+    pub(super) fn apps(&self) -> impl Iterator<Item = Uuid> + '_ {
         self.consumers
             .iter()
             .filter(|(_, joined)| joined.origin == Origin::App && !joined.lifetime.is_cancelled())

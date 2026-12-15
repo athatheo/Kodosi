@@ -150,10 +150,10 @@ final class AppDependencies {
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
         self.dosiDictation = dosiDictation
-        listener = CallListener(dosi: dosi, folder: storageBootstrap.root.appending(path: "listen-models"),
+        listener = CallListener(commands: commands, folder: storageBootstrap.root.appending(path: "listen-models"),
                                 defaults: defaults, driver: listenDriver)
         updater = AppUpdater(driver: updateDriver) { [presence, listener, dosi] in
-            presence.quietForRestart && !listener.busy && !dosi.workingHere && dosi.snapshot?.listen == nil
+            presence.quietForRestart && !listener.busy && !listener.recordingOnHost && !dosi.workingHere
                 && NSApp?.modalWindow == nil && NSApp?.windows.contains(where: { $0.attachedSheet != nil }) != true
         }
         projects = ProjectStore(commands: commands)
@@ -175,9 +175,13 @@ final class AppDependencies {
         projects.isFront = { [weak self] in self?.atWorkbench == true }
         approvals.notify = { [weak self] message in self?.errorMessage = message }
         listener.failed = { [weak self] message in self?.errorMessage = message }
-        listener.started = { [weak self] in
+        listener.started = { [weak self] target in
             guard let self else { return }
-            workbench.showDosiCanvas(on: dosi.canvases.first { $0.kind == .local }?.hostDeviceId)
+            if let target {
+                if frontSessionId == target.sessionId { showCanvas(target.sessionId) }
+            } else {
+                workbench.showDosiCanvas(on: dosi.canvases.first { $0.kind == .local }?.hostDeviceId)
+            }
         }
     }
 
@@ -305,6 +309,7 @@ final class AppDependencies {
         approvals.reset()
         notes.release()
         dosiDictation.end()
+        listener.follow(nil)
         listener.drop()
         restoreAsked = false
         commandSink.cancelPending()

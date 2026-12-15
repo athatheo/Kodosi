@@ -25,6 +25,19 @@ public nonisolated struct CallListenSource: Identifiable, Hashable, Sendable {
 
     public static let everything = CallListenSource(kind: .everything, name: "", bundle: nil, playing: false)
     public static let room = CallListenSource(kind: .room, name: "", bundle: nil, playing: false)
+
+    static func named(_ name: String, in apps: [CallListenSource]) -> CallListenSource? {
+        switch name.lowercased() {
+        case "room": return .room
+        case "all": return .everything
+        default:
+            let matching = apps.filter { app in
+                if case let .app(id) = app.kind, id == name { return true }
+                return app.name.caseInsensitiveCompare(name) == .orderedSame
+            }
+            return matching.count == 1 ? matching.first : nil
+        }
+    }
 }
 
 public nonisolated enum CallListenSide: String, Sendable {

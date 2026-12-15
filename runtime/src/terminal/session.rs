@@ -56,6 +56,12 @@ fn size_not_applied() -> Text {
     text!("The terminal could not apply its new size.")
 }
 
+enum InputKind {
+    Keys,
+    Message,
+    Prompt(crate::agents::Agent),
+}
+
 enum Request {
     Subscribe(oneshot::Sender<Result<Subscription>>),
     Checkpoint {
@@ -73,7 +79,7 @@ enum Request {
     },
     Send {
         write: PendingWrite,
-        message: bool,
+        kind: InputKind,
     },
     AwaitResume(tokio_util::sync::DropGuard),
     Resume(PendingWrite),
@@ -356,14 +362,25 @@ impl TerminalSession {
     ) -> impl Future<Output = Result<()>> + Send + use<> {
         self.write_for(bytes, None, |write| Request::Send {
             write,
-            message: false,
+            kind: InputKind::Keys,
         })
     }
 
     pub(crate) fn message(&self, bytes: Bytes) -> impl Future<Output = Result<()>> + Send + use<> {
         self.write_for(bytes, None, |write| Request::Send {
             write,
-            message: true,
+            kind: InputKind::Message,
+        })
+    }
+
+    pub(crate) fn prompt(
+        &self,
+        bytes: Bytes,
+        agent: crate::agents::Agent,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        self.write_for(bytes, None, move |write| Request::Send {
+            write,
+            kind: InputKind::Prompt(agent),
         })
     }
 
@@ -1686,8 +1703,12 @@ impl LocalActor {
         })
     }
 
-    async fn prepare_message(&mut self, write: &mut PendingWrite) -> Result<()> {
-        self.takes_message()?;
+    async fn prepare_message(
+        &mut self,
+        write: &mut PendingWrite,
+        expected: Option<crate::agents::Agent>,
+    ) -> Result<()> {
+        self.takes_message(expected)?;
         if write.bytes.as_ref() == b"\r" || write.bytes.starts_with(b"/") {
             return Ok(());
         }
@@ -1706,13 +1727,12 @@ impl LocalActor {
         Ok(())
     }
 
-    async fn accept_command_input(&mut self, mut write: PendingWrite, message: bool) {
-        let allowed = if message {
-            self.prepare_message(&mut write).await
-        } else if self.typing() {
-            Err(Error::Text(someone_typing()))
-        } else {
-            Ok(())
+    async fn accept_command_input(&mut self, mut write: PendingWrite, kind: InputKind) {
+        let allowed = match kind {
+            InputKind::Message => self.prepare_message(&mut write, None).await,
+            InputKind::Prompt(agent) => self.prepare_message(&mut write, Some(agent)).await,
+            InputKind::Keys if self.typing() => Err(Error::Text(someone_typing())),
+            InputKind::Keys => Ok(()),
         };
         if let Err(error) = allowed {
             if let Some(completion) = write.completion.take() {
@@ -1748,19 +1768,24 @@ impl LocalActor {
             .map_err(|_| Error::Busy)
     }
 
-    fn takes_message(&self) -> Result<()> {
+    fn takes_message(&self, expected: Option<crate::agents::Agent>) -> Result<()> {
         if self.typing() {
             return Err(Error::Text(someone_typing()));
         }
-        let agent = self
+        let Some(agent) = self
             .live_program()
-            .is_some_and(|program| crate::agents::is_agent_name(&program));
+            .and_then(|program| crate::agents::Agent::named(&program))
+        else {
+            return Err(Error::Invalid(NO_AGENT.to_owned()));
+        };
+        if expected.is_some_and(|expected| expected != agent) {
+            return Err(Error::Stale);
+        }
         match self.status.summary() {
-            Some(status) if agent && status.state == ProgramState::Blocked => {
-                Err(Error::Text(agent_asks()))
-            }
-            Some(_) if agent => Ok(()),
-            _ => Err(Error::Invalid(NO_AGENT.to_owned())),
+            Some(status) if status.state == ProgramState::Blocked => Err(Error::Text(agent_asks())),
+            // Only a prompt bound to the same foreground agent can go to a CLI without status reports.
+            None if expected.is_none() => Err(Error::Invalid(NO_AGENT.to_owned())),
+            _ => Ok(()),
         }
     }
 
@@ -1817,7 +1842,7 @@ impl LocalActor {
                 self.paste_text(None, &text, InputCompletion::Local(reply))
                     .await;
             }
-            Request::Send { write, message } => self.accept_command_input(write, message).await,
+            Request::Send { write, kind } => self.accept_command_input(write, kind).await,
             Request::AwaitResume(guard) => {
                 if self.typed_at.is_none() {
                     self.resume = Some(guard);
@@ -1825,7 +1850,7 @@ impl LocalActor {
             }
             Request::Resume(mut write) => {
                 if !write.is_cancelled()
-                    && self.takes_message().is_ok()
+                    && self.takes_message(None).is_ok()
                     && self.status.summary().is_some_and(|status| {
                         matches!(status.state, ProgramState::Idle | ProgramState::Done)
                     })
@@ -2255,7 +2280,7 @@ impl LocalActor {
                     Ok(mut write) => {
                         write.completion = Some(InputCompletion::Remote(reply));
                         if message {
-                            self.accept_command_input(write, true).await;
+                            self.accept_command_input(write, InputKind::Message).await;
                         } else {
                             self.type_keys(write);
                         }

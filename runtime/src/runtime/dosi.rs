@@ -2,8 +2,6 @@
 use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::time::{Duration, Instant};
-#[cfg(feature = "host")]
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{Completion, MAX_JOBS, Runtime};
@@ -248,23 +246,6 @@ impl Runtime {
             Command::DosiSearch { words, .. } => Some(json!({"found":self.dosi.search(words)})),
             #[cfg(feature = "host")]
             Command::DosiRead { item_id, .. } => Some(json!({"found":self.dosi.read(item_id)?})),
-            #[cfg(feature = "host")]
-            Command::DosiListenHeard {
-                call,
-                side,
-                words,
-                until,
-                ..
-            } => {
-                self.dosi
-                    .hear_call(call, *side, words.clone(), *until, &mut out)?;
-                None
-            }
-            #[cfg(feature = "host")]
-            Command::DosiListenStop { call, .. } => {
-                self.dosi.end_call(call, &mut out);
-                None
-            }
             Command::DosiNew { .. } => {
                 self.dosi.renew(&mut out);
                 None
@@ -317,9 +298,6 @@ impl Runtime {
             Command::DosiAsk { .. }
             | Command::DosiSearch { .. }
             | Command::DosiRead { .. }
-            | Command::DosiListenStart { .. }
-            | Command::DosiListenHeard { .. }
-            | Command::DosiListenStop { .. }
             | Command::DosiLive { .. }
             | Command::DosiWarm { .. }
             | Command::DosiUse { .. }
@@ -345,36 +323,6 @@ impl Runtime {
             }
         }
         self.emit(answer);
-    }
-
-    /// The call ends at the latest when the app's connection `app` closes.
-    #[cfg(feature = "host")]
-    pub(super) fn dosi_listen(&mut self, command: &Command, app: CancellationToken) -> Result<()> {
-        let Command::DosiListenStart {
-            source,
-            utc_offset_minutes,
-            notes,
-            room,
-            ..
-        } = command
-        else {
-            return Err(Error::Invalid("expected the start of a call".to_owned()));
-        };
-        let mut out = Output::default();
-        let (listen, transcript) =
-            self.dosi
-                .listen(source, *utc_offset_minutes, *notes, *room, app, &mut out)?;
-        self.keep_dosi_canvas();
-        self.show_on_dosis_canvas(&transcript);
-        self.dosi_answer(command, out, Some(json!({"listen":listen})));
-        Ok(())
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn end_call_without_its_app(&mut self) {
-        let mut out = Output::default();
-        self.dosi.end_call_without_its_app(&mut out);
-        self.dosi_output(out);
     }
 
     #[cfg(feature = "host")]
@@ -450,7 +398,8 @@ impl Runtime {
                 self.dosi_live
                     .send_if_modified(|told| std::mem::replace(told, version) != version);
             }
-            let working = self.dosi.works();
+            self.check_meeting_target();
+            let working = self.dosi.works() || self.meeting.is_some();
             if working {
                 self.postpone_restart();
             }
@@ -473,10 +422,6 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(memory) = out.save_memory {
             self.dosi_save_memory(memory);
-        }
-        #[cfg(feature = "host")]
-        if let Some(file) = out.gone {
-            self.take_off_dosis_canvas(file);
         }
         #[cfg(feature = "talk")]
         self.talk_hears(&items);

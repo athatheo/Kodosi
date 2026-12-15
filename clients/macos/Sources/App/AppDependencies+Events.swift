@@ -36,6 +36,7 @@ extension AppDependencies {
             people.reset(userId: event.accountUserId); inviteRequested = nil
             dosiDictation.end(keepingWords: false)
             MessageReader.shared.stop()
+            listener.follow(nil)
             listener.drop()
             dosi.reset()
             dosiTouches.removeAll()
@@ -78,6 +79,7 @@ extension AppDependencies {
         case "power": try power.receive(event)
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
+        case "meeting": try receiveMeeting(event)
         case "sharing": try approvals.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
@@ -108,13 +110,13 @@ extension AppDependencies {
                 dosiDictation.end()
             }
             workbench.dosiOn = dosi.state != .off
-            listener.follow(dosi.snapshot?.listen, on: dosi.state != .off)
+            if dosi.state == .off, listener.busy, listener.target == nil { listener.drop() }
         }
     }
 
     private func receiveError(_ event: RuntimeEvent, delivery: CommandSink.Delivery) {
         guard delivery == .app, !["provider.", "canvas.", "document.", "app."].contains(where: event.type.hasPrefix),
-              event.string("operation") != "project.act" else { return }
+              !["project.act", "meeting.reply"].contains(event.string("operation") ?? "") else { return }
         people.absorb(error: event)
         let message = event.string("message") ?? String(localized: "That did not work.")
         let stage = account.stage
@@ -295,6 +297,9 @@ extension AppDependencies {
             ($0.id, (incarnationId: $0.incarnationId, hidden: $0.hidden))
         })
         sessions = received
+        if listener.busy, let target = listener.target, session(target.sessionId).flatMap(MeetingTarget.init) != target {
+            listener.drop()
+        }
         observeCanvases()
         sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
@@ -397,7 +402,7 @@ extension AppDependencies {
         }
     }
 
-    private func showCanvas(_ id: String) {
+    func showCanvas(_ id: String) {
         switch workbench.section {
         case .sessions:
             workbench.showCanvas(id)

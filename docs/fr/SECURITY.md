@@ -133,17 +133,19 @@ marque comme privé reste sur l'ordinateur. Pendant que la personne devant l'ord
 souris ou son clavier, les entrées des spectateurs attendent un instant, et un écran verrouillé reste
 verrouillé : les spectateurs voient qu'il est verrouillé, pas ce qu'il affiche.
 
-### Un appel que Dosi écoute
+### Transcriptions de réunions
 
-Sur un Mac, vous seul lancez l'écoute, dans l'app Kodosi, après avoir confirmé que tous ceux qui
-parlent le savent ; les agents et la commande `kodosi` ne peuvent pas la lancer. Le son de l'appel
-ou de la pièce et de votre micro devient du texte sur le Mac et n'est jamais gardé ni envoyé nulle
-part. La transcription est un fichier du dossier de Dosi sur ce Mac, que l'agent de Dosi lit comme
-ses autres fichiers, si bien que son fournisseur reçoit le texte quand Dosi rédige les notes.
-L'écoute d'un appel demande à macOS le micro et le son des autres apps, et celle d'une réunion dans
-la pièce seulement le micro ; les programmes de vos terminaux héritent des deux, comme ils héritent
-des autres autorisations de Kodosi. Les modèles vocaux viennent de Hugging Face par une connexion
-chiffrée, chacun dans une version fixe, la première fois que vous cliquez sur le bouton d'écoute.
+Un agent peut lancer un enregistrement dans sa propre session avec `kodosi meeting start`.
+L’option `--everyone-knows` confirme que toutes les personnes qui parlent sont au courant de la
+transcription. Kodosi ne redemande pas de confirmation. macOS exige l’accès au micro et, pour
+les appels, aux sons du système. Les programmes exécutés dans les terminaux de Kodosi héritent
+de ces autorisations.
+
+Kodosi transcrit la conversation sur votre Mac sans conserver ni transmettre le son. Il
+télécharge des versions précises des modèles vocaux depuis Hugging Face via HTTPS. La
+transcription est un fichier Markdown sur le Mac. Les personnes qui partagent la session peuvent
+la lire en direct sur le canvas. Les réunions de Dosi apparaissent sur son propre canvas. Quand
+l’agent lit la transcription pour rédiger les notes, son fournisseur reçoit le texte.
 
 ### Versions et installations des agents
 

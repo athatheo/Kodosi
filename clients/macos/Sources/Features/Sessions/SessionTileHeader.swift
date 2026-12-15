@@ -201,6 +201,10 @@ struct SessionTileTrailingControls: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            if let target = MeetingTarget(session) {
+                MeetingKey(target: target)
+                    .opacity(showsActions || (deps.listener.busy && deps.listener.target == target) ? 1 : 0.28)
+            }
             if hasCanvas {
                 CanvasDock(
                     session: session, store: deps.canvas,

@@ -130,18 +130,18 @@ Passwortmanager als privat markiert, bleibt auf dem Computer. Solange die Person
 Maus oder Tastatur benutzt, warten die Eingaben der Zuschauer einen Moment, und ein gesperrter
 Bildschirm bleibt gesperrt: Zuschauer sehen, dass er gesperrt ist, aber nicht, was er zeigt.
 
-### Ein Anruf, dem Dosi zuhört
+### Mitschriften von Besprechungen
 
-Auf einem Mac startest nur du das Zuhören, in der Kodosi-App, nachdem du bestätigt hast, dass alle,
-die sprechen, es wissen; Agents und der Befehl `kodosi` können es nicht starten. Der Ton des Anrufs
-oder des Raums und deines Mikrofons wird auf dem Mac zu Text und wird nie behalten oder irgendwohin
-gesendet. Die Mitschrift ist eine Datei in Dosis Ordner auf diesem Mac, die Dosis Agent wie seine
-anderen Dateien liest, sodass sein Anbieter den Text bekommt, wenn Dosi die Notizen schreibt. Für
-einen Anruf fragt das Zuhören macOS nach dem Mikrofon und nach dem Ton anderer Apps, für eine
-Besprechung im Raum nur nach dem Mikrofon; die Programme in deinen Terminals erben beides, wie sie
-die anderen Berechtigungen von Kodosi erben. Die Sprachmodelle kommen über eine verschlüsselte
-Verbindung von Hugging Face, jedes in einer festen Version, wenn du zum ersten Mal auf die Taste zum
-Zuhören klickst.
+Ein Agent kann mit `kodosi meeting start` in seiner eigenen Session eine Aufnahme starten. Mit
+`--everyone-knows` bestätigt er, dass alle, die sprechen, von der Mitschrift wissen. Kodosi
+fragt nicht noch einmal nach. macOS verlangt Zugriff auf das Mikrofon und bei Anrufen auch auf
+das Systemaudio. Programme in Kodosis Terminals erben diese Berechtigungen.
+
+Kodosi schreibt auf deinem Mac mit, ohne den Ton zu speichern oder zu übertragen. Es lädt feste
+Versionen der Sprachmodelle über HTTPS von Hugging Face herunter. Die Mitschrift liegt als
+Markdown-Datei auf dem Mac. Alle, mit denen du die Session teilst, können auf dem Canvas live
+mitlesen. Für Dosis Besprechungen nutzt Dosi sein eigenes Canvas. Wenn der Agent die Mitschrift
+für die Notizen liest, erhält sein Anbieter den Text.
 
 ### Agent-Versionen und Installationen
 

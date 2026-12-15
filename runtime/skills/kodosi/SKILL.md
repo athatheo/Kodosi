@@ -15,6 +15,9 @@ detects your current session and project automatically.
 
 ## Sessions and agents
 
+- On a Mac, `kodosi skill meeting` explains how to record, check or stop a meeting in your
+  session and write notes on its canvas. Start only at the person's request, once they confirm
+  everyone speaking knows.
 - `kodosi session list`: lists all accessible sessions with host computer and status. Add
   `--json` to include agent, directory, and live-changeable settings.
 - `kodosi session read <session>`: prints the visible terminal screen (`--history` includes

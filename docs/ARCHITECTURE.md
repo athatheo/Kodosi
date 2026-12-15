@@ -123,7 +123,7 @@ and spoken lines say what the screen shows, and the app keeps the talk going wit
 
 ### Listening to a call
 
-When the person lets Dosi listen to a call on the Mac, the work splits in two. The Mac app's engine
+The Mac app's engine
 ([Listen](../clients/macos/Listen)) hears the call: a Core Audio tap takes the sound that one app,
 or every app but Kodosi, plays, and the microphone is the person's own side. A recognizer on each
 side turns the sound into words with their times, between the pauses of the speech, and a speaker
@@ -135,20 +135,16 @@ are a download at fixed versions, from Hugging Face, into Kodosi's folder, which
 person opens Listen; for languages that they write badly, the engine takes the system's own
 recognizer, whose speech assets the same download installs.
 
-The runtime keeps the call's core, which is the same for every engine: it puts the words of both
-sides into lines, in the order of their times (a room's lines wait for no side of the person),
-removes from the person's side the sound of the call
-that a microphone picks up from loudspeakers, and writes the lines into a Markdown file in Dosi's
-folder, which it shows on Dosi's canvas. An engine gives only words, times and a number for each
-voice, so a recognizer on a server that names the voices itself takes the place of both models with
-no change to the core. A call ends when the person stops it, at its limits of time and size, when
-Dosi turns off, when another account takes Dosi, when the host stops, or when the connection of the
-app that hears it closes, as when the app quits: no words can come after that. A call in which Dosi
-heard no words leaves no file. When the person, a limit or the app's leaving ends a call with words
-and the person asked for notes at its start, the runtime sends Dosi one message in the person's name
-that asks for them. While Dosi listens, the call counts as Dosi's work, so the computer does not
-sleep by itself and no update restarts Kodosi quietly. Only the app starts, feeds and stops a call,
-and no sound is kept.
+The runtime routes meeting controls from a local agent to the Mac app. Only the recording app
+feeds words into its transcript. The runtime interleaves speakers by timestamp, removes speaker
+echo from the microphone and appends Markdown under `calls/` in the runtime data folder or
+Dosi's workspace. It shows the file on the originating canvas and removes empty transcripts.
+
+A recording keeps the host awake and defers quiet updates. It ends on stop, app disconnect,
+account change, host shutdown or the time or size limit. Replacing the target session or agent
+ends its recording without requesting notes. Turning off Dosi ends only Dosi's recording.
+When requested, the agent gets a single prompt naming the finished file through its chat queue
+or terminal. Speech never becomes terminal input.
 
 ## Canvas
 

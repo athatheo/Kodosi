@@ -4402,6 +4402,25 @@ async fn delayed_controls_do_not_reach_a_new_conversation_or_interrupt_its_next_
 }
 
 #[tokio::test]
+async fn meeting_notes_reach_only_the_chosen_agent_as_one_literal_prompt() {
+    let chat = ChatHandle::spawn("meeting".into(), None, None, None);
+    assert!(report(&chat, "one", 1, vec![json!({"k":"hello","agent":"claude"})]).await);
+    let text = "Write meeting notes from “/tmp/@other/Call 09.30.md”.";
+    assert!(
+        chat.prompt(crate::agents::Agent::Codex, text.into())
+            .await
+            .is_err()
+    );
+    chat.prompt(crate::agents::Agent::Claude, text.into())
+        .await
+        .unwrap();
+    assert_eq!(
+        commands_for(&chat, "one").await,
+        [json!({"do":"prompt","n":1,"text":text,"literal":true})]
+    );
+}
+
+#[tokio::test]
 async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
     let chat = ChatHandle::spawn("replace".into(), None, None, None);
     let hello = || vec![json!({"k":"hello","agent":"copilot"})];

@@ -68,55 +68,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi hört einem Anruf zu, wenn du darum bittest. Auch Programme in Kodosis Terminals können den Ton dieses Macs aufnehmen."
+            "value" : "Kodosi schreibt Anrufe auf diesem Mac mit. Auch Programme in den Terminals können Systemaudio aufnehmen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Dosi ακούει μια κλήση όταν του το ζητάτε. Και τα προγράμματα στα τερματικά του Kodosi μπορούν να ηχογραφούν τον ήχο αυτού του Mac."
+            "value" : "Το Kodosi απομαγνητοφωνεί κλήσεις σε αυτό το Mac. Τα προγράμματα στα τερματικά του μπορούν επίσης να καταγράφουν ήχο συστήματος."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi listens to a call when you ask it to. Programs in Kodosi's terminals can record the sound of this Mac too."
+            "value" : "Kodosi transcribes calls on this Mac. Programs in its terminals can also capture system audio."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi escucha una llamada cuando se lo pides. Los programas de los terminales de Kodosi también pueden grabar el sonido de este Mac."
+            "value" : "Kodosi transcribe las llamadas en este Mac. Los programas de sus terminales también pueden grabar el audio del sistema."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi écoute un appel quand vous le lui demandez. Les programmes des terminaux de Kodosi peuvent aussi enregistrer le son de ce Mac."
+            "value" : "Kodosi transcrit les appels sur ce Mac. Les programmes dans ses terminaux peuvent aussi enregistrer les sons du système."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi ascolta una chiamata quando glielo chiedi. Anche i programmi nei terminali di Kodosi possono registrare l’audio di questo Mac."
+            "value" : "Kodosi trascrive le chiamate su questo Mac. Anche i programmi nei suoi terminali possono registrare l’audio di sistema."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "頼んだときに Dosi が通話を聞きます。Kodosi のターミナル内のプログラムもこの Mac の音を録音できます。"
+            "value" : "Kodosi はこの Mac で通話を文字に起こします。ターミナル内のプログラムもシステムオーディオを録音できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요청하면 Dosi가 통화를 들어요. Kodosi 터미널 안의 프로그램도 이 Mac의 소리를 녹음할 수 있어요."
+            "value" : "Kodosi는 이 Mac에서 통화를 받아써요. 터미널에서 실행되는 프로그램도 시스템 오디오를 녹음할 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你要求时，Dosi 会收听通话。Kodosi 终端中的程序也可以录制这台 Mac 的声音。"
+            "value" : "Kodosi 在这台 Mac 上将通话转成文字。终端中的程序也可以录制系统音频。"
           }
         }
       }
@@ -608,55 +608,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hört zu, wenn du in einem Chat sprichst oder Dosi einem Anruf zuhören lässt, und macht aus den Worten auf diesem Mac Text. Auch Programme in seinen Terminals können das Mikrofon verwenden."
+            "value" : "Kodosi wandelt Sprache in Chats und Besprechungen auf diesem Mac in Text um. Auch Programme in den Terminals können das Mikrofon verwenden."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi ακούει όταν μιλάτε σε μια συνομιλία ή όταν αφήνετε το Dosi να ακούσει μια κλήση, και μετατρέπει τα λόγια σε κείμενο σε αυτό το Mac. Και τα προγράμματα στα τερματικά του μπορούν να χρησιμοποιούν το μικρόφωνο."
+            "value" : "Το Kodosi μετατρέπει την ομιλία σε κείμενο σε συνομιλίες και συναντήσεις σε αυτό το Mac. Τα προγράμματα στα τερματικά του μπορούν επίσης να χρησιμοποιούν το μικρόφωνο."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi listens when you talk in a chat or let Dosi listen to a call, and it turns the words into text on this Mac. Programs in its terminals can use the microphone too."
+            "value" : "Kodosi transcribes speech in chats and meetings on this Mac. Programs in its terminals can also use the microphone."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi escucha cuando hablas en un chat o dejas que Dosi escuche una llamada, y convierte las palabras en texto en este Mac. Los programas de sus terminales también pueden usar el micrófono."
+            "value" : "Kodosi transcribe lo que se dice en chats y reuniones en este Mac. Los programas de sus terminales también pueden usar el micrófono."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi écoute quand vous parlez dans un chat ou laissez Dosi écouter un appel, et transforme les paroles en texte sur ce Mac. Les programmes de ses terminaux peuvent aussi utiliser le micro."
+            "value" : "Kodosi transcrit les paroles des chats et des réunions sur ce Mac. Les programmes dans ses terminaux peuvent aussi utiliser le micro."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi ascolta quando parli in una chat o lasci che Dosi ascolti una chiamata, e trasforma le parole in testo su questo Mac. Anche i programmi nei suoi terminali possono usare il microfono."
+            "value" : "Kodosi trascrive il parlato nelle chat e nelle riunioni su questo Mac. Anche i programmi nei suoi terminali possono usare il microfono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで話すときや、Dosi に通話を聞かせるときに、Kodosi が聞き取り、この Mac 上で言葉をテキストにします。ターミナル内のプログラムもマイクを使えます。"
+            "value" : "Kodosi はこの Mac でチャットや会議の音声を文字に起こします。ターミナル内のプログラムもマイクを使えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 말하거나 Dosi가 통화를 듣도록 하면 Kodosi가 듣고 이 Mac에서 말을 텍스트로 바꿔요. 터미널 안의 프로그램도 마이크를 사용할 수 있어요."
+            "value" : "Kodosi는 이 Mac에서 채팅과 회의 중에 하는 말을 받아써요. 터미널에서 실행되는 프로그램도 마이크를 사용할 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当你在聊天中说话或让 Dosi 收听通话时，Kodosi 会聆听，并在这台 Mac 上把话语变成文字。其终端中的程序也可以使用麦克风。"
+            "value" : "Kodosi 在这台 Mac 上将聊天和会议中的语音转成文字。终端中的程序也可以使用麦克风。"
           }
         }
       }

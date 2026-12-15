@@ -324,6 +324,21 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   um eine Kopie zu speichern, diese oder alle Dateien vom Canvas zu entfernen oder die Datei in den
   Papierkorb des Host-Computers zu verschieben.
 
+### Eine Besprechung auf dem Mac aufnehmen
+
+Sag einem Agenten in einer Session auf deinem Mac: „Nimm diesen Zoom-Anruf auf und mach Notizen.
+Alle wissen, dass mitgeschrieben wird.“ Oder klicke im Kopf der Session oder neben Dosis
+Mikrofon auf **Besprechung aufnehmen**. Wähle die App des Anrufs, **Der gesamte Ton dieses Mac**
+oder **Personen in diesem Raum** und bestätige, dass alle Bescheid wissen. Kodosi lädt die
+Sprachmodelle beim ersten Öffnen der Auswahl herunter. Bei einem Hotspot oder im Datensparmodus
+wartet es bis zum Start.
+
+Auf dem Canvas kannst du die Mitschrift mitlesen. Bei Anrufen steht **Du** für dein Mikrofon. Im
+Raum bekommt jede Stimme eine Nummer. Klicke in der Aufnahmeleiste auf **Stopp** oder bitte den
+Agenten, die Aufnahme zu beenden. Sie endet auch, wenn dein Mac in den Ruhezustand geht oder du
+Kodosi beendest. Wenn du nur die Mitschrift möchtest, schalte vor dem Start
+**Am Ende Notizen schreiben** aus.
+
 ### Geteilter Browser
 
 - Klicke und tippe im geteilten Browser wie in einem normalen Browser. Der Agent sieht dieselben
@@ -464,21 +479,6 @@ um die Antwort noch einmal zu hören, und „goodbye“, um das Gespräch zu bee
 auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechselst, dein Headset
 getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
 Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
-
-Auf einem Mac kann Dosi einem Anruf oder einer Besprechung zuhören und mitschreiben. Klicke oben in
-Dosis Bereich auf die Taste zum Zuhören, wähle die App des Anrufs (Apps, die gerade Ton abspielen,
-stehen oben), **Der gesamte Ton dieses Mac** oder **Personen in diesem Raum** für eine Besprechung
-um deinen Mac herum, und hake an, dass alle, die sprechen, es wissen. Beim ersten Öffnen lädt Kodosi
-die Sprachmodelle, außer dein Mac ist mit dem persönlichen Hotspot eines Smartphones verbunden oder
-im Datensparmodus; dann lädt Kodosi sie beim ersten Start. Die Mitschrift wächst auf Dosis Canvas,
-mit **Du** für deine Worte und **Sprecher 1**, **Sprecher 2** für die anderen. In einem Raum hört
-ein einziges Mikrofon alle, daher bekommt jede Stimme eine Nummer, auch deine. Eine Leiste über
-Dosis Nachrichtenfeld zeigt die Zeit und eine Taste **Stopp**. Wenn du stoppst, schreibt Dosi die
-Notizen mit den Entscheidungen und dem, was zu tun ist, außer du hast **Am Ende Notizen schreiben**
-ausgeschaltet. Dosi hört auch auf zuzuhören, wenn dein Mac in den Ruhezustand geht oder wenn du
-Kodosi beendest. macOS fragt einmal nach dem Mikrofon und, für einen Anruf, nach dem Ton anderer
-Apps, den die Systemeinstellungen unter **Nur Aufnahme von Systemaudio** aufführen. Der Ton verlässt
-deinen Mac nie, und nichts davon wird behalten.
 
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort
 wartet. Ist auf dem Computer noch kein Agent installiert, steht dort **Dosi einrichten**, und ein

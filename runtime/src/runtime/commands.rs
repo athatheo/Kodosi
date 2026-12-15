@@ -75,8 +75,16 @@ impl Runtime {
                 Ok(())
             }
             Command::DocumentOpen { .. } => self.open_document(command, consumer, lifetime),
-            #[cfg(feature = "host")]
-            Command::DosiListenStart { .. } => self.dosi_listen(command, lifetime),
+            Command::MeetingStart { .. }
+            | Command::MeetingHeard { .. }
+            | Command::MeetingStop { .. }
+            | Command::MeetingControl { .. }
+            | Command::MeetingReply { .. } => {
+                #[cfg(feature = "host")]
+                return self.meeting_command(command, consumer, lifetime);
+                #[cfg(not(feature = "host"))]
+                return Err(Error::Invalid("Meetings require the Mac app.".to_owned()));
+            }
             Command::DisconnectRemote { session_id, .. } => {
                 self.release_view(parse_id(session_id)?, consumer);
                 self.result(command);
@@ -1841,6 +1849,12 @@ impl Runtime {
         }
         let current = self.in_scope(&job.scope);
         match job.completion {
+            #[cfg(feature = "host")]
+            Completion::MeetingNotes { app, result } => {
+                if current && let Err(error) = result {
+                    self.tell(app, json!({"type":"meeting.notice","message":error.text()}));
+                }
+            }
             #[cfg(feature = "host")]
             Completion::Input { result } => {
                 if current

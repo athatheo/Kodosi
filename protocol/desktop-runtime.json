@@ -14446,6 +14446,301 @@
               }
             ]
           },
+          "action": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "sources"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "everyoneKnows": {
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "start"
+                  },
+                  "notes": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "source",
+                  "notes",
+                  "everyoneKnows"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "status"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "stop"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agent": {
+                    "oneOf": [
+                      {
+                        "const": "claude"
+                      },
+                      {
+                        "const": "codex"
+                      },
+                      {
+                        "const": "copilot"
+                      },
+                      {
+                        "const": "cursor"
+                      },
+                      {
+                        "const": "opencode"
+                      },
+                      {
+                        "const": "antigravity"
+                      }
+                    ]
+                  },
+                  "incarnationId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "incarnationId",
+                  "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "meeting.control"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "apps": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "state": {
+                    "const": "sources"
+                  }
+                },
+                "required": [
+                  "state",
+                  "apps"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "const": "off"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "const": "preparing"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "const": "recording"
+                  }
+                },
+                "required": [
+                  "state",
+                  "source",
+                  "file"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "const": "stopping"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "const": "failed"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "type": {
+            "const": "meeting.reply"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "ticket",
+          "report"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computer": {
             "anyOf": [
               {
@@ -14468,8 +14763,54 @@
           "source": {
             "type": "string"
           },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agent": {
+                    "oneOf": [
+                      {
+                        "const": "claude"
+                      },
+                      {
+                        "const": "codex"
+                      },
+                      {
+                        "const": "copilot"
+                      },
+                      {
+                        "const": "cursor"
+                      },
+                      {
+                        "const": "opencode"
+                      },
+                      {
+                        "const": "antigravity"
+                      }
+                    ]
+                  },
+                  "incarnationId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "incarnationId",
+                  "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
-            "const": "dosi.listen.start"
+            "const": "meeting.start"
           },
           "utcOffsetMinutes": {
             "format": "i16",
@@ -14532,7 +14873,7 @@
             ]
           },
           "type": {
-            "const": "dosi.listen.heard"
+            "const": "meeting.heard"
           },
           "until": {
             "format": "u32",
@@ -14621,7 +14962,7 @@
             "type": "string"
           },
           "type": {
-            "const": "dosi.listen.stop"
+            "const": "meeting.stop"
           }
         },
         "required": [
@@ -24105,38 +24446,6 @@
                   }
                 ]
               },
-              "listen": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "call": {
-                        "type": "string"
-                      },
-                      "file": {
-                        "type": "string"
-                      },
-                      "since": {
-                        "format": "i64",
-                        "type": "integer"
-                      },
-                      "source": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "call",
-                      "since",
-                      "source",
-                      "file"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "memoryEdited": {
                 "type": "boolean"
               },
@@ -24425,8 +24734,7 @@
               "earlier",
               "queued",
               "asks",
-              "last",
-              "listen"
+              "last"
             ],
             "type": "object"
           },
@@ -26115,38 +26423,6 @@
               }
             ]
           },
-          "listen": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "call": {
-                    "type": "string"
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "since": {
-                    "format": "i64",
-                    "type": "integer"
-                  },
-                  "source": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "call",
-                  "since",
-                  "source",
-                  "file"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "live": {
             "anyOf": [
               {
@@ -27091,6 +27367,431 @@
               }
             ]
           },
+          "action": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "sources"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "everyoneKnows": {
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "start"
+                  },
+                  "notes": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "source",
+                  "notes",
+                  "everyoneKnows"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "status"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "stop"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agent": {
+                    "oneOf": [
+                      {
+                        "const": "claude"
+                      },
+                      {
+                        "const": "codex"
+                      },
+                      {
+                        "const": "copilot"
+                      },
+                      {
+                        "const": "cursor"
+                      },
+                      {
+                        "const": "opencode"
+                      },
+                      {
+                        "const": "antigravity"
+                      }
+                    ]
+                  },
+                  "incarnationId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "incarnationId",
+                  "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "type": {
+            "const": "meeting.request"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "ticket",
+          "target",
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "meeting.state"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "call"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "const": "meeting.notice"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "message"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meeting": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "format": "i64",
+                    "type": "integer"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "call",
+                  "since",
+                  "source",
+                  "file"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "apps": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "state": {
+                        "const": "sources"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "apps"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "state": {
+                        "const": "off"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "state": {
+                        "const": "preparing"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "const": "recording"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "source",
+                      "file"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "state": {
+                        "const": "stopping"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "message": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "const": "failed"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "meeting.result"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "meeting.error"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation",
+          "message"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "problem": {
             "anyOf": [
               {
@@ -27405,7 +28106,7 @@
     ]
   },
   "ffiAbiVersion": 17,
-  "protocolVersion": 146,
+  "protocolVersion": 147,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

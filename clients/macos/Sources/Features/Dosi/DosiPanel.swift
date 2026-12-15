@@ -12,13 +12,8 @@ struct DosiPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             DosiThread(listening: composing, finding: $finding).arrive(delay: 0.12, rise: 8)
-            if deps.listener.busy {
-                DosiListeningBar().transition(AnyTransition.rise)
-            }
-            if let issue = deps.listener.audioIssue {
-                ListenAudioNote(issue: issue) { deps.listener.audioIssue = nil }
-                    .padding(.horizontal, 10)
-                    .transition(AnyTransition.rise)
+            if deps.listener.target == nil {
+                MeetingStatus().transition(AnyTransition.rise)
             }
             DosiComposer(focused: $composing, focusRequest: $focusRequest)
         }

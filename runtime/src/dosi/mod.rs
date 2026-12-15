@@ -10,8 +10,6 @@ mod conversation;
 mod engine;
 #[cfg(feature = "host")]
 mod folder;
-#[cfg(feature = "host")]
-mod listen;
 mod live;
 mod outbox;
 #[cfg(feature = "host")]
@@ -32,8 +30,6 @@ pub(crate) use conversation::SEARCH_LIMIT;
 pub(crate) use engine::{Engine, Installed};
 #[cfg(feature = "host")]
 pub(crate) use folder::SKILL;
-#[cfg(feature = "host")]
-pub(crate) use listen::{Ended, Listening};
 #[cfg(any(all(test, unix), not(feature = "host")))]
 pub(crate) use viewer::Viewer;
 
@@ -49,11 +45,6 @@ pub const MAX_QUESTION_BYTES: usize = 1024;
 pub const MAX_OPTION_BYTES: usize = 200;
 pub const MAX_OPTIONS: usize = 8;
 pub const MAX_ANSWER_BYTES: usize = 1024;
-pub const MAX_LISTEN_SOURCE_BYTES: usize = 200;
-pub const MAX_LISTEN_WORDS: usize = 400;
-pub const MAX_LISTEN_WORD_BYTES: usize = 400;
-/// A day, in milliseconds: no call lasts as long.
-pub const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
 pub const TOKEN_VARIABLE: &str = "KODOSI_DOSI_TOKEN";
 
 pub const AGENTS: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Copilot];
@@ -98,7 +89,6 @@ pub struct DosiSnapshot {
     pub queued: Vec<DosiQueued>,
     pub asks: Vec<DosiAsk>,
     pub last: Option<DosiComputer>,
-    pub listen: Option<DosiListen>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -452,37 +442,6 @@ pub struct DosiFound {
     pub at: i64,
     pub person: bool,
     pub text: String,
-}
-
-/// A call that Dosi listens to on this computer. Its transcript grows in `file`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DosiListen {
-    pub call: String,
-    pub since: i64,
-    pub source: String,
-    pub file: String,
-}
-
-/// The sound that words came from: the person's microphone, or the call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum ListenSide {
-    You,
-    Others,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ListenWord {
-    /// As a sentence has it, with the space before it where the language writes one.
-    pub text: String,
-    /// Milliseconds from the start of the call.
-    pub start: u32,
-    pub end: u32,
-    /// The engine's number of the voice among the other people, when it tells them apart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speaker: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

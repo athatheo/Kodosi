@@ -173,6 +173,7 @@ impl Runtime {
             || !self.restart.continuing.is_empty()
             || self.services.screen.keeps_a_desktop()
             || self.dosi.works()
+            || self.meeting.is_some()
             || self.power.installing();
         let quiet = if stopping == 0 && !used && self.attention.away() {
             let since = *self.restart.quiet_since.get_or_insert(now);

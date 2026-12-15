@@ -9,8 +9,10 @@ use time::{OffsetDateTime, UtcOffset};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{DosiListen, ListenSide, ListenWord};
-use crate::text::language;
+use crate::{
+    protocol::{ListenSide, ListenWord, Meeting},
+    text::language,
+};
 
 const FOLDER: &str = "calls";
 const MOST_BYTES: u64 = crate::canvas::MOST_PAGE_SOURCE;
@@ -358,11 +360,7 @@ impl Transcript {
 
 pub(crate) enum Ended {
     Empty(PathBuf),
-    Transcript {
-        name: String,
-        notes: bool,
-        room: bool,
-    },
+    Transcript { name: String, notes: bool },
 }
 
 pub(crate) struct Listening {
@@ -377,7 +375,6 @@ pub(crate) struct Listening {
     bytes: u64,
     full: bool,
     notes: bool,
-    room: bool,
     app: CancellationToken,
 }
 
@@ -415,21 +412,7 @@ impl Listening {
             .filter(|character| !matches!(character, '/' | ':' | '\\') && !character.is_control())
             .collect();
         let clock = format!("{:02}:{:02}", at.hour(), at.minute());
-        let about = if room {
-            text!(
-                "Dosi listened to the people in this room through your microphone. Everyone in the room knows that Dosi writes it down."
-            )
-        } else {
-            text!(
-                "Dosi listened to {source} and to your microphone. Everyone in the call knows that Dosi writes it down.",
-                source = source.to_owned(),
-            )
-        };
-        let head = format!(
-            "# {}\n\n{}\n\n",
-            title(&clock),
-            about.in_language(language()),
-        );
+        let head = format!("# {}\n\n", title(&clock));
         let calls = folder.join(FOLDER);
         let mut free = None;
         for copy in 1..=99 {
@@ -465,7 +448,6 @@ impl Listening {
             bytes: head.len() as u64,
             full: false,
             notes,
-            room,
             app,
         })
     }
@@ -474,8 +456,8 @@ impl Listening {
         self.call.to_string() == call
     }
 
-    pub(crate) fn state(&self) -> DosiListen {
-        DosiListen {
+    pub(crate) fn state(&self) -> Meeting {
+        Meeting {
             call: self.call.to_string(),
             since: self.since,
             source: self.source.clone(),
@@ -485,6 +467,10 @@ impl Listening {
 
     pub(crate) fn name(&self) -> &str {
         &self.name
+    }
+
+    pub(crate) fn id(&self) -> Uuid {
+        self.call
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -518,7 +504,6 @@ impl Listening {
             return Ended::Transcript {
                 name: self.name,
                 notes: self.notes,
-                room: self.room,
             };
         }
         if let Err(error) = fs::remove_file(&self.path) {
@@ -558,10 +543,7 @@ impl Listening {
         if text.is_empty() {
             return Ok(());
         }
-        fs::OpenOptions::new()
-            .append(true)
-            .open(&self.path)?
-            .write_all(text.as_bytes())?;
+        kodosi_os::fs::append_private(&self.path)?.write_all(text.as_bytes())?;
         self.lines += written;
         self.bytes += text.len() as u64;
         Ok(())

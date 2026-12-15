@@ -7,14 +7,12 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, Failure, ListenSide, ListenWord, Message, Output, SharedInstructions,
-    SharedMemory, Viewer,
+    DosiToolStatus, Failure, Message, Output, SharedInstructions, SharedMemory, Viewer,
     engine::{Answer, Engine, Runners},
 };
 
@@ -1897,32 +1895,13 @@ async fn local_soul_memory_and_skill_edits_sync_and_restart_idle_claude() {
 }
 
 #[tokio::test]
-async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_notes() {
+async fn another_account_does_not_inherit_dosis_transcript_or_a_request_for_notes() {
     let server = Arc::new(Mutex::new(Server::default()));
     let mut rig = Rig::new();
     rig.send("Hello.");
     rig.idle().await;
     let asked = rig.file("input");
-    let mut out = Output::default();
-    let (call, transcript) = rig
-        .engine
-        .listen("Zoom", 60, true, false, CancellationToken::new(), &mut out)
-        .unwrap();
-    rig.engine
-        .hear_call(
-            &call.call,
-            ListenSide::Others,
-            vec![ListenWord {
-                text: " We ship on Friday.".to_owned(),
-                start: 0,
-                end: 1_200,
-                speaker: Some(0),
-            }],
-            4_000,
-            &mut out,
-        )
-        .unwrap();
-    rig.apply(out);
+    rig.engine.transcript = Some("calls/meeting.md".to_owned());
     assert!(rig.engine.works());
     assert_eq!(rig.snapshot()["workingHere"], true);
 
@@ -1932,14 +1911,9 @@ async fn a_call_is_work_until_another_account_takes_dosi_which_ends_it_with_no_n
         device: Server::device(&server),
     });
     rig.join("Studio");
-    assert!(rig.snapshot()["listen"].is_null());
+    assert!(rig.engine.transcript.is_none());
     assert!(!rig.engine.works());
     assert_eq!(rig.snapshot()["workingHere"], false);
-    assert!(
-        std::fs::read_to_string(&transcript)
-            .unwrap()
-            .contains("We ship on Friday.")
-    );
     assert_eq!(rig.file("input"), asked);
 }
 

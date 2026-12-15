@@ -128,18 +128,18 @@ gestore di password marca come privato resta sul computer. Mentre la persona al 
 tastiera, l'input di chi guarda attende un istante, e uno schermo bloccato resta bloccato: chi guarda
 vede che è bloccato, non cosa mostra.
 
-### Una chiamata che Dosi ascolta
+### Trascrizioni delle riunioni
 
-Su un Mac, solo tu avvii l'ascolto, nell'app Kodosi, dopo aver confermato che tutti quelli che
-parlano lo sanno; gli agenti e il comando `kodosi` non possono avviarlo. L'audio della chiamata o
-della stanza e del tuo microfono diventa testo sul Mac e non viene mai conservato né inviato da
-nessuna parte. La trascrizione è un file nella cartella di Dosi su quel Mac, che l'agente di Dosi
-legge come i suoi altri file, quindi il suo provider riceve il testo quando Dosi scrive le note.
-L'ascolto di una chiamata chiede a macOS il microfono e l'audio delle altre app, quello di una
-riunione nella stanza solo il microfono; i programmi nei tuoi terminali li ereditano entrambi, come
-ereditano gli altri permessi di Kodosi. I modelli vocali arrivano da Hugging Face tramite una
-connessione cifrata, ciascuno in una versione fissa, la prima volta che fai clic sul pulsante di
-ascolto.
+Un agente può avviare una registrazione nella propria sessione con `kodosi meeting start`. Con
+l’opzione `--everyone-knows` conferma che tutti quelli che parlano sanno della trascrizione.
+Kodosi non chiede un’altra conferma. macOS richiede l’accesso al microfono e, per le chiamate,
+all’audio di sistema. I programmi nei terminali di Kodosi ereditano questi permessi.
+
+Kodosi trascrive la conversazione sul Mac senza conservare né inviare l’audio. Scarica versioni
+specifiche dei modelli vocali da Hugging Face tramite HTTPS. La trascrizione è un file Markdown
+sul Mac. Chi condivide la sessione può leggerla in diretta sul canvas. Le riunioni di Dosi
+appaiono sul suo canvas. Quando l’agente legge la trascrizione per scrivere le note, il suo
+provider riceve il testo.
 
 ### Versioni e installazioni degli agenti
 

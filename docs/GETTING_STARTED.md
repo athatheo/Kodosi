@@ -285,6 +285,19 @@ copper dot whenever something is new:
 - Right-click a file tab (or long-press on mobile) to save a copy, remove that file or all files
   from the canvas, or move the file to the host computer's Trash.
 
+### Record a meeting on a Mac
+
+In any agent session running on your Mac, try “Record this Zoom call and take notes. Everyone
+knows we're making a transcript.” Or click **Record meeting** in the session header or beside
+Dosi's mic. Choose the call app, **All sound of this Mac**, or **People in this room** and
+confirm everyone knows. Kodosi downloads the speech models the first time you open the picker.
+On a hotspot or in Low Data Mode, it waits until you start.
+
+Follow the transcript on the canvas. On calls, **You** marks your microphone. In a room, every
+voice gets a number. Click **Stop** in the recording bar or ask the agent to stop. Sleep and
+quitting Kodosi also end the recording. Turn off **Write notes at the end** before you start if
+you only want the transcript.
+
 ### Shared browser
 
 - Click and type inside the shared browser just like a normal browser. The agent sees the same
@@ -405,19 +418,6 @@ hear its answer again, and "goodbye" to end the talk. The talk also ends when yo
 when you go to another page of Kodosi, when your headset disconnects, or when nobody speaks for a
 few minutes. Speech turns into text on your device and Dosi's voice is made there, so no audio
 leaves it.
-
-On a Mac, Dosi can listen to a call or a meeting and write it down. Click the Listen button at the
-top of Dosi's panel, pick the app of the call (apps that play sound now come first), **All sound of
-this Mac**, or **People in this room** for a meeting around your Mac, and tick that everyone who
-speaks knows. When you first open it, Kodosi downloads the speech models, unless your Mac is on a
-phone's hotspot or in Low Data Mode; then the first start downloads them. The transcript grows on
-Dosi's canvas, with **You** for your words and **Speaker 1**, **Speaker 2** for the other people. In
-a room, one microphone hears everyone, so each voice gets a number, yours too. A bar above Dosi's
-message box shows the time and a **Stop** button. When you stop, Dosi writes the notes, with the
-decisions and what is to do, unless you turned off **Write notes at the end**. Dosi also stops
-listening when your Mac goes to sleep or when you quit Kodosi. macOS asks once for the microphone
-and, for a call, for the sound of other apps, which System Settings lists under **System Audio
-Recording Only**. The sound never leaves your Mac, and none of it is kept.
 
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If
 no agent is installed on that computer yet, it displays **Set up Dosi** and opens **Settings ›

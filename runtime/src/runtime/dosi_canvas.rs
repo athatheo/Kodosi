@@ -124,40 +124,6 @@ impl Runtime {
         }
     }
 
-    pub(super) fn show_on_dosis_canvas(&self, file: &Path) {
-        let Some(canvas) = &self.dosi_canvas else {
-            return;
-        };
-        let show = crate::canvas::Show {
-            paths: vec![file.to_owned()],
-            address: None,
-            browser_as_it_is: false,
-            screen: None,
-            folder: file.parent().map_or_else(PathBuf::new, Path::to_owned),
-            session: canvas.id.to_string(),
-            agent: None,
-        };
-        let handle = canvas.place.canvas.clone();
-        tokio::spawn(async move {
-            if let Err(problem) = handle.show(show).await {
-                tracing::warn!(%problem, "Dosi's canvas did not show the file");
-            }
-        });
-    }
-
-    pub(super) fn take_off_dosis_canvas(&mut self, file: PathBuf) {
-        self.dosi_shown.forget(&file);
-        let Some(canvas) = &self.dosi_canvas else {
-            return;
-        };
-        let handle = canvas.place.canvas.clone();
-        tokio::spawn(async move {
-            if let Err(problem) = handle.take_off(&file).await {
-                tracing::warn!(%problem, "Dosi's canvas still shows a file that is gone");
-            }
-        });
-    }
-
     fn open_dosi_canvas(&mut self) {
         let folder = match self.dosi.folder() {
             Ok(folder) => folder,

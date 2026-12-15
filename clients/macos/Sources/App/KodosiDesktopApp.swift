@@ -49,10 +49,14 @@ struct KodosiDesktopApp: App {
         .defaultLaunchBehavior(.suppressed)
         // The menu's own Notes item opens this window, and only while a notebook is open.
         .commandsRemoved()
-        MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning)) {
+        MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning || appDelegate.dependencies.listener.busy)) {
             MenuBarMenu(dependencies: appDelegate.dependencies)
         } label: {
-            MenuBarMarkView()
+            if appDelegate.dependencies.listener.busy {
+                Image(icon: .listen).accessibilityLabel(Text("Record meeting"))
+            } else {
+                MenuBarMarkView()
+            }
         }
     }
 }
@@ -70,6 +74,10 @@ private struct MenuBarMenu: View {
 
     var body: some View {
         Button("Open Kodosi") { dependencies.showWindow() }
+        if dependencies.listener.busy {
+            Button("Stop listening") { dependencies.listener.stop() }
+                .disabled(dependencies.listener.phase == .stopping)
+        }
         if dependencies.notes.notebook != nil {
             Button("Notes") { dependencies.openNotes() }
         }

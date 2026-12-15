@@ -314,6 +314,20 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   copia, quitar ese archivo o todos los archivos del lienzo, o mover el archivo a la papelera del
   ordenador anfitrión.
 
+### Grabar una reunión en un Mac
+
+En cualquier sesión de agente que se ejecute en tu Mac, prueba a decirle: «Graba esta llamada de
+Zoom y toma notas. Todos saben que se está transcribiendo». También puedes hacer clic en
+**Grabar reunión** en la cabecera de la sesión o junto al micrófono de Dosi. Elige la app de la
+llamada, **Todo el sonido de este Mac** o **Personas en esta sala** y confirma que todos lo
+saben. Kodosi descarga los modelos de voz la primera vez que abres el selector. Si usas un punto
+de acceso personal o el modo de datos reducidos, espera a que inicies la grabación.
+
+Sigue la transcripción en el lienzo. En las llamadas, **Tú** identifica tu micrófono. En una
+sala, cada voz recibe un número. Haz clic en **Detener** en la barra de grabación o pídele al
+agente que pare. La grabación también termina cuando el Mac entra en reposo o sales de Kodosi.
+Si solo quieres la transcripción, desactiva **Escribir notas al final** antes de empezar.
+
 ### Navegador compartido
 
 - Haz clic y escribe dentro del navegador compartido igual que en un navegador normal. El agente ve
@@ -447,21 +461,6 @@ Dosi, «say that again» para oír de nuevo su respuesta y «goodbye» para term
 conversación también termina cuando tocas la tecla de detener, cuando vas a otra página de Kodosi,
 cuando se desconectan tus auriculares o cuando nadie habla durante unos minutos. La voz se convierte
 en texto en tu dispositivo y la voz de Dosi se genera allí, así que ningún audio sale de él.
-
-En un Mac, Dosi puede escuchar una llamada o una reunión y transcribirla. Haz clic en el botón de
-escuchar en la parte superior del panel de Dosi, elige la app de la llamada (las apps que reproducen
-sonido ahora aparecen primero), **Todo el sonido de este Mac** o **Personas en esta sala** para una
-reunión alrededor de tu Mac, y marca que todos los que hablan lo saben. La primera vez que lo abres,
-Kodosi descarga los modelos de voz, salvo que tu Mac esté conectado al punto de acceso personal de
-un teléfono o en modo de datos reducidos; entonces los descarga el primer inicio. La transcripción
-crece en el lienzo de Dosi, con **Tú** para tus palabras y **Persona 1**, **Persona 2** para los
-demás. En una sala, un solo micrófono oye a todos, así que cada voz recibe un número, también la
-tuya. Una barra sobre el campo de mensaje de Dosi muestra el tiempo y un botón **Detener**. Cuando
-detienes la escucha, Dosi escribe las notas, con las decisiones y lo que queda por hacer, salvo que
-hayas desactivado **Escribir notas al final**. Dosi también deja de escuchar cuando tu Mac entra en
-reposo o cuando sales de Kodosi. macOS pide una vez el micrófono y, para una llamada, el sonido de
-otras apps, que Ajustes del Sistema muestra en **Solo grabación del audio del sistema**. El sonido
-nunca sale de tu Mac y no se guarda nada de él.
 
 La línea de estado junto a la cara de Dosi muestra cuándo está trabajando, cuándo ha respondido o
 cuándo espera respuesta a una pregunta. Si todavía no hay ningún agente instalado en ese ordenador,
