@@ -25,6 +25,13 @@ fn now() -> i64 {
     i64::try_from(crate::identity::now_ms()).unwrap_or(i64::MAX)
 }
 
+fn save_error(error: std::io::Error) -> Error {
+    Error::Text(text!(
+        "Could not save the entire transcript. {error}",
+        error = error.to_string()
+    ))
+}
+
 impl Runtime {
     fn meeting_session(&self, target: &MeetingTarget) -> Result<&Local> {
         self.local
@@ -160,13 +167,11 @@ impl Runtime {
                     .as_mut()
                     .filter(|active| active.app == consumer && active.listening.is(call))
                 {
-                    if let Err(error) = active.listening.hear(*side, words.clone(), *until) {
-                        self.finish_meeting(false);
-                        return Err(Error::Io(error));
-                    }
+                    let saved = active.listening.hear(*side, words.clone(), *until);
                     if active.listening.is_over(now()) {
                         self.finish_meeting(true);
                     }
+                    saved.map_err(save_error)?;
                 }
             }
             Command::MeetingStop { call, .. } => {
@@ -175,7 +180,7 @@ impl Runtime {
                     .as_ref()
                     .is_some_and(|active| active.app == consumer && active.listening.is(call))
                 {
-                    self.finish_meeting(true);
+                    self.stop_meeting(true)?;
                 }
             }
             _ => return Err(Error::Invalid("Expected a meeting command.".into())),
@@ -253,6 +258,29 @@ impl Runtime {
     }
 
     pub(super) fn finish_meeting(&mut self, ask: bool) {
+        if let Err(error) = self.stop_meeting(ask) {
+            if let Some(active) = &self.meeting {
+                if let Err(error) = active.listening.recover_tail() {
+                    tracing::warn!(%error, "could not recover the end of the meeting");
+                }
+                self.tell(
+                    active.app,
+                    json!({"type":"meeting.notice","message":error.text()}),
+                );
+            }
+            self.close_meeting(false);
+        }
+    }
+
+    fn stop_meeting(&mut self, ask: bool) -> Result<()> {
+        if let Some(active) = &mut self.meeting {
+            active.listening.finish().map_err(save_error)?;
+            self.close_meeting(ask);
+        }
+        Ok(())
+    }
+
+    fn close_meeting(&mut self, ask: bool) {
         let Some(Active {
             app,
             target,
@@ -266,7 +294,7 @@ impl Runtime {
         let file = listening.path().to_string_lossy().into_owned();
         self.dosi.transcript = None;
         self.meeting_changed(target.is_none());
-        match listening.finish() {
+        match listening.close() {
             Ended::Empty(path) => {
                 if target.is_none() {
                     self.dosi_shown.forget(&path);

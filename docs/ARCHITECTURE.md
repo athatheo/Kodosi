@@ -139,6 +139,9 @@ The runtime routes meeting controls from a local agent to the Mac app. Only the 
 feeds words into its transcript. The runtime interleaves speakers by timestamp, removes speaker
 echo from the microphone and appends Markdown under `calls/` in the runtime data folder or
 Dosi's workspace. It shows the file on the originating canvas and removes empty transcripts.
+Stop releases capture before saving. If the write fails, the recording app can retry the
+unwritten bytes. If the host has to close the meeting, it tries to save those bytes beside
+the transcript as `.md.part` and does not request notes from the incomplete file.
 
 A recording keeps the host awake and defers quiet updates. It ends on stop, app disconnect,
 account change, host shutdown or the time or size limit. Replacing the target session or agent

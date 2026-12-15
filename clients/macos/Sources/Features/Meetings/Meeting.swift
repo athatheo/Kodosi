@@ -34,7 +34,7 @@ extension CommandSink {
         ]).value("meeting")
     }
 
-    func hear(call: String, side: CallListenSide, words: [CallListenWord], until: Double) {
+    func hear(call: String, side: CallListenSide, words: [CallListenWord], until: Double) throws {
         func milliseconds(_ seconds: Double) -> JSONValue {
             .int(Int64((min(86400, max(0, seconds)) * 1000).rounded()))
         }
@@ -46,9 +46,12 @@ extension CommandSink {
             if let speaker = word.speaker { fields["speaker"] = .int(Int64(speaker)) }
             return .object(fields)
         }
-        perform("meeting.heard", [
+        let result = send("meeting.heard", [
             "call": .string(call), "side": .string(side.rawValue), "words": .array(words), "until": milliseconds(until),
         ])
+        guard Self.didAcceptSynchronously(result) else {
+            throw result.map(RuntimeError.rejected) ?? RuntimeError.unavailable
+        }
     }
 
     func stopMeeting(_ call: String) async throws {
@@ -139,6 +142,7 @@ extension AppDependencies {
         switch listener.phase {
         case .preparing: return ["state": .string("preparing")]
         case .stopping: return ["state": .string("stopping")]
+        case let .stopFailed(message): return failure(message)
         case .listening:
             guard let call = listener.call else { return ["state": .string("stopping")] }
             return ["state": .string("recording"), "source": .string(call.source), "file": .string(call.file)]

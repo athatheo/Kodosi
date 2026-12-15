@@ -54,15 +54,19 @@ struct MeetingStart: View {
         let selected = offered.first { $0.kind == choice }
         VStack(alignment: .leading, spacing: 10) {
             Text("Record meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
-            let rows = VStack(alignment: .leading, spacing: 1) {
-                ForEach(offered) { source in
-                    row(source, selected: choice == source.kind)
+            VStack(alignment: .leading, spacing: 1) {
+                let apps = VStack(alignment: .leading, spacing: 1) {
+                    ForEach(sources) { source in
+                        row(source, selected: choice == source.kind)
+                    }
                 }
-            }
-            if offered.count > 6 {
-                ScrollView { rows }.frame(height: 197)
-            } else {
-                rows
+                if sources.count > 4 {
+                    ScrollView { apps }.frame(height: 131)
+                } else {
+                    apps
+                }
+                row(.everything, selected: choice == .everything)
+                row(.room, selected: choice == .room)
             }
             if CallListener.languages.count > 1 {
                 Picker("Language", selection: $listener.language) {
@@ -154,6 +158,7 @@ struct MeetingStart: View {
             }
         }
         .buttonStyle(.plain)
+        .help(Self.name(of: source))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("\(identifier).source.\(Self.token(of: source))")
     }
@@ -237,22 +242,9 @@ private struct MeetingBar: View {
     var body: some View {
         let listener = deps.listener
         HStack(spacing: 8) {
-            if let target = listener.target, let session = deps.session(target.sessionId) {
-                Button {
-                    if deps.activateSession(session.id) {
-                        deps.workbench.openCanvas(session.id, at: .files)
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        AgentMark(session: session, size: 18)
-                        Text(session.name).appTextStyle(.subhead).lineLimit(1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("meeting.session")
-            }
             switch listener.phase {
             case let .preparing(share):
+                sessionKey(compact: true)
                 if share < 1 {
                     ModelDownloadProgress(share: share, label: Text("Downloading the speech models"))
                 } else {
@@ -260,29 +252,19 @@ private struct MeetingBar: View {
                     Text("Starting").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 }
             case .listening, .stopping:
-                if listener.phase == .listening {
-                    BreathingDot(color: theme.colors.danger, size: 7)
-                } else {
-                    Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
+                ViewThatFits(in: .horizontal) {
+                    recording(compact: false, meters: true)
+                    recording(compact: true, meters: true)
+                    recording(compact: true, meters: false)
                 }
-                Text(listener.source.map(Self.listening(to:)) ?? "")
-                    .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
-                if let since = listener.since, listener.phase == .listening {
-                    Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
-                }
-                Spacer(minLength: 4)
-                if listener.source?.kind == .room {
-                    LevelBar(level: listener.levels[.others] ?? 0).tip("The room").accessibilityLabel(Text("The room"))
-                } else {
-                    LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
-                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
-                }
+            case let .stopFailed(message):
+                Text(message).appTextStyle(.footnote).foregroundStyle(theme.colors.caution).lineLimit(2).help(message)
             case .off:
                 EmptyView()
             }
-            Spacer(minLength: 0)
-            Button(listener.phase == .stopping ? "Stopping" : "Stop") { listener.stop() }
+            Button(stopTitle) { listener.stop() }
                 .buttonStyle(.kodosi(.secondary, size: .small))
+                .fixedSize()
                 .disabled(listener.phase == .stopping)
                 .accessibilityIdentifier("\(identifier).stop")
         }
@@ -291,6 +273,67 @@ private struct MeetingBar: View {
         .padding(.horizontal, 10)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(listener.target == nil ? "dosi.listening" : "meeting.recording")
+    }
+
+    private var stopTitle: LocalizedStringKey {
+        switch deps.listener.phase {
+        case .stopping: "Stopping"
+        case .stopFailed: "Try again"
+        default: "Stop"
+        }
+    }
+
+    @ContentBuilder
+    private func sessionKey(compact: Bool) -> some View {
+        if let target = deps.listener.target, let session = deps.session(target.sessionId) {
+            Button {
+                if deps.activateSession(session.id) {
+                    deps.workbench.openCanvas(session.id, at: .files)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    AgentMark(session: session, size: 18)
+                    if !compact {
+                        Text(session.name).appTextStyle(.subhead).lineLimit(1)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .help(session.name)
+            .accessibilityLabel(Text(session.name))
+            .accessibilityIdentifier("meeting.session")
+        }
+    }
+
+    private func recording(compact: Bool, meters: Bool) -> some View {
+        let listener = deps.listener
+        return HStack(spacing: 8) {
+            sessionKey(compact: compact)
+            if listener.phase == .listening {
+                BreathingDot(color: theme.colors.danger, size: 7)
+            } else {
+                Circle().fill(theme.colors.danger).frame(width: 7, height: 7)
+            }
+            if let source = listener.source {
+                let label = Self.listening(to: source)
+                Text(compact && !source.name.isEmpty ? source.name : label)
+                    .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(1)
+                    .help(label).accessibilityLabel(Text(label))
+            }
+            if let since = listener.since, listener.phase == .listening {
+                Text(since, style: .timer).appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
+                    .fixedSize()
+            }
+            Spacer(minLength: 4)
+            if meters {
+                if listener.source?.kind == .room {
+                    LevelBar(level: listener.levels[.others] ?? 0).tip("The room").accessibilityLabel(Text("The room"))
+                } else {
+                    LevelBar(level: listener.levels[.you] ?? 0).tip("You").accessibilityLabel(Text("You"))
+                    LevelBar(level: listener.levels[.others] ?? 0).tip("The call").accessibilityLabel(Text("The call"))
+                }
+            }
+        }
     }
 
     private static func listening(to source: CallListenSource) -> String {

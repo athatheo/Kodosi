@@ -413,6 +413,7 @@
 "Whoever holds it can act as {person}, with full control of each session and project that you share with them.": "Όποιος την κατέχει μπορεί να ενεργεί ως {person}, με πλήρη έλεγχο κάθε συνεδρίας και έργου που μοιράζεστε με αυτόν τον λογαριασμό.",
 "Whoever holds it gets full control of your sessions shared with {person}.": "Όποιος την κατέχει αποκτά πλήρη έλεγχο των συνεδριών σας που μοιράζεστε με τον λογαριασμό {person}.",
 "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working.": "Με το κλειδί και τη σύνδεσή σας, μια συσκευή μπορεί να προστεθεί στον λογαριασμό σας και να αποκτήσει πλήρη έλεγχο των συνεδριών σας. Το προηγούμενο κλειδί σας παύει να λειτουργεί.",
+"Could not save the entire transcript. {error}": "Δεν ήταν δυνατή η αποθήκευση ολόκληρης της απομαγνητοφώνησης. {error}",
 "Write meeting notes from “{file}” using `kodosi skill meeting`.": "Γράψτε σημειώσεις για τη συνάντηση από το «{file}» με το `kodosi skill meeting`.",
 "You": "Εσείς",
 "You are signed in to Kodosi": "Συνδεθήκατε στο Kodosi",

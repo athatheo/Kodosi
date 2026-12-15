@@ -373,6 +373,7 @@ pub(crate) struct Listening {
     transcript: Transcript,
     lines: usize,
     bytes: u64,
+    pending: Vec<u8>,
     full: bool,
     notes: bool,
     app: CancellationToken,
@@ -446,6 +447,7 @@ impl Listening {
             },
             lines: 0,
             bytes: head.len() as u64,
+            pending: Vec::new(),
             full: false,
             notes,
             app,
@@ -492,18 +494,26 @@ impl Listening {
         until: u32,
     ) -> io::Result<()> {
         let lines = self.transcript.hear(side, words, until);
-        self.write(&lines)
+        self.write(&lines, false)
     }
 
-    pub(crate) fn finish(mut self) -> Ended {
+    pub(crate) fn finish(&mut self) -> io::Result<()> {
         let lines = self.transcript.finish();
-        if let Err(error) = self.write(&lines) {
-            tracing::warn!(%error, "the last lines of a call were not written");
+        self.write(&lines, true)
+    }
+
+    pub(crate) fn recover_tail(&self) -> io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
         }
+        kodosi_os::fs::write_private_new(&self.path.with_extension("md.part"), &self.pending)
+    }
+
+    pub(crate) fn close(self) -> Ended {
         if self.lines > 0 {
             return Ended::Transcript {
                 name: self.name,
-                notes: self.notes,
+                notes: self.notes && !self.full && self.pending.is_empty(),
             };
         }
         if let Err(error) = fs::remove_file(&self.path) {
@@ -512,9 +522,7 @@ impl Listening {
         Ended::Empty(self.path)
     }
 
-    fn write(&mut self, lines: &[Line]) -> io::Result<()> {
-        let mut text = String::new();
-        let mut written = 0;
+    fn write(&mut self, lines: &[Line], finishing: bool) -> io::Result<()> {
         for line in lines {
             let voice = match line.voice {
                 Voice::You => text!("You"),
@@ -533,19 +541,32 @@ impl Listening {
                 voice.in_language(language()),
                 line.text
             );
-            if self.bytes + (text.len() + entry.len()) as u64 > MOST_BYTES {
+            if self.bytes + entry.len() as u64 > MOST_BYTES {
                 self.full = true;
                 break;
             }
-            text.push_str(&entry);
-            written += 1;
+            self.pending.extend_from_slice(entry.as_bytes());
+            self.lines += 1;
+            self.bytes += entry.len() as u64;
         }
-        if text.is_empty() {
+        if self.pending.is_empty() && (!finishing || self.lines == 0) {
             return Ok(());
         }
-        kodosi_os::fs::append_private(&self.path)?.write_all(text.as_bytes())?;
-        self.lines += written;
-        self.bytes += text.len() as u64;
+        let mut file = kodosi_os::fs::append_private(&self.path)?;
+        if file.metadata()?.len() < self.bytes - self.pending.len() as u64 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        while !self.pending.is_empty() {
+            match file.write(&self.pending) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(count) => drop(self.pending.drain(..count)),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        if finishing {
+            file.sync_all()?;
+        }
         Ok(())
     }
 }
@@ -595,6 +616,36 @@ mod tests {
                 format!("{} {voice}: {}", line.start, line.text)
             })
             .collect()
+    }
+
+    #[test]
+    fn a_forced_close_after_truncation_recovers_the_unsaved_tail_without_notes() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut call = Listening::start(
+            folder.path(),
+            "room",
+            0,
+            0,
+            true,
+            true,
+            CancellationToken::new(),
+        )
+        .unwrap();
+        call.hear(ListenSide::Others, words("First.", 0, Some(0)), 2400)
+            .unwrap();
+        fs::write(call.path(), []).unwrap();
+        assert!(
+            call.hear(ListenSide::Others, words("Second.", 3000, Some(0)), 5200)
+                .is_err()
+        );
+        assert!(call.finish().is_err());
+        call.recover_tail().unwrap();
+        let part = fs::read_to_string(call.path().with_extension("md.part")).unwrap();
+        assert_eq!(part.matches("Second.").count(), 1);
+        assert!(matches!(
+            call.close(),
+            Ended::Transcript { notes: false, .. }
+        ));
     }
 
     #[test]

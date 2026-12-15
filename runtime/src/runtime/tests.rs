@@ -5311,6 +5311,87 @@ async fn only_the_recording_app_writes_the_meeting_and_its_exit_ends_the_call() 
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test]
+async fn a_failed_meeting_stop_keeps_the_last_line_and_waits_to_ask_for_notes() {
+    use crate::protocol::{ListenSide, ListenWord, MeetingTarget};
+    let (mut runtime, root) = registry_fixture();
+    let (id, terminal, _) = shared_agent(&mut runtime, root.path()).await;
+    let (owner, app) = joined(&mut runtime, Origin::App);
+    let mut events = runtime.events.subscribe();
+    let mut command = |runtime: &mut Runtime, command| {
+        runtime.command(
+            &as_client(runtime, command),
+            owner,
+            app.clone(),
+            Origin::App,
+        );
+        heard_by(&mut events)
+            .into_iter()
+            .map(|(_, event)| event)
+            .find(|event| event["type"] == "meeting.result" || event["type"] == "meeting.error")
+            .unwrap()
+    };
+    let started = command(
+        &mut runtime,
+        Command::MeetingStart {
+            request_id: Uuid::now_v7().to_string(),
+            target: Some(MeetingTarget {
+                session_id: id.to_string(),
+                incarnation_id: terminal.incarnation_id.to_string(),
+                agent: crate::agents::Agent::Claude,
+            }),
+            source: "Room".into(),
+            utc_offset_minutes: 0,
+            notes: true,
+            room: true,
+        },
+    );
+    let call = started["meeting"]["call"].as_str().unwrap();
+    let file = Path::new(started["meeting"]["file"].as_str().unwrap());
+    let heard = |text: &str, start, until| Command::MeetingHeard {
+        request_id: Uuid::now_v7().to_string(),
+        call: call.into(),
+        side: ListenSide::Others,
+        words: vec![ListenWord {
+            text: text.into(),
+            start,
+            end: start + 500,
+            speaker: Some(1),
+        }],
+        until,
+    };
+    let stop = || Command::MeetingStop {
+        request_id: Uuid::now_v7().to_string(),
+        call: call.into(),
+    };
+    command(&mut runtime, heard("Two people voted yes.", 0, 2500));
+    command(
+        &mut runtime,
+        heard("The motion was not approved.", 3000, 3600),
+    );
+    let saved = file.with_extension("saved");
+    std::fs::rename(file, &saved).unwrap();
+    std::fs::create_dir(file).unwrap();
+    for _ in 0..2 {
+        assert_eq!(command(&mut runtime, stop())["type"], "meeting.error");
+        assert_eq!(runtime.meeting_state()["call"], call);
+        assert!(runtime.jobs.is_empty());
+    }
+    std::fs::remove_dir(file).unwrap();
+    std::fs::rename(saved, file).unwrap();
+    assert_eq!(command(&mut runtime, stop())["type"], "meeting.result");
+    assert!(runtime.meeting.is_none());
+    let transcript = std::fs::read_to_string(file).unwrap();
+    assert_eq!(transcript.matches("Two people voted yes.").count(), 1);
+    assert_eq!(
+        transcript.matches("The motion was not approved.").count(),
+        1
+    );
+    assert_eq!(runtime.jobs.len(), 1);
+    terminal.close().await.unwrap();
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test]
 async fn a_shared_agent_meeting_without_dosi_cannot_follow_a_replacement_or_another_recorder() {
     use crate::protocol::{ListenSide, ListenWord, MeetingTarget};
     let (mut runtime, root) = registry_fixture();

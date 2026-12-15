@@ -47,7 +47,14 @@ struct SessionTileHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 9) {
+        GeometryReader { room in
+            header(compact: room.size.width < theme.scaled(520))
+        }
+        .frame(height: Self.height)
+    }
+
+    private func header(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 9) {
             if projectEmbedded {
                 SessionLocation(host: session.hostLabel, system: deps.hostSystem(session.hostDeviceId), glyph: .folder, name: session.folderName)
                     .help(session.workingDir ?? session.hostLabel)
@@ -57,7 +64,7 @@ struct SessionTileHeader: View {
                 if session.face != nil || face.wrappedValue == .chat {
                     SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
                 }
-                if session.activity != nil || session.progress != nil {
+                if !compact, session.activity != nil || session.progress != nil {
                     HeaderActivity(session: session)
                         .frame(maxHeight: .infinity)
                         .contentShape(Rectangle()).onTapGesture(perform: select)
@@ -72,11 +79,11 @@ struct SessionTileHeader: View {
                 if session.face != nil || face.wrappedValue == .chat {
                     SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
                 }
-                if session.activity != nil || session.progress != nil {
+                if !compact, session.activity != nil || session.progress != nil {
                     HeaderActivity(session: session)
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
                 }
-                if session.workingHelpers > 0 {
+                if !compact, session.workingHelpers > 0 {
                     HelperMarks(session: session)
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
                         .transition(AnyTransition.pop)
@@ -86,18 +93,18 @@ struct SessionTileHeader: View {
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
                         .transition(AnyTransition.pop)
                 }
-                if let place = session.place {
+                if !compact, let place = session.place {
                     SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, system: deps.hostSystem(session.hostDeviceId), glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
                         .help(session.placeLabel ?? session.hostLabel)
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
                         .layoutPriority(1)
-                } else if session.kind == .remote {
+                } else if !compact, session.kind == .remote {
                     SessionLocation(host: session.hostLabel, system: deps.hostSystem(session.hostDeviceId), glyph: .folder, name: nil)
                         .sessionHeaderHandle(session, draggable: draggable, select: select)
                         .layoutPriority(1)
                 }
             }
-            if let changes = session.changes {
+            if !compact, let changes = session.changes {
                 BranchChangesKey(changes: changes) { deps.showChanges(session) }
                     .accessibilityIdentifier("\(stageId).changes")
             }
@@ -118,16 +125,18 @@ struct SessionTileHeader: View {
                     .transition(AnyTransition.pop)
             }
             status
-            AvatarStack(people: viewers, size: 20, limit: 3, ring: fill)
-                .help(viewers.isEmpty ? "" : String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
+            if !viewers.isEmpty {
+                AvatarStack(people: viewers, size: 20, limit: compact ? 0 : 3, ring: fill)
+                    .help(String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
+            }
             if !canvasOpen {
                 SessionTileTrailingControls(
                     session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
-                    showsActions: showsActions, isClosing: isClosing, find: find, close: close,
+                    showsActions: showsActions, isClosing: isClosing, compact: compact, find: find, close: close,
                 )
             }
         }
-        .padding(.leading, 11).padding(.trailing, canvasOpen ? 10 + CanvasBody.clearance : 6).frame(height: Self.height)
+        .padding(.leading, 11).padding(.trailing, canvasOpen ? 10 + CanvasBody.clearance : 6)
     }
 
     private var face: Binding<SessionFace> {
@@ -184,6 +193,7 @@ struct SessionTileTrailingControls: View {
     let projectEmbedded: Bool
     let showsActions: Bool
     let isClosing: Bool
+    var compact = false
     var find: (() -> Void)?
     let close: () -> Void
 
@@ -205,7 +215,7 @@ struct SessionTileTrailingControls: View {
                 MeetingKey(target: target)
                     .opacity(showsActions || (deps.listener.busy && deps.listener.target == target) ? 1 : 0.28)
             }
-            if hasCanvas {
+            if hasCanvas, !compact {
                 CanvasDock(
                     session: session, store: deps.canvas,
                     chosen: canvasOpen ? deps.canvas.current(session)?.section : nil,
@@ -366,6 +376,12 @@ private struct SessionActions: View {
             }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")
+                if session.changes != nil {
+                    PanelMenuRow(Text(BranchChangesKey.title), icon: .symbol(.diff), identifier: "\(stageId).showChanges") {
+                        deps.showChanges(session)
+                        canvasPlace.show(session, .files)
+                    }
+                }
                 PanelMenuRow(Text("Open Browser"), icon: .symbol(.browserA), identifier: "\(stageId).browser") {
                     deps.openBrowser(of: session)
                     canvasPlace.show(session, .browser)

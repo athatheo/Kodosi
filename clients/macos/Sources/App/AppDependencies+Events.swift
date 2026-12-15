@@ -117,6 +117,7 @@ extension AppDependencies {
     private func receiveError(_ event: RuntimeEvent, delivery: CommandSink.Delivery) {
         guard delivery == .app, !["provider.", "canvas.", "document.", "app."].contains(where: event.type.hasPrefix),
               !["project.act", "meeting.reply"].contains(event.string("operation") ?? "") else { return }
+        if event.string("operation") == "meeting.heard" { listener.stop() }
         people.absorb(error: event)
         let message = event.string("message") ?? String(localized: "That did not work.")
         let stage = account.stage

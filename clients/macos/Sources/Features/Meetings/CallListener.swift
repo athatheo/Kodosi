@@ -2,6 +2,7 @@ import AppKit
 import CoreAudio
 import KodosiBridge
 import KodosiDesign
+import KodosiKit
 import Network
 import Observation
 
@@ -13,6 +14,7 @@ final class CallListener {
         case preparing(Double)
         case listening
         case stopping
+        case stopFailed(String)
     }
 
     enum AudioIssue {
@@ -54,6 +56,8 @@ final class CallListener {
     @ObservationIgnored private var session: any CallListenSessionHandle?
     @ObservationIgnored private(set) var call: Meeting?
     @ObservationIgnored private var starting: Task<Void, Never>?
+    @ObservationIgnored private var awaitingCall = false
+    @ObservationIgnored private var unsent: [(side: CallListenSide, words: [CallListenWord], until: Double)] = []
     @ObservationIgnored private var events: AsyncStream<CallListenEvent>.Continuation?
     @ObservationIgnored private var hearing: Task<Void, Never>?
     @ObservationIgnored private var sleeps: any NSObjectProtocol?
@@ -193,6 +197,12 @@ final class CallListener {
             return
         case .preparing:
             starting?.cancel()
+            if awaitingCall {
+                phase = .stopping
+            } else {
+                finish()
+            }
+        case .stopFailed:
             finish()
         case .listening:
             phase = .stopping
@@ -203,14 +213,28 @@ final class CallListener {
     }
 
     func follow(_ id: String?) {
+        if let call, call.call != id {
+            if phase == .stopping, session == nil {
+                self.call = nil
+                unsent.removeAll()
+                phase = .off
+            } else {
+                drop()
+            }
+        }
         recordingOnHost = id != nil
-        if let call, call.call != id { drop() }
     }
 
     func drop() {
+        awaitingCall = false
         call = nil
         target = nil
-        stop()
+        unsent.removeAll()
+        if phase == .stopping, session == nil {
+            finish()
+        } else {
+            stop()
+        }
         audioIssue = nil
         problem = nil
     }
@@ -263,14 +287,18 @@ final class CallListener {
             case .app: source.name
             }
             // A cancelled request would leave its call on the runtime with nobody to end it.
-            let call = try await Task { [commands] in
+            awaitingCall = true
+            let result = await Task { [commands] in
                 try await commands.startMeeting(name, target: target, notes: notes, room: source.kind == .room)
-            }.value
+            }.result
+            guard awaitingCall else { return }
+            awaitingCall = false
             guard !Task.isCancelled else {
-                Task { [commands] in try? await commands.stopMeeting(call.call) }
+                call = try? result.get()
+                finish()
                 return
             }
-            self.call = call
+            call = try result.get()
             let session = try await driver.start(source, language: locale, models: models) { events.yield($0) }
             guard !Task.isCancelled else {
                 await session.stop()
@@ -306,7 +334,12 @@ final class CallListener {
         switch event {
         case let .heard(side, words, until):
             guard let call else { return }
-            commands.hear(call: call.call, side: side, words: words, until: until)
+            unsent.append((side, words, until))
+            do {
+                try sendWords(to: call.call)
+            } catch {
+                stop()
+            }
         case let .level(side, level):
             levels[side] = level
             if side == .others, level > 0, audioIssue == .quiet {
@@ -324,6 +357,13 @@ final class CallListener {
         }
     }
 
+    private func sendWords(to id: String) throws {
+        while let batch = unsent.first {
+            try commands.hear(call: id, side: batch.side, words: batch.words, until: batch.until)
+            unsent.removeFirst()
+        }
+    }
+
     private func downloaded(_ share: Double, for chosen: String) {
         guard download?.language == chosen else { return }
         downloading = share
@@ -333,8 +373,6 @@ final class CallListener {
     }
 
     private func finish() {
-        let endingCall = call
-        call = nil
         session = nil
         cachedModels = nil
         events?.finish()
@@ -344,20 +382,29 @@ final class CallListener {
         since = nil
         levels = [:]
         if audioIssue == .quiet { audioIssue = nil }
-        if let endingCall {
-            phase = .stopping
-            Task { [weak self, commands] in
+        guard let id = call?.call else {
+            phase = .off
+            return
+        }
+        phase = .stopping
+        Task { [weak self] in
+            let delays = [0, 60, 180, 500]
+            for delay in delays {
+                if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                guard let self, call?.call == id else { return }
                 do {
-                    try await commands.stopMeeting(endingCall.call)
+                    try sendWords(to: id)
+                    try await commands.stopMeeting(id)
+                    if call?.call == id { follow(nil) }
+                    return
                 } catch {
-                    self?.failed?(error.localizedDescription)
-                }
-                if self?.phase == .stopping, self?.session == nil {
-                    self?.phase = .off
+                    guard call?.call == id else { return }
+                    if error as? RuntimeError == .rejected(Int32(KODOSI_FFI_BUSY)), delay != delays.last { continue }
+                    phase = .stopFailed(error.localizedDescription)
+                    failed?(error.localizedDescription)
+                    return
                 }
             }
-        } else {
-            phase = .off
         }
     }
 

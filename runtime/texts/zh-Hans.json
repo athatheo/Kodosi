@@ -413,6 +413,7 @@
 "Whoever holds it can act as {person}, with full control of each session and project that you share with them.": "持有该身份的人可以以 {person} 的身份行事，并能完全控制你与其共享的每个会话和项目。",
 "Whoever holds it gets full control of your sessions shared with {person}.": "持有该身份的人将能完全控制你与 {person} 共享的会话。",
 "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working.": "有了此密钥和你的登录信息，设备就能加入你的账号并完全控制你的会话。之前的密钥将失效。",
+"Could not save the entire transcript. {error}": "无法保存完整的转录文本。{error}",
 "Write meeting notes from “{file}” using `kodosi skill meeting`.": "请使用 `kodosi skill meeting` 根据“{file}”撰写会议纪要。",
 "You": "你",
 "You are signed in to Kodosi": "你已登录 Kodosi",

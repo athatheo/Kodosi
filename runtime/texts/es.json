@@ -413,6 +413,7 @@
 "Whoever holds it can act as {person}, with full control of each session and project that you share with them.": "Quien la tenga puede actuar como {person}, con control total de cada sesión y proyecto que compartas con esa persona.",
 "Whoever holds it gets full control of your sessions shared with {person}.": "Quien la tenga tendrá control total de tus sesiones compartidas con {person}.",
 "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working.": "Con la clave y tu acceso, un dispositivo puede unirse a tu cuenta y tener control total de tus sesiones. Tu clave anterior deja de funcionar.",
+"Could not save the entire transcript. {error}": "No se pudo guardar la transcripción completa. {error}",
 "Write meeting notes from “{file}” using `kodosi skill meeting`.": "Escribe las notas de la reunión a partir de «{file}» con `kodosi skill meeting`.",
 "You": "Tú",
 "You are signed in to Kodosi": "Has accedido a Kodosi",

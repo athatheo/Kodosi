@@ -413,6 +413,7 @@
 "Whoever holds it can act as {person}, with full control of each session and project that you share with them.": "この ID を持つ人は {person} として振る舞い、その人と共有するセッションやプロジェクトをすべてフル操作できます。",
 "Whoever holds it gets full control of your sessions shared with {person}.": "この ID を持つ人は、{person} と共有しているあなたのセッションをフル操作できるようになります。",
 "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working.": "このキーとあなたのサインインがあれば、デバイスをアカウントに追加して、あなたのセッションをフル操作できます。以前のキーは使えなくなります。",
+"Could not save the entire transcript. {error}": "文字起こしの全文を保存できませんでした。{error}",
 "Write meeting notes from “{file}” using `kodosi skill meeting`.": "`kodosi skill meeting` を使い、「{file}」から議事録を作成してください。",
 "You": "あなた",
 "You are signed in to Kodosi": "Kodosi にサインインしました",

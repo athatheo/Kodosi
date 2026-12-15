@@ -413,6 +413,7 @@
 "Whoever holds it can act as {person}, with full control of each session and project that you share with them.": "이 신원을 가진 사람은 {person}(으)로 행동할 수 있고, 그 사람과 공유하는 모든 세션과 프로젝트에 대한 전체 권한을 가져요.",
 "Whoever holds it gets full control of your sessions shared with {person}.": "이 신원을 가진 사람은 {person}에게 공유한 내 세션에 대한 전체 권한을 가져요.",
 "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working.": "이 키와 내 로그인 정보가 있으면 기기가 내 계정에 추가되어 내 세션에 대한 전체 권한을 가질 수 있어요. 이전 키는 더 이상 쓸 수 없어요.",
+"Could not save the entire transcript. {error}": "전체 녹취록을 저장하지 못했습니다. {error}",
 "Write meeting notes from “{file}” using `kodosi skill meeting`.": "`kodosi skill meeting`을 사용해 ‘{file}’에서 회의록을 작성해 주세요.",
 "You": "나",
 "You are signed in to Kodosi": "Kodosi에 로그인했어요",

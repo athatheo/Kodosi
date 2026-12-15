@@ -90,6 +90,10 @@ public struct BranchChangesKey: View {
     let changes: BranchChanges
     let show: () -> Void
 
+    public static var title: String {
+        String(localized: "Show the changes", bundle: .module)
+    }
+
     public init(changes: BranchChanges, show: @escaping () -> Void) {
         self.changes = changes
         self.show = show
@@ -105,7 +109,7 @@ public struct BranchChangesKey: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help(String(localized: "Show the changes", bundle: .module))
+        .help(Self.title)
         .accessibilityLabel(Text("Lines added: \(changes.added). Lines removed: \(changes.removed).", bundle: .module))
         .accessibilityHint(Text("Shows the changes on the canvas", bundle: .module))
     }
