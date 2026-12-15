@@ -184,6 +184,9 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
                     else if (!alert.Retried && batch.Retry.Contains(id) && waiting.Count < ConnectionDirectory.MaximumHostedSessions
                              && Current(owner, id, alert.Status))
                         waiting.TryAdd(id, new Waiting(owner, alert.Status, clock.GetUtcNow() + Delay, "no device took the alert", Retried: true));
+                    else if (directory.Away(owner) && directory.Live(id) is (true, { Attention: true } live)
+                             && live.State == alert.Status.State && !SameStatus(live, alert.Status))
+                        WaitIfBlocked(owner, id, live, clock.GetUtcNow() + Delay);
                     removed = true;
                     continue;
                 }

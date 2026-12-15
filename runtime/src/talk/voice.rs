@@ -161,12 +161,18 @@ impl Queue {
 
 #[derive(Default)]
 struct Orders {
+    // Always lock `emit` before `queue` so speaker callbacks stay ordered with wave bumps.
+    emit: Mutex<()>,
     queue: Mutex<Queue>,
     ready: Condvar,
     wave: AtomicU64,
 }
 
 impl Orders {
+    fn emit(&self) -> MutexGuard<'_, ()> {
+        self.emit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -254,6 +260,7 @@ impl Voice {
     }
 
     pub(super) fn pulse(&self, sentence: u64) {
+        let _emit = self.orders.emit();
         let mut queue = self.orders.lock();
         if queue.speech.is_some() || queue.pulse.is_some() {
             return;
@@ -267,6 +274,7 @@ impl Voice {
     }
 
     pub(super) fn stop_pulse(&self, sentence: u64) {
+        let _emit = self.orders.emit();
         let mut queue = self.orders.lock();
         if queue.pulse == Some(sentence) {
             let wave = queue.hush();
@@ -282,6 +290,7 @@ impl Voice {
     }
 
     fn order(&self, sentence: u64, say: Say) {
+        let _emit = self.orders.emit();
         let mut queue = self.orders.lock();
         let wave = self.orders.wave.load(Ordering::Acquire);
         // A cue needs no speech model. Keep it behind earlier speech, such as a farewell.
@@ -304,6 +313,7 @@ impl Voice {
     }
 
     pub(super) fn hush(&self) {
+        let _emit = self.orders.emit();
         (self.speaker)(self.orders.clear(false), Sound::Hush);
     }
 }
@@ -360,7 +370,11 @@ fn speak(
         }
         let started = Cell::new(None);
         let play = |samples: &[f32]| {
-            if current() && !samples.is_empty() {
+            if !samples.is_empty() {
+                let _emit = orders.emit();
+                if !current() {
+                    return;
+                }
                 let sentence = order.sentence;
                 let wave = if let Some(wave) = started.get() {
                     wave
@@ -378,8 +392,24 @@ fn speak(
             }
         };
         let end = || {
+            let _emit = orders.emit();
+            let wave = match started.get() {
+                Some(wave) => {
+                    if !current() {
+                        return;
+                    }
+                    wave
+                }
+                None => {
+                    let queue = orders.lock();
+                    if order.wave != orders.wave.load(Ordering::Acquire) {
+                        return;
+                    }
+                    queue.playback
+                }
+            };
             speaker(
-                started.get().unwrap_or_else(|| orders.lock().playback),
+                wave,
                 Sound::End {
                     sentence: order.sentence,
                 },

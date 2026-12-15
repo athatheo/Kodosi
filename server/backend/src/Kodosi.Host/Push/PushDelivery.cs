@@ -68,15 +68,16 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionA
         foreach (var notice in notices)
         {
             if (alerts.Current(notice) is not { } current) continue;
-            if (token.Platform == "fcm") return await SendAsync(token, current, ct);
-            if (current.Alert is null && !TakeWithdrawal(token.DeviceId, current)) continue;
-            outcome = await SendAsync(token, current, ct);
+            if (current.Alert is null && token.Platform == "apns" && !TakeWithdrawal(token.DeviceId, current)) continue;
+            if (await SendAsync(token, current, ct) is not { } sent) continue;
+            if (token.Platform == "fcm") return sent;
+            outcome = sent;
             if (outcome == Delivered.Gone) break;
         }
         return outcome;
     }
 
-    private async Task<Delivered> SendAsync(PushToken token, PushNotice notice, CancellationToken ct)
+    private async Task<Delivered?> SendAsync(PushToken token, PushNotice notice, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -95,7 +96,7 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionA
                 return delivery.Outcome;
             }
             await Task.Delay(TimeSpan.FromSeconds(1 << (attempt - 1)), clock, ct);
-            if (alerts.Current(notice) is not { } current) return Delivered.Refused;
+            if (alerts.Current(notice) is not { } current) return null;
             notice = current;
         }
     }
