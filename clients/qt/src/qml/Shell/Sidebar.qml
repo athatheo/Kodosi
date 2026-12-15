@@ -1041,6 +1041,14 @@ Item {
                             id: computerHeader
 
                             readonly property var sessions: folder.computerFolded ? root.computerSessions(folder.group.computer) : []
+                            readonly property var machine: {
+                                if (!visible || folder.group.owner)
+                                    return null
+                                return Models.Devices.machines.find(entry => folder.group.computer === "local"
+                                    ? entry.own : !entry.own && entry.deviceId === folder.group.computerId) || null
+                            }
+                            readonly property bool showActions: machine !== null
+                                && (computerHover.hovered || visualFocus || machineSettings.visualFocus || wakeMachine.visualFocus)
 
                             width: parent.width
                             height: folder.firstComputer ? 26 : 42
@@ -1054,20 +1062,21 @@ Item {
                             Accessible.description: folder.computerFolded ? qsTr("Collapsed") : qsTr("Expanded")
                             onClicked: root.collapsedComputers = root.toggled(root.collapsedComputers, folder.group.computer)
                             T.ContextMenu.onRequested: position => {
-                                if (folder.group.owner)
+                                if (!computerHeader.machine)
                                     return
-                                machineMenu.computer = folder.group.computerId || ""
+                                machineMenu.computer = computerHeader.machine.deviceId
                                 machineMenu.popupFor(computerHeader, position)
                             }
 
                             contentItem: Item {}
+                            HoverHandler { id: computerHover }
                             RowLayout {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 4
+                                height: 26
                                 spacing: 6
 
                                 PersonAvatar {
@@ -1104,8 +1113,35 @@ Item {
                                 }
                                 Item { Layout.fillWidth: true }
                                 FoldMarks {
-                                    visible: folder.computerFolded
+                                    visible: folder.computerFolded && !computerHeader.showActions
                                     sessions: computerHeader.sessions
+                                }
+                                Row {
+                                    visible: computerHeader.showActions
+                                    spacing: 2
+
+                                    KIconButton {
+                                        id: wakeMachine
+
+                                        readonly property var power: computerHeader.machine && computerHeader.machine.power || ({})
+                                        size: 22
+                                        glyph: "alarm"
+                                        visible: power.away === "asleep" && power.canWake === true && Models.Devices.localDeviceEnrolled
+                                        objectName: computerHeader.objectName + ".wake"
+                                        Accessible.id: objectName
+                                        Accessible.name: qsTranslate("MachinesSheet", "Wake")
+                                        onClicked: Models.Devices.wake(computerHeader.machine.deviceId)
+                                    }
+                                    KIconButton {
+                                        id: machineSettings
+
+                                        size: 22
+                                        glyph: "settings"
+                                        objectName: computerHeader.objectName + ".settings"
+                                        Accessible.id: objectName
+                                        Accessible.name: qsTr("Machine settings")
+                                        onClicked: root.machinesRequested(computerHeader.machine.deviceId)
+                                    }
                                 }
                             }
                             KFocusIndicator { active: computerHeader.visualFocus }

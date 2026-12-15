@@ -120,6 +120,24 @@ struct SidebarInvitationRow: View {
     }
 }
 
+private struct SidebarHeaderActions<Content: View>: View {
+    @ContentBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 2, content: content)
+            .padding(.leading, 14)
+            .background {
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.28)],
+                    startPoint: .leading, endPoint: .trailing,
+                )
+                .blendMode(.destinationOut)
+                .allowsHitTesting(false)
+            }
+            .transition(.opacity)
+    }
+}
+
 struct SidebarFolderHeader: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
@@ -180,7 +198,7 @@ struct SidebarFolderHeader: View {
         }
         .overlay(alignment: .trailing) {
             if showingActions {
-                HStack(spacing: 2) {
+                SidebarHeaderActions {
                     if group.away, hovered || choosingOffline {
                         IconButton(title: "Close sessions", symbol: .close,
                                    identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
@@ -206,18 +224,9 @@ struct SidebarFolderHeader: View {
                         }
                     }
                 }
-                .padding(.leading, 14)
-                .background(
-                    LinearGradient(
-                        stops: [
-                            .init(color: theme.colors.ground.opacity(0), location: 0),
-                            .init(color: theme.colors.ground, location: 0.28),
-                        ],
-                        startPoint: .leading, endPoint: .trailing,
-                    ),
-                )
             }
         }
+        .compositingGroup()
         .padding(.top, underCaption ? 1 : 8)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -246,12 +255,20 @@ struct SidebarComputerHeader: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var hovered = false
+    @FocusState private var focused: Bool
     let group: SessionComputerGroup
     let collapsed: Bool
     var first = false
     let toggle: () -> Void
 
+    private var machine: Machine? {
+        guard group.owner == nil else { return nil }
+        return deps.machines.first { group.computer == nil ? $0.own : $0.id == group.computerId }
+    }
+
     var body: some View {
+        let target = hovered || focused ? machine : nil
+        let identifier = "sidebar.computer.\(AccessibilityIdentifier.token(group.id))"
         Button(action: toggle) {
             HStack(spacing: 6) {
                 ComputerCaption(title: group.title, system: deps.hostSystem(group.computerId), ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
@@ -262,24 +279,42 @@ struct SidebarComputerHeader: View {
                 Spacer(minLength: 4)
                 if collapsed {
                     SessionFoldMarks(sessions: group.sessions)
+                        .opacity(target == nil ? 1 : 0)
                 }
             }
             .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
             .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.top, first ? 0 : 16)
-        .onHover { hovered = $0 }
-        .animation(theme.motion.hover, value: hovered)
         .help(help)
         .accessibilityLabel(Text(help)).accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
-        .accessibilityIdentifier("sidebar.computer.\(AccessibilityIdentifier.token(group.id))")
+        .accessibilityIdentifier(identifier)
         .contextMenu {
-            if group.owner == nil {
-                Button("Machine settings") { deps.workbench.showMachines(group.computerId) }
+            if let machine {
+                Button("Machine settings") { deps.workbench.showMachines(machine.id) }
             }
         }
+        .overlay(alignment: .trailing) {
+            if let target {
+                SidebarHeaderActions {
+                    if target.asleep, target.power?.canWake == true {
+                        IconButton(title: "Wake", symbol: .alarm, identifier: "\(identifier).wake", size: 20) {
+                            deps.power.wake(target.id)
+                        }
+                    }
+                    IconButton(title: "Machine settings", symbol: .settings, identifier: "\(identifier).settings", size: 20) {
+                        deps.workbench.showMachines(target.id)
+                    }
+                }
+            }
+        }
+        .compositingGroup()
+        .contentShape(Rectangle())
+        .focused($focused)
+        .onHover { hovered = $0 }
+        .animation(theme.motion.hover, value: hovered)
+        .padding(.top, first ? 0 : 16)
     }
 
     private var help: String {
