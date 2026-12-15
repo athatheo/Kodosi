@@ -1,5 +1,6 @@
 import { MOST_NAME_CHARS } from "@notes/contract";
 import { say } from "@notes/words";
+import { categoryForm } from "./category";
 import { formatDayHeading } from "./dates";
 import { button, composingKey, icon, make } from "./dom";
 
@@ -7,7 +8,6 @@ interface Hooks {
   renamed(name: string): void;
   named(): void;
   setCategory(category: string): void;
-  addCategory(name: string): void;
 }
 
 export class Head {
@@ -144,32 +144,11 @@ export class Head {
 
     if (this.currentCategory) addOpt(say("No category"), "");
     for (const cat of this.categories) addOpt(cat, cat);
-    parts.push(list);
-
-    const form = make("div", "cat-add-row");
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "cat-add-input";
-    input.placeholder = say("New category…");
-    input.maxLength = 40;
-    const submit = () => {
-      const clean = input.value.trim();
-      if (!clean) return;
+    const form = categoryForm((name) => {
       this.categoryPopover.hidePopover();
-      this.hooks.addCategory(clean);
-      this.hooks.setCategory(clean);
-    };
-    input.addEventListener("keydown", (event) => {
-      if (composingKey(event)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        submit();
-      }
+      this.hooks.setCategory(name);
     });
-    const addBtn = button("cat-add-submit", say("Add"));
-    addBtn.addEventListener("click", submit);
-    form.append(input, addBtn);
-    parts.push(make("hr", "rule"), form);
+    parts.push(list, make("hr", "rule"), form);
 
     this.categoryPopover.replaceChildren(...parts);
   }

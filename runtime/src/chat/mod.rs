@@ -27,6 +27,8 @@ mod mention;
 #[cfg(feature = "host")]
 mod pictures;
 #[cfg(feature = "host")]
+pub(crate) mod relay;
+#[cfg(feature = "host")]
 mod room;
 #[cfg(feature = "host")]
 mod state;

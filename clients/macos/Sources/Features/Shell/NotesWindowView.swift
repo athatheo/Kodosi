@@ -36,9 +36,13 @@ struct NotesWindowView: View {
                 if deps.notes.notebook != nil {
                     NotesView(
                         notes: deps.notes,
-                        targets: shareTargets,
-                        onSend: { targetId, payload in await send(payload, to: targetId) },
-                        onShare: { payload in shareNative(payload) },
+                        targets: NotesTarget.list(
+                            deps.sessions,
+                            dosiLine: deps.canAskDosi ? deps.dosiLine : nil,
+                            dosiWorking: deps.dosi.state == .working,
+                        ),
+                        onSend: send,
+                        onShare: shareNative,
                         onOpenUrl: { url in deps.openExternalURL(url) },
                     )
                     .onAppear { deps.notes.raise() }
@@ -72,40 +76,10 @@ struct NotesWindowView: View {
         }
     }
 
-    private var shareTargets: [NotesTarget] {
-        var list: [NotesTarget] = []
-        if deps.canAskDosi {
-            let state = deps.dosi.state == .working ? "working" : "idle"
-            list.append(NotesTarget(id: "dosi", name: "Dosi", subtitle: deps.dosiLine, kind: "dosi", state: state))
-        }
-        for session in deps.listedSessions where
-            session.canControl && session.isOwner && !session.hidden && !session.isDosi &&
-            session.agent.isAgent && session.face != nil && deps.workbench.showsChat(session)
-        {
-            let parts = [session.agent.label, session.hostLabel].filter { !$0.isEmpty }
-            let subtitle = parts.isEmpty ? session.workingDir : parts.joined(separator: " · ")
-            let state = if session.working {
-                "working"
-            } else if session.needsUser {
-                "waiting"
-            } else if session.waiting == .done {
-                "done"
-            } else {
-                "idle"
-            }
-            let token = "chat:\(session.id):\(session.incarnationId):\(session.agent.rawValue)"
-            list.append(NotesTarget(id: token, name: session.name, subtitle: subtitle, kind: "session", state: state))
-        }
-        return list
-    }
-
-    private func send(_ payload: NotesSharePayload, to targetId: String) async -> Bool {
-        let immediate = payload.immediate == true
-        let text = payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
-        if targetId == "dosi" {
+    private func send(to targetId: String, text: String, immediate: Bool) async -> Bool {
+        if targetId == NotesTarget.dosi {
+            guard deps.canAskDosi else { return false }
             if immediate {
-                guard deps.canAskDosi else { return false }
                 do {
                     try await deps.dosi.send(text, context: deps.dosiContext)
                     return true
@@ -119,20 +93,10 @@ struct NotesWindowView: View {
                 return true
             }
         }
-        let parts = targetId.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
-        guard parts.count == 4, parts[0] == "chat" else { return false }
-        let sessionId = String(parts[1])
-        let expectedIncarnation = String(parts[2])
-        let expectedAgent = String(parts[3])
-        guard let session = deps.session(sessionId),
-              session.canControl, session.isOwner,
-              session.incarnationId == expectedIncarnation,
-              session.agent.isAgent, session.agent.rawValue == expectedAgent,
-              deps.workbench.showsChat(session), session.face != nil
-        else { return false }
+        guard let session = NotesTarget.session(for: targetId, in: deps.sessions) else { return false }
         let chat = deps.canvas.chat(session.id)
         if immediate {
-            return await chat.sendStandalone(text, promptFor: (expectedAgent, expectedIncarnation))
+            return await chat.sendStandalone(text, promptFor: (session.agent.rawValue, session.incarnationId))
         }
         guard deps.activateSession(session.id, inProject: session.projectId) else { return false }
         chat.write(text)
@@ -140,9 +104,9 @@ struct NotesWindowView: View {
         return true
     }
 
-    private func shareNative(_ payload: NotesSharePayload) {
+    private func shareNative(_ text: String) {
         guard let view = AppWindow.notes.window?.contentView else { return }
-        let picker = NSSharingServicePicker(items: [payload.text])
+        let picker = NSSharingServicePicker(items: [text])
         let anchor = NSRect(x: max(12, view.bounds.maxX - 96), y: max(12, view.bounds.maxY - 64), width: 1, height: 1)
         picker.show(relativeTo: anchor, of: view, preferredEdge: .minY)
     }

@@ -111,7 +111,10 @@ private slots:
         QStringList heard;
         connect(&bridge, &kodosi::RuntimeBridge::eventReceived, this,
             [&](const QJsonObject& event) { heard.append(QString::number(event.value(QStringLiteral("number")).toInt())); });
-        connect(&bridge, &kodosi::RuntimeBridge::fellBehind, this, [&](const QString& message) { heard.append(message); });
+        connect(&bridge, &kodosi::RuntimeBridge::fellBehind, this, [&](const QString& message) {
+            QVERIFY(!message.isEmpty());
+            heard.append(QStringLiteral("overflow"));
+        });
         QVERIFY(started(bridge));
         const auto event = [](int number) {
             return QByteArrayLiteral("{\"type\":\"sessions.snapshot\",\"number\":") + QByteArray::number(number)
@@ -127,8 +130,7 @@ private slots:
         for (int number = 0; number < 4099; ++number)
             runtime_fixture::sendEvent(event(number));
         QTRY_COMPARE(heard.size(), 3);
-        QCOMPARE(heard, (QStringList { QStringLiteral("Kodosi cannot tell if that worked. Check before you try again."),
-                            QStringLiteral("4097"), QStringLiteral("4098") }));
+        QCOMPARE(heard, (QStringList { QStringLiteral("overflow"), QStringLiteral("4097"), QStringLiteral("4098") }));
         QCOMPARE(QJsonDocument::fromJson(runtime_fixture::lastCommand).object().value(QStringLiteral("type")).toString(),
             QStringLiteral("app.resync"));
         QVERIFY(bridge.isRunning());

@@ -18,7 +18,6 @@ export interface PreparedAttachment {
 }
 
 const IMAGE_TARGET_BYTES = Math.min(20 * 1024, MOST_FILE_BYTES);
-const RAW_FILE_LIMIT = MOST_FILE_BYTES;
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -103,104 +102,32 @@ async function compressImageBlob(
   }
 }
 
-export async function prepareBrowserFile(file: File): Promise<PreparedAttachment> {
+export async function prepareAttachment(file: File | PickedFile): Promise<PreparedAttachment> {
   const id = crypto.randomUUID().slice(0, 10);
-  const mime = file.type || "application/octet-stream";
-  if (isImageMime(mime, file.name)) {
-    if (file.size <= IMAGE_TARGET_BYTES) {
-      const buf = new Uint8Array(await file.arrayBuffer());
-      return {
-        id,
-        meta: { name: file.name, mime, size: file.size },
-        data: bytesToBase64(buf),
-        synced: true,
-      };
-    }
-    const compressed = await compressImageBlob(file);
-    if (compressed) {
-      return {
-        id,
-        meta: { name: file.name, mime: compressed.mime, size: compressed.size },
-        data: compressed.data,
-        synced: true,
-      };
-    }
-  }
-  if (file.size <= RAW_FILE_LIMIT) {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    return {
-      id,
-      meta: { name: file.name, mime, size: file.size },
-      data: bytesToBase64(buf),
-      synced: true,
-    };
-  }
-  return {
-    id,
-    meta: { name: file.name, mime, size: file.size },
-    data: "",
-    synced: false,
+  const picked = "mime" in file;
+  const mime = (picked ? file.mime : file.type) || "application/octet-stream";
+  const meta: FileMeta = {
+    name: file.name,
+    mime,
+    size: file.size,
+    ...(picked && file.localPath ? { localPath: file.localPath } : {}),
   };
-}
-
-export async function preparePickedFile(picked: PickedFile): Promise<PreparedAttachment> {
-  const id = crypto.randomUUID().slice(0, 10);
-  const mime = picked.mime || "application/octet-stream";
-  if (picked.data && isImageMime(mime, picked.name)) {
-    const raw = base64ToBytes(picked.data);
-    if (raw.length <= IMAGE_TARGET_BYTES) {
-      return {
-        id,
-        meta: {
-          name: picked.name,
-          mime,
-          size: raw.length,
-          ...(picked.localPath ? { localPath: picked.localPath } : {}),
-        },
-        data: picked.data,
-        synced: true,
-      };
-    }
-    const blob = new Blob([raw], { type: mime });
+  if (picked && !file.data) return { id, meta, data: "", synced: false };
+  if (file.size > IMAGE_TARGET_BYTES && isImageMime(mime, file.name)) {
+    const blob = picked ? new Blob([base64ToBytes(file.data!)], { type: mime }) : file;
     const compressed = await compressImageBlob(blob);
     if (compressed) {
       return {
         id,
-        meta: {
-          name: picked.name,
-          mime: compressed.mime,
-          size: compressed.size,
-          ...(picked.localPath ? { localPath: picked.localPath } : {}),
-        },
+        meta: { ...meta, mime: compressed.mime, size: compressed.size },
         data: compressed.data,
         synced: true,
       };
     }
   }
-  if (picked.data && picked.size <= RAW_FILE_LIMIT) {
-    return {
-      id,
-      meta: {
-        name: picked.name,
-        mime,
-        size: picked.size,
-        ...(picked.localPath ? { localPath: picked.localPath } : {}),
-      },
-      data: picked.data,
-      synced: true,
-    };
-  }
-  return {
-    id,
-    meta: {
-      name: picked.name,
-      mime,
-      size: picked.size,
-      ...(picked.localPath ? { localPath: picked.localPath } : {}),
-    },
-    data: "",
-    synced: false,
-  };
+  if (file.size > MOST_FILE_BYTES) return { id, meta, data: "", synced: false };
+  const data = picked ? file.data! : bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+  return { id, meta, data, synced: true };
 }
 
 export function showLightbox(name: string, src: string, onSave: () => void): void {

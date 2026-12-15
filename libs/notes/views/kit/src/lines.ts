@@ -543,17 +543,14 @@ export function extractPreview(
   title: string;
   summary: string;
   openTasks: number;
-  doneTasks: number;
 } {
   const lines = parse(text);
   let title = explicitTitle.trim();
   let summary = "";
   let openTasks = 0;
-  let doneTasks = 0;
 
   for (const line of lines) {
     if (line.kind === "open") openTasks += 1;
-    if (line.kind === "done") doneTasks += 1;
     if (title && summary) continue;
     if (line.kind === "ink" || line.kind === "file" || line.kind === "hr") continue;
     const raw =
@@ -570,7 +567,6 @@ export function extractPreview(
     title,
     summary,
     openTasks,
-    doneTasks,
   };
 }
 

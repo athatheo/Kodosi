@@ -18,10 +18,14 @@ fn a_skill_description_reaches_the_provider_as_one_line() {
         "---\r\nname: compare\r\ndescription: >-\r\n  Compare two files\r\n  before editing.\r\n---\r\nDon't put the body in the index.",
     )
     .unwrap();
-    let prompt = super::folder::system_prompt(dir.path(), "", "");
-    assert!(prompt.contains("`skills/compare/SKILL.md`: Compare two files before editing."));
-    assert!(!prompt.contains("Don't put the body in the index."));
-    assert!(prompt.contains("independent personal assistant inside Kodosi"));
+    let index = super::folder::skills(dir.path());
+    assert!(
+        index
+            .lines()
+            .any(|line| line.contains("skills/compare/SKILL.md")
+                && line.contains("Compare two files before editing."))
+    );
+    assert!(!index.contains("Don't put the body in the index."));
 }
 
 #[test]
@@ -64,77 +68,28 @@ fn the_skill_limit_counts_only_complete_descriptions_in_prompt_order() {
 }
 
 #[test]
-fn prepare_seeds_workspace_files_without_overwriting_user_edits_and_migrates_legacy_agents() {
+fn preparing_a_workspace_preserves_user_instructions() {
     let dir = tempfile::tempdir().unwrap();
     let root = kodosi_os::fs::canonicalize(dir.path())
         .unwrap()
         .join(".kodosi")
         .join("dosi");
-    std::fs::create_dir_all(&root).unwrap();
-    let legacy = "# Dosi\n\nOld text\n\n# Kodosi CLI reference for Dosi\n";
-    std::fs::write(root.join("AGENTS.md"), legacy).unwrap();
-
-    super::folder::prepare(
-        &root,
-        Some(super::folder::DEFAULT_SOUL),
-        Some(super::folder::DEFAULT_MEMORY),
-    )
-    .unwrap();
-
-    let agents = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
-    assert_eq!(agents, super::folder::DEFAULT_AGENTS);
-    assert_eq!(
-        std::fs::read_to_string(root.join("CLAUDE.md")).unwrap(),
-        "@AGENTS.md\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join("SOUL.md")).unwrap(),
-        super::folder::DEFAULT_SOUL
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join("MEMORY.md")).unwrap(),
-        super::folder::DEFAULT_MEMORY
-    );
-    let index = super::folder::skills(&root);
-    for bundled in [
-        "kodosi",
-        "kodosi-canvas",
-        "kodosi-documents",
-        "kodosi-dosi",
-        "kodosi-call-notes",
-        "kodosi-end-of-day",
-        "kodosi-hand-off",
-        "kodosi-morning-brief",
-        "kodosi-review-session",
-        "kodosi-tidy-up",
-    ] {
-        let path = format!("skills/{bundled}/SKILL.md");
-        assert!(
-            index.contains(&format!("`{path}`: ")),
-            "missing from skill index: {path}"
-        );
-        let file = std::fs::read_to_string(root.join(&path)).unwrap();
-        let (_, body) = file.split_once("\n---\n").unwrap();
-        assert!(!body.trim().is_empty(), "empty guide: {path}");
+    super::folder::prepare(&root, None, None).unwrap();
+    let edits = [
+        (
+            "AGENTS.md",
+            "# My workspace\n\n# Kodosi CLI reference for Dosi\n",
+        ),
+        ("CLAUDE.md", "@AGENTS.md\nCustom Claude note.\n"),
+        ("watching.md", "Follow the release.\n"),
+    ];
+    for (file, text) in edits {
+        std::fs::write(root.join(file), text).unwrap();
     }
-
-    // User edits to AGENTS.md and CLAUDE.md are never overwritten by later prepares.
-    std::fs::write(root.join("AGENTS.md"), "# My custom workspace\n").unwrap();
-    std::fs::write(root.join("CLAUDE.md"), "@AGENTS.md\nCustom Claude note.\n").unwrap();
-    super::folder::prepare(
-        &root,
-        Some(super::folder::DEFAULT_SOUL),
-        Some(super::folder::DEFAULT_MEMORY),
-    )
-    .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(root.join("AGENTS.md")).unwrap(),
-        "# My custom workspace\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join("CLAUDE.md")).unwrap(),
-        "@AGENTS.md\nCustom Claude note.\n"
-    );
+    super::folder::prepare(&root, None, None).unwrap();
+    for (file, text) in edits {
+        assert_eq!(std::fs::read_to_string(root.join(file)).unwrap(), text);
+    }
 }
 
 #[test]

@@ -124,11 +124,11 @@ fn settle(base: &[&str], mine: &[&str], theirs: &[&str], merged: &mut Vec<String
             if base.contains(line) || theirs.contains(line) {
                 continue;
             }
-            let twin = body::task(line).and_then(|(done, words)| {
-                let twin = kept
-                    .iter_mut()
-                    .find(|other| body::task(other).is_some_and(|(_, theirs)| theirs == words))?;
-                Some((done, twin))
+            let twin = body::task(line).and_then(|task| {
+                let twin = kept.iter_mut().find(|other| {
+                    body::task(other).is_some_and(|other| other.words == task.words)
+                })?;
+                Some((task.done, twin))
             });
             match twin {
                 Some((done, twin)) if done || base.contains(&twin.as_str()) => {
@@ -144,8 +144,8 @@ fn settle(base: &[&str], mine: &[&str], theirs: &[&str], merged: &mut Vec<String
 
 fn line(base: &str, mine: &str, theirs: &str, merged: &mut Vec<String>) {
     let parts = |line| {
-        body::task_with_indent(line).map_or(("", None, line), |(indent, done, words)| {
-            (indent, Some(done), words)
+        body::task(line).map_or(("", None, line), |task| {
+            (task.indent, Some(task.done), task.words)
         })
     };
     let (was, my, their) = (parts(base), parts(mine), parts(theirs));

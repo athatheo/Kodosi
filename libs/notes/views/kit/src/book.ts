@@ -14,7 +14,7 @@ import {
   type ToNotes,
   type ToView,
 } from "@notes/contract";
-import { changes, compose, sameFile, splice, type TextStep } from "./changes";
+import { changes, compose, sameFiles, splice, type TextStep } from "./changes";
 import { mondayOf } from "./dates";
 import { sameInks } from "./ink";
 
@@ -28,7 +28,6 @@ const MOST_IN_FLIGHT = 8;
 const MOST_FILE_CACHE_BYTES = 4 * 1024 * 1024;
 const MOST_LOCALLY_REMOVED_IDS = 128;
 const TIMESTAMP_SYNC_GAP = 30_000;
-/** More than what an edit takes besides its text and its drawings. */
 const ENVELOPE = 512;
 
 type Edit = Extract<ToNotes, { type: "edit" }>;
@@ -96,21 +95,6 @@ interface Hooks {
 
 const BLANK: Body = { text: "", ink: {}, files: {} };
 
-function sameFiles(
-  one: Readonly<Record<string, FileMeta>> | undefined,
-  other: Readonly<Record<string, FileMeta>> | undefined,
-): boolean {
-  const a = one ?? {};
-  const b = other ?? {};
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((k) => {
-    const x = a[k];
-    const y = b[k];
-    return x && y && sameFile(x, y);
-  });
-}
-
 function same(one: Body | undefined, other: Body): boolean {
   return (
     one?.text === other.text && sameInks(one.ink, other.ink) && sameFiles(one.files, other.files)
@@ -140,9 +124,8 @@ function sameStrings(one: readonly string[], other: readonly string[]): boolean 
 
 const utf8 = new TextEncoder();
 
-// A UTF-16 unit is at most three bytes of UTF-8, and JSON writes some as six, so an edit without drawings is
-// measured only when its words come near the limit.
-function fitsSingleFrame(edit: Edit): boolean {
+// JSON can expand one UTF-16 unit to six bytes. Only measure edits near the frame limit.
+function oversizedFrame(edit: Edit): { json: string; bytes: number } | undefined {
   const { change } = edit;
   if (
     !edit.restore &&
@@ -150,9 +133,11 @@ function fitsSingleFrame(edit: Edit): boolean {
     !change.files &&
     (change.text?.insert.length ?? 0) * 6 + ENVELOPE <= MOST_FRAME_BYTES
   )
-    return true;
+    return undefined;
   const json = JSON.stringify(edit);
-  return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
+  if (json.length * 3 <= MOST_FRAME_BYTES) return undefined;
+  const bytes = utf8.encode(json).length;
+  return bytes > MOST_FRAME_BYTES ? { json, bytes } : undefined;
 }
 
 function safeCut(text: string, end: number): number {
@@ -162,20 +147,15 @@ function safeCut(text: string, end: number): number {
 }
 
 function framesOf(edit: Edit): readonly ToNotes[] | undefined {
-  const { change } = edit;
-  if (
-    !edit.restore &&
-    !change.ink &&
-    !change.files &&
-    (change.text?.insert.length ?? 0) * 6 + ENVELOPE <= MOST_FRAME_BYTES
-  )
-    return [edit];
-  const json = JSON.stringify(edit);
-  if (json.length * 3 <= MOST_FRAME_BYTES) return [edit];
-  const totalBytes = utf8.encode(json).length;
-  if (totalBytes <= MOST_FRAME_BYTES) return [edit];
-  if (totalBytes > MOST_EDIT_BYTES) return undefined;
+  const large = oversizedFrame(edit);
+  return large ? splitFrame(edit, large) : [edit];
+}
 
+function splitFrame(
+  edit: Edit,
+  { json, bytes }: { json: string; bytes: number },
+): readonly ToNotes[] | undefined {
+  if (bytes > MOST_EDIT_BYTES) return undefined;
   const chunks: string[] = [];
   let at = 0;
   const probe = (part: string) =>
@@ -233,7 +213,6 @@ export class Book {
   ready = false;
   full = false;
   oversized: string | undefined;
-  /** Why the writing stays on this device, while some of it waits. */
   held: Reach | undefined;
   private pagesRev = 1;
   private epoch = "";
@@ -629,21 +608,20 @@ export class Book {
         body,
         direct ? compose(known?.next?.text, step.splice, body.text) : undefined,
       );
-      if (fitsSingleFrame(this.edit(leaf, this.seq + 1, basis, change))) {
+      let probe = this.edit(leaf, this.seq + 1, basis, change);
+      let large = oversizedFrame(probe);
+      if (large && known?.next && known.flights.length < MOST_IN_FLIGHT) {
+        this.flush(leaf, true);
+        basis = this.basis(leaf);
+        change = changes(basis.body, body);
+        probe = this.edit(leaf, this.seq + 1, basis, change);
+        large = oversizedFrame(probe);
+      }
+      if (!large) {
         next = change;
-      } else {
-        if (known?.next && known.flights.length < MOST_IN_FLIGHT) {
-          this.flush(leaf, true);
-          basis = this.basis(leaf);
-          change = changes(basis.body, body);
-        }
-        const probe = this.edit(leaf, this.seq + 1, basis, change);
-        if (fitsSingleFrame(probe)) {
-          next = change;
-        } else if (!framesOf(probe)) {
-          this.hooks.full(leaf);
-          return false;
-        }
+      } else if (!splitFrame(probe, large)) {
+        this.hooks.full(leaf);
+        return false;
       }
     }
 

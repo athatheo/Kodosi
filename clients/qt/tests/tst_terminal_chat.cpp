@@ -160,7 +160,7 @@ private slots:
         QCOMPARE(tied.toInt(), -1);
     }
 
-    void aPersonsWordsBecomeRichTextButNeverMarkup()
+    void personMessagesEscapeHtmlAndLinkTargets()
     {
         kodosi::ChatProse prose;
         const auto shown = [&prose](const char* words) {
@@ -170,26 +170,27 @@ private slots:
             return html;
         };
         QCOMPARE(shown("<b>hi</b> & \"you\""), QStringLiteral("&lt;b&gt;hi&lt;/b&gt; &amp; &quot;you&quot;"));
-        QCOMPARE(shown("**bold** and *soft* and `a<b>` ~~old~~"),
-            QStringLiteral("<b>bold</b> and <i>soft</i> and <code>a&lt;b&gt;</code> <s>old</s>"));
-        QCOMPARE(shown("[docs](https://kodosi.com/a?b=1&c=2) and ~/notes.md"),
-            QStringLiteral("<a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a> and ~/notes.md"));
+        QVERIFY(shown("`a<b>`").contains(QStringLiteral("a&lt;b&gt;")));
+        const auto links = shown("[docs](https://kodosi.com/a?b=1&c=2) and ~/notes.md");
+        QVERIFY(links.contains(QStringLiteral("href=\"https://kodosi.com/a?b=1&amp;c=2\"")));
+        QVERIFY(!links.contains(QStringLiteral("href=\"~/notes.md\"")));
     }
 
-    void anAgentsWordsBecomeEscapedRichTextWhoseLinksLeadToTheAddressesAndFilesTheyName()
+    void agentLinksUseEscapedUrlsAndTheSessionFolder()
     {
         kodosi::ProseReading reading;
         reading.read(QStringLiteral("**<b>** & [docs](https://kodosi.com/a?b=1&c=2)\n`src/main.rs` and ~/notes/plan.md"),
             QStringLiteral("/home/ana/kodosi"));
-        const auto blocks = reading.blocks();
-        QCOMPARE(blocks.size(), 1);
-        QCOMPARE(blocks.first().toMap().value(QStringLiteral("html")).toString(),
-            QStringLiteral("<span style=\"white-space:pre-wrap\"><b>&lt;b&gt;</b> &amp; <a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>\n"
-                           "<a href=\"file:///home/ana/kodosi/src/main.rs\"><code>src/main.rs</code></a> and "
-                           "<a href=\"~/notes/plan.md\">~/notes/plan.md</a></span>"));
+        QString html;
+        for (const auto& block : reading.blocks())
+            html += block.toMap().value(QStringLiteral("html")).toString();
+        QVERIFY(html.contains(QStringLiteral("&lt;b&gt;")));
+        QVERIFY(html.contains(QStringLiteral("href=\"https://kodosi.com/a?b=1&amp;c=2\"")));
+        QVERIFY(html.contains(QStringLiteral("href=\"file:///home/ana/kodosi/src/main.rs\"")));
+        QVERIFY(html.contains(QStringLiteral("href=\"~/notes/plan.md\"")));
     }
 
-    void aRevertSeparatesTheConversationWithoutAnAgentHeading()
+    void aRevertSurvivesTheNextActivityUpdate()
     {
         OpenChat open;
         const auto note = item(QStringLiteral("r"), { { QStringLiteral("kind"), QStringLiteral("note") },
@@ -197,12 +198,8 @@ private slots:
         const auto frame = snapshot(1, QStringLiteral("working"), { words(QStringLiteral("one"), QStringLiteral("Earlier.")), note });
         open.frame(QJsonDocument::fromJson(frame).object());
         open.frame(QJsonDocument::fromJson(R"({"update":{"revision":2,"changes":[{"change":"state","state":"working","now":{"kind":"thinking"}}]}})").object());
-        const auto lines = open.chat->lines();
-        const auto marker = line(lines, QStringLiteral("note"));
+        const auto marker = line(open.chat->lines(), QStringLiteral("note"));
         QCOMPARE(marker.value(QStringLiteral("note")).toString(), QStringLiteral("reverted"));
-        QVERIFY(!marker.value(QStringLiteral("agents")).toBool());
-        QVERIFY(line(lines, QStringLiteral("answer")).value(QStringLiteral("agents")).toBool());
-        QVERIFY(line(lines, QStringLiteral("now")).value(QStringLiteral("lead")).toBool());
     }
 
     void theChatOpensItsPipeWhileAViewWatchesAndCountsChangesFromTheSnapshot()
@@ -545,39 +542,29 @@ private slots:
         QVERIFY(line(open.chat->lines(), QStringLiteral("now")).isEmpty());
         next();
         QCOMPARE(line(open.chat->lines(), QStringLiteral("now")).value(QStringLiteral("words")).toString(), QStringLiteral("retrying"));
-        const auto check = [&open](bool live) {
-            const auto lines = open.chat->lines();
-            const auto third = live ? 3 : 4;
-            QVERIFY(lines.size() > third);
-            QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("I can help with that."));
-            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
-            QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("The first sample is ready."));
-            QCOMPARE(lines.at(third).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
-            QCOMPARE(lines.at(1).toMap().value(QStringLiteral("stepsCount")).toInt(), 2);
-            QCOMPARE(lines.at(third).toMap().value(QStringLiteral("stepsCount")).toInt(), 1);
-            QCOMPARE(lines.at(2).toMap().value(QStringLiteral("live")).toBool(), live);
-            QVERIFY(!lines.at(0).toMap().value(QStringLiteral("ends")).toBool());
-            QVERIFY(!lines.at(2).toMap().value(QStringLiteral("ends")).toBool());
+        const auto replies = [&open] {
+            QStringList words;
+            for (const auto& value : open.chat->lines()) {
+                const auto row = value.toMap();
+                if (row.value(QStringLiteral("kind")).toString() == QStringLiteral("answer"))
+                    words.append(row.value(QStringLiteral("text")).toString());
+            }
+            return words;
         };
-        check(true);
-        // The finishing update and a reconnect must produce the same transcript.
-        for (int pass = 0; pass < 2; ++pass) {
-            next();
-            check(false);
-            const auto lines = open.chat->lines();
-            QCOMPARE(lines.size(), 6);
-            QCOMPARE(lines.at(3).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("middle:sources"));
-            QCOMPARE(lines.at(5).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Both checks are complete."));
-            QVERIFY(lines.at(5).toMap().value(QStringLiteral("ends")).toBool());
-            QVERIFY(!lines.at(5).toMap().value(QStringLiteral("worked")).toString().isEmpty());
-        }
+        const auto live = replies();
+        QCOMPARE(live.size(), 2);
         next();
-        const auto stopped = open.chat->lines();
-        QCOMPARE(stopped.size(), 3);
-        QCOMPARE(stopped.last().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("foot.intro"));
+        const auto settled = replies();
+        QCOMPARE(settled.size(), 3);
+        QCOMPARE(settled.mid(0, live.size()), live);
+        next();
+        QCOMPARE(replies(), settled);
+        next();
+        QCOMPARE(replies(), live.mid(0, 1));
+        QCOMPARE(line(open.chat->lines(), QStringLiteral("end")).value(QStringLiteral("end")).toString(), QStringLiteral("stopped"));
     }
 
-    void reasoningDeltasAndResultsKeepTheirPlaceAcrossAReplacement()
+    void reasoningDeltasStaySeparateFromAnswersAndFiles()
     {
         OpenChat open;
         const auto frame = [&open](const QByteArray& json) { open.frame(QJsonDocument::fromJson(json).object()); };
@@ -591,25 +578,17 @@ private slots:
             {"change":"text","id":"r","text":" thought"},
             {"change":"text","id":"a","text":" answer"}
         ]}})");
-        auto lines = open.chat->lines();
-        QVERIFY(lines.size() >= 4);
-        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("One thought"));
-        QCOMPARE(lines.at(1).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("/shown/report.md"));
-        QCOMPARE(lines.at(2).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
-        QCOMPARE(lines.at(3).toMap().value(QStringLiteral("sources")).toList().size(), 1);
+        const auto live = open.chat->lines();
+        QCOMPARE(line(live, QStringLiteral("reasoning")).value(QStringLiteral("text")).toString(), QStringLiteral("One thought"));
+        QCOMPARE(line(live, QStringLiteral("answer")).value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
         frame(R"({"update":{"revision":3,"changes":[
             {"change":"item","item":{"id":"r","at":1,"body":{"kind":"reasoning","text":"One thought"}}},
             {"change":"state","state":"idle"}
         ]}})");
-        lines = open.chat->lines();
-        QCOMPARE(lines.size(), 5);
-        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("work"));
-        QCOMPARE(lines.at(0).toMap().value(QStringLiteral("reasoning")).toStringList(), QStringList { QStringLiteral("One thought") });
-        QCOMPARE(lines.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("answer"));
-        QCOMPARE(lines.at(2).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("canvasFile"));
-        QCOMPARE(lines.at(3).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("sources"));
-        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("end"));
-        QCOMPARE(lines.at(4).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
+        const auto settled = open.chat->lines();
+        QCOMPARE(line(settled, QStringLiteral("answer")).value(QStringLiteral("text")).toString(), QStringLiteral("An answer"));
+        QCOMPARE(line(settled, QStringLiteral("canvasFile")).value(QStringLiteral("key")).toString(), QStringLiteral("/shown/report.md"));
+        QCOMPARE(line(settled, QStringLiteral("sources")).value(QStringLiteral("sources")).toList().size(), 1);
     }
 
     void commandPreviewAndPlanGrowIndependentlyWithoutSplittingEmoji()

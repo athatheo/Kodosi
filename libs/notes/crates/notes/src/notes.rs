@@ -6,11 +6,11 @@ use std::{
 };
 
 use crate::{
-    body::{Body, subsequence, task, task_with_indent},
+    body::{Body, subsequence, task},
     book::{self, PAGES, PageEntry, Unit},
     contract::{
-        DayEntry, LeafState, MOST_EDIT_BYTES, MOST_EDIT_PARTS, MOST_FILE_BYTES, MOST_NAME_CHARS,
-        MOST_PAGES, Reach, ToNotes, ToView,
+        DayEntry, LeafState, MOST_CATEGORY_CHARS, MOST_EDIT_BYTES, MOST_EDIT_PARTS,
+        MOST_FILE_BYTES, MOST_NAME_CHARS, MOST_PAGES, Reach, ToNotes, ToView,
     },
     date,
     edit::{Changes, EditBase},
@@ -22,7 +22,6 @@ const MOST_UNIT_BYTES: usize = 30 * 1024;
 const MOST_FILE_UNIT_BYTES: usize = 34 * 1024;
 const MOST_BOOK_LEAF_BYTES: usize = 1024 * 1024;
 const MOST_CATEGORIES: usize = 64;
-const MOST_CATEGORY_CHARS: usize = 40;
 const MOST_PAST: usize = 96;
 const MOST_PAST_OF_LEAF: usize = 12;
 const MOST_PAST_LISTS: usize = 16;
@@ -780,54 +779,33 @@ impl Notes {
         edit: Edit,
         out: &mut Vec<ToView>,
     ) -> io::Result<()> {
-        let Some((unit, _)) = book::unit_of(leaf) else {
-            return Ok(());
-        };
         let seq = edit.seq;
         if !book::is_id(&view) || seq == 0 {
             return Ok(());
         }
-        let seen = self
-            .units
-            .get(&unit)
-            .and_then(|replica| {
-                replica
-                    .receipts
-                    .iter()
-                    .find(|r| r.view == view && r.leaf == leaf)
-            })
-            .map_or(0, |r| r.seq);
-        let now = self.body(leaf);
-        let rev = self.rev(leaf);
+        let Some(seen) = self.seen_seq(&view, leaf) else {
+            return Ok(());
+        };
         if seen >= seq && edit.epoch == self.epoch {
-            out.push(ToView::Saved {
-                to: view,
-                epoch: self.epoch.clone(),
-                leaf: leaf.to_owned(),
-                seq,
-                rev,
-                body: Some(now),
-            });
+            self.acknowledge_retry(view, leaf, seq, out);
             return Ok(());
         }
         let Some(base) = self.edit_base(&view, leaf, &edit) else {
-            out.push(ToView::Rebase {
-                to: view,
-                leaf: leaf.to_owned(),
-                seq,
-                epoch: self.epoch.clone(),
-                rev,
-                body: now,
-                seen,
-            });
+            self.push_rebase(view, leaf, seq, out);
             return Ok(());
         };
+        let now = self.body(leaf);
+        let rev = self.rev(leaf);
         let receipt = Receipt {
             leaf: leaf.to_owned(),
             view: view.clone(),
             seq,
         };
-        let Some((mine, merged)) = edit.apply(base, &now) else {
+        let prepared = edit.apply(base, &now).and_then(|(mine, merged)| {
+            let put = self.prepare_put(leaf, merged, Some(receipt.clone()))?;
+            Some((mine, put))
+        });
+        let Some((mine, prepared)) = prepared else {
             out.push(ToView::Full {
                 to: view,
                 leaf: leaf.to_owned(),
@@ -839,19 +817,7 @@ impl Notes {
             });
             return Ok(());
         };
-        let Some(prepared) = self.prepare_put(leaf, merged.clone(), Some(receipt.clone())) else {
-            out.push(ToView::Full {
-                to: view,
-                leaf: leaf.to_owned(),
-                seq,
-                epoch: self.epoch.clone(),
-                seen,
-                rev,
-                body: now,
-            });
-            return Ok(());
-        };
-        let Some(staged_files) = self.stage_reclaimed_files(&now, &merged) else {
+        let Some(staged_files) = self.stage_reclaimed_files(&now, &prepared.body) else {
             out.push(ToView::MissingFiles {
                 to: view,
                 leaf: leaf.to_owned(),
@@ -863,6 +829,7 @@ impl Notes {
             });
             return Ok(());
         };
+        let merged = prepared.body.clone();
         let restored_files = self.commit_reclaimed_files(staged_files)?;
         self.commit_put(leaf, prepared, true)?;
         for id in restored_files {
@@ -890,7 +857,6 @@ impl Notes {
                 Submitted::Revision(rev)
             },
         ));
-        // The view that made the edit learns the result from `Saved`.
         let others = self.views.iter().any(|other| *other != view);
         out.push(ToView::Saved {
             to: view,
@@ -909,33 +875,41 @@ impl Notes {
         }
         if let Some(day) = leaf.strip_prefix("day:")
             && merged != now
-            && (merged.ink.is_empty() != now.ink.is_empty()
-                || merged.files.is_empty() != now.files.is_empty()
+            && (merged.is_blank() != now.is_blank()
                 || (merged.text != now.text
-                    && (merged.is_blank() != now.is_blank()
-                        || summarize_day(day, &merged) != summarize_day(day, &now))))
+                    && summarize_day(day, &merged) != summarize_day(day, &now)))
         {
             out.push(ToView::Days { days: self.days() });
         }
         Ok(())
     }
 
-    fn seen_seq(&self, view: &str, leaf: &str) -> u32 {
-        let Some((unit, _)) = book::unit_of(leaf) else {
-            return 0;
-        };
-        self.units
-            .get(&unit)
-            .and_then(|replica| {
-                replica
-                    .receipts
-                    .iter()
-                    .find(|r| r.view == view && r.leaf == leaf)
-            })
-            .map_or(0, |r| r.seq)
+    fn seen_seq(&self, view: &str, leaf: &str) -> Option<u32> {
+        let (unit, _) = book::unit_of(leaf)?;
+        let receipt = self.units.get(&unit).and_then(|replica| {
+            replica
+                .receipts
+                .iter()
+                .find(|r| r.view == view && r.leaf == leaf)
+        });
+        Some(receipt.map_or(0, |r| r.seq))
     }
 
-    fn push_rebase(&self, to: String, leaf: &str, seq: u32, seen: u32, out: &mut Vec<ToView>) {
+    fn acknowledge_retry(&self, to: String, leaf: &str, seq: u32, out: &mut Vec<ToView>) {
+        out.push(ToView::Saved {
+            to,
+            epoch: self.epoch.clone(),
+            leaf: leaf.to_owned(),
+            seq,
+            rev: self.rev(leaf),
+            body: Some(self.body(leaf)),
+        });
+    }
+
+    fn push_rebase(&self, to: String, leaf: &str, seq: u32, out: &mut Vec<ToView>) {
+        let Some(seen) = self.seen_seq(&to, leaf) else {
+            return;
+        };
         out.push(ToView::Rebase {
             to,
             leaf: leaf.to_owned(),
@@ -959,9 +933,6 @@ impl Notes {
         part: String,
         out: &mut Vec<ToView>,
     ) -> io::Result<()> {
-        if book::unit_of(&leaf).is_none() {
-            return Ok(());
-        }
         if !book::is_id(&view)
             || seq == 0
             || total < 2
@@ -971,23 +942,18 @@ impl Notes {
         {
             return Ok(());
         }
-        let seen = self.seen_seq(&view, &leaf);
+        let Some(seen) = self.seen_seq(&view, &leaf) else {
+            return Ok(());
+        };
         if epoch != self.epoch {
             if index + 1 == total {
-                self.push_rebase(view, &leaf, seq, seen, out);
+                self.push_rebase(view, &leaf, seq, out);
             }
             return Ok(());
         }
         if seen >= seq {
             if index + 1 == total {
-                out.push(ToView::Saved {
-                    to: view,
-                    epoch: self.epoch.clone(),
-                    leaf: leaf.clone(),
-                    seq,
-                    rev: self.rev(&leaf),
-                    body: Some(self.body(&leaf)),
-                });
+                self.acknowledge_retry(view, &leaf, seq, out);
             }
             return Ok(());
         }
@@ -1011,8 +977,7 @@ impl Notes {
                 && let Some(evicted) = self.partials.remove(&oldest)
                 && !evicted.rejected
             {
-                let evicted_seen = self.seen_seq(&oldest.0, &oldest.1);
-                self.push_rebase(oldest.0, &oldest.1, evicted.seq, evicted_seen, out);
+                self.push_rebase(oldest.0, &oldest.1, evicted.seq, out);
             }
             self.partials.insert(
                 key.clone(),
@@ -1037,7 +1002,7 @@ impl Notes {
             entry.rejected = true;
             entry.bytes = 0;
             entry.parts.clear();
-            self.push_rebase(view, &leaf, seq, seen, out);
+            self.push_rebase(view, &leaf, seq, out);
             return Ok(());
         }
         if entry.bytes.saturating_add(part.len()) > MOST_EDIT_BYTES {
@@ -1063,8 +1028,7 @@ impl Notes {
             if let Some(evicted) = self.partials.remove(&victim)
                 && !evicted.rejected
             {
-                let evicted_seen = self.seen_seq(&victim.0, &victim.1);
-                self.push_rebase(victim.0, &victim.1, evicted.seq, evicted_seen, out);
+                self.push_rebase(victim.0, &victim.1, evicted.seq, out);
             }
         }
         let Some(entry) = self.partials.get_mut(&key) else {
@@ -1075,7 +1039,7 @@ impl Notes {
         if entry.parts.iter().any(Option::is_none) {
             if index + 1 == total {
                 self.partials.remove(&key);
-                self.push_rebase(view, &leaf, seq, seen, out);
+                self.push_rebase(view, &leaf, seq, out);
             }
             return Ok(());
         }
@@ -1096,27 +1060,11 @@ impl Notes {
             change,
         }) = serde_json::from_str::<ToNotes>(&assembled)
         else {
-            out.push(ToView::Rebase {
-                to: view,
-                leaf: leaf.clone(),
-                seq,
-                epoch: self.epoch.clone(),
-                rev: self.rev(&leaf),
-                body: self.body(&leaf),
-                seen,
-            });
+            self.push_rebase(view, &leaf, seq, out);
             return Ok(());
         };
         if inner_view != view || inner_leaf != leaf || inner_seq != seq || inner_epoch != epoch {
-            out.push(ToView::Rebase {
-                to: view,
-                leaf: leaf.clone(),
-                seq,
-                epoch: self.epoch.clone(),
-                rev: self.rev(&leaf),
-                body: self.body(&leaf),
-                seen,
-            });
+            self.push_rebase(view, &leaf, seq, out);
             return Ok(());
         }
         self.edit(
@@ -1526,26 +1474,21 @@ impl Notes {
             let mut path = Vec::<(usize, &str)>::new();
             let mut rest = Vec::new();
             let mut moved = false;
-            let mut in_fence = false;
-            for (index, line) in page.lines().into_iter().enumerate() {
-                if line.trim_start().starts_with("```") {
-                    in_fence = !in_fence;
-                }
-                let Some((indent, done, words)) = task_with_indent(line).filter(|_| !in_fence)
-                else {
+            for (index, (line, task)) in page.task_lines().enumerate() {
+                let Some(task) = task else {
                     path.clear();
                     rest.push(line);
                     continue;
                 };
-                let depth = indent.len() + indent.matches('\t').count();
+                let depth = task.indent.len() + task.indent.matches('\t').count();
                 while path.last().is_some_and(|(level, _)| *level >= depth) {
                     path.pop();
                 }
                 let parent = kept.get(&path).copied();
-                path.push((depth, words));
+                path.push((depth, task.words));
                 if day == today {
                     kept.insert(path.clone(), index);
-                } else if done {
+                } else if task.done {
                     rest.push(line);
                 } else {
                     moved = true;
@@ -1680,9 +1623,7 @@ fn strip_markdown_prefix(line: &str) -> &str {
     {
         s = rest.trim();
     } else if let Some(rest) = s
-        .strip_prefix("[ ] ")
-        .or_else(|| s.strip_prefix("[x] "))
-        .or_else(|| s.strip_prefix("- "))
+        .strip_prefix("- ")
         .or_else(|| s.strip_prefix("* "))
         .or_else(|| s.strip_prefix("> "))
     {
@@ -1695,16 +1636,17 @@ fn summarize_day(day: &str, body: &Body) -> DayEntry {
     let mut title = String::new();
     let mut preview = String::new();
     let mut open_tasks = 0u32;
-    for raw in body.lines() {
-        if let Some((done, _)) = task(raw)
-            && !done
-        {
+    for (raw, task) in body.task_lines() {
+        if task.as_ref().is_some_and(|task| !task.done) {
             open_tasks += 1;
+        }
+        if !preview.is_empty() {
+            continue;
         }
         if crate::body::drawing(raw).is_some() || crate::body::attachment(raw).is_some() {
             continue;
         }
-        let clean = strip_markdown_prefix(raw);
+        let clean = task.map_or_else(|| strip_markdown_prefix(raw), |task| task.words.trim());
         if clean.is_empty() || clean == "---" || clean.starts_with("```") {
             continue;
         }
@@ -1719,8 +1661,6 @@ fn summarize_day(day: &str, body: &Body) -> DayEntry {
         title,
         preview,
         open_tasks,
-        has_ink: !body.ink.is_empty(),
-        has_files: !body.files.is_empty(),
     }
 }
 
@@ -1759,12 +1699,7 @@ mod tests {
     }
 
     fn edit(notes: &mut Notes, view: &str, leaf: &str, base: u32, text: &str) -> Vec<ToView> {
-        let unit = book::unit_of(leaf).unwrap().0;
-        let seq = notes
-            .units
-            .get(&unit)
-            .and_then(|r| r.receipts.iter().find(|r| r.view == view && r.leaf == leaf))
-            .map_or(1, |r| r.seq + 1);
+        let seq = notes.seen_seq(view, leaf).unwrap() + 1;
         let message = ToNotes::Edit {
             view: view.to_owned(),
             leaf: leaf.to_owned(),
@@ -3271,23 +3206,37 @@ mod tests {
     }
 
     #[test]
-    fn rollover_ignores_tasks_inside_todays_code_fence() {
+    fn rollover_and_calendar_ignore_fenced_tasks() {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "v", "2026-11-27");
-        edit(&mut notes, "v", "day:2026-11-27", 1, "[ ] Rotate keys");
+        let yesterday = "day:2026-11-27";
+        let today = "day:2026-11-28";
+        let example = "```md\n```text\n[ ] Example\n  ```";
+        let draft = "```md\n[ ] Rotate keys\n```\n```unfinished\n[ ] Publish";
         edit(
             &mut notes,
             "v",
-            "day:2026-11-28",
+            yesterday,
             1,
-            "Notes\n```md\n[ ] Rotate keys\n```",
+            &format!("{example}\n[ ] Rotate keys"),
         );
-        open(&mut notes, "v", "2026-11-28");
-        assert_eq!(text(&notes, "day:2026-11-27"), "");
+        edit(&mut notes, "v", today, 1, &format!("Notes\n{draft}"));
+        let opened = open(&mut notes, "v", "2026-11-28");
+        let ToView::Book { days, .. } = &opened[0] else {
+            panic!()
+        };
+        assert_eq!(text(&notes, yesterday), example);
         assert_eq!(
-            text(&notes, "day:2026-11-28"),
-            "Notes\n[ ] Rotate keys\n```md\n[ ] Rotate keys\n```"
+            text(&notes, today),
+            format!("Notes\n[ ] Rotate keys\n{draft}")
+        );
+        assert_eq!(
+            days.iter()
+                .find(|d| d.day == "2026-11-28")
+                .unwrap()
+                .open_tasks,
+            2
         );
     }
 

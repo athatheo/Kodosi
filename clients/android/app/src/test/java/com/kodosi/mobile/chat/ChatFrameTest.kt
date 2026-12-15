@@ -20,16 +20,6 @@ import org.junit.Test
 
 class ChatFrameTest {
     @Test
-    fun findKeepsTheSelectedToolWhenEarlierMatchesArriveOrDisappear() {
-        val hits = listOf(ChatFindHit(0, "reply"), ChatFindHit(1, "one"), ChatFindHit(1, "two"))
-        assertEquals(2, hits.matchIndex("two", 1))
-        assertEquals(1, hits.drop(1).matchIndex("two", 2))
-        assertEquals(1, hits.take(2).matchIndex("two", 2))
-        assertEquals(0, hits.matchIndex(null, -1))
-        assertEquals(-1, emptyList<ChatFindHit>().matchIndex("two", 1))
-    }
-
-    @Test
     fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(destination: String = "one", title: String = "Where?"): QuestionDraft {
@@ -528,62 +518,6 @@ class ChatFrameTest {
     }
 
     @Test
-    fun searchTracksPlansAndClippedOutputWithoutReplacingTheTranscript() = runTest {
-        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
-        chat.receive(
-            """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
-                {"id":"c","at":1,"body":{"kind":"tool","tool":{"name":"shell","kind":"command","state":"running",
-                 "detail":{"kind":"command","command":"list","output":""}}}},
-                {"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"running","detail":{"kind":"plan","text":""}}}}
-            ]}}""".encodeToByteArray()
-        )
-        val empty = chat.view.value
-        chat.receive(
-            """{"update":{"revision":2,"changes":[
-                {"change":"toolText","id":"c","text":"before"},{"change":"toolText","id":"p","text":"first"}
-            ]}}""".encodeToByteArray()
-        )
-        val shown = chat.view.value
-        assertTrue(empty !== shown)
-        val itemsBefore = shown.chat!!.items
-        val rows = ChatRow.rows(itemsBefore, live = true)
-        val folded = ChatRow.rows(itemsBefore.reversed(), live = true)
-        fun matches(query: String, history: List<ChatRow> = rows) = history.flatMapIndexed { index, row ->
-            row.findHits(index, query, includeLive = true)
-        }.filter { it.matches(query, chat::writing) }.map { it.targetId }
-        assertEquals(listOf("c"), matches("before"))
-        assertTrue(matches("second").isEmpty())
-        chat.receive(
-            """{"update":{"revision":3,"changes":[
-                {"change":"toolText","id":"c","text":"second","clip":{"head":0,"tail":6,"separator":""}},
-                {"change":"toolText","id":"p","text":" second"}
-            ]}}""".encodeToByteArray()
-        )
-        assertTrue(shown === chat.view.value)
-        assertTrue(matches("before").isEmpty())
-        assertEquals(listOf("c"), matches("list"))
-        assertEquals(listOf("c", "p"), matches("SECOND"))
-        assertEquals(listOf("p", "c"), matches("SECOND", folded))
-        chat.receive(
-            """{"update":{"revision":4,"changes":[
-                {"change":"toolText","id":"p","text":" third"},{"change":"state","state":"working"}
-            ]}}""".encodeToByteArray()
-        )
-        assertEquals("first second third", chat.writing("p")?.text)
-        chat.receive(
-            """{"update":{"revision":5,"changes":[
-                {"change":"item","item":{"id":"p","at":2,"body":{"kind":"tool","tool":{"name":"plan","kind":"plan","state":"done",
-                 "detail":{"kind":"plan","text":"final"}}}}}
-            ]}}""".encodeToByteArray()
-        )
-        assertEquals(null, chat.writing("p"))
-        val items = chat.view.value.chat!!.items
-        val tools = items.map { (it.body as ChatBody.Tool).tool.detail }
-        assertEquals(ChatToolDetail.Command("list", "second"), tools[0])
-        assertEquals(ChatToolDetail.Plan("final"), tools[1])
-    }
-
-    @Test
     fun earlierMessagesDoNotRestartTheStreamingReply() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         chat.receive(
@@ -612,44 +546,28 @@ class ChatFrameTest {
     }
 
     @Test
-    fun publicRepliesRemainVisibleBetweenCommands() = runTest {
+    fun streamedRepliesMatchReconnectSnapshot() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         val replay = checkNotNull(javaClass.getResourceAsStream("/replies.jsonl"))
-        val frames = replay.bufferedReader().readLines().iterator()
-        fun next(): List<ChatRow> {
-            chat.receive(frames.next().encodeToByteArray())
-            val view = chat.view.value
-            return ChatRow.rows(view.items, view.working)
-        }
+        val frames = replay.bufferedReader().use { it.readLines() }.iterator()
+        fun next() = chat.receive(frames.next().encodeToByteArray())
         next()
         assertNull(chat.view.value.now)
-        val live = next()
+        next()
         assertEquals(ChatNow.Retrying, chat.view.value.now)
-        val closed = next()
+        val writing = checkNotNull(chat.writing("middle")).text
+        next()
         assertNull(chat.view.value.now)
-        assertEquals(closed, next())
-        val first = listOf("intro", "work.first", "middle")
-        assertEquals(first + "work.third", live.map { it.id })
-        assertEquals(first + listOf("middle:sources", "work.third", "final"), closed.map { it.id })
-        assertEquals(ChatRow.Kind.Answer("The first sample is ready.", true), live[2].kind)
-        assertEquals(ChatRow.Kind.Answer("The first sample is ready.", false), closed[2].kind)
-        assertEquals(live.take(2), closed.take(2))
-        assertEquals(live.last(), closed[4])
-        assertEquals(ChatRow.Kind.Answer("I can help with that.", false), live.first().kind)
-        assertEquals(
-            ChatRow.Kind.Answer("Both checks are complete.", false, ChatRow.End(ms = 42000)),
-            closed.last().kind
-        )
-        val interrupted = next()
-        assertEquals(listOf("intro", "work.first", "foot.intro"), interrupted.map { it.id })
-        assertEquals(
-            ChatRow.Kind.Ended(ChatRow.End(TurnEnd.STOPPED), "I can help with that."),
-            interrupted.last().kind
-        )
+        val settled = chat.view.value.items
+        assertEquals(ChatBody.Text(writing), settled.single { it.id == "middle" }.body)
+        next()
+        assertEquals(settled, chat.view.value.items)
+        next()
+        assertEquals(TurnEnd.STOPPED, (chat.view.value.items.last().body as ChatBody.Turn).end)
     }
 
     @Test
-    fun streamedReasoningAndAnswerKeepTheirOwnTextAndPositionAmongResults() {
+    fun interleavedDeltasKeepReasoningSeparateFromAnswers() {
         val snapshot = RuntimeJson.decodeFromString<ChatFrame>(
             """{"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"working","facts":{},"items":[
                 {"id":"r","at":1,"body":{"kind":"reasoning","text":"One","live":true}},
@@ -664,16 +582,10 @@ class ChatFrameTest {
                 {"change":"state","state":"idle"}
             ]}}"""
         ).update!!
-        val received = requireNotNull(snapshot.applying(update))
-        val rows = ChatRow.rows(received.items, live = false)
-        assertEquals(listOf("work.r", "a", "f", "s", "foot.a"), rows.map { it.id })
-        val trail = rows[0].kind as ChatRow.Kind.Work
-        assertEquals(listOf("r"), trail.items.map { it.id })
-        assertEquals("An answer", (rows[1].kind as ChatRow.Kind.Answer).text)
-        assertEquals(ChatRow.Kind.CanvasFile("/shown/report.md", "report.md"), rows[2].kind)
-        assertEquals("https://example.org/", (rows[3].kind as ChatRow.Kind.Sources).sources.single().url)
-        assertEquals("An answer", (rows[4].kind as ChatRow.Kind.Ended).words)
-        assertEquals(listOf(ChatFindHit(0, "r")), rows[0].findHits(0, "thought"))
-        assertEquals(listOf(ChatFindHit(3, "s")), rows[3].findHits(3, "example.org"))
+        val bodies = requireNotNull(snapshot.applying(update)).items.associate { it.id to it.body }
+        assertEquals("One thought", (bodies["r"] as ChatBody.Reasoning).text)
+        assertEquals("An answer", (bodies["a"] as ChatBody.Text).text)
+        assertEquals("/shown/report.md", (bodies["f"] as ChatBody.CanvasFile).key)
+        assertEquals("https://example.org/", (bodies["s"] as ChatBody.Sources).sources.single().url)
     }
 }

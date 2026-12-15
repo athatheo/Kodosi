@@ -270,10 +270,6 @@ export class Toolbox {
     return this.activeShape;
   }
 
-  get paper(): PaperKind {
-    return this.activePaper;
-  }
-
   get pen(): Nib {
     const drawing = this.drawing();
     const choice =
@@ -298,10 +294,6 @@ export class Toolbox {
       if (p.matches(":popover-open")) p.hidePopover();
     }
     this.root.hidden = true;
-  }
-
-  get shown(): boolean {
-    return !this.root.hidden;
   }
 
   history(undo: boolean, redo: boolean): void {

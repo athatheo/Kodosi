@@ -33,7 +33,7 @@ use crate::{
     },
 };
 #[cfg(feature = "host")]
-use crate::{network::LocalPublication, terminal::TerminalSession};
+use crate::{chat::relay, network::LocalPublication, terminal::TerminalSession};
 
 mod attention;
 #[cfg(feature = "host")]
@@ -3086,12 +3086,12 @@ impl Runtime {
                 .unwrap_or("Someone")
                 .to_owned();
             let sender = match message["agent"].as_str() {
-                Some(agent) => messages::Sender::Agent {
+                Some(agent) => relay::Sender::Agent {
                     person,
                     agent: agent.to_owned(),
                     terminal: from.and_then(|terminal| self.place(terminal)),
                 },
-                None => messages::Sender::Person(person),
+                None => relay::Sender::Person(person),
             };
             let author = message["authorId"].as_str().unwrap_or_default();
             for terminal in targets {
@@ -3118,7 +3118,7 @@ impl Runtime {
                 .clone()
                 .or_else(|| self.project_name(id))
                 .unwrap_or_else(|| "project".to_owned());
-            let mention = messages::Mention {
+            let mention = relay::Mention {
                 project: name,
                 project_id: project,
                 from,
@@ -3169,13 +3169,13 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn place(&self, id: Uuid) -> Option<messages::Place> {
+    fn place(&self, id: Uuid) -> Option<relay::Place> {
         let entry = self
             .local
             .get(&id)
             .map(|local| &local.entry)
             .or_else(|| self.remotes.get(&id))?;
-        Some(messages::Place {
+        Some(relay::Place {
             name: entry.name.clone(),
             folder: entry.working_dir.clone(),
         })
@@ -3206,7 +3206,7 @@ impl Runtime {
                     agent: agent.name().to_owned(),
                     place,
                 };
-                Some((!here, messages::peer(shown, agent)))
+                Some((!here, crate::chat::Peer::new(shown, agent)))
             })
             .collect::<Vec<_>>();
         peers.sort_by_cached_key(|(away, peer)| (*away, peer.shown.name.to_lowercase()));
@@ -3215,22 +3215,22 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn sender(&self, from: Option<Uuid>, agent: Option<&str>) -> messages::Sender {
+    fn sender(&self, from: Option<Uuid>, agent: Option<&str>) -> relay::Sender {
         let person = self
             .person
             .clone()
-            .unwrap_or_else(|| "the person".to_owned());
+            .unwrap_or_else(|| relay::LOCAL_PERSON.to_owned());
         let agent = agent.map(str::to_owned).or_else(|| {
             let program = self.local.get(&from?)?.entry.program.as_deref()?;
             crate::agents::Agent::named(program).map(|agent| agent.label().to_owned())
         });
         match agent {
-            Some(agent) => messages::Sender::Agent {
+            Some(agent) => relay::Sender::Agent {
                 person,
                 agent,
                 terminal: from.and_then(|id| self.place(id)),
             },
-            None => messages::Sender::Person(person),
+            None => relay::Sender::Person(person),
         }
     }
 
@@ -3281,10 +3281,9 @@ impl Runtime {
                 .as_deref()
                 .and_then(|id| Uuid::parse_str(id).ok());
             waiting.retain(|mention| Some(mention.project_id) == project);
-            let Some(first) = waiting.first() else {
+            let Some(line) = relay::mention_line(&waiting) else {
                 continue;
             };
-            let line = messages::mention_line(&first.project, &waiting);
             let terminal = TerminalTarget::Local(local.terminal.clone());
             let delivery = terminal.type_line(line, true);
             self.mentions.telling.insert(id, waiting);

@@ -2,7 +2,7 @@ import type { Color, FileMeta, Ink, Paper, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
 import type { LoadedFile } from "./book";
-import { splice, type TextStep } from "./changes";
+import { sameFiles, splice, type TextStep } from "./changes";
 import { arrange, button, composingKey, iconButton, make } from "./dom";
 import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
 import {
@@ -62,7 +62,6 @@ interface Hooks {
   saveFile(id: string, meta: FileMeta): void;
   showFile?: ((path: string) => void) | undefined;
   attachFiles(files: readonly File[]): void;
-  pasteClipboardImage?: (() => void) | undefined;
   linkClicked(url: string): void;
   selectionChanged(): void;
   typed(): void;
@@ -102,23 +101,6 @@ const MOST_UNDO = 200;
 const TYPING_PAUSE = 800;
 const BLANK: Line = { kind: "text", text: "" };
 const INLINE_SYNTAX = /(\*\*|~~|`|\*[^*\s]|https?:\/\/|\[[^\]]+\]\(http)/;
-
-function sameFiles(one: Files, other: Files): boolean {
-  const keys = Object.keys(one);
-  if (keys.length !== Object.keys(other).length) return false;
-  return keys.every((k) => {
-    const a = one[k];
-    const b = other[k];
-    return (
-      a &&
-      b &&
-      a.name === b.name &&
-      a.mime === b.mime &&
-      a.size === b.size &&
-      a.localPath === b.localPath
-    );
-  });
-}
 
 function alike(one: Page, other: Page): boolean {
   return (
@@ -167,41 +149,25 @@ function tidy(element: HTMLElement): boolean {
   return only instanceof HTMLElement && only.tagName === "BR";
 }
 
+function referenced<T>(
+  lines: readonly Line[],
+  kind: "ink" | "file",
+  entries: Readonly<Record<string, T>>,
+) {
+  const ids = Object.keys(entries);
+  if (!ids.length) return entries;
+  const shown = new Set<string>();
+  for (const line of lines) if (line.kind === kind) shown.add(line.text);
+  if (ids.every((id) => shown.has(id))) return entries;
+  return Object.fromEntries(Object.entries(entries).filter(([id]) => shown.has(id)));
+}
+
 export function canonicalPage(lines: readonly Line[], inks: Inks, files: Files): Page {
-  const safeLines = lines.length ? lines : [BLANK];
-  let nextInks = inks;
-  const inkKeys = Object.keys(inks);
-  if (inkKeys.length) {
-    const shownInk = new Set<string>();
-    for (const line of safeLines) {
-      if (line.kind === "ink") shownInk.add(line.text);
-    }
-    if (inkKeys.some((id) => !shownInk.has(id))) {
-      const pruned: Record<string, Ink> = {};
-      for (const id of inkKeys) {
-        const ink = inks[id];
-        if (ink && shownInk.has(id)) pruned[id] = ink;
-      }
-      nextInks = pruned;
-    }
-  }
-  let nextFiles = files;
-  const fileKeys = Object.keys(files);
-  if (fileKeys.length) {
-    const shownFiles = new Set<string>();
-    for (const line of safeLines) {
-      if (line.kind === "file") shownFiles.add(line.text);
-    }
-    if (fileKeys.some((id) => !shownFiles.has(id))) {
-      const pruned: Record<string, FileMeta> = {};
-      for (const id of fileKeys) {
-        const file = files[id];
-        if (file && shownFiles.has(id)) pruned[id] = file;
-      }
-      nextFiles = pruned;
-    }
-  }
-  return { lines: safeLines, inks: nextInks, files: nextFiles };
+  return {
+    lines: lines.length ? lines : [BLANK],
+    inks: referenced(lines, "ink", inks),
+    files: referenced(lines, "file", files),
+  };
 }
 
 export class Editor {
@@ -248,7 +214,6 @@ export class Editor {
     this.root.addEventListener("beforeinput", (event) => this.before(event));
     this.root.addEventListener("input", (event) => this.onInput(event));
     this.root.addEventListener("keydown", (event) => this.key(event));
-    this.root.addEventListener("paste", (event) => this.onPaste(event));
     this.root.addEventListener("compositionstart", () => {
       this.composing = true;
       this.remember();
@@ -308,14 +273,12 @@ export class Editor {
     if (writable === this.editable) return;
     this.editable = writable;
     if (!writable) this.chosen = undefined;
-    // Only text runs and drawing elements survive a render.
     for (const run of this.root.querySelectorAll<HTMLElement>(":scope > .text")) {
       run.contentEditable = String(writable);
     }
     for (const button of this.root.querySelectorAll<HTMLElement>(".ink-grow")) {
       button.hidden = !writable;
     }
-    // End any pen gesture and refresh controls even if the page is unchanged.
     this.render();
   }
 
@@ -1435,37 +1398,6 @@ export class Editor {
     if (focus && caret)
       this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
     this.hooks.changed();
-  }
-
-  private onPaste(event: ClipboardEvent): void {
-    if (!this.editable) return;
-    const files: File[] = [];
-    const seen = new Set<string>();
-    const add = (file: File | null) => {
-      if (!file) return;
-      const key = `${file.name}:${file.size}:${file.type}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      files.push(file);
-    };
-    if (event.clipboardData?.files?.length) {
-      for (const f of event.clipboardData.files) add(f);
-    }
-    if (event.clipboardData?.items?.length) {
-      for (const item of event.clipboardData.items) {
-        if (item.kind === "file") add(item.getAsFile());
-      }
-    }
-    if (files.length) {
-      event.preventDefault();
-      this.hooks.attachFiles(files);
-      return;
-    }
-    const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!text && this.hooks.pasteClipboardImage) {
-      event.preventDefault();
-      this.hooks.pasteClipboardImage();
-    }
   }
 
   private onInput(event: Event): void {

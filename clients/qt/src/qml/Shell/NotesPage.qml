@@ -81,12 +81,10 @@ WebEngineView {
     settings.screenCaptureEnabled: false
     settings.webRTCPublicInterfacesOnly: true
 
-    // A session takes words from Notes only while it shows the chat of an agent that the person owns and controls.
     function target(session: var): string {
-        const chats = session.shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected");
         const program = session.program || "";
-        return chats && session.canControl && session.isOwner && !session.dosi && (session.face || "").length > 0
-            && program.length > 0 && Models.DesktopSettings.agentOf(program) !== "shell"
+        return session.canControl && session.isOwner && !session.dosi && session.shownFace === "chat"
+            && (session.face || "").length > 0 && Models.DesktopSettings.agentOf(program) !== "shell"
             ? `chat:${session.id}:${session.incarnationId}:${program}` : "";
     }
 
@@ -160,8 +158,12 @@ WebEngineView {
         }
         function send(request: string, target: string, text: string, now: bool): void {
             const words = text.trim();
+            if (!target || words.length === 0) {
+                bridge.sendAnswered(request, false);
+                return;
+            }
             if (target === "dosi") {
-                const there = words.length > 0 && root.targets.some(entry => entry.id === target);
+                const there = root.targets.some(entry => entry.id === target);
                 if (there && now) {
                     Models.Dosi.send(words);
                 } else if (there) {
@@ -172,7 +174,7 @@ WebEngineView {
                 return;
             }
             const session = Models.Sessions.listedSessions.find(entry => root.target(entry) === target);
-            if (!session || words.length === 0) {
+            if (!session) {
                 bridge.sendAnswered(request, false);
                 return;
             }

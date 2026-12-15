@@ -1,6 +1,7 @@
 import type { DayEntry, PageEntry } from "@notes/contract";
 import { say } from "@notes/words";
 import { samePage } from "./book";
+import { categoryForm } from "./category";
 import {
   bucketLabel,
   type DateRange,
@@ -58,7 +59,6 @@ export interface SidebarFilter {
 }
 
 interface Hooks {
-  canImport: boolean;
   modeChanged(mode: RailMode): void;
   picked(leaf: string): void;
   created(category: string): void;
@@ -328,8 +328,7 @@ export class Sidebar {
     this.mobileNewBtn.addEventListener("click", () => this.hooks.created(this.activeCategory));
 
     const footRight = make("div", "rail-foot-right");
-    if (hooks.canImport) footRight.append(this.importBtn);
-    footRight.append(this.mobileNewBtn);
+    footRight.append(this.importBtn, this.mobileNewBtn);
     notesFoot.append(footLeft, footRight);
 
     this.notesPane.append(this.actionRow, this.searchRow, this.activeChips, this.list, notesFoot);
@@ -343,13 +342,13 @@ export class Sidebar {
     this.root.append(this.headRow, this.notesPane, this.calPane);
 
     this.root.addEventListener("dragenter", (event) => {
-      if (!hooks.canImport || !event.dataTransfer?.types.includes("Files")) return;
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
       this.dragDepth += 1;
       this.root.classList.add("drop-target");
     });
     this.root.addEventListener("dragover", (event) => {
-      if (!hooks.canImport || !event.dataTransfer?.types.includes("Files")) return;
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
     });
     this.root.addEventListener("dragleave", () => {
@@ -359,7 +358,6 @@ export class Sidebar {
     this.root.addEventListener("drop", (event) => {
       this.dragDepth = 0;
       this.root.classList.remove("drop-target");
-      if (!hooks.canImport) return;
       const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
       const mdFiles = files.filter(
         (f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type.startsWith("text/"),
@@ -618,33 +616,13 @@ export class Sidebar {
     if (this.allCategories.length > 0 && this.uncategorizedCount > 0) {
       addRow(say("Uncategorized"), UNCATEGORIZED, this.uncategorizedCount, false);
     }
-    parts.push(list);
-
-    const form = make("div", "cat-add-row");
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "cat-add-input";
-    input.placeholder = say("New category…");
-    input.maxLength = 40;
-    const submit = () => {
-      const clean = input.value.trim();
-      if (!clean) return;
-      this.hooks.addCategory(clean);
-      this.filter.category = clean;
+    const form = categoryForm((name) => {
+      this.hooks.addCategory(name);
+      this.filter.category = name;
       this.categoryPopover.hidePopover();
       if (this.lastData) this.draw(this.lastData);
-    };
-    input.addEventListener("keydown", (event) => {
-      if (composingKey(event)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        submit();
-      }
     });
-    const addBtn = button("cat-add-submit", say("Add"));
-    addBtn.addEventListener("click", submit);
-    form.append(input, addBtn);
-    parts.push(make("hr", "rule"), form);
+    parts.push(list, make("hr", "rule"), form);
 
     this.categoryPopover.replaceChildren(...parts);
   }
@@ -944,8 +922,6 @@ export class Sidebar {
     return row.root;
   }
 
-  /* ── Dedicated Calendar Pane (Never Mixed with Notes) ──────────────────── */
-
   private drawCalendarPane(data: SidebarData): void {
     const selectedDay = data.activeLeaf.startsWith("day:") ? data.activeLeaf.slice(4) : data.today;
 
@@ -974,8 +950,7 @@ export class Sidebar {
     for (const d of data.days) {
       writtenDays.set(d.day, { title: d.title, preview: d.preview, openTasks: d.openTasks });
     }
-    const todayLive = data.bodyOf(`day:${data.today}`);
-    if (todayLive.text.trim() || todayLive.hasInk || todayLive.hasFiles) {
+    if (todayBody.text.trim() || todayBody.hasInk || todayBody.hasFiles) {
       writtenDays.set(data.today, {
         title: todayPreview.title,
         preview: todayPreview.summary,

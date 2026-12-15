@@ -5,9 +5,7 @@ use std::{
 
 use super::conversation::clip;
 
-/// The skills that come with Kodosi. Each start of the agent writes them again, so a person's own
-/// version of one needs another name.
-const READY_SKILLS: [(&str, &str); 10] = [
+const READY_SKILLS: &[(&str, &str)] = &[
     ("kodosi", crate::agents::SKILL),
     ("kodosi-canvas", crate::agents::CANVAS_SKILL),
     ("kodosi-documents", crate::agents::DOCUMENTS_SKILL),
@@ -37,16 +35,14 @@ const READY_SKILLS: [(&str, &str); 10] = [
 const MAX_SKILLS: usize = 60;
 const MAX_HEADER_BYTES: u64 = 64 * 1024;
 const MAX_DESCRIPTION_BYTES: usize = 240;
-/// Cap each user-authored section and the combined provider argv so built-in rules and limits stay
-/// intact within OS command-line limits (including Windows's 32 KiB CreateProcess cap).
+// Leave room for built-in instructions and the rest of the Windows command line.
 const MAX_INLINE_SECTION_BYTES: usize = 8 * 1024;
 const MAX_SYSTEM_PROMPT_BYTES: usize = 24 * 1024;
-const LEGACY_AGENTS_MARKER: &str = "# Kodosi CLI reference for Dosi";
 
-pub(super) const BUILTIN: &str = include_str!("../../skills/kodosi-dosi/BUILTIN.md");
+const BUILTIN: &str = include_str!("../../skills/kodosi-dosi/BUILTIN.md");
 pub(super) const DEFAULT_SOUL: &str = include_str!("../../skills/kodosi-dosi/SOUL.md");
 pub(super) const DEFAULT_MEMORY: &str = "# Memory\n";
-pub(super) const DEFAULT_AGENTS: &str = include_str!("../../skills/kodosi-dosi/AGENTS.md");
+const DEFAULT_AGENTS: &str = include_str!("../../skills/kodosi-dosi/AGENTS.md");
 pub(crate) const SKILL: &str = include_str!("../../skills/kodosi-dosi/SKILL.md");
 pub(super) const SOUL_FILE: &str = "SOUL.md";
 pub(super) const MEMORY_FILE: &str = "MEMORY.md";
@@ -114,7 +110,6 @@ fn description(path: &Path) -> Option<String> {
     (!words.is_empty()).then_some(words)
 }
 
-/// The skills in Dosi's folder that say what they are for, as a section of its instructions.
 pub(super) fn skills(folder: &Path) -> String {
     let mut paths = std::fs::read_dir(folder.join("skills"))
         .into_iter()
@@ -142,12 +137,7 @@ pub(super) fn skills(folder: &Path) -> String {
     )
 }
 
-/// Assembles the always-on non-file system/developer prompt injected directly into the provider.
-pub(super) fn system_prompt(folder: &Path, soul: &str, memory: &str) -> String {
-    system_prompt_with_skills(soul, memory, &skills(folder))
-}
-
-pub(super) fn system_prompt_with_skills(soul: &str, memory: &str, skills: &str) -> String {
+pub(super) fn system_prompt(soul: &str, memory: &str, skills: &str) -> String {
     let mut parts = Vec::new();
     let soul = inline_section(soul, SOUL_FILE);
     if !soul.is_empty() {
@@ -189,7 +179,7 @@ pub(super) fn prepare(
     for place in ["notes", "skills", "tools"] {
         kodosi_os::fs::create_private_dir(&folder.join(place))?;
     }
-    for (name, skill) in READY_SKILLS {
+    for &(name, skill) in READY_SKILLS {
         let place = folder.join("skills").join(name);
         kodosi_os::fs::create_private_dir(&place)?;
         write_if_changed(&place.join("SKILL.md"), skill)?;
@@ -198,20 +188,18 @@ pub(super) fn prepare(
     kodosi_os::fs::create_private_dir(&canvas_assets)?;
     write_if_changed(&canvas_assets.join("page.html"), crate::agents::PAGE)?;
 
-    let watching = folder.join("watching.md");
-    if !watching.exists() {
-        kodosi_os::fs::write_private(&watching, b"")?;
-    }
-    let agents = folder.join("AGENTS.md");
-    let legacy_agents = std::fs::read_to_string(&agents)
-        .ok()
-        .is_some_and(|current| current.contains(LEGACY_AGENTS_MARKER));
-    if !agents.exists() || legacy_agents {
-        kodosi_os::fs::write_private(&agents, DEFAULT_AGENTS.as_bytes())?;
-    }
-    let claude = folder.join("CLAUDE.md");
-    if !claude.exists() {
-        kodosi_os::fs::write_private(&claude, b"@AGENTS.md\n")?;
+    for (name, initial) in [
+        ("watching.md", ""),
+        ("AGENTS.md", DEFAULT_AGENTS),
+        ("CLAUDE.md", "@AGENTS.md\n"),
+    ] {
+        let path = folder.join(name);
+        if !path.try_exists()?
+            && let Err(error) = kodosi_os::fs::write_private_new(&path, initial.as_bytes())
+            && error.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return Err(error);
+        }
     }
     if let Some(soul) = soul {
         write_if_changed(&folder.join(SOUL_FILE), soul)?;

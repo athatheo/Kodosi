@@ -2,8 +2,8 @@ import KodosiBridge
 import KodosiLinks
 import SwiftUI
 
-public struct DosiRow: Identifiable, Equatable {
-    public enum Kind: Equatable {
+private struct DosiRow: Identifiable, Equatable {
+    enum Kind: Equatable {
         case divider(String)
         case item(DosiItem)
         case work([DosiItem])
@@ -11,9 +11,9 @@ public struct DosiRow: Identifiable, Equatable {
         case footer(text: String, itemId: String)
     }
 
-    public let id: String
-    public let kind: Kind
-    public let startsTurn: Bool
+    let id: String
+    let kind: Kind
+    let startsTurn: Bool
 
     var computer: String? {
         switch kind {
@@ -22,16 +22,6 @@ public struct DosiRow: Identifiable, Equatable {
         case let .work(items): items.first?.computer
         case let .file(item, _, _): item.computer
         }
-    }
-
-    @MainActor static func visible(_ items: [DosiItem], in dosi: DosiStore, live: String? = nil) -> [DosiRow] {
-        rows(items, live: live, canvasFile: { item in
-            guard case let .tool(tool) = item.body, tool.action == .show, tool.target?.kind == .file,
-                  let owner = dosi.canvas(showing: tool, on: item.computer),
-                  case let .item(file)? = owner.canvas?.shown(by: tool, in: owner.workingDir)
-            else { return nil }
-            return (owner.id, file.key, file.name)
-        })
     }
 
     func matches(_ query: String) -> [ChatFindHit] {
@@ -62,13 +52,19 @@ public struct DosiRow: Identifiable, Equatable {
         return words.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
-    public static func rows(
-        _ items: [DosiItem],
-        live: String? = nil,
-        canvasFile: (DosiItem) -> (canvasId: String, key: String, name: String)? = { _ in nil },
-        now: Date = .now,
-        calendar: Calendar = .current,
-    ) -> [DosiRow] {
+    @MainActor static func visible(in dosi: DosiStore) -> [DosiRow] {
+        let items = dosi.items
+        let live = dosi.busy ? items.last?.turn : nil
+        let now = Date.now
+        let calendar = Calendar.current
+        func canvasFile(_ item: DosiItem) -> (canvasId: String, key: String, name: String)? {
+            guard case let .tool(tool) = item.body, tool.action == .show, tool.target?.kind == .file,
+                  let owner = dosi.canvas(showing: tool, on: item.computer),
+                  case let .item(file)? = owner.canvas?.shown(by: tool, in: owner.workingDir)
+            else { return nil }
+            return (owner.id, file.key, file.name)
+        }
+
         struct FileKey: Hashable { let canvas: String; let key: String }
         var result: [DosiRow] = []
         var files: [FileKey: Int] = [:]
@@ -249,7 +245,7 @@ public struct DosiRow: Identifiable, Equatable {
         return result
     }
 
-    static func label(_ date: Date, now: Date, calendar: Calendar) -> String {
+    private static func label(_ date: Date, now: Date, calendar: Calendar) -> String {
         if calendar.isDate(date, inSameDayAs: now) {
             let hour = calendar.component(.hour, from: date)
             if hour < 12 {
@@ -309,7 +305,7 @@ public struct DosiThread: View {
     public var body: some View {
         let items = place.dosi.items
         let live = place.dosi.busy ? items.last?.turn : nil
-        let rows = DosiRow.visible(items, in: place.dosi, live: live)
+        let rows = DosiRow.visible(in: place.dosi)
         let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
         let hit = ChatFindSelection(hits, query: query, keeping: match)?.hit
         let person = items.last {
@@ -352,8 +348,7 @@ public struct DosiThread: View {
                                     let anchor = first.id
                                     Task {
                                         try? await place.dosi.loadEarlier()
-                                        let currentLive = place.dosi.busy ? place.dosi.items.last?.turn : nil
-                                        let target = DosiRow.visible(place.dosi.items, in: place.dosi, live: currentLive).first { row in
+                                        let target = DosiRow.visible(in: place.dosi).first { row in
                                             switch row.kind {
                                             case .divider, .footer: false
                                             case let .item(item): item.id == anchor
@@ -471,7 +466,7 @@ public struct DosiThread: View {
     }
 }
 
-struct DosiRowView: View, Equatable {
+private struct DosiRowView: View, Equatable {
     @Environment(DosiPlace.self) private var place
     @Environment(\.theme) private var theme
     @Environment(\.lastDosiReply) private var lastReply

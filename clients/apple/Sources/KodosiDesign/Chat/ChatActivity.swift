@@ -142,7 +142,7 @@ struct ChatFindHit: Equatable {
 }
 
 extension ChatRow {
-    func matches(_ query: String, includeLive: Bool = false) -> [ChatFindHit] {
+    func findCandidates(_ query: String) -> [ChatFindHit] {
         let one = [ChatFindHit(row: id, target: id)]
         func contains(_ text: String) -> Bool {
             text.localizedCaseInsensitiveContains(query)
@@ -151,7 +151,7 @@ extension ChatRow {
             items.compactMap { item in
                 switch item.body {
                 case let .tool(tool):
-                    if includeLive, tool.liveText != nil {
+                    if tool.liveText != nil {
                         let header = if case let .command(command, _, _)? = tool.detail {
                             command
                         } else {
@@ -162,7 +162,7 @@ extension ChatRow {
                     }
                     return tool.searchWords.contains(where: contains) ? ChatFindHit(row: id, target: item.id) : nil
                 case let .reasoning(text, live):
-                    return (includeLive && live) || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
+                    return live || contains(text) ? ChatFindHit(row: id, target: item.id) : nil
                 default:
                     return nil
                 }
@@ -173,7 +173,7 @@ extension ChatRow {
             let relayWords = said.relay.map { [$0.person, $0.agentLabel, $0.session, $0.project] } ?? []
             return contains(said.text) || said.files.contains { contains($0.name) } || relayWords.contains(where: contains) ? one : []
         case let .answer(text, live, _), let .plan(text, live, _), let .reasoning(text, live):
-            return (includeLive && live) || contains(text) ? one : []
+            return live || contains(text) ? one : []
         case let .pictures(_, text): return contains(text) ? one : []
         case let .work(items, _): return trailHits(items)
         case let .canvasFile(_, name): return contains(name) ? one : []

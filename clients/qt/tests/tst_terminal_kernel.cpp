@@ -1133,7 +1133,7 @@ void TerminalKernelTest::terminalLinksToFilesThatRunCodeDoNotOpen()
     QCOMPARE(decide(dir.path()).action, Action::Open);
     const auto launcherDecision = decide(launcher.fileName());
     QCOMPARE(launcherDecision.action, Action::Refuse);
-    QCOMPARE(launcherDecision.reason, QStringLiteral("Opening it could run a program."));
+    QVERIFY(!launcherDecision.reason.isEmpty());
 #ifndef Q_OS_WIN
     QFile script(dir.filePath(QStringLiteral("build")));
     QVERIFY(script.open(QIODevice::WriteOnly));

@@ -279,13 +279,12 @@ public final class SessionChat {
         return true
     }
 
-    /// Sends a standalone message without touching unsent drafts, staged attachments, or pending questions.
     public func sendStandalone(
         _ words: String,
-        promptFor: (agent: String, incarnation: String)? = nil,
+        promptFor: (agent: String, incarnation: String),
     ) async -> Bool {
         do {
-            try await sendDirect(words, pictures: [], files: [], promptFor: promptFor)
+            try await sendDirect(words, promptFor: promptFor)
             return true
         } catch {
             return false
@@ -319,8 +318,6 @@ public final class SessionChat {
         try await link.sendMessage(UUIDv7.generate(), text, destination: destination, pictures: pictures, files: files, promptFor: promptFor)
     }
 
-    /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
-    /// message.
     public func write(_ words: String) {
         draft = TalkWords.joined(draft, words)
         drafted += 1

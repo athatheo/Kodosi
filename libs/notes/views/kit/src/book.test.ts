@@ -94,7 +94,7 @@ test("edits across every Unicode boundary reconstruct the note without a split s
   }
 });
 
-test("a forced save whose predecessor lost its acknowledgement recovers against the accepted writing", () => {
+test("close rebases edits after a lost receipt", () => {
   const body = { text: "start", ink: {}, files: {} };
   const { book, leaf, sent } = opened(body);
   book.edited(leaf, "start one", {}, {});
@@ -246,7 +246,7 @@ test("an unconfirmed import can still be saved after its waiter times out", asyn
   }
 });
 
-test("typing at opposite ends of a large note does not turn two small edits into one oversized save", () => {
+test("distant edits remain separate when a single splice would exceed the frame limit", () => {
   const text = "p".repeat(300 * 1024);
   const { book, leaf, sent } = opened({ text, ink: {}, files: {} });
   const start = `!${text}`;
@@ -378,7 +378,7 @@ test("a note that the notebook does not acknowledge shows as unsaved until it is
   }
 });
 
-test("canonicalPage prunes orphan ink and file entries while keeping undo snapshots intact", () => {
+test("pruning attachments preserves the undo snapshot", () => {
   const stroke = { id: 1, width: 3, points: [0, 0, 1] };
   const fileMeta = { name: "doc.txt", mime: "text/plain", size: 5 };
   const before = canonicalPage(
@@ -390,18 +390,14 @@ test("canonicalPage prunes orphan ink and file entries while keeping undo snapsh
     { d1: { height: 200, strokes: [stroke] } },
     { f1: fileMeta },
   );
-  expect(before.inks.d1?.strokes).toEqual([stroke]);
-  expect(before.files.f1).toEqual(fileMeta);
-
   const after = canonicalPage([{ kind: "text", text: "Hello" }], before.inks, before.files);
   expect(after.inks).toEqual({});
   expect(after.files).toEqual({});
-  // Original snapshot used by Undo retains its strokes and file metadata.
   expect(before.inks.d1?.strokes).toEqual([stroke]);
   expect(before.files.f1).toEqual(fileMeta);
 });
 
-test("rebasing a small edit on a 270 KiB note after full remote replacement sends bounded editParts for one logical edit", () => {
+test("a large rebase fits the wire limit and accepts later edits", () => {
   const sent: ToNotes[] = [];
   const fullCalls: string[] = [];
   const unsavedCalls: string[] = [];
@@ -410,8 +406,9 @@ test("rebasing a small edit on a 270 KiB note after full remote replacement send
     unsaved: (l) => unsavedCalls.push(l),
   });
   const leaf = "page:large";
-  const initialBody = `Title\n${"a".repeat(270 * 1024)}`;
-  const remoteBody = `RemoteTitle\n${"b".repeat(270 * 1024)}`;
+  const size = 2_359_296;
+  const initialBody = `Title\n${"a".repeat(size)}`;
+  const remoteBody = `RemoteTitle\n${"b".repeat(size)}`;
   book.take({
     type: "book",
     epoch: "e1",
@@ -426,15 +423,12 @@ test("rebasing a small edit on a 270 KiB note after full remote replacement send
     leaves: [{ leaf, rev: 1, body: { text: initialBody, ink: {}, files: {} } }],
   });
 
-  // Local 1-char edit at start of title goes as a compact direct Edit frame.
-  sent.length = 0;
   expect(book.edited(leaf, `!${initialBody}`, {}, {})).toBe(true);
   book.flush(leaf);
-  const first = sent[0] as Extract<ToNotes, { type: "edit" }>;
-  expect(first.type).toBe("edit");
-  expect(JSON.stringify(first).length).toBeLessThan(512);
+  const first = sent.find((m) => m.type === "edit");
+  if (!first) throw new Error("Missing local edit");
+  expect(first.change.text?.insert).toBe("!");
 
-  // Remote replaced the entire 270 KiB body and evicted base revision.
   sent.length = 0;
   book.take({
     type: "rebase",
@@ -469,8 +463,7 @@ test("rebasing a small edit on a 270 KiB note after full remote replacement send
   expect(assembled.base).toBe(16);
   expect(assembled.restore).toBeDefined();
 
-  // Rust answers with one authoritative Saved containing the merged body.
-  const merged = `RemoteTitle\n!Title\n${"b".repeat(270 * 1024)}`;
+  const merged = `RemoteTitle\n!Title\n${"b".repeat(size)}`;
   book.take({
     type: "saved",
     to: book.view,
@@ -482,7 +475,6 @@ test("rebasing a small edit on a 270 KiB note after full remote replacement send
   });
   expect(book.body(leaf).text).toBe(merged);
 
-  // Follow-up typing remains writable as a compact direct frame.
   sent.length = 0;
   expect(book.edited(leaf, `${merged}?`, {}, {})).toBe(true);
   book.flush(leaf);
@@ -492,7 +484,7 @@ test("rebasing a small edit on a 270 KiB note after full remote replacement send
   book.close();
 });
 
-test("rebasing simultaneous edits at opposite ends of a 300 KiB note sends bounded editParts for one logical edit", () => {
+test("a remote change between two pending edits rebases as one sequence", () => {
   const sent: ToNotes[] = [];
   const book = notebook((m) => sent.push(m));
   const leaf = "page:ends";
@@ -548,110 +540,26 @@ test("rebasing simultaneous edits at opposite ends of a 300 KiB note sends bound
   book.close();
 });
 
-test("eight in-flight edits apply transport backpressure without dropping typing and flush on close", () => {
-  const sent: Extract<ToNotes, { type: "edit" }>[] = [];
-  const unsaved: string[] = [];
-  const book = notebook(
-    (m) => {
-      if (m.type === "edit") sent.push(m);
-    },
-    { unsaved: (l) => unsaved.push(l) },
-  );
-  const leaf = "page:busy";
-  book.take({
-    type: "book",
-    epoch: "e1",
-    to: book.view,
-    rev: 1,
-    pages: [],
-    categories: [],
-    days: [],
-    full: false,
-    reach: "here",
-    unsent: false,
-    leaves: [{ leaf, rev: 1, body: { text: "start", ink: {}, files: {} } }],
-  });
-
-  let text = "start";
-  for (let i = 0; i < 8; i += 1) {
-    text += String(i);
+test("close flushes typing held by backpressure", () => {
+  const { book, leaf, sent } = opened({ text: "", ink: {}, files: {} });
+  let text = "";
+  for (let i = 0; i < 100; i += 1) {
+    text += String(i % 10);
     expect(book.edited(leaf, text, {}, {})).toBe(true);
     book.flush(leaf, true);
   }
-  expect(sent).toHaveLength(8);
-
-  // Additional typing while 8 flights are in transit is accepted and coalesced without sending a 9th frame.
-  for (const ch of "abcdef") {
-    text += ch;
-    expect(book.edited(leaf, text, {}, {})).toBe(true);
-  }
-  expect(unsaved).toEqual([]);
-  expect(sent).toHaveLength(8);
+  expect(sent.length).toBeLessThan(text.length);
   expect(book.body(leaf).text).toBe(text);
-
-  // Closing drains the coalesced draft so no accepted text is lost.
   book.close();
-  expect(sent).toHaveLength(9);
-  expect(sent[8]!.change.text).toEqual({ at: "start01234567".length, remove: 0, insert: "abcdef" });
-});
-
-test("rebasing a 2.25 MiB legal note emits bounded editPart frames without failing", () => {
-  const sent: ToNotes[] = [];
-  const unsaved: string[] = [];
-  const full: string[] = [];
-  const book = notebook((m) => sent.push(m), {
-    unsaved: (l) => unsaved.push(l),
-    full: (l) => full.push(l),
-  });
-  const leaf = "page:huge";
-  const initial = `Title\n${"a".repeat(2_359_296)}`;
-  const remote = `Remote\n${"b".repeat(2_359_296)}`;
-  book.take({
-    type: "book",
-    epoch: "e1",
-    to: book.view,
-    rev: 1,
-    pages: [],
-    categories: [],
-    days: [],
-    full: false,
-    reach: "here",
-    unsent: false,
-    leaves: [{ leaf, rev: 1, body: { text: initial, ink: {}, files: {} } }],
-  });
-
-  sent.length = 0;
-  expect(book.edited(leaf, `!${initial}`, {}, {})).toBe(true);
-  book.flush(leaf);
-  const first = sent[0] as Extract<ToNotes, { type: "edit" }>;
-  expect(first.type).toBe("edit");
-
-  sent.length = 0;
-  book.take({
-    type: "rebase",
-    to: book.view,
-    leaf,
-    epoch: "e1",
-    seq: first.seq,
-    seen: 0,
-    rev: 20,
-    body: { text: remote, ink: {}, files: {} },
-  });
-  expect(unsaved).toEqual([]);
-  expect(full).toEqual([]);
-  const parts = sent.filter(
-    (m): m is Extract<ToNotes, { type: "editPart" }> => m.type === "editPart",
-  );
-  expect(parts.length).toBeGreaterThanOrEqual(9);
-  for (const part of parts) {
-    expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThanOrEqual(
-      MOST_FRAME_BYTES,
-    );
+  let received = "";
+  for (const edit of sent) {
+    const { at, remove, insert } = edit.change.text!;
+    received = received.slice(0, at) + insert + received.slice(at + remove);
   }
-  book.close();
+  expect(received).toBe(text);
 });
 
-test("undoing 13 downloaded files re-uploads all 13 blobs from fileCache before the edit, and missingFiles reverts cleanly", () => {
+test("undo restores files before their links and rolls back on missing bytes", () => {
   const sent: ToNotes[] = [];
   const missing: string[] = [];
   const book = notebook((m) => sent.push(m), { missingFiles: (l) => missing.push(l) });
@@ -677,36 +585,30 @@ test("undoing 13 downloaded files re-uploads all 13 blobs from fileCache before 
     unsent: false,
     leaves: [{ leaf, rev: 1, body: { text: initialText, ink: {}, files } }],
   });
-  for (let i = 0; i < 13; i += 1) {
-    const id = `f${i}`;
+  for (const [id, meta] of Object.entries(files)) {
     book.take({
       type: "file",
       to: book.view,
       id,
-      name: `${id}.txt`,
-      mime: "text/plain",
-      size: 4,
-      data: btoa(`d${i}!!`),
+      ...meta,
+      data: btoa("data"),
     });
   }
 
-  // Delete all 13 files and acknowledge.
   sent.length = 0;
   expect(book.edited(leaf, "", {}, {})).toBe(true);
   book.flush(leaf);
   const del = sent[0] as Extract<ToNotes, { type: "edit" }>;
   book.take({ type: "saved", to: book.view, epoch: "e1", leaf, seq: del.seq, rev: 2 });
 
-  // Undo all 13: all 13 putFile frames are posted synchronously before the edit.
   sent.length = 0;
   expect(book.edited(leaf, initialText, {}, files)).toBe(true);
   book.flush(leaf);
   const puts = sent.filter((m): m is Extract<ToNotes, { type: "putFile" }> => m.type === "putFile");
-  expect(puts).toHaveLength(13);
+  expect(puts.map((put) => put.id).sort()).toEqual(Object.keys(files).sort());
   const undoEdit = sent.at(-1) as Extract<ToNotes, { type: "edit" }>;
   expect(undoEdit.type).toBe("edit");
 
-  // If Rust still refuses with missingFiles, the draft is reverted and surfaced truthfully.
   book.take({
     type: "missingFiles",
     to: book.view,

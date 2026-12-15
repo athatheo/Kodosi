@@ -19,9 +19,6 @@ export type InsertAction =
   | "timestamp";
 
 interface TopBarHooks {
-  canAttach: boolean;
-  canImport: boolean;
-  canExport: boolean;
   toggleSidebar(): void;
   newNote(): void;
   toggleFormatBar(): void;
@@ -129,9 +126,7 @@ export class EditorChrome {
     left.append(this.backBtn, this.sidebarBtn, this.quickNewBtn, this.stampBtn);
 
     const right = make("div", "topbar-right");
-    right.append(this.formatBtn, this.penBtn);
-    if (hooks.canAttach) right.append(this.attachBtn);
-    right.append(this.shareBtn, this.moreBtn);
+    right.append(this.formatBtn, this.penBtn, this.attachBtn, this.shareBtn, this.moreBtn);
 
     this.topBar.append(left, right);
 
@@ -152,13 +147,9 @@ export class EditorChrome {
       dockKey("checklist", say("Checklist"), () => onBlock("open")),
       dockKey("bullet", say("Bullet list"), () => onBlock("ul")),
       dockKey("table", say("Table"), () => onBlock("table")),
+      dockKey("paperclip", say("Attach file"), () => this.hooks.attachFile()),
+      this.mobilePenBtn,
     );
-    if (hooks.canAttach) {
-      this.mobileDock.append(
-        dockKey("paperclip", say("Attach file"), () => this.hooks.attachFile()),
-      );
-    }
-    this.mobileDock.append(this.mobilePenBtn);
 
     this.sidebarBtn.addEventListener("click", () => this.hooks.toggleSidebar());
     this.quickNewBtn.addEventListener("click", () => this.hooks.newNote());
@@ -218,9 +209,7 @@ export class EditorChrome {
     addIconKey("hr", "divider", say("Divider"), () => onBlock("hr"));
     sep();
     addIconKey("ink", "pen", say("Sketch"), () => onBlock("ink"));
-    if (this.hooks.canAttach) {
-      addIconKey("file", "paperclip", say("Attach file"), () => onBlock("file"));
-    }
+    addIconKey("file", "paperclip", say("Attach file"), () => onBlock("file"));
   }
 
   setSidebarCollapsed(collapsed: boolean): void {
@@ -262,7 +251,6 @@ export class EditorChrome {
     if (this.morePopover.matches(":popover-open")) this.renderMorePopover();
   }
 
-  /** Gently recedes top chrome while actively typing so words take full focus. */
   noteTyping(): void {
     if (this.formatOpen || this.drawingOn) return;
     clearTimeout(this.writingTimer);
@@ -314,12 +302,10 @@ export class EditorChrome {
         ),
       );
     }
-    if (this.hooks.canImport) {
-      items.push(item("file", say("Import Markdown (.md)"), () => this.hooks.importMarkdown()));
-    }
-    if (this.hooks.canExport) {
-      items.push(item("download", say("Export Markdown (.md)"), () => this.hooks.exportMarkdown()));
-    }
+    items.push(
+      item("file", say("Import Markdown (.md)"), () => this.hooks.importMarkdown()),
+      item("download", say("Export Markdown (.md)"), () => this.hooks.exportMarkdown()),
+    );
     if (!this.meta.isDay) {
       items.push(
         make("hr", "rule"),
@@ -417,24 +403,17 @@ export class SlashMenu {
   private items: SlashItem[] = [];
   private index = 0;
   private readonly onPick: (action: InsertAction) => void;
-  private readonly canAttach: boolean;
 
-  constructor(onPick: (action: InsertAction) => void, canAttach = true) {
+  constructor(onPick: (action: InsertAction) => void) {
     this.onPick = onPick;
-    this.canAttach = canAttach;
     this.root.hidden = true;
     this.root.setAttribute("role", "listbox");
     this.root.setAttribute("aria-label", say("Insert"));
   }
 
-  get open(): boolean {
-    return !this.root.hidden;
-  }
-
   show(query: string, anchor: DOMRect, container: HTMLElement): void {
     const q = query.trim().toLowerCase();
     this.items = SLASH_ITEMS.filter((item) => {
-      if (!this.canAttach && item.id === "file") return false;
       if (!q) return true;
       return item.title().toLowerCase().includes(q) || item.keywords.includes(q);
     });

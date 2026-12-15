@@ -118,9 +118,9 @@ internal data class ChatFindHit(val entryIndex: Int, val targetId: String, val m
         matchesLabel || writings(targetId)?.text?.contains(query, ignoreCase = true) != false
 }
 
-internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = false): List<ChatFindHit> {
+internal fun ChatRow.findCandidates(index: Int, query: String): List<ChatFindHit> {
     fun one() = listOf(ChatFindHit(index, id))
-    fun String.has(live: Boolean = false) = (includeLive && live) || contains(query, ignoreCase = true)
+    fun String.has(live: Boolean = false) = live || contains(query, ignoreCase = true)
     fun ChatTool.matches(): Boolean = name.has() || target.has() || when (val d = detail) {
         is ChatToolDetail.Command -> d.command.has() || d.output.has()
 
@@ -172,7 +172,7 @@ internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = 
             when (val body = item.body) {
                 is ChatBody.Tool -> {
                     val tool = body.tool
-                    if (includeLive && tool.liveText != null) {
+                    if (tool.liveText != null) {
                         val command = (tool.detail as? ChatToolDetail.Command)?.command
                         ChatFindHit(index, item.id, tool.name.has() || tool.target.has() || command?.has() == true)
                     } else if (tool.matches()) {
@@ -198,7 +198,7 @@ internal fun ChatRow.findHits(index: Int, query: String, includeLive: Boolean = 
     }
 }
 
-internal fun List<ChatFindHit>.matchIndex(target: String?, previous: Int): Int {
+private fun List<ChatFindHit>.matchIndex(target: String?, previous: Int): Int {
     if (isEmpty()) return -1
     val index = previous.coerceIn(indices)
     if (target == null || this[index].targetId == target) return index

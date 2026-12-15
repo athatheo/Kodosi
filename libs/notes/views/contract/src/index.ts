@@ -9,6 +9,7 @@ export type { InkChange } from "./generated/InkChange";
 export type { Kind } from "./generated/Kind";
 export type { LeafState } from "./generated/LeafState";
 export {
+  MOST_CATEGORY_CHARS,
   MOST_EDIT_BYTES,
   MOST_EDIT_PARTS,
   MOST_FILE_BYTES,

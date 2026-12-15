@@ -80,10 +80,26 @@ function drawing(before: Ink | undefined, after: Ink): InkChange | undefined {
   };
 }
 
-export function sameFile(a: FileMeta, b: FileMeta): boolean {
+function sameFile(a: FileMeta, b: FileMeta): boolean {
   return (
     a === b ||
     (a.name === b.name && a.mime === b.mime && a.size === b.size && a.localPath === b.localPath)
+  );
+}
+
+export function sameFiles(
+  one: Readonly<Record<string, FileMeta>>,
+  other: Readonly<Record<string, FileMeta>>,
+): boolean {
+  if (one === other) return true;
+  const keys = Object.keys(one);
+  return (
+    keys.length === Object.keys(other).length &&
+    keys.every((key) => {
+      const a = one[key];
+      const b = other[key];
+      return a && b && sameFile(a, b);
+    })
   );
 }
 

@@ -1,6 +1,7 @@
 import {
   type FileMeta,
   type Kind,
+  MOST_FILE_BYTES,
   MOST_NAME_CHARS,
   MOST_PAGES,
   type PageEntry,
@@ -13,8 +14,8 @@ import {
   base64ToBytes,
   bytesToBase64,
   type PickedFile,
-  prepareBrowserFile,
-  preparePickedFile,
+  type PreparedAttachment,
+  prepareAttachment,
 } from "./attachments";
 import { Book } from "./book";
 import type { TextStep } from "./changes";
@@ -39,7 +40,7 @@ import {
 import { type PenSettings, Toolbox } from "./toolbox";
 import { Week } from "./week";
 
-export interface ImportedMarkdown {
+interface ImportedMarkdown {
   readonly name: string;
   readonly text: string;
 }
@@ -59,9 +60,6 @@ export interface Host {
   readonly saveFile?: ((file: { name: string; mime: string; data: string }) => void) | undefined;
   readonly showFile?: ((path: string) => Promise<boolean> | boolean | void) | undefined;
   readonly openUrl?: ((url: string) => void) | undefined;
-  readonly canAttach?: boolean | undefined;
-  readonly canImport?: boolean | undefined;
-  readonly canExport?: boolean | undefined;
 }
 
 const SAID_FOR = 2200;
@@ -86,7 +84,6 @@ function download(name: string, blob: Blob): void {
 }
 
 function narrowLayout(): boolean {
-  // Leave the editor room for its header and controls at large text sizes.
   const em = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   return window.innerWidth < Math.max(680, 37 * em);
 }
@@ -118,6 +115,7 @@ export class Sheet {
   private readonly contextMenu = new ContextMenu(() => this.pen?.update());
   private readonly week: Week;
   private readonly toolbox: Toolbox;
+  private readonly popovers: readonly HTMLElement[];
   readonly pen: Handover | undefined;
 
   private readonly shell = make("div", "shell");
@@ -151,7 +149,7 @@ export class Sheet {
   private drawMode = false;
   private stylusSeen = false;
   private dragDepth = 0;
-  private targets: readonly ShareTarget[] = [];
+  private targets: readonly ShareTarget[] | undefined;
   private rightClickSelection = "";
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +161,7 @@ export class Sheet {
 
   constructor(host: Host, post: (message: ToNotes) => void) {
     this.host = host;
+    this.targets = host.send ? [] : undefined;
     this.sidebarCollapsed = this.narrow;
 
     this.book = new Book(post, {
@@ -190,9 +189,6 @@ export class Sheet {
       saveFile: (id, meta) => this.saveAttachment(id, meta),
       showFile: this.host.showFile ? (path) => void this.showAttachment(path) : undefined,
       attachFiles: (files) => void this.book.transfer(this.attachBrowserFiles(files)),
-      pasteClipboardImage: this.host.readClipboardImage
-        ? () => void this.book.transfer(this.pasteHostClipboardImage())
-        : undefined,
       linkClicked: (url) => {
         if (this.host.openUrl) this.host.openUrl(url);
         else void this.copy(url);
@@ -210,12 +206,7 @@ export class Sheet {
       copied: (text, key) => void this.copy(text, key),
     });
 
-    const canAttach = host.canAttach !== false;
-    const canImport = host.canImport !== false;
-    const canExport = host.canExport !== false;
-
     this.sidebar = new Sidebar({
-      canImport,
       modeChanged: (mode) => this.switchMode(mode),
       picked: (leaf) => this.selectLeaf(leaf, this.fine.matches),
       created: (category) => this.createNote("notes", category),
@@ -232,9 +223,6 @@ export class Sheet {
 
     this.chrome = new EditorChrome(
       {
-        canAttach,
-        canImport,
-        canExport,
         toggleSidebar: () => this.setSidebarCollapsed(!this.sidebarCollapsed),
         newNote: () => this.createNote("notes", this.sidebar.activeCategory),
         toggleFormatBar: () => this.setFormatOpen(!this.formatOpen),
@@ -272,13 +260,12 @@ export class Sheet {
       },
     );
 
-    this.slash = new SlashMenu((action) => this.runBlockAction(action, true), canAttach);
+    this.slash = new SlashMenu((action) => this.runBlockAction(action, true));
 
     this.sharePopover = new SharePopover({
       getPayload: (scope) => this.buildPayload(scope),
       hasSelection: () => this.currentSelectedText().trim() !== "",
-      canSend: Boolean(host.send),
-      canExport,
+      targets: () => this.targets,
       sendToTarget: (target, payload) => void this.sendToTarget(target, payload),
       copyMarkdown: (payload) => void this.copy(payload.text),
       copyPlain: (payload) => void this.copy(payload.plainText),
@@ -306,26 +293,26 @@ export class Sheet {
       renamed: (name) => this.rename(name),
       named: () => this.editor.focusStart(),
       setCategory: (category) => this.setActiveCategory(category),
-      addCategory: (name) => this.addCategory(name),
     });
 
+    this.popovers = [
+      this.sidebar.filterPopover,
+      this.sidebar.categoryPopover,
+      this.sharePopover.root,
+      this.chrome.morePopover,
+      this.chrome.infoPopover,
+      this.head.categoryPopover,
+      this.toolbox.choices,
+      this.toolbox.shapePopover,
+      this.toolbox.paperPopover,
+    ];
     this.build();
     this.pen = host.ink
       ? new Handover(host.ink, {
           editor: this.editor,
           scroll: this.scroll,
           said: this.said,
-          popovers: [
-            this.toolbox.choices,
-            this.toolbox.shapePopover,
-            this.toolbox.paperPopover,
-            this.sidebar.filterPopover,
-            this.sidebar.categoryPopover,
-            this.sharePopover.root,
-            this.chrome.morePopover,
-            this.chrome.infoPopover,
-            this.head.categoryPopover,
-          ],
+          popovers: this.popovers,
         })
       : undefined;
     if (this.pen) {
@@ -337,8 +324,8 @@ export class Sheet {
   }
 
   setTargets(targets: readonly ShareTarget[]): void {
-    this.targets = targets;
-    this.sharePopover.setTargets(targets);
+    this.targets = this.host.send || targets.length ? targets : undefined;
+    this.sharePopover.refresh();
   }
 
   take(message: ToView): void {
@@ -441,15 +428,7 @@ export class Sheet {
       this.shell,
       this.fileInput,
       this.mdInput,
-      this.sidebar.filterPopover,
-      this.sidebar.categoryPopover,
-      this.sharePopover.root,
-      this.chrome.morePopover,
-      this.chrome.infoPopover,
-      this.head.categoryPopover,
-      this.toolbox.choices,
-      this.toolbox.shapePopover,
-      this.toolbox.paperPopover,
+      ...this.popovers,
       this.contextMenu.root,
     );
 
@@ -473,13 +452,13 @@ export class Sheet {
     addEventListener("resize", () => this.onResize());
 
     this.paper.addEventListener("dragenter", (event) => {
-      if (this.host.canAttach === false || !event.dataTransfer?.types.includes("Files")) return;
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
       this.dragDepth += 1;
       this.dropOverlay.hidden = false;
     });
     this.paper.addEventListener("dragover", (event) => {
-      if (this.host.canAttach === false || !event.dataTransfer?.types.includes("Files")) return;
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
     });
     this.paper.addEventListener("dragleave", () => {
@@ -489,7 +468,6 @@ export class Sheet {
     this.paper.addEventListener("drop", (event) => {
       this.dragDepth = 0;
       this.dropOverlay.hidden = true;
-      if (this.host.canAttach === false) return;
       const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
       if (!files.length) return;
       event.preventDefault();
@@ -564,18 +542,7 @@ export class Sheet {
     }
 
     if (event.key !== "Escape") return;
-    const popovers = [
-      this.sidebar.filterPopover,
-      this.sidebar.categoryPopover,
-      this.sharePopover.root,
-      this.chrome.morePopover,
-      this.chrome.infoPopover,
-      this.head.categoryPopover,
-      this.toolbox.choices,
-      this.toolbox.shapePopover,
-      this.toolbox.paperPopover,
-    ];
-    if (popovers.some((open) => open.matches(":popover-open"))) return;
+    if (this.popovers.some((open) => open.matches(":popover-open"))) return;
     if (this.editor.unchoose()) {
       event.preventDefault();
     } else if (this.drawMode) {
@@ -946,12 +913,10 @@ export class Sheet {
     }
   }
 
-  private addCategory(raw: string): void {
-    const clean = raw.trim().slice(0, 40);
-    if (!clean) return;
+  private addCategory(name: string): void {
     const cats = this.allCategories();
-    if (cats.includes(clean)) return;
-    if (this.book.list(this.book.pages, false, [...cats, clean])) {
+    if (cats.includes(name)) return;
+    if (this.book.list(this.book.pages, false, [...cats, name])) {
       this.drawSidebar();
       this.drawHead();
     }
@@ -972,10 +937,8 @@ export class Sheet {
     const page = this.activePage();
     if (!page) return;
     const nextPages = this.book.pages.map((p) => (p.id === page.id ? { ...p, category } : p));
-    const nextCats =
-      category && !this.allCategories().includes(category)
-        ? [...this.allCategories(), category]
-        : this.allCategories();
+    const nextCats = this.allCategories();
+    if (category && !nextCats.includes(category)) nextCats.push(category);
     if (this.book.list(nextPages, false, nextCats)) {
       this.drawSidebar();
       this.drawHead();
@@ -1126,7 +1089,6 @@ export class Sheet {
   }
 
   private async triggerImportMarkdown(): Promise<void> {
-    if (this.host.canImport === false) return;
     if (this.host.importMarkdown) {
       const docs = await this.host.importMarkdown();
       if (docs?.length) await this.importMarkdownDocs(docs);
@@ -1136,7 +1098,6 @@ export class Sheet {
   }
 
   private async importMarkdownFiles(files: readonly File[]): Promise<void> {
-    if (this.host.canImport === false) return;
     const MAX_MD_BYTES = 256 * 1024;
     let budget = 2 * 1024 * 1024;
     const docs: ImportedMarkdown[] = [];
@@ -1236,13 +1197,12 @@ export class Sheet {
   }
 
   private async triggerFilePick(): Promise<void> {
-    if (this.host.canAttach === false) return;
     const targetLeaf = this.activeLeaf;
     if (this.host.pickFile) {
       const picked = await this.host.pickFile();
       if (!picked?.length) return;
       for (const item of picked.slice(0, 20)) {
-        const prepared = await preparePickedFile(item);
+        const prepared = await prepareAttachment(item);
         await this.commitAttachment(targetLeaf, prepared);
       }
       return;
@@ -1251,38 +1211,35 @@ export class Sheet {
   }
 
   private async attachBrowserFiles(files: readonly File[]): Promise<void> {
-    if (this.host.canAttach === false) return;
     let budget = 30 * 1024 * 1024;
     const targetLeaf = this.activeLeaf;
     for (const file of files.slice(0, 20)) {
       const isImage = file.type.startsWith("image/");
-      const maxRead = isImage ? 25 * 1024 * 1024 : 22 * 1024;
+      const maxRead = isImage ? 25 * 1024 * 1024 : MOST_FILE_BYTES;
       if (file.size > maxRead || file.size > budget) {
         this.tell(say("Could not attach {name}", { name: file.name }));
         continue;
       }
       budget -= file.size;
-      const prepared = await prepareBrowserFile(file);
+      const prepared = await prepareAttachment(file);
       await this.commitAttachment(targetLeaf, prepared);
     }
   }
 
   private async pasteHostClipboardImage(): Promise<void> {
-    if (this.host.canAttach === false || !this.host.readClipboardImage) return;
     const targetLeaf = this.activeLeaf;
-    const picked = await this.host.readClipboardImage();
+    const picked = await this.host.readClipboardImage?.();
     if (!picked) return;
-    const prepared = await preparePickedFile(picked);
+    const prepared = await prepareAttachment(picked);
     await this.commitAttachment(targetLeaf, prepared);
   }
 
   private onDocumentPaste(event: ClipboardEvent): void {
-    if (event.defaultPrevented || !this.editor.writable || this.host.canAttach === false) return;
+    if (event.defaultPrevented || !this.editor.writable) return;
     const target = event.target;
     if (
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      (target instanceof Element && this.editor.root.contains(target))
+      (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
+      !this.editor.root.contains(target)
     ) {
       return;
     }
@@ -1315,10 +1272,7 @@ export class Sheet {
     }
   }
 
-  private async commitAttachment(
-    targetLeaf: string,
-    prepared: Awaited<ReturnType<typeof prepareBrowserFile>>,
-  ): Promise<void> {
+  private async commitAttachment(targetLeaf: string, prepared: PreparedAttachment): Promise<void> {
     if (!prepared.synced && !prepared.meta.localPath) {
       this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
       return;
@@ -1362,7 +1316,6 @@ export class Sheet {
       if (saved === "rejected" && prepared.synced) this.book.dropFile(prepared.id);
       return;
     }
-    // User switched notes while the attachment was preparing: write safely into the original leaf.
     const existing = this.book.body(targetLeaf);
     const nextText = existing.text.trim()
       ? `${existing.text}\n![](file:${prepared.id})`
@@ -1381,7 +1334,6 @@ export class Sheet {
   }
 
   private saveAttachment(id: string, meta: FileMeta): void {
-    if (this.host.canExport === false) return;
     const loaded = this.book.file(id);
     if (!loaded?.data) return;
     if (this.host.saveFile) {
@@ -1420,10 +1372,8 @@ export class Sheet {
         x,
         y,
         heading: say("Send selection to agent"),
-        payload,
         targets: this.targets,
-        canSend: Boolean(this.host.send),
-        onSend: (target, sent) => void this.sendToTarget(target, sent),
+        onSend: (target, immediate) => void this.sendToTarget(target, { ...payload, immediate }),
         actions: [
           { icon: "copy", label: say("Copy"), run: () => void this.copy(selected) },
           { icon: "format", label: say("Bold"), run: () => this.runInlineFormat("bold") },
@@ -1441,65 +1391,42 @@ export class Sheet {
       { icon: "table", label: say("Table"), run: () => this.runBlockAction("table", false) },
       { icon: "terminal", label: say("Code block"), run: () => this.runBlockAction("code", false) },
       { icon: "pen", label: say("Sketch"), run: () => this.runBlockAction("ink", false) },
-    ];
-    if (this.host.canAttach !== false) {
-      actions.push({
+      {
         icon: "paperclip",
         label: say("Attach file"),
         run: () => void this.book.transfer(this.triggerFilePick()),
-      });
-    }
+      },
+    ];
     this.contextMenu.show({
       x,
       y,
       heading: say("Send note to agent"),
-      payload,
       targets: this.targets,
-      canSend: Boolean(this.host.send),
-      onSend: (target, sent) => void this.sendToTarget(target, sent),
+      onSend: (target, immediate) => void this.sendToTarget(target, { ...payload, immediate }),
       actions,
     });
   }
 
   private async buildLeafPayload(leaf: string): Promise<SharePayload | undefined> {
-    const loaded = await this.book.ensureLoaded(leaf);
-    if (!loaded) return undefined;
-    const isDay = leaf.startsWith("day:");
-    const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
-    const title = page
-      ? page.name.trim() || say("Note")
-      : `${say("Daily note")} (${leaf.slice(4)})`;
-    const bodyText = this.book.body(leaf).text.trim();
-    const fullMarkdown = page?.name.trim() ? `# ${title}\n\n${bodyText}` : bodyText;
-    return {
-      title,
-      text: fullMarkdown.trim(),
-      plainText: plainTextOf(fullMarkdown),
-    };
+    if (await this.book.ensureLoaded(leaf)) {
+      const payload = this.buildPayload("note", leaf);
+      if (payload.text) return payload;
+    }
+    this.tell(say("Nothing to send"));
+    return undefined;
   }
 
   private openSidebarContextMenu(leaf: string, x: number, y: number, source?: HTMLElement): void {
     const isDay = leaf.startsWith("day:");
     const page = isDay ? undefined : this.book.pages.find((p) => p.id === leaf.slice(5));
     void this.book.ensureLoaded(leaf);
-    const placeholder: SharePayload = {
-      title: page ? page.name.trim() || say("Note") : `${say("Daily note")} (${leaf.slice(4)})`,
-      text: "",
-      plainText: "",
-    };
     const actions: ContextAction[] = [
       {
         icon: "copy",
         label: say("Copy as Markdown"),
-        run: () => {
-          void (async () => {
-            const loaded = await this.buildLeafPayload(leaf);
-            if (!loaded?.text.trim()) {
-              this.tell(say("Nothing to send"));
-              return;
-            }
-            await this.copy(loaded.text);
-          })();
+        run: async () => {
+          const loaded = await this.buildLeafPayload(leaf);
+          if (loaded) await this.copy(loaded.text);
         },
       },
     ];
@@ -1523,32 +1450,24 @@ export class Sheet {
       y,
       heading: say("Send note to agent"),
       source,
-      payload: placeholder,
       targets: this.targets,
-      canSend: Boolean(this.host.send),
-      onSend: (target, sent) => {
-        void (async () => {
-          const loaded = await this.buildLeafPayload(leaf);
-          if (!loaded?.text.trim()) {
-            this.tell(say("Nothing to send"));
-            return;
-          }
-          await this.sendToTarget(target, { ...loaded, immediate: sent.immediate });
-        })();
+      onSend: async (target, immediate) => {
+        const loaded = await this.buildLeafPayload(leaf);
+        if (loaded) await this.sendToTarget(target, { ...loaded, immediate });
       },
       actions,
     });
   }
 
-  private buildPayload(scope: "note" | "selection"): SharePayload {
-    const page = this.activePage();
+  private buildPayload(scope: "note" | "selection", leaf = this.activeLeaf): SharePayload {
+    const page = leaf.startsWith("page:")
+      ? this.book.pages.find((p) => p.id === leaf.slice(5))
+      : undefined;
     const title = page
       ? page.name.trim() || say("Note")
-      : `${say("Daily note")} (${this.activeDay()})`;
+      : `${say("Daily note")} (${leaf.slice(4)})`;
     const bodyText =
-      scope === "selection"
-        ? this.currentSelectedText().trim()
-        : this.book.body(this.activeLeaf).text.trim();
+      scope === "selection" ? this.currentSelectedText().trim() : this.book.body(leaf).text.trim();
     const fullMarkdown =
       scope === "selection" ? bodyText : page?.name.trim() ? `# ${title}\n\n${bodyText}` : bodyText;
     return {
@@ -1580,7 +1499,6 @@ export class Sheet {
   }
 
   private exportPayload(payload: SharePayload): void {
-    if (this.host.canExport === false) return;
     const safeName =
       payload.title
         .replace(/[^a-zA-Z0-9._ -]+/g, "")

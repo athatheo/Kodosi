@@ -8,33 +8,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-public struct NotesTarget: Equatable, Encodable, Sendable {
-    public let id: String
-    public let name: String
-    public let subtitle: String?
-    public let kind: String
-    public let state: String
-
-    public init(id: String, name: String, subtitle: String? = nil, kind: String = "session", state: String = "idle") {
-        self.id = id
-        self.name = name
-        self.subtitle = subtitle
-        self.kind = kind
-        self.state = state
-    }
+private struct NotesSharePayload: Decodable {
+    let text: String
+    let immediate: Bool?
 }
 
-public struct NotesSharePayload: Equatable, Decodable, Sendable {
-    public let title: String
-    public let text: String
-    public let plainText: String
-    public let immediate: Bool?
-}
-
-public struct NotesFilePayload: Equatable, Decodable, Sendable {
-    public let name: String
-    public let mime: String
-    public let data: String
+private struct NotesFilePayload: Decodable {
+    let name: String
+    let data: String
 }
 
 private struct NotesSendEnvelope: Decodable {
@@ -71,19 +52,10 @@ final class NotesPage {
         case targets([NotesTarget])
     }
 
-    // A page in a window of its own stays until the person closes the window.
     #if os(macOS)
-        private static let lowers = false
-        private static let hasHostPick = true
-        private static let hasHostImport = true
-        private static let hasHostSave = true
-        private static let hasHostShow = true
+        private static let desktop = true
     #else
-        private static let lowers = true
-        private static let hasHostPick = false
-        private static let hasHostImport = false
-        private static let hasHostSave = true
-        private static let hasHostShow = false
+        private static let desktop = false
     #endif
 
     private static let boot = """
@@ -92,15 +64,15 @@ final class NotesPage {
         theme, language, scale,
         targets: JSON.parse(targetsJson),
         ready: () => webkit.messageHandlers.ready.postMessage(true),
-        close: lowers ? () => webkit.messageHandlers.close.postMessage(true) : undefined,
+        close: desktop ? undefined : () => webkit.messageHandlers.close.postMessage(true),
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
         send: (targetId, payload) => webkit.messageHandlers.send.postMessage(JSON.stringify({ targetId, payload })),
         share: (payload) => webkit.messageHandlers.share.postMessage(JSON.stringify(payload)),
-        pickFile: hasHostPick ? () => webkit.messageHandlers.pickFile.postMessage(true).then(JSON.parse) : undefined,
-        readClipboardImage: hasHostPick ? () => webkit.messageHandlers.readClipboardImage.postMessage(true).then(JSON.parse) : undefined,
-        importMarkdown: hasHostImport ? () => webkit.messageHandlers.importMarkdown.postMessage(true).then(JSON.parse) : undefined,
-        saveFile: hasHostSave ? (file) => webkit.messageHandlers.saveFile.postMessage(JSON.stringify(file)) : undefined,
-        showFile: hasHostShow ? (path) => webkit.messageHandlers.showFile.postMessage(path) : undefined,
+        pickFile: desktop ? () => webkit.messageHandlers.pickFile.postMessage(true).then(JSON.parse) : undefined,
+        readClipboardImage: desktop ? () => webkit.messageHandlers.readClipboardImage.postMessage(true).then(JSON.parse) : undefined,
+        importMarkdown: desktop ? () => webkit.messageHandlers.importMarkdown.postMessage(true).then(JSON.parse) : undefined,
+        saveFile: (file) => webkit.messageHandlers.saveFile.postMessage(JSON.stringify(file)),
+        showFile: desktop ? (path) => webkit.messageHandlers.showFile.postMessage(path) : undefined,
         openUrl: (url) => webkit.messageHandlers.openUrl.postMessage(url),
       },
       (frame) => webkit.messageHandlers.notes.postMessage(frame),
@@ -108,7 +80,7 @@ final class NotesPage {
     """
 
     @ObservationIgnored let page: WebPage
-    @ObservationIgnored private let messages = NotesMessages()
+    @ObservationIgnored private let messages: NotesMessages
     @ObservationIgnored private let scripts: WKUserContentController
     @ObservationIgnored private let pause = ReloadPause()
     @ObservationIgnored private var look: [String: String]
@@ -125,13 +97,12 @@ final class NotesPage {
         targets: [NotesTarget],
         post: @escaping (String) -> Void,
         close: @escaping () -> Void,
-        onSend: ((String, NotesSharePayload) async -> Bool)?,
-        onShare: ((NotesSharePayload) -> Void)?,
-        onOpenUrl: ((URL) -> Void)?,
+        actions: NotesActions,
     ) {
         self.look = look
         self.scale = scale
         currentTargets = targets
+        messages = NotesMessages(actions: actions)
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.urlSchemeHandlers[URLScheme(Self.scheme)!] = ViewBundleHandler(folder: "NotesViews")
@@ -149,7 +120,6 @@ final class NotesPage {
         messages.frame = post
         messages.close = close
         messages.ready = { [weak self] in self?.ready = true }
-        updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
         messages.onSaveFile = { [weak self] file in
             self?.presentFileSaver(file)
         }
@@ -167,22 +137,14 @@ final class NotesPage {
         scripts.removeAllScriptMessageHandlers()
     }
 
-    func updateHandlers(
-        onSend: ((String, NotesSharePayload) async -> Bool)?,
-        onShare: ((NotesSharePayload) -> Void)?,
-        onOpenUrl: ((URL) -> Void)?,
-    ) {
-        messages.onSend = onSend
-        messages.onShare = onShare
-        messages.onOpenUrl = onOpenUrl
+    func updateHandlers(_ actions: NotesActions) {
+        messages.actions = actions
     }
 
     func deliver(_ frame: String) {
         ask(.deliver(frame))
     }
 
-    /// Visibility drives both WebKit recovery and the notebook subscription.
-    /// Hiding the sheet flushes pending drafts even if the scene disappears first.
     func watch(_ watched: Bool) {
         guard messages.finished == nil, calls != nil, pause.watched != watched else { return }
         pause.watch(watched)
@@ -290,21 +252,8 @@ final class NotesPage {
         #else
             let safeName = URL(fileURLWithPath: file.name).lastPathComponent
             let target = FileManager.default.temporaryDirectory.appendingPathComponent(safeName.isEmpty ? "note.md" : safeName)
-            guard (try? bytes.write(to: target, options: .atomic)) != nil,
-                  let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
-                  let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController
-            else { return }
-            var presenter = root
-            while let presented = presenter.presentedViewController {
-                presenter = presented
-            }
-            let controller = UIActivityViewController(activityItems: [target], applicationActivities: nil)
-            if let popover = controller.popoverPresentationController {
-                popover.sourceView = presenter.view
-                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: 80, width: 1, height: 1)
-                popover.permittedArrowDirections = .up
-            }
-            presenter.present(controller, animated: true)
+            guard (try? bytes.write(to: target, options: .atomic)) != nil else { return }
+            NotesView.share(target)
         #endif
     }
 
@@ -320,11 +269,7 @@ final class NotesPage {
                         "theme": look,
                         "language": AppLanguage.current,
                         "scale": scale,
-                        "lowers": Self.lowers,
-                        "hasHostPick": Self.hasHostPick,
-                        "hasHostImport": Self.hasHostImport,
-                        "hasHostSave": Self.hasHostSave,
-                        "hasHostShow": Self.hasHostShow,
+                        "desktop": Self.desktop,
                         "targetsJson": encodeJSON(currentTargets),
                     ],
                     contentWorld: .page,
@@ -360,10 +305,12 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
     var finished: (() -> Void)?
     var ready: () -> Void = {}
     var close: () -> Void = {}
-    var onSend: ((String, NotesSharePayload) async -> Bool)?
-    var onShare: ((NotesSharePayload) -> Void)?
+    var actions: NotesActions
     var onSaveFile: (NotesFilePayload) -> Void = { _ in }
-    var onOpenUrl: ((URL) -> Void)?
+
+    init(actions: NotesActions) {
+        self.actions = actions
+    }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         guard !stopped, message.frameInfo.isMainFrame else { return }
@@ -387,7 +334,7 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
             }
         case "share":
             if let text, let payload = try? JSONDecoder().decode(NotesSharePayload.self, from: Data(text.utf8)) {
-                onShare?(payload)
+                actions.share(payload.text)
             }
         case "saveFile":
             if let text, let payload = try? JSONDecoder().decode(NotesFilePayload.self, from: Data(text.utf8)) {
@@ -395,14 +342,13 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
             }
         case "openUrl":
             if let text, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                onOpenUrl?(url)
+                actions.openUrl(url)
             }
         default:
             break
         }
     }
 
-    /// WebKit routes each reply to the document and Promise that requested it.
     func userContentController(
         _: WKUserContentController,
         didReceive message: WKScriptMessage,
@@ -421,7 +367,9 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
             guard let text = message.body as? String,
                   let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8))
             else { return false }
-            return await onSend?(envelope.targetId, envelope.payload) ?? false
+            let words = envelope.payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !words.isEmpty else { return false }
+            return await actions.send(envelope.targetId, words, envelope.payload.immediate == true)
         #if os(macOS)
             case "pickFile", "importMarkdown":
                 let markdown = message.name == "importMarkdown"

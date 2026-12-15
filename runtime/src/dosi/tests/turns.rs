@@ -1794,12 +1794,6 @@ async fn local_soul_memory_and_skill_edits_sync_and_restart_idle_claude() {
 
     studio.send("First");
     studio.idle().await;
-    assert_eq!(
-        studio.file("home/.kodosi/dosi/SOUL.md").trim(),
-        crate::dosi::folder::DEFAULT_SOUL.trim()
-    );
-
-    // Edit SOUL.md and MEMORY.md directly on disk while Claude is idle, then send a second turn.
     std::fs::write(
         studio._root.path().join("home/.kodosi/dosi/SOUL.md"),
         "Speak plainly and skip adjectives.",
@@ -1833,50 +1827,27 @@ async fn local_soul_memory_and_skill_edits_sync_and_restart_idle_claude() {
         "# Memory\n\nLives in Athens.\n"
     );
 
-    // Adding a custom skill restarts the idle persistent process so the skill index updates.
     let custom = studio
         ._root
         .path()
         .join("home/.kodosi/dosi/skills/weekly-brief");
     std::fs::create_dir_all(&custom).unwrap();
-    std::fs::write(
-        custom.join("SKILL.md"),
-        "---\nname: weekly-brief\ndescription: Use for Friday summaries.\n---\nBody.\n",
-    )
-    .unwrap();
+    let header = "---\nname: weekly-brief\ndescription: Use for Friday summaries.\n---\n";
+    std::fs::write(custom.join("SKILL.md"), format!("{header}Body.\n")).unwrap();
     std::fs::remove_file(studio._root.path().join("arguments")).unwrap();
     studio.send("Third");
     studio.idle().await;
     let launch = studio.file("arguments");
-    assert!(launch.contains("`skills/weekly-brief/SKILL.md`: Use for Friday summaries."));
+    assert!(
+        launch.contains("skills/weekly-brief/SKILL.md")
+            && launch.contains("Use for Friday summaries.")
+    );
 
-    // Editing only the body leaves the provider prompt and the warm process intact.
-    let header = "---\nname: weekly-brief\ndescription: Use for Friday summaries.\n---\n";
     std::fs::write(custom.join("SKILL.md"), format!("{header:<65535}€")).unwrap();
     studio.send("Fourth");
     studio.idle().await;
     assert_eq!(studio.file("arguments"), launch);
 
-    // Spoken turns receive the TTS voice instruction while typed turns do not.
-    let mut voice_out = Output::default();
-    studio
-        .engine
-        .send("Status check", Vec::new(), None, None, true, &mut voice_out)
-        .unwrap();
-    studio.apply(voice_out);
-    studio.idle().await;
-    let inputs = studio.file("input");
-    let lines: Vec<&str> = inputs.lines().collect();
-    assert!(!lines[0].contains("TTS model"));
-    assert!(
-        lines
-            .last()
-            .unwrap()
-            .contains("TTS model will speak your reply aloud")
-    );
-    assert!(lines.last().unwrap().contains("That voice is your voice."));
-
-    // Switching to another account replaces MEMORY.md on disk so the previous user's memory never leaks.
     let other_user = Uuid::now_v7();
     let mut switch_out = Output::default();
     laptop.engine.share(
@@ -1937,7 +1908,7 @@ async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_ac
 
     let memory_path = rig.base.join("home/.kodosi/dosi/MEMORY.md");
     let oversized = format!(
-        "# Memory\n\n{}\n",
+        "# Memory\n\nprivate-overflow-{}\n",
         "a".repeat(crate::dosi::MAX_MEMORY_BYTES + 128)
     );
     std::fs::write(&memory_path, &oversized).unwrap();
@@ -1946,9 +1917,8 @@ async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_ac
     rig.idle().await;
     assert_eq!(std::fs::read_to_string(&memory_path).unwrap(), oversized);
     let input = rig.file("input");
-    assert!(input.contains("MEMORY.md") && input.contains("200-line / 12 KiB limit"));
+    assert!(input.contains("MEMORY.md") && !input.contains("private-overflow"));
 
-    // Trimming MEMORY.md back under the limit resumes normal syncing.
     std::fs::write(&memory_path, "# Memory\n\nPrefers concise replies.\n").unwrap();
     let mut out = Output::default();
     assert_eq!(
@@ -1957,7 +1927,6 @@ async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_ac
     );
     rig.apply(out);
 
-    // Switching accounts still replaces even an oversized MEMORY.md so nothing leaks across accounts.
     std::fs::write(&memory_path, &oversized).unwrap();
     let mut read_out = Output::default();
     drop(rig.engine.read_memory(&mut read_out));

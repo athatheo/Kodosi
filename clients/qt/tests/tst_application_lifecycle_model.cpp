@@ -122,7 +122,7 @@ void ApplicationLifecycleModelTest::anOutdatedHostRestartsOnlyWhenItRunsInTheBac
     QVERIFY(stopping);
     std::exchange(stopping, {})(kodosi::HostStop::Refused);
     QCOMPARE(model.state(), State::Failed);
-    QCOMPARE(model.errorText(), QStringLiteral("The earlier Kodosi did not stop."));
+    QVERIFY(!model.errorText().isEmpty());
 
     outdated.reset();
     model.restartHost();

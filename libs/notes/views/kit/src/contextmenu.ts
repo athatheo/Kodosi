@@ -1,6 +1,5 @@
-import { say } from "@notes/words";
-import { button, composingKey, type IconName, icon, label, make, moveFocus } from "./dom";
-import type { SharePayload, ShareTarget } from "./share";
+import { button, composingKey, type IconName, icon, make, moveFocus } from "./dom";
+import { type ShareTarget, targetSection } from "./share";
 
 export interface ContextAction {
   readonly icon: IconName;
@@ -9,30 +8,27 @@ export interface ContextAction {
   run(): void;
 }
 
-export interface ContextMenuRequest {
+interface ContextMenuRequest {
   readonly source?: HTMLElement | undefined;
   readonly x: number;
   readonly y: number;
   readonly heading: string;
-  readonly payload: SharePayload;
-  readonly targets: readonly ShareTarget[];
-  readonly canSend?: boolean | undefined;
-  readonly onSend: (target: ShareTarget, payload: SharePayload) => void;
+  readonly targets: readonly ShareTarget[] | undefined;
+  readonly onSend: (target: ShareTarget, immediate: boolean) => void;
   readonly actions: readonly ContextAction[];
 }
 
 export class ContextMenu {
   readonly root = make("div", "ctx-menu");
-  private isOpen = false;
   private source: HTMLElement | undefined;
   private readonly onToggle: (() => void) | undefined;
   private readonly onOutside = (event: PointerEvent) => {
-    if (!this.isOpen) return;
+    if (this.root.hidden) return;
     if (event.target instanceof Node && this.root.contains(event.target)) return;
     this.hide(false);
   };
   private readonly onKey = (event: KeyboardEvent) => {
-    if (!this.isOpen || composingKey(event)) return;
+    if (this.root.hidden || composingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -59,60 +55,16 @@ export class ContextMenu {
     addEventListener("resize", this.onClose);
   }
 
-  get open(): boolean {
-    return this.isOpen;
-  }
-
   show(req: ContextMenuRequest): void {
     const parts: HTMLElement[] = [];
 
-    if (req.canSend !== false || req.targets.length > 0) {
-      const agentSec = make("div", "pop-section");
-      agentSec.append(make("div", "pop-heading", req.heading));
-
-      if (req.targets.length === 0) {
-        agentSec.append(make("p", "pop-empty", say("No open sessions right now.")));
-      } else {
-        const list = make("div", "target-list");
-        for (const target of req.targets) {
-          const row = make("div", "target-row");
-
-          const main = button("target-main");
-          main.setAttribute("role", "menuitem");
-          const badge = make("span", `target-badge ${target.kind === "dosi" ? "dosi" : "session"}`);
-          badge.append(icon(target.kind === "dosi" ? "spark" : "terminal"));
-
-          const info = make("span", "target-info");
-          info.append(make("span", "target-name", target.name));
-          if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
-
-          main.append(badge, info);
-          if (target.state && target.state !== "idle") {
-            main.append(make("span", `target-dot ${target.state}`));
-          }
-          main.addEventListener("mousedown", (e) => e.preventDefault());
-          main.addEventListener("click", () => {
-            this.hide();
-            req.onSend(target, { ...req.payload, immediate: false });
-          });
-
-          const sendNow = button("target-now");
-          sendNow.setAttribute("role", "menuitem");
-          sendNow.append(icon("send"));
-          label(sendNow, say("Send now to {name}", { name: target.name }));
-          sendNow.addEventListener("mousedown", (e) => e.preventDefault());
-          sendNow.addEventListener("click", (e) => {
-            e.stopPropagation();
-            this.hide();
-            req.onSend(target, { ...req.payload, immediate: true });
-          });
-
-          row.append(main, sendNow);
-          list.append(row);
-        }
-        agentSec.append(list);
-      }
-      parts.push(agentSec);
+    if (req.targets) {
+      parts.push(
+        targetSection(req.heading, req.targets, (target, immediate) => {
+          this.hide();
+          req.onSend(target, immediate);
+        }),
+      );
       if (req.actions.length > 0) parts.push(make("hr", "rule"));
     }
 
@@ -120,9 +72,7 @@ export class ContextMenu {
       const actSec = make("div", "pop-section");
       for (const act of req.actions) {
         const btn = button(`share-action ${act.danger ? "danger" : ""}`.trim());
-        btn.setAttribute("role", "menuitem");
         btn.append(icon(act.icon), make("span", "", act.label));
-        btn.addEventListener("mousedown", (e) => e.preventDefault());
         btn.addEventListener("click", () => {
           this.hide();
           act.run();
@@ -136,8 +86,11 @@ export class ContextMenu {
     this.source = req.source;
     this.source?.setAttribute("aria-expanded", "true");
     this.root.replaceChildren(...parts);
+    for (const btn of this.root.querySelectorAll("button")) {
+      btn.setAttribute("role", "menuitem");
+      btn.addEventListener("mousedown", (event) => event.preventDefault());
+    }
     this.root.hidden = false;
-    this.isOpen = true;
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -152,18 +105,15 @@ export class ContextMenu {
     this.root.style.left = `${left}px`;
     this.root.style.top = `${top}px`;
     this.root.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
-    this.root.dataset.open = "true";
     if (this.source) this.root.querySelector("button")?.focus({ preventScroll: true });
     this.onToggle?.();
   }
 
   hide(returnFocus = true): void {
-    if (!this.isOpen) return;
-    this.isOpen = false;
+    if (this.root.hidden) return;
     this.source?.setAttribute("aria-expanded", "false");
     if (returnFocus) this.source?.focus({ preventScroll: true });
     this.source = undefined;
-    delete this.root.dataset.open;
     this.root.hidden = true;
     this.onToggle?.();
   }

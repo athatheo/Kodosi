@@ -55,7 +55,6 @@ public final class MyNotes {
         turn(to: nil)
     }
 
-    /// Puts the words at the end of today's page.
     public func add(_ words: String) {
         guard let notebook else { return }
         let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
@@ -82,7 +81,6 @@ public final class MyNotes {
         page?.reopen()
     }
 
-    /// The page owns a WebKit process. One that just went down still sends what it holds.
     private func yieldMemory() {
         guard !raised, !held, let lowered, lowered.duration(to: .now) > .seconds(2) else { return }
         finishPreviousPage()
@@ -103,10 +101,8 @@ public final class MyNotes {
     func enter(
         look: [String: String],
         scale: Double,
-        targets: [NotesTarget] = [],
-        onSend: ((String, NotesSharePayload) async -> Bool)? = nil,
-        onShare: ((NotesSharePayload) -> Void)? = nil,
-        onOpenUrl: ((URL) -> Void)? = nil,
+        targets: [NotesTarget],
+        actions: NotesActions,
     ) -> NotesPage? {
         guard let notebook else { return nil }
         let entered: NotesPage
@@ -114,7 +110,7 @@ public final class MyNotes {
             page.restyle(look)
             page.rescale(scale)
             page.setTargets(targets)
-            page.updateHandlers(onSend: onSend, onShare: onShare, onOpenUrl: onOpenUrl)
+            page.updateHandlers(actions)
             entered = page
         } else {
             finishPreviousPage()
@@ -124,9 +120,7 @@ public final class MyNotes {
                 targets: targets,
                 post: { [link] in link.send($0, to: notebook) },
                 close: { [weak self] in self?.lower() },
-                onSend: onSend,
-                onShare: onShare,
-                onOpenUrl: onOpenUrl,
+                actions: actions,
             )
             page = entered
         }

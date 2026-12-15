@@ -99,7 +99,7 @@ struct ChangedFileEntry: Identifiable, Equatable {
     }
 }
 
-enum TrailRailEntry: Identifiable, Equatable {
+private enum TrailRailEntry: Identifiable {
     case item(ChatItem)
     case fileBatch(id: String, items: [ChatItem], files: [ChangedFileEntry])
 
@@ -122,7 +122,7 @@ enum TrailRailEntry: Identifiable, Equatable {
 
     private static let batchThreshold = 4
 
-    static func coalesce(_ items: [ChatItem], folder: String? = nil) -> [TrailRailEntry] {
+    static func coalesce(_ items: [ChatItem], folder: String?) -> [TrailRailEntry] {
         var result: [TrailRailEntry] = []
         var pendingItems: [ChatItem] = []
         var pendingFiles: [ChangedFileEntry] = []

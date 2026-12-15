@@ -51,6 +51,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.R
+import com.kodosi.mobile.account.AccountState
+import com.kodosi.mobile.dosi.DosiState
 import com.kodosi.mobile.dosi.computer
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
@@ -149,16 +151,8 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     val links by rememberUpdatedState(LocalLinkOpener.current)
     val invalidLink by rememberUpdatedState(stringResource(R.string.invalid_link))
 
-    val targetsJson = remember(
-        sessionsState.sessions,
-        dosiState.snapshot,
-        dosiState.device,
-        dosiState.connected,
-        accountState.online,
-        accountState.computers
-    ) {
-        val dosiAvailable = dosiState.connected && accountState.online && dosiState.computer(accountState) != null
-        buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiAvailable)
+    val targetsJson = remember(sessionsState.sessions, dosiState.snapshot, dosiState.device, accountState) {
+        buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiState.notesComputer(accountState) != null)
     }
 
     val picker = remember(page) { NotesPicker<FileRequest>() }
@@ -265,6 +259,21 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     }
 }
 
+private fun DosiState.notesComputer(account: AccountState) = if (connected &&
+    account.online
+) {
+    computer(account)
+} else {
+    null
+}
+
+private fun RuntimeSession.notesTarget(): String? {
+    if (!canControl || !isOwner || hidden || dosi || !agent.isAgent || face == null || shownFace != SessionFace.CHAT) {
+        return null
+    }
+    return "chat:$id:$incarnationId:${agent.name.lowercase()}"
+}
+
 private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, dosiAvailable: Boolean): String {
     val entries = buildList {
         if (dosiAvailable) {
@@ -278,12 +287,7 @@ private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, 
             )
         }
         for (session in sessions) {
-            if (
-                !session.canControl || !session.isOwner || session.hidden || session.dosi ||
-                !session.agent.isAgent || session.face == null || session.shownFace != SessionFace.CHAT
-            ) {
-                continue
-            }
+            val token = session.notesTarget() ?: continue
             val parts = listOfNotNull(
                 session.program?.takeIf { it.isNotBlank() },
                 session.hostName?.takeIf { it.isNotBlank() }
@@ -291,11 +295,10 @@ private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, 
             val subtitle = parts.joinToString(" · ").ifEmpty { session.workingDir.orEmpty() }
             val state = when {
                 session.isWorking -> "working"
-                session.waitState == ProgramStatus.State.BLOCKED -> "waiting"
+                session.needsUser -> "waiting"
                 session.waitState == ProgramStatus.State.DONE -> "done"
                 else -> "idle"
             }
-            val token = "chat:${session.id}:${session.incarnationId}:${session.agent.name.lowercase()}"
             add(
                 fields(
                     "id" to token,
@@ -320,9 +323,8 @@ private suspend fun sendToTarget(
     val clean = text.trim()
     if (clean.isEmpty()) return false
     if (targetId == "dosi") {
-        val computer = model.dosi.state.value.computer(model.account.state.value)
+        val computer = model.dosi.state.value.notesComputer(model.account.state.value) ?: return false
         if (immediate) {
-            if (computer == null) return false
             var ok = false
             model.runAction {
                 model.dosi.send(clean, computer)
@@ -334,22 +336,9 @@ private suspend fun sendToTarget(
         lower()
         return true
     }
-    val parts = targetId.split(":", limit = 4)
-    if (parts.size != 4 || parts[0] != "chat") return false
-    val sessionId = parts[1]
-    val expectedIncarnation = parts[2]
-    val expectedAgent = parts[3]
-    val session = model.sessions.session(sessionId) ?: return false
-    if (
-        !session.canControl || !session.isOwner ||
-        session.incarnationId != expectedIncarnation ||
-        !session.agent.isAgent || session.agent.name.lowercase() != expectedAgent ||
-        session.shownFace != SessionFace.CHAT || session.face == null
-    ) {
-        return false
-    }
+    val session = model.sessions.state.value.sessions.firstOrNull { it.notesTarget() == targetId } ?: return false
     val chat = model.canvas.chat(session.id)
-    if (immediate) return chat.sendStandalone(clean, expectedAgent to expectedIncarnation)
+    if (immediate) return chat.sendStandalone(clean, session.agent.name.lowercase() to session.incarnationId)
     chat.write(clean)
     lower()
     return true

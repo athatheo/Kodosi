@@ -1076,7 +1076,7 @@ impl Runtime {
                 "This is your own session. Send the message to another session.".to_owned(),
             ));
         }
-        let line = super::messages::message_line(&self.sender(from, agent.as_deref()), text);
+        let line = crate::chat::relay::message_line(&self.sender(from, agent.as_deref()), text);
         let delivery = self.target(id)?.type_line(line, true);
         let command = command.clone();
         self.spawn(async move {

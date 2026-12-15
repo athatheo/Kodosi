@@ -57,6 +57,7 @@ ColumnLayout {
     readonly property string defaultOutput: info ? info.defaultOutput : "standard"
     readonly property string permissions: plan ? plan.permissions || defaultPermissions : defaultPermissions
     readonly property string output: plan ? plan.output || defaultOutput : defaultOutput
+    readonly property bool offersChat: info !== null && info.chat === true
     readonly property bool chat: plan ? plan.chat === true : false
     readonly property bool ownChat: info !== null && info.ownChat === true
     readonly property string directory: computer.length > 0 ? Models.DesktopState.launcherRemoteFolders[computer] || (places.recent || [])[0] || ""
@@ -864,16 +865,16 @@ ColumnLayout {
                         id: modesKey
 
                         visible: root.info !== null && root.info.installed
-                            && ((root.info.permissions || []).length > 1 || root.outputs.length > 0 || root.info.chat === true)
+                            && ((root.info.permissions || []).length > 1 || root.outputs.length > 0 || root.offersChat)
                         title: qsTr("More")
-                        quiet: root.permissions === root.defaultPermissions && root.output === root.defaultOutput && !root.chat
+                        quiet: root.permissions === root.defaultPermissions && root.output === root.defaultOutput && root.chat === root.offersChat
                         open: root.menuKind === "modes"
                         objectName: "launcher.modes"
                         Accessible.id: objectName
                         Accessible.name: qsTr("More")
                         Accessible.description: [AgentOptions.permissionLabel(root.permissions)]
                             .concat(root.outputs.length === 0 ? [] : [AgentOptions.outputLabel(root.output)])
-                            .concat(root.chat ? [qsTr("Chat")] : []).join(", ")
+                            .concat(root.offersChat ? [root.chat ? qsTr("Chat") : qsTr("Terminal")] : []).join(", ")
                         glyph: KIcon {
                             width: KodosiTheme.scaled(11)
                             height: KodosiTheme.scaled(11)
@@ -1130,7 +1131,7 @@ ColumnLayout {
             width: 300
 
             ModeRow {
-                visible: root.info !== null && root.info.chat === true
+                visible: root.offersChat
                 width: parent.width
                 title: qsTr("Opens in")
                 options: [{ id: "terminal", label: qsTr("Terminal"), detail: Models.DesktopSettings.opening(root.ownChat, false), caution: false },
@@ -1141,7 +1142,7 @@ ColumnLayout {
                 onPicked: id => root.pick("chat", id)
             }
             Rectangle {
-                visible: root.info !== null && root.info.chat === true
+                visible: root.offersChat
                 width: parent.width
                 height: 1
                 color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)

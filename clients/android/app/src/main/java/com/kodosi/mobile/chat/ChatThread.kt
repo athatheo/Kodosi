@@ -219,7 +219,7 @@ internal fun ChatThread(
                     is ThreadEntry.Person -> entry.row
                     else -> null
                 }
-                row?.findHits(index, needle, includeLive = true).orEmpty()
+                row?.findCandidates(index, needle).orEmpty()
             }
         }
         derivedStateOf(structuralEqualityPolicy()) {

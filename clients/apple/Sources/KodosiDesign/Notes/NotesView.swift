@@ -1,8 +1,16 @@
 #if os(macOS)
     import AppKit
+#else
+    import UIKit
 #endif
 import SwiftUI
 import WebKit
+
+struct NotesActions {
+    let send: @MainActor (String, String, Bool) async -> Bool
+    let share: @MainActor (String) -> Void
+    let openUrl: @MainActor (URL) -> Void
+}
 
 public struct NotesView: View {
     @Environment(\.theme) private var theme
@@ -14,25 +22,21 @@ public struct NotesView: View {
         @State private var resetTopScheduled = false
     #endif
     let notes: MyNotes
-    var targets: [NotesTarget]
-    var onSend: ((String, NotesSharePayload) async -> Bool)?
-    var onShare: ((NotesSharePayload) -> Void)?
-    var onOpenUrl: ((URL) -> Void)?
+    let targets: [NotesTarget]
+    let actions: NotesActions
     @State private var page: NotesPage?
     @State private var slow = false
 
     public init(
         notes: MyNotes,
-        targets: [NotesTarget] = [],
-        onSend: ((String, NotesSharePayload) async -> Bool)? = nil,
-        onShare: ((NotesSharePayload) -> Void)? = nil,
-        onOpenUrl: ((URL) -> Void)? = nil,
+        targets: [NotesTarget],
+        onSend: @escaping @MainActor (String, String, Bool) async -> Bool,
+        onShare: @escaping @MainActor (String) -> Void,
+        onOpenUrl: @escaping @MainActor (URL) -> Void,
     ) {
         self.notes = notes
         self.targets = targets
-        self.onSend = onSend
-        self.onShare = onShare
-        self.onOpenUrl = onOpenUrl
+        actions = NotesActions(send: onSend, share: onShare, openUrl: onOpenUrl)
     }
 
     public var body: some View {
@@ -71,28 +75,8 @@ public struct NotesView: View {
             guard !ready, await (try? Task.sleep(for: .seconds(1))) != nil else { return }
             slow = true
         }
-        .onAppear {
-            if page == nil {
-                page = notes.enter(
-                    look: look,
-                    scale: scale,
-                    targets: targets,
-                    onSend: onSend,
-                    onShare: onShare,
-                    onOpenUrl: onOpenUrl,
-                )
-            }
-            page?.watch(onScreen && notes.raised)
-        }
-        .onChange(of: notes.notebook) {
-            page = notes.enter(
-                look: look,
-                scale: scale,
-                targets: targets,
-                onSend: onSend,
-                onShare: onShare,
-                onOpenUrl: onOpenUrl,
-            )
+        .onChange(of: notes.notebook, initial: true) {
+            page = notes.enter(look: look, scale: scale, targets: targets, actions: actions)
             page?.watch(onScreen && notes.raised)
         }
         .onDisappear {
@@ -125,7 +109,6 @@ public struct NotesView: View {
     }
 }
 
-/// What the page of Notes lies on, also before it has drawn.
 public struct NotesGround: View {
     @Environment(\.theme) private var theme
 
@@ -135,6 +118,27 @@ public struct NotesGround: View {
         theme.colors.surface
     }
 }
+
+#if os(iOS)
+    public extension NotesView {
+        static func share(_ item: Any) {
+            guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+                  let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController
+            else { return }
+            var presenter = root
+            while let presented = presenter.presentedViewController {
+                presenter = presented
+            }
+            let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+            if let popover = controller.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: 80, width: 1, height: 1)
+                popover.permittedArrowDirections = .up
+            }
+            presenter.present(controller, animated: true)
+        }
+    }
+#endif
 
 #if os(macOS)
     private struct NotesKeyboard: NSViewRepresentable {

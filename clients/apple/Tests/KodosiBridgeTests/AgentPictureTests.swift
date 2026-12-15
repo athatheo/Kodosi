@@ -6,53 +6,29 @@ import KodosiKit
 import Testing
 import UniformTypeIdentifiers
 
-@Suite(.serialized)
-struct AgentPictureTests {
-    init() {
-        AgentPicture.setPictureSide { _, width, height, _ in
-            min(max(width, height), 2048)
-        }
-    }
+@Test(arguments: [UTType.heic, .jpeg])
+func `photo encoding strips location and preserves orientation`(_ type: UTType) throws {
+    let photo = try rotatedPhoto(type)
+    let source = try #require(CGImageSourceCreateWithData(photo as CFData, nil))
+    let data = try #require(AgentPicture.encoded(source, side: 64, alpha: false))
+    let sent = try Sent(data)
+    #expect(sent.upright && !sent.located)
+    #expect(sent.height > sent.width && sent.redOnTop)
+}
 
-    @Test func `a large photo on its side goes to an agent upright, as a JPEG that agents read whole, without where it was taken`() async throws {
-        let photo = try picture(.heic, width: 2560, height: 1920, turned: true)
-
-        let ready = try #require(await ChatDraftPicture.ready(photo))
-
-        let sent = try Sent(ready.data)
-        #expect(sent.type == UTType.jpeg.identifier)
-        #expect((sent.width, sent.height) == (1536, 2048))
-        #expect(sent.upright && !sent.located)
-    }
-
-    @Test func `a small photo with where it was taken goes to an agent upright and without it`() async throws {
-        let photo = try picture(.jpeg, width: 64, height: 32, turned: true)
-
-        let ready = try #require(await ChatDraftPicture.ready(photo))
-
-        let sent = try Sent(ready.data)
-        #expect((sent.width, sent.height) == (32, 64))
-        #expect(sent.upright && !sent.located)
-        #expect(sent.redOnTop)
-    }
-
-    @Test func `a large picture goes as a JPEG when nothing shows through it, and smaller when something does`() async throws {
-        for seeThrough in [false, true] {
-            let noise = try picture(.png, width: 1200, height: 1200, noise: seeThrough ? 0x7F : 0xFF)
-            #expect(noise.count > Int(KODOSI_PICTURE_MAX_BYTES))
-
-            let ready = try #require(await ChatDraftPicture.ready(noise))
-
-            let sent = try Sent(ready.data)
-            #expect(ready.data.count <= Int(KODOSI_PICTURE_MAX_BYTES))
-            #expect(sent.type == (seeThrough ? UTType.png : UTType.jpeg).identifier)
-            #expect(!seeThrough || sent.width < 1200)
-        }
-    }
+@Test(arguments: [false, true])
+func `oversized pictures keep transparency within the attachment limit`(transparent: Bool) throws {
+    let noise = try picture(.png, width: 1200, height: 1200, noise: transparent ? 0x7F : 0xFF)
+    try #require(noise.count > Int(KODOSI_PICTURE_MAX_BYTES))
+    let source = try #require(CGImageSourceCreateWithData(noise as CFData, nil))
+    let data = try #require(AgentPicture.encoded(source, side: 1200, alpha: true))
+    #expect(data.count <= Int(KODOSI_PICTURE_MAX_BYTES))
+    let sent = try Sent(data)
+    #expect(!transparent || sent.hasAlpha)
 }
 
 private struct Sent {
-    let type: String?
+    let hasAlpha: Bool
     let width: Int
     let height: Int
     let upright: Bool
@@ -62,7 +38,7 @@ private struct Sent {
     init(_ data: Data) throws {
         let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
         let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
-        type = CGImageSourceGetType(source) as String?
+        hasAlpha = properties[kCGImagePropertyHasAlpha] as? Bool == true
         width = try #require(properties[kCGImagePropertyPixelWidth] as? Int)
         height = try #require(properties[kCGImagePropertyPixelHeight] as? Int)
         upright = (properties[kCGImagePropertyOrientation] as? Int ?? 1) == 1
@@ -79,7 +55,9 @@ private struct Sent {
     }
 }
 
-private func picture(_ type: UTType, width: Int, height: Int, turned: Bool) throws -> Data {
+private func rotatedPhoto(_ type: UTType) throws -> Data {
+    let width = 128
+    let height = 64
     let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
     context.setFillColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)
@@ -87,7 +65,7 @@ private func picture(_ type: UTType, width: Int, height: Int, turned: Bool) thro
     context.setFillColor(red: 0.1, green: 0.1, blue: 0.9, alpha: 1)
     context.fill(CGRect(x: width / 2, y: 0, width: width - width / 2, height: height))
     return try encoded(type, context.makeImage(), [
-        kCGImagePropertyOrientation: turned ? 6 : 1,
+        kCGImagePropertyOrientation: 6,
         kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 37.33, kCGImagePropertyGPSLatitudeRef: "N"],
     ])
 }

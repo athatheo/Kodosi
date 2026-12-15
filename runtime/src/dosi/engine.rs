@@ -519,7 +519,6 @@ impl Engine {
             .unwrap_or_else(|| folder::DEFAULT_MEMORY.to_owned())
     }
 
-    /// Picks up direct local edits to `SOUL.md`, `MEMORY.md`, or `skills/` in `~/.kodosi/dosi/`.
     fn sync_local_files(&mut self, out: &mut Output) {
         self.sync_files(false, out);
     }
@@ -1107,12 +1106,11 @@ impl Engine {
         });
         self.save();
         let pick = self.saved.setup.pick(key.agent);
-        let system_prompt = match &self.skills_text {
-            Some(skills) => {
-                folder::system_prompt_with_skills(&self.instructions(), &self.memory_text(), skills)
-            }
-            None => folder::system_prompt(&self.folder, &self.instructions(), &self.memory_text()),
-        };
+        let system_prompt = folder::system_prompt(
+            &self.instructions(),
+            &self.memory_text(),
+            self.skills_text.as_deref().unwrap_or_default(),
+        );
         let launch = adapter.launch(
             &Choice {
                 conversation: conversation_id.as_deref(),
