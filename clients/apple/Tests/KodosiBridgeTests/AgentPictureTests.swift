@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 @testable import KodosiBridge
+@testable import KodosiDesign
 import KodosiKit
 import Testing
 import UniformTypeIdentifiers
@@ -25,6 +26,24 @@ func `oversized pictures keep transparency within the attachment limit`(transpar
     #expect(data.count <= Int(KODOSI_PICTURE_MAX_BYTES))
     let sent = try Sent(data)
     #expect(!transparent || sent.hasAlpha)
+}
+
+@MainActor
+@Test func `Notes ink requires an explicit draft and cannot displace another attachment`() throws {
+    let png = try picture(.png, width: 128, height: 64, noise: 0xFF)
+    let ink = png.base64EncodedString()
+    for immediate in [true, nil] {
+        #expect(NotesSharePayload(text: "Sketch", immediate: immediate, ink: ink).draftInk == nil)
+    }
+    let data = try #require(NotesSharePayload(text: "Sketch", immediate: false, ink: ink).draftInk)
+    #expect(data == png)
+    let draft = DraftAttachments()
+    for _ in 0 ..< draft.room {
+        try #require(draft.add(ChatDraftPicture(data: data, thumbnail: nil)))
+    }
+    let kept = draft.pictures
+    #expect(!draft.add(ChatDraftPicture(data: data, thumbnail: nil)))
+    #expect(draft.pictures == kept)
 }
 
 private struct Sent {

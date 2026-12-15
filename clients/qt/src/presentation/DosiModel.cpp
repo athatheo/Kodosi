@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QLocale>
 #include <QCoreApplication>
+#include <QBuffer>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
@@ -292,9 +293,29 @@ void DosiModel::setDraft(const QString& draft)
 QStringList DosiModel::attachmentNames() const
 {
     QStringList names;
-    for (const auto& path : m_files)
-        names.append(QFileInfo(path).fileName());
+    for (const auto& file : m_files)
+        names.append(file.ink.isEmpty() ? QFileInfo(file.path).fileName() : QStringLiteral("ink.png"));
     return names;
+}
+
+qint64 DosiModel::attachmentBytes() const
+{
+    qint64 bytes = 0;
+    for (const auto& file : m_files)
+        bytes += file.ink.isEmpty() ? QFileInfo(file.path).size() : file.ink.size();
+    return bytes;
+}
+
+bool DosiModel::addInk(const QString& encoded)
+{
+    if (m_sendingFiles || m_files.size() >= KODOSI_MESSAGE_MAX_FILES)
+        return false;
+    const auto png = inkPicture(encoded);
+    if (png.isEmpty() || attachmentBytes() + png.size() > KODOSI_MESSAGE_MAX_BYTES)
+        return false;
+    m_files.append({ .path = {}, .ink = png });
+    emit draftChanged();
+    return true;
 }
 
 void DosiModel::addFiles(const QList<QUrl>& files)
@@ -302,9 +323,7 @@ void DosiModel::addFiles(const QList<QUrl>& files)
     if (m_sendingFiles)
         return;
     auto kept = m_files;
-    qint64 bytes = 0;
-    for (const auto& path : kept)
-        bytes += QFileInfo(path).size();
+    auto bytes = attachmentBytes();
     for (const auto& url : files) {
         const QFileInfo file(url.toLocalFile());
         if (!url.isLocalFile() || !file.isFile() || !file.isReadable()) {
@@ -312,14 +331,14 @@ void DosiModel::addFiles(const QList<QUrl>& files)
             return;
         }
         const auto path = QDir::toNativeSeparators(file.absoluteFilePath());
-        if (kept.contains(path))
+        if (std::ranges::any_of(kept, [&path](const DraftFile& entry) { return entry.path == path; }))
             continue;
         if (kept.size() >= KODOSI_MESSAGE_MAX_FILES || file.size() > KODOSI_MESSAGE_MAX_BYTES - bytes) {
             m_workspace.setError(QCoreApplication::translate("kodosi::SessionChat", "A message takes up to %1 files, %2 MB in all.")
                     .arg(KODOSI_MESSAGE_MAX_FILES).arg(KODOSI_MESSAGE_MAX_BYTES >> 20));
             return;
         }
-        kept.append(path);
+        kept.append({ .path = path, .ink = {} });
         bytes += file.size();
     }
     m_files = kept;
@@ -358,16 +377,19 @@ void DosiModel::sendFiles(const QString& message, QJsonObject values)
 {
     m_sendingFiles = true;
     emit draftChanged();
-    QThreadPool::globalInstance()->start([owner = QPointer(this), paths = m_files, generation = m_fileGeneration,
+    QThreadPool::globalInstance()->start([owner = QPointer(this), attached = m_files, generation = m_fileGeneration,
                                              message, values = std::move(values)]() mutable {
         QStringList pictures, files;
         QString error;
-        for (const QString& path : paths) {
-            if (QImageReader::imageFormat(path).isEmpty()) {
-                files.append(path);
+        for (const auto& item : attached) {
+            if (item.ink.isEmpty() && QImageReader::imageFormat(item.path).isEmpty()) {
+                files.append(item.path);
                 continue;
             }
-            QFile source(path);
+            QFile file(item.path);
+            QBuffer ink;
+            ink.setData(item.ink);
+            QIODevice& source = item.ink.isEmpty() ? static_cast<QIODevice&>(file) : ink;
             const auto temp = agentPictureFile();
             if (!source.open(QIODevice::ReadOnly) || !readyPicture(source, temp)) {
                 QFile::remove(temp);

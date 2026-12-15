@@ -39,8 +39,26 @@ const boxes = new WeakMap<Stroke, Box>();
 export function strokeBox(stroke: Stroke): Box | undefined {
   const known = boxes.get(stroke);
   if (known) return known;
-  const box = boxOf(unpack(stroke));
-  if (box) boxes.set(stroke, box);
+  const { points, subunits = 1 } = stroke;
+  if (points.length < 3) return undefined;
+  let x = points[0]!;
+  let y = points[1]!;
+  let [left, top, right, bottom] = [x, y, x, y];
+  for (let at = 3; at + 2 < points.length; at += 3) {
+    x += points[at]!;
+    y += points[at + 1]!;
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  const box = {
+    left: left / subunits,
+    top: top / subunits,
+    right: right / subunits,
+    bottom: bottom / subunits,
+  };
+  boxes.set(stroke, box);
   return box;
 }
 
@@ -190,8 +208,9 @@ export function lassoed(strokes: readonly Stroke[], polygon: readonly Point[]): 
 
 export function shifted(stroke: Stroke, dx: number, dy: number, id: number): Stroke {
   const points = [...stroke.points];
-  points[0] = (points[0] ?? 0) + Math.round(dx);
-  points[1] = (points[1] ?? 0) + Math.round(dy);
+  const subunits = stroke.subunits ?? 1;
+  points[0] = (points[0] ?? 0) + Math.round(dx * subunits);
+  points[1] = (points[1] ?? 0) + Math.round(dy * subunits);
   return { ...stroke, id, points };
 }
 

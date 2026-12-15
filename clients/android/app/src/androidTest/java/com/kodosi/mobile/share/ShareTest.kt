@@ -1,15 +1,18 @@
 package com.kodosi.mobile.share
 
+import android.app.Application
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Base64
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kodosi.mobile.AndroidWords
+import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.account.AccountState
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.chat.ChatAttachments
@@ -17,6 +20,7 @@ import com.kodosi.mobile.chat.DraftFile
 import com.kodosi.mobile.chat.DraftPicture
 import com.kodosi.mobile.dosi.DosiComputer
 import com.kodosi.mobile.dosi.DosiStore
+import com.kodosi.mobile.notes.sendFromNotes
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.RuntimeEvent
@@ -24,6 +28,7 @@ import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -98,6 +103,98 @@ class ShareTest {
         val unknownIntent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "hi")
             .putExtra(Intent.EXTRA_SHORTCUT_ID, "talk")
         assertNull(IncomingShare.read(context, unknownIntent, "owner") { false }.directDestination)
+    }
+
+    @Test
+    fun notesInkOnlyEntersTheChosenOwnersDraft() = runBlocking {
+        val png = ByteArrayOutputStream()
+        val bitmap = Bitmap.createBitmap(48, 32, Bitmap.Config.ARGB_8888)
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
+        bitmap.recycle()
+        val ink = Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)
+        withContext(Dispatchers.Main) {
+            val model = AppModel(context.applicationContext as Application)
+            model.commands.transport = { error("A draft must not send a command") }
+            model.account.reset("owner")
+            model.account.receiveAuth(RuntimeEvent("auth.ready", "owner", 1, fields("userId" to "owner")))
+            fun session(id: String, owner: Boolean) = fields(
+                "id" to id, "incarnationId" to "one", "kind" to "remote", "name" to "Sketches",
+                "program" to "codex", "isOwner" to owner, "status" to "running", "connectionState" to "connected",
+                "working" to false, "face" to "chat", "shownFace" to "chat"
+            )
+            val sessions = listOf(session("studio", true), session("shared", false))
+            model.sessions.receive(RuntimeEvent("sessions.snapshot", "owner", 1, fields("sessions" to sessions)))
+            val chat = model.canvas.chat("studio")
+            val opened = mutableListOf<String?>()
+            val target = "chat:studio:one:codex"
+            chat.write("Keep")
+            suspend fun share(to: String, now: Boolean) = sendFromNotes(
+                model,
+                context,
+                32,
+                to,
+                fields("text" to "Sketch", "ink" to ink, "immediate" to now)
+            ) { opened += it }
+            try {
+                assertFalse(share(target, true))
+                assertFalse(share("chat:shared:one:codex", false))
+                assertFalse(share("chat:studio:old:codex", false))
+                assertFalse(share("chat:studio:one:claude", false))
+                assertTrue(opened.isEmpty() && chat.attachments.items.isEmpty())
+                assertEquals("Keep", chat.draft.text.toString())
+                assertTrue(share(target, false))
+                assertEquals(listOf("studio"), opened)
+                assertEquals("Keep Sketch", chat.draft.text.toString())
+                val picture = chat.attachments.items.single() as DraftPicture
+                assertTrue(picture.file.isFile)
+                chat.attachments.remove(picture)
+                assertFalse(picture.file.exists())
+            } finally {
+                model.canvas.reset()
+            }
+        }
+    }
+
+    @Test
+    fun aChatWithoutALiveConnectionOnlyTakesDraftsAndNeedsAKnownChatOrANewLaunch() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val model = AppModel(context.applicationContext as Application)
+            model.commands.transport = { error("Opening a draft cannot submit the note") }
+            model.account.reset("owner")
+            model.account.receiveAuth(RuntimeEvent("auth.ready", "owner", 1, fields("userId" to "owner")))
+            val session = fields(
+                "id" to "fresh", "incarnationId" to "one", "kind" to "remote", "name" to "New chat",
+                "program" to "codex", "isOwner" to true, "status" to "running", "connectionState" to "offline",
+                "working" to false
+            )
+            model.sessions.receive(RuntimeEvent("sessions.snapshot", "owner", 1, fields("sessions" to listOf(session))))
+            val opened = mutableListOf<String?>()
+            suspend fun choose(created: String?, now: Boolean) = sendFromNotes(
+                model,
+                context,
+                32,
+                "chat:fresh:one:codex",
+                fields("text" to "My note", "immediate" to now),
+                created
+            ) { opened += it }
+            try {
+                assertFalse(choose(null, false))
+                assertFalse(choose("other", false))
+                assertFalse(choose("fresh", true))
+                assertTrue(opened.isEmpty())
+                assertTrue(choose("fresh", false))
+                assertEquals(listOf("fresh"), opened)
+                assertEquals("My note", model.canvas.chat("fresh").draft.text.toString())
+                val known = JsonObject(session + fields("face" to "chat", "shownFace" to "chat"))
+                val updated = fields("sessions" to listOf(known))
+                model.sessions.receive(RuntimeEvent("sessions.snapshot", "owner", 1, updated))
+                assertFalse(choose(null, true))
+                assertTrue(choose(null, false))
+                assertEquals(listOf("fresh", "fresh"), opened)
+            } finally {
+                model.canvas.reset()
+            }
+        }
     }
 
     @Test

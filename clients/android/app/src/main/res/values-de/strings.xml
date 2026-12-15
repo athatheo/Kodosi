@@ -107,6 +107,7 @@
     <string name="bar_last_key">Letzte Taste</string>
     <string name="show_places">Bereiche zeigen</string>
     <string name="new_session">Neue Session</string>
+    <string name="no_chat_agents">Keiner der Agenten auf diesem Computer unterstützt den Chat.</string>
     <string name="new_project">Neues Projekt</string>
     <string name="new_task">Neue Aufgabe</string>
     <string name="name">Name</string>
@@ -270,8 +271,6 @@
     <string name="on">An</string>
     <string name="off">Aus</string>
     <string name="epaper_found">Auf diesem %1$s an</string>
-    <string name="boox_fast_pen">Schneller Stift</string>
-    <string name="boox_fast_pen_description">In Notizen zeichnet der BOOX-Bildschirm deine Striche direkt beim Schreiben. Experimentell.</string>
     <string name="boox_notifications">Damit Mitteilungen auf einem BOOX ankommen, lass Kodosi unter App-Optimierung im Hintergrund aktiv bleiben und schalte das Einfrieren von Apps aus.</string>
     <string name="refresh_screen">Bildschirm auffrischen</string>
     <string name="smaller">Kleiner</string>

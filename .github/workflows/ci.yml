@@ -52,6 +52,7 @@ jobs:
       - run: node --test runtime/links/chat.test.mjs
       - name: Verify shared icons
         run: |
+          python3 clients/assets/icons/generate-notes.py --check
           python3 clients/apple/scripts/generate-icons.py --check
           python3 clients/android/scripts/generate-icons.py --check
           python3 clients/qt/scripts/build/generate-icons.py --check

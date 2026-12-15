@@ -2,7 +2,7 @@ import { MOST_NAME_CHARS } from "@notes/contract";
 import { say } from "@notes/words";
 import { categoryForm } from "./category";
 import { formatDayHeading } from "./dates";
-import { button, composingKey, icon, make } from "./dom";
+import { button, composingKey, icon, label, make } from "./dom";
 
 interface Hooks {
   renamed(name: string): void;
@@ -11,7 +11,7 @@ interface Hooks {
 }
 
 export class Head {
-  readonly root = make("header", "head");
+  readonly root = make("div", "head");
   readonly categoryPopover = make("div", "popover cat-popover");
   private readonly hooks: Hooks;
   private readonly name = make("div", "name");
@@ -22,7 +22,7 @@ export class Head {
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
-    this.name.contentEditable = "plaintext-only";
+    this.editable = true;
     this.name.setAttribute("role", "textbox");
     this.name.setAttribute("aria-label", say("Title"));
     this.name.dataset.hint = say("Title");
@@ -52,6 +52,11 @@ export class Head {
     this.categoryPopover.addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.renderCategoryPopover();
     });
+  }
+
+  set editable(enabled: boolean) {
+    if (!enabled) this.name.blur();
+    this.name.contentEditable = enabled ? "plaintext-only" : "false";
   }
 
   private rename(): void {
@@ -118,11 +123,12 @@ export class Head {
 
   private updateCategoryButton(): void {
     this.catBtn.classList.toggle("assigned", this.currentCategory !== "");
-    if (this.currentCategory) {
-      this.catBtn.replaceChildren(icon("tag"), make("span", "", this.currentCategory));
-    } else {
-      this.catBtn.replaceChildren(icon("plus"), make("span", "", say("Add category")));
-    }
+    const name = this.currentCategory || say("Add category");
+    label(this.catBtn, name);
+    this.catBtn.replaceChildren(
+      icon(this.currentCategory || this.root.closest(".topbar") ? "tag" : "plus"),
+      make("span", "", name),
+    );
   }
 
   private renderCategoryPopover(): void {

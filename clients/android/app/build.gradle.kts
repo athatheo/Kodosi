@@ -9,6 +9,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.dsl.DependencyHandler
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact
 import org.w3c.dom.Element
@@ -119,7 +120,10 @@ android {
             firebaseFields("com.kodosi.mobile").forEach { (name, value) ->
                 buildConfigField("String", name, quoted(value))
             }
-            optimization { enable = true }
+            optimization {
+                enable = true
+                keepRules { files.add(file("boox.pro")) }
+            }
             buildConfigField("String", "DEBUG_BACKEND_API", "\"\"")
             buildConfigField("String", "DEBUG_AUTH_ISSUER", "\"\"")
             externalNativeBuild {
@@ -287,6 +291,13 @@ abstract class CollectJvmNotices @Inject constructor(private val files: FileSyst
                     licenses.any { it.text("name") == "BSD-3-Clause" } ->
                     "BSD-3-Clause; see protobuf-BSD-3-Clause.txt."
 
+                project.coordinate().startsWith("com.onyx.android.sdk:") &&
+                    licenses.any { it.text("name") == "BSD-3" } ->
+                    "BSD-3-Clause; see Onyx-BSD-3-Clause.txt."
+
+                project.coordinate().startsWith("org.reactivestreams:reactive-streams:") &&
+                    licenses.any { it.text("name") == "CC0" } -> "CC0 1.0 Universal (public domain dedication)."
+
                 licenses.any {
                     it.text("name") == "Android Software Development Kit License" &&
                         it.text("url") == "https://developer.android.com/studio/terms.html"
@@ -435,6 +446,36 @@ val collectFonts = tasks.register<CollectFonts>("collectFonts") {
     output = layout.buildDirectory.dir("generated/fonts")
 }
 
+// The device and base AARs declare system permissions and bundle an unrelated networking stack.
+// Keep their manifests out of the app and only take the base classes used by the pen reader.
+val onyxSupport = configurations.create("onyxSupport") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val penSupport = tasks.register<Jar>("penSupport") {
+    archiveFileName = "onyx-pen-support.jar"
+    destinationDirectory = layout.buildDirectory.dir("pen")
+    val classes = onyxSupport.incoming.artifactView {
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-classes-jar")
+    }
+    classes.artifacts.artifacts.forEach { artifact ->
+        val module = artifact.id.componentIdentifier as ModuleComponentIdentifier
+        from(zipTree(artifact.file)) {
+            if (module.module == "onyxsdk-base") {
+                include(
+                    listOf(
+                        "data/PenConstant", "data/note/TouchPoint", "data/point/", "rx/SingleThreadScheduler",
+                        "utils/ClassUtils", "utils/CollectionUtils", "utils/EventBusHolder", "utils/EventBusUtils",
+                        "utils/MatrixUtils", "utils/RectUtils", "utils/RxTimerUtil", "utils/StringUtils"
+                    ).map { "com/onyx/android/sdk/$it*.class" }
+                )
+            } else {
+                include("com/onyx/**/*.class")
+            }
+        }
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(collectNotices, CollectNotices::output)
@@ -443,7 +484,7 @@ androidComponents {
             "collect${variant.name.replaceFirstChar(Char::titlecase)}JvmNotices"
         ) {
             val runtime = variant.runtimeConfiguration
-            val components = runtime.incoming.resolutionResult.allComponents
+            val components = listOf(runtime, onyxSupport).flatMap { it.incoming.resolutionResult.allComponents }
                 .map { it.id }.filterIsInstance<ModuleComponentIdentifier>()
             val metadata = dependencies.createArtifactResolutionQuery().forComponents(components)
                 .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java).execute()
@@ -459,7 +500,7 @@ androidComponents {
                 }
             )
             inheritLicenses(dependencies)
-            archives.from(runtime)
+            archives.from(runtime, onyxSupport)
             rustNotices = layout.buildDirectory.dir("rust-notices")
             additionalNotices = layout.projectDirectory.dir("../notices")
             output = layout.buildDirectory.dir("generated/jvm-notices/${variant.name}")
@@ -483,6 +524,11 @@ dependencies {
     implementation(libs.androidx.ink.geometry)
     implementation(libs.androidx.ink.strokes)
     implementation(libs.androidx.input.motionprediction)
+    implementation(libs.onyx.pen) { isTransitive = false }
+    onyxSupport(libs.bundles.onyx.support)
+    implementation(files(penSupport))
+    implementation(libs.rxandroid)
+    implementation(libs.eventbus)
     implementation(libs.hiddenapibypass)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

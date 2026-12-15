@@ -26,6 +26,8 @@ pub(crate) struct Replica {
     pub(crate) unanswered: Vec<Unit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) receipts: Vec<Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) waiting: Option<(u64, Unit)>,
 }
 
 impl Replica {
@@ -37,6 +39,7 @@ impl Replica {
             dirty: false,
             unanswered: Vec::new(),
             receipts: Vec::new(),
+            waiting: None,
         }
     }
 

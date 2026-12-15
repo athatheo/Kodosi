@@ -105,6 +105,7 @@ public:
     Q_INVOKABLE bool submit();
     void sendAlone(const QString& words, const QString& agent, const QString& incarnation, std::function<void(bool)> done);
     Q_INVOKABLE bool pasteFiles();
+    Q_INVOKABLE bool addInk(const QString& encoded);
     Q_INVOKABLE void addFiles(const QList<QUrl>& files);
     Q_INVOKABLE void removePicture(int index);
     Q_INVOKABLE void removeFile(int index);

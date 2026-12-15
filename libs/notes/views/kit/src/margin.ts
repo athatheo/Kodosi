@@ -22,7 +22,6 @@ export class Margin {
   private sort: Sort = "box";
   private texts: string[] = [];
   private copy = false;
-  private stale = false;
   private queued = false;
 
   private readonly editor: Editor;
@@ -41,6 +40,8 @@ export class Margin {
       else this.hooks.toggled(at);
     });
     this.root.addEventListener("pointerdown", (event) => {
+      // Keeping focus in the text run on a tap reopens a dismissed Android keyboard.
+      if (event.pointerType === "touch") return;
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
     });
@@ -63,27 +64,14 @@ export class Margin {
 
   draw(copy: boolean): void {
     this.copy = copy;
-    this.stale = true;
-    this.soon();
-  }
-
-  /** Coalesces layout updates within one microtask so checkboxes appear immediately with zero flicker. */
-  private soon(): void {
     if (this.queued) return;
     this.queued = true;
     queueMicrotask(() => {
       this.queued = false;
-      this.lay();
+      const wanted = this.mark();
+      const tops = wanted.map(({ line }) => `${this.editor.lineAt(line)?.offsetTop ?? 0}px`);
+      this.put(wanted, tops);
     });
-  }
-
-  /** Writes, then reads, then writes again, so that the whole margin costs a single layout pass. */
-  private lay(): void {
-    const wanted = this.stale ? this.mark() : undefined;
-    this.stale = false;
-    const tops = wanted?.map((want) => this.top(want.line)) ?? [];
-    const indents = wanted?.map((want) => this.indent(want.line)) ?? [];
-    if (wanted) this.put(wanted, tops, indents);
   }
 
   /** Finds the lines that get a control, and marks the names of a copy page's blocks. */
@@ -108,11 +96,7 @@ export class Margin {
     return wanted;
   }
 
-  private put(
-    wanted: readonly Wanted[],
-    tops: readonly string[],
-    indents: readonly number[],
-  ): void {
+  private put(wanted: readonly Wanted[], tops: readonly string[]): void {
     const sort: Sort = this.copy ? "copy" : "box";
     const resorted = sort !== this.sort;
     if (resorted) this.keys = [];
@@ -125,26 +109,18 @@ export class Margin {
       if (!key) return;
       key.dataset.line = String(want.line);
       key.style.top = tops[at] ?? "0";
-      const indent = indents[at] ?? 0;
+      const indent = this.editor.lines[want.line]?.indent ?? 0;
       key.style.transform = indent > 0 ? `translateX(${indent * 1.25}rem)` : "";
       if (sort === "copy") {
         label(key, want.name ? say("Copy {name}", { name: want.name }) : say("Copy"));
       } else {
         key.setAttribute("aria-checked", String(want.done));
-        key.setAttribute("aria-label", want.name);
+        key.setAttribute("aria-label", want.name || say("Checklist"));
       }
     });
     if (resorted || count !== wanted.length) {
       this.root.replaceChildren(...this.keys);
     }
-  }
-
-  private top(line: number): string {
-    return `${this.editor.lineAt(line)?.offsetTop ?? 0}px`;
-  }
-
-  private indent(line: number): number {
-    return this.editor.lines[line]?.indent ?? 0;
   }
 
   private key(sort: Sort): HTMLButtonElement {
@@ -154,7 +130,7 @@ export class Margin {
       key.setAttribute("role", "checkbox");
       key.setAttribute("aria-checked", "false");
       key.tabIndex = -1;
-      key.append(icon("check"));
+      key.append(icon("checkbox"), icon("checked"));
     } else {
       key.draggable = true;
       key.append(icon("copy"), icon("check"));

@@ -82,6 +82,7 @@ fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
         ("kodosi skill canvas", "kodosi-canvas"),
         ("kodosi skill documents", "kodosi-documents"),
         ("kodosi skill meeting", "kodosi-call-notes"),
+        ("kodosi skill drawing", "kodosi-drawing"),
     ] {
         let args = Arguments::try_parse_from(command.split_whitespace()).unwrap();
         let text = skill(&args.command).unwrap();
@@ -97,5 +98,13 @@ fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
             let path = notes.join(dir).join("skills").join(name).join("SKILL.md");
             assert_eq!(std::fs::read_to_string(path).unwrap(), text, "{dir}/{name}");
         }
+    }
+    let pencil = Arguments::try_parse_from(["kodosi", "skill", "pencil"]).unwrap();
+    let module = skill(&pencil.command).unwrap();
+    for dir in ["plugin", "cursor", "antigravity"] {
+        let path = notes
+            .join(dir)
+            .join("skills/kodosi-drawing/assets/pencil.ts");
+        assert_eq!(std::fs::read_to_string(path).unwrap(), module);
     }
 }

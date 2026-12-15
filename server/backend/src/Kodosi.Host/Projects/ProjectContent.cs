@@ -19,7 +19,7 @@ public sealed partial class ProjectService
     private const int KeyHistoryPageStates = 256;
 
     public const long DosiProjectBytes = 4 * 1024 * 1024;
-    public const long NotesProjectBytes = 32 * 1024 * 1024;
+    public const long NotesProjectBytes = 256 * 1024 * 1024;
     public const int ProjectPublicKeyLength = 1184 + 32;
 
     internal const int MaxProjectRecipients = (Limits.MaxDevicesPerUser + 1) * (Limits.MaxProjectMembers + 1);

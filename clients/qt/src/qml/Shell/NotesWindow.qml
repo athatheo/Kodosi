@@ -9,6 +9,7 @@ Window {
 
     readonly property bool offered: Models.Notes.open && Models.CanvasWeb.available
     readonly property bool drawsTitleBar: Qt.platform.os === "windows"
+    signal newSessionRequested
 
     function open(): void {
         if (!root.offered)
@@ -61,6 +62,7 @@ Window {
             backgroundColor: root.color
             focus: ready
             up: root.visible
+            onNewSessionRequested: root.newSessionRequested()
         }
     }
     Item {

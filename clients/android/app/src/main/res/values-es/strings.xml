@@ -107,6 +107,7 @@
     <string name="bar_last_key">Último botón</string>
     <string name="show_places">Mostrar secciones</string>
     <string name="new_session">Nueva sesión</string>
+    <string name="no_chat_agents">Ningún agente de este ordenador admite la vista Chat.</string>
     <string name="new_project">Nuevo proyecto</string>
     <string name="new_task">Nueva tarea</string>
     <string name="name">Nombre</string>
@@ -270,8 +271,6 @@
     <string name="on">Sí</string>
     <string name="off">No</string>
     <string name="epaper_found">Activado en este %1$s</string>
-    <string name="boox_fast_pen">Lápiz rápido</string>
-    <string name="boox_fast_pen_description">En Notas, la pantalla BOOX dibuja tus trazos mientras escribes. Experimental.</string>
     <string name="boox_notifications">Para recibir notificaciones en un BOOX, deja que Kodosi siga activo en segundo plano en Optimización de apps y desactiva Congelar apps.</string>
     <string name="refresh_screen">Refrescar pantalla</string>
     <string name="smaller">Más pequeño</string>

@@ -554,6 +554,11 @@ ApplicationWindow {
     SharingApprovalDialog {}
     NotesWindow {
         id: notes
+        onNewSessionRequested: {
+            window.comeToFront();
+            if (!window.modalOpen)
+                window.openLauncher("");
+        }
     }
     Shortcut {
         context: Qt.ApplicationShortcut

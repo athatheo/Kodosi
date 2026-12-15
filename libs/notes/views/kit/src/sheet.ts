@@ -1,4 +1,5 @@
 import {
+  type Artwork,
   type FileMeta,
   type Kind,
   MOST_FILE_BYTES,
@@ -6,6 +7,7 @@ import {
   MOST_PAGES,
   type PageEntry,
   type Reach,
+  type Stroke,
   type ToNotes,
   type ToView,
 } from "@notes/contract";
@@ -23,10 +25,13 @@ import { type ContextAction, ContextMenu } from "./contextmenu";
 import { dateOf, dayOf, formatFullDateTime, formatShortTime, later, mondayOf } from "./dates";
 import { button, composingKey, make } from "./dom";
 import { Editor } from "./editor";
+import { Gallery, isSketch } from "./gallery";
 import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
+import { inkImage } from "./ink-image";
 import { blocks, countWords, parse, parseImportedMarkdown, plainTextOf } from "./lines";
 import { Margin } from "./margin";
+import { readSketch } from "./pencil";
 import { type SharePayload, SharePopover, type ShareTarget } from "./share";
 import { type RailMode, Sidebar } from "./sidebar";
 import { listenForTaps } from "./taps";
@@ -37,7 +42,7 @@ import {
   SelectionBubble,
   SlashMenu,
 } from "./toolbar";
-import { type PenSettings, Toolbox } from "./toolbox";
+import { Toolbox } from "./toolbox";
 import { Week } from "./week";
 
 interface ImportedMarkdown {
@@ -47,12 +52,13 @@ interface ImportedMarkdown {
 
 export interface Host {
   readonly close?: (() => void) | undefined;
+  readonly overlay?: ((open: boolean) => void) | undefined;
   copy(text: string): Promise<void>;
   readonly ink?: InkHost | undefined;
-  readonly penSettings?: PenSettings | undefined;
   readonly send?:
     | ((targetId: string, payload: SharePayload) => Promise<boolean> | boolean | void)
     | undefined;
+  readonly newSession?: (() => void) | undefined;
   readonly share?: ((payload: SharePayload) => void) | undefined;
   readonly pickFile?: (() => Promise<readonly PickedFile[] | undefined>) | undefined;
   readonly readClipboardImage?: (() => Promise<PickedFile | null | undefined>) | undefined;
@@ -83,9 +89,9 @@ function download(name: string, blob: Blob): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function narrowLayout(): boolean {
+function narrowLayout(penPaper: boolean): boolean {
   const em = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return window.innerWidth < Math.max(680, 37 * em);
+  return window.innerWidth < Math.max(680, (penPaper ? 33 : 37) * em);
 }
 
 function held(reach: Reach | undefined): string {
@@ -112,21 +118,26 @@ export class Sheet {
   private readonly bubble: SelectionBubble;
   private readonly slash: SlashMenu;
   private readonly sharePopover: SharePopover;
-  private readonly contextMenu = new ContextMenu(() => this.pen?.update());
+  private readonly gallery: Gallery;
+  private readonly contextMenu = new ContextMenu(() => this.overlayChanged());
+  private readonly popovers: readonly HTMLElement[];
+  private covered = false;
   private readonly week: Week;
   private readonly toolbox: Toolbox;
-  private readonly popovers: readonly HTMLElement[];
   readonly pen: Handover | undefined;
 
   private readonly shell = make("div", "shell");
+  private readonly dismissSidebar = button("dismiss-sidebar");
   private readonly paper = make("main", "paper");
   private readonly scroll = make("div", "scroll");
+  private readonly sheetInner = make("div", "sheet-inner");
   private readonly head: Head;
   private readonly said = make("p", "said");
   private readonly dropOverlay = make("div", "drop-overlay");
   private readonly fileInput = document.createElement("input");
   private readonly mdInput = document.createElement("input");
   private readonly fine = matchMedia("(pointer: fine)");
+  private readonly touch = matchMedia("(pointer: coarse)");
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly copied = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
@@ -137,6 +148,7 @@ export class Sheet {
   private lastDayLeaf = `day:${this.today}`;
   private openedOnce = false;
   private shown = "";
+  private readonly positions = new Map<string, number>();
   private turning: Animation | undefined;
   private turnedAt = -Infinity;
   private written = false;
@@ -144,9 +156,11 @@ export class Sheet {
   private late = false;
   private sidebarCollapsed = false;
   private userCollapsedSidebar = false;
-  private narrow = narrowLayout();
+  private narrow: boolean;
   private formatOpen = false;
   private drawMode = false;
+  private toolsAtBottom = false;
+  private savingInk = false;
   private stylusSeen = false;
   private dragDepth = 0;
   private targets: readonly ShareTarget[] | undefined;
@@ -162,7 +176,8 @@ export class Sheet {
   constructor(host: Host, post: (message: ToNotes) => void) {
     this.host = host;
     this.targets = host.send ? [] : undefined;
-    this.sidebarCollapsed = this.narrow;
+    this.narrow = narrowLayout(this.penPaper);
+    this.sidebarCollapsed = this.overlaySidebar;
 
     this.book = new Book(post, {
       listed: () => this.listed(),
@@ -179,11 +194,14 @@ export class Sheet {
       room: () => this.rest(),
       held: () => this.rest(),
       fileLoaded: (id) => this.editor.refreshFile(id),
+      artwork: (message) => this.gallery.take(message),
       searched: (query, leaves) => this.sidebar.searchResult(query, leaves),
     });
 
     this.editor = new Editor({
       changed: (step) => this.wrote(step),
+      erased: () => this.toolbox.erased(),
+      saveInk: (strokes) => void this.saveInk(strokes),
       copied: (line) => void this.copy(this.thing(line)),
       getFile: (id) => this.book.file(id),
       saveFile: (id, meta) => this.saveAttachment(id, meta),
@@ -193,6 +211,7 @@ export class Sheet {
         if (this.host.openUrl) this.host.openUrl(url);
         else void this.copy(url);
       },
+      surfacesChanged: () => this.overlayChanged(),
       selectionChanged: () => this.updateSelectionUI(),
       typed: () => this.chrome.noteTyping(),
       slashChanged: (query, anchor) => {
@@ -207,6 +226,7 @@ export class Sheet {
     });
 
     this.sidebar = new Sidebar({
+      close: () => this.setSidebarCollapsed(true),
       modeChanged: (mode) => this.switchMode(mode),
       picked: (leaf) => this.selectLeaf(leaf, this.fine.matches),
       created: (category) => this.createNote("notes", category),
@@ -227,6 +247,12 @@ export class Sheet {
         newNote: () => this.createNote("notes", this.sidebar.activeCategory),
         toggleFormatBar: () => this.setFormatOpen(!this.formatOpen),
         toggleDrawMode: () => this.setDrawMode(!this.drawMode),
+        toolsAtBottom: () =>
+          this.penPaper && !this.narrow && !this.formatOpen ? this.toolsAtBottom : undefined,
+        moveTools: () => {
+          this.toolsAtBottom = !this.toolsAtBottom;
+          this.syncLayout();
+        },
         attachFile: () => void this.book.transfer(this.triggerFilePick()),
         togglePin: () => {
           const page = this.activePage();
@@ -235,6 +261,8 @@ export class Sheet {
         togglePromptMode: () => this.togglePromptMode(),
         importMarkdown: () => void this.book.transfer(this.triggerImportMarkdown()),
         exportMarkdown: () => this.exportPayload(this.buildPayload("note")),
+        inkOnly: () => this.inkOnly,
+        saveInk: () => void this.saveInk(this.editor.writing.ink.strokes),
         deleteNote: () => {
           const page = this.activePage();
           if (page) void this.removePage(page.id);
@@ -266,6 +294,10 @@ export class Sheet {
       getPayload: (scope) => this.buildPayload(scope),
       hasSelection: () => this.currentSelectedText().trim() !== "",
       targets: () => this.targets,
+      newSession: host.newSession,
+      hasInk: () => this.editor.writing.ink.strokes.length > 0,
+      inkOnly: () => this.inkOnly,
+      saveInk: () => void this.saveInk(this.editor.writing.ink.strokes),
       sendToTarget: (target, payload) => void this.sendToTarget(target, payload),
       copyMarkdown: (payload) => void this.copy(payload.text),
       copyPlain: (payload) => void this.copy(payload.plainText),
@@ -275,14 +307,45 @@ export class Sheet {
 
     this.week = new Week({ picked: (day) => this.selectLeaf(`day:${day}`, this.fine.matches) });
 
+    this.gallery = new Gallery({
+      target: () => {
+        const surface = this.editor.artworkTarget();
+        return { surface, replace: !!(surface && this.editor.inks[surface]?.sketch) };
+      },
+      request: (number, id) => this.book.artwork(number, id),
+      place: (surface, item, data) => this.fromCanvas(surface, item, data),
+      remove: (surface) => this.editor.illustrate(surface, undefined),
+      selectedText: () => this.currentSelectedText().trim(),
+      noteText: () => this.buildPayload("note").plainText,
+      targets: () => this.targets ?? [],
+      newSession: host.newSession,
+      reference: () => {
+        const selection = this.editor.selectedStrokes();
+        const strokes = selection.length ? selection : this.editor.writing.ink.strokes;
+        if (!strokes.length) return;
+        return { selected: selection.length > 0, load: () => this.inkData(strokes) };
+      },
+      draft: host.send
+        ? async (target, payload) => {
+            if (!this.targets?.some((candidate) => candidate.id === target.id)) return false;
+            try {
+              return (await host.send!(target.id, payload)) === true;
+            } catch {
+              return false;
+            }
+          }
+        : undefined,
+    });
     this.toolbox = new Toolbox({
-      penSettings: host.penSettings,
+      artwork: this.gallery.trigger,
       changed: () => {
         this.editor.mode = this.toolbox.doing;
         this.editor.shapeKind = this.toolbox.shape;
         this.editor.nib = this.toolbox.pen;
+        this.editor.eraserRadius = this.toolbox.eraserRadius;
         this.pen?.update();
       },
+      selection: () => this.editor.selectedStrokes(),
       painted: (color) => this.editor.paint(color),
       paperChanged: (paper) => this.editor.setPaper(paper),
       undo: () => this.editor.undo(),
@@ -299,6 +362,7 @@ export class Sheet {
       this.sidebar.filterPopover,
       this.sidebar.categoryPopover,
       this.sharePopover.root,
+      this.gallery.root,
       this.chrome.morePopover,
       this.chrome.infoPopover,
       this.head.categoryPopover,
@@ -312,9 +376,10 @@ export class Sheet {
           editor: this.editor,
           scroll: this.scroll,
           said: this.said,
-          popovers: this.popovers,
+          covered: () => this.covered,
         })
       : undefined;
+    if (this.pen || this.touch.matches) this.chrome.useFingerTool();
     if (this.pen) {
       this.stylusSeen = true;
       this.toolbox.show();
@@ -326,6 +391,7 @@ export class Sheet {
   setTargets(targets: readonly ShareTarget[]): void {
     this.targets = this.host.send || targets.length ? targets : undefined;
     this.sharePopover.refresh();
+    this.gallery.refresh();
   }
 
   take(message: ToView): void {
@@ -347,7 +413,8 @@ export class Sheet {
     this.pen?.resume();
     this.shell.inert = false;
     document.documentElement.dataset.shown = "";
-    this.wantsFocus = this.fine.matches;
+    this.overlayChanged();
+    this.wantsFocus = this.fine.matches && !this.penFirst;
     this.late = false;
     this.rest();
     this.draw();
@@ -363,28 +430,72 @@ export class Sheet {
     if (document.documentElement.dataset.shown !== undefined) this.book.reopen(this.today);
   }
 
+  cancelPen(): void {
+    this.editor.penCancel();
+  }
+
   hide(): void {
+    this.cancelPen();
     clearTimeout(this.waiting);
     clearTimeout(this.midnight);
     clearTimeout(this.sidebarRefresh);
     this.sidebarRefresh = undefined;
+    if (this.penFirst && this.formatOpen) this.setFormatOpen(false);
     if (this.sweep(this.activeLeaf)) this.activeLeaf = `day:${this.today}`;
     this.contextMenu.hide();
+    this.openPicker?.hidePopover();
     this.book.close();
     this.shell.inert = true;
     delete document.documentElement.dataset.shown;
+    this.overlayChanged();
+  }
+
+  private get openPicker(): HTMLElement | undefined {
+    return this.popovers.find((popover) => popover.matches(":popover-open"));
+  }
+
+  private overlayChanged(): void {
+    const picker = this.openPicker;
+    this.scroll.inert = this.penPaper && !!picker;
+    const covered =
+      !this.shell.inert &&
+      !!(
+        picker ||
+        this.contextMenu.open ||
+        this.paper.inert ||
+        document.querySelector(".lightbox")
+      );
+    if (covered !== this.covered) {
+      this.covered = covered;
+      this.host.overlay?.(covered);
+    }
     this.pen?.update();
+  }
+
+  dismiss(): void {
+    const picker = this.openPicker;
+    const picture = document.querySelector<HTMLElement>(".lightbox");
+    if (picker) picker.hidePopover();
+    else if (this.contextMenu.open) this.contextMenu.hide();
+    else if (picture) picture.click();
+    else if (this.paper.inert) this.setSidebarCollapsed(true);
   }
 
   private build(): void {
     const column = make("div", "column");
-    const sheetInner = make("div", "sheet-inner");
     this.said.setAttribute("role", "status");
     this.week.root.setAttribute("aria-label", say("Days"));
-    column.append(this.editor.root, this.editor.rest, this.margin.root);
-    sheetInner.append(this.head.root, column);
-    this.scroll.append(sheetInner);
+    column.append(
+      this.editor.writing.background,
+      this.editor.root,
+      this.editor.rest,
+      this.editor.writing.layer,
+      this.margin.root,
+    );
+    this.sheetInner.append(this.head.root, column);
+    this.scroll.append(this.sheetInner);
     this.editor.scroller = this.scroll;
+    this.editor.writing.watch(this.scroll);
 
     this.dropOverlay.hidden = true;
     this.dropOverlay.append(make("span", "drop-label", say("Drop files or images to attach")));
@@ -421,9 +532,13 @@ export class Sheet {
       this.said,
     );
 
-    this.shell.append(this.sidebar.root, this.paper);
+    this.dismissSidebar.setAttribute("aria-label", say("Close"));
+    this.dismissSidebar.addEventListener("click", () => this.setSidebarCollapsed(true));
+    this.shell.append(this.sidebar.root, this.dismissSidebar, this.paper);
     this.shell.inert = true;
 
+    for (const popover of this.popovers)
+      popover.addEventListener("toggle", () => this.overlayChanged());
     document.body.append(
       this.shell,
       this.fileInput,
@@ -444,12 +559,17 @@ export class Sheet {
     );
     this.scroll.addEventListener("contextmenu", (event) => {
       event.preventDefault();
+      if (this.editor.input === "handwriting" && event.pointerType === "touch") return;
       this.openEditorContextMenu(event.clientX, event.clientY);
     });
     document.addEventListener("paste", (event) => this.onDocumentPaste(event));
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
-    addEventListener("resize", () => this.onResize());
+    addEventListener("resize", () => {
+      this.cancelPen();
+      this.onResize();
+      this.pen?.resume();
+    });
 
     this.paper.addEventListener("dragenter", (event) => {
       if (!event.dataTransfer?.types.includes("Files")) return;
@@ -484,7 +604,8 @@ export class Sheet {
           if (event.pointerType === "pen") {
             root.dataset.pen = "";
             this.stylusSeen = true;
-            this.toolbox.show();
+            if (this.editor.input !== "keyboard" && !(this.touch.matches && this.formatOpen))
+              this.toolbox.show();
           } else if (event.pointerType === "touch" && !this.drawMode) {
             delete root.dataset.pen;
           }
@@ -494,13 +615,25 @@ export class Sheet {
     }
 
     listenForTaps((fingers) => {
-      if (this.toolbox.root.hidden || !this.editor.writable) return;
+      if (
+        this.penFirst ||
+        this.paper.inert ||
+        this.scroll.inert ||
+        this.toolbox.root.hidden ||
+        !this.editor.writable
+      )
+        return;
       if (fingers === 2) this.editor.undo();
       else if (fingers === 3) this.editor.redo();
     });
 
     new ResizeObserver(() => this.dress()).observe(this.editor.root);
-    new ResizeObserver(() => this.editor.reveal()).observe(this.scroll);
+    new ResizeObserver(() => {
+      if (this.isDayLeaf()) this.placeWeekArrows();
+      const active = document.activeElement;
+      if (active && this.head.root.contains(active)) active.scrollIntoView({ block: "nearest" });
+      else this.editor.reveal();
+    }).observe(this.scroll);
   }
 
   private onGlobalKey(event: KeyboardEvent): void {
@@ -542,8 +675,11 @@ export class Sheet {
     }
 
     if (event.key !== "Escape") return;
-    if (this.popovers.some((open) => open.matches(":popover-open"))) return;
-    if (this.editor.unchoose()) {
+    if (this.openPicker || document.querySelector(".lightbox")) return;
+    if (this.overlaySidebar && !this.sidebarCollapsed) {
+      event.preventDefault();
+      this.setSidebarCollapsed(true);
+    } else if (this.editor.unchoose()) {
       event.preventDefault();
     } else if (this.drawMode) {
       event.preventDefault();
@@ -551,62 +687,112 @@ export class Sheet {
     } else if (this.formatOpen) {
       event.preventDefault();
       this.setFormatOpen(false);
-    } else if (this.narrow && !this.sidebarCollapsed) {
-      event.preventDefault();
-      this.setSidebarCollapsed(true);
     } else if (this.host.close) {
       event.preventDefault();
       this.host.close();
     }
   }
 
+  private get penPaper(): boolean {
+    return !!this.host.ink && document.documentElement.dataset.paper === "on";
+  }
+
+  private get penFirst(): boolean {
+    return this.penPaper || this.host.ink?.penFirst === true;
+  }
+
+  private get overlaySidebar(): boolean {
+    return this.narrow || this.penPaper;
+  }
+
   onResize(): void {
-    const narrow = narrowLayout();
+    const narrow = narrowLayout(this.penPaper);
     if (narrow !== this.narrow) {
       if (!narrow) this.mode = this.isDayLeaf() ? "calendar" : "notes";
       this.narrow = narrow;
-      this.sidebarCollapsed = narrow ? true : this.userCollapsedSidebar;
+      this.sidebarCollapsed = this.overlaySidebar || this.userCollapsedSidebar;
       this.shell.dataset.resizing = "true";
       requestAnimationFrame(() => {
         delete this.shell.dataset.resizing;
       });
     }
     this.syncLayout();
-    this.pen?.update();
   }
 
   private syncLayout(): void {
+    this.syncInput();
     const narrow = this.narrow;
+    const tablet = !narrow && this.penPaper;
+    this.shell.toggleAttribute("data-pen-tablet", tablet);
+    if (tablet && this.head.root.parentElement === this.sheetInner) {
+      this.chrome.inlineHeading(this.head.root);
+    } else if (!tablet && this.head.root.parentElement !== this.sheetInner) {
+      this.sheetInner.prepend(this.head.root);
+    }
+    if (tablet || narrow || this.touch.matches) this.chrome.inlineToggle(this.toolbox.toggle);
+    else if (this.toolbox.toggle.parentElement !== this.toolbox.root)
+      this.toolbox.root.append(this.toolbox.toggle);
+    const bottom = tablet && this.toolsAtBottom;
+    const anchor = bottom ? this.week.root : this.scroll;
+    if (this.toolbox.root.nextElementSibling !== anchor) anchor.before(this.toolbox.root);
+    this.toolbox.root.toggleAttribute("data-bottom", bottom);
     this.shell.dataset.narrow = String(narrow);
     this.shell.dataset.sidebar = this.sidebarCollapsed ? "closed" : "open";
+    if (!this.sidebarCollapsed && this.sidebar.root.inert) this.drawSidebar();
     this.sidebar.root.inert = this.sidebarCollapsed;
-    this.paper.inert = narrow && !this.sidebarCollapsed;
+    this.dismissSidebar.hidden = !tablet || this.sidebarCollapsed;
+    this.paper.inert = this.overlaySidebar && !this.sidebarCollapsed;
     this.chrome.setSidebarCollapsed(this.sidebarCollapsed);
     this.chrome.setBackTitle(this.mode === "calendar" ? say("Calendar") : say("Notes"));
+    this.overlayChanged();
   }
 
   private setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarCollapsed = collapsed;
-    if (!this.narrow) this.userCollapsedSidebar = collapsed;
+    if (!this.overlaySidebar) this.userCollapsedSidebar = collapsed;
     this.syncLayout();
-    this.pen?.update();
   }
 
   private setFormatOpen(open: boolean): void {
+    if (open && (this.penFirst || this.touch.matches) && this.drawMode) this.setDrawMode(false);
     this.formatOpen = open;
     this.chrome.setFormatOpen(open);
+    this.syncInput();
+    if (!this.penFirst && this.touch.matches) {
+      if (open) this.toolbox.hide();
+      else if (this.stylusSeen) this.toolbox.show();
+    }
+    if (open && this.penFirst) this.editor.focusEnd();
     if (open) this.chrome.setActiveKind(this.editor.activeKind());
   }
 
+  private syncInput(): void {
+    const input = this.penFirst ? (this.formatOpen ? "keyboard" : "handwriting") : "mixed";
+    if (input === this.editor.input) return;
+    this.shell.toggleAttribute("data-handwriting", input === "handwriting");
+    this.chrome.useKeyboard(this.penFirst);
+    this.head.editable = input !== "handwriting";
+    this.editor.input = input;
+    if (input === "keyboard") this.toolbox.hide();
+    else this.toolbox.show();
+    this.pen?.update();
+  }
+
   private setDrawMode(on: boolean): void {
+    if (on && (this.penFirst || this.touch.matches) && this.formatOpen) this.setFormatOpen(false);
     this.drawMode = on;
     this.editor.drawWithPointer = on;
     this.chrome.setDrawMode(on);
     document.documentElement.toggleAttribute("data-draw", on);
     if (on) {
-      this.toolbox.show();
-      const hasInk = this.editor.lines.some((l) => l.kind === "ink");
-      if (!hasInk) this.editor.insertSketch();
+      if (
+        this.touch.matches &&
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.isContentEditable
+      ) {
+        document.activeElement.blur();
+      }
+      this.toolbox.expand();
     } else if (!this.stylusSeen) {
       this.toolbox.hide();
     }
@@ -638,7 +824,7 @@ export class Sheet {
   }
 
   private scheduleSidebar(): void {
-    if (this.sidebarRefresh !== undefined) return;
+    if (this.sidebarCollapsed || this.sidebarRefresh !== undefined) return;
     this.sidebarRefresh = setTimeout(() => {
       this.sidebarRefresh = undefined;
       this.drawSidebar();
@@ -648,6 +834,7 @@ export class Sheet {
   private drawSidebar(): void {
     clearTimeout(this.sidebarRefresh);
     this.sidebarRefresh = undefined;
+    if (this.sidebarCollapsed) return;
     this.sidebar.draw({
       mode: this.mode,
       today: this.today,
@@ -656,6 +843,8 @@ export class Sheet {
       categories: this.allCategories(),
       days: this.book.days,
       bodyOf: (leaf) => {
+        const preview = this.book.preview(leaf);
+        if (preview) return { ...preview, text: `${preview.title}\n${preview.preview}` };
         const body = this.book.body(leaf);
         return {
           text: body.text,
@@ -677,7 +866,7 @@ export class Sheet {
   private switchMode(next: RailMode): void {
     if (next === this.mode) return;
     this.mode = next;
-    if (this.narrow) {
+    if (this.overlaySidebar) {
       this.drawSidebar();
       return;
     }
@@ -727,7 +916,7 @@ export class Sheet {
         this.activeLeaf = `day:${this.today}`;
         this.mode = "calendar";
       }
-    } else if (this.isDayLeaf() && !(this.narrow && !this.sidebarCollapsed)) {
+    } else if (this.isDayLeaf() && !(this.overlaySidebar && !this.sidebarCollapsed)) {
       this.mode = "calendar";
     }
     if (this.isDayLeaf()) this.book.week(mondayOf(this.activeDay()));
@@ -742,6 +931,11 @@ export class Sheet {
 
   private showLeaf(): void {
     const leaf = this.activeLeaf;
+    if (this.penFirst && this.formatOpen && leaf !== this.shown) this.setFormatOpen(false);
+    if (this.penPaper && this.shown && leaf !== this.shown && this.scroll.scrollTop > 0) {
+      this.positions.set(this.shown, this.scroll.scrollTop);
+      if (this.positions.size > 32) this.positions.delete(this.positions.keys().next().value!);
+    }
     const body = this.book.body(leaf);
     const kind = this.kind();
     const here = this.book.has(leaf);
@@ -759,11 +953,14 @@ export class Sheet {
     this.editor.label = this.isDayLeaf() ? say("Days") : this.activePage()?.name || say("New note");
     this.editor.writable = here;
     this.editor.tasks = kind !== "copy";
+    const created = this.activePage()?.createdAt;
+    this.editor.paperDay = created ? dayOf(new Date(created)) : this.activeDay();
     this.editor.show(
       { lines: parse(body.text, this.editor.tasks), inks: body.ink, files: body.files },
       leaf === this.shown,
     );
     if (leaf !== this.shown) {
+      this.gallery.root.hidePopover();
       this.scroll.scrollTop = 0;
       this.bubble.hide();
       this.slash.hide();
@@ -789,14 +986,18 @@ export class Sheet {
         );
       }
     }
+    if (here && this.positions.has(leaf)) {
+      this.scroll.scrollTop = this.positions.get(leaf)!;
+      this.positions.delete(leaf);
+    }
     this.shown = leaf;
-    this.written = body.text.trim() !== "";
-    this.toolbox.setPaper(this.editor.activePaper());
+    this.written = !!body.text.trim() || Object.keys(body.ink).length > 0;
     this.chrome.setBackTitle(this.mode === "calendar" ? say("Calendar") : say("Notes"));
     this.updateMeta();
     this.dress();
     this.drawWeek();
     this.settled();
+    this.pen?.update();
     this.rest();
     if (here && this.wantsFocus) this.focus();
   }
@@ -836,21 +1037,25 @@ export class Sheet {
     this.wantsFocus = false;
     if (!this.head.focusEmptyName()) {
       const body = this.book.body(this.activeLeaf);
-      if (!body.text.trim()) this.editor.focusStart();
+      if (!body.text.trim() && !Object.keys(body.ink).length) this.editor.focusStart();
     }
   }
 
   private wrote(step?: TextStep): void {
     const text = this.editor.markdown;
+    const typing = this.book.body(this.activeLeaf).text !== text;
     if (!this.book.edited(this.activeLeaf, text, this.editor.inks, this.editor.files, step)) {
       this.showLeaf();
       return;
     }
-    this.dress();
+    if (typing) {
+      this.dress();
+      this.updateMeta();
+      this.pen?.update();
+    }
     this.settled();
-    this.updateMeta();
     this.scheduleSidebar();
-    const written = this.editor.lines.some((line) => line.text.trim() !== "");
+    const written = !!text.trim() || Object.keys(this.editor.inks).length > 0;
     if (written !== this.written) {
       this.written = written;
       this.drawWeek();
@@ -858,13 +1063,13 @@ export class Sheet {
   }
 
   private settled(): void {
+    this.toolbox.setPaper(this.editor.activePaper());
     this.toolbox.history(this.editor.canUndo, this.editor.canRedo);
-    this.pen?.update();
   }
 
   private selectLeaf(leaf: string, focus: boolean): void {
     if (leaf === this.activeLeaf) {
-      if (this.narrow && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
+      if (this.overlaySidebar && !this.sidebarCollapsed) this.setSidebarCollapsed(true);
       return;
     }
     const left = this.activeLeaf;
@@ -879,8 +1084,8 @@ export class Sheet {
       this.lastNoteLeaf = leaf;
     }
     this.sweep(left);
-    this.wantsFocus = focus;
-    if (this.narrow) this.setSidebarCollapsed(true);
+    this.wantsFocus = focus && !this.penFirst;
+    if (this.overlaySidebar) this.setSidebarCollapsed(true);
     this.draw();
   }
 
@@ -909,7 +1114,7 @@ export class Sheet {
     this.mode = "notes";
     if (this.book.list([entry, ...pages])) {
       this.selectLeaf(`page:${id}`, true);
-      requestAnimationFrame(() => this.head.focusName());
+      if (!this.penFirst) requestAnimationFrame(() => this.head.focusName());
     }
   }
 
@@ -1008,6 +1213,7 @@ export class Sheet {
     if (this.isDayLeaf()) {
       const day = this.activeDay();
       this.head.date(day, day === this.today);
+      this.placeWeekArrows();
     } else {
       const page = this.activePage();
       this.head.page(page?.id ?? "", page?.name ?? "", page?.category ?? "", this.allCategories());
@@ -1066,10 +1272,11 @@ export class Sheet {
       return;
     }
     if (action === "ink") {
-      this.setDrawMode(true);
       if (stripSlash) this.editor.applyBlock("ink", true);
+      this.setDrawMode(true);
       return;
     }
+    if (this.editor.input === "handwriting") this.setFormatOpen(true);
     this.editor.applyBlock(action, stripSlash);
     this.chrome.setActiveKind(this.editor.activeKind());
   }
@@ -1196,12 +1403,45 @@ export class Sheet {
     }
   }
 
+  private putSketch(name: string, source: string, surface?: string): void {
+    const sketch = readSketch(source);
+    if (!sketch) this.tell(say("Could not import {name}", { name }));
+    else if (surface) this.editor.illustrate(surface, sketch);
+    else this.editor.insertSketch(sketch);
+  }
+
+  private fromCanvas(surface: string | undefined, item: Artwork, data: string | null): void {
+    if (!this.editor.writable || (surface && !this.editor.inks[surface])) return;
+    const { name } = item;
+    try {
+      if (data) {
+        const bytes = base64ToBytes(data);
+        if (isSketch(name)) {
+          this.putSketch(name, new TextDecoder().decode(bytes), surface);
+          return;
+        }
+        const ext = name.split(".").at(-1)?.toLowerCase();
+        const mime = ext === "svg" ? "image/svg+xml" : `image/${ext === "jpg" ? "jpeg" : ext}`;
+        const file = new File([bytes], name, { type: mime });
+        void this.book.transfer(this.attachBrowserFiles([file], surface));
+        return;
+      }
+    } catch {
+      // An incomplete transfer must not replace the current sketch.
+    }
+    this.tell(say("Could not import {name}", { name }));
+  }
+
   private async triggerFilePick(): Promise<void> {
     const targetLeaf = this.activeLeaf;
     if (this.host.pickFile) {
       const picked = await this.host.pickFile();
       if (!picked?.length) return;
       for (const item of picked.slice(0, 20)) {
+        if (isSketch(item.name) && item.data && this.activeLeaf === targetLeaf) {
+          this.putSketch(item.name, new TextDecoder().decode(base64ToBytes(item.data)));
+          continue;
+        }
         const prepared = await prepareAttachment(item);
         await this.commitAttachment(targetLeaf, prepared);
       }
@@ -1210,19 +1450,24 @@ export class Sheet {
     this.fileInput.click();
   }
 
-  private async attachBrowserFiles(files: readonly File[]): Promise<void> {
+  private async attachBrowserFiles(files: readonly File[], surface?: string): Promise<void> {
     let budget = 30 * 1024 * 1024;
     const targetLeaf = this.activeLeaf;
     for (const file of files.slice(0, 20)) {
-      const isImage = file.type.startsWith("image/");
+      const isImage = file.type.startsWith("image/") || isSketch(file.name);
       const maxRead = isImage ? 25 * 1024 * 1024 : MOST_FILE_BYTES;
       if (file.size > maxRead || file.size > budget) {
         this.tell(say("Could not attach {name}", { name: file.name }));
         continue;
       }
       budget -= file.size;
+      if (isSketch(file.name)) {
+        const source = await file.text();
+        if (this.activeLeaf === targetLeaf) this.putSketch(file.name, source, surface);
+        continue;
+      }
       const prepared = await prepareAttachment(file);
-      await this.commitAttachment(targetLeaf, prepared);
+      await this.commitAttachment(targetLeaf, prepared, surface);
     }
   }
 
@@ -1272,7 +1517,11 @@ export class Sheet {
     }
   }
 
-  private async commitAttachment(targetLeaf: string, prepared: PreparedAttachment): Promise<void> {
+  private async commitAttachment(
+    targetLeaf: string,
+    prepared: PreparedAttachment,
+    surface?: string,
+  ): Promise<void> {
     if (!prepared.synced && !prepared.meta.localPath) {
       this.tell(say("Could not attach {name}", { name: prepared.meta.name }));
       return;
@@ -1301,12 +1550,15 @@ export class Sheet {
         return;
       }
     }
-    if (!leafAlive()) {
+    if (
+      !leafAlive() ||
+      (surface && (this.activeLeaf !== targetLeaf || !this.editor.inks[surface]))
+    ) {
       if (prepared.synced) this.book.dropFile(prepared.id);
       return;
     }
     if (this.activeLeaf === targetLeaf) {
-      this.editor.insertAttachment(prepared.id, prepared.meta);
+      this.editor.insertAttachment(prepared.id, prepared.meta, surface);
       const saved = await this.book.saveAndWait(
         targetLeaf,
         this.editor.markdown,
@@ -1389,10 +1641,14 @@ export class Sheet {
       { icon: "copy", label: say("Copy as Markdown"), run: () => void this.copy(payload.text) },
       { icon: "checklist", label: say("Checklist"), run: () => this.runBlockAction("open", false) },
       { icon: "table", label: say("Table"), run: () => this.runBlockAction("table", false) },
-      { icon: "terminal", label: say("Code block"), run: () => this.runBlockAction("code", false) },
+      {
+        icon: "codeBlock",
+        label: say("Code block"),
+        run: () => this.runBlockAction("code", false),
+      },
       { icon: "pen", label: say("Sketch"), run: () => this.runBlockAction("ink", false) },
       {
-        icon: "paperclip",
+        icon: "attach",
         label: say("Attach file"),
         run: () => void this.book.transfer(this.triggerFilePick()),
       },
@@ -1490,7 +1746,7 @@ export class Sheet {
       const ok = await this.host.send(target.id, payload);
       if (ok === false) {
         this.tell(say("Could not send to {name}", { name: target.name }));
-      } else {
+      } else if (payload.immediate) {
         this.tell(say("Sent to {name}", { name: target.name }));
       }
     } catch {
@@ -1514,12 +1770,49 @@ export class Sheet {
     this.tell(say("Exported {name}", { name: filename }));
   }
 
+  private get inkOnly(): boolean {
+    return this.editor.writing.ink.strokes.length > 0 && !this.editor.markdown.trim();
+  }
+
+  private async inkData(strokes: readonly Stroke[]): Promise<string> {
+    const blob = await inkImage(strokes, this.paper);
+    if (!blob) throw new Error();
+    return bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+  }
+
+  private async saveInk(strokes: readonly Stroke[]): Promise<void> {
+    if (!strokes.length || this.savingInk) return;
+    this.savingInk = true;
+    const name = `${(this.activePage()?.name || this.activeDay()).replace(/[/\\:]/g, "-")}.png`;
+    try {
+      if (this.host.saveFile) {
+        this.host.saveFile({ name, mime: "image/png", data: await this.inkData(strokes) });
+      } else {
+        const blob = await inkImage(strokes, this.paper);
+        if (!blob) throw new Error();
+        download(name, blob);
+      }
+    } catch {
+      this.tell(say("Could not save the drawing."));
+    } finally {
+      this.savingInk = false;
+    }
+  }
+
+  private placeWeekArrows(): void {
+    const compact = this.touch.matches && this.paper.clientWidth < 9 * 48 + 16;
+    this.week.placeArrows(compact ? this.head.root : undefined);
+  }
+
   private drawWeek(): void {
     this.week.root.hidden = !this.isDayLeaf();
     if (!this.isDayLeaf()) return;
     this.week.draw(this.activeDay(), this.today, (day) => {
-      const body = this.book.body(`day:${day}`);
-      if (!body.text.trim()) return undefined;
+      const leaf = `day:${day}`;
+      const preview = this.book.preview(leaf);
+      if (preview) return preview.title;
+      const body = this.book.body(leaf);
+      if (!body.text.trim()) return Object.keys(body.ink).length ? "" : undefined;
       return (
         parse(body.text).find(
           (line) => line.kind !== "ink" && line.kind !== "file" && line.text.trim(),
@@ -1593,23 +1886,25 @@ export class Sheet {
     if (this.silence !== undefined) return;
     if (this.book.hasFailed(this.activeLeaf)) {
       delete this.said.dataset.quiet;
-      const copyKey = button("act", say("Copy"));
-      copyKey.addEventListener("click", () => {
-        void this.toClipboard(this.buildPayload("note").text);
+      const ink = Object.keys(this.book.body(this.activeLeaf).ink).length > 0;
+      const recover = button("act", ink ? say("Retry save") : say("Copy"));
+      recover.addEventListener("click", () => {
+        if (ink) this.book.again(this.activeLeaf);
+        else void this.toClipboard(this.buildPayload("note").text);
       });
       const discardKey = button("act", say("Discard edits"));
       discardKey.addEventListener("click", () => {
         this.book.discardDraft(this.activeLeaf);
         this.showLeaf();
       });
-      this.said.replaceChildren(say("This note could not be saved."), copyKey, discardKey);
+      this.said.replaceChildren(say("This note could not be saved."), recover, discardKey);
       this.pen?.update();
       return;
     }
     const asks = this.late
       ? say("Your notes open when Kodosi has connected.")
       : this.book.full
-        ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
+        ? say("Saved on this device. Sync storage is full.")
         : this.oversizedNote();
     const words = asks || held(this.book.held);
     this.said.toggleAttribute("data-quiet", asks === "");

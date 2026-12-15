@@ -1,4 +1,5 @@
 import type { Body, Changes, FileMeta, Ink, InkChange, Stroke } from "@notes/contract";
+import { sameSketch } from "./ink";
 
 type Splice = NonNullable<Changes["text"]>;
 export interface TextStep {
@@ -45,9 +46,19 @@ function drawing(before: Ink | undefined, after: Ink): InkChange | undefined {
   if (before === after) return undefined;
   const old = before?.strokes ?? [];
   const now = after.strokes;
+  const rows: [number, number][] = [];
+  const keep = (stroke: Stroke, was: Stroke) => {
+    if (stroke.row !== undefined && was.row !== stroke.row) rows.push([stroke.id, stroke.row]);
+  };
   let common = 0;
-  while (common < old.length && old[common]?.id === now[common]?.id) common++;
+  while (common < old.length && old[common]?.id === now[common]?.id) {
+    keep(now[common]!, old[common]!);
+    common++;
+  }
+  const sketchChanged = !sameSketch(before?.sketch, after.sketch);
   if (
+    !sketchChanged &&
+    !rows.length &&
     common === old.length &&
     common === now.length &&
     before?.height === after.height &&
@@ -66,6 +77,7 @@ function drawing(before: Ink | undefined, after: Ink): InkChange | undefined {
     if (!stroke) continue;
     const index = positions.get(stroke.id);
     if (index !== undefined && index > previous) {
+      keep(stroke, old[index]!);
       previous = index;
       positions.delete(stroke.id);
     } else {
@@ -74,6 +86,8 @@ function drawing(before: Ink | undefined, after: Ink): InkChange | undefined {
   }
   return {
     height: after.height,
+    ...(rows.length && { rows }),
+    ...(sketchChanged && { sketch: after.sketch ?? [] }),
     ...(after.paper && { paper: after.paper }),
     ...(positions.size && { remove: [...positions.keys()] }),
     ...(insert.length && { insert }),

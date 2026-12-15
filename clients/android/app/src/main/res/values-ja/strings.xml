@@ -107,6 +107,7 @@
     <string name="bar_last_key">最後のボタン</string>
     <string name="show_places">セクションを表示</string>
     <string name="new_session">新しいセッション</string>
+    <string name="no_chat_agents">このコンピュータにはチャットに対応したエージェントがありません。</string>
     <string name="new_project">新しいプロジェクト</string>
     <string name="new_task">新しいタスク</string>
     <string name="name">名前</string>
@@ -270,8 +271,6 @@
     <string name="on">オン</string>
     <string name="off">オフ</string>
     <string name="epaper_found">この %1$s ではオン</string>
-    <string name="boox_fast_pen">高速ペン</string>
-    <string name="boox_fast_pen_description">ノートでは、書いている線を BOOX の画面がそのまま描きます。試験的な機能です。</string>
     <string name="boox_notifications">BOOX で通知を受け取るには、アプリの最適化で Kodosi がバックグラウンドで動作し続けられるようにし、アプリのフリーズをオフにしてください。</string>
     <string name="refresh_screen">画面をリフレッシュ</string>
     <string name="smaller">小さく</string>

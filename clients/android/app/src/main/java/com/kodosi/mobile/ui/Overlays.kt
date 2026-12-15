@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -83,33 +84,34 @@ fun KodosiDialog(
     properties: DialogProperties = DialogProperties()
 ) {
     val colors = KodosiTheme.colors
+    val density = LocalDensity.current
     Dialog(onDismissRequest, properties = properties) {
         UndimmedOnPaper()
-        Column(
-            modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
-                .raised(colors, RoundedCornerShape(Radius.sheet), elevation = Elevation.FLOATING)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            CompositionLocalProvider(LocalContentColor provides colors.ink) {
+        CompositionLocalProvider(LocalDensity provides density, LocalContentColor provides colors.ink) {
+            Column(
+                modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
+                    .raised(colors, RoundedCornerShape(Radius.sheet), elevation = Elevation.FLOATING)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
                     ProvideTextStyle(KodosiType.title, title)
                 }
-            }
-            text?.let {
-                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                    CompositionLocalProvider(LocalContentColor provides colors.inkMuted) {
-                        ProvideTextStyle(KodosiType.body, it)
+                text?.let {
+                    Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                        CompositionLocalProvider(LocalContentColor provides colors.inkMuted) {
+                            ProvideTextStyle(KodosiType.body, it)
+                        }
                     }
                 }
-            }
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                dismissButton?.invoke()
-                confirmButton()
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
             }
         }
     }
@@ -125,6 +127,7 @@ fun KodosiMenu(
 ) {
     val colors = KodosiTheme.colors
     val shape = RoundedCornerShape(12.dp)
+    val density = LocalDensity.current
     DropdownMenu(
         expanded,
         onDismissRequest,
@@ -133,9 +136,10 @@ fun KodosiMenu(
         shape = shape,
         containerColor = colors.lifted,
         tonalElevation = 0.dp,
-        shadowElevation = if (colors.paper) 0.dp else 8.dp,
-        content = content
-    )
+        shadowElevation = if (colors.paper) 0.dp else 8.dp
+    ) {
+        CompositionLocalProvider(LocalDensity provides density) { content() }
+    }
 }
 
 private val SheetShape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
@@ -165,6 +169,7 @@ fun KodosiSheet(
         return
     }
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -194,7 +199,7 @@ fun KodosiSheet(
                     }
                 }
             )
-            content()
+            CompositionLocalProvider(LocalDensity provides density) { content() }
         }
     }
 }

@@ -4,22 +4,32 @@ import WebKit
 struct ViewBundleHandler: URLSchemeHandler {
     private static let types = [
         "html": "text/html; charset=utf-8", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css",
-        "wasm": "application/wasm", "json": "application/json", "svg": "image/svg+xml", "woff2": "font/woff2",
+        "wasm": "application/wasm", "json": "application/json", "svg": "image/svg+xml", "woff2": "font/woff2", "otf": "font/otf",
     ]
 
     let folder: String
     var policy: String?
 
+    private func resource(_ url: URL) -> URL? {
+        let path = url.path()
+        let name = url.deletingPathExtension().lastPathComponent
+        if path == "/fonts/\(name).otf", let face = KodosiFont.Face(rawValue: "KodosiNF-\(name)") {
+            return Bundle.module.url(forResource: face.rawValue, withExtension: "otf")
+        }
+        guard let root = Bundle.main.url(forResource: folder, withExtension: nil) else { return nil }
+        let file = root.appending(path: String(path.dropFirst())).standardizedFileURL
+        return file.path().hasPrefix(root.standardizedFileURL.path()) ? file : nil
+    }
+
     func reply(for request: URLRequest) -> AsyncThrowingStream<URLSchemeTaskResult, any Error> {
         AsyncThrowingStream { continuation in
-            guard let url = request.url, let root = Bundle.main.url(forResource: folder, withExtension: nil) else {
+            guard let url = request.url, let file = resource(url) else {
                 continuation.finish(throwing: URLError(.resourceUnavailable))
                 return
             }
-            let file = root.appending(path: String(url.path().dropFirst())).standardizedFileURL
             var headers = ["Content-Type": Self.types[file.pathExtension] ?? "application/octet-stream"]
             headers["Content-Security-Policy"] = policy
-            guard file.path().hasPrefix(root.standardizedFileURL.path()), let content = try? Data(contentsOf: file),
+            guard let content = try? Data(contentsOf: file),
                   let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)
             else {
                 continuation.finish(throwing: URLError(.fileDoesNotExist))
@@ -89,6 +99,7 @@ extension AppTheme {
             return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
         }
         look["scheme"] = isDark ? "dark" : "light"
+        look["typeface"] = appFont == .kodosi ? "app" : "system"
         look["motion"] = motion.reduced ? "reduce" : "full"
         return look
     }

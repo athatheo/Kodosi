@@ -66,7 +66,7 @@ impl Device {
     async fn hear(&mut self, wanted: impl Fn(&Value) -> bool + Send + Sync) -> Value {
         let heard = timeout(PATIENCE, async {
             loop {
-                for frame in self.notebook.said().await {
+                for frame in self.notebook.said().await.frames {
                     let frame: Value = serde_json::from_str(&frame).unwrap();
                     if wanted(&frame) {
                         return frame;

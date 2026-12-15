@@ -2,6 +2,27 @@ use std::ops::Range;
 
 const MOST_CELLS: usize = 4_000_000;
 
+pub(crate) fn rows(old: &str, new: &str) -> impl Fn(u32) -> u32 + use<> {
+    let (before, after) = (
+        old.split('\n').collect::<Vec<_>>(),
+        new.split('\n').collect::<Vec<_>>(),
+    );
+    let edits = changed(&before, &after);
+    let last = after.len().saturating_sub(1);
+    move |row| {
+        let row = row as usize;
+        let at = edits.partition_point(|(removed, _)| removed.start <= row);
+        let moved = match at.checked_sub(1).map(|i| &edits[i]) {
+            None => row,
+            Some((old, new)) if row < old.end => {
+                new.start + (row - old.start).min(new.len().saturating_sub(1))
+            }
+            Some((old, new)) => new.end + (row - old.end),
+        };
+        moved.min(last) as u32
+    }
+}
+
 pub(crate) fn kept<T: PartialEq>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
     let head = old
         .iter()

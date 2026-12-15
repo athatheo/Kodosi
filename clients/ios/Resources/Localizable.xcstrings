@@ -11866,6 +11866,58 @@
         }
       }
     },
+    "No agents on this computer support Chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keiner der Agenten auf diesem Computer unterstützt den Chat."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κανένας agent σε αυτόν τον υπολογιστή δεν υποστηρίζει τη Συνομιλία."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ningún agente de este ordenador admite la vista Chat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun agent sur cet ordinateur ne prend en charge le mode Chat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun agente su questo computer supporta la modalità Chat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコンピュータにはチャットに対応したエージェントがありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 컴퓨터에는 채팅을 지원하는 에이전트가 없어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台电脑上没有支持聊天的 Agent。"
+          }
+        }
+      }
+    },
     "No computer is online" : {
       "localizations" : {
         "de" : {

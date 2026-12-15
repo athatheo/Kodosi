@@ -59,6 +59,7 @@ export interface SidebarFilter {
 }
 
 interface Hooks {
+  close(): void;
   modeChanged(mode: RailMode): void;
   picked(leaf: string): void;
   created(category: string): void;
@@ -82,6 +83,7 @@ export interface SidebarData {
   readonly days: readonly DayEntry[];
   readonly bodyOf: (leaf: string) => {
     text: string;
+    openTasks?: number;
     hasInk: boolean;
     hasFiles: boolean;
   };
@@ -181,11 +183,7 @@ export class Sidebar {
   private readonly modeTrack = make("div", "seg-track");
   private readonly notesTabBtn = button("rail-tab");
   private readonly calTabBtn = button("rail-tab");
-  private readonly searchToggleBtn = iconButton(
-    "rail-btn search-toggle",
-    "search",
-    say("Search notes"),
-  );
+  private readonly searchToggleBtn = iconButton("rail-btn", "search", say("Search notes"));
 
   private readonly notesPane = make("div", "rail-pane");
   private readonly actionRow = make("div", "rail-action-row");
@@ -222,7 +220,7 @@ export class Sidebar {
   private readonly rows = new Map<string, NoteRow>();
   private readonly previewCache = new Map<
     string,
-    { page: PageEntry; text: string; item: NoteItem }
+    { page: PageEntry; text: string; openTasks: number | undefined; item: NoteItem }
   >();
   private remoteMatches: ReadonlySet<string> | undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -268,17 +266,18 @@ export class Sidebar {
     this.modeTrack.append(this.notesTabBtn, this.calTabBtn);
 
     this.searchToggleBtn.addEventListener("click", () => {
-      if (this.lastData?.mode === "calendar") {
-        this.hooks.modeChanged("notes");
-      }
-      this.searchOpen = !this.searchOpen || this.filter.query !== "";
+      const calendar = this.lastData?.mode === "calendar";
+      if (calendar) this.hooks.modeChanged("notes");
+      this.searchOpen = calendar || !this.searchOpen || this.filter.query !== "";
       this.syncSearchVisibility();
       if (this.searchOpen) {
         requestAnimationFrame(() => this.searchInput.focus());
       }
     });
 
-    this.headRow.append(this.modeTrack, this.searchToggleBtn);
+    const close = iconButton("rail-btn rail-close", "close", say("Close"));
+    close.addEventListener("click", hooks.close);
+    this.headRow.append(this.modeTrack, this.searchToggleBtn, close);
 
     this.categoryPopover.id = "notes-categories";
     this.categoryPopover.popover = "auto";
@@ -320,7 +319,7 @@ export class Sidebar {
     const notesFoot = make("div", "rail-foot");
     const footLeft = make("div", "rail-foot-left");
     footLeft.append(this.countEl, this.footFilterBtn);
-    this.importBtn.append(icon("download"), make("span", "", say("Import .md")));
+    this.importBtn.append(icon("file"), make("span", "", say("Import .md")));
     label(this.importBtn, say("Import Markdown (.md)"));
     this.importBtn.addEventListener("click", () => this.hooks.importMarkdown());
 
@@ -445,7 +444,7 @@ export class Sidebar {
   }
 
   private syncSearchVisibility(): void {
-    const show = this.searchOpen || this.filter.query !== "";
+    const show = this.lastData?.mode === "notes" && (this.searchOpen || this.filter.query !== "");
     this.searchRow.hidden = !show;
     this.searchToggleBtn.setAttribute("aria-pressed", String(show));
   }
@@ -490,6 +489,7 @@ export class Sidebar {
     this.calTabBtn.setAttribute("aria-selected", String(isCal));
     this.notesPane.hidden = isCal;
     this.calPane.hidden = !isCal;
+    this.syncSearchVisibility();
 
     if (data.today !== this.lastCalTabDay) {
       this.lastCalTabDay = data.today;
@@ -514,7 +514,6 @@ export class Sidebar {
       }
       this.drawCalendarPane(data);
     } else {
-      this.syncSearchVisibility();
       this.drawNotesPane(data);
     }
   }
@@ -634,17 +633,17 @@ export class Sidebar {
       active.add(leaf);
       const body = data.bodyOf(leaf);
       const cached = this.previewCache.get(leaf);
+      const sameText = cached?.text === body.text && cached.openTasks === body.openTasks;
       if (
-        cached &&
+        sameText &&
         samePage(page, cached.page) &&
-        cached.text === body.text &&
         cached.item.hasInk === body.hasInk &&
         cached.item.hasFiles === body.hasFiles
       ) {
         return cached.item;
       }
       const info =
-        cached && cached.text === body.text && cached.page.name === page.name
+        sameText && cached.page.name === page.name
           ? cached.item
           : extractPreview(body.text, page.name);
       const ts = page.updatedAt || page.createdAt;
@@ -658,11 +657,11 @@ export class Sidebar {
         timestamp: ts,
         createdAt: page.createdAt || ts,
         pinned: page.pinned,
-        openTasks: info.openTasks,
+        openTasks: body.openTasks ?? info.openTasks,
         hasInk: body.hasInk,
         hasFiles: body.hasFiles,
       };
-      this.previewCache.set(leaf, { page, text: body.text, item });
+      this.previewCache.set(leaf, { page, text: body.text, openTasks: body.openTasks, item });
       return item;
     });
     if (this.previewCache.size > active.size) {
@@ -897,11 +896,11 @@ export class Sidebar {
     topLine.append(titleEl);
 
     const badges = make("span", "note-row-signs");
-    if (item.pinned) badges.append(icon("pin"));
+    if (item.pinned) badges.append(icon("pinned"));
     if (item.kind === "prompt") badges.append(icon("prompts"));
     if (item.openTasks > 0) badges.append(make("span", "row-task-count", String(item.openTasks)));
     if (item.hasInk) badges.append(icon("pen"));
-    if (item.hasFiles) badges.append(icon("paperclip"));
+    if (item.hasFiles) badges.append(icon("file"));
     if (badges.childElementCount) topLine.append(badges);
 
     const subLine = make("div", "note-row-sub");
@@ -915,7 +914,11 @@ export class Sidebar {
       subLine.append(make("span", "note-row-cat", item.category));
     }
     const snippetEl = make("span", "note-row-snippet");
-    appendMarked(snippetEl, item.summary || say("No additional text"), query);
+    appendMarked(
+      snippetEl,
+      item.summary || (item.hasInk ? say("Drawing") : say("No additional text")),
+      query,
+    );
     subLine.append(snippetEl);
 
     row.main.replaceChildren(topLine, subLine);
@@ -928,6 +931,7 @@ export class Sidebar {
     const todayInfo = formatDayHeading(data.today);
     const todayBody = data.bodyOf(`day:${data.today}`);
     const todayPreview = extractPreview(todayBody.text);
+    const todayTasks = todayBody.openTasks ?? todayPreview.openTasks;
     this.todayBanner.classList.toggle("selected", selectedDay === data.today);
 
     const leaf = make("div", "cal-leaf");
@@ -941,20 +945,22 @@ export class Sidebar {
       make("span", "cal-today-sub", todayPreview.title || todayInfo.month),
     );
     const right = make("div", "today-right");
-    if (todayPreview.openTasks > 0) {
-      right.append(make("span", "task-pill", String(todayPreview.openTasks)));
+    if (todayTasks > 0) {
+      right.append(make("span", "task-pill", String(todayTasks)));
     }
     this.todayBanner.replaceChildren(leaf, meta, right);
 
-    const writtenDays = new Map<string, { title: string; preview: string; openTasks: number }>();
-    for (const d of data.days) {
-      writtenDays.set(d.day, { title: d.title, preview: d.preview, openTasks: d.openTasks });
-    }
+    const writtenDays = new Map<
+      string,
+      Pick<DayEntry, "title" | "preview" | "openTasks" | "hasInk">
+    >();
+    for (const d of data.days) writtenDays.set(d.day, d);
     if (todayBody.text.trim() || todayBody.hasInk || todayBody.hasFiles) {
       writtenDays.set(data.today, {
         title: todayPreview.title,
         preview: todayPreview.summary,
-        openTasks: todayPreview.openTasks,
+        openTasks: todayTasks,
+        hasInk: todayBody.hasInk,
       });
     } else {
       writtenDays.delete(data.today);
@@ -966,7 +972,8 @@ export class Sidebar {
         writtenDays.set(selectedDay, {
           title: p.title,
           preview: p.summary,
-          openTasks: p.openTasks,
+          openTasks: selLive.openTasks ?? p.openTasks,
+          hasInk: selLive.hasInk,
         });
       } else {
         writtenDays.delete(selectedDay);
@@ -1002,13 +1009,11 @@ export class Sidebar {
 
     const grid = make("div", "cal-grid");
     for (const cell of monthGrid(this.calYear, this.calMonth)) {
-      const btn = button("cal-cell");
+      const btn = button("cal-cell", String(cell.num));
       btn.classList.toggle("outside", !cell.inMonth);
       btn.classList.toggle("is-today", cell.day === data.today);
       btn.classList.toggle("is-selected", cell.day === selectedDay);
-      btn.classList.toggle("has-entry", writtenDays.has(cell.day));
       btn.setAttribute("aria-pressed", String(cell.day === selectedDay));
-      btn.append(make("span", "cal-cell-num", String(cell.num)));
       if (writtenDays.has(cell.day)) {
         btn.append(make("span", "cal-cell-dot"));
       }
@@ -1048,7 +1053,7 @@ export class Sidebar {
         const dayTag = day === data.today ? say("Today") : `${h.weekdayShort} ${h.number}`;
         topLine.append(
           make("span", "cal-entry-date", dayTag),
-          make("span", "note-row-title", info.title || h.month),
+          make("span", "note-row-title", info.title || (info.hasInk ? say("Drawing") : h.month)),
         );
         if (info.openTasks > 0) {
           topLine.append(make("span", "row-task-count", String(info.openTasks)));

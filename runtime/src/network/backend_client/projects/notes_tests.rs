@@ -472,6 +472,48 @@ async fn another_device_reads_a_merged_note_larger_than_one_edit() {
 }
 
 #[tokio::test]
+async fn encrypted_ink_and_its_page_reopen_together_on_another_device() {
+    let server = NotesServer::start().await;
+    let (first, writer) = server.device().await;
+    let (second, reader) = server.device().await;
+    let me = server.user();
+    let project = writer.notes_read(me, None).await.unwrap().project;
+    let mut source = ::notes::Notes::open(&first.path().join("paper")).unwrap();
+    let open = r#"{"type":"open","view":"pen","today":"2026-12-15"}"#;
+    let book: Value = serde_json::from_str(&source.frame(open).unwrap().frames[0]).unwrap();
+    let points = [127, -98, 192].repeat(16_000);
+    let mark = json!({"id":7,"width":4,"subunits":64,"points":points});
+    let edit = json!({
+        "type":"edit","view":"pen","epoch":book["epoch"],"leaf":"page:paper","seq":1,"base":1,
+        "change":{"ink":{"page:":{"height":1000,"insert":[[0,mark]]}}}
+    });
+    assert!(source.frame(&edit.to_string()).unwrap().changed);
+    while let Some(push) = source.push().unwrap() {
+        assert!(matches!(
+            writer
+                .notes_write(me, project, &push.unit, push.expected, &push.bytes)
+                .await
+                .unwrap(),
+            NoteWrite::Taken(_)
+        ));
+        source.pushed(push.expected + 1).unwrap();
+    }
+    let page = reader.notes_read(me, None).await.unwrap();
+    assert!(page.units.iter().any(|unit| unit.unit.starts_with("ink:")));
+    let mut destination = ::notes::Notes::open(&second.path().join("paper")).unwrap();
+    for unit in page.units {
+        destination
+            .fetched(&unit.unit, unit.version, &unit.bytes)
+            .unwrap();
+    }
+    let answer = destination
+        .frame(r#"{"type":"getLeaf","view":"pen","leaf":"page:paper"}"#)
+        .unwrap();
+    let leaf: Value = serde_json::from_str(&answer.frames[0]).unwrap();
+    assert_eq!(leaf["body"]["ink"]["page:"]["strokes"][0], mark);
+}
+
+#[tokio::test]
 async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room() {
     let server = NotesServer::start().await;
     let (_root, device) = server.device().await;

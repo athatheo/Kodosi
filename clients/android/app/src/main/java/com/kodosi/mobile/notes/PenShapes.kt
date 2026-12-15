@@ -15,12 +15,21 @@ import androidx.ink.geometry.Box
 import androidx.ink.geometry.MutableBox
 import androidx.ink.strokes.StrokeInput
 import androidx.ink.strokes.StrokeInputBatch
-import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.sqrt
 
-internal class PenSpec(val number: Int, val color: Int, val width: Double, val unit: Double, val scale: Float) {
+internal class PenSpec(
+    val number: Int,
+    val color: Int,
+    val width: Double,
+    val unit: Double,
+    val scale: Float,
+    val tool: InkTool,
+    val handwriting: Boolean
+) {
+    fun pressure(value: Float): Double =
+        if (tool == InkTool.PEN && value.isFinite()) value.coerceIn(0f, 1f).toDouble() else 0.0
+
     // Only the renderer knows whether the hold gesture has visibly snapped.
     @Volatile
     var snapped: List<PenPoint>? = null
@@ -51,7 +60,6 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
     private val predictions = ArrayList<PenPoint>()
     private var hasInputs = false
     private val shown = ArrayList<PenPoint>()
-    private val outline = PenOutline()
     private var resting: PenPoint? = null
     private var restingSince = 0L
     private var waitingForHold = false
@@ -62,13 +70,20 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
     private val region = MutableBox()
     private val input = StrokeInput()
     private val path = Path()
-    private val sink = PathOutline(path)
+    private val preview = Path()
 
     override fun start(shapeSpec: PenSpec, systemElapsedTimeMillis: Long) {
         spec = shapeSpec
     }
 
     override fun enqueueInputs(realInputs: StrokeInputBatch, predictedInputs: StrokeInputBatch) {
+        if (spec?.tool == InkTool.LINE) {
+            if (realInputs.size == 0) return
+            if (real.isEmpty() && realInputs.size > 1) real += read(realInputs, 0)
+            real.setLineEnd(read(realInputs, realInputs.size - 1))
+            hasInputs = true
+            return
+        }
         hasInputs = true
         val count = queued.size + realInputs.size
         if (count > queuedTimes.size) queuedTimes = queuedTimes.copyOf(max(count, queuedTimes.size * 2))
@@ -82,7 +97,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     private fun read(batch: StrokeInputBatch, at: Int): PenPoint {
         batch.populate(at, input)
-        val pressure = if (input.hasPressure) input.pressure.coerceIn(0f, 1f).toDouble() else 0.0
+        val pressure = if (input.hasPressure) spec?.pressure(input.pressure) ?: 0.0 else 0.0
         return PenPoint(input.x.toDouble(), input.y.toDouble(), pressure)
     }
 
@@ -90,7 +105,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     override fun update(shapeDurationMillis: Long) {
         val spec = spec ?: return
-        val from = real.size
+        val from = if (spec.tool == InkTool.LINE) 0 else real.size
         queued.forEachIndexed { at, point ->
             real += point
             val rest = resting
@@ -99,7 +114,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
                 restingSince = queuedTimes[at]
             }
         }
-        if (queued.isNotEmpty()) waitingForHold = real.size > 1 && spec.snapped == null
+        if (queued.isNotEmpty()) waitingForHold = !spec.handwriting && real.size > 1 && spec.snapped == null
         queued.clear()
         if (changesWithTime() && shapeDurationMillis - restingSince >= HOLD_MILLIS) {
             waitingForHold = false
@@ -115,18 +130,24 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         // unchanged prefix even when several batches arrived between draws.
         val fromPoint = if (line != null) 0 else from
         val reach = spec.width * WIDEST + 2
-        val start = max(0, fromPoint - 4)
+        val start = max(0, fromPoint - 1)
         include(shown, start, reach)
         while (shown.size > fromPoint) shown.removeAt(shown.lastIndex)
         if (line != null) {
             shown.addAll(line.endingAt(real.last()))
+            path.rewind()
+            path.addInk(shown, spec.width)
         } else {
             for (at in from until real.size) shown += real[at]
-            if (!done) for (point in predictions) shown += point
+            if (from == 0) path.rewind()
+            path.addInk(real, spec.width, from)
+            if (!done && predictions.isNotEmpty()) {
+                shown.addAll(predictions)
+                preview.set(path)
+                preview.addInk(shown, spec.width, real.size)
+            }
         }
         include(shown, start, reach)
-        path.rewind()
-        outline.draw(shown, spec.width, sink, fromPoint)
     }
 
     private fun include(points: List<PenPoint>, start: Int, reach: Double) {
@@ -174,7 +195,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) {
         val spec = spec ?: return
-        if (!canceled) drawPath(canvas, transform, paint, path, spec.color)
+        if (!canceled) drawPath(canvas, transform, paint, if (shown.size > real.size) preview else path, spec.color)
     }
 
     override fun prepareToRecycle() {
@@ -192,6 +213,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         completed = null
         dirty.setEmpty()
         path.rewind()
+        preview.rewind()
     }
 }
 
@@ -217,56 +239,5 @@ internal class PenWorkflow : ShapeWorkflow<PenSpec, PenShape, PenStroke> {
             strokeToScreenTransform: Matrix,
             systemElapsedTimeMillis: Long
         ) = shape.draw(canvas, strokeToScreenTransform, paint)
-    }
-}
-
-private class PathOutline(private val path: Path) : OutlineSink {
-    private var x = 0.0
-    private var y = 0.0
-    private val oval = RectF()
-
-    override fun moveTo(x: Double, y: Double) {
-        path.moveTo(x.toFloat(), y.toFloat())
-        at(x, y)
-    }
-
-    override fun quadTo(x1: Double, y1: Double, x: Double, y: Double) {
-        path.quadTo(x1.toFloat(), y1.toFloat(), x.toFloat(), y.toFloat())
-        at(x, y)
-    }
-
-    override fun lineTo(x: Double, y: Double) {
-        path.lineTo(x.toFloat(), y.toFloat())
-        at(x, y)
-    }
-
-    override fun arcTo(radius: Double, x: Double, y: Double) {
-        val hx = (this.x - x) / 2
-        val hy = (this.y - y) / 2
-        val squared = hx * hx + hy * hy
-        if (squared == 0.0) return
-        val r = max(radius, sqrt(squared))
-        val reach = sqrt(max(0.0, (r * r - squared) / squared))
-        val cx = reach * hy
-        val cy = -reach * hx
-        val start = atan2((hy - cy) / r, (hx - cx) / r)
-        var sweep = Math.toDegrees(atan2((-hy - cy) / r, (-hx - cx) / r) - start)
-        if (sweep < 0) sweep += 360
-        val centerX = cx + (this.x + x) / 2
-        val centerY = cy + (this.y + y) / 2
-        oval.set((centerX - r).toFloat(), (centerY - r).toFloat(), (centerX + r).toFloat(), (centerY + r).toFloat())
-        path.arcTo(oval, Math.toDegrees(start).toFloat(), sweep.toFloat(), false)
-        at(x, y)
-    }
-
-    override fun dot(x: Double, y: Double, radius: Double) {
-        path.addCircle(x.toFloat(), y.toFloat(), radius.toFloat(), Path.Direction.CW)
-    }
-
-    override fun close() = path.close()
-
-    private fun at(x: Double, y: Double) {
-        this.x = x
-        this.y = y
     }
 }

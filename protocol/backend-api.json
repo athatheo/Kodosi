@@ -1,6 +1,6 @@
 {
-  "apiContractVersion": 45,
-  "oldestApiContractVersion": 44,
+  "apiContractVersion": 46,
+  "oldestApiContractVersion": 46,
   "authContractVersion": 1,
   "compatibility": {
     "range": "the server serves each client whose apiContractVersion is from oldestApiContractVersion to apiContractVersion, and whose authContractVersion is equal",
@@ -247,10 +247,11 @@
   },
   "notes": {
     "itemBytes": 1048576,
+    "projectBytes": 268435456,
     "project": "POST /api/projects with notes: true makes the person's one notes project; another notes project of the same person answers 409, and a project with both dosi and notes answers 400",
     "list": "GET /api/projects leaves the notes project out of projects and gives its ID as notes, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
-    "content": "only the owner's hidden notebook accepts a signed item body up to notes.itemBytes, so that a merged week can exceed one local edit; a larger item is refused with the limit note-unit; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
+    "content": "the owner's hidden notebook stores pages, weeks, attachments and ink blocks as encrypted task items; a signed item body above notes.itemBytes is refused with the limit note-unit; a message or a repository answers 400; past notes.projectBytes, or a smaller plan ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",

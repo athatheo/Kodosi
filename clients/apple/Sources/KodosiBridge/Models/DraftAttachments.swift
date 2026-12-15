@@ -29,6 +29,16 @@ public final class DraftAttachments {
         pictures.isEmpty && files.isEmpty && preparing == 0
     }
 
+    private var remainingBytes: Int {
+        Self.mostBytes - pictures.reduce(0) { $0 + $1.data.count } - files.reduce(0) { $0 + $1.bytes }
+    }
+
+    public func add(_ picture: ChatDraftPicture) -> Bool {
+        guard !discarded, room > 0, picture.data.count <= remainingBytes else { return false }
+        pictures.append(picture)
+        return true
+    }
+
     public func attach(_ load: @escaping () async throws -> Data?) {
         prepare {
             let data = try? await load()
@@ -91,16 +101,14 @@ public final class DraftAttachments {
                 return
             }
             preparing -= 1
-            let bytes = pictures.reduce(0) { $0 + $1.data.count } + files.reduce(0) { $0 + $1.bytes }
             switch attached {
-            case let .picture(picture) where picture.data.count <= Self.mostBytes - bytes:
-                pictures.append(picture)
-            case let .file(file) where file.bytes <= Self.mostBytes - bytes:
+            case let .picture(picture):
+                if !add(picture) { refusal = .full }
+            case let .file(file) where file.bytes <= remainingBytes:
                 files.append(file)
             case let .file(file):
                 ChatDraftFile.discard([file])
                 refusal = .full
-            case .picture: refusal = .full
             case let .refused(why): refusal = why
             }
         }

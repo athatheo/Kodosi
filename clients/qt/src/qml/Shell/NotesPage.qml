@@ -11,6 +11,7 @@ WebEngineView {
     property bool attached: false
     final property bool ready: false
     final property double notebook: 0
+    signal newSessionRequested
     readonly property var targets: {
         const list = [];
         if (Models.Dosi.state !== "unavailable" && Models.Dosi.state !== "off")
@@ -37,10 +38,13 @@ WebEngineView {
             {
               theme: page.look, language: page.language, scale: page.scale, targets: JSON.parse(page.targets),
               ready: () => page.ready(), copy: (text) => page.copy(text),
+              newSession: () => page.newSession(),
               send: (target, payload) => new Promise((resolve) => {
+                if (payload.ink !== undefined && (payload.immediate !== false || !payload.ink))
+                  return resolve(false);
                 const request = String(++asked);
                 sends.set(request, resolve);
-                page.send(request, target, payload.text, payload.immediate === true);
+                page.send(request, target, payload.text, payload.immediate === true, payload.ink ?? "");
               }),
               pickFile: () => new Promise((resolve) => { picked = resolve; page.pick(false); }),
               importMarkdown: () => new Promise((resolve) => { imported = resolve; page.pick(true); }),
@@ -156,14 +160,18 @@ WebEngineView {
         function copy(text: string): void {
             Models.DesktopFiles.copyText(text);
         }
-        function send(request: string, target: string, text: string, now: bool): void {
+        function newSession(): void {
+            if (root.up && root.ready && root.notebook === Models.Notes.notebook)
+                root.newSessionRequested();
+        }
+        function send(request: string, target: string, text: string, now: bool, ink: string): void {
             const words = text.trim();
-            if (!target || words.length === 0) {
+            if (!root.up || !root.ready || root.notebook !== Models.Notes.notebook || !target || !words.length || (now && ink.length)) {
                 bridge.sendAnswered(request, false);
                 return;
             }
             if (target === "dosi") {
-                const there = root.targets.some(entry => entry.id === target);
+                const there = root.targets.some(entry => entry.id === target) && (!ink.length || Models.Dosi.addInk(ink));
                 if (there && now) {
                     Models.Dosi.send(words);
                 } else if (there) {
@@ -197,7 +205,12 @@ WebEngineView {
                 }
                 Models.DesktopState.activeView = Models.DesktopState.Sessions;
             }
-            Models.Chats.chat(session.id).write(words);
+            const chat = Models.Chats.chat(session.id);
+            if (ink.length && !chat.addInk(ink)) {
+                bridge.sendAnswered(request, false);
+                return;
+            }
+            chat.write(words);
             Models.DesktopState.bringToFront();
             bridge.sendAnswered(request, true);
         }

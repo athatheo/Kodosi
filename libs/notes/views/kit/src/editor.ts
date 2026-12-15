@@ -3,15 +3,28 @@ import { say } from "@notes/words";
 import { fileBadge, formatBytes, isImageMime, showLightbox } from "./attachments";
 import type { LoadedFile } from "./book";
 import { sameFiles, splice, type TextStep } from "./changes";
-import { arrange, button, composingKey, iconButton, make } from "./dom";
-import { capture, captureShape, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
+import { arrange, composingKey, iconButton, make } from "./dom";
+import {
+  capture,
+  captureShape,
+  erased,
+  erases,
+  finished,
+  NEW_DRAWING,
+  redrawn,
+  tall,
+  tooShort,
+} from "./drawing";
 import {
   inDrawing,
+  inkSheet,
   type Nib,
+  PAGE,
   type Point,
   redraw,
   resize,
   sameInks,
+  sameSketch,
   scaleOf,
   sheet,
   strokeId,
@@ -41,13 +54,16 @@ import {
   typed,
   words,
 } from "./lines";
-import { FIRST, type Mode, nibOf, type PaperKind, type ShapeKind } from "./pens";
+import type { Sketch } from "./pencil";
+import { DEFAULT_PRESETS, ERASERS, type Mode, nibOf, type ShapeKind } from "./pens";
 import { boundsOf, lowest, recolored, shifted } from "./shapes";
 import { defaultTableLines, renderTableBlock } from "./table";
 import type { InlineFormat, InsertAction } from "./toolbar";
+import { reanchor, Writing } from "./writing";
 
 type Inks = Readonly<Record<string, Ink>>;
 type Files = Readonly<Record<string, FileMeta>>;
+type Input = "mixed" | "handwriting" | "keyboard";
 
 export interface Page {
   readonly lines: readonly Line[];
@@ -57,12 +73,15 @@ export interface Page {
 
 interface Hooks {
   changed(step?: TextStep): void;
+  erased(): void;
+  saveInk(strokes: readonly Stroke[]): void;
   copied(line: number): void;
   getFile(id: string): LoadedFile | undefined;
   saveFile(id: string, meta: FileMeta): void;
   showFile?: ((path: string) => void) | undefined;
   attachFiles(files: readonly File[]): void;
   linkClicked(url: string): void;
+  surfacesChanged(): void;
   selectionChanged(): void;
   typed(): void;
   slashChanged(query: string | undefined, anchor: DOMRect | undefined): void;
@@ -80,7 +99,6 @@ interface Moment {
 }
 
 interface Gesture {
-  readonly id: string;
   cancel(): void;
 }
 
@@ -90,6 +108,8 @@ interface Hosted {
   readonly before: Moment;
   readonly view: ReturnType<typeof scaleOf>;
   readonly nib: Nib;
+  readonly eraserRadius: number;
+  readonly mode: Mode;
 }
 
 interface Lassoed {
@@ -98,6 +118,7 @@ interface Lassoed {
 }
 
 const MOST_UNDO = 200;
+const MOST_IMAGE_HEIGHT = WIDE * 4;
 const TYPING_PAUSE = 800;
 const BLANK: Line = { kind: "text", text: "" };
 const INLINE_SYNTAX = /(\*\*|~~|`|\*[^*\s]|https?:\/\/|\[[^\]]+\]\(http)/;
@@ -118,8 +139,14 @@ function alike(one: Page, other: Page): boolean {
   );
 }
 
+function drawingId(line: Line): string | undefined {
+  if (line.kind === "file") return `file:${line.text}`;
+  return line.kind === "ink" ? line.text : undefined;
+}
+
 function unchanged(before: Page, after: Page, id: string): boolean {
-  const shown = (page: Page) => page.lines.some((line) => line.kind === "ink" && line.text === id);
+  const shown = (page: Page) =>
+    id === PAGE ? !!page.inks[PAGE] : page.lines.some((line) => drawingId(line) === id);
   if (shown(before) !== shown(after)) return false;
   const [was, is] = [before.inks[id], after.inks[id]];
   return (
@@ -128,6 +155,7 @@ function unchanged(before: Page, after: Page, id: string): boolean {
     (was !== undefined &&
       is !== undefined &&
       was.height === is.height &&
+      sameSketch(was.sketch, is.sketch) &&
       was.strokes.length === is.strokes.length &&
       was.strokes.every((stroke, at) => stroke === is.strokes[at]))
   );
@@ -149,36 +177,42 @@ function tidy(element: HTMLElement): boolean {
   return only instanceof HTMLElement && only.tagName === "BR";
 }
 
-function referenced<T>(
-  lines: readonly Line[],
-  kind: "ink" | "file",
-  entries: Readonly<Record<string, T>>,
-) {
-  const ids = Object.keys(entries);
-  if (!ids.length) return entries;
-  const shown = new Set<string>();
-  for (const line of lines) if (line.kind === kind) shown.add(line.text);
-  if (ids.every((id) => shown.has(id))) return entries;
+function referenced<T>(entries: Readonly<Record<string, T>>, shown: ReadonlySet<string>) {
+  if (Object.keys(entries).every((id) => shown.has(id))) return entries;
   return Object.fromEntries(Object.entries(entries).filter(([id]) => shown.has(id)));
 }
 
 export function canonicalPage(lines: readonly Line[], inks: Inks, files: Files): Page {
+  const safeLines = lines.length ? lines : [BLANK];
+  if (!Object.keys(inks).length && !Object.keys(files).length)
+    return { lines: safeLines, inks, files };
+  const shownInk = new Set<string>();
+  const shownFiles = new Set<string>();
+  if (inks[PAGE]?.paper || inks[PAGE]?.strokes.length) shownInk.add(PAGE);
+  for (const line of lines) {
+    if (line.kind === "file") shownFiles.add(line.text);
+    const id = drawingId(line);
+    if (id && (line.kind === "ink" || (files[line.text] && inks[id]?.strokes.length)))
+      shownInk.add(id);
+  }
   return {
-    lines: lines.length ? lines : [BLANK],
-    inks: referenced(lines, "ink", inks),
-    files: referenced(lines, "file", files),
+    lines: safeLines,
+    inks: referenced(inks, shownInk),
+    files: referenced(files, shownFiles),
   };
 }
 
 export class Editor {
   readonly root = document.createElement("div");
   readonly rest = document.createElement("div");
+  readonly writing = new Writing(this.root, this.rest);
   tasks = true;
   drawWithPointer = false;
   searchQuery = "";
   shapeKind: ShapeKind = "line";
-  paperKind: PaperKind = undefined;
-  nib: Nib = nibOf("pen", FIRST.pen);
+  paperDay = "";
+  nib: Nib = nibOf("pen", DEFAULT_PRESETS[0]);
+  eraserRadius: number = ERASERS[1];
   private readonly hooks: Hooks;
   private page: Page = { lines: [BLANK], inks: {}, files: {} };
   private printed:
@@ -204,6 +238,7 @@ export class Editor {
   private filling = 0;
   scroller: HTMLElement | undefined;
   private editable = true;
+  private accepting: Input = "mixed";
   private name = "";
 
   constructor(hooks: Hooks) {
@@ -233,15 +268,23 @@ export class Editor {
     });
     document.addEventListener("selectionchange", () => this.onSelectionChange());
 
-    for (const surface of [this.root, this.rest]) {
+    for (const surface of [this.root, this.rest, this.writing.layer]) {
       surface.addEventListener("pointerdown", (event) => this.pencil(event));
       surface.addEventListener("touchstart", (event) => this.hold(event), { passive: false });
       surface.addEventListener("click", (event) => {
-        if (event.pointerType !== "pen" && !this.marks?.holds(event.target)) this.unchoose();
+        if (event.pointerType === "pen" || (this.drawWithPointer && this.surface(event.target)))
+          return;
+        if (!this.marks?.holds(event.target)) this.unchoose();
       });
     }
+    this.writing.layer.addEventListener("keydown", (event) => {
+      if (this.chosen && (event.key === "Delete" || event.key === "Backspace")) {
+        event.preventDefault();
+        this.discard();
+      } else this.key(event);
+    });
     this.rest.addEventListener("click", (event) => {
-      if (event.pointerType !== "pen" && !this.drawWithPointer) this.writeOn();
+      if (event.pointerType !== "pen" && !this.drawWithPointer) this.writeOn(event.clientY);
     });
     this.render();
   }
@@ -273,13 +316,29 @@ export class Editor {
     if (writable === this.editable) return;
     this.editable = writable;
     if (!writable) this.chosen = undefined;
-    for (const run of this.root.querySelectorAll<HTMLElement>(":scope > .text")) {
-      run.contentEditable = String(writable);
-    }
-    for (const button of this.root.querySelectorAll<HTMLElement>(".ink-grow")) {
-      button.hidden = !writable;
+    this.render();
+  }
+
+  get input(): Input {
+    return this.accepting;
+  }
+
+  set input(input: Input) {
+    this.accepting = input;
+    this.chosen = undefined;
+    if (input === "handwriting") {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && this.root.contains(active)) active.blur();
+      const selection = getSelection();
+      if (selection?.anchorNode && this.root.contains(selection.anchorNode))
+        selection.removeAllRanges();
+      this.activeLine = -1;
     }
     this.render();
+  }
+
+  private get canType(): boolean {
+    return this.editable && this.input !== "handwriting";
   }
 
   set label(name: string) {
@@ -326,10 +385,13 @@ export class Editor {
       if (line?.kind !== "file" || line.text !== id) continue;
       const old = this.elements[i];
       if (!old?.parentElement) continue;
-      const fresh = this.fileBlock(id, i);
+      const fresh = this.fileBlock(id);
+      if (this.unfilled.delete(old)) this.filler?.unobserve(old);
       old.replaceWith(fresh);
       this.elements[i] = fresh;
+      if (this.chosen && this.chosen.id === old.dataset.ink) this.mark();
     }
+    this.hooks.surfacesChanged();
   }
 
   activeKind(): LineKind | undefined {
@@ -490,78 +552,113 @@ export class Editor {
     }
   }
 
-  insertSketch(): void {
+  insertSketch(sketch?: Sketch): void {
     if (!this.editable) return;
     const index = this.current() ?? Math.max(0, this.page.lines.length - 1);
-    this.insertDrawingAt(index, [...this.page.lines]);
+    this.insertDrawingAt(index, [...this.page.lines], sketch);
+  }
+
+  artworkTarget(): string | undefined {
+    const line = this.page.lines[this.current() ?? -1];
+    if (line) return line.kind === "ink" ? line.text : undefined;
+    const view = this.scroller?.getBoundingClientRect();
+    if (!view) return;
+    let best: string | undefined;
+    let most = 0;
+    for (const [id, element] of this.drawings) {
+      const box = element.getBoundingClientRect();
+      const seen = Math.min(view.bottom, box.bottom) - Math.max(view.top, box.top);
+      if (seen > most) [best, most] = [id, seen];
+    }
+    return best;
+  }
+
+  illustrate(id: string, sketch: Sketch | undefined): void {
+    const ink = this.page.inks[id];
+    if (!this.editable || !ink || this.gesture) return;
+    const height = Math.max(ink.height, sketch?.height ?? 0);
+    if (height === ink.height && sameSketch(ink.sketch, sketch?.paths)) return;
+    const { sketch: _old, ...paper } = ink;
+    this.updateDrawing(id, sketch ? { ...paper, height, sketch: sketch.paths } : paper);
   }
 
   setPaper(paper: Paper | undefined): void {
-    this.paperKind = paper;
-    const inkLines = this.page.lines.filter((l) => l.kind === "ink");
-    if (!inkLines.length || !this.editable) return;
-    const focused = this.current();
-    const targetId =
-      (focused !== undefined && this.page.lines[focused]?.kind === "ink"
-        ? this.page.lines[focused]?.text
-        : undefined) ?? inkLines.at(-1)?.text;
-    if (!targetId) return;
-    const existing = this.page.inks[targetId];
-    if (!existing || existing.paper === paper) return;
+    if (!this.editable || this.activePaper() === paper) return;
     this.remember();
-    const updated: Ink = {
-      height: existing.height,
-      strokes: existing.strokes,
-      ...(paper ? { paper } : {}),
-    };
-    this.page = { ...this.page, inks: { ...this.page.inks, [targetId]: updated } };
+    const strokes = this.page.inks[PAGE]?.strokes ?? [];
+    const inks = { ...this.page.inks };
+    if (strokes.length || paper) inks[PAGE] = { height: WIDE, strokes, ...(paper && { paper }) };
+    else delete inks[PAGE];
+    this.page = { ...this.page, inks };
+    this.layoutWriting();
+    this.hooks.changed();
+  }
+
+  private updateDrawing(id: string, ink: Ink): void {
+    this.remember();
+    this.page = { ...this.page, inks: { ...this.page.inks, [id]: ink } };
     this.render();
     this.hooks.changed();
   }
 
   activePaper(): Paper | undefined {
-    const inkLine = this.page.lines.findLast((l) => l.kind === "ink");
-    return inkLine ? this.page.inks[inkLine.text]?.paper : this.paperKind;
+    return this.page.inks[PAGE]?.paper;
   }
 
-  private insertDrawingAt(index: number, baseLines: Line[]): void {
+  private layoutWriting(): void {
+    this.writing.template(this.activePaper(), this.paperDay);
+    this.writing.show(this.page.inks[PAGE], this.page.lines, this.elements);
+  }
+
+  private replaceLines(
+    lines: readonly Line[],
+    inks = this.page.inks,
+    files = this.page.files,
+  ): void {
+    const page = inks[PAGE];
+    if (page) {
+      const moved = reanchor(page, this.page.lines, lines);
+      if (moved !== page) inks = { ...inks, [PAGE]: moved };
+    }
+    this.page = canonicalPage(lines, inks, files);
+  }
+
+  private insertDrawingAt(index: number, baseLines: Line[], sketch?: Sketch): void {
     const id = crypto.randomUUID().slice(0, 8);
     const cur = baseLines[index];
     const insertAt = cur && cur.kind === "text" && cur.text.trim() === "" ? index : index + 1;
     const deleteCount = cur && cur.kind === "text" && cur.text.trim() === "" ? 1 : 0;
     baseLines.splice(insertAt, deleteCount, { kind: "ink", text: id }, BLANK);
     this.remember();
-    this.page = {
-      lines: baseLines,
-      inks: {
-        ...this.page.inks,
-        [id]: {
-          height: NEW_DRAWING,
-          strokes: [],
-          ...(this.paperKind ? { paper: this.paperKind } : {}),
-        },
+    this.replaceLines(baseLines, {
+      ...this.page.inks,
+      [id]: {
+        height: sketch?.height ?? NEW_DRAWING,
+        strokes: [],
+        ...(sketch && { sketch: sketch.paths }),
       },
-      files: this.page.files,
-    };
+    });
     this.render();
     this.lineAt(insertAt)?.scrollIntoView({ block: "nearest" });
     this.hooks.changed();
   }
 
-  insertAttachment(id: string, meta: FileMeta): void {
+  insertAttachment(id: string, meta: FileMeta, surface?: string): void {
     if (!this.editable) return;
-    const index = this.current() ?? Math.max(0, this.page.lines.length - 1);
+    const index = surface
+      ? this.page.lines.findIndex((line) => line.kind === "ink" && line.text === surface)
+      : (this.current() ?? Math.max(0, this.page.lines.length - 1));
+    if (index < 0) return;
     const lines = [...this.page.lines];
     const cur = lines[index];
-    const replaceEmpty = cur && cur.kind === "text" && cur.text.trim() === "";
-    const insertAt = replaceEmpty ? index : index + 1;
-    lines.splice(insertAt, replaceEmpty ? 1 : 0, { kind: "file", text: id }, BLANK);
+    const drawing = surface && this.page.inks[surface];
+    const replaceSketch = drawing && !drawing.strokes.length && !drawing.sketch;
+    const replace = replaceSketch || (cur?.kind === "text" && !cur.text.trim());
+    const insertAt = replace ? index : index + 1;
+    lines.splice(insertAt, replace ? 1 : 0, { kind: "file", text: id });
+    if (!replaceSketch) lines.splice(insertAt + 1, 0, BLANK);
     this.remember();
-    this.page = {
-      lines,
-      inks: this.page.inks,
-      files: { ...this.page.files, [id]: meta },
-    };
+    this.replaceLines(lines, this.page.inks, { ...this.page.files, [id]: meta });
     this.render();
     this.put({ line: Math.min(insertAt + 1, lines.length - 1), at: 0 });
     this.hooks.changed();
@@ -569,7 +666,7 @@ export class Editor {
 
   paint(color: Color | undefined): boolean {
     const { chosen } = this;
-    const ink = chosen && this.page.inks[chosen.id];
+    const ink = chosen && this.visibleInk(chosen.id);
     if (!chosen || !ink) return false;
     const kept: number[] = [];
     const strokes = ink.strokes.map((stroke) => {
@@ -585,7 +682,7 @@ export class Editor {
 
   discard(): void {
     const { chosen } = this;
-    const ink = chosen && this.page.inks[chosen.id];
+    const ink = chosen && this.visibleInk(chosen.id);
     if (!chosen || !ink) return;
     this.edit(
       chosen.id,
@@ -594,13 +691,40 @@ export class Editor {
     );
   }
 
-  get drawingWidth(): number {
-    const svg = this.root.querySelector(":scope > .ln[data-kind='ink'] > svg");
-    if (svg) return svg.getBoundingClientRect().width;
-    const run = this.root.querySelector(":scope > .text");
+  selectedStrokes(): Stroke[] {
+    const { chosen } = this;
+    if (!chosen) return [];
     return (
-      this.root.clientWidth - (run ? Number.parseFloat(getComputedStyle(run).marginInlineStart) : 0)
+      this.visibleInk(chosen.id)?.strokes.filter((stroke) => chosen.strokes.has(stroke.id)) ?? []
     );
+  }
+
+  private duplicate(): void {
+    const { chosen } = this;
+    const ink = chosen && this.visibleInk(chosen.id);
+    if (!chosen || !ink) return;
+    const selected = this.selectedStrokes();
+    const box = boundsOf(selected);
+    if (!box) return;
+    const offset = (start: number, end: number, limit: number) =>
+      end + 24 <= limit ? 24 : -Math.min(24, Math.max(0, start));
+    const dx = offset(box.left, box.right, WIDE);
+    const dy = offset(box.top, box.bottom, chosen.id.startsWith("file:") ? ink.height : Infinity);
+    const copies = selected.map((stroke) => shifted(stroke, dx, dy, strokeId()));
+    this.edit(
+      chosen.id,
+      [...ink.strokes, ...copies],
+      copies.map((stroke) => stroke.id),
+    );
+  }
+
+  private visibleInk(id: string): Ink | undefined {
+    return id === PAGE ? this.writing.ink : this.page.inks[id];
+  }
+
+  private surfaceFor(id: string): HTMLElement | undefined {
+    if (id === PAGE) return this.writing.layer;
+    return this.lineAt(this.page.lines.findIndex((line) => drawingId(line) === id));
   }
 
   penDown(x: number, y: number): void {
@@ -608,42 +732,79 @@ export class Editor {
     if (!surface || !this.editable || this.gesture) return;
     this.unchoose();
     const before = this.now();
-    const line = surface === this.rest ? this.begin() : this.lineOf(surface);
-    const id = this.page.lines[line]?.text;
-    const ink = id ? this.page.inks[id] : undefined;
-    const svg = this.lineAt(line)?.querySelector("svg");
-    if (!id || !ink || !svg) return;
-    this.hosted = { id, ink, before, view: scaleOf(svg), nib: this.nib };
-    this.gesture = {
+    const drawing = this.startDrawing(surface);
+    if (!drawing) return;
+    const { id, ink, svg } = drawing;
+    this.hosted = {
       id,
+      ink,
+      before,
+      view: scaleOf(svg),
+      nib: this.nib,
+      eraserRadius: this.eraserRadius,
+      mode: this.doing,
+    };
+    this.gesture = {
       cancel: () => {
         this.hosted = undefined;
       },
     };
   }
 
-  penUp(points: readonly Point[], straight: boolean): void {
+  penUp(
+    samples: readonly number[],
+    straight: boolean,
+    erasing: boolean,
+  ): true | DOMRect | undefined {
     const { hosted } = this;
     if (!hosted) return;
     [this.hosted, this.gesture] = [undefined, undefined];
-    const { view } = hosted;
+    const { view, mode, eraserRadius } = hosted;
+    const line: Point[] = [];
+    // Android sends triples of hundredths of a CSS pixel and thousandths of full pressure.
+    for (let at = 0; view.scale && at + 2 < samples.length; at += 3) {
+      line.push(
+        inDrawing(
+          view,
+          samples[at]! / 100,
+          samples[at + 1]! / 100,
+          mode === "pen" ? samples[at + 2]! / 1000 : 0,
+        ),
+      );
+    }
+    const kind = straight ? "shape" : this.input === "handwriting" ? "handwriting" : "drawing";
     const drawn =
-      view.scale && points.length
-        ? finished(
-            hosted.ink,
-            points.map((point) => inDrawing(view, point.x, point.y, point.p)),
-            hosted.nib,
-            straight,
-          )
-        : undefined;
+      !line.length || (mode === "shape" && tooShort(line[0]!, line.at(-1)!))
+        ? undefined
+        : erasing
+          ? erased(hosted.ink, line, eraserRadius)
+          : finished(hosted.ink, line, hosted.nib, kind, view.limit);
+    const samePage = !this.held;
     this.lifted(hosted.id, hosted.ink, drawn, hosted.before);
+    if (
+      samePage &&
+      drawn &&
+      drawn.strokes.length > hosted.ink.strokes.length &&
+      this.visibleInk(hosted.id)?.strokes.at(-1)?.id === drawn.strokes.at(-1)?.id
+    )
+      return true;
+    if (!drawn || drawn.strokes.length >= hosted.ink.strokes.length) return;
+    const kept = new Set(drawn.strokes);
+    const removed = boundsOf(hosted.ink.strokes.filter((stroke) => !kept.has(stroke)));
+    if (!removed) return;
+    return new DOMRect(
+      view.box.left + (removed.left - eraserRadius) / view.scale,
+      view.box.top + (removed.top - eraserRadius) / view.scale,
+      (removed.right - removed.left + 2 * eraserRadius) / view.scale,
+      (removed.bottom - removed.top + 2 * eraserRadius) / view.scale,
+    );
   }
 
   penCancel(): void {
-    const { hosted } = this;
-    if (!hosted) return;
-    [this.hosted, this.gesture] = [undefined, undefined];
-    this.lifted(hosted.id, hosted.ink, undefined, hosted.before);
+    this.marks?.cancelDrag();
+    const { held } = this;
+    this.abandon();
+    if (held) this.show(held, true);
   }
 
   unchoose(): boolean {
@@ -708,7 +869,7 @@ export class Editor {
   }
 
   toggle(line: number): void {
-    if (!this.tasks) return;
+    if (!this.editable || !this.tasks || !this.page.lines[line]) return;
     const focused = this.root.contains(document.activeElement);
     const caret = this.selected()?.to ?? { line, at: 0 };
     const top = this.scroller?.scrollTop;
@@ -805,7 +966,7 @@ export class Editor {
   }
 
   private checkSlash(sel: Selected): void {
-    if (!sel.collapsed || !this.editable) {
+    if (!sel.collapsed || !this.canType) {
       this.hooks.slashChanged(undefined, undefined);
       return;
     }
@@ -848,7 +1009,7 @@ export class Editor {
           i += 1;
         }
         const end = i;
-        const widget = renderTableBlock(rawTable, this.editable, {
+        const widget = renderTableBlock(rawTable, this.canType, {
           onChange: (updated) => {
             const curStart = this.elements.indexOf(widget);
             if (curStart < 0) return;
@@ -859,10 +1020,11 @@ export class Editor {
             const replacement: Line[] = updated.map((t) => ({ kind: "table", text: t }));
             if (replacement.length !== span) this.remember();
             curLines.splice(curStart, span, ...replacement);
-            this.page = { ...this.page, lines: curLines };
+            this.replaceLines(curLines);
             // Keep element mapping in sync without tearing down the focused table widget.
             const mapped = new Array(replacement.length).fill(widget) as HTMLElement[];
             this.elements.splice(curStart, span, ...mapped);
+            if (replacement.length !== span) this.layoutWriting();
             this.hooks.changed();
           },
           onRemove: () => {
@@ -914,7 +1076,7 @@ export class Editor {
 
       if (line.kind === "file") {
         run = undefined;
-        const el = this.fileBlock(line.text, i);
+        const el = this.fileBlock(line.text);
         children.push(el);
         elems[i] = el;
         i += 1;
@@ -945,7 +1107,7 @@ export class Editor {
 
       if (line.kind === "code") {
         run = undefined;
-        const el = this.codeBlock(line, i);
+        const el = this.codeBlock(line);
         children.push(el);
         elems[i] = el;
         i += 1;
@@ -954,6 +1116,7 @@ export class Editor {
 
       if (!run) {
         run = runs.shift() ?? this.run();
+        run.contentEditable = String(this.canType);
         run.replaceChildren();
         children.push(run);
       }
@@ -965,6 +1128,7 @@ export class Editor {
 
     this.elements = elems;
     arrange(this.root, children);
+    this.layoutWriting();
     for (const element of this.unfilled) {
       if (element.isConnected) continue;
       this.unfilled.delete(element);
@@ -976,7 +1140,6 @@ export class Editor {
   private run(): HTMLElement {
     const run = document.createElement("div");
     run.className = "text";
-    run.contentEditable = String(this.editable);
     run.setAttribute("role", "textbox");
     run.setAttribute("aria-multiline", "true");
     run.setAttribute("aria-label", this.name);
@@ -1010,7 +1173,7 @@ export class Editor {
     return element;
   }
 
-  private codeBlock(line: Line, index: number): HTMLElement {
+  private codeBlock(line: Line): HTMLElement {
     const wrap = make("div", "ln code-block");
     wrap.dataset.kind = "code";
     wrap.tabIndex = 0;
@@ -1021,7 +1184,7 @@ export class Editor {
     langInput.type = "text";
     langInput.value = line.lang ?? "";
     langInput.placeholder = say("Code");
-    langInput.disabled = !this.editable;
+    langInput.disabled = !this.canType;
     langInput.addEventListener("input", () => {
       const idx = this.lineOf(wrap);
       if (idx < 0) return;
@@ -1064,7 +1227,7 @@ export class Editor {
     const body = document.createElement("pre");
     body.className = "code-body";
     body.textContent = line.text;
-    if (this.editable) {
+    if (this.canType) {
       body.contentEditable = "plaintext-only";
       body.addEventListener("input", () => {
         const idx = this.lineOf(wrap);
@@ -1074,7 +1237,8 @@ export class Editor {
         const updated = this.page.lines.map((l, at) =>
           at === idx ? { ...cur, text: body.textContent ?? "" } : l,
         );
-        this.page = { ...this.page, lines: updated };
+        this.replaceLines(updated);
+        this.layoutWriting();
         this.hooks.changed();
       });
       body.addEventListener("keydown", (event) => {
@@ -1094,11 +1258,10 @@ export class Editor {
     }
 
     wrap.append(head, body);
-    void index;
     return wrap;
   }
 
-  private fileBlock(id: string, _index: number): HTMLElement {
+  private fileBlock(id: string): HTMLElement {
     const meta = this.page.files[id] ?? {
       name: say("Attachment"),
       mime: "application/octet-stream",
@@ -1110,34 +1273,67 @@ export class Editor {
     wrap.dataset.file = id;
     wrap.tabIndex = 0;
 
-    if (isImageMime(meta.mime, meta.name) && loaded?.data) {
+    const image = isImageMime(meta.mime, meta.name) && !!loaded?.data;
+    const actions = make("div", "file-actions");
+    if (image) actions.addEventListener("click", (event) => event.stopPropagation());
+    const path = meta.localPath;
+    const showFile = this.hooks.showFile;
+    if (!image && path && showFile) {
+      const show = iconButton("file-btn", "folder", say("Show in folder"));
+      show.addEventListener("click", () => showFile(path));
+      actions.append(show);
+    }
+    if (loaded?.data) {
+      const save = iconButton("file-btn", "save", say("Save file"));
+      save.addEventListener("click", () => this.hooks.saveFile(id, meta));
+      actions.append(save);
+    }
+    if (this.editable) {
+      const remove = iconButton("file-btn danger", "trash", say("Remove"));
+      remove.addEventListener("click", () => this.removeLineAt(this.lineOf(wrap)));
+      actions.append(remove);
+    }
+
+    if (image) {
       const src = `data:${loaded.mime || meta.mime};base64,${loaded.data}`;
+      const key = `file:${id}`;
       wrap.classList.add("is-image");
       const img = document.createElement("img");
       img.className = "file-img";
-      img.src = src;
       img.alt = meta.name;
-      img.addEventListener("click", () => {
-        showLightbox(meta.name, src, () => this.hooks.saveFile(id, meta));
+      img.draggable = false;
+      const display = (ink: Ink) => {
+        wrap.dataset.ink = key;
+        img.style.aspectRatio = `${WIDE} / ${ink.height}`;
+        wrap.prepend(sheet(ink));
+        if (ink.strokes.length) this.later(wrap);
+      };
+      const ink = this.page.inks[key];
+      if (ink) display(ink);
+      else {
+        img.addEventListener("load", () => {
+          if (!wrap.isConnected || !img.naturalWidth || !img.naturalHeight) return;
+          const height = Math.round((WIDE * img.naturalHeight) / img.naturalWidth);
+          display({ height: Math.max(1, Math.min(MOST_IMAGE_HEIGHT, height)), strokes: [] });
+          this.hooks.surfacesChanged();
+        });
+      }
+      img.src = src;
+      img.addEventListener("click", (event) => {
+        if (this.editable && (this.drawWithPointer || event.pointerType === "pen")) return;
+        showLightbox(
+          meta.name,
+          src,
+          this.page.inks[key],
+          () => this.hooks.saveFile(id, meta),
+          this.hooks.surfacesChanged,
+        );
       });
       const overlay = make("div", "file-img-bar");
-      overlay.append(make("span", "file-img-name", `${meta.name} · ${formatBytes(meta.size)}`));
-      const btns = make("div", "file-actions");
-      const saveBtn = iconButton("file-btn", "download", say("Save file"));
-      saveBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.hooks.saveFile(id, meta);
-      });
-      btns.append(saveBtn);
-      if (this.editable) {
-        const delBtn = iconButton("file-btn danger", "trash", say("Remove"));
-        delBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.removeLineAt(this.lineOf(wrap));
-        });
-        btns.append(delBtn);
-      }
-      overlay.append(btns);
+      overlay.append(
+        make("span", "file-img-name", `${meta.name} · ${formatBytes(meta.size)}`),
+        actions,
+      );
       wrap.append(img, overlay);
       return wrap;
     }
@@ -1146,29 +1342,8 @@ export class Editor {
     const badge = make("span", "file-badge", fileBadge(meta.mime, meta.name));
     const info = make("div", "file-info");
     info.append(make("span", "file-name", meta.name));
-    const details = meta.localPath
-      ? `${formatBytes(meta.size)} · ${meta.localPath}`
-      : formatBytes(meta.size);
+    const details = path ? `${formatBytes(meta.size)} · ${path}` : formatBytes(meta.size);
     info.append(make("span", "file-meta", details));
-
-    const actions = make("div", "file-actions");
-    const path = meta.localPath;
-    const showFile = this.hooks.showFile;
-    if (path && showFile) {
-      const showBtn = iconButton("file-btn", "folder", say("Show in folder"));
-      showBtn.addEventListener("click", () => showFile(path));
-      actions.append(showBtn);
-    }
-    if (loaded?.data) {
-      const saveBtn = iconButton("file-btn", "download", say("Save file"));
-      saveBtn.addEventListener("click", () => this.hooks.saveFile(id, meta));
-      actions.append(saveBtn);
-    }
-    if (this.editable) {
-      const delBtn = iconButton("file-btn danger", "trash", say("Remove"));
-      delBtn.addEventListener("click", () => this.removeLineAt(this.lineOf(wrap)));
-      actions.append(delBtn);
-    }
     card.append(badge, info, actions);
     wrap.append(card);
     return wrap;
@@ -1194,22 +1369,13 @@ export class Editor {
       element.dataset.kind = "ink";
       element.dataset.ink = id;
       element.tabIndex = 0;
-      element.setAttribute("role", "img");
+      element.setAttribute("role", "group");
       element.setAttribute("aria-label", say("Drawing"));
-      const growBtn = button("ink-grow", "+ " + say("More room"));
-      growBtn.hidden = !this.editable;
-      growBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
-      growBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.growDrawing(id);
-      });
-      element.append(growBtn);
     }
     const ink = this.page.inks[id];
-    if (ink?.paper) element.dataset.template = ink.paper;
-    else delete element.dataset.template;
-    const svg = element.querySelector<SVGSVGElement>(":scope > svg");
+    const svg = inkSheet(element);
     if (!ink) {
+      element.querySelector(":scope > .sketch")?.remove();
       svg?.remove();
     } else if (!svg) {
       element.prepend(sheet(ink));
@@ -1221,20 +1387,6 @@ export class Editor {
     }
     this.drawings.set(id, element);
     return element;
-  }
-
-  private growDrawing(id: string): void {
-    const ink = this.page.inks[id];
-    if (!ink || !this.editable) return;
-    this.remember();
-    const updated: Ink = {
-      height: ink.height + NEW_DRAWING,
-      strokes: ink.strokes,
-      ...(ink.paper ? { paper: ink.paper } : {}),
-    };
-    this.page = { ...this.page, inks: { ...this.page.inks, [id]: updated } };
-    this.render();
-    this.hooks.changed();
   }
 
   private later(element: HTMLElement): void {
@@ -1263,7 +1415,7 @@ export class Editor {
     if (!this.unfilled.delete(element)) return;
     this.filler?.unobserve(element);
     const ink = this.page.inks[element.dataset.ink ?? ""];
-    const svg = element.querySelector<SVGSVGElement>(":scope > svg");
+    const svg = inkSheet(element);
     if (ink && svg) redraw(svg, ink);
   }
 
@@ -1338,6 +1490,7 @@ export class Editor {
   }
 
   private put(place: Place, reveal = true): void {
+    if (!this.canType) return;
     const element = this.elements[place.line];
     if (!element) return;
     this.setActiveLine(place.line);
@@ -1378,7 +1531,7 @@ export class Editor {
   private apply(change: Change, focus = true, reveal = true): void {
     this.remember();
     this.typedAt = 0;
-    this.page = canonicalPage(change.lines, this.page.inks, this.page.files);
+    this.replaceLines(change.lines);
     this.activeLine = focus ? change.caret.line : -1;
     this.render();
     if (focus) this.put(change.caret, reveal);
@@ -1696,7 +1849,7 @@ export class Editor {
         node.dataset.preview !== "true" &&
         !tidy(node),
     );
-    this.page = canonicalPage(lines, this.page.inks, this.page.files);
+    this.replaceLines(lines);
     if ((!kept || untidy || moved !== caret) && !this.composing) {
       this.activeLine = moved?.line ?? -1;
       this.render();
@@ -1802,7 +1955,8 @@ export class Editor {
       return;
     } else if (
       (event.key === "Backspace" || event.key === "Delete") &&
-      this.chosen?.id === lines[line]?.text
+      this.chosen &&
+      this.chosen.id === drawingId(lines[line] ?? BLANK)
     ) {
       event.preventDefault();
       this.discard();
@@ -1820,10 +1974,16 @@ export class Editor {
     }
   }
 
-  private writeOn(): void {
+  private writeOn(y: number): void {
     const { lines } = this.page;
-    if (!this.editable) return;
-    if (!isTextLine(lines.at(-1) ?? BLANK)) {
+    if (!this.canType) return;
+    if (this.writing.ink.strokes.length) {
+      const step = Number.parseFloat(getComputedStyle(this.root).lineHeight);
+      const below = Math.max(0, y - this.rest.getBoundingClientRect().top);
+      const rows = Math.min(512, 1 + Math.floor(below / step));
+      const extended = [...lines, ...Array<Line>(rows).fill(BLANK)];
+      this.apply({ lines: extended, caret: { line: extended.length - 1, at: 0 } });
+    } else if (!isTextLine(lines.at(-1) ?? BLANK)) {
       this.apply(split(lines, { line: lines.length - 1, at: 0 }));
     } else {
       this.focusEnd();
@@ -1831,22 +1991,32 @@ export class Editor {
   }
 
   private hold(event: TouchEvent): void {
-    if (!this.surface(event.target) || this.marks?.removes(event.target)) return;
+    if (this.marks?.controls(event.target)) return;
+    const moving = this.marks?.holds(event.target);
+    if (!moving && !this.surface(event.target)) return;
     const pencil = [...event.changedTouches].some(
       (touch) => "touchType" in touch && touch.touchType === "stylus",
     );
-    if (
-      (pencil || this.drawWithPointer || this.gesture || this.marks?.holds(event.target)) &&
-      event.cancelable
-    )
+    if ((pencil || this.drawWithPointer || this.gesture || moving) && event.cancelable)
       event.preventDefault();
   }
 
   private surface(target: EventTarget | null): HTMLElement | undefined {
-    if (target === this.rest) return this.rest;
-    return target instanceof Element
-      ? (target.closest<HTMLElement>(".ln[data-kind='ink']") ?? undefined)
-      : undefined;
+    if (this.input === "keyboard") return;
+    if (target === this.rest || target === this.root) return this.writing.layer;
+    if (!(target instanceof Element) || !this.root.contains(target)) return;
+    if (target.closest("button, .file-img-bar")) return;
+    if (target.closest(".text")) return this.writing.layer;
+    return target.closest<HTMLElement>(".ln[data-ink]") ?? undefined;
+  }
+
+  private startDrawing(element: HTMLElement) {
+    const id = element.dataset.ink;
+    const svg = inkSheet(element);
+    if (!id || !svg) return;
+    this.fill(element);
+    const ink = this.visibleInk(id) ?? { height: svg.viewBox.baseVal.height, strokes: [] };
+    return { id, ink, element, svg };
   }
 
   private pencil(down: PointerEvent): void {
@@ -1857,8 +2027,7 @@ export class Editor {
     const erasing = erases(down) || this.doing === "eraser";
     const lasso = this.doing === "lasso" && !erasing;
     const shaping = this.doing === "shape" && !erasing;
-    const monoline = this.doing === "fineliner";
-    if (surface === this.rest && (erasing || lasso)) return;
+    const monoline = this.doing !== "pen";
     down.preventDefault();
     getSelection()?.removeAllRanges();
     if (this.gesture) return;
@@ -1868,15 +2037,12 @@ export class Editor {
       delete document.documentElement.dataset.drawing;
     };
     const before = this.now();
-    const line = surface === this.rest ? this.begin() : this.lineOf(surface);
-    const element = this.lineAt(line);
-    const id = this.page.lines[line]?.text;
-    const ink = id ? this.page.inks[id] : undefined;
-    if (!element || !id || !ink) {
+    const drawing = this.startDrawing(surface);
+    if (!drawing) {
       finishDrawing();
       return;
     }
-    this.fill(element);
+    const { id, element, ink } = drawing;
     let over = false;
     const cancel = lasso
       ? loop(down, element, ink, (strokes) => {
@@ -1900,6 +2066,7 @@ export class Editor {
             element,
             ink,
             erasing ? undefined : this.nib,
+            this.eraserRadius,
             (drawn) => {
               over = true;
               this.gesture = undefined;
@@ -1907,10 +2074,10 @@ export class Editor {
               this.lifted(id, ink, drawn, before);
             },
             monoline,
+            this.input === "handwriting" ? "handwriting" : "drawing",
           );
     if (!over) {
       this.gesture = {
-        id,
         cancel: () => {
           finishDrawing();
           cancel();
@@ -1927,14 +2094,13 @@ export class Editor {
     this.gesture = undefined;
     this.held = undefined;
     gesture.cancel();
-    if (this.page.inks[gesture.id]?.strokes.length !== 0) return;
-    const lines = this.page.lines.filter((line) => line.kind !== "ink" || line.text !== gesture.id);
-    this.page = canonicalPage(lines, this.page.inks, this.page.files);
   }
 
   private lifted(id: string, from: Ink, drawn: Ink | undefined, before: Moment): void {
     const { held } = this;
     this.held = undefined;
+    if (this.doing === "eraser" && drawn && drawn.strokes.length < from.strokes.length)
+      this.hooks.erased();
     if (!held) {
       this.drew(id, drawn, before);
       return;
@@ -1943,18 +2109,15 @@ export class Editor {
       this.show(held, true);
       return;
     }
+    if (id === PAGE) drawn = reanchor(this.writing.save(drawn), before.page.lines, held.lines);
     const ink = redrawn(held.inks[id], from, drawn);
-    const others = held.lines.filter((line) => line.kind !== "ink" || line.text !== id);
-    const lines = !ink.strokes.length
-      ? others
-      : others.length < held.lines.length
-        ? held.lines
-        : [...held.lines, { kind: "ink", text: id } as const];
-    const merged = canonicalPage(
-      lines,
-      ink.strokes.length ? { ...held.inks, [id]: ink } : held.inks,
-      held.files,
-    );
+    let lines = held.lines;
+    if (id !== PAGE && !id.startsWith("file:")) {
+      const shown = (line: Line) => line.kind === "ink" && line.text === id;
+      if (!ink.strokes.length && !ink.sketch) lines = lines.filter((line) => !shown(line));
+      else if (!lines.some(shown)) lines = [...lines, { kind: "ink", text: id }];
+    }
+    const merged = canonicalPage(lines, { ...held.inks, [id]: ink }, held.files);
     this.show(merged, true);
     if (unchanged(held, merged, id)) return;
     // Undo the gesture against the page we received while the pen was down.
@@ -1962,49 +2125,33 @@ export class Editor {
     this.hooks.changed();
   }
 
-  private begin(): number {
-    const id = crypto.randomUUID().slice(0, 8);
-    const lines = [...this.page.lines, { kind: "ink", text: id } as const];
-    const caret = this.typing();
-    this.page = {
-      lines,
-      inks: {
-        ...this.page.inks,
-        [id]: {
-          height: NEW_DRAWING,
-          strokes: [],
-          ...(this.paperKind ? { paper: this.paperKind } : {}),
-        },
-      },
-      files: this.page.files,
-    };
-    this.render();
-    if (caret) this.put(caret, false);
-    return lines.length - 1;
-  }
-
   private drew(id: string, drawn: Ink | undefined, before: Moment): void {
-    const ink = drawn ?? this.page.inks[id];
-    const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
-    if (ink?.strokes.length) {
-      this.page = {
-        lines: this.page.lines,
-        inks: { ...this.page.inks, [id]: ink },
-        files: this.page.files,
-      };
-      const element = this.lineAt(line);
-      if (element) this.fill(element);
-      const svg = element?.querySelector<SVGSVGElement>(":scope > svg");
-      if (svg) redraw(svg, ink);
+    if (!drawn) return;
+    const overlay = id === PAGE || id.startsWith("file:");
+    if (overlay || drawn.strokes.length || drawn.sketch) {
+      const ink = id === PAGE ? this.writing.commit(drawn) : drawn;
+      const inks = { ...this.page.inks, [id]: ink };
+      if (overlay && !ink.strokes.length && !ink.paper) delete inks[id];
+      this.page = { ...this.page, inks };
+      if (id !== PAGE) {
+        const element = this.surfaceFor(id);
+        if (element) this.fill(element);
+        const svg = element && inkSheet(element);
+        if (svg) redraw(svg, ink);
+        if (!overlay && ink.height !== before.page.inks[id]?.height) this.layoutWriting();
+      }
       this.mark();
-    } else if (line >= 0) {
+    } else {
+      const line = this.page.lines.findIndex((other) => drawingId(other) === id);
+      if (line < 0) return;
       const lines = this.page.lines.toSpliced(line, 1);
       const caret = this.typing();
-      this.page = canonicalPage(lines, this.page.inks, this.page.files);
+      this.replaceLines(lines);
       this.render();
       if (caret) this.put({ line: caret.line - (caret.line > line ? 1 : 0), at: caret.at }, false);
     }
     if (unchanged(before.page, this.page, id)) return;
+    this.typedAt = 0;
     this.remember(before);
     this.hooks.changed();
   }
@@ -2013,44 +2160,45 @@ export class Editor {
     this.chosen = strokes.length ? { id, strokes: new Set(strokes) } : undefined;
     this.mark();
     if (!this.chosen) return;
-    const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
     getSelection()?.removeAllRanges();
-    this.lineAt(line)?.focus({ preventScroll: true });
+    this.surfaceFor(id)?.focus({ preventScroll: true });
   }
 
   private mark(): void {
     this.marks?.clear();
     this.marks = undefined;
+    this.writing.pinned = undefined;
     const { chosen } = this;
     if (!chosen) return;
-    const line = this.page.lines.findIndex(
-      (other) => other.kind === "ink" && other.text === chosen.id,
-    );
-    const element = this.lineAt(line);
-    const ink = this.page.inks[chosen.id];
+    const element = this.surfaceFor(chosen.id);
+    const ink = this.visibleInk(chosen.id);
     const strokes = new Set(
       ink?.strokes.filter((stroke) => chosen.strokes.has(stroke.id)).map((stroke) => stroke.id),
     );
-    if (!element || !ink || !strokes.size) {
+    if (!element || element.dataset.ink !== chosen.id || !ink || !strokes.size) {
       this.chosen = undefined;
       return;
     }
     this.chosen = { id: chosen.id, strokes };
+    if (chosen.id === PAGE) this.writing.pinned = strokes;
     this.fill(element);
     this.marks = new Chosen(element, ink, strokes, {
       moved: (dx, dy) => this.shift(dx, dy),
+      duplicate: () => this.duplicate(),
+      save: this.hooks.saveInk,
       removed: () => this.discard(),
     });
   }
 
   private shift(dx: number, dy: number): void {
     const { chosen } = this;
-    const ink = chosen && this.page.inks[chosen.id];
+    const ink = chosen && this.visibleInk(chosen.id);
     if (!chosen || !ink) return;
     const bounds = boundsOf(ink.strokes.filter((stroke) => chosen.strokes.has(stroke.id)));
     if (!bounds) return;
     const x = Math.min(Math.max(dx, Math.min(0, -bounds.left)), Math.max(0, WIDE - bounds.right));
-    const y = Math.max(dy, Math.min(0, -bounds.top));
+    const bottom = chosen.id.startsWith("file:") ? ink.height : Infinity;
+    const y = Math.min(Math.max(dy, Math.min(0, -bounds.top)), Math.max(0, bottom - bounds.bottom));
     if (!Math.round(x) && !Math.round(y)) {
       this.mark();
       return;
@@ -2066,15 +2214,13 @@ export class Editor {
   }
 
   private edit(id: string, strokes: readonly Stroke[], kept: readonly number[]): void {
-    const ink = this.page.inks[id];
+    const ink = this.visibleInk(id);
     if (!ink || !this.editable) return;
     const before = this.now();
     this.chosen = kept.length ? { id, strokes: new Set(kept) } : undefined;
-    const height = Math.max(ink.height, tall(lowest(strokes)));
-    this.drew(
-      id,
-      { height, ...(ink.paper ? { paper: ink.paper } : {}), strokes: [...strokes] },
-      before,
-    );
+    const height = id.startsWith("file:")
+      ? ink.height
+      : Math.max(ink.height, tall(lowest(strokes)));
+    this.drew(id, { ...ink, height, strokes: [...strokes] }, before);
   }
 }

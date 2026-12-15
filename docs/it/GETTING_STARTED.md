@@ -129,7 +129,7 @@ accedi. Le tue note si aprono anche senza connessione e dopo l'uscita: restano s
 tornano a sincronizzarsi quando hai effettuato l'accesso.
 
 - **Note** elenca ciò che scrivi. Fai clic su **Nuova nota**, o premi ⌘N (Ctrl+N su Linux e
-  Windows), e scrivi il nome della nota sulla sua prima riga. **Aggiungi categoria**, sotto il nome,
+  Windows). Puoi dare un nome alla nota subito o più tardi. **Aggiungi categoria**
   classifica la nota, il menu accanto a **Nuova nota** mostra una sola categoria, e la lente cerca
   in tutte le tue note. Nel menu **Altro** di una nota, **Fissa nota** la tiene in cima all'elenco e
   **Rimuovi nota** la rimuove.
@@ -145,6 +145,13 @@ tornano a sincronizzarsi quando hai effettuato l'accesso.
   Android la penna disegna su qualsiasi pagina. **Allega file** aggiunge immagini e file piccoli che
   si sincronizzano con la nota; su un computer, un file più grande viene aggiunto con il suo nome e
   la sua posizione su quel computer, e **Mostra nella cartella** sulla sua scheda lo mostra lì.
+- In **Agenti IA** nella barra della penna puoi inviare una nota o una selezione, oppure scegliere
+  **Chiedi uno schizzo**. Puoi includere tutti i tratti della pagina o solo quelli selezionati con
+  il lazo. Scegli Dosi o la chat di un tuo agente e rileggi la bozza prima di inviarla. Con **Nuova
+  sessione…** puoi avviare un agente in modalità Chat e poi scegliere qui la sessione. Avviarla non
+  invia la nota. Scegli uno schizzo o un'immagine in **Agenti IA** per inserirli separatamente.
+  **Sostituisci schizzo** conserva le annotazioni a mano. Sulle immagini la gomma cancella solo
+  i tuoi tratti.
 - **Condividi** invia la nota, o il testo che hai selezionato, a Dosi o a una delle tue sessioni con
   un agente che mostra la sua chat: fai clic su un nome per mettere il testo nel suo campo del
   messaggio, o sulla freccia accanto per inviarlo subito. **Condividi** copia inoltre la nota come

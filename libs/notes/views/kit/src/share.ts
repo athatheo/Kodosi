@@ -1,5 +1,5 @@
 import { say } from "@notes/words";
-import { button, icon, label, make } from "./dom";
+import { button, type IconName, icon, iconButton, make } from "./dom";
 
 export interface ShareTarget {
   readonly id: string;
@@ -7,6 +7,7 @@ export interface ShareTarget {
   readonly subtitle?: string | undefined;
   readonly kind?: "dosi" | "session" | undefined;
   readonly state?: "working" | "waiting" | "done" | "idle" | undefined;
+  readonly draftOnly?: boolean;
 }
 
 export interface SharePayload {
@@ -14,28 +15,27 @@ export interface SharePayload {
   readonly text: string;
   readonly plainText: string;
   readonly immediate?: boolean | undefined;
-}
-
-interface Hooks {
-  getPayload(scope: "note" | "selection"): SharePayload;
-  hasSelection(): boolean;
-  targets(): readonly ShareTarget[] | undefined;
-  sendToTarget(target: ShareTarget, payload: SharePayload): void;
-  copyMarkdown(payload: SharePayload): void;
-  copyPlain(payload: SharePayload): void;
-  exportMarkdown(payload: SharePayload): void;
-  systemShare?(payload: SharePayload): void;
+  readonly ink?: string | undefined;
 }
 
 export function targetSection(
   heading: string,
   targets: readonly ShareTarget[],
   choose: (target: ShareTarget, immediate: boolean) => void,
+  options: { draftOnly?: boolean; newSession?: (() => void) | undefined } = {},
 ): HTMLElement {
   const section = make("div", "pop-section");
   section.append(make("div", "pop-heading", heading));
-  if (!targets.length) {
-    section.append(make("p", "pop-empty", say("No open sessions right now.")));
+  if (!targets.length && !options.newSession) {
+    section.append(
+      make(
+        "p",
+        "pop-empty",
+        options.draftOnly
+          ? say("Sign in to Kodosi on this device and a computer to use agent chats.")
+          : say("No open sessions right now."),
+      ),
+    );
     return section;
   }
 
@@ -43,30 +43,61 @@ export function targetSection(
   for (const target of targets) {
     const row = make("div", "target-row");
     const main = button("target-main");
+    const badge = make("span", "target-badge");
     const dosi = target.kind === "dosi";
-    const badge = make("span", `target-badge ${dosi ? "dosi" : "session"}`);
-    badge.append(icon(dosi ? "spark" : "terminal"));
+    badge.classList.toggle("dosi", dosi);
+    badge.append(icon(dosi ? "dosi" : "terminal"));
     const info = make("span", "target-info");
     info.append(make("span", "target-name", target.name));
     if (target.subtitle) info.append(make("span", "target-sub", target.subtitle));
     main.append(badge, info);
-    if (target.state && target.state !== "idle") {
+    if (target.state && target.state !== "idle")
       main.append(make("span", `target-dot ${target.state}`));
-    }
     main.addEventListener("click", () => choose(target, false));
 
-    const sendNow = button("target-now");
-    sendNow.append(icon("send"));
-    label(sendNow, say("Send now to {name}", { name: target.name }));
-    sendNow.addEventListener("click", (event) => {
-      event.stopPropagation();
-      choose(target, true);
-    });
-    row.append(main, sendNow);
+    row.append(main);
+    if (options.draftOnly || target.draftOnly) main.append(icon("after"));
+    else {
+      const send = iconButton(
+        "target-now",
+        "send",
+        say("Send now to {name}", { name: target.name }),
+      );
+      send.addEventListener("click", () => choose(target, true));
+      row.append(send);
+    }
     list.append(row);
+  }
+  if (options.newSession) {
+    const start = button("target-main new-session");
+    const badge = make("span", "target-badge");
+    badge.append(icon("plus"));
+    const info = make("span", "target-info");
+    info.append(
+      make("span", "target-name", say("New session…")),
+      make("span", "target-sub", say("Start an agent in Chat, then choose it here.")),
+    );
+    start.append(badge, info, icon("after"));
+    start.addEventListener("click", options.newSession);
+    list.insertBefore(start, list.children.item(1));
   }
   section.append(list);
   return section;
+}
+
+interface Hooks {
+  getPayload(scope: "note" | "selection"): SharePayload;
+  hasSelection(): boolean;
+  targets(): readonly ShareTarget[] | undefined;
+  newSession?: (() => void) | undefined;
+  hasInk(): boolean;
+  inkOnly(): boolean;
+  saveInk(): void;
+  sendToTarget(target: ShareTarget, payload: SharePayload): void;
+  copyMarkdown(payload: SharePayload): void;
+  copyPlain(payload: SharePayload): void;
+  exportMarkdown(payload: SharePayload): void;
+  systemShare?(payload: SharePayload): void;
 }
 
 export class SharePopover {
@@ -120,19 +151,25 @@ export class SharePopover {
     }
 
     const targets = this.hooks.targets();
-    if (targets) {
+    const inkOnly = this.scope === "note" && this.hooks.inkOnly();
+    if (!inkOnly && targets) {
       parts.push(
-        targetSection(say("Send to agent"), targets, (target, immediate) => {
-          const payload = this.hooks.getPayload(this.scope);
-          this.root.hidePopover();
-          this.hooks.sendToTarget(target, { ...payload, immediate });
-        }),
+        targetSection(
+          say("Send to agent"),
+          targets,
+          (target, immediate) => {
+            const payload = this.hooks.getPayload(this.scope);
+            this.root.hidePopover();
+            this.hooks.sendToTarget(target, { ...payload, immediate });
+          },
+          { newSession: this.hooks.newSession },
+        ),
+        make("hr", "rule"),
       );
-      parts.push(make("hr", "rule"));
     }
 
     const actionSec = make("div", "pop-section");
-    const actionRow = (glyph: Parameters<typeof icon>[0], text: string, run: () => void) => {
+    const actionRow = (glyph: IconName, text: string, run: () => void) => {
       const btn = button("share-action");
       btn.append(icon(glyph), make("span", "", text));
       btn.addEventListener("click", () => {
@@ -142,19 +179,24 @@ export class SharePopover {
       return btn;
     };
 
-    actionSec.append(
-      actionRow("copy", say("Copy as Markdown"), () =>
-        this.hooks.copyMarkdown(this.hooks.getPayload(this.scope)),
-      ),
-      actionRow("file", say("Copy plain text"), () =>
-        this.hooks.copyPlain(this.hooks.getPayload(this.scope)),
-      ),
-      actionRow("download", say("Export Markdown (.md)"), () =>
-        this.hooks.exportMarkdown(this.hooks.getPayload(this.scope)),
-      ),
-    );
+    if (this.scope === "note" && this.hooks.hasInk()) {
+      actionSec.append(actionRow("save", say("Save ink as PNG"), this.hooks.saveInk));
+    }
+    if (!inkOnly) {
+      actionSec.append(
+        actionRow("copy", say("Copy as Markdown"), () =>
+          this.hooks.copyMarkdown(this.hooks.getPayload(this.scope)),
+        ),
+        actionRow("file", say("Copy plain text"), () =>
+          this.hooks.copyPlain(this.hooks.getPayload(this.scope)),
+        ),
+        actionRow("save", say("Export Markdown (.md)"), () =>
+          this.hooks.exportMarkdown(this.hooks.getPayload(this.scope)),
+        ),
+      );
+    }
 
-    if (this.hooks.systemShare) {
+    if (!inkOnly && this.hooks.systemShare) {
       const sys = this.hooks.systemShare;
       actionSec.append(
         actionRow("share", say("Share…"), () => sys(this.hooks.getPayload(this.scope))),

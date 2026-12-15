@@ -920,6 +920,11 @@ enum Completion {
         command: Command,
         result: std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>,
     },
+    NoteArtwork {
+        notebook: u64,
+        request: ::notes::ArtworkRequest,
+        data: Option<String>,
+    },
     #[cfg(feature = "host")]
     Settings {
         command: Command,
@@ -2679,7 +2684,7 @@ impl Runtime {
                         None => dosi_open = false,
                     }
                 }
-                frames = self.notes.said() => self.notes_frames(frames),
+                answer = self.notes.said() => self.notes_answer(answer),
                 message = talk_message(
                     #[cfg(feature = "talk")]
                     &mut self.talk,

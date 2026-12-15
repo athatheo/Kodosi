@@ -1,10 +1,12 @@
 #include "SessionFixture.hpp"
 #include "presentation/AgentLauncherModel.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
 #include "presentation/Link.hpp"
 #include "presentation/Workspace.hpp"
 #include "runtime/RuntimeBridge.hpp"
+#include <QImage>
 #include <QJsonArray>
 #include <algorithm>
 #include <QJsonDocument>
@@ -469,6 +471,35 @@ private slots:
         const auto decision = kodosi::decideLink(QStringLiteral("/home/ana/plan.md"), computers.value(QStringLiteral("elsewhere")));
         QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
         QVERIFY(decision.reason.contains(QStringLiteral("studio")));
+    }
+
+    void dosiOnlyIncludesNotesInkWhenThePersonSubmitsTheDraft()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.snapshot") },
+            { QStringLiteral("dosi"), QJsonObject { { QStringLiteral("state"), QStringLiteral("idle") } } } }, 1);
+        auto& dosi = f.workspace.dosi();
+        QImage line(64, 16, QImage::Format_RGB32);
+        line.fill(Qt::blue);
+        const auto ink = QString::fromLatin1(kodosi::pngBytes(line).toBase64());
+        QVERIFY(dosi.addInk(ink));
+        dosi.ask(QStringLiteral("Sketch"));
+        QVERIFY(!dosi.sendingFiles());
+        dosi.send(QStringLiteral("Only these words"));
+        const auto separate = f.commands.values.last();
+        QCOMPARE(separate.value(QStringLiteral("type")).toString(), QStringLiteral("dosi.send"));
+        QVERIFY(!separate.contains(QStringLiteral("pictures")) && !separate.contains(QStringLiteral("files")));
+        QCOMPARE(dosi.attachmentNames().size(), 1);
+        dosi.send();
+        QTRY_VERIFY(f.commands.values.last().contains(QStringLiteral("pictures")));
+        const auto draft = f.commands.values.last();
+        QCOMPARE(draft.value(QStringLiteral("text")).toString(), QStringLiteral("Sketch"));
+        const auto pictures = draft.value(QStringLiteral("pictures")).toArray();
+        QCOMPARE(pictures.size(), 1);
+        QCOMPARE(QImage(pictures.first().toString()).size(), line.size());
+        f.workspace.apply(accountEvent({}, 2), 2);
+        QVERIFY(dosi.attachmentNames().isEmpty());
     }
 
     void dosiWorkingHereTracksLocalWorkAndIgnoresRemoteState()

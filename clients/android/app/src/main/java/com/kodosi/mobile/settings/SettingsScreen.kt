@@ -56,8 +56,6 @@ import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
 import com.kodosi.mobile.machines.computerSymbol
-import com.kodosi.mobile.notes.BooxPen
-import com.kodosi.mobile.notes.FastPenSwitch
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.TerminalPreview
@@ -420,7 +418,6 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
                         }
                     }
-                    if (BooxPen.available) FastPenSwitch(model.preferences, preferences.booxFastPen)
                 }
             }
             item { TerminalPreview(preferences.textSize) }

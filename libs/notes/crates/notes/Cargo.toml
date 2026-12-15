@@ -10,6 +10,7 @@ version.workspace = true
 [lib]
 doctest = false
 [dependencies]
+base64 = { workspace = true }
 getrandom = { workspace = true }
 flate2 = { workspace = true }
 serde = { workspace = true }

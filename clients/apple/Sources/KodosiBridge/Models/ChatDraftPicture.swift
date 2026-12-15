@@ -15,7 +15,7 @@ public struct ChatDraftPicture: Identifiable, Equatable, Sendable {
     }
 
     @concurrent
-    static func ready(_ data: Data?) async -> ChatDraftPicture? {
+    public static func ready(_ data: Data?) async -> ChatDraftPicture? {
         guard let data, let ready = await AgentPicture.ready(data),
               let shown = CGImageSourceCreateWithData(ready as CFData, nil)
         else { return nil }

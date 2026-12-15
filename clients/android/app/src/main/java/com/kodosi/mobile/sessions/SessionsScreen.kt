@@ -410,15 +410,18 @@ fun statusLabel(session: RuntimeSession): String = when {
 }
 
 @Composable
-fun agentLabel(kind: AgentKind): String = when (kind) {
-    AgentKind.CLAUDE -> stringResource(R.string.agent_claude)
-    AgentKind.CODEX -> stringResource(R.string.agent_codex)
-    AgentKind.COPILOT -> stringResource(R.string.agent_copilot)
-    AgentKind.CURSOR -> stringResource(R.string.agent_cursor)
-    AgentKind.OPENCODE -> stringResource(R.string.agent_opencode)
-    AgentKind.ANTIGRAVITY -> stringResource(R.string.agent_antigravity)
-    AgentKind.SHELL -> stringResource(R.string.agent_shell)
-}
+fun agentLabel(kind: AgentKind): String = stringResource(kind.labelResource)
+
+internal val AgentKind.labelResource: Int
+    get() = when (this) {
+        AgentKind.CLAUDE -> R.string.agent_claude
+        AgentKind.CODEX -> R.string.agent_codex
+        AgentKind.COPILOT -> R.string.agent_copilot
+        AgentKind.CURSOR -> R.string.agent_cursor
+        AgentKind.OPENCODE -> R.string.agent_opencode
+        AgentKind.ANTIGRAVITY -> R.string.agent_antigravity
+        AgentKind.SHELL -> R.string.agent_shell
+    }
 
 @Composable
 private fun EmptySessions() {

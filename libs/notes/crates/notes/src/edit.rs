@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{Body, FileMeta, Ink, Paper, Stroke, StrokeId};
+use crate::{Body, FileMeta, Ink, Paper, SketchPath, Stroke, StrokeId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
@@ -44,6 +44,12 @@ impl Splice {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct InkChange {
     pub height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rows: Option<Vec<(StrokeId, u32)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sketch: Option<Vec<SketchPath>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub paper: Option<Paper>,
@@ -57,6 +63,14 @@ pub struct InkChange {
 
 impl InkChange {
     fn apply(self, ink: &mut Ink) -> Option<()> {
+        if let Some(rows) = self.rows {
+            let anchors: BTreeMap<_, _> = rows.into_iter().collect();
+            for stroke in &mut ink.strokes {
+                if let Some(row) = anchors.get(&stroke.id) {
+                    stroke.row = Some(*row);
+                }
+            }
+        }
         if let Some(remove) = self.remove {
             let removed: BTreeSet<_> = remove.into_iter().collect();
             ink.strokes.retain(|stroke| !removed.contains(&stroke.id));
@@ -88,6 +102,9 @@ impl InkChange {
         }
         ink.height = self.height;
         ink.paper = self.paper;
+        if let Some(paths) = self.sketch {
+            ink.sketch = (!paths.is_empty()).then_some(paths);
+        }
         Some(())
     }
 }

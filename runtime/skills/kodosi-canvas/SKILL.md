@@ -44,6 +44,7 @@ under your name, and can click, type, and edit alongside you.
   browser.
 - `kodosi skill page` prints a Kodosi-styled light/dark HTML starter template. Use it for plans
   with options, comparisons, or reports, and clearly mark your recommendation.
+- For a picture the person can write on in Notes, use `kodosi skill drawing`.
 
 ## Keeping the canvas tidy
 

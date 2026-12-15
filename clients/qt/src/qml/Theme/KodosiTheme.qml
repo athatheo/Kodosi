@@ -71,6 +71,7 @@ QtObject {
             "line": String(hairline),
             "accent": String(accentStrong),
             "scheme": isDark ? "dark" : "light",
+            "typeface": Models.Appearance.appFont === Models.Appearance.KodosiFont ? "app" : "system",
             "motion": reduceMotion ? "reduce" : "full"
         })
 

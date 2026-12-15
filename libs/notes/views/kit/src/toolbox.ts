@@ -1,28 +1,26 @@
-import type { Color, Paper } from "@notes/contract";
+import type { Color, Paper, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
-import { button, type IconName, icon, iconButton, label, make } from "./dom";
+import { button, icon, iconButton, label, make, pickerHeading } from "./dom";
 import type { Nib } from "./ink";
 import {
   type Choice,
-  COLORS,
   DEFAULT_PRESETS,
   type Drawing,
-  FIRST,
+  ERASERS,
+  MARKER_COLORS,
+  MARKER_PRESETS,
   type Mode,
   nibOf,
   type PaperKind,
+  PEN_COLORS,
   type ShapeKind,
   WIDTHS,
 } from "./pens";
 
-export interface PenSettings {
-  readonly label: string;
-  open(): void;
-}
-
 interface Hooks {
-  readonly penSettings?: PenSettings | undefined;
+  readonly artwork: HTMLButtonElement;
   changed(): void;
+  selection(): readonly Stroke[];
   painted(color: Color | undefined): boolean;
   paperChanged(paper: PaperKind): void;
   undo(): void;
@@ -30,34 +28,28 @@ interface Hooks {
 }
 
 const MODES: readonly Mode[] = ["pen", "fineliner", "marker", "shape", "eraser", "lasso"];
-const SHAPES: readonly ShapeKind[] = ["line", "arrow", "rect", "circle"];
-const PAPERS: readonly PaperKind[] = [undefined, "dots", "ruled", "grid"];
-
-function shapeIcon(shape: ShapeKind): IconName {
-  switch (shape) {
-    case "line":
-      return "shapeLine";
-    case "arrow":
-      return "shapeArrow";
-    case "rect":
-      return "shapeRect";
-    case "circle":
-      return "shapeCircle";
-  }
-}
-
-function shapeName(shape: ShapeKind): string {
-  switch (shape) {
-    case "line":
-      return say("Line");
-    case "arrow":
-      return say("Arrow");
-    case "rect":
-      return say("Rectangle");
-    case "circle":
-      return say("Circle");
-  }
-}
+const SHAPES = [
+  { kind: "line", icon: "shapeLine", name: () => say("Line") },
+  { kind: "arrow", icon: "shapeArrow", name: () => say("Arrow") },
+  { kind: "rect", icon: "shapeRect", name: () => say("Rectangle") },
+  { kind: "circle", icon: "shapeCircle", name: () => say("Circle") },
+  { kind: "triangle", icon: "shapeTriangle", name: () => say("Triangle") },
+  { kind: "diamond", icon: "shapeDiamond", name: () => say("Diamond") },
+] as const;
+const PAPERS: readonly PaperKind[] = [
+  undefined,
+  "ruled",
+  "thin",
+  "narrow",
+  "wide",
+  "dotted",
+  "dots",
+  "grid",
+  "graph",
+  "cornell",
+  "music",
+  "calendar",
+];
 
 function paperName(paper: PaperKind): string {
   switch (paper) {
@@ -67,29 +59,28 @@ function paperName(paper: PaperKind): string {
       return say("Dot grid");
     case "ruled":
       return say("Ruled");
+    case "thin":
+      return say("Thin lines");
+    case "narrow":
+      return say("Narrow lines");
+    case "wide":
+      return say("Wide lines");
+    case "dotted":
+      return say("Dotted lines");
     case "grid":
       return say("Square grid");
+    case "graph":
+      return say("Small grid");
+    case "cornell":
+      return say("Cornell");
+    case "music":
+      return say("Music");
+    case "calendar":
+      return say("Calendar");
   }
 }
 
-function modeIcon(mode: Mode, shape: ShapeKind): IconName {
-  switch (mode) {
-    case "pen":
-      return "pen";
-    case "fineliner":
-      return "fineliner";
-    case "marker":
-      return "marker";
-    case "shape":
-      return shapeIcon(shape);
-    case "eraser":
-      return "eraser";
-    case "lasso":
-      return "lasso";
-  }
-}
-
-function modeName(mode: Mode, shape: ShapeKind): string {
+function modeName(mode: Exclude<Mode, "shape">): string {
   switch (mode) {
     case "pen":
       return say("Pen");
@@ -97,8 +88,6 @@ function modeName(mode: Mode, shape: ShapeKind): string {
       return say("Fineliner");
     case "marker":
       return say("Marker");
-    case "shape":
-      return shapeName(shape);
     case "eraser":
       return say("Eraser");
     case "lasso":
@@ -135,48 +124,52 @@ function paint(element: HTMLElement, drawing: Drawing, color: Color | undefined)
   else delete element.dataset.color;
 }
 
+function picker(key: HTMLButtonElement, menu: HTMLElement | undefined): void {
+  if (menu) key.setAttribute("popovertarget", menu.id);
+  else key.removeAttribute("popovertarget");
+}
+
 export class Toolbox {
   readonly root = make("div", "tools");
+  readonly toggle = button("tool tools-toggle");
   readonly choices = make("div", "choices");
   readonly shapePopover = make("div", "popover shape-popover");
   readonly paperPopover = make("div", "popover paper-popover");
 
   private mode: Mode = "pen";
-  private activeShape: ShapeKind = "line";
+  private activeShape: (typeof SHAPES)[number] = SHAPES[0];
   private activePaper: PaperKind = undefined;
-  private activePreset = 0;
-  private readonly presets: Choice[] = DEFAULT_PRESETS.map((p) => ({ ...p }));
-  private readonly picks: Record<Drawing, Choice> = {
-    pen: { ...FIRST.pen },
-    fineliner: { ...FIRST.fineliner },
-    marker: { ...FIRST.marker },
-  };
+  private readonly pens = { active: 0, presets: [...DEFAULT_PRESETS] };
+  private readonly markers = { active: 0, presets: [...MARKER_PRESETS] };
+  private beforeEraser: Mode = "pen";
+  private eraser = 1;
+  private once = false;
   private readonly keys = new Map<Mode, HTMLButtonElement>();
-  private readonly presetButtons: HTMLButtonElement[] = [];
-  private readonly presetDots: HTMLSpanElement[] = [];
+  private readonly presets: { btn: HTMLButtonElement; dot: HTMLSpanElement }[] = [];
+  private readonly adjust = iconButton("tool", "adjust", say("Color and width"));
+  private readonly sizes: HTMLButtonElement[] = [];
+  private readonly returnKey = iconButton(
+    "tool erase-once",
+    "returnOnce",
+    say("Return to previous tool after erasing"),
+  );
   private readonly paperBtn = iconButton("tool paper-btn", "paperGrid", say("Paper template"));
   private readonly undoKey = iconButton("tool", "undo", say("Undo"));
   private readonly redoKey = iconButton("tool", "redo", say("Redo"));
-  private readonly collapseBtn = iconButton(
-    "tool collapse-btn",
-    "collapse",
-    say("Collapse toolbar"),
-  );
-  private readonly expandBtn = iconButton("tool expand-btn", "pen", say("Show drawing tools"));
   private readonly body = make("div", "tools-body");
   private readonly hooks: Hooks;
-  private wereOpen = false;
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
     this.root.hidden = true;
+    this.toggle.hidden = true;
     this.root.setAttribute("role", "toolbar");
     this.root.setAttribute("aria-label", say("Pens"));
 
     this.choices.id = "nib-choices";
     this.choices.popover = "auto";
     this.choices.setAttribute("role", "dialog");
-    this.choices.setAttribute("aria-label", say("Color and width"));
+    picker(this.adjust, this.choices);
     this.choices.addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.drawChoices();
     });
@@ -199,66 +192,68 @@ export class Toolbox {
     this.paperBtn.setAttribute("popovertarget", this.paperPopover.id);
 
     for (const mode of MODES) {
-      const key = iconButton(
-        mode === "shape" ? "tool shape-tool" : "tool",
-        modeIcon(mode, this.activeShape),
-        modeName(mode, this.activeShape),
-      );
-      key.addEventListener("pointerdown", () => {
-        this.wereOpen =
-          mode === "shape"
-            ? this.shapePopover.matches(":popover-open")
-            : this.choices.matches(":popover-open");
-      });
-      key.addEventListener("click", () => {
-        this.pick(mode);
-        this.wereOpen = false;
+      const key =
+        mode === "shape"
+          ? iconButton("tool shape-tool", this.activeShape.icon, this.activeShape.name())
+          : iconButton("tool", mode, modeName(mode));
+      key.addEventListener("click", (event) => {
+        if (mode === this.mode) {
+          if (mode === "eraser") this.select(this.beforeEraser);
+          return;
+        }
+        event.preventDefault();
+        this.select(mode);
       });
       this.keys.set(mode, key);
       this.body.append(key);
     }
 
-    const settings = hooks.penSettings;
-    if (settings) {
-      const key = button("tool pen-settings", settings.label);
-      key.setAttribute("aria-haspopup", "dialog");
-      key.addEventListener("click", () => settings.open());
-      this.body.append(key);
-    }
-    this.body.append(make("span", "sep"));
+    this.body.append(make("span", "sep"), this.adjust, this.returnKey);
 
-    for (let i = 0; i < this.presets.length; i += 1) {
+    for (let i = 0; i < this.pens.presets.length; i += 1) {
       const btn = button("nib preset-nib");
       const dot = make("span", "dot");
       btn.append(dot);
-      label(btn, say("Pen preset {index}", { index: i + 1 }));
-      btn.addEventListener("pointerdown", () => {
-        this.wereOpen = this.choices.matches(":popover-open");
+      btn.addEventListener("click", (event) => {
+        if (btn.hasAttribute("popovertarget")) return;
+        event.preventDefault();
+        if (this.mode === "lasso" && this.hooks.painted(this.bank.presets[i]?.color)) return;
+        this.bank.active = i;
+        this.select(this.mode === "lasso" ? "pen" : this.mode);
       });
-      btn.addEventListener("click", () => {
-        this.pickPreset(i);
-        this.wereOpen = false;
-      });
-      this.presetButtons.push(btn);
-      this.presetDots.push(dot);
+      this.presets.push({ btn, dot });
       this.body.append(btn);
     }
-
-    this.body.append(
-      make("span", "sep"),
-      this.paperBtn,
-      make("span", "sep"),
-      this.undoKey,
-      this.redoKey,
-    );
+    const names = [say("Small eraser"), say("Medium eraser"), say("Large eraser")];
+    ERASERS.forEach((radius, index) => {
+      const key = button("tool eraser-size");
+      label(key, names[index]!);
+      key.style.setProperty("--diameter", `${Math.round(8 + radius)}px`);
+      key.addEventListener("click", () => {
+        this.eraser = index;
+        this.draw();
+        this.hooks.changed();
+      });
+      this.sizes.push(key);
+      this.body.append(key);
+    });
+    this.returnKey.append(make("span", "", say("Once")));
+    this.returnKey.addEventListener("click", () => {
+      this.once = !this.once;
+      this.returnKey.setAttribute("aria-pressed", String(this.once));
+    });
+    this.body.append(make("span", "sep"), this.paperBtn);
+    this.body.append(hooks.artwork);
+    this.body.append(make("span", "sep"), this.undoKey, this.redoKey);
 
     this.undoKey.addEventListener("click", () => hooks.undo());
     this.redoKey.addEventListener("click", () => hooks.redo());
-    this.collapseBtn.addEventListener("click", () => this.setCollapsed(true));
-    this.expandBtn.addEventListener("click", () => this.setCollapsed(false));
-    this.expandBtn.hidden = true;
-
-    this.root.append(this.body, this.collapseBtn, this.expandBtn);
+    this.body.id = "drawing-tools";
+    this.toggle.setAttribute("aria-controls", this.body.id);
+    this.toggle.append(icon("pen"), icon("chevronDown"));
+    this.toggle.addEventListener("click", () => this.setCollapsed(!this.body.hidden));
+    this.setCollapsed(false);
+    this.root.append(this.body, this.toggle);
     this.draw();
   }
 
@@ -267,19 +262,23 @@ export class Toolbox {
   }
 
   get shape(): ShapeKind {
-    return this.activeShape;
+    return this.activeShape.kind;
+  }
+
+  get eraserRadius(): number {
+    return ERASERS[this.eraser]!;
+  }
+
+  erased(): void {
+    if (this.mode === "eraser" && this.once) this.select(this.beforeEraser);
   }
 
   get pen(): Nib {
-    const drawing = this.drawing();
-    const choice =
-      drawing === "marker"
-        ? this.picks.marker
-        : (this.presets[this.activePreset] ?? this.picks[drawing]);
-    return nibOf(drawing, choice);
+    return nibOf(this.drawing(), this.bank.presets[this.bank.active]!);
   }
 
   setPaper(paper: Paper | undefined): void {
+    if (paper === this.activePaper) return;
     this.activePaper = paper;
     this.paperBtn.classList.toggle("active", paper !== undefined);
     if (this.paperPopover.matches(":popover-open")) this.drawPaperPopover();
@@ -287,6 +286,12 @@ export class Toolbox {
 
   show(): void {
     this.root.hidden = false;
+    this.toggle.hidden = false;
+  }
+
+  expand(): void {
+    this.show();
+    this.setCollapsed(false);
   }
 
   hide(): void {
@@ -294,6 +299,7 @@ export class Toolbox {
       if (p.matches(":popover-open")) p.hidePopover();
     }
     this.root.hidden = true;
+    this.toggle.hidden = true;
   }
 
   history(undo: boolean, redo: boolean): void {
@@ -303,46 +309,20 @@ export class Toolbox {
 
   private setCollapsed(collapsed: boolean): void {
     this.root.classList.toggle("is-collapsed", collapsed);
-    const focused = this.root.contains(document.activeElement);
     this.body.hidden = collapsed;
-    this.collapseBtn.hidden = collapsed;
-    this.expandBtn.hidden = !collapsed;
-    if (focused) (collapsed ? this.expandBtn : this.collapseBtn).focus({ preventScroll: true });
+    this.toggle.setAttribute("aria-expanded", String(!collapsed));
+    label(this.toggle, collapsed ? say("Show drawing tools") : say("Collapse toolbar"));
   }
 
-  private pick(mode: Mode): void {
-    if (mode === "shape") {
-      if (this.mode === "shape") {
-        if (this.shapePopover.matches(":popover-open")) this.shapePopover.hidePopover();
-        else if (!this.wereOpen) this.shapePopover.showPopover();
-        return;
-      }
-      this.mode = "shape";
-      this.draw();
-      this.hooks.changed();
-      return;
-    }
-    if (mode === this.mode && mode !== "eraser" && mode !== "lasso") {
-      if (this.choices.matches(":popover-open")) this.choices.hidePopover();
-      else if (!this.wereOpen) this.choices.showPopover();
-      return;
-    }
+  private select(mode: Mode): void {
+    if (mode === "eraser" && this.mode !== "eraser") this.beforeEraser = this.mode;
     this.mode = mode;
     this.draw();
     this.hooks.changed();
   }
 
-  private pickPreset(index: number): void {
-    const wasPenLike = this.mode === "pen" || this.mode === "fineliner" || this.mode === "shape";
-    if (wasPenLike && index === this.activePreset) {
-      if (this.choices.matches(":popover-open")) this.choices.hidePopover();
-      else if (!this.wereOpen) this.choices.showPopover();
-      return;
-    }
-    this.activePreset = index;
-    if (!wasPenLike) this.mode = "pen";
-    this.draw();
-    this.hooks.changed();
+  private get bank() {
+    return this.mode === "marker" ? this.markers : this.pens;
   }
 
   private drawing(): Drawing {
@@ -353,116 +333,129 @@ export class Toolbox {
 
   private draw(): void {
     for (const [mode, key] of this.keys) {
-      key.setAttribute("aria-pressed", String(mode === this.mode));
+      const active = mode === this.mode;
+      key.setAttribute("aria-pressed", String(active));
       if (mode === "shape") {
-        key.replaceChildren(icon(shapeIcon(this.activeShape)));
-        label(key, shapeName(this.activeShape));
+        picker(key, active ? this.shapePopover : undefined);
+      } else if (mode !== "eraser" && mode !== "lasso") {
+        picker(key, active ? this.choices : undefined);
       }
     }
-    const isMarker = this.mode === "marker";
-    this.presets.forEach((preset, i) => {
-      const btn = this.presetButtons[i];
-      const dot = this.presetDots[i];
-      if (!btn || !dot) return;
-      const active =
-        !isMarker &&
-        i === this.activePreset &&
-        (this.mode === "pen" || this.mode === "fineliner" || this.mode === "shape");
-      btn.setAttribute("aria-pressed", String(active));
-      paint(dot, "pen", preset.color);
-      const widths = WIDTHS.pen;
-      const idx = Math.max(
-        0,
-        widths.findIndex((w) => w >= preset.width),
-      );
-      dot.dataset.width = String(Math.min(4, idx));
+    const erasing = this.mode === "eraser";
+    this.sizes.forEach((key, at) => {
+      key.hidden = !erasing;
+      key.setAttribute("aria-pressed", String(this.eraser === at));
     });
-    this.paperBtn.classList.toggle("active", this.activePaper !== undefined);
+    this.returnKey.hidden = !erasing;
+    this.returnKey.setAttribute("aria-pressed", String(this.once));
+    this.adjust.hidden = erasing;
+    const style = this.mode === "lasso" ? say("Color") : say("Color and width");
+    label(this.adjust, style);
+    this.choices.setAttribute("aria-label", style);
+    this.presets.forEach(({ btn, dot }, i) => {
+      const preset = this.bank.presets[i]!;
+      btn.hidden = erasing;
+      const active = !erasing && this.mode !== "lasso" && i === this.bank.active;
+      label(
+        btn,
+        this.mode === "marker"
+          ? say("Marker preset {index}", { index: i + 1 })
+          : say("Pen preset {index}", { index: i + 1 }),
+      );
+      btn.setAttribute("aria-pressed", String(active));
+      picker(btn, active ? this.choices : undefined);
+      paint(dot, this.drawing(), preset.color);
+      dot.dataset.width = String(preset.step);
+    });
   }
 
   private drawShapePopover(): void {
     const row = make("div", "shape-row");
     for (const shape of SHAPES) {
-      const btn = iconButton("tool", shapeIcon(shape), shapeName(shape));
+      const btn = iconButton("tool shape-choice", shape.icon, shape.name());
+      btn.append(make("span", "", btn.title));
       btn.setAttribute("aria-pressed", String(shape === this.activeShape));
       btn.addEventListener("click", () => {
         this.activeShape = shape;
-        this.mode = "shape";
+        const key = this.keys.get("shape")!;
+        key.replaceChildren(icon(shape.icon));
+        label(key, btn.title);
         this.shapePopover.hidePopover();
-        this.draw();
-        this.hooks.changed();
+        this.select("shape");
       });
       row.append(btn);
     }
-    this.shapePopover.replaceChildren(make("div", "pop-heading", say("Shape")), row);
+    this.shapePopover.replaceChildren(pickerHeading(this.shapePopover), row);
   }
 
   private drawPaperPopover(): void {
     const list = make("div", "paper-grid-list");
     for (const paper of PAPERS) {
-      const btn = button("pill", paperName(paper));
+      const btn = button("paper-choice");
+      const sample = make("span", "paper-sample");
+      sample.dataset.template = paper ?? "blank";
+      sample.setAttribute("aria-hidden", "true");
+      btn.append(sample, make("span", "", paperName(paper)));
       btn.setAttribute("aria-pressed", String(paper === this.activePaper));
       btn.addEventListener("click", () => {
-        this.activePaper = paper;
         this.paperPopover.hidePopover();
-        this.draw();
         this.hooks.paperChanged(paper);
       });
       list.append(btn);
     }
-    this.paperPopover.replaceChildren(make("div", "pop-heading", say("Paper template")), list);
+    this.paperPopover.replaceChildren(pickerHeading(this.paperPopover), list);
   }
 
   private drawChoices(): void {
-    const drawing = this.drawing();
-    const picked =
-      drawing === "marker"
-        ? this.picks.marker
-        : (this.presets[this.activePreset] ?? this.picks[drawing]);
+    const selected = this.mode === "lasso" ? this.hooks.selection() : [];
+    const drawing =
+      selected.length && selected.every((stroke) => stroke.tool === "marker")
+        ? "marker"
+        : this.drawing();
+    const picked = this.bank.presets[this.bank.active]!;
 
     const colors = make("div", "swatches");
     colors.setAttribute("role", "radiogroup");
     colors.setAttribute("aria-label", say("Color"));
-    for (const color of COLORS[drawing]) {
+    for (const color of drawing === "marker" ? MARKER_COLORS : PEN_COLORS) {
       const key = button("swatch");
       paint(key, drawing, color);
       key.setAttribute("role", "radio");
-      key.setAttribute("aria-checked", String(color === picked.color));
+      const active = selected.length
+        ? selected.every((stroke) => stroke.color === color)
+        : color === picked.color;
+      key.setAttribute("aria-checked", String(active));
       label(key, colorName(color));
       key.addEventListener("click", () => {
-        if (!this.hooks.painted(color)) this.choose(drawing, { ...picked, color });
+        if (!this.hooks.painted(color)) this.choose({ ...picked, color });
         this.choices.hidePopover();
       });
       colors.append(key);
     }
 
+    this.choices.replaceChildren(pickerHeading(this.choices), colors);
+    if (this.mode === "lasso") return;
     const widths = make("div", "widths");
     widths.setAttribute("role", "radiogroup");
     widths.setAttribute("aria-label", say("Width"));
-    WIDTHS[drawing].forEach((width, at) => {
+    WIDTHS[drawing].forEach((_, at) => {
       const key = button("width");
       paint(key, drawing, picked.color);
       key.dataset.width = String(at);
       key.setAttribute("role", "radio");
-      key.setAttribute("aria-checked", String(width === picked.width));
+      key.setAttribute("aria-checked", String(at === picked.step));
       label(key, widthName(at));
       key.addEventListener("click", () => {
-        this.choose(drawing, { ...picked, width });
+        this.choose({ ...picked, step: at });
         this.choices.hidePopover();
       });
       widths.append(key);
     });
-    this.choices.replaceChildren(colors, widths);
+    this.choices.append(widths);
   }
 
-  private choose(drawing: Drawing, choice: Choice): void {
-    if (drawing === "marker") {
-      this.picks.marker = choice;
-    } else {
-      this.presets[this.activePreset] = choice;
-      this.picks[drawing] = choice;
-    }
-    this.draw();
-    this.hooks.changed();
+  private choose(choice: Choice): void {
+    this.bank.presets[this.bank.active] = choice;
+    this.select(this.mode === "lasso" ? "pen" : this.mode);
   }
 }

@@ -47,6 +47,9 @@ pub(crate) enum Unit {
     Week {
         days: BTreeMap<String, Body>,
     },
+    Ink {
+        block: crate::chunks::Block,
+    },
     File {
         name: String,
         mime: String,
@@ -70,6 +73,10 @@ impl Unit {
             is_id(id).then(|| Self::Page {
                 body: Body::default(),
             })
+        } else if let Some(id) = name.strip_prefix("ink:") {
+            (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| Self::Ink {
+                block: crate::chunks::Block::default(),
+            })
         } else if let Some(id) = name.strip_prefix("file:") {
             is_id(id).then(|| Self::File {
                 name: String::new(),
@@ -90,6 +97,7 @@ impl Unit {
             Self::Pages { pages, categories } => pages.is_empty() && categories.is_empty(),
             Self::Page { body } => body.is_blank(),
             Self::Week { days } => days.is_empty(),
+            Self::Ink { block } => block.is_empty(),
             Self::File { data, .. } => data.is_empty(),
         }
     }

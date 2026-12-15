@@ -115,8 +115,8 @@ A computer has its notebook before you sign in, and the notes you write there jo
 you do. Your notes also open with no connection and after you sign out: they stay on that device and
 sync again once you're signed in.
 
-- **Notes** lists what you write. Click **New note**, or press ⌘N (Ctrl+N on Linux and Windows), and
-  write the note's name on its first line. **Add category** below the name files the note, the menu
+- **Notes** lists what you write. Click **New note**, or press ⌘N (Ctrl+N on Linux and Windows).
+  You can name the note now or later. **Add category** files the note, the menu
   beside **New note** shows one category, and the magnifier searches all your notes. In a note's
   **More** menu, **Pin note** keeps it at the top of the list and **Remove note** removes it.
 - **Calendar** has a page for each day. Write what the day is for and your tasks below it, and move
@@ -129,6 +129,12 @@ sync again once you're signed in.
   mouse or a trackpad, and on an iPad or an Android tablet a pen draws on any page. **Attach file**
   adds pictures and small files that sync with the note; on a computer, a bigger file is added by
   its name and its place on that computer, and **Show in folder** on its card shows it there.
+- In the pen toolbar, **AI agents** lets you send a note or selection, or **Ask for a sketch**.
+  You can include the page's ink or just the strokes you lassoed. Choose Dosi or one of your
+  agent chats and review the draft before sending. **New session…** lets you start an agent in
+  Chat, then pick that session here. Starting it doesn't send the note.
+  Pick a sketch or picture under **AI agents** to insert it separately. **Replace sketch** leaves
+  your handwriting in place. On pictures, the eraser removes only your marks.
 - **Share** sends the note, or the text you selected, to Dosi or to one of your agent sessions that
   shows its chat: click a name to put the text in its message field, or the arrow beside it to send
   it at once. **Share** also copies the note as Markdown or as plain text and exports it as a `.md`

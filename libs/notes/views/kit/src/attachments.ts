@@ -1,6 +1,7 @@
-import { type FileMeta, MOST_FILE_BYTES } from "@notes/contract";
+import { type FileMeta, type Ink, MOST_FILE_BYTES } from "@notes/contract";
 import { say } from "@notes/words";
-import { button, composingKey, icon, label, make } from "./dom";
+import { composingKey, iconButton, make } from "./dom";
+import { redraw, sheet, WIDE } from "./ink";
 
 export interface PickedFile {
   readonly name: string;
@@ -23,6 +24,12 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileMime(name: string, mime: string): string {
+  if ((!mime || mime === "application/octet-stream") && /\.svg$/i.test(name))
+    return "image/svg+xml";
+  return mime || "application/octet-stream";
 }
 
 export function isImageMime(mime: string, name: string): boolean {
@@ -105,7 +112,7 @@ async function compressImageBlob(
 export async function prepareAttachment(file: File | PickedFile): Promise<PreparedAttachment> {
   const id = crypto.randomUUID().slice(0, 10);
   const picked = "mime" in file;
-  const mime = (picked ? file.mime : file.type) || "application/octet-stream";
+  const mime = fileMime(file.name, picked ? file.mime : file.type);
   const meta: FileMeta = {
     name: file.name,
     mime,
@@ -130,27 +137,27 @@ export async function prepareAttachment(file: File | PickedFile): Promise<Prepar
   return { id, meta, data, synced: true };
 }
 
-export function showLightbox(name: string, src: string, onSave: () => void): void {
+export function showLightbox(
+  name: string,
+  src: string,
+  ink: Ink | undefined,
+  onSave: () => void,
+  surfacesChanged: () => void,
+): void {
   const backdrop = make("div", "lightbox");
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-label", name);
 
   const bar = make("div", "lightbox-bar");
   const title = make("span", "lightbox-title", name);
-  const save = button("lightbox-btn");
-  save.append(icon("download"));
-  label(save, say("Save file"));
-  save.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onSave();
-  });
-  const close = button("lightbox-btn");
-  close.append(icon("close"));
-  label(close, say("Close"));
+  const save = iconButton("lightbox-btn", "save", say("Save file"));
+  save.addEventListener("click", onSave);
+  const close = iconButton("lightbox-btn", "close", say("Close"));
 
   const dismiss = () => {
     document.removeEventListener("keydown", onKey);
     backdrop.remove();
+    surfacesChanged();
   };
   const onKey = (e: KeyboardEvent) => {
     if (!composingKey(e) && e.key === "Escape") {
@@ -165,12 +172,22 @@ export function showLightbox(name: string, src: string, onSave: () => void): voi
   });
   document.addEventListener("keydown", onKey);
 
+  const picture = make("div", "lightbox-picture");
   const img = document.createElement("img");
   img.className = "lightbox-img";
   img.src = src;
   img.alt = name;
+  picture.append(img);
+  if (ink) {
+    img.style.aspectRatio = `${WIDE} / ${ink.height}`;
+    img.style.inlineSize = `min(92vw, ${(80 * WIDE) / ink.height}vh)`;
+    const svg = sheet(ink);
+    redraw(svg, ink);
+    picture.append(svg);
+  }
 
   bar.append(title, save, close);
-  backdrop.append(bar, img);
+  backdrop.append(bar, picture);
   document.body.append(backdrop);
+  surfacesChanged();
 }

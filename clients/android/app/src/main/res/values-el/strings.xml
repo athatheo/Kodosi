@@ -107,6 +107,7 @@
     <string name="bar_last_key">Τελευταίο πλήκτρο</string>
     <string name="show_places">Εμφάνιση ενοτήτων</string>
     <string name="new_session">Νέα συνεδρία</string>
+    <string name="no_chat_agents">Κανένας agent σε αυτόν τον υπολογιστή δεν υποστηρίζει τη Συνομιλία.</string>
     <string name="new_project">Νέο έργο</string>
     <string name="new_task">Νέα εργασία</string>
     <string name="name">Όνομα</string>
@@ -270,8 +271,6 @@
     <string name="on">Ναι</string>
     <string name="off">Όχι</string>
     <string name="epaper_found">Ενεργό σε αυτό το %1$s</string>
-    <string name="boox_fast_pen">Γρήγορη γραφίδα</string>
-    <string name="boox_fast_pen_description">Στις Σημειώσεις, η οθόνη BOOX σχεδιάζει τις γραμμές σας καθώς γράφετε. Πειραματικό.</string>
     <string name="boox_notifications">Για να λαμβάνετε ειδοποιήσεις σε ένα BOOX, επιτρέψτε στο Kodosi να μένει ενεργό στο παρασκήνιο στη Βελτιστοποίηση εφαρμογών και απενεργοποιήστε το Πάγωμα εφαρμογών.</string>
     <string name="refresh_screen">Ανανέωση οθόνης</string>
     <string name="smaller">Μικρότερο</string>

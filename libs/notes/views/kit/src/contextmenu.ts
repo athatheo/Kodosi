@@ -21,14 +21,18 @@ interface ContextMenuRequest {
 export class ContextMenu {
   readonly root = make("div", "ctx-menu");
   private source: HTMLElement | undefined;
-  private readonly onToggle: (() => void) | undefined;
+  private readonly onToggle: () => void;
   private readonly onOutside = (event: PointerEvent) => {
-    if (this.root.hidden) return;
-    if (event.target instanceof Node && this.root.contains(event.target)) return;
+    if (!this.open) return;
+    if (
+      event.target instanceof Node &&
+      (this.root.contains(event.target) || this.source?.contains(event.target))
+    )
+      return;
     this.hide(false);
   };
   private readonly onKey = (event: KeyboardEvent) => {
-    if (this.root.hidden || composingKey(event)) return;
+    if (!this.open || composingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -44,18 +48,27 @@ export class ContextMenu {
   };
   private readonly onClose = () => this.hide();
 
-  constructor(onToggle?: () => void) {
+  constructor(onToggle: () => void) {
     this.onToggle = onToggle;
     this.root.hidden = true;
     this.root.setAttribute("role", "menu");
     this.root.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.root.addEventListener("mousedown", (e) => e.preventDefault());
     document.addEventListener("pointerdown", this.onOutside, true);
     document.addEventListener("keydown", this.onKey, true);
     addEventListener("blur", this.onClose);
     addEventListener("resize", this.onClose);
   }
 
+  get open(): boolean {
+    return !this.root.hidden;
+  }
+
   show(req: ContextMenuRequest): void {
+    if (req.source && req.source === this.source) {
+      this.hide();
+      return;
+    }
     const parts: HTMLElement[] = [];
 
     if (req.targets) {
@@ -86,10 +99,7 @@ export class ContextMenu {
     this.source = req.source;
     this.source?.setAttribute("aria-expanded", "true");
     this.root.replaceChildren(...parts);
-    for (const btn of this.root.querySelectorAll("button")) {
-      btn.setAttribute("role", "menuitem");
-      btn.addEventListener("mousedown", (event) => event.preventDefault());
-    }
+    for (const key of this.root.querySelectorAll("button")) key.setAttribute("role", "menuitem");
     this.root.hidden = false;
 
     const vw = window.innerWidth;
@@ -106,15 +116,15 @@ export class ContextMenu {
     this.root.style.top = `${top}px`;
     this.root.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
     if (this.source) this.root.querySelector("button")?.focus({ preventScroll: true });
-    this.onToggle?.();
+    this.onToggle();
   }
 
   hide(returnFocus = true): void {
-    if (this.root.hidden) return;
+    if (!this.open) return;
+    this.root.hidden = true;
     this.source?.setAttribute("aria-expanded", "false");
     if (returnFocus) this.source?.focus({ preventScroll: true });
     this.source = undefined;
-    this.root.hidden = true;
-    this.onToggle?.();
+    this.onToggle();
   }
 }

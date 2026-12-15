@@ -23,6 +23,7 @@ function notebook(
     room: ignore,
     held: ignore,
     fileLoaded: ignore,
+    artwork: ignore,
     searched: ignore,
   });
 }
@@ -70,6 +71,48 @@ test("editing a large leaf sends just the changed Unicode range or new stroke", 
   expect(second.change).toEqual({ ink: { s: { height: 240, insert: [[500, added]] } } });
   book.take({ type: "saved", epoch: "original", to: book.view, leaf, rev: 7, seq: second.seq });
   expect(book.body(leaf).ink.s?.strokes).toHaveLength(501);
+  book.close();
+});
+
+test("ink goes to local storage on lift even with no cloud space, and pending strokes stay ordered", () => {
+  const { book, leaf, sent } = opened({ text: "", ink: {}, files: {} });
+  book.take({ type: "room", full: true });
+  const one = { id: 1, width: 2, points: [128, 64, 42], subunits: 64 };
+  const two = { id: 2, width: 2, points: [384, 125, 40], subunits: 64 };
+  book.edited(leaf, "", { "page:": { height: 1000, strokes: [one] } }, {});
+  expect(sent).toHaveLength(1);
+  book.edited(leaf, "", { "page:": { height: 1000, strokes: [one, two] } }, {});
+  book.take({ type: "saved", to: book.view, leaf, seq: sent[0]!.seq, epoch: "original", rev: 6 });
+  expect(sent[1]?.change.ink?.["page:"]?.insert).toEqual([[1, two]]);
+  book.take({ type: "saved", to: book.view, leaf, seq: sent[1]!.seq, epoch: "original", rev: 7 });
+  expect(book.body(leaf).ink["page:"]?.strokes).toEqual([one, two]);
+  book.close();
+});
+
+test("a refused ink save keeps the visible draft and retries it with the next edit", () => {
+  const original = { text: "Notes", ink: {}, files: {} };
+  const { book, leaf, sent } = opened(original);
+  const first = { id: 1, width: 2, points: [12, 24, 127] };
+  const ink = { "page:": { height: 1000, strokes: [first] } };
+  book.edited(leaf, original.text, ink, {});
+  book.flush(leaf);
+  book.take({
+    type: "full",
+    to: book.view,
+    leaf,
+    epoch: "original",
+    rev: 5,
+    seq: sent[0]!.seq,
+    seen: 0,
+    body: original,
+  });
+  expect(book.body(leaf).ink).toEqual(ink);
+  expect(book.hasFailed(leaf)).toBe(true);
+  book.edited(leaf, "Notes!", ink, {});
+  book.flush(leaf);
+  expect(sent[1]?.change.ink?.["page:"]?.insert).toEqual([[0, first]]);
+  book.take({ type: "saved", to: book.view, leaf, seq: sent[1]!.seq, epoch: "original", rev: 6 });
+  expect(book.hasFailed(leaf)).toBe(false);
   book.close();
 });
 
@@ -314,10 +357,59 @@ test("a day omitted from a partial opening is not writable as an empty note", ()
       type: "week",
       to: book.view,
       monday,
+      deferred: [],
       leaves: [{ leaf, rev: 3, body: { text: "Keep Saturday's writing", ink: {}, files: {} } }],
     });
     expect(book.has(leaf)).toBe(true);
     expect(book.body(leaf).text).toBe("Keep Saturday's writing");
+  } finally {
+    book.close();
+  }
+});
+
+test("a deferred day stays read-only through a broken reply until all of its ink arrives", async () => {
+  const sent: ToNotes[] = [];
+  const book = notebook((message) => sent.push(message));
+  const leaf = "day:2026-12-15";
+  book.open(leaf.slice(4));
+  try {
+    book.take({
+      type: "book",
+      to: book.view,
+      epoch: "store",
+      rev: 1,
+      pages: [],
+      categories: [],
+      days: [],
+      leaves: [],
+      full: false,
+      reach: "here",
+      unsent: false,
+    });
+    const loaded = book.ensureLoaded(leaf);
+    book.take({
+      type: "week",
+      to: book.view,
+      monday: "2026-12-14",
+      leaves: [],
+      deferred: [leaf],
+    });
+    expect(sent.at(-1)).toEqual({ type: "getLeaf", view: book.view, leaf });
+    expect(book.has("day:2026-12-14")).toBe(true);
+    const strokes = [{ id: 7, width: 4, points: [16, 64, 100] }];
+    const body = { text: "Roof", ink: { "page:": { strokes, height: 1000 } }, files: {} };
+    const frame = JSON.stringify({ type: "leaf", leaf, rev: 2, body });
+    const first = { type: "part", id: 1, total: 2, index: 0, part: frame.slice(0, 53) } as const;
+    const last = { ...first, index: 1, part: frame.slice(53) };
+    book.take(first);
+    book.take({ ...last, id: 2 });
+    expect(book.has(leaf)).toBe(false);
+    book.take({ ...first, id: 3 });
+    expect(book.isLoaded(leaf)).toBe(false);
+    book.take({ ...last, id: 3 });
+    expect(await loaded).toBe(true);
+    expect(book.has(leaf)).toBe(true);
+    expect(book.body(leaf)).toEqual(body);
   } finally {
     book.close();
   }
@@ -395,6 +487,21 @@ test("pruning attachments preserves the undo snapshot", () => {
   expect(after.files).toEqual({});
   expect(before.inks.d1?.strokes).toEqual([stroke]);
   expect(before.files.f1).toEqual(fileMeta);
+});
+
+test("a picture keeps its marks through text edits without a second drawing block", () => {
+  const file = { name: "studio.svg", mime: "image/svg+xml", size: 340 };
+  const stroke = { id: 7, width: 3, points: [200, 400, 128] };
+  const picture = { kind: "file", text: "studio" } as const;
+  const lines = [{ kind: "text", text: "East wall" } as const, picture];
+  const files = { studio: file };
+  const inks = { "file:studio": { height: 600, strokes: [stroke] } };
+  const page = canonicalPage(lines, inks, files);
+  expect(page.inks).toEqual(inks);
+  expect(canonicalPage(lines.slice(0, 1), page.inks, page.files).inks).toEqual({});
+  const cleared = canonicalPage(lines, { "file:studio": { height: 600, strokes: [] } }, files);
+  expect(cleared).toEqual({ lines, files, inks: {} });
+  expect(page.inks["file:studio"]?.strokes).toEqual([stroke]);
 });
 
 test("a large rebase fits the wire limit and accepts later edits", () => {

@@ -119,7 +119,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-data class NewSessionRequest(val computer: String? = null, val folder: String? = null, val project: String? = null)
+data class NewSessionRequest(
+    val computer: String? = null,
+    val folder: String? = null,
+    val project: String? = null,
+    val chatOnly: Boolean = false
+)
 
 private enum class LaunchStep { OFFLINE, NO_COMPUTER, FOLDERS, PROGRAMS }
 
@@ -254,7 +259,8 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                     }
 
                     else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-                        val agent = state.agents.firstOrNull { it.agent == state.agent }
+                        val programs = if (request.chatOnly) state.agents.filter { it.chat } else state.agents
+                        val agent = programs.firstOrNull { it.agent == state.agent }
                         val focus = LocalFocusManager.current
                         val choices = if (short) Modifier.height(0.dp) else Modifier.weight(1f)
                         LazyColumn(
@@ -266,14 +272,16 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    ProgramChoice(
-                                        AgentKind.SHELL,
-                                        state.agent == null,
-                                        enabled = state.loaded && !busy
-                                    ) {
-                                        scope.launch { model.runAction { launcher.chooseAgent(null) } }
+                                    if (!request.chatOnly) {
+                                        ProgramChoice(
+                                            AgentKind.SHELL,
+                                            state.agent == null,
+                                            enabled = state.loaded && !busy
+                                        ) {
+                                            scope.launch { model.runAction { launcher.chooseAgent(null) } }
+                                        }
                                     }
-                                    state.agents.forEach { entry ->
+                                    programs.forEach { entry ->
                                         ProgramChoice(
                                             AgentKind.of(entry.agent),
                                             entry.agent == state.agent,
@@ -287,6 +295,8 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             val modelsPending = !state.modelsLoaded || state.askingModels == agent?.agent
                             if ((!state.loaded || (agent != null && modelsPending)) && failure == null) {
                                 item { ProgressCaption(stringResource(R.string.loading)) }
+                            } else if (request.chatOnly && programs.isEmpty() && failure == null) {
+                                item { ErrorNote(stringResource(R.string.no_chat_agents)) }
                             }
                             item {
                                 ListGroup {
@@ -324,7 +334,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         }
                                     }
                                     ProjectRow(model.projects, projectId, !busy) { projectId = it }
-                                    LauncherOptions(launcher, state, model, !busy)
+                                    if (agent != null) LauncherOptions(launcher, state, model, !busy, request.chatOnly)
                                 }
                             }
                             failure?.let { error ->
@@ -338,10 +348,10 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 }
                             }
                         }
-                        val startTitle = if (agent == null) {
-                            stringResource(R.string.open_terminal)
-                        } else {
-                            stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
+                        val startTitle = when {
+                            agent != null -> stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
+                            request.chatOnly -> stringResource(R.string.new_session)
+                            else -> stringResource(R.string.open_terminal)
                         }
                         fun begin() {
                             focus.clearFocus()
@@ -349,7 +359,12 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             failure = null
                             scope.launch {
                                 try {
-                                    launcher.start(folder, prompt.text.toString(), projectId)?.let { id ->
+                                    launcher.start(
+                                        folder,
+                                        prompt.text.toString(),
+                                        projectId,
+                                        request.chatOnly
+                                    )?.let { id ->
                                         model.preferences.launched(launcher.computer, folder)
                                         dismiss()
                                         started(id)
@@ -371,7 +386,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (agent != null) {
+                            if (agent != null && !request.chatOnly) {
                                 val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
                                 FirstPrompt(
                                     prompt,
@@ -383,7 +398,8 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             KodosiButton(
                                 if (busy) stringResource(R.string.working) else startTitle,
                                 onClick = ::begin,
-                                enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
+                                enabled = !busy && state.loaded &&
+                                    (if (agent == null) !request.chatOnly else state.modelsLoaded),
                                 size = ButtonSize.LARGE,
                                 modifier = Modifier.weight(1f)
                             )
@@ -514,7 +530,13 @@ private val LineBreaksAsSpaces = InputTransformation {
 }
 
 @Composable
-private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: AppModel, enabled: Boolean) {
+private fun LauncherOptions(
+    launcher: Launcher,
+    state: LauncherState,
+    model: AppModel,
+    enabled: Boolean,
+    chatOnly: Boolean
+) {
     val agent = state.agents.firstOrNull { it.agent == state.agent } ?: return
     val pick = state.pick ?: return
     val scope = rememberCoroutineScope()
@@ -588,14 +610,14 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             enabled = enabled
         )
     }
-    val chat = agent.chat && pick.chat
+    val chat = agent.chat && (chatOnly || pick.chat)
     if (agent.chat) {
         MenuPicker(
             stringResource(R.string.opens_in),
             stringResource(if (chat) R.string.chat else R.string.terminal),
             listOf("terminal" to stringResource(R.string.terminal), "chat" to stringResource(R.string.chat)),
             leading = { IconTile(if (chat) AppSymbol.CHAT else AppSymbol.TERMINAL, AgentKind.of(agent.agent).tint()) },
-            enabled = enabled,
+            enabled = enabled && !chatOnly,
             details = mapOf(
                 "terminal" to stringResource(openingDetail(agent.ownChat, chat = false)),
                 "chat" to stringResource(openingDetail(agent.ownChat, chat = true))

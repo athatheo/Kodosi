@@ -42,6 +42,10 @@ struct NotesWindowView: View {
                             dosiWorking: deps.dosi.state == .working,
                         ),
                         onSend: send,
+                        onNewSession: {
+                            guard deps.canPerform(.newTerminal), deps.notes.raised else { return }
+                            deps.perform(.newTerminal)
+                        },
                         onShare: shareNative,
                         onOpenUrl: { url in deps.openExternalURL(url) },
                     )
@@ -76,7 +80,8 @@ struct NotesWindowView: View {
         }
     }
 
-    private func send(to targetId: String, text: String, immediate: Bool) async -> Bool {
+    private func send(to targetId: String, text: String, immediate: Bool, picture: ChatDraftPicture?) async -> Bool {
+        guard deps.notes.raised else { return false }
         if targetId == NotesTarget.dosi {
             guard deps.canAskDosi else { return false }
             if immediate {
@@ -88,6 +93,7 @@ struct NotesWindowView: View {
                     return false
                 }
             } else {
+                if let picture, !deps.dosi.attachments.add(picture) { return false }
                 deps.askDosi(about: text)
                 deps.showWindow()
                 return true
@@ -99,6 +105,7 @@ struct NotesWindowView: View {
             return await chat.sendStandalone(text, promptFor: (session.agent.rawValue, session.incarnationId))
         }
         guard deps.activateSession(session.id, inProject: session.projectId) else { return false }
+        if let picture, !chat.attachments.add(picture) { return false }
         chat.write(text)
         deps.showWindow()
         return true

@@ -2226,6 +2226,15 @@ impl Runtime {
                 Err(message) => self.error(&command, &Error::Text(message)),
             },
             Completion::Canvas { command, .. } => self.error(&command, &Error::Stale),
+            Completion::NoteArtwork {
+                notebook,
+                request,
+                data,
+            } => {
+                if current && self.notes.state() == Some(notebook) {
+                    self.artwork_answer(request, data);
+                }
+            }
             #[cfg(feature = "host")]
             Completion::Settings { command, result } => match result {
                 Ok(fields) => {

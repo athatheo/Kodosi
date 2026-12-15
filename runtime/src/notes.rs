@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use notes::{Notes, Push, Reach};
+use notes::{Answer, Notes, Push, Reach};
 use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{Notify, mpsc, oneshot},
@@ -31,7 +31,7 @@ const SAID: usize = 64;
 
 struct Said {
     generation: u64,
-    frames: Vec<String>,
+    answer: Answer,
 }
 
 #[derive(Clone)]
@@ -42,10 +42,17 @@ struct Voice {
 
 impl Voice {
     fn say(&self, frames: Vec<String>) {
-        if !frames.is_empty() {
+        self.answer(Answer {
+            frames,
+            ..Answer::default()
+        });
+    }
+
+    fn answer(&self, answer: Answer) {
+        if !answer.frames.is_empty() || answer.artwork.is_some() {
             let said = Said {
                 generation: self.generation,
-                frames,
+                answer,
             };
             drop(self.saying.blocking_send(said));
         }
@@ -405,7 +412,7 @@ impl Notebook {
                     desk.unkept().worked();
                     desk.ask(|asked| asked.edited(Instant::now(), desk.quiet));
                 }
-                desk.voice.say(answer.frames);
+                desk.voice.answer(answer);
             }
             Err(error) => {
                 if desk.unkept().new_failure(&error) {
@@ -443,10 +450,10 @@ impl Notebook {
         }
     }
 
-    pub(crate) async fn said(&mut self) -> Vec<String> {
+    pub(crate) async fn said(&mut self) -> Answer {
         while let Some(said) = self.sayings.recv().await {
             if said.generation == self.generation {
-                return said.frames;
+                return said.answer;
             }
         }
         std::future::pending().await

@@ -74,6 +74,14 @@ internal class DraftAttachments(private val sending: () -> Boolean, private val 
         withContext(NonCancellable) { sent.forEach { it.discard() } }
     }
 
+    fun add(picture: DraftPicture): Boolean {
+        if (sending() || preparing > 0 || !ChatAttachments.fits(items, picture)) return false
+        refusal = null
+        items = items + picture
+        changed()
+        return true
+    }
+
     fun adopt(added: List<DraftAttachment>) {
         if (added.isEmpty()) return
         val kept = mutableListOf<DraftAttachment>()

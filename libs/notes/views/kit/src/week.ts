@@ -29,16 +29,19 @@ export class Week {
   });
   private monday = "";
 
-  private readonly hooks: Hooks;
-
   constructor(hooks: Hooks) {
-    this.hooks = hooks;
     this.root.append(this.before, ...this.marks.map((mark) => mark.key), this.after);
-    this.root.addEventListener("click", (event) => {
-      const key =
-        event.target instanceof Element ? event.target.closest<HTMLElement>("[data-day]") : null;
-      if (key?.dataset.day) this.hooks.picked(key.dataset.day);
-    });
+    for (const key of this.root.querySelectorAll("button"))
+      key.addEventListener("click", () => hooks.picked(key.dataset.day!));
+  }
+
+  placeArrows(heading?: HTMLElement): void {
+    if (this.before.parentElement === (heading ?? this.root)) return;
+    if (heading) heading.append(this.before, this.after);
+    else {
+      this.root.prepend(this.before);
+      this.root.append(this.after);
+    }
   }
 
   draw(picked: string, today: string, about: (day: string) => string | undefined): void {

@@ -13,7 +13,6 @@ data class Preferences(
     val appFont: String = "system",
     val appTextIncrease: Int = 0,
     val epaper: String = "automatic",
-    val booxFastPen: Boolean = false,
     val textSize: Int = 0,
     val keepScreenOn: Boolean = false,
     val lock: Boolean = false,
@@ -38,7 +37,6 @@ class AppPreferences(context: Context) {
                 saved.getString("appFont", "system").orEmpty(),
                 saved.getInt("appTextIncrease", 0).coerceIn(0, 40),
                 saved.getString("epaper", "automatic").orEmpty(),
-                saved.getBoolean("booxFastPen", false),
                 saved.getInt("textSize", 0),
                 saved.getBoolean("keepScreenOn", false),
                 saved.getBoolean("lock", false),
@@ -126,7 +124,6 @@ class AppPreferences(context: Context) {
             putString("appFont", next.appFont)
             putInt("appTextIncrease", next.appTextIncrease)
             putString("epaper", next.epaper)
-            putBoolean("booxFastPen", next.booxFastPen)
             putInt("textSize", next.textSize)
             putBoolean("keepScreenOn", next.keepScreenOn)
             putBoolean("lock", next.lock)

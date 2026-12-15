@@ -93,7 +93,24 @@ before anyone signs in, a device keeps its notebook open with no connection and 
 and the notes that it wrote with no account join the account that signs in. It is never shared with
 anyone.
 
-A pen writes and draws on any page, while fingers keep scrolling it, and on a computer Draw mode lets a mouse or a trackpad sketch as well. Once a pen comes near or Draw mode is on, the page offers its pen toolbox, which collapses: Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle), Eraser, Lasso, three presets, paper templates (blank, dot grid, ruled, square grid), and undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of three redoes.
+A pen writes across typed lines and empty space on the same page. The page grows below the last
+stroke. A finger scrolls or places the cursor, and Draw mode lets a mouse, trackpad or finger draw.
+The collapsible pen toolbox holds Pen, Fineliner, Marker, Shapes (line, arrow, rectangle, circle,
+triangle and diamond), Eraser, Lasso, paper, artwork from the canvas, and undo and redo.
+Pens and markers have separate color and width presets. The eraser has three sizes and can return
+to the last tool after one erase. Paper belongs to
+the page: blank, ruled, thin, narrow, wide or dotted lines, dots, two sizes of squares, Cornell,
+music staves, or a calendar for the page's month. A scribble over strokes erases them, a line held
+still at its end straightens, the lasso moves, duplicates, recolors, or removes the strokes it
+surrounds, and a tap of two fingers undoes, of three redoes. The page's ink or a lasso selection
+can be saved as a PNG without the typed text or paper template.
+
+**AI agents** opens a draft from the note or selection, or a separate request for a sketch.
+Only ink the person chooses and previews goes into the draft as a PNG. They choose Dosi or
+one of their own agent chats and review the message there. **New session** opens the launcher
+without passing it the draft. The new chat becomes a choice, not an automatic recipient.
+Picking a sketch or picture inserts a separate block. **Replace sketch** changes only the
+selected sketch's paths, never the person's ink.
 
 ### Dosi
 Dosi is your independent personal assistant in Kodosi. It runs on one of your computers with full

@@ -130,8 +130,8 @@ cuando la inicies. Tus notas también se abren sin conexión y después de cerra
 ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
 
 - **Notas** muestra lo que escribes. Haz clic en **Nueva nota**, o pulsa ⌘N (Ctrl+N en Linux y
-  Windows), y escribe el nombre de la nota en su primera línea. **Añadir categoría**, debajo del
-  nombre, clasifica la nota; el menú situado junto a **Nueva nota** muestra una sola categoría, y la
+  Windows). Puedes ponerle nombre a la nota ahora o más tarde. **Añadir categoría** clasifica la nota;
+  el menú situado junto a **Nueva nota** muestra una sola categoría, y la
   lupa busca en todas tus notas. En el menú **Más** de una nota, **Fijar nota** la mantiene al
   principio de la lista y **Eliminar nota** la quita.
 - **Calendario** tiene una página para cada día. Escribe para qué es el día y debajo tus tareas, y
@@ -146,6 +146,13 @@ ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
   el lápiz dibuja en cualquier página. **Adjuntar archivo** añade imágenes y archivos pequeños que
   se sincronizan con la nota; en un ordenador, un archivo más grande se añade con su nombre y su
   ubicación en ese ordenador, y **Mostrar en la carpeta** en su tarjeta lo muestra allí.
+- En **Agentes de IA**, en la barra del lápiz, puedes enviar una nota o una selección, o **Pedir un
+  boceto**. Puedes incluir todos los trazos de la página o solo los que hayas seleccionado con el
+  lazo. Elige Dosi o un chat con uno de tus agentes y revisa el borrador antes de enviarlo. Con
+  **Nueva sesión…** puedes iniciar un agente en la vista Chat y luego elegir esa sesión aquí. Al
+  iniciarla no se envía la nota. Elige un boceto o una imagen en **Agentes de IA** para insertarlo
+  por separado. **Reemplazar boceto** conserva tus anotaciones. En las imágenes, la goma solo borra
+  tus trazos.
 - **Compartir** envía la nota, o el texto que hayas seleccionado, a Dosi o a una de tus sesiones con
   un agente que muestre su chat: haz clic en un nombre para poner el texto en su campo de mensaje, o
   en la flecha situada a su lado para enviarlo al momento. **Compartir** también copia la nota como

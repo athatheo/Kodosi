@@ -3,6 +3,7 @@
 #include "presentation/ChatProse.hpp"
 #include "presentation/KeyedListModel.hpp"
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
@@ -71,6 +72,7 @@ public:
     QStringList attachmentNames() const;
     bool sendingFiles() const { return m_sendingFiles; }
     Q_INVOKABLE void addFiles(const QList<QUrl>& files);
+    Q_INVOKABLE bool addInk(const QString& encoded);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE void removeFile(int index);
     QVariantMap canvas() const;
@@ -119,6 +121,10 @@ private:
         ProseReading reading;
         KeyedListModel* rows = nullptr;
     };
+    struct DraftFile {
+        QString path;
+        QByteArray ink;
+    };
 
     Workspace& m_workspace;
     SessionCatalogModel& m_sessions;
@@ -135,7 +141,7 @@ private:
     QHash<QString, Pending> m_pending;
     QString m_seenTurn;
     QString m_draft;
-    QStringList m_files;
+    QList<DraftFile> m_files;
     QStringList m_preparedPictures;
     QString m_fileRequest;
     quint64 m_fileGeneration = 0;
@@ -163,6 +169,7 @@ private:
     QVariantMap workRow(const QVariantList& trail, bool starts) const;
     QVariantMap row(const QVariantMap& item, bool starts) const;
     void reset();
+    qint64 attachmentBytes() const;
     void sendFiles(const QString& message, QJsonObject values);
     void endFileSend();
 };

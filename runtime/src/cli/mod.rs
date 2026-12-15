@@ -83,7 +83,7 @@ enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; documents: co-edit files; meeting: record a call or meeting and write notes; page: the canvas page template.
+        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
@@ -195,6 +195,8 @@ enum SkillTopic {
     Canvas,
     Documents,
     Meeting,
+    Drawing,
+    Pencil,
     Page,
 }
 #[derive(Subcommand)]
@@ -985,6 +987,12 @@ const fn skill(action: &Action) -> Option<&'static str> {
         Action::Skill {
             topic: Some(SkillTopic::Meeting),
         } => Some(crate::agents::MEETING_SKILL),
+        Action::Skill {
+            topic: Some(SkillTopic::Drawing),
+        } => Some(crate::agents::DRAWING_SKILL),
+        Action::Skill {
+            topic: Some(SkillTopic::Pencil),
+        } => Some(crate::agents::PENCIL),
         Action::Skill {
             topic: Some(SkillTopic::Page),
         } => Some(crate::agents::PAGE),

@@ -217,6 +217,20 @@ references against a known revision, not the whole page. The notebook saves the 
 receipt together before answering. If it no longer has the revision, it returns the current page
 so the editor can reconcile its draft rather than applying a range to different text.
 
+The pencil module produces a path-only `.ink.svg` preview. When the person picks a drawing from
+their own canvas, the runtime reads that revision and the editor copies its curves and fills into
+the sketch, below the pen strokes. Neither the source program nor SVG markup runs in the notebook.
+Ordinary images remain attachments; `file:<id>` in the ink map holds only their annotations.
+The `page:` layer holds the paper and freehand marks without adding blocks to Markdown. A mark
+anchored to a paragraph stores its vertical offset from that Markdown row. Text edits move the
+anchor, not the points, and each view projects it onto its own layout.
+
+The notebook packs stroke samples as binary deltas. A page keeps a short tail of new ink and
+ordered ranges into immutable blocks. Each block is saved and synced before the page that names
+it. A receiver keeps the last complete page visible while waiting for missing blocks. Erasing
+changes the ranges, not the blocks; a block can be retired only when no saved revision,
+pending merge or unanswered write still needs it.
+
 The notebook belongs to the device, not to the sign-in. The runtime keeps one open whatever the
 sign-in does and gives the apps a name for it, which each page sends back with what it writes, so a
 page never writes into a notebook that opened after it. On one device each account has a notebook

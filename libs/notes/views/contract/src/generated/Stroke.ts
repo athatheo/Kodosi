@@ -3,4 +3,4 @@ import type { Color } from "./Color";
 import type { StrokeId } from "./StrokeId";
 import type { Tool } from "./Tool";
 
-export type Stroke = { id: StrokeId, width: number, points: Array<number>, tool?: Tool, color?: Color, };
+export type Stroke = { id: StrokeId, width: number, points: Array<number>, subunits?: number, row?: number, tool?: Tool, color?: Color, };

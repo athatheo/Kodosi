@@ -7,7 +7,7 @@ use crate::{
     body::{self, Body, DONE, OPEN},
     book::PageEntry,
     diff,
-    ink::Ink,
+    ink::{Ink, PAGE},
 };
 
 pub(crate) fn text(base: &str, mine: &str, theirs: &str) -> String {
@@ -175,11 +175,38 @@ pub(crate) fn body(base: &Body, mine: &Body, theirs: &Body) -> Body {
     };
     let ids: BTreeSet<&String> = mine.ink.keys().chain(theirs.ink.keys()).collect();
     for id in ids {
-        let ink = match (mine.ink.get(id), theirs.ink.get(id)) {
+        let mut ink = match (mine.ink.get(id), theirs.ink.get(id)) {
             (Some(mine), Some(theirs)) => drawing(base.ink.get(id), mine, theirs),
+            (Some(only), None) | (None, Some(only))
+                if (id == PAGE || id.starts_with("file:")) && base.ink.contains_key(id) =>
+            {
+                drawing(base.ink.get(id), only, &Ink::default())
+            }
             (Some(only), None) | (None, Some(only)) => only.clone(),
             (None, None) => continue,
         };
+        if id == PAGE && mine.text != theirs.text && !ink.strokes.is_empty() {
+            let mut anchors = BTreeMap::new();
+            for source in [mine, theirs] {
+                let Some(layer) = source.ink.get(PAGE) else {
+                    continue;
+                };
+                let rows =
+                    (source.text != merged.text).then(|| diff::rows(&source.text, &merged.text));
+                for stroke in &layer.strokes {
+                    if let Some(row) = stroke.row {
+                        if let Some(moved) = &rows {
+                            anchors.entry(stroke.id).or_insert_with(|| moved(row));
+                        } else {
+                            anchors.insert(stroke.id, row);
+                        }
+                    }
+                }
+            }
+            for stroke in &mut ink.strokes {
+                stroke.row = anchors.get(&stroke.id).copied();
+            }
+        }
         merged.ink.insert(id.clone(), ink);
     }
     let file_ids: BTreeSet<&String> = mine.files.keys().chain(theirs.files.keys()).collect();
@@ -244,9 +271,16 @@ fn drawing(base: Option<&Ink>, mine: &Ink, theirs: &Ink) -> Ink {
         was if mine.paper == was => theirs.paper,
         _ => mine.paper,
     };
+    let sketch = if mine.sketch.as_ref() == base.and_then(|b| b.sketch.as_ref()) {
+        &theirs.sketch
+    } else {
+        &mine.sketch
+    };
     Ink {
         height: mine.height.max(theirs.height),
         strokes,
+        parts: Vec::new(),
+        sketch: sketch.clone(),
         paper,
     }
 }
@@ -406,23 +440,28 @@ mod tests {
         Stroke {
             id: crate::StrokeId(id),
             width: 8,
-            points: vec![0, 0, 0],
+            points: [0, 0, 0].into(),
+            subunits: None,
+            row: None,
             tool: None,
             color: None,
+        }
+    }
+
+    fn ink(ids: &[u64]) -> Ink {
+        Ink {
+            height: 200,
+            strokes: ids.iter().copied().map(stroke).collect(),
+            parts: Vec::new(),
+            sketch: None,
+            paper: None,
         }
     }
 
     fn sketch(ids: &[u64]) -> Body {
         Body {
             text: "![](ink:s)".to_owned(),
-            ink: BTreeMap::from([(
-                "s".to_owned(),
-                Ink {
-                    height: 200,
-                    strokes: ids.iter().copied().map(stroke).collect(),
-                    paper: None,
-                },
-            )]),
+            ink: BTreeMap::from([("s".to_owned(), ink(ids))]),
             files: BTreeMap::new(),
         }
     }
@@ -472,6 +511,112 @@ mod tests {
         let mut gone = sketch(&[1]);
         gone.text = String::new();
         assert!(body(&sketch(&[1]), &gone, &sketch(&[1])).ink.is_empty());
+    }
+
+    #[test]
+    fn handwriting_follows_its_row_through_a_concurrent_text_insert_and_undo() {
+        let mut base = Body {
+            text: "Plan\nRoof".into(),
+            ink: BTreeMap::from([(PAGE.to_owned(), ink(&[1]))]),
+            ..Body::default()
+        };
+        base.ink.get_mut(PAGE).unwrap().strokes[0].row = Some(1);
+        let insert = serde_json::from_value::<crate::Changes>(serde_json::json!({
+            "text":{"at":0,"remove":0,"insert":"Studio\n"},
+            "ink":{"page:":{"height":200,"rows":[[1,2]]}}
+        }))
+        .unwrap();
+        let typed = insert.apply(base.clone()).unwrap();
+        assert_eq!(typed.ink[PAGE].strokes[0].row, Some(2));
+        let mut written = base.clone();
+        written.ink.get_mut(PAGE).unwrap().strokes.push(Stroke {
+            row: Some(1),
+            ..stroke(2)
+        });
+        for (a, b) in [(&typed, &written), (&written, &typed)] {
+            let mut merged = body(&base, a, b);
+            assert_eq!(merged.text, "Studio\nPlan\nRoof");
+            assert_eq!(merged.ink[PAGE].strokes.len(), 2);
+            assert!(merged.ink[PAGE].strokes.iter().all(|s| s.row == Some(2)));
+            merged.replace_text(base.text.clone());
+            assert_eq!(merged, written);
+        }
+    }
+
+    #[test]
+    fn a_pen_only_page_survives_sync_without_a_markdown_placeholder() {
+        let mut pen = Body::default();
+        let mut layer = ink(&[1]);
+        layer.strokes[0].row = Some(0);
+        layer.paper = Some(crate::Paper::Narrow);
+        pen.ink.insert(PAGE.to_owned(), layer);
+        let typed = Body {
+            text: "\nTyped below".into(),
+            ..Body::default()
+        };
+        let merged = body(&Body::default(), &pen, &typed);
+        assert_eq!(merged.text, typed.text);
+        assert_eq!(merged.ink, pen.ink);
+        assert!(body(&pen, &Body::default(), &pen).ink.is_empty());
+    }
+
+    #[test]
+    fn revising_or_removing_a_sketch_never_overwrites_concurrent_pen_marks() {
+        let change = |body: Body, edit: serde_json::Value| {
+            serde_json::from_value::<crate::Changes>(serde_json::json!({"ink": {"s": edit}}))
+                .unwrap()
+                .apply(body)
+                .unwrap()
+        };
+        let roof = |d: &str| serde_json::json!({"height": 200, "sketch": [{"d":d, "rgb":12, "tenths":15}]});
+        let base = change(sketch(&[1]), roof("M0 90L100 25"));
+        let pen = change(
+            base.clone(),
+            serde_json::json!({"height": 200, "insert": [[1, stroke(2)]]}),
+        );
+        assert_eq!(pen.ink["s"].sketch, base.ink["s"].sketch);
+        for edit in [
+            roof("M0 90L100 50"),
+            serde_json::json!({"height":200, "sketch":[]}),
+        ] {
+            let revised = change(base.clone(), edit);
+            for (mine, theirs) in [(&revised, &pen), (&pen, &revised)] {
+                let merged = body(&base, mine, theirs);
+                assert_eq!(merged.ink["s"].sketch, revised.ink["s"].sketch);
+                assert_eq!(merged.ink["s"].strokes, [stroke(1), stroke(2)]);
+            }
+        }
+    }
+
+    #[test]
+    fn erasing_all_marks_on_a_picture_keeps_only_concurrent_additions() {
+        let mut picture = Body {
+            text: "![](file:studio)".into(),
+            files: BTreeMap::from([(
+                "studio".into(),
+                crate::FileMeta {
+                    name: "studio.svg".into(),
+                    mime: "image/svg+xml".into(),
+                    size: 120,
+                    local_path: None,
+                },
+            )]),
+            ..Body::default()
+        };
+        let bare = picture.clone();
+        let key = "file:studio";
+        picture.ink.insert(key.into(), ink(&[1]));
+        let mut annotated = picture.clone();
+        annotated.ink.insert(key.into(), ink(&[1, 2]));
+        for (mine, theirs) in [(&bare, &annotated), (&annotated, &bare)] {
+            let merged = body(&picture, mine, theirs);
+            assert_eq!(merged.text, bare.text);
+            assert_eq!(merged.files, bare.files);
+            assert_eq!(merged.ink[key].strokes, [stroke(2)]);
+        }
+        assert_eq!(body(&picture, &bare, &picture), bare);
+        let gone = Body::default();
+        assert_eq!(body(&picture, &gone, &annotated), gone);
     }
 
     fn page(id: &str, name: &str) -> PageEntry {

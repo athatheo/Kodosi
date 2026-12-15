@@ -345,6 +345,14 @@ private fun Home(model: AppModel) {
         }
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
+    fun openDraft(session: String?) {
+        starting = null
+        val destination = if (session == null) Place.DOSI else Place.SESSIONS
+        show(destination)
+        val entries = stacks[destination.ordinal]
+        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+        if (session != null) openSession(session, destination.ordinal)
+    }
     val waiting by remember {
         derivedStateOf {
             catalog.value.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
@@ -377,11 +385,7 @@ private fun Home(model: AppModel) {
     }
     val talkWanted by model.talkWanted.collectAsStateWithLifecycle()
     LaunchedEffect(talkWanted) {
-        if (!talkWanted) return@LaunchedEffect
-        starting = null
-        show(Place.DOSI)
-        val entries = stacks[Place.DOSI.ordinal]
-        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+        if (talkWanted) openDraft(null)
     }
     LaunchedEffect(preferences.lock) { model.refreshShareShortcuts() }
     fun showFriends() {
@@ -515,7 +519,7 @@ private fun Home(model: AppModel) {
 
                         "licenses" -> LicensesScreen(back)
 
-                        "notes" -> NotesScreen(model) {
+                        "notes" -> NotesScreen(model, ::openDraft) {
                             if (stack.size > 1) stack.remove(destination) else show(Place.SESSIONS)
                         }
 
@@ -661,19 +665,6 @@ private fun Home(model: AppModel) {
     val shareSide = with(LocalDensity.current) { DraftThumbnailSide.roundToPx() }
     var sendingShare by remember(incomingShare) { mutableStateOf<ShareDestination?>(null) }
     var shareFailure by remember(incomingShare) { mutableStateOf<String?>(null) }
-    fun openDosiForShare() {
-        starting = null
-        show(Place.DOSI)
-        val entries = stacks[Place.DOSI.ordinal]
-        while (entries.size > 1) entries.removeAt(entries.lastIndex)
-    }
-    fun openSessionForShare(id: String) {
-        starting = null
-        show(Place.SESSIONS)
-        val entries = stacks[Place.SESSIONS.ordinal]
-        while (entries.size > 1) entries.removeAt(entries.lastIndex)
-        openSession(id, Place.SESSIONS.ordinal)
-    }
     // Always require an explicit tap in ShareSheet so third-party apps cannot bypass confirmation via EXTRA_SHORTCUT_ID.
     if (incomingShare != null) {
         ShareSheet(
@@ -693,8 +684,8 @@ private fun Home(model: AppModel) {
                         destination = destination,
                         note = note,
                         side = shareSide,
-                        openDosi = ::openDosiForShare,
-                        openSession = ::openSessionForShare
+                        openDosi = { openDraft(null) },
+                        openSession = ::openDraft
                     )
                     sendingShare = null
                     if (error != null) shareFailure = error

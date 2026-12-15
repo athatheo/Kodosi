@@ -9,6 +9,7 @@ const READY_SKILLS: &[(&str, &str)] = &[
     ("kodosi", crate::agents::SKILL),
     ("kodosi-canvas", crate::agents::CANVAS_SKILL),
     ("kodosi-documents", crate::agents::DOCUMENTS_SKILL),
+    ("kodosi-drawing", crate::agents::DRAWING_SKILL),
     ("kodosi-dosi", SKILL),
     ("kodosi-call-notes", crate::agents::MEETING_SKILL),
     (
@@ -184,9 +185,14 @@ pub(super) fn prepare(
         kodosi_os::fs::create_private_dir(&place)?;
         write_if_changed(&place.join("SKILL.md"), skill)?;
     }
-    let canvas_assets = folder.join("skills").join("kodosi-canvas").join("assets");
-    kodosi_os::fs::create_private_dir(&canvas_assets)?;
-    write_if_changed(&canvas_assets.join("page.html"), crate::agents::PAGE)?;
+    for (skill, name, body) in [
+        ("kodosi-canvas", "page.html", crate::agents::PAGE),
+        ("kodosi-drawing", "pencil.ts", crate::agents::PENCIL),
+    ] {
+        let assets = folder.join("skills").join(skill).join("assets");
+        kodosi_os::fs::create_private_dir(&assets)?;
+        write_if_changed(&assets.join(name), body)?;
+    }
 
     for (name, initial) in [
         ("watching.md", ""),

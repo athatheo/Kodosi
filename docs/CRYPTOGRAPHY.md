@@ -136,9 +136,10 @@ Messages, tasks, and repository links are encrypted by the author's device under
 key, authenticated with associated data binding the project and item ID, and signed. Deleting a
 message writes a new empty version from the author; any device that sees the deletion retains it.
 
-A person's notes are content of a project that only they belong to: one item for the list of
-pages, one per page, and one per week of days. Each item's ID is a hash of the project ID and the
-unit's name, so two devices that create the same unit while apart write the same item.
+A person's notes are content of a project that only they belong to. The list of pages, each
+page, each week, each attachment and each sealed ink block have separate encrypted items.
+Each item's ID is a hash of the project ID and the unit's name. Ink blocks have random names;
+the references and stroke order are inside the encrypted page or week.
 
 ### Session status
 Each session's agent type and reported state are sent to the backend unencrypted, accepted only

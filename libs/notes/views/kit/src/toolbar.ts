@@ -23,11 +23,15 @@ interface TopBarHooks {
   newNote(): void;
   toggleFormatBar(): void;
   toggleDrawMode(): void;
+  toolsAtBottom(): boolean | undefined;
+  moveTools(): void;
   attachFile(): void;
   togglePin(): void;
   togglePromptMode(): void;
   importMarkdown(): void;
   exportMarkdown(): void;
+  inkOnly(): boolean;
+  saveInk(): void;
   deleteNote(): void;
 }
 
@@ -56,23 +60,15 @@ export class EditorChrome {
   );
   private readonly backBtn = button("bar-btn back-btn mobile-only");
   private readonly backLabel = make("span", "", say("Notes"));
-  private readonly quickNewBtn = iconButton(
-    "bar-btn quick-new desktop-only",
-    "plus",
-    say("New note"),
-  );
+  private readonly quickNewBtn = iconButton("bar-btn desktop-only", "plus", say("New note"));
   private readonly stampBtn = button("stamp-btn");
-  private readonly formatBtn = iconButton(
-    "bar-btn format-toggle desktop-only",
-    "format",
-    say("Format"),
-  );
-  private readonly penBtn = iconButton("bar-btn pen-toggle desktop-only", "pen", say("Draw"));
-  private readonly attachBtn = iconButton("bar-btn desktop-only", "paperclip", say("Attach file"));
+  private readonly formatBtn = iconButton("bar-btn desktop-only", "format", say("Format"));
+  private readonly penBtn = iconButton("bar-btn desktop-only", "pen", say("Draw"));
+  private readonly attachBtn = iconButton("bar-btn desktop-only", "attach", say("Attach file"));
   private readonly shareBtn = button("bar-btn share-btn");
   private readonly moreBtn = iconButton("bar-btn", "more", say("More"));
-  private readonly mobileFmtBtn = iconButton("dock-btn", "format", say("Format"));
-  private readonly mobilePenBtn = iconButton("dock-btn", "pen", say("Draw"));
+  private readonly mobileFmtBtn: HTMLButtonElement;
+  private readonly mobilePenBtn: HTMLButtonElement;
 
   private readonly formatKeys = new Map<string, HTMLButtonElement>();
   private readonly hooks: TopBarHooks;
@@ -138,16 +134,14 @@ export class EditorChrome {
       btn.addEventListener("click", run);
       return btn;
     };
-    this.mobileFmtBtn.addEventListener("mousedown", (e) => e.preventDefault());
-    this.mobileFmtBtn.addEventListener("click", () => this.hooks.toggleFormatBar());
-    this.mobilePenBtn.addEventListener("mousedown", (e) => e.preventDefault());
-    this.mobilePenBtn.addEventListener("click", () => this.hooks.toggleDrawMode());
+    this.mobileFmtBtn = dockKey("format", say("Format"), hooks.toggleFormatBar);
+    this.mobilePenBtn = dockKey("pen", say("Draw"), hooks.toggleDrawMode);
     this.mobileDock.append(
       this.mobileFmtBtn,
       dockKey("checklist", say("Checklist"), () => onBlock("open")),
       dockKey("bullet", say("Bullet list"), () => onBlock("ul")),
       dockKey("table", say("Table"), () => onBlock("table")),
-      dockKey("paperclip", say("Attach file"), () => this.hooks.attachFile()),
+      dockKey("attach", say("Attach file"), () => this.hooks.attachFile()),
       this.mobilePenBtn,
     );
 
@@ -205,16 +199,39 @@ export class EditorChrome {
     sep();
     addIconKey("quote", "quote", say("Quote"), () => onBlock("quote"));
     addIconKey("table", "table", say("Table"), () => onBlock("table"));
-    addIconKey("code", "terminal", say("Code block"), () => onBlock("code"));
+    addIconKey("code", "codeBlock", say("Code block"), () => onBlock("code"));
     addIconKey("hr", "divider", say("Divider"), () => onBlock("hr"));
     sep();
     addIconKey("ink", "pen", say("Sketch"), () => onBlock("ink"));
-    addIconKey("file", "paperclip", say("Attach file"), () => onBlock("file"));
+    addIconKey("file", "attach", say("Attach file"), () => onBlock("file"));
   }
 
   setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarBtn.setAttribute("aria-expanded", String(!collapsed));
     this.quickNewBtn.hidden = !collapsed;
+  }
+
+  inlineHeading(heading: HTMLElement): void {
+    this.stampBtn.before(heading);
+  }
+
+  inlineToggle(toggle: HTMLButtonElement): void {
+    if (toggle.nextElementSibling !== this.formatBtn) this.formatBtn.before(toggle);
+  }
+
+  useFingerTool(): void {
+    for (const key of [this.penBtn, this.mobilePenBtn]) {
+      key.replaceChildren(icon("finger"));
+      label(key, say("Draw with finger"));
+    }
+  }
+
+  useKeyboard(enabled: boolean): void {
+    for (const key of [this.formatBtn, this.mobileFmtBtn]) {
+      key.replaceChildren(icon(enabled ? "keyboard" : "format"));
+      label(key, enabled ? say("Keyboard") : say("Format"));
+      key.setAttribute("aria-pressed", String(this.formatOpen));
+    }
   }
 
   setFormatOpen(open: boolean): void {
@@ -290,6 +307,16 @@ export class EditorChrome {
     };
 
     const items: HTMLElement[] = [];
+    const bottom = this.hooks.toolsAtBottom();
+    if (bottom !== undefined) {
+      items.push(
+        item(
+          bottom ? "toolsTop" : "toolsBottom",
+          bottom ? say("Move tools to top") : say("Move tools to bottom"),
+          this.hooks.moveTools,
+        ),
+      );
+    }
     if (!this.meta.isDay) {
       items.push(
         item("pin", this.meta.pinned ? say("Unpin note") : say("Pin note"), () =>
@@ -304,7 +331,9 @@ export class EditorChrome {
     }
     items.push(
       item("file", say("Import Markdown (.md)"), () => this.hooks.importMarkdown()),
-      item("download", say("Export Markdown (.md)"), () => this.hooks.exportMarkdown()),
+      this.hooks.inkOnly()
+        ? item("save", say("Save ink as PNG"), this.hooks.saveInk)
+        : item("save", say("Export Markdown (.md)"), this.hooks.exportMarkdown),
     );
     if (!this.meta.isDay) {
       items.push(
@@ -355,12 +384,12 @@ export class SelectionBubble {
     }
     const hostRect = container.getBoundingClientRect();
     this.root.hidden = false;
-    const width = this.root.offsetWidth || 210;
+    const width = this.root.offsetWidth;
     const left = Math.max(
       12,
       Math.min(hostRect.width - width - 12, rect.left - hostRect.left + rect.width / 2 - width / 2),
     );
-    const top = Math.max(8, rect.top - hostRect.top - 42);
+    const top = Math.max(8, rect.top - hostRect.top - this.root.offsetHeight - 6);
     this.root.style.left = `${left}px`;
     this.root.style.top = `${top}px`;
   }
@@ -386,10 +415,10 @@ const SLASH_ITEMS: readonly SlashItem[] = [
   { id: "open", icon: "checklist", title: () => say("Checklist"), keywords: "todo task check" },
   { id: "table", icon: "table", title: () => say("Table"), keywords: "table grid columns" },
   { id: "quote", icon: "quote", title: () => say("Quote"), keywords: "quote callout" },
-  { id: "code", icon: "terminal", title: () => say("Code block"), keywords: "code snippet block" },
+  { id: "code", icon: "codeBlock", title: () => say("Code block"), keywords: "code snippet block" },
   { id: "hr", icon: "divider", title: () => say("Divider"), keywords: "divider rule line hr" },
   { id: "ink", icon: "pen", title: () => say("Sketch"), keywords: "draw sketch pen ink" },
-  { id: "file", icon: "paperclip", title: () => say("Attach file"), keywords: "file image attach" },
+  { id: "file", icon: "attach", title: () => say("Attach file"), keywords: "file image attach" },
   {
     id: "timestamp",
     icon: "clock",

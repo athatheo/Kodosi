@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.Density
@@ -80,8 +81,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val system = LocalDensity.current
-            val density = remember(system, preferences.appTextIncrease) {
-                Density(system.density, system.fontScale * (1f + preferences.appTextIncrease / 100f))
+            val reader = epaper && EpaperMaker.device != null && LocalConfiguration.current.smallestScreenWidthDp >= 600
+            val density = remember(system, reader, preferences.appTextIncrease) {
+                val scale = if (reader) system.fontScale.coerceAtLeast(1f) else system.fontScale
+                Density(
+                    if (reader) system.density * 1.25f else system.density,
+                    scale * (1f + preferences.appTextIncrease / 100f)
+                )
             }
             CompositionLocalProvider(LocalEpaper provides epaper, LocalDensity provides density) {
                 KodosiTheme(dark) {

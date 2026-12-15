@@ -1,4 +1,5 @@
 #include "SessionFixture.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatImages.hpp"
 #include "presentation/ChatProse.hpp"
@@ -750,6 +751,25 @@ private slots:
         QTRY_COMPARE(given, 5);
         QVERIFY(passed->textureFactory() == nullptr);
         QVERIFY(left->textureFactory() == nullptr);
+    }
+
+    void aStandaloneMessageNeverTakesInkFromTheDraft()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        auto initial = QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object().value(QStringLiteral("snapshot")).toObject();
+        initial.insert(QStringLiteral("facts"), QJsonObject { { QStringLiteral("agent"), QStringLiteral("codex") } });
+        open.frame({ { QStringLiteral("snapshot"), initial } });
+        chat->write(QStringLiteral("Sketch"));
+        QVERIFY(chat->addInk(QString::fromLatin1(kodosi::pngBytes(shot()).toBase64())));
+        QTRY_COMPARE(chat->pictures().size(), 1);
+        QVERIFY(open.commands.of(QStringLiteral("chat.send")).isEmpty());
+        chat->sendAlone(QStringLiteral("Just words"), QStringLiteral("codex"), test::id(2), [](bool) {});
+        const auto sent = open.commands.of(QStringLiteral("chat.send"));
+        QCOMPARE(sent.size(), 1);
+        QVERIFY(!sent.first().contains(QStringLiteral("pictures")));
+        QCOMPARE(chat->pictures().size(), 1);
+        QCOMPARE(chat->draft(), QStringLiteral("Sketch"));
     }
 
     void aMessageTakesTheFilesOfTheDraftOnceTheRuntimeHasItAndAnAnswerToTheAgentLeavesThemThere()

@@ -6,9 +6,12 @@ import {
   type FileMeta,
   type Ink,
   type LeafState,
+  type LeafSummary,
   MOST_EDIT_BYTES,
   MOST_EDIT_PARTS,
   MOST_FRAME_BYTES,
+  MOST_VIEW_PART_BYTES,
+  MOST_VIEW_PARTS,
   type PageEntry,
   type Reach,
   type ToNotes,
@@ -90,6 +93,7 @@ interface Hooks {
   room(): void;
   held(): void;
   fileLoaded(id: string): void;
+  artwork(message: Extract<ToView, { type: "gallery" | "artwork" }>): void;
   searched(query: string, leaves: readonly string[]): void;
 }
 
@@ -219,12 +223,15 @@ export class Book {
   private seq = 0;
   private version = 0;
   private readonly leaves = new Map<string, { epoch: string; rev: number; body: Body }>();
+  private previews: Record<string, LeafSummary> = {};
   private readonly drafts = new Map<string, Draft>();
   private transfers = 0;
   private closing: ReturnType<typeof setTimeout> | undefined;
   private onSettled: (() => void) | undefined;
   private readonly failed = new Set<string>();
   private readonly weeks = new Map<string, boolean>();
+  private readonly deferred = new Set<string>();
+  private receiving: { id: number; total: number; parts: string[] } | undefined;
   private readonly fileCache = new Map<string, LoadedFile>();
   private fileCacheBytes = 0;
   private readonly locallyRemovedFiles = new Set<string>();
@@ -275,6 +282,7 @@ export class Book {
   }
 
   reopen(today: string): void {
+    this.receiving = undefined;
     this.requestedFiles.clear();
     this.requestedLeaves.clear();
     this.open(today);
@@ -298,6 +306,10 @@ export class Book {
         this.post({ type: "week", view: this.view, monday });
       }
     }
+    for (const leaf of this.requestedLeaves) {
+      pending = true;
+      this.post({ type: "getLeaf", view: this.view, leaf });
+    }
     if (!pending) {
       clearInterval(this.asking);
       this.asking = undefined;
@@ -306,6 +318,7 @@ export class Book {
 
   close(): void {
     clearInterval(this.asking);
+    this.asking = undefined;
     if (this.timestampFlush !== undefined) {
       clearTimeout(this.timestampFlush);
       this.timestampFlush = undefined;
@@ -369,21 +382,32 @@ export class Book {
     return this.drafts.get(leaf)?.body ?? this.leaves.get(leaf)?.body ?? BLANK;
   }
 
+  preview(leaf: string): LeafSummary | undefined {
+    if (this.drafts.has(leaf) || this.leaves.has(leaf)) return undefined;
+    return leaf.startsWith("day:")
+      ? this.days.find((entry) => entry.day === leaf.slice(4))
+      : this.previews[leaf];
+  }
+
   isLoaded(leaf: string): boolean {
     if (!this.ready) return false;
-    if (leaf.startsWith("day:")) return this.weeks.get(mondayOf(leaf.slice(4))) === true;
+    if (leaf.startsWith("day:")) {
+      if (!this.weeks.get(mondayOf(leaf.slice(4)))) return false;
+      if (!this.deferred.has(leaf)) return true;
+    }
     return this.leaves.has(leaf) || this.drafts.has(leaf);
   }
 
   has(leaf: string): boolean {
     if (!this.ready) return false;
-    if (leaf.startsWith("day:")) return this.weeks.get(mondayOf(leaf.slice(4))) === true;
-    if (this.leaves.has(leaf) || this.drafts.has(leaf)) return true;
-    const id = leaf.slice(5);
-    if (!this.pages.some((p) => p.id === id)) return false;
+    if (this.isLoaded(leaf)) return true;
+    if (leaf.startsWith("day:")) {
+      if (!this.weeks.get(mondayOf(leaf.slice(4)))) return false;
+    } else if (!this.pages.some((p) => p.id === leaf.slice(5))) return false;
     if (!this.requestedLeaves.has(leaf)) {
       this.requestedLeaves.add(leaf);
       this.post({ type: "getLeaf", view: this.view, leaf });
+      if (this.asking === undefined) this.startAsking();
     }
     return false;
   }
@@ -393,6 +417,7 @@ export class Book {
     if (!this.ready) return Promise.resolve(false);
     if (leaf.startsWith("day:")) {
       this.week(mondayOf(leaf.slice(4)));
+      this.has(leaf);
     } else if (!this.has(leaf) && !this.pages.some((p) => `page:${p.id}` === leaf)) {
       return Promise.resolve(false);
     }
@@ -588,6 +613,10 @@ export class Book {
     this.post({ type: "search", view: this.view, query });
   }
 
+  artwork(request: number, id?: string): void {
+    if (this.ready) this.post({ type: "artwork", view: this.view, request, ...(id && { id }) });
+  }
+
   edited(
     leaf: string,
     text: string,
@@ -619,7 +648,7 @@ export class Book {
       }
       if (!large) {
         next = change;
-      } else if (!splitFrame(probe, large)) {
+      } else if (!change.ink && !splitFrame(probe, large)) {
         this.hooks.full(leaf);
         return false;
       }
@@ -662,7 +691,10 @@ export class Book {
       fullRebased: false,
     });
     if (this.failed.delete(leaf)) this.hooks.unsaved(leaf);
-    if (!draft.flights.length) draft.save = afterTyping(draft.save, () => this.flush(leaf));
+    if (!draft.flights.length) {
+      if (next?.ink || (!next && !sameInks(basis.body.ink, ink))) this.flush(leaf);
+      else draft.save = afterTyping(draft.save, () => this.flush(leaf));
+    }
 
     if (leaf.startsWith("page:")) {
       const id = leaf.slice(5);
@@ -763,7 +795,7 @@ export class Book {
     for (const frame of frames) this.post(frame);
   }
 
-  private again(leaf: string): void {
+  again(leaf: string): void {
     const draft = this.drafts.get(leaf);
     if (!draft) return;
     if (draft.flights.length) {
@@ -822,6 +854,30 @@ export class Book {
   }
 
   take(message: ToView): void {
+    if (message.type === "part") {
+      const { id, index, total, part } = message;
+      const reply = index === 0 ? { id, total, parts: [] as string[] } : this.receiving;
+      this.receiving = undefined;
+      if (
+        !reply ||
+        reply.id !== id ||
+        reply.total !== total ||
+        total < 2 ||
+        total > MOST_VIEW_PARTS ||
+        index !== reply.parts.length ||
+        part.length > MOST_VIEW_PART_BYTES
+      )
+        return;
+      reply.parts.push(part);
+      if (reply.parts.length < total) {
+        this.receiving = reply;
+        return;
+      }
+      const complete = JSON.parse(reply.parts.join("")) as ToView;
+      if (complete.type !== "part") this.take(complete);
+      return;
+    }
+    this.receiving = undefined;
     if ("to" in message && message.to !== this.view) return;
     switch (message.type) {
       case "book": {
@@ -830,12 +886,14 @@ export class Book {
         this.pages = message.pages;
         this.categories = message.categories ?? [];
         this.days = message.days;
+        this.previews = message.previews ?? {};
         this.pagesRev = message.rev;
         const loaded = new Set(message.leaves.map((state) => state.leaf));
         for (const leaf of [...this.leaves.keys()]) {
           if (!this.drafts.has(leaf) && !loaded.has(leaf)) this.leaves.delete(leaf);
         }
         this.weeks.clear();
+        this.deferred.clear();
         if (message.week === this.thisWeek) this.weeks.set(this.thisWeek, true);
         this.ready = true;
         this.full = message.full;
@@ -850,9 +908,14 @@ export class Book {
         // The answer to `open` drops the weeks requested before, so only an answer that the view waits for counts.
         if (!this.ready || this.weeks.get(message.monday) !== false) break;
         this.weeks.set(message.monday, true);
+        for (const leaf of message.deferred) this.deferred.add(leaf);
         this.keep(message.leaves, true);
         for (const leaf of [...this.pendingLeafLoads.keys()]) {
-          if (leaf.startsWith("day:") && mondayOf(leaf.slice(4)) === message.monday) {
+          if (
+            leaf.startsWith("day:") &&
+            mondayOf(leaf.slice(4)) === message.monday &&
+            this.has(leaf)
+          ) {
             this.settleLeafWaiters(leaf, true);
           }
         }
@@ -903,6 +966,7 @@ export class Book {
         }
         break;
       }
+      case "full":
       case "rebase": {
         const { leaf, seq, epoch, rev, seen, body } = message;
         const draft = this.drafts.get(leaf);
@@ -915,32 +979,28 @@ export class Book {
         this.answered(leaf, draft);
         const from = draft.flights.find((f) => f.edit.seq === seen)?.body ?? draft.origin.body;
         this.leaves.set(leaf, { epoch, rev, body });
+        const refused = message.type === "full" && (!draft.pending || draft.fullRebased);
+        if (refused && sameInks(from.ink, draft.body.ink)) {
+          this.forget(leaf);
+          this.failed.delete(leaf);
+          this.settleSaveWaiters(leaf, draft.version, false);
+          this.hooks.changed(leaf);
+          this.hooks.full(leaf);
+          break;
+        }
         draft.origin = { epoch, base: rev, body: from, restore: changes(body, from) };
         draft.retrySeq = seq;
         draft.next = changes(from, draft.body);
         draft.pending = true;
         draft.flights.length = 0;
-        this.flush(leaf);
-        break;
-      }
-      case "full": {
-        const draft = this.drafts.get(message.leaf);
-        if (!draft || draft.flights.at(-1)?.edit.seq !== message.seq) break;
-        if (draft.pending && !draft.fullRebased) {
-          draft.fullRebased = true;
-          this.take({ ...message, type: "rebase" });
-          break;
+        if (message.type === "full") draft.fullRebased = true;
+        if (refused) {
+          this.failed.add(leaf);
+          this.settleSaveWaiters(leaf, draft.version, false);
+          this.hooks.unsaved(leaf);
+        } else {
+          this.flush(leaf);
         }
-        this.leaves.set(message.leaf, {
-          epoch: message.epoch,
-          rev: message.rev,
-          body: message.body,
-        });
-        this.forget(message.leaf);
-        this.failed.delete(message.leaf);
-        this.settleSaveWaiters(message.leaf, draft.version, false);
-        this.hooks.changed(message.leaf);
-        this.hooks.full(message.leaf);
         break;
       }
       case "missingFiles": {
@@ -1007,6 +1067,10 @@ export class Book {
         this.uncacheFile(message.id);
         this.requestedFiles.delete(message.id);
         this.hooks.fileLoaded(message.id);
+        break;
+      case "gallery":
+      case "artwork":
+        this.hooks.artwork(message);
         break;
       case "searchResult":
         this.hooks.searched(message.query, message.leaves);

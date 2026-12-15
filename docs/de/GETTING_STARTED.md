@@ -131,8 +131,8 @@ der Anmeldung zu deinem Konto. Deine Notizen öffnen sich auch ohne Verbindung u
 Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemeldet bist.
 
 - **Notizen** listet auf, was du schreibst. Klicke auf **Neue Notiz** oder drücke ⌘N (Strg+N unter
-  Linux und Windows) und schreib den Namen der Notiz in ihre erste Zeile. **Kategorie hinzufügen**
-  unter dem Namen ordnet die Notiz ein, das Menü neben **Neue Notiz** zeigt eine einzelne Kategorie,
+  Linux und Windows). Du kannst die Notiz sofort oder später benennen. **Kategorie hinzufügen**
+  ordnet die Notiz ein, das Menü neben **Neue Notiz** zeigt eine einzelne Kategorie,
   und die Lupe durchsucht alle deine Notizen. Im Menü **Mehr** einer Notiz hält **Notiz anheften**
   sie oben in der Liste, und **Notiz entfernen** entfernt sie.
 - **Kalender** hat für jeden Tag eine Seite. Schreib, wofür der Tag da ist, und darunter deine
@@ -148,6 +148,13 @@ Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemelde
   Dateien hinzu, die mit der Notiz synchronisiert werden; auf einem Computer wird eine größere Datei
   mit ihrem Namen und ihrem Ort auf diesem Computer eingefügt, und **Im Ordner zeigen** auf ihrer
   Karte zeigt sie dort.
+- Unter **KI-Agenten** in der Stiftleiste kannst du eine Notiz oder Auswahl senden oder **Um eine
+  Skizze bitten**. Füge alle Stiftstriche der Seite oder nur die mit dem Lasso ausgewählten hinzu.
+  Wähle Dosi oder einen deiner Agentenchats und prüfe den Entwurf vor dem Senden. Mit **Neue
+  Session…** startest du einen Agenten im Chat und wählst die Session dann hier aus. Beim Start
+  wird die Notiz nicht gesendet. Wähle eine Skizze oder ein Bild unter **KI-Agenten** aus, um es
+  separat einzufügen. **Skizze ersetzen** lässt deine Handschrift unverändert. Auf Bildern
+  entfernt der Radierer nur deine Striche.
 - **Teilen** sendet die Notiz oder den ausgewählten Text an Dosi oder an eine deiner Sessions mit
   einem Agent, die ihren Chat zeigt: Klicke auf einen Namen, um den Text in dessen Nachrichtenfeld
   zu setzen, oder auf den Pfeil daneben, um ihn sofort zu senden. **Teilen** kopiert die Notiz

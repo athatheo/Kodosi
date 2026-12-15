@@ -8,9 +8,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-private struct NotesSharePayload: Decodable {
+struct NotesSharePayload: Decodable {
     let text: String
     let immediate: Bool?
+    let ink: String?
+
+    var draftInk: Data? {
+        guard immediate == false, let ink, ink.utf8.count <= 4 * 1024 * 1024, ink.hasPrefix("iVBORw0KGgo") else { return nil }
+        return Data(base64Encoded: ink)
+    }
 }
 
 private struct NotesFilePayload: Decodable {
@@ -44,6 +50,7 @@ final class NotesPage {
     private enum Call {
         case deliver(String)
         case show
+        case cancelPen
         case hide
         case finish
         case reopen
@@ -67,6 +74,7 @@ final class NotesPage {
         close: desktop ? undefined : () => webkit.messageHandlers.close.postMessage(true),
         copy: (text) => webkit.messageHandlers.copy.postMessage(text),
         send: (targetId, payload) => webkit.messageHandlers.send.postMessage(JSON.stringify({ targetId, payload })),
+        newSession: canStart ? () => webkit.messageHandlers.newSession.postMessage(true) : undefined,
         share: (payload) => webkit.messageHandlers.share.postMessage(JSON.stringify(payload)),
         pickFile: desktop ? () => webkit.messageHandlers.pickFile.postMessage(true).then(JSON.parse) : undefined,
         readClipboardImage: desktop ? () => webkit.messageHandlers.readClipboardImage.postMessage(true).then(JSON.parse) : undefined,
@@ -157,6 +165,10 @@ final class NotesPage {
         }
     }
 
+    func cancelPen() {
+        if pause.watched { ask(.cancelPen) }
+    }
+
     func restyle(_ look: [String: String]) {
         guard look != self.look else { return }
         self.look = look
@@ -216,6 +228,8 @@ final class NotesPage {
             _ = try? await page.callJavaScript("notesHost.deliver(frame)", arguments: ["frame": frame], contentWorld: .page)
         case .show:
             _ = try? await page.callJavaScript("notesHost.show()", contentWorld: .page)
+        case .cancelPen:
+            _ = try? await page.callJavaScript("notesHost.pen.cancel()", contentWorld: .page)
         case .hide:
             _ = try? await page.callJavaScript("notesHost.hide()", contentWorld: .page)
         case .finish:
@@ -270,6 +284,7 @@ final class NotesPage {
                         "language": AppLanguage.current,
                         "scale": scale,
                         "desktop": Self.desktop,
+                        "canStart": messages.actions.newSession != nil,
                         "targetsJson": encodeJSON(currentTargets),
                     ],
                     contentWorld: .page,
@@ -297,7 +312,7 @@ final class NotesPage {
 
 @MainActor
 private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
-    static let names = ["notes", "finished", "ready", "close", "copy", "share", "saveFile", "openUrl"]
+    static let names = ["notes", "finished", "ready", "close", "copy", "newSession", "share", "saveFile", "openUrl"]
     static let requests = ["send", "pickFile", "readClipboardImage", "importMarkdown", "showFile"]
 
     var frame: (String) -> Void = { _ in }
@@ -328,6 +343,8 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
             ready()
         case "close":
             close()
+        case "newSession":
+            actions.newSession?()
         case "copy":
             if let text {
                 copy(text)
@@ -368,8 +385,14 @@ private final class NotesMessages: NSObject, WKScriptMessageHandler, WKScriptMes
                   let envelope = try? JSONDecoder().decode(NotesSendEnvelope.self, from: Data(text.utf8))
             else { return false }
             let words = envelope.payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty else { return false }
-            return await actions.send(envelope.targetId, words, envelope.payload.immediate == true)
+            guard !words.isEmpty, let immediate = envelope.payload.immediate else { return false }
+            var picture: ChatDraftPicture?
+            if envelope.payload.ink != nil {
+                guard let data = envelope.payload.draftInk, let ready = await ChatDraftPicture.ready(data),
+                      !stopped, finished == nil else { return false }
+                picture = ready
+            }
+            return await actions.send(envelope.targetId, words, immediate, picture)
         #if os(macOS)
             case "pickFile", "importMarkdown":
                 let markdown = message.name == "importMarkdown"

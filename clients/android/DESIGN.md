@@ -60,8 +60,13 @@ and ergonomics:
   screen behind the system bars) and a collapsible `Notes | Calendar` sidebar beside the writing
   canvas on tablets and wide windows. A pen's toolbox is a collapsible raised pill with Pen,
   Fineliner, Marker, Shapes, Eraser, Lasso, quick presets, and paper templates; on e-paper it sits
-  flat with high-contrast outlines and zero shadows or transitions. The strokes that the app draws
-  while the pen moves have the page's own outline.
+  flat with high-contrast outlines and zero shadows or transitions. E-paper tablets have larger
+  controls and text throughout the app, including dialogs. On a pen tablet the title and category
+  sit in the top bar, the presets show ink samples, and the sidebar opens over the paper without
+  resizing the handwriting. The keyboard key fills while the formatting bar takes the place of
+  the pen tools. Pen and Fineliner leave the live line on the BOOX panel. Marker refreshes the
+  highlighted area as soon as the page has blended it. Erasing refreshes the sweep and any marks
+  it removed.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

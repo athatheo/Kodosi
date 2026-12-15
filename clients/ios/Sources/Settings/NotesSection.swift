@@ -71,6 +71,7 @@ private struct NotesPresentation: ViewModifier {
         content
             .sheet(isPresented: inSheet) {
                 NotesHostView(inSheet: true)
+                    .presentationSizing(.page)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                     .kodosiSheet(fill: theme.colors.surface)
@@ -83,6 +84,8 @@ private struct NotesPresentation: ViewModifier {
 
 private struct NotesHostView: View {
     @Environment(AppModel.self) private var model
+    @State private var starting: NewSessionRequest?
+    @State private var startedChat: String?
     let inSheet: Bool
 
     var body: some View {
@@ -92,14 +95,32 @@ private struct NotesHostView: View {
                 model.sessions.entries,
                 dosiLine: model.dosiConnected ? model.dosiComputer?.name : nil,
                 dosiWorking: model.dosi.state == .working,
+                startedChat: startedChat,
             ),
             onSend: send,
+            onNewSession: startChat,
             onShare: NotesView.share,
             onOpenUrl: { url in UIApplication.shared.open(url) },
         )
+        .sheet(item: $starting) { request in
+            NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { startedChat = $0 }
+        }
+        .onChange(of: model.account.userId) {
+            starting = nil
+            startedChat = nil
+        }
     }
 
-    private func send(to targetId: String, text: String, immediate: Bool) async -> Bool {
+    private var startChat: (@MainActor () -> Void)? {
+        guard model.account.isReady else { return nil }
+        return {
+            guard model.account.isReady, model.notes.raised, starting == nil else { return }
+            starting = NewSessionRequest(chatOnly: true)
+        }
+    }
+
+    private func send(to targetId: String, text: String, immediate: Bool, picture: ChatDraftPicture?) async -> Bool {
+        guard model.account.isReady, model.notes.raised else { return false }
         if targetId == NotesTarget.dosi {
             guard model.dosiConnected, let computer = model.dosiComputer else { return false }
             if immediate {
@@ -111,6 +132,7 @@ private struct NotesHostView: View {
                     return false
                 }
             }
+            if let picture, !model.dosi.attachments.add(picture) { return false }
             model.dosi.ask(about: text)
             if inSheet {
                 model.notes.lower()
@@ -118,25 +140,14 @@ private struct NotesHostView: View {
             model.shareRoute = .dosi
             return true
         }
-        guard var session = NotesTarget.session(for: targetId, in: model.sessions.entries) else { return false }
-        if !session.isConnected {
-            try? await model.sessions.open(session.id)
-            let deadline = ContinuousClock.now + .seconds(8)
-            while ContinuousClock.now < deadline, model.sessions.session(session.id)?.isConnected != true {
-                do {
-                    try await Task.sleep(for: .milliseconds(50))
-                } catch {
-                    return false
-                }
-            }
-            guard let updated = NotesTarget.session(for: targetId, in: model.sessions.entries) else { return false }
-            session = updated
-        }
-        guard session.canControl else { return false }
+        guard let session = NotesTarget.session(for: targetId, in: model.sessions.entries, startedChat: startedChat),
+              session.canControl || !immediate
+        else { return false }
         let chat = model.sessions.canvas.chat(session.id)
         if immediate {
             return await chat.sendStandalone(text, promptFor: (session.agent.rawValue, session.incarnationId))
         }
+        if let picture, !chat.attachments.add(picture) { return false }
         chat.write(text)
         if inSheet {
             model.notes.lower()

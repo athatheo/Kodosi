@@ -460,9 +460,10 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     suspend fun run(command: String): String? =
         commands.request("session.create", fields("computer" to computer, "command" to command)).string("sessionId")
 
-    suspend fun start(directory: String?, prompt: String, project: String?): String? {
+    suspend fun start(directory: String?, prompt: String, project: String?, chatOnly: Boolean = false): String? {
         val current = state.value
         val agent = current.agents.firstOrNull { it.agent == current.agent }
+        if (chatOnly && agent?.chat != true) return null
         val pick = current.pick
         val account = agent?.accounts?.firstOrNull { it.name == pick?.account } ?: agent?.accounts?.firstOrNull()
         val model = pick?.model?.takeIf { value -> current.models.any { it.id == value } }
@@ -477,7 +478,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
                 pick?.permissions?.takeIf(it.permissions::contains) ?: it.defaultPermissions,
                 if (it.outputs.isEmpty()) null else pick?.output?.takeIf(it.outputs::contains) ?: it.defaultOutput,
                 it.fast && pick?.fast == true,
-                it.chat && pick?.chat == true
+                it.chat && (chatOnly || pick?.chat == true)
             ).fields()
         }
         val words = prompt.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
@@ -488,7 +489,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
                 "workingDir" to directory,
                 "projectId" to project,
                 "agent" to plan,
-                "prompt" to words.takeIf { agent != null && it.isNotEmpty() }
+                "prompt" to words.takeIf { !chatOnly && agent != null && it.isNotEmpty() }
             )
         ).string("sessionId")
     }

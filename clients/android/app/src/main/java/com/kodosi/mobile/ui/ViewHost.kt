@@ -6,6 +6,7 @@ import android.content.MutableContextWrapper
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -22,6 +23,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.kodosi.mobile.AppLanguage
+import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
@@ -63,10 +65,20 @@ internal abstract class ViewHost(
     private val start = "$ORIGIN/assets/$bundle/index.html"
     private val headers =
         listOfNotNull("Cache-Control" to "no-store", policy?.let { "Content-Security-Policy" to it }).toMap()
-    private val loader = WebViewAssetLoader.Builder().addPathHandler(
-        "/assets/",
-        WebViewAssetLoader.AssetsPathHandler(context)
-    ).build()
+    private val loader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/notes/fonts/") { file ->
+            val font = when (file) {
+                "Regular.otf" -> R.font.kodosi_nf_regular
+                "Medium.otf" -> R.font.kodosi_nf_medium
+                "SemiBold.otf" -> R.font.kodosi_nf_semibold
+                "Bold.otf" -> R.font.kodosi_nf_bold
+                "Heavy.otf" -> R.font.kodosi_nf_heavy
+                else -> return@addPathHandler null
+            }
+            WebResourceResponse("font/otf", null, context.resources.openRawResource(font))
+        }
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+        .build()
     var web by mutableStateOf(createWeb())
         private set
 
@@ -213,8 +225,8 @@ internal abstract class ViewHost(
         }
     }
 
-    protected fun call(member: String) {
-        if (ready && !closed) web.evaluateJavascript("${name}Host.$member", null)
+    protected fun call(member: String, result: ValueCallback<String>? = null) {
+        if (ready && !closed) web.evaluateJavascript("${name}Host.$member", result)
     }
 
     fun bind(context: Context) {
@@ -233,6 +245,7 @@ internal abstract class ViewHost(
             "lifted" to colors.lifted.hex(), "well" to colors.well.hex(), "ink" to colors.ink.hex(),
             "ink-soft" to colors.inkMuted.hex(), "ink-faint" to colors.inkFaint.hex(), "line" to colors.hairline.hex(),
             "accent" to colors.accentStrong.hex(), "scheme" to if (colors.isDark) "dark" else "light",
+            "typeface" to if (KodosiType.family == KodosiType.kodosi) "app" else "system",
             "motion" to if (reducedMotion) "reduce" else "full", "paper" to if (colors.paper) "on" else "off"
         )
         if (next != theme) call("restyle($next)")

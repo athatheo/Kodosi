@@ -749,6 +749,18 @@ bool SessionChat::pasteFiles()
     return mime != nullptr && addFilesOf(*mime);
 }
 
+bool SessionChat::addInk(const QString& encoded)
+{
+    if (sending() || preparing() || attached() >= KODOSI_MESSAGE_MAX_FILES)
+        return false;
+    const auto png = inkPicture(encoded);
+    if (png.isEmpty() || attachedBytes() + png.size() > KODOSI_MESSAGE_MAX_BYTES)
+        return false;
+    QMimeData image;
+    image.setData(QStringLiteral("image/png"), png);
+    return addFilesOf(image);
+}
+
 bool SessionChat::addFilesOf(const QMimeData& mime)
 {
     QList<QUrl> files;

@@ -120,14 +120,14 @@ internal object ChatAttachments {
     fun fits(attached: List<DraftAttachment>, added: DraftAttachment): Boolean =
         attached.size < MOST && attached.sumOf { it.bytes } + added.bytes <= MOST_BYTES
 
-    private suspend fun picture(context: Context, source: File, side: Int): DraftPicture {
+    suspend fun picture(context: Context, source: File, side: Int, name: String = source.name): DraftPicture {
         val file = AgentPictures.file(context)
         var made = false
         try {
             AgentPictures.ready(context, Uri.fromFile(source), file)
             return withContext(Dispatchers.IO) {
                 try {
-                    DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()), source.name)
+                    DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()), name)
                 } catch (_: IOException) {
                     AgentPictures.unreadable(context)
                 }

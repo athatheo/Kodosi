@@ -1,7 +1,7 @@
-import type { Ink } from "@notes/contract";
+import type { Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
-import { iconButton, soon, trackPointer } from "./dom";
-import { inDrawing, type Point, scaleOf } from "./ink";
+import { iconButton, make, soon, trackPointer } from "./dom";
+import { inDrawing, inkSheet, type Point, scaleOf } from "./ink";
 import { boundsOf, lassoed } from "./shapes";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -9,6 +9,8 @@ const FRAME_ROOM = 10;
 
 interface Hooks {
   moved(dx: number, dy: number): void;
+  duplicate(): void;
+  save(strokes: readonly Stroke[]): void;
   removed(): void;
 }
 
@@ -18,7 +20,7 @@ export function loop(
   ink: Ink,
   done: (chosen: number[]) => void,
 ): () => void {
-  const svg = element.querySelector("svg");
+  const svg = inkSheet(element);
   if (!svg) {
     done([]);
     return () => {};
@@ -62,18 +64,19 @@ export function loop(
 export class Chosen {
   private endDrag: (() => void) | undefined;
   private readonly frame = document.createElementNS(SVG, "rect");
-  private readonly remove = iconButton("unchoose", "trash", say("Remove"));
+  private readonly actions = make("div", "lasso-actions");
   private readonly paths: SVGPathElement[];
   private readonly svg: SVGSVGElement | null;
   private readonly element: HTMLElement;
 
   constructor(element: HTMLElement, ink: Ink, ids: ReadonlySet<number>, hooks: Hooks) {
     this.element = element;
-    this.svg = element.querySelector("svg");
-    this.paths = [...element.querySelectorAll<SVGPathElement>("path[data-stroke]")].filter((path) =>
-      ids.has(Number(path.dataset.stroke)),
-    );
-    const bounds = boundsOf(ink.strokes.filter((stroke) => ids.has(stroke.id)));
+    this.svg = inkSheet(element);
+    this.paths = [
+      ...(this.svg?.querySelectorAll<SVGPathElement>("path[data-stroke]") ?? []),
+    ].filter((path) => ids.has(Number(path.dataset.stroke)));
+    const selected = ink.strokes.filter((stroke) => ids.has(stroke.id));
+    const bounds = boundsOf(selected);
     if (!this.svg || !bounds || !this.paths.length) return;
     element.classList.add("choosing");
     for (const path of this.paths) path.classList.add("chosen");
@@ -89,31 +92,51 @@ export class Chosen {
       String(Math.round(bounds.bottom - bounds.top + 2 * FRAME_ROOM)),
     );
     this.svg.append(this.frame);
-    const { scale } = scaleOf(this.svg);
-    this.remove.style.left = `${(bounds.right + FRAME_ROOM) / scale}px`;
-    this.remove.style.top = `${(bounds.top - FRAME_ROOM) / scale}px`;
-    this.remove.addEventListener("click", () => hooks.removed());
-    element.append(this.remove);
+    this.actions.setAttribute("role", "toolbar");
+    this.actions.setAttribute("aria-label", say("Selection"));
+    this.actions.addEventListener("click", (event) => event.stopPropagation());
+    const duplicate = iconButton("tool", "copy", say("Duplicate"));
+    duplicate.addEventListener("click", hooks.duplicate);
+    const save = iconButton("tool", "save", say("Save ink as PNG"));
+    save.addEventListener("click", () => hooks.save(selected));
+    this.actions.append(duplicate, save);
+    const remove = iconButton("tool danger", "trash", say("Remove"));
+    remove.addEventListener("click", hooks.removed);
+    this.actions.append(remove);
+    element.append(this.actions);
+    const { scale, box } = scaleOf(this.svg);
+    const view = element.closest(".scroll")?.getBoundingClientRect();
+    const top = Math.max(0, (view?.top ?? box.top) - box.top);
+    const bottom = Math.min(element.clientHeight, (view?.bottom ?? box.bottom) - box.top);
+    const middle = (bounds.left + bounds.right) / (2 * scale);
+    const above = (bounds.top - FRAME_ROOM) / scale - this.actions.offsetHeight;
+    const below = (bounds.bottom + FRAME_ROOM) / scale;
+    this.actions.style.left = `${Math.max(0, Math.min(middle - this.actions.offsetWidth / 2, box.width - this.actions.offsetWidth))}px`;
+    this.actions.style.top = `${Math.max(top, Math.min(above >= top ? above : below, bottom - this.actions.offsetHeight))}px`;
     this.frame.addEventListener("pointerdown", (event) => this.drag(event, hooks));
   }
 
   holds(target: EventTarget | null): boolean {
-    return target === this.frame || this.removes(target);
+    return target === this.frame || this.controls(target);
   }
 
-  removes(target: EventTarget | null): boolean {
-    return target instanceof Node && this.remove.contains(target);
+  controls(target: EventTarget | null): boolean {
+    return target instanceof Node && this.actions.contains(target);
+  }
+
+  cancelDrag(): void {
+    this.endDrag?.();
   }
 
   clear(): void {
-    this.endDrag?.();
+    this.cancelDrag();
     this.element.classList.remove("choosing");
     for (const path of this.paths) {
       path.classList.remove("chosen");
       path.removeAttribute("transform");
     }
     this.frame.remove();
-    this.remove.remove();
+    this.actions.remove();
   }
 
   private drag(down: PointerEvent, hooks: Hooks): void {
@@ -133,7 +156,7 @@ export class Chosen {
     };
     const move = (event: PointerEvent) => {
       [dx, dy] = [(event.clientX - x) * scale, (event.clientY - y) * scale];
-      this.remove.hidden = true;
+      this.actions.hidden = true;
       waiting ??= soon(place);
     };
     const clear = () => {
@@ -141,7 +164,7 @@ export class Chosen {
       this.endDrag = undefined;
       for (const path of this.paths) path.removeAttribute("transform");
       this.frame.removeAttribute("transform");
-      this.remove.hidden = false;
+      this.actions.hidden = false;
     };
     this.endDrag = trackPointer(this.frame, down, move, clear, (up) => {
       if (!up) return;

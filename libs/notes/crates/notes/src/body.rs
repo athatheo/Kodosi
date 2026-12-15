@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::ink::Ink;
+use crate::ink::{Ink, PAGE};
 
 pub(crate) const OPEN: &str = "[ ] ";
 pub(crate) const DONE: &str = "[x] ";
@@ -39,6 +39,7 @@ impl Body {
                 before.ink.get(id).is_some_and(|old| {
                     ink.height <= old.height
                         && ink.paper == old.paper
+                        && (ink.sketch.is_none() || ink.sketch == old.sketch)
                         && subsequence(&old.strokes, &ink.strokes)
                 })
             })
@@ -70,16 +71,36 @@ impl Body {
     }
 
     pub(crate) fn tidy(&mut self) {
-        if !self.ink.is_empty() {
-            let shown: std::collections::BTreeSet<_> =
-                self.text.lines().filter_map(drawing).collect();
-            self.ink.retain(|id, _| shown.contains(id.as_str()));
-        }
         if !self.files.is_empty() {
             let shown: std::collections::BTreeSet<_> =
                 self.text.lines().filter_map(attachment).collect();
             self.files.retain(|id, _| shown.contains(id.as_str()));
         }
+        if !self.ink.is_empty() {
+            let shown: std::collections::BTreeSet<_> =
+                self.text.lines().filter_map(drawing).collect();
+            self.ink.retain(|id, ink| {
+                if id == PAGE {
+                    ink.paper.is_some() || !ink.strokes.is_empty()
+                } else if let Some(file) = id.strip_prefix("file:") {
+                    self.files.contains_key(file) && !ink.strokes.is_empty()
+                } else {
+                    shown.contains(id.as_str())
+                }
+            });
+        }
+    }
+
+    pub(crate) fn replace_text(&mut self, text: String) {
+        if let Some(ink) = self.ink.get_mut(PAGE) {
+            let rows = crate::diff::rows(&self.text, &text);
+            for stroke in &mut ink.strokes {
+                if let Some(row) = &mut stroke.row {
+                    *row = rows(*row);
+                }
+            }
+        }
+        self.text = text;
     }
 }
 

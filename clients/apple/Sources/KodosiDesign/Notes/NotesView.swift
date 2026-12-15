@@ -3,11 +3,13 @@
 #else
     import UIKit
 #endif
+import KodosiBridge
 import SwiftUI
 import WebKit
 
 struct NotesActions {
-    let send: @MainActor (String, String, Bool) async -> Bool
+    let send: @MainActor (String, String, Bool, ChatDraftPicture?) async -> Bool
+    let newSession: (@MainActor () -> Void)?
     let share: @MainActor (String) -> Void
     let openUrl: @MainActor (URL) -> Void
 }
@@ -17,6 +19,7 @@ public struct NotesView: View {
     @Environment(\.self) private var environment
     @Environment(\.onScreen) private var onScreen
     #if os(iOS)
+        @Environment(\.scenePhase) private var scenePhase
         @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
         @State private var document = ScrollPosition(edge: .top)
         @State private var resetTopScheduled = false
@@ -30,13 +33,14 @@ public struct NotesView: View {
     public init(
         notes: MyNotes,
         targets: [NotesTarget],
-        onSend: @escaping @MainActor (String, String, Bool) async -> Bool,
+        onSend: @escaping @MainActor (String, String, Bool, ChatDraftPicture?) async -> Bool,
+        onNewSession: (@MainActor () -> Void)?,
         onShare: @escaping @MainActor (String) -> Void,
         onOpenUrl: @escaping @MainActor (URL) -> Void,
     ) {
         self.notes = notes
         self.targets = targets
-        actions = NotesActions(send: onSend, share: onShare, openUrl: onOpenUrl)
+        actions = NotesActions(send: onSend, newSession: onNewSession, share: onShare, openUrl: onOpenUrl)
     }
 
     public var body: some View {
@@ -90,6 +94,11 @@ public struct NotesView: View {
         .onChange(of: look) { _, look in page?.restyle(look) }
         .onChange(of: scale) { _, scale in page?.rescale(scale) }
         .onChange(of: targets) { _, targets in page?.setTargets(targets) }
+        #if os(iOS)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .inactive { page?.cancelPen() }
+            }
+        #endif
     }
 
     private var ready: Bool {

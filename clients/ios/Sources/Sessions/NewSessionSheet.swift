@@ -176,10 +176,13 @@ struct NewSessionSheet: View {
     }
 
     private func programs(_ launcher: LauncherState, chosen: AgentInfo?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let programs = launcher.installed.filter { !draft.chatOnly || $0.chat }
+        return VStack(alignment: .leading, spacing: 10) {
             FlowLayout(spacing: 8) {
-                ProgramChoice(id: "shell", kind: .shell, selected: chosen == nil) { launcher.choose(.tab(nil)) }
-                ForEach(launcher.installed) { info in
+                if !draft.chatOnly {
+                    ProgramChoice(id: "shell", kind: .shell, selected: chosen == nil) { launcher.choose(.tab(nil)) }
+                }
+                ForEach(programs) { info in
                     ProgramChoice(id: info.agent, kind: info.kind, selected: chosen?.agent == info.agent) {
                         launcher.choose(.tab(info.agent))
                     }
@@ -196,6 +199,8 @@ struct NewSessionSheet: View {
                 Button("Try again") { Task { await load(launcher, again: true) } }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("terminals.new.retry")
+            } else if draft.chatOnly, launcher.catalog != nil, programs.isEmpty {
+                ErrorNote(message: String(localized: "No agents on this computer support Chat."))
             }
         }
     }
@@ -226,7 +231,7 @@ struct NewSessionSheet: View {
         if agent.fast {
             fastRow(agent, plan: plan, launcher: launcher)
         }
-        if agent.chat {
+        if agent.chat, !draft.chatOnly {
             viewRow(agent, plan: plan, launcher: launcher)
         }
         if agent.permissions.count > 1 {
@@ -384,7 +389,7 @@ struct NewSessionSheet: View {
     /// text field adds go under the keyboard.
     private func startBar(_ launcher: LauncherState, agent: AgentInfo?) -> some View {
         VStack(spacing: 12) {
-            if agent != nil {
+            if agent != nil, !draft.chatOnly {
                 FirstPrompt(prompt: $draft.prompt, typing: $typing)
                     .transition(.opacity)
             }
@@ -408,7 +413,8 @@ struct NewSessionSheet: View {
     }
 
     private func startTitle(_ agent: AgentInfo?) -> LocalizedStringKey {
-        agent.map { "Start \($0.kind.label)" } ?? "Open a terminal"
+        if draft.chatOnly, agent == nil { return "New session" }
+        return agent.map { "Start \($0.kind.label)" } ?? "Open a terminal"
     }
 
     private func start(_ launcher: LauncherState) {

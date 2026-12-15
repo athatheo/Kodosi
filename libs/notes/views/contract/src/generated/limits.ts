@@ -7,3 +7,5 @@ export const MOST_FILE_BYTES = 22528;
 export const MOST_FRAME_BYTES = 262144;
 export const MOST_NAME_CHARS = 80;
 export const MOST_PAGES = 128;
+export const MOST_VIEW_PART_BYTES = 1048576;
+export const MOST_VIEW_PARTS = 256;

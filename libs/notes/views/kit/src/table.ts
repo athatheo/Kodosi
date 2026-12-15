@@ -1,5 +1,5 @@
 import { say } from "@notes/words";
-import { button, composingKey, icon, label, make } from "./dom";
+import { composingKey, iconButton, make } from "./dom";
 
 export interface TableModel {
   headers: string[];
@@ -194,9 +194,8 @@ export function renderTableBlock(
 
   if (editable) {
     const actions = make("div", "table-actions");
-    const addRow = button("table-btn");
-    addRow.append(icon("plus"), make("span", "", say("Row")));
-    label(addRow, say("Add row"));
+    const addRow = iconButton("table-btn", "plus", say("Add row"));
+    addRow.append(say("Row"));
     addRow.addEventListener("click", () => {
       model.rows.push(Array.from({ length: model.headers.length }, () => ""));
       emit();
@@ -204,9 +203,8 @@ export function renderTableBlock(
       focusCell(model.rows.length - 1, 0);
     });
 
-    const addCol = button("table-btn");
-    addCol.append(icon("plus"), make("span", "", say("Column")));
-    label(addCol, say("Add column"));
+    const addCol = iconButton("table-btn", "plus", say("Add column"));
+    addCol.append(say("Column"));
     addCol.addEventListener("click", () => {
       model.headers.push("");
       for (const row of model.rows) row.push("");
@@ -215,9 +213,8 @@ export function renderTableBlock(
       focusCell(-1, model.headers.length - 1);
     });
 
-    const delRow = button("table-btn subtle");
-    delRow.textContent = "− " + say("Row");
-    label(delRow, say("Remove last row"));
+    const delRow = iconButton("table-btn subtle", "divider", say("Remove last row"));
+    delRow.append(say("Row"));
     delRow.addEventListener("click", () => {
       if (model.rows.length > 1) {
         model.rows.pop();
@@ -226,9 +223,8 @@ export function renderTableBlock(
       }
     });
 
-    const delCol = button("table-btn subtle");
-    delCol.textContent = "− " + say("Column");
-    label(delCol, say("Remove last column"));
+    const delCol = iconButton("table-btn subtle", "divider", say("Remove last column"));
+    delCol.append(say("Column"));
     delCol.addEventListener("click", () => {
       if (model.headers.length > 1) {
         model.headers.pop();
@@ -238,9 +234,7 @@ export function renderTableBlock(
       }
     });
 
-    const removeBtn = button("table-btn danger");
-    removeBtn.append(icon("trash"));
-    label(removeBtn, say("Remove table"));
+    const removeBtn = iconButton("table-btn danger", "trash", say("Remove table"));
     removeBtn.addEventListener("click", () => hooks.onRemove());
 
     actions.append(addRow, addCol, delRow, delCol, removeBtn);

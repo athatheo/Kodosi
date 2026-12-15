@@ -131,8 +131,8 @@ compte à la connexion. Vos notes s'ouvrent aussi sans connexion réseau et apr�
 elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes connecté.
 
 - **Notes** affiche ce que vous écrivez. Cliquez sur **Nouvelle note**, ou appuyez sur ⌘N (Ctrl+N
-  sous Linux et Windows), et écrivez le nom de la note sur sa première ligne. **Ajouter une
-  catégorie**, sous le nom, classe la note, le menu à côté de **Nouvelle note** affiche une seule
+  sous Linux et Windows). Vous pouvez nommer la note maintenant ou plus tard. **Ajouter une
+  catégorie** classe la note, le menu à côté de **Nouvelle note** affiche une seule
   catégorie, et la loupe cherche dans toutes vos notes. Dans le menu **Plus** d'une note, **Épingler
   la note** la garde en haut de la liste et **Supprimer la note** la supprime.
 - **Calendrier** contient une page par jour. Écrivez à quoi sert la journée et vos tâches en
@@ -149,6 +149,13 @@ elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes 
   images et de petits fichiers qui se synchronisent avec la note ; sur un ordinateur, un fichier
   plus volumineux est ajouté avec son nom et son emplacement sur cet ordinateur, et **Afficher dans
   le dossier** sur sa carte l'y affiche.
+- Dans la barre du stylet, **Agents IA** permet d'envoyer une note ou une sélection, ou de
+  **Demander un croquis**. Vous pouvez joindre tous les traits de la page ou ceux sélectionnés au
+  lasso. Choisissez Dosi ou une discussion avec un de vos agents et relisez le brouillon avant
+  l'envoi. **Nouvelle session…** permet de lancer un agent en mode Chat, puis de choisir cette
+  session ici. Le lancement n'envoie pas la note. Dans **Agents IA**, sélectionnez un croquis ou
+  une image pour l'insérer séparément. **Remplacer le croquis** conserve vos annotations
+  manuscrites. Sur les images, la gomme n'efface que vos traits.
 - **Partager** envoie la note, ou le texte que vous avez sélectionné, à Dosi ou à l'une de vos
   sessions avec un agent qui affiche son chat : cliquez sur un nom pour placer le texte dans son
   champ de message, ou sur la flèche à côté pour l'envoyer tout de suite. **Partager** copie aussi

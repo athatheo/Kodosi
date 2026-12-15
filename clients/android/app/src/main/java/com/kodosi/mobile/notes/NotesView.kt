@@ -5,11 +5,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.InputDevice
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,9 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,12 +34,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -48,12 +48,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.AppModel
-import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.AccountState
+import com.kodosi.mobile.chat.ChatAttachments
+import com.kodosi.mobile.chat.DraftPicture
+import com.kodosi.mobile.chat.DraftThumbnailSide
 import com.kodosi.mobile.dosi.DosiState
 import com.kodosi.mobile.dosi.computer
+import com.kodosi.mobile.reachOnyx
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.RuntimeJson
@@ -62,31 +67,34 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.string
+import com.kodosi.mobile.sessions.NewSessionRequest
+import com.kodosi.mobile.sessions.NewSessionSheet
 import com.kodosi.mobile.sessions.ProgramStatus
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.SessionFace
+import com.kodosi.mobile.sessions.labelResource
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
-import com.kodosi.mobile.ui.IconTile
-import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
-import com.kodosi.mobile.ui.SwitchRow
-import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.ViewReply
 import com.kodosi.mobile.ui.launchExternal
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -107,52 +115,53 @@ fun NotesKey(open: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun FastPenSwitch(preferences: AppPreferences, enabled: Boolean) {
-    SwitchRow(
-        stringResource(R.string.boox_fast_pen),
-        enabled,
-        { on -> preferences.update { it.copy(booxFastPen = on) } },
-        leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
-        subtitle = stringResource(R.string.boox_fast_pen_description)
-    )
-}
-
-@Composable
-fun NotesScreen(model: AppModel, lower: () -> Unit) {
+fun NotesScreen(model: AppModel, openDraft: ((String?) -> Unit)? = null, lower: () -> Unit) {
     val title = stringResource(R.string.notes)
     val colors = KodosiTheme.colors
-    Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding().semantics { paneTitle = title }) {
-        NotesView(model, lower)
-    }
-}
-
-@Composable
-private fun NotesView(model: AppModel, lower: () -> Unit) {
     val notebook by model.notes.notebook.collectAsStateWithLifecycle()
-    key(notebook) {
-        remember { model.notes.open() }?.let { NotesPageView(model, it, lower) }
+    Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding().semantics { paneTitle = title }) {
+        key(notebook) {
+            remember { model.notes.open() }?.let { NotesPageView(model, it, openDraft, lower) }
+        }
     }
 }
 
 @Composable
-private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
+private fun NotesPageView(model: AppModel, page: NotesPage, openDraft: ((String?) -> Unit)?, lower: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = KodosiTheme.colors
     val still = reducedMotion()
     val paper = colors.paper
-    val textScale = LocalDensity.current.fontScale
-    var penSettings by rememberSaveable { mutableStateOf(false) }
-    val preferences by model.preferences.state.collectAsStateWithLifecycle()
+    val displayDensity = LocalResources.current.displayMetrics.density
+    val textScale = with(LocalDensity.current) { fontScale * (density / displayDensity) }
     val sessionsState by model.sessions.state.collectAsStateWithLifecycle()
     val dosiState by model.dosi.state.collectAsStateWithLifecycle()
     val accountState by model.account.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
+    val open by rememberUpdatedState(openDraft)
+    val side by rememberUpdatedState(with(LocalDensity.current) { DraftThumbnailSide.roundToPx() })
     val links by rememberUpdatedState(LocalLinkOpener.current)
     val invalidLink by rememberUpdatedState(stringResource(R.string.invalid_link))
+    var starting by remember(page, accountState.userId) { mutableStateOf(false) }
+    var startedChat by remember(page, accountState.userId) { mutableStateOf<String?>(null) }
+    if (starting && openDraft != null && accountState.isReady) {
+        NewSessionSheet(model, NewSessionRequest(chatOnly = true), dismiss = { starting = false }) {
+            startedChat = it
+        }
+    }
 
-    val targetsJson = remember(sessionsState.sessions, dosiState.snapshot, dosiState.device, accountState) {
-        buildTargetsJson(sessionsState.sessions, dosiState.busy, dosiState.notesComputer(accountState) != null)
+    val computer = dosiState.notesComputer(accountState)
+    val targetsJson = remember(
+        openDraft != null,
+        accountState.isReady,
+        startedChat,
+        sessionsState.sessions,
+        dosiState.busy,
+        computer
+    ) {
+        if (openDraft == null || !accountState.isReady) return@remember "[]"
+        buildTargetsJson(context, sessionsState.sessions, dosiState.busy, computer?.name, startedChat)
     }
 
     val picker = remember(page) { NotesPicker<FileRequest>() }
@@ -181,10 +190,12 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
     DisposableEffect(page) {
         page.bind(context)
         page.lower = { lowering() }
-        page.onPenSettings = { penSettings = true }
-        page.onSend = { reply, targetId, text, immediate ->
+        if (openDraft != null) page.onNewSession = { starting = true }
+        page.onSend = { reply, targetId, payload ->
             scope.launch {
-                val ok = sendToTarget(model, targetId, text, immediate) { lowering() }
+                val route = open
+                val ok = route != null && page.shown &&
+                    sendFromNotes(model, context, side, targetId, payload, startedChat, route)
                 reply.send(ok.toString())
             }
         }
@@ -217,20 +228,7 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
         page.show()
         onStopOrDispose { page.hide() }
     }
-    if (penSettings && page.stylus && BooxPen.available) {
-        KodosiDialog(
-            onDismissRequest = { penSettings = false },
-            title = { Text(stringResource(R.string.notes)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    FastPenSwitch(model.preferences, preferences.booxFastPen)
-                }
-            },
-            confirmButton = {
-                KodosiTextButton(onClick = { penSettings = false }) { Text(stringResource(R.string.close)) }
-            }
-        )
-    }
+    BackHandler(page.hasOverlay) { page.dismiss() }
     if (page.stopped || page.problem != null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
@@ -250,7 +248,6 @@ private fun NotesPageView(model: AppModel, page: NotesPage, lower: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 update = {
                     page.paper = paper
-                    page.booxFastPen = preferences.booxFastPen
                     page.textScale = textScale
                     page.restyle(colors, still)
                 }
@@ -267,81 +264,130 @@ private fun DosiState.notesComputer(account: AccountState) = if (connected &&
     null
 }
 
-private fun RuntimeSession.notesTarget(): String? {
-    if (!canControl || !isOwner || hidden || dosi || !agent.isAgent || face == null || shownFace != SessionFace.CHAT) {
-        return null
-    }
+private fun RuntimeSession.notesTarget(startedChat: String?): String? {
+    if (!isOwner || hidden || dosi || !agent.isAgent || !canOpen || status != RuntimeSession.Status.RUNNING) return null
+    // Only a chat started here may be offered before its first live face arrives.
+    val fresh = id == startedChat && !isConnected && face == null
+    if (!fresh && (face == null || shownFace != SessionFace.CHAT)) return null
     return "chat:$id:$incarnationId:${agent.name.lowercase()}"
 }
 
-private fun buildTargetsJson(sessions: List<RuntimeSession>, dosiBusy: Boolean, dosiAvailable: Boolean): String {
+private fun buildTargetsJson(
+    context: Context,
+    sessions: List<RuntimeSession>,
+    dosiBusy: Boolean,
+    computer: String?,
+    startedChat: String?
+): String {
     val entries = buildList {
-        if (dosiAvailable) {
+        if (computer != null) {
             add(
                 fields(
                     "id" to "dosi",
                     "name" to "Dosi",
+                    "subtitle" to computer,
                     "kind" to "dosi",
                     "state" to if (dosiBusy) "working" else "idle"
                 )
             )
         }
         for (session in sessions) {
-            val token = session.notesTarget() ?: continue
+            val token = session.notesTarget(startedChat) ?: continue
             val parts = listOfNotNull(
-                session.program?.takeIf { it.isNotBlank() },
-                session.hostName?.takeIf { it.isNotBlank() }
+                context.getString(session.agent.labelResource),
+                session.hostName?.takeIf { it.isNotBlank() } ?: session.workingDir
             )
-            val subtitle = parts.joinToString(" · ").ifEmpty { session.workingDir.orEmpty() }
             val state = when {
                 session.isWorking -> "working"
                 session.needsUser -> "waiting"
                 session.waitState == ProgramStatus.State.DONE -> "done"
                 else -> "idle"
             }
-            add(
-                fields(
-                    "id" to token,
-                    "name" to session.name,
-                    "subtitle" to subtitle,
-                    "kind" to "session",
-                    "state" to state
-                )
+            val target = fields(
+                "id" to token,
+                "name" to session.name,
+                "subtitle" to parts.joinToString(" · "),
+                "kind" to "session",
+                "draftOnly" to !session.canControl,
+                "state" to state
             )
+            if (session.id == startedChat) add(0, target) else add(target)
         }
     }
     return JsonArray(entries).toString()
 }
 
-private suspend fun sendToTarget(
-    model: AppModel,
-    targetId: String,
-    text: String,
-    immediate: Boolean,
-    lower: () -> Unit
-): Boolean {
-    val clean = text.trim()
-    if (clean.isEmpty()) return false
-    if (targetId == "dosi") {
-        val computer = model.dosi.state.value.notesComputer(model.account.state.value) ?: return false
-        if (immediate) {
-            var ok = false
-            model.runAction {
-                model.dosi.send(clean, computer)
-                ok = true
-            }
-            return ok
+private suspend fun prepareInk(context: Context, ink: String, side: Int): DraftPicture? {
+    if (ink.length > 4 * 1024 * 1024 || !ink.startsWith("iVBORw0KGgo")) return null
+    val source = AgentPictures.file(context)
+    return try {
+        withContext(Dispatchers.IO) {
+            SentFiles.keep(context)
+            source.writeBytes(Base64.decode(ink, Base64.NO_WRAP))
         }
-        model.dosi.ask(clean)
-        lower()
-        return true
+        ChatAttachments.picture(context, source, side, "ink.png")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    } finally {
+        withContext(NonCancellable + Dispatchers.IO) { source.delete() }
     }
-    val session = model.sessions.state.value.sessions.firstOrNull { it.notesTarget() == targetId } ?: return false
-    val chat = model.canvas.chat(session.id)
-    if (immediate) return chat.sendStandalone(clean, session.agent.name.lowercase() to session.incarnationId)
-    chat.write(clean)
-    lower()
-    return true
+}
+
+internal suspend fun sendFromNotes(
+    model: AppModel,
+    context: Context,
+    side: Int,
+    targetId: String,
+    payload: JsonObject,
+    startedChat: String? = null,
+    openDraft: (String?) -> Unit
+): Boolean {
+    val clean = payload.string("text")?.trim().orEmpty()
+    val immediate = payload.flag("immediate")
+    val account = model.account.state.value.userId ?: return false
+    if (clean.isEmpty()) return false
+    val picture = if ("ink" in payload) {
+        if (payload["immediate"] != JsonPrimitive(false)) return false
+        prepareInk(context, payload.string("ink") ?: return false, side) ?: return false
+    } else {
+        null
+    }
+    var kept = false
+    try {
+        currentCoroutineContext().ensureActive()
+        val current = model.account.state.value
+        if (!current.isReady || current.userId != account) return false
+        if (targetId == "dosi") {
+            val computer = model.dosi.state.value.notesComputer(current) ?: return false
+            if (immediate) {
+                var ok = false
+                model.runAction {
+                    model.dosi.send(clean, computer)
+                    ok = true
+                }
+                return ok
+            }
+            if (picture != null && !model.dosi.draft.attachments.add(picture)) return false
+            kept = true
+            model.dosi.ask(clean)
+            openDraft(null)
+            return true
+        }
+        val session = model.sessions.state.value.sessions.firstOrNull { it.notesTarget(startedChat) == targetId }
+            ?: return false
+        if (!session.canControl && payload["immediate"] != JsonPrimitive(false)) return false
+        val chat = model.canvas.chat(session.id)
+        if (immediate) return chat.sendStandalone(clean, session.agent.name.lowercase() to session.incarnationId)
+        if (picture != null && !chat.attachments.add(picture)) return false
+        kept = true
+        chat.write(clean)
+        openDraft(session.id)
+        return true
+    } finally {
+        if (!kept) picture?.discard()
+    }
 }
 
 private fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
@@ -520,36 +566,34 @@ internal class NotesPage(
     private val gone: (NotesPage) -> Unit
 ) : ViewHost(context, scope, name = "notes", bundle = "notes", zoom = 100) {
     var lower: () -> Unit = {}
-    var onPenSettings: () -> Unit = {}
-    var onSend: (ViewReply, String, String, Boolean) -> Unit = { reply, _, _, _ -> reply.send("false") }
+    var onNewSession: (() -> Unit)? = null
+    var onSend: (ViewReply, String, JsonObject) -> Unit = { reply, _, _ -> reply.send("false") }
     var onShare: (String) -> Unit = {}
     var onOpenUrl: (String) -> Unit = {}
     var onPickFile: (Boolean, ViewReply) -> Unit = { _, reply -> reply.send("[]") }
     var onSaveFile: (String, ByteArray) -> Unit = { _, _ -> }
 
-    private var shown = false
+    var shown = false
+        private set
+    var hasOverlay by mutableStateOf(false)
+        private set
     private var leaving: Job? = null
     private var targetsJson: String = "[]"
     private var stroke = 0
 
-    // A late drawn message may reach a new layer after rotation.
+    // A visual state callback can outlive the layer that requested it.
     fun nextStroke(): Int = ++stroke
 
     val stylus = InputDevice.getDeviceIds().any {
         InputDevice.getDevice(it)?.supportsSource(InputDevice.SOURCE_STYLUS) ==
             true
     }
+    val onyx = stylus && reachOnyx()
     var paper = false
         set(value) {
             if (field == value) return
             field = value
             layer?.updatePrediction()
-        }
-    var booxFastPen = false
-        set(value) {
-            if (field == value) return
-            field = value
-            if (!value) layer?.stopFastPen()
         }
     var textScale = context.resources.configuration.fontScale
         set(value) {
@@ -566,22 +610,17 @@ internal class NotesPage(
         "scale: $textScale",
         "targets: $targetsJson",
         """close: () => tell("close")""",
+        """overlay: open => tell("overlay", open)""",
         """copy: text => tell("copy", text)""",
         """send: (targetId, payload) => ask("send", {targetId, payload})""",
+        """newSession: () => tell("newSession")""".takeIf { onNewSession != null },
         """share: payload => tell("share", JSON.stringify(payload))""",
         """openUrl: url => tell("openUrl", url)""",
         """pickFile: () => ask("pickFile")""",
         """readClipboardImage: () => ask("readClipboardImage")""",
         """importMarkdown: () => ask("importMarkdown")""",
         """saveFile: file => tell("saveFile", JSON.stringify(file))""",
-        if (stylus && BooxPen.available) {
-            val label = JsonPrimitive(context.getString(R.string.boox_fast_pen))
-            """penSettings: { label: $label, open: () => tell("penSettings") }"""
-        } else {
-            null
-        },
-        """ink: state => tell("ink", state)""".takeIf { stylus },
-        """drawn: stroke => tell("drawn", stroke)""".takeIf { stylus }
+        """ink: { penFirst: $onyx, update: state => tell("ink", state) }""".takeIf { stylus }
     ).joinToString()
 
     override fun receive(message: JsonObject) {
@@ -590,7 +629,9 @@ internal class NotesPage(
 
             "close" -> lower()
 
-            "penSettings" -> if (shown && stylus && BooxPen.available) onPenSettings()
+            "newSession" -> if (shown) onNewSession?.invoke()
+
+            "overlay" -> hasOverlay = shown && message.flag("data")
 
             "copy" -> message.string("data")?.let(::copy)
 
@@ -614,8 +655,6 @@ internal class NotesPage(
                 ink = if (shown) message.string("data")?.let(InkState::of) else null
                 layer?.inked()
             }
-
-            "drawn" -> message.number("data")?.let { layer?.dry(it.toInt()) }
         }
     }
 
@@ -624,7 +663,12 @@ internal class NotesPage(
         layer?.inked()
     }
 
-    override fun unloaded() = clearInk()
+    override fun unloaded() {
+        hasOverlay = false
+        clearInk()
+    }
+
+    fun dismiss() = call("dismiss()")
 
     fun setTargets(json: String) {
         if (json == targetsJson) return
@@ -639,8 +683,7 @@ internal class NotesPage(
                 val obj = message["data"] as? JsonObject ?: return reply.send("false")
                 val targetId = obj.string("targetId") ?: return reply.send("false")
                 val payload = obj["payload"] as? JsonObject ?: return reply.send("false")
-                val text = payload.string("text") ?: return reply.send("false")
-                onSend(reply, targetId, text, payload.flag("immediate"))
+                onSend(reply, targetId, payload)
             }
 
             "pickFile" -> onPickFile(false, reply)
@@ -670,9 +713,17 @@ internal class NotesPage(
 
     fun penDown(x: Float, y: Float) = call("pen.down($x, $y)")
 
-    fun penUp(number: Int, points: List<PenPoint>, straight: Boolean, scale: Float) {
-        val flat = strokeSamples(points, scale)
-        call("pen.up($number, [$flat], $straight)")
+    fun penUp(number: Int, flat: String, straight: Boolean, erasing: Boolean, panel: Rect?) {
+        val target = layer
+        call("pen.up([$flat], $straight, $erasing)") { result ->
+            if (target == null || layer !== target) return@call
+            val erased = if (result?.startsWith("[") == true) {
+                InkState.rect(RuntimeJson.parseToJsonElement(result))
+            } else {
+                null
+            }
+            target.applied(number, panel, result == "true", erased)
+        }
     }
 
     fun penCancel() = call("pen.cancel()")
@@ -691,13 +742,14 @@ internal class NotesPage(
     fun show() {
         if (shown) return
         shown = true
+        layer?.inked()
         call("show()")
     }
 
     fun hide() {
         if (!shown) return
         shown = false
-        clearInk()
+        unloaded()
         call("hide()")
     }
 
@@ -708,8 +760,8 @@ internal class NotesPage(
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
-        onPenSettings = {}
-        onSend = { reply, _, _, _ -> reply.send("false") }
+        onNewSession = null
+        onSend = { reply, _, _ -> reply.send("false") }
         onShare = {}
         onOpenUrl = {}
         onPickFile = { _, reply -> reply.send("[]") }
@@ -744,33 +796,49 @@ internal class NotesPage(
     }
 }
 
+internal enum class InkTool { PEN, FINELINER, MARKER, LINE, ERASER, WEB }
+
 internal class InkState(
     val areas: List<RectF>,
     val holes: List<RectF>,
     val scale: Float,
     val unit: Double,
     val width: Double,
-    val color: Int
+    val color: Int,
+    val tool: InkTool
 ) {
+    val pixels = (width * unit * scale).toFloat()
+    val androidInk = tool != InkTool.ERASER && tool != InkTool.WEB
+
     companion object {
         fun of(json: String): InkState? {
             val state = runCatching { RuntimeJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return null
             val areas = rects(state["areas"]).takeIf { it.isNotEmpty() } ?: return null
-            val color = state.string("color")?.removePrefix("#")?.toIntOrNull(16) ?: return null
             return InkState(
                 areas = areas,
                 holes = rects(state["holes"]),
                 scale = state.decimal("scale")?.toFloat()?.takeIf { it > 0 } ?: return null,
                 unit = state.decimal("unit")?.takeIf { it > 0 } ?: return null,
                 width = state.decimal("width")?.takeIf { it > 0 } ?: return null,
-                color = (0xFF shl 24) or (color and 0xFFFFFF)
+                color = state.number("color")?.toInt() ?: return null,
+                tool = when (state.string("tool")) {
+                    "pen" -> InkTool.PEN
+                    "fineliner" -> InkTool.FINELINER
+                    "marker" -> InkTool.MARKER
+                    "line" -> InkTool.LINE
+                    "eraser" -> InkTool.ERASER
+                    else -> InkTool.WEB
+                }
             )
         }
 
-        private fun rects(element: JsonElement?) = (element as? JsonArray).orEmpty().mapNotNull { rect ->
-            val (left, top, width, height) = (rect as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.floatOrNull }
-                ?.takeIf { it.size == 4 } ?: return@mapNotNull null
-            RectF(left, top, left + width, top + height)
+        private fun rects(element: JsonElement?) = (element as? JsonArray).orEmpty().mapNotNull(::rect)
+
+        fun rect(element: JsonElement?): RectF? {
+            val (left, top, width, height) = (element as? JsonArray)?.takeIf { it.size == 4 }?.map {
+                (it as? JsonPrimitive)?.floatOrNull?.takeIf(Float::isFinite) ?: return null
+            } ?: return null
+            return RectF(left, top, left + width, top + height)
         }
     }
 }

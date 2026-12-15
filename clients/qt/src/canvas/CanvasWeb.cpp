@@ -129,10 +129,15 @@ public:
 
     void requestStarted(QWebEngineUrlRequestJob* job) override
     {
-        const auto path = QDir::cleanPath(m_root.filePath(job->requestUrl().path().mid(1)));
-        auto* file = new QFile(path, job);
-        if (job->requestMethod() != QByteArrayLiteral("GET") || !path.startsWith(m_root.path() + u'/')
-            || !file->open(QIODevice::ReadOnly)) {
+        const auto url = job->requestUrl();
+        const auto path = QDir::cleanPath(m_root.filePath(url.path().mid(1)));
+        if (job->requestMethod() != QByteArrayLiteral("GET") || !path.startsWith(m_root.path() + u'/')) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        const bool font = url.path() == QStringLiteral("/fonts/") + url.fileName() && path.endsWith(QStringLiteral(".otf"));
+        auto* file = new QFile(font ? QStringLiteral(":/kodosi/fonts/KodosiNF-") + url.fileName() : path, job);
+        if (!file->open(QIODevice::ReadOnly)) {
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);
             return;
         }
@@ -152,6 +157,7 @@ private:
             { QStringLiteral("json"), QByteArrayLiteral("application/json") },
             { QStringLiteral("svg"), QByteArrayLiteral("image/svg+xml") },
             { QStringLiteral("woff2"), QByteArrayLiteral("font/woff2") },
+            { QStringLiteral("otf"), QByteArrayLiteral("font/otf") },
         };
         return types.value(QFileInfo(path).suffix(), QByteArrayLiteral("application/octet-stream"));
     }

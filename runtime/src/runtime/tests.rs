@@ -2617,6 +2617,7 @@ async fn notes_frames(runtime: &mut Runtime) -> Vec<Value> {
     timeout(Duration::from_secs(20), runtime.notes.said())
         .await
         .unwrap()
+        .frames
         .iter()
         .map(|frame| serde_json::from_str(frame).unwrap())
         .collect()
@@ -2628,6 +2629,79 @@ fn notes_send(notebook: u64, message: &Value) -> Command {
         notebook,
         frame: message.to_string(),
     }
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn notes_can_only_pick_a_current_picture_from_the_owners_canvas() {
+    let (mut runtime, root) = registry_fixture();
+    runtime.notes_account();
+    let notebook = runtime.notes.state().unwrap();
+    runtime.notes_send(
+        notebook,
+        r#"{"type":"open","view":"v","today":"2026-11-28"}"#,
+    );
+    assert_eq!(notes_frames(&mut runtime).await[0]["type"], "book");
+    runtime.keep_dosi_canvas();
+    let sketch = root.path().join("studio.ink.svg");
+    std::fs::write(&sketch, "<svg/>").unwrap();
+    let show = async |runtime: &mut Runtime| {
+        let canvas = runtime.dosi_canvas.as_ref().unwrap();
+        let id = canvas.id;
+        canvas
+            .place
+            .canvas
+            .show(crate::canvas::Show {
+                paths: vec![sketch.clone()],
+                address: None,
+                browser_as_it_is: false,
+                screen: None,
+                folder: root.path().to_owned(),
+                session: id.to_string(),
+                agent: None,
+            })
+            .await
+            .unwrap();
+        runtime.sync_dosi_canvas(id);
+    };
+    show(&mut runtime).await;
+
+    let ask = async |runtime: &mut Runtime, id: Option<&str>| {
+        let mut events = runtime.events.subscribe();
+        let message = json!({"type":"artwork","view":"v","request":23,"id":id});
+        runtime.notes_send(notebook, &message.to_string());
+        let answer = timeout(Duration::from_secs(5), runtime.notes.said())
+            .await
+            .unwrap();
+        runtime.notes_answer(answer);
+        if !runtime.jobs.is_empty() {
+            complete_next_job(runtime).await;
+        }
+        loop {
+            if let crate::EventBody::NotesFrame { frame } = events.try_recv().unwrap().event {
+                break serde_json::from_str::<Value>(&frame).unwrap();
+            }
+        }
+    };
+    let gallery = ask(&mut runtime, None).await;
+    assert_eq!(gallery["items"][0]["name"], "studio.ink.svg", "{gallery}");
+    assert!(!gallery.to_string().contains(root.path().to_str().unwrap()));
+    let item = gallery["items"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        ask(&mut runtime, Some(item)).await,
+        json!({"type":"artwork","to":"v","request":23,"data":"PHN2Zy8+"})
+    );
+    assert_eq!(
+        ask(&mut runtime, sketch.to_str()).await["data"],
+        Value::Null
+    );
+    std::fs::write(&sketch, "<svg>different revision</svg>").unwrap();
+    show(&mut runtime).await;
+    assert_eq!(ask(&mut runtime, Some(item)).await["data"], Value::Null);
+    runtime.dosi_canvas.as_mut().unwrap().entry.is_owner = false;
+    assert_eq!(ask(&mut runtime, None).await["items"], json!([]));
+    runtime.stop_dosi_canvas().await;
+    runtime.notes.shutdown().await;
 }
 
 #[tokio::test]

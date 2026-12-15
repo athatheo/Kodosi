@@ -7,6 +7,7 @@ struct NewSessionRequest: Identifiable {
     var computer: String?
     var folder: String?
     var projectId: String?
+    var chatOnly = false
 }
 
 @Observable
@@ -15,6 +16,7 @@ final class NewSession {
 
     var computer: String?
     var prompt = ""
+    let chatOnly: Bool
     var projectId: String?
     private(set) var folders: [String: String] = [:]
     private(set) var starting = false
@@ -23,6 +25,7 @@ final class NewSession {
 
     init(request: NewSessionRequest, online: [String], defaults: UserDefaults = .standard) {
         projectId = request.projectId
+        chatOnly = request.chatOnly
         self.defaults = defaults
         computer = Self.computer(section: request.computer, last: defaults.string(forKey: Self.lastComputerKey), online: online)
         if let section = request.computer, let folder = request.folder {
@@ -35,7 +38,7 @@ final class NewSession {
     }
 
     func agent(in launcher: LauncherState) -> AgentInfo? {
-        launcher.choice.agent.flatMap { agent in launcher.installed.first { $0.agent == agent } }
+        launcher.choice.agent.flatMap { agent in launcher.installed.first { $0.agent == agent && (!chatOnly || $0.chat) } }
     }
 
     func folder(in launcher: LauncherState) -> String? {
@@ -48,16 +51,17 @@ final class NewSession {
     }
 
     func ready(in launcher: LauncherState) -> Bool {
-        agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? true
+        agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? !chatOnly
     }
 
     func start(in launcher: LauncherState, on sessions: SessionStore) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
-        let agent = agent(in: launcher).flatMap { LaunchPlan(launcher: launcher, agent: $0.agent).start }
+        var agent = agent(in: launcher).flatMap { LaunchPlan(launcher: launcher, agent: $0.agent).start }
+        if chatOnly { agent?.chat = true }
         let words = String(prompt.map { $0.isNewline || $0 == "\t" ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         let request = SessionStart(
             directory: folder(in: launcher), computer: computer, projectId: projectId, agent: agent,
-            prompt: agent == nil || words.isEmpty ? nil : words,
+            prompt: chatOnly || agent == nil || words.isEmpty ? nil : words,
         )
         starting = true
         failure = nil

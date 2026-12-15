@@ -107,6 +107,7 @@
     <string name="bar_last_key">마지막 버튼</string>
     <string name="show_places">섹션 보기</string>
     <string name="new_session">새 세션</string>
+    <string name="no_chat_agents">이 컴퓨터에는 채팅을 지원하는 에이전트가 없어요.</string>
     <string name="new_project">새 프로젝트</string>
     <string name="new_task">새 작업</string>
     <string name="name">이름</string>
@@ -270,8 +271,6 @@
     <string name="on">켬</string>
     <string name="off">끔</string>
     <string name="epaper_found">이 %1$s에서 켜짐</string>
-    <string name="boox_fast_pen">빠른 펜</string>
-    <string name="boox_fast_pen_description">노트에서 쓰는 동안 BOOX 화면이 획을 바로 그립니다. 실험적 기능입니다.</string>
     <string name="boox_notifications">BOOX에서 알림을 받으려면 앱 최적화에서 Kodosi가 백그라운드에서 계속 실행되게 하고 앱 동결을 끄세요.</string>
     <string name="refresh_screen">화면 새로고침</string>
     <string name="smaller">작게</string>
