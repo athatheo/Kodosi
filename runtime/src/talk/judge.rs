@@ -173,11 +173,11 @@ const NOT_AN_END: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Ending {
     Command,
+    Question,
     Unfinished,
     Undecided,
 }
 
-/// Only clear commands and unfinished thoughts override the acoustic model.
 pub(super) fn ending(heard: &str) -> Ending {
     let text = heard.trim_end();
     let all = words(text);
@@ -192,6 +192,8 @@ pub(super) fn ending(heard: &str) -> Ending {
                 .is_some_and(|last| NOT_AN_END.contains(&last.as_str())))
     {
         Ending::Unfinished
+    } else if all.len() > 1 && text.ends_with(['?', '？']) {
+        Ending::Question
     } else {
         Ending::Undecided
     }

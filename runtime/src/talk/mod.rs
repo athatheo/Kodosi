@@ -214,6 +214,9 @@ impl Talk {
     }
 
     pub(crate) fn sounded(&mut self, sentence: u64, ended: bool, now: Instant) -> Vec<Do> {
+        if ended {
+            self.voice.played(sentence);
+        }
         if self.closing.is_some() {
             return if sentence == voice::END_CUE && ended {
                 vec![Do::Close]
@@ -429,6 +432,7 @@ impl Talk {
                 Action::Low(low) => self.shown.low = low,
                 Action::Cue(cue) => self.voice.cue(cue),
                 Action::Pulse(sentence) => self.voice.pulse(sentence),
+                Action::StopPulse(sentence) => self.voice.stop_pulse(sentence),
                 Action::Bye => self.close(true, now),
                 Action::Show(phase) => {
                     self.shown.phase = match phase {
@@ -491,13 +495,55 @@ pub(crate) fn heard_note(heard: &Heard) -> String {
 
 #[cfg(test)]
 #[test]
+fn a_settled_fragment_and_its_continuation_reach_dosi_as_one_request() {
+    let root = tempfile::tempdir().unwrap();
+    let (messages, _inbox) = mpsc::unbounded_channel();
+    for gap in [1, 2] {
+        let mut talk = Talk::start(root.path(), std::sync::Arc::new(|_, _| {}), &messages);
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let voice = |speaks| Message::Heard(ears::Heard::Voice(speaks));
+        let finished = || Message::Heard(ears::Heard::Finished(true));
+        let first = Words {
+            done: "Please check the weather.",
+            pending: "",
+            from: 0.,
+            to: 1.,
+        };
+        talk.message(voice(true), now);
+        talk.message(voice(false), at(1224));
+        talk.words(first, true, at(1250));
+        assert!(talk.message(finished(), at(1750)).is_empty());
+        let resumed = 1000 + gap * 1000 + 128;
+        assert!(talk.tick(|_| true, at(resumed)).is_empty());
+        talk.message(voice(true), at(resumed));
+        assert!(talk.tick(|_| true, at(resumed + 1300)).is_empty());
+        talk.message(voice(false), at(resumed + 1400));
+        let rest = Words {
+            done: "In London tomorrow.",
+            pending: "",
+            from: 1.2,
+            to: 4.,
+        };
+        talk.words(rest, true, at(resumed + 1500));
+        talk.message(finished(), at(resumed + 1900));
+        let result = talk.tick(|_| true, at(resumed + 3700));
+        assert!(result.iter().any(
+            |step| matches!(step, Do::Send { text, continues: false, .. }
+            if text == "Please check the weather. In London tomorrow.")
+        ));
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn a_late_recognizer_result_cannot_finish_the_next_question() {
     let root = tempfile::tempdir().unwrap();
     let (messages, _inbox) = mpsc::unbounded_channel();
     let mut talk = Talk::start(root.path(), std::sync::Arc::new(|_, _| {}), &messages);
     let now = Instant::now();
     let first = Words {
-        done: "What needs me",
+        done: "What needs me?",
         pending: "",
         from: 0.0,
         to: 1.0,
@@ -517,7 +563,7 @@ fn a_late_recognizer_result_cannot_finish_the_next_question() {
 
     let second = Words {
         done: "",
-        pending: "Open the notes",
+        pending: "Can you open the notes?",
         from: 1.1,
         to: 2.0,
     };
@@ -534,7 +580,7 @@ fn a_late_recognizer_result_cannot_finish_the_next_question() {
             .is_empty()
     );
     let corrected = Words {
-        done: "Open the project notes",
+        done: "Can you open the project notes?",
         pending: "",
         ..second
     };

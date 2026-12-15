@@ -77,6 +77,7 @@ pub(crate) enum Action {
     Saying(String),
     Cue(Cue),
     Pulse(u64),
+    StopPulse(u64),
     Bye,
 }
 
@@ -352,10 +353,12 @@ impl Floor {
                 .voice_ended
                 .is_some_and(|at| now.duration_since(at) < WORDS_AFTER_A_VOICE);
         self.hears_dosi(now);
-        let mut actions = vec![Action::Words {
-            text: self.utterance.own(),
-            done: false,
-        }];
+        let text = self.utterance.own();
+        let resumed = !text.is_empty();
+        let mut actions = vec![Action::Words { text, done: false }];
+        if resumed {
+            actions.extend(self.hold_unheard(now));
+        }
         if self.speaks()
             && !self.utterance.interrupted
             && self.utterance.voiced
@@ -428,16 +431,42 @@ impl Floor {
         ending(&self.utterance.own())
     }
 
+    fn hold_unheard(&mut self, now: Instant) -> Vec<Action> {
+        if self.unheard
+            && let Some(answer) = &mut self.answer
+            && answer.given > 0
+            && answer.sounding.is_empty()
+        {
+            answer.waiting = answer.script.reschedule(&mut self.next_sentence);
+            answer.given = 0;
+            return self.stop_line(now);
+        }
+        Vec::new()
+    }
+
     pub(crate) fn voice(&mut self, speaks: bool, now: Instant) -> Vec<Action> {
         self.voice = speaks;
         if !speaks {
             self.voice_ended = Some(now);
+            if self.unheard && self.utterance.own().is_empty() {
+                self.words_by = Some(now + WORDS_AFTER_A_VOICE);
+            }
         } else if self.utterance.is_dosis_voice() {
             self.utterance.dosis_words = words(&self.utterance.text());
         }
         if speaks {
             self.full_at = None;
             self.words_by = Some(now + WORDS_AFTER_VOICE);
+            let held = self.hold_unheard(now);
+            if !held.is_empty() {
+                return held;
+            }
+            if self.phase == Phase::Thinking
+                && self.line.queued
+                && self.answer.as_ref().is_none_or(|a| a.given == 0)
+            {
+                return self.stop_line(now);
+            }
             if (self.speaks() || self.line.sounds) && !self.low {
                 self.low = true;
                 return vec![Action::Low(true)];
@@ -604,6 +633,7 @@ impl Floor {
         let quiet = self.phase == Phase::Listening
             && !self.line.queued
             && self.answer.is_none()
+            && !self.voice
             && self.words_by.is_none()
             && self.utterance.text().is_empty();
         let news = quiet.then(|| self.news.pop_front()).flatten();
@@ -679,9 +709,7 @@ impl Floor {
     /// The first sound of the talk after the person's words: the cue that they went, or the line
     /// that they did not.
     fn sound_after_words(&mut self, now: Instant) -> Vec<Action> {
-        // A sound with no words, such as music, must not hold the talk back for longer than a first
-        // word takes.
-        if self.words_by.is_some() || !self.utterance.own().is_empty() {
+        if self.voice || self.words_by.is_some() || !self.utterance.own().is_empty() {
             self.quiet_until = Some(now + SETTLE_AFTER);
             return Vec::new();
         }
@@ -856,6 +884,12 @@ impl Floor {
     pub(crate) fn sound_started(&mut self, sentence: u64) -> Vec<Action> {
         if sentence == LINE {
             self.line.sounds = self.line.queued;
+            if self.line.sounds
+                && let Some(wait) = &mut self.wait
+                && wait.unreachable == 0
+            {
+                wait.next = None;
+            }
             return Vec::new();
         }
         let Some(answer) = self.answer.as_mut() else {
@@ -997,7 +1031,7 @@ impl Floor {
 
     fn busy(&self) -> bool {
         self.quiet_until.is_some()
-            || self.line.queued
+            || self.line.sounds
             || self.voice
             || self.words_by.is_some()
             || !self.utterance.own().is_empty()
@@ -1017,12 +1051,16 @@ impl Floor {
         if now < wait.next? {
             return None;
         }
-        if self.phase != Phase::Thinking || self.answer.as_ref().is_some_and(Answer::has_sound) {
+        if self.phase != Phase::Thinking {
             self.wait = None;
             return None;
         }
         if busy {
             wait.next = Some(now + FILL_GAP);
+            return None;
+        }
+        if self.line.queued || self.answer.as_ref().is_some_and(Answer::has_sound) {
+            wait.next = None;
             return None;
         }
         if !reached {
@@ -1045,6 +1083,7 @@ impl Floor {
             return None;
         };
         wait.announced = true;
+        wait.next = Some(now + SOUND_AFTER);
         Some(self.tell(&text, now))
     }
 
@@ -1053,13 +1092,9 @@ impl Floor {
         let waiting = reached
             && self.wait.as_ref().is_some_and(|wait| wait.next.is_none())
             && self.phase == Phase::Thinking
-            && !self.busy()
-            && self
-                .answer
-                .as_ref()
-                .is_none_or(|answer| !answer.has_sound());
-        if !waiting && self.pulse.take().is_some() {
-            actions.insert(0, Action::Hush);
+            && !self.busy();
+        if !waiting && let Some(id) = self.pulse.take() {
+            actions.insert(0, Action::StopPulse(id));
         } else if waiting && self.pulse.is_none() {
             let sentence = self.next_sentence;
             self.next_sentence += 1;
@@ -1187,7 +1222,8 @@ impl Floor {
 
     fn holds(&self) -> bool {
         self.quiet_until.is_some()
-            || self.unheard && (self.words_by.is_some() || !self.utterance.own().is_empty())
+            || self.unheard
+                && (self.voice || self.words_by.is_some() || !self.utterance.own().is_empty())
     }
 
     fn give(&mut self) -> Vec<Action> {
@@ -1205,6 +1241,9 @@ impl Floor {
                 .is_some_and(|answer| answer.given == 0 && !answer.waiting.is_empty())
         {
             actions.push(self.hush());
+            if let Some(wait) = &mut self.wait {
+                wait.next = None;
+            }
         }
         if let Some(answer) = self.answer.as_mut() {
             while answer.given < AHEAD

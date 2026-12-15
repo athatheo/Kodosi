@@ -39,6 +39,18 @@ impl Script {
             .collect()
     }
 
+    pub(super) fn reschedule(&mut self, next: &mut u64) -> VecDeque<(u64, String)> {
+        self.lines
+            .iter_mut()
+            .filter(|line| !line.played)
+            .map(|line| {
+                line.id = *next;
+                *next += 1;
+                (line.id, line.said.clone())
+            })
+            .collect()
+    }
+
     pub(super) fn played(&mut self, id: u64) {
         if let Some(line) = self.lines.iter_mut().find(|line| line.id == id) {
             line.played = true;

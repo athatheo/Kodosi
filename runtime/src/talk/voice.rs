@@ -3,7 +3,7 @@ use std::{
     collections::VecDeque,
     path::Path,
     sync::{
-        Arc, Condvar, Mutex, Once, PoisonError,
+        Arc, Condvar, Mutex, MutexGuard, Once, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -144,7 +144,19 @@ fn length(samples: usize) -> Duration {
 struct Queue {
     pending: VecDeque<Order>,
     active: Option<u64>,
+    playback: u64,
+    speech: Option<u64>,
+    pulse: Option<u64>,
     closed: bool,
+}
+
+impl Queue {
+    fn hush(&mut self) -> u64 {
+        self.pulse = None;
+        self.speech = None;
+        self.playback += 1;
+        self.playback
+    }
 }
 
 #[derive(Default)]
@@ -155,8 +167,12 @@ struct Orders {
 }
 
 impl Orders {
+    fn lock(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn next(&self) -> Option<Order> {
-        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut queue = self.lock();
         queue.active = None;
         while queue.pending.is_empty() && !queue.closed {
             queue = self
@@ -170,13 +186,27 @@ impl Orders {
     }
 
     fn clear(&self, close: bool) -> u64 {
-        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut queue = self.lock();
         queue.pending.clear();
         queue.closed = close;
         if close {
             self.ready.notify_one();
         }
-        self.wave.fetch_add(1, Ordering::AcqRel) + 1
+        self.wave.fetch_add(1, Ordering::AcqRel);
+        queue.hush()
+    }
+
+    fn begin(&self, order: &Order) -> Option<(u64, bool)> {
+        let mut queue = self.lock();
+        if order.wave != self.wave.load(Ordering::Acquire) {
+            return None;
+        }
+        let interrupt = queue.pulse.is_some();
+        if interrupt {
+            queue.hush();
+        }
+        queue.speech = Some(order.sentence);
+        Some((queue.playback, interrupt))
     }
 }
 
@@ -224,21 +254,42 @@ impl Voice {
     }
 
     pub(super) fn pulse(&self, sentence: u64) {
-        self.order(sentence, Say::Sound(Cue::Working.sound()));
+        let mut queue = self.orders.lock();
+        if queue.speech.is_some() || queue.pulse.is_some() {
+            return;
+        }
+        queue.pulse = Some(sentence);
+        let wave = queue.playback;
+        drop(queue);
+        let samples = Cue::Working.sound();
+        (self.speaker)(wave, Sound::Part { sentence, samples });
+        (self.speaker)(wave, Sound::End { sentence });
+    }
+
+    pub(super) fn stop_pulse(&self, sentence: u64) {
+        let mut queue = self.orders.lock();
+        if queue.pulse == Some(sentence) {
+            let wave = queue.hush();
+            drop(queue);
+            (self.speaker)(wave, Sound::Hush);
+        }
+    }
+
+    pub(super) fn played(&self, sentence: u64) {
+        let mut queue = self.orders.lock();
+        queue.speech.take_if(|id| *id == sentence);
+        queue.pulse.take_if(|id| *id == sentence);
     }
 
     fn order(&self, sentence: u64, say: Say) {
-        let mut queue = self
-            .orders
-            .queue
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut queue = self.orders.lock();
         let wave = self.orders.wave.load(Ordering::Acquire);
         // A cue needs no speech model. Keep it behind earlier speech, such as a farewell.
         if let Say::Sound(samples) = say
             && queue.active != Some(wave)
             && queue.pending.is_empty()
         {
+            let wave = queue.playback;
             drop(queue);
             (self.speaker)(wave, Sound::Part { sentence, samples });
             (self.speaker)(wave, Sound::End { sentence });
@@ -307,17 +358,28 @@ fn speak(
         if !current() {
             continue;
         }
-        let started = Cell::new(false);
+        let started = Cell::new(None);
         let play = |samples: &[f32]| {
             if current() && !samples.is_empty() {
                 let sentence = order.sentence;
-                started.set(true);
-                speaker(order.wave, Sound::Part { sentence, samples });
+                let wave = if let Some(wave) = started.get() {
+                    wave
+                } else {
+                    let Some((wave, interrupt)) = orders.begin(&order) else {
+                        return;
+                    };
+                    if interrupt {
+                        speaker(wave, Sound::Hush);
+                    }
+                    started.set(Some(wave));
+                    wave
+                };
+                speaker(wave, Sound::Part { sentence, samples });
             }
         };
         let end = || {
             speaker(
-                order.wave,
+                started.get().unwrap_or_else(|| orders.lock().playback),
                 Sound::End {
                     sentence: order.sentence,
                 },
@@ -373,7 +435,7 @@ fn speak(
             Ok(false) => {}
             Err(error) => {
                 // The app waits for the end of each sentence whose sound it started to play.
-                if started.get() {
+                if started.get().is_some() {
                     end();
                 }
                 failed(Some(order.sentence), error.to_string());
@@ -391,6 +453,34 @@ fn speak(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_can_play_during_synthesis_without_cancelling_or_overtaking_speech() {
+        let played = Arc::new(Mutex::new(Vec::new()));
+        let output = Arc::clone(&played);
+        let voice = Voice {
+            orders: Arc::default(),
+            speaker: Arc::new(move |wave, event| {
+                if let Sound::Part { sentence, .. } = event {
+                    output.lock().unwrap().push((wave, sentence));
+                }
+            }),
+        };
+        voice.say(1, "First.".into());
+        voice.say(2, "Second.".into());
+        let first = voice.orders.next().unwrap();
+        voice.pulse(3);
+        voice.played(3);
+        voice.pulse(4);
+        assert_eq!(voice.orders.begin(&first), Some((1, true)));
+        voice.stop_pulse(4);
+        voice.pulse(5);
+        assert_eq!(*played.lock().unwrap(), [(0, 3), (0, 4)]);
+        let second = voice.orders.next().unwrap();
+        assert_eq!(voice.orders.begin(&second), Some((1, false)));
+        voice.hush();
+        assert!(voice.orders.begin(&second).is_none());
+    }
 
     #[test]
     fn cues_bypass_cold_synthesis_but_respect_farewells_and_interruptions() {

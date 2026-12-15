@@ -113,13 +113,18 @@ impl Pause {
         };
         let ending = ending();
         match waiting {
-            WaitingFor::Patience(_) | WaitingFor::FinalWords(_) => {
-                // The recognizer can add a trailing "and" or comma after the model
-                // finishes. Give the speaker the rest of the original pause.
-                if ending != Ending::Unfinished || now >= *resume_by {
+            WaitingFor::FinalWords(_) => {
+                if matches!(ending, Ending::Command | Ending::Question) || now >= *resume_by {
                     return None;
                 }
                 *waiting = WaitingFor::MoreSpeech;
+            }
+            WaitingFor::Patience(at) => {
+                *at = match ending {
+                    Ending::Command => now,
+                    Ending::Question => (*at).min(now + self.patience),
+                    Ending::Unfinished | Ending::Undecided => *resume_by + self.patience,
+                };
             }
             WaitingFor::Model | WaitingFor::MoreSpeech => *resume_by = now + LONG_PAUSE,
         }
@@ -135,6 +140,7 @@ impl Pause {
     pub(super) fn judged(&mut self, finished: bool, ending: Ending, now: Instant) -> Option<Step> {
         let State::Stopped {
             waiting: waiting @ WaitingFor::Model,
+            resume_by,
             ..
         } = &mut self.state
         else {
@@ -142,13 +148,13 @@ impl Pause {
         };
         *waiting = match ending {
             Ending::Command => return self.finish(now),
-            Ending::Undecided if finished => {
+            Ending::Question if finished => {
                 if self.patience.is_zero() {
                     return self.finish(now);
                 }
-                // On Android requesting the last words closes the recognizer session.
                 WaitingFor::Patience(now + self.patience)
             }
+            Ending::Undecided if finished => WaitingFor::Patience(*resume_by + self.patience),
             _ => WaitingFor::MoreSpeech,
         };
         None
@@ -214,7 +220,7 @@ mod tests {
             let mut pause = Pause::default();
             pause.voice(true, now);
             pause.voice(false, now);
-            let partial = ending("Open the browser");
+            let partial = ending("Can you open the browser?");
             pause.words(|| partial, now);
             assert_eq!(
                 pause.judged(true, partial, now),
@@ -286,10 +292,7 @@ mod tests {
             assert_eq!(pause.tick(later), None);
             pause.voice(false, later);
             assert_eq!(pause.final_words(), None);
-            assert_eq!(
-                pause.judged(true, Ending::Undecided, later),
-                Some(Step::End)
-            );
+            assert_eq!(pause.judged(true, Ending::Question, later), Some(Step::End));
             assert!(pause.due().is_none());
         }
     }

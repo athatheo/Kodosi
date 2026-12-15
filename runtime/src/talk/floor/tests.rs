@@ -199,6 +199,47 @@ fn words_before_the_answer_sounds_go_on_from_the_words_before_and_get_one_answer
 }
 
 #[test]
+fn resumed_voice_holds_an_unplayed_answer_until_words_or_noise_are_resolved() {
+    for continued in [true, false] {
+        let mut floor = Floor::default();
+        let now = Instant::now();
+        asked(&mut floor, now);
+        floor.sent(TURN);
+        let queued = floor.answer_text(TURN, "reply", "First. Second. Third", after(now, 90));
+        let ids = says(&queued);
+        assert_eq!(ids.len(), 2);
+        assert_eq!(floor.voice(true, after(now, 180)), [Action::Hush]);
+        for (id, _) in &ids {
+            assert!(floor.sound_started(*id).is_empty());
+            assert!(floor.played(*id, after(now, 220)).is_empty());
+        }
+        assert!(says(&floor.tick(true, after(now, 1200))).is_empty());
+        floor.voice(false, after(now, 1300));
+        if continued {
+            floor.words("and the tests too", "", after(now, 2100));
+            let actions = floor.utterance_end(after(now, 3500));
+            assert!(actions.contains(&Action::Cut {
+                turn: TURN.to_owned()
+            }));
+            assert!(actions.iter().any(|step| matches!(
+                step,
+                Action::Send {
+                    continues: true,
+                    ..
+                }
+            )));
+        } else {
+            let again = says(&floor.tick(true, after(now, 3000)));
+            assert_eq!(again.len(), ids.len());
+            for ((next, text), (old, original)) in again.into_iter().zip(ids) {
+                assert_ne!(next, old);
+                assert_eq!(text, original);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_question_takes_the_persons_next_words_as_its_answer() {
     let mut floor = Floor::default();
     let now = Instant::now();
@@ -211,7 +252,8 @@ fn a_question_takes_the_persons_next_words_as_its_answer() {
     floor.sound_started(1);
     floor.voice(true, now);
     floor.words("yes", "", now);
-    let actions = floor.utterance_end(now);
+    floor.voice(false, now);
+    let actions = floor.utterance_end(now + SOUND_AFTER);
     assert!(actions.contains(&Action::Hush));
     assert!(
         !actions
@@ -422,8 +464,16 @@ fn progress_follows_playback_and_yields_to_the_answer_even_with_late_callbacks()
         let at = after(now, 2900 + repeats * 2000);
         let mut reply = floor.answer_text(TURN, "reply", "Your tests passed. Next", at);
         floor.feedback(true, &mut reply);
-        assert!(matches!(&reply[..], [Action::Hush, Action::Say { .. }]));
+        assert!(matches!(&reply[..], [Action::Say { .. }]));
+        let sentence = says(&reply)[0].0;
         floor.played(id, at);
+        let during_synthesis = pulse(&tick(&mut floor, true, at));
+        let mut started = floor.sound_started(sentence);
+        floor.feedback(true, &mut started);
+        assert!(started.contains(&Action::StopPulse(during_synthesis)));
+        assert!(started.contains(&Action::Show(Phase::Speaking)));
+        floor.played(id, at);
+        floor.played(during_synthesis, at);
         assert!(tick(&mut floor, true, after(at, 1000)).is_empty());
     }
 }
@@ -446,7 +496,7 @@ fn progress_stops_for_the_caller_or_an_unreachable_computer() {
         if speaking {
             let mut actions = floor.voice(true, after(now, 2000));
             floor.feedback(true, &mut actions);
-            assert_eq!(actions, [Action::Hush]);
+            assert_eq!(actions, [Action::StopPulse(first)]);
             floor.played(first, after(now, 2300));
             assert!(tick(&mut floor, true, after(now, 3500)).is_empty());
         } else {
@@ -517,7 +567,11 @@ fn a_stream_of_short_or_overlapping_tools_cannot_postpone_feedback_forever() {
                 floor.step_ended(&(i - 1).to_string());
             }
             floor.answer_step(TURN, &i.to_string(), "Reading a file.", at);
-            heard.extend(tick(&mut floor, true, at));
+            let feedback = tick(&mut floor, true, at);
+            if matches!(&feedback[..], [Action::Fill { .. }]) {
+                floor.sound_started(LINE);
+            }
+            heard.extend(feedback);
         }
         assert!(matches!(&heard[..], [Action::Fill { .. }]));
     }
