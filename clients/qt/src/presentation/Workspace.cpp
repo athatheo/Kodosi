@@ -89,26 +89,21 @@ void Workspace::askRestore()
         m_restoreAsked = sendUntracked(QStringLiteral("session.restore"));
 }
 
-bool Workspace::sendTracked(PendingDomain domain, QString type, QJsonObject values,
+QString Workspace::sendTracked(PendingDomain domain, QString type, QJsonObject values,
     QString sessionId, QString projectId, bool quiet)
 {
     if (m_pending.size() >= 32) {
         setError(tr("Wait for the current operations to finish."));
-        return false;
+        return {};
     }
-    const auto id = requestId();
-    values.insert(QStringLiteral("type"), type);
-    values.insert(QStringLiteral("requestId"), id);
-    const auto result = m_commands.send(QJsonDocument(values).toJson(QJsonDocument::Compact));
-    if (!result) {
-        setError(result.error().message);
-        return false;
-    }
+    const auto id = sendRequest(type, std::move(values));
+    if (id.isEmpty())
+        return {};
     m_pending.insert(id,
         { domain, std::move(type), std::move(sessionId), std::move(projectId), m_projects.presentation(), quiet });
     notifyBusy();
     clearError();
-    return true;
+    return id;
 }
 
 bool Workspace::hasPending(PendingDomain domain) const
@@ -357,7 +352,7 @@ void Workspace::receiveResult(const QString& type, const QJsonObject& event)
     const auto pending = m_pending.take(id);
     notifyBusy();
     if (pending.operation == QStringLiteral("project.act"))
-        m_projects.completeAction(pending.projectId, event.value(QStringLiteral("action")).toString(), pending.draft);
+        m_projects.completeAction(pending.projectId, event, pending.draft);
     if (pending.operation == QStringLiteral("session.suggestBranch"))
         emit m_sessionActions.branchSuggested(event.value(QStringLiteral("branch")).toString());
     const auto created = event.value(QStringLiteral("sessionId")).toString();
@@ -654,11 +649,10 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     const auto id = event.value(QStringLiteral("requestId")).toString();
     if (type == QStringLiteral("project.error")
         && event.value(QStringLiteral("operation")).toString() == QStringLiteral("project.act")) {
-        if (!m_pending.contains(id))
+        if (m_pending.value(id).operation != QStringLiteral("project.act"))
             return;
         const auto pending = m_pending.take(id);
-        m_projects.m_presentations[pending.projectId].insert(QStringLiteral("failure"), event.value(QStringLiteral("message")).toString());
-        emit m_projects.presentationChanged();
+        m_projects.completeAction(pending.projectId, event, pending.draft);
         notifyBusy();
         return;
     }

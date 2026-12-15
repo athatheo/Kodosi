@@ -619,6 +619,7 @@
     <string name="chat_next_match">Résultat suivant</string>
     <string name="chat_quote">Citer dans la réponse</string>
     <string name="chat_use_draft">Utiliser comme nouveau brouillon</string>
+    <string name="add_to_draft">Ajouter au brouillon</string>
     <string name="chat_preparing">Préparation</string>
     <string name="chat_input">Entrée</string>
     <string name="chat_output">Sortie</string>

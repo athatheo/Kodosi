@@ -619,6 +619,7 @@
     <string name="chat_next_match">Risultato successivo</string>
     <string name="chat_quote">Cita nella risposta</string>
     <string name="chat_use_draft">Usa come nuova bozza</string>
+    <string name="add_to_draft">Aggiungi alla bozza</string>
     <string name="chat_preparing">Preparazione</string>
     <string name="chat_input">Input</string>
     <string name="chat_output">Output</string>

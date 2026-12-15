@@ -591,6 +591,7 @@
     <string name="chat_next_match">次の一致</string>
     <string name="chat_quote">返信に引用</string>
     <string name="chat_use_draft">新しい下書きとして使う</string>
+    <string name="add_to_draft">下書きに追加</string>
     <string name="chat_preparing">準備中</string>
     <string name="chat_input">入力</string>
     <string name="chat_output">出力</string>

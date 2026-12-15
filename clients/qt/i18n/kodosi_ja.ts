@@ -3888,6 +3888,10 @@
         <translation>最新</translation>
     </message>
     <message>
+        <source>Add to draft</source>
+        <translation>下書きに追加</translation>
+    </message>
+    <message>
         <source>Mention someone or a session</source>
         <translation>人やセッションをメンション</translation>
     </message>

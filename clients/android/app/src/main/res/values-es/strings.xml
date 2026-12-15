@@ -619,6 +619,7 @@
     <string name="chat_next_match">Coincidencia siguiente</string>
     <string name="chat_quote">Citar en la respuesta</string>
     <string name="chat_use_draft">Usar como nuevo borrador</string>
+    <string name="add_to_draft">Añadir al borrador</string>
     <string name="chat_preparing">Preparando</string>
     <string name="chat_input">Entrada</string>
     <string name="chat_output">Salida</string>

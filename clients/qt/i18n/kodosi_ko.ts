@@ -3888,6 +3888,10 @@
         <translation>최신</translation>
     </message>
     <message>
+        <source>Add to draft</source>
+        <translation>초안에 추가</translation>
+    </message>
+    <message>
         <source>Mention someone or a session</source>
         <translation>사람이나 세션 멘션</translation>
     </message>

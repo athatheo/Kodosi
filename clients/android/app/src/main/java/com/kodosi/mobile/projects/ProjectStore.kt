@@ -2,19 +2,24 @@ package com.kodosi.mobile.projects
 
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.clippedUtf8
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.value
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-class ProjectStore(private val commands: CommandSink) {
+class ProjectStore(private val commands: CommandSink, private val scope: CoroutineScope) {
     val state: StateFlow<ProjectsState>
         field = MutableStateFlow(ProjectsState())
-    val drafts = mutableMapOf<String, String>()
+    private val drafts = mutableMapOf<String, ProjectDraft>()
     private val seen = mutableMapOf<String, Long>()
     private var userId: String? = null
     private var generation = 0
@@ -57,6 +62,10 @@ class ProjectStore(private val commands: CommandSink) {
     }
 
     private fun apply(next: ProjectSnapshot) {
+        val draft = drafts[next.projectId]
+        draft?.pending?.let { post ->
+            if (next.messages.any { it.id == post.id && it.isOwn(userId) }) draft.finish(post.id)
+        }
         state.update { current ->
             val previous = current.snapshots[next.projectId]
             val fresh = previous != null && next.messages.any {
@@ -133,11 +142,32 @@ class ProjectStore(private val commands: CommandSink) {
         act(id, fields("type" to "clearConversation"))
     }
 
-    suspend fun post(id: String, text: String) {
-        val message = text.trim()
-        if (message.isEmpty()) return
-        act(id, fields("type" to "post", "text" to message))
-        if (drafts[id] == text) drafts.remove(id)
+    internal fun draft(id: String, text: String = "", unconfirmed: String? = null): ProjectDraft =
+        drafts.getOrPut(id) { ProjectDraft(text, unconfirmed) }
+
+    fun post(id: String) {
+        val author = userId ?: return
+        val draft = draft(id)
+        val text = draft.words.text.toString().trim()
+        if (text.isEmpty() || draft.submitted != null) return
+        val request = UuidV7.generate()
+        val name = state.value.details[id]?.members?.firstOrNull { it.userId == author }?.name ?: author
+        draft.begin(ProjectMessage(request, 0, author, name, text = text, createdAt = Instant.now().toString()))
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                commands.request(
+                    "project.act",
+                    fields(
+                        "requestId" to request,
+                        "projectId" to id,
+                        "action" to fields("type" to "post", "text" to text)
+                    )
+                )
+                draft.finish(request)
+            } catch (error: RuntimeFailure) {
+                draft.finish(request, error.localizedMessage.orEmpty())
+            }
+        }
     }
 
     suspend fun create(name: String): String {

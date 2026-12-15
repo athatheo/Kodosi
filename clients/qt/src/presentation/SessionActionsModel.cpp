@@ -50,8 +50,8 @@ bool SessionActionsModel::opening(const QString& id) const
 
 bool SessionActionsModel::openRemote(const QString& id, bool quiet)
 {
-    return m_workspace.sendTracked(Workspace::PendingDomain::Session, QStringLiteral("session.openRemote"),
-        { { QStringLiteral("sessionId"), id } }, id, {}, quiet);
+    return !m_workspace.sendTracked(Workspace::PendingDomain::Session, QStringLiteral("session.openRemote"),
+        { { QStringLiteral("sessionId"), id } }, id, {}, quiet).isEmpty();
 }
 
 bool SessionActionsModel::busy() const
@@ -345,8 +345,8 @@ bool SessionActionsModel::createInternal(const QString& name, const QString& dir
             QJsonObject { { QStringLiteral("provider"), provider },
                 { QStringLiteral("nativeConversationId"), nativeConversationId } });
     }
-    return m_workspace.sendTracked(
-        Workspace::PendingDomain::Session, QStringLiteral("session.create"), values, {}, projectId);
+    return !m_workspace.sendTracked(
+        Workspace::PendingDomain::Session, QStringLiteral("session.create"), values, {}, projectId).isEmpty();
 }
 
 bool SessionActionsModel::command(
@@ -361,8 +361,8 @@ bool SessionActionsModel::command(
     }
     values.insert(QStringLiteral("sessionId"), id);
     values.insert(QStringLiteral("expectedRuntimeIncarnationId"), session->incarnationId);
-    return m_workspace.sendTracked(
-        Workspace::PendingDomain::Session, std::move(type), std::move(values), id, std::move(projectId));
+    return !m_workspace.sendTracked(
+        Workspace::PendingDomain::Session, std::move(type), std::move(values), id, std::move(projectId)).isEmpty();
 }
 
 bool SessionActionsModel::close(const QString& id)

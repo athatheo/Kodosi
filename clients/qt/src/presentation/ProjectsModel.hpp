@@ -50,6 +50,7 @@ public:
     QVariantMap repositoryChoices() const { return m_repositoryChoices; }
     Q_INVOKABLE void listRepositories();
     Q_INVOKABLE void act(const QVariantMap& action);
+    Q_INVOKABLE void resolvePost(bool restore);
     Q_INVOKABLE void copyAgentInstructions();
     QVariantList projects() const { return m_projects; }
     QVariantList invitations() const { return m_invitations; }
@@ -102,7 +103,8 @@ private:
     QHash<QString, QVariantMap> m_contents;
     QHash<QString, quint64> m_seen;
     QString m_reading;
-    void completeAction(const QString& projectId, const QString& action, const QVariantMap& submitted);
+    void completeAction(const QString& projectId, const QJsonObject& event, const QVariantMap& submitted);
+    void refreshMessages();
     void applyContent(const QJsonObject& content);
     bool watching(const QString& projectId) const;
     void see(const QString& projectId, bool startedReading);

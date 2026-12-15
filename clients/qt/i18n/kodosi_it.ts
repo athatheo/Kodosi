@@ -3906,6 +3906,10 @@
         <translation>Più recenti</translation>
     </message>
     <message>
+        <source>Add to draft</source>
+        <translation>Aggiungi alla bozza</translation>
+    </message>
+    <message>
         <source>Mention someone or a session</source>
         <translation>Menziona qualcuno o una sessione</translation>
     </message>

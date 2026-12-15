@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,9 +38,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -285,17 +283,22 @@ private fun ProjectChat(
     }
     var blocking by remember { mutableStateOf<Person?>(null) }
     var reporting by remember { mutableStateOf<Person?>(null) }
-    val draft = rememberSaveable(projectId, saver = TextFieldState.Saver) {
-        TextFieldState(model.projects.drafts[projectId].orEmpty())
-    }
-    LaunchedEffect(draft) {
-        snapshotFlow { draft.text.toString() }.collect { model.projects.drafts[projectId] = it }
-    }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val draft = rememberSaveable(
+        projectId,
+        account.userId,
+        saver = listSaver<ProjectDraft, String>(
+            save = { listOf(it.words.text.toString(), it.submitted.orEmpty()) },
+            restore = { (text, sent) -> model.projects.draft(projectId, text, sent.ifEmpty { null }) }
+        )
+    ) { model.projects.draft(projectId) }
+    val pending = draft.pending
     var earlier by remember { mutableStateOf(false) }
     val scroll = rememberLazyListState()
     val messages = snapshot?.messages.orEmpty()
+    val displayed = remember(messages, pending) { if (pending == null) messages else messages + pending }
+    LaunchedEffect(pending?.id) {
+        if (pending != null) scroll.scrollToItem(0)
+    }
     val following by remember { computedStateOf { !scroll.canScrollBackward } }
     LifecycleResumeEffect(projectId, following) {
         if (following) model.projects.startReading(projectId)
@@ -312,7 +315,7 @@ private fun ProjectChat(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            items(messages.asReversed(), key = { it.id }) { message ->
+            items(displayed.asReversed(), key = { it.id }) { message ->
                 val itemMotion = Modifier.animateItem(fade(), snappy(), fade())
                 if (message.deleted) {
                     DeletedMessage(message.isOwn(account.userId), itemMotion)
@@ -321,6 +324,7 @@ private fun ProjectChat(
                         model,
                         projectId,
                         message,
+                        message.id == pending?.id,
                         message.isOwn(account.userId),
                         message.deletable(account.userId),
                         members.firstOrNull { it.userId == message.authorId && it.userId != account.userId }?.person,
@@ -363,7 +367,7 @@ private fun ProjectChat(
                 }
             }
             if (!loading && failure == null &&
-                messages.isEmpty()
+                displayed.isEmpty()
             ) {
                 item(key = "empty") {
                     Box(Modifier.animateItem(fade(), snappy(), fade())) {
@@ -372,27 +376,41 @@ private fun ProjectChat(
                 }
             }
         }
-        Unfolding(error) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
-        MessageComposer(
-            draft,
-            sending,
-            send = {
-                val sent = draft.text.toString()
-                sending = true
-                error = null
-                scope.launch {
-                    try {
-                        model.projects.post(projectId, sent)
-                        if (draft.text.toString() == sent) draft.clearText()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        error = failure.localizedMessage
-                    } finally {
-                        sending = false
-                    }
+        val returned = draft.returned
+        if (returned != null) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp)
+                    .raised(colors, RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                SelectionContainer {
+                    Text(
+                        returned,
+                        style = KodosiType.body,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        draft.failure ?: model.words.outcomeUnknown,
+                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = KodosiType.footnote,
+                        color = colors.inkMuted,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    KodosiTextButton(onClick = { draft.resolve(true) }) { Text(stringResource(R.string.add_to_draft)) }
+                    ActionIcon(AppSymbol.CLOSE, R.string.remove, { draft.resolve(false) })
                 }
             }
+        } else {
+            Unfolding(draft.failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
+        }
+        MessageComposer(
+            draft.words,
+            busy = pending != null,
+            send = if (returned == null) ({ model.projects.post(projectId) }) else null
         )
     }
     blocking?.let { BlockDialog(model, it, dismiss = { blocking = null }) }
@@ -429,6 +447,7 @@ private fun MessageRow(
     model: AppModel,
     projectId: String,
     message: ProjectMessage,
+    pending: Boolean,
     own: Boolean,
     deletable: Boolean,
     author: Person?,
@@ -485,6 +504,15 @@ private fun MessageRow(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(projectTime(message.createdAt), style = KodosiType.caption, color = colors.inkFaint)
                 Box {
+                    if (pending) {
+                        AppIcon(
+                            AppSymbol.CLOCK,
+                            Modifier.padding(18.dp).size(12.dp),
+                            stringResource(R.string.chat_waiting),
+                            colors.inkFaint
+                        )
+                        return@Box
+                    }
                     ActionIcon(AppSymbol.MORE, R.string.more, { actions = true }, open = actions, face = 22.dp)
                     KodosiMenu(actions, { actions = false }) {
                         KodosiMenuItem(text = { Text(stringResource(R.string.create_task)) }, onClick = {

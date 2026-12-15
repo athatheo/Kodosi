@@ -65,7 +65,7 @@ internal fun compactIme(): Boolean {
 fun MessageComposer(
     draft: TextFieldState,
     busy: Boolean,
-    send: () -> Unit,
+    send: (() -> Unit)?,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     placeholder: String = stringResource(R.string.write_message),
@@ -139,10 +139,9 @@ fun MessageComposer(
                         TrailingKey.STOP -> if (stop != null) KodosiStopKey(stop)
 
                         TrailingKey.SEND -> KodosiSendKey(
-                            enabled && !busy && !empty && attachments?.ready != false,
-                            busy,
-                            send
-                        )
+                            enabled && send != null && !busy && !empty && attachments?.ready != false,
+                            busy
+                        ) { send?.invoke() }
 
                         TrailingKey.NONE -> Unit
                     }

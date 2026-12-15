@@ -132,7 +132,7 @@ class AppModel(
         talkWanted.value = false
     }
 
-    val projects = ProjectStore(commands)
+    val projects = ProjectStore(commands, scope)
     val people = PeopleStore(commands)
     val sharing = SharingApprovals(commands)
     val dosi = DosiStore(commands, scope)

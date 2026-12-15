@@ -3906,6 +3906,10 @@
         <translation>Πιο πρόσφατα</translation>
     </message>
     <message>
+        <source>Add to draft</source>
+        <translation>Προσθήκη στο πρόχειρο μήνυμα</translation>
+    </message>
+    <message>
         <source>Mention someone or a session</source>
         <translation>Αναφέρετε κάποιον ή μια συνεδρία</translation>
     </message>

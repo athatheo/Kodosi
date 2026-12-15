@@ -605,6 +605,7 @@
     <string name="chat_next_match">Nächster Treffer</string>
     <string name="chat_quote">In Antwort zitieren</string>
     <string name="chat_use_draft">Als neuen Entwurf verwenden</string>
+    <string name="add_to_draft">Zum Entwurf hinzufügen</string>
     <string name="chat_preparing">Wird vorbereitet</string>
     <string name="chat_input">Eingabe</string>
     <string name="chat_output">Ausgabe</string>

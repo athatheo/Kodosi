@@ -102,7 +102,7 @@ private:
 
     QString sendRequest(QString type, QJsonObject values = {});
     bool sendUntracked(QString type, QJsonObject values = {});
-    bool sendTracked(PendingDomain domain, QString type, QJsonObject values = {},
+    QString sendTracked(PendingDomain domain, QString type, QJsonObject values = {},
         QString sessionId = {}, QString projectId = {}, bool quiet = false);
     bool hasPending(PendingDomain domain) const;
     void notifyBusy();

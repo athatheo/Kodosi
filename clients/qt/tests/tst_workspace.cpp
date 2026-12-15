@@ -304,6 +304,53 @@ private slots:
         QCOMPARE(f.workspace.error(), words);
         QCOMPARE(f.workspace.projects().selectedProjectId(), test::id(11));
     }
+    void anEchoAndALateReplyCannotClearTheNextProjectDraft()
+    {
+        Fixture f;
+        const auto user = test::id(50);
+        const auto project = test::id(11);
+        f.workspace.apply(accountEvent(user, 1), 1);
+        auto& projects = f.workspace.projects();
+        projects.open(project);
+        const auto first = QStringLiteral("First");
+        const auto second = QStringLiteral("Second");
+        const auto message = QStringLiteral("message");
+        projects.setPresentation(message, first);
+        projects.act({ { QStringLiteral("type"), QStringLiteral("post") }, { QStringLiteral("text"), first } });
+        const auto id = f.commands.values.last().value(QStringLiteral("requestId"));
+        QVERIFY(projects.presentation().value(message).toString().isEmpty());
+        QVERIFY(projects.content().value(QStringLiteral("messages")).toList().isEmpty());
+        QCOMPARE(projects.messages().size(), 1);
+        projects.setPresentation(message, second);
+        const QJsonObject posted { { QStringLiteral("id"), id }, { QStringLiteral("position"), 1 },
+            { QStringLiteral("authorId"), user }, { QStringLiteral("text"), first } };
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("project.snapshot") },
+            { QStringLiteral("content"), QJsonObject { { QStringLiteral("projectId"), project },
+                { QStringLiteral("messages"), QJsonArray { posted } } } } }, 1);
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("project.error") },
+            { QStringLiteral("operation"), QStringLiteral("project.act") }, { QStringLiteral("requestId"), id },
+            { QStringLiteral("message"), QStringLiteral("Late") } }, 1);
+        QCOMPARE(projects.messages(), QVariantList { posted.toVariantMap() });
+        QCOMPARE(projects.presentation().value(message).toString(), second);
+        QVERIFY(!projects.presentation().contains(QStringLiteral("returnedPost")));
+    }
+    void aLostProjectAnswerKeepsTheOriginalWordsSeparateFromNewTyping()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        auto& projects = f.workspace.projects();
+        projects.open(test::id(11));
+        const auto message = QStringLiteral("message");
+        const auto first = QStringLiteral("  First\nline");
+        projects.setPresentation(message, first);
+        projects.act({ { QStringLiteral("type"), QStringLiteral("post") }, { QStringLiteral("text"), first.trimmed() } });
+        projects.setPresentation(message, QStringLiteral("Next"));
+        f.workspace.abandonPending(QStringLiteral("Unknown"));
+        QCOMPARE(projects.presentation().value(message).toString(), QStringLiteral("Next"));
+        QVERIFY(projects.messages().isEmpty());
+        projects.resolvePost(true);
+        QCOMPARE(projects.presentation().value(message).toString(), first + QStringLiteral("\nNext"));
+    }
     void eachSharingQuestionShowsOnceInTheOrderItCameUntilItIsAnsweredOrEnds()
     {
         Fixture f;

@@ -7,6 +7,7 @@
 #include <QJsonValue>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <algorithm>
 #include <utility>
 
@@ -111,11 +112,7 @@ void ProjectsModel::open(const QString& id)
         m_repositoryChoices.clear(); emit repositoryChoicesChanged();
         m_selected.clear(); m_members.clear();
         for (const auto& project : m_projects) { if (project.toMap().value(QStringLiteral("id")).toString() == id) { m_selected = project.toMap(); break; } }
-        const auto nextMessages = m_content.value(QStringLiteral("messages")).toList();
-        if (nextMessages != m_messages) {
-            m_messages = nextMessages;
-            emit messagesChanged();
-        }
+        refreshMessages();
     }
     m_sessionIds = sessionIds();
     emit presentationChanged();
@@ -204,12 +201,57 @@ void ProjectsModel::markUnread(const QString& projectId, bool unread)
 void ProjectsModel::act(const QVariantMap& action)
 {
     if (m_selectedId.isEmpty()) return;
+    const auto kind = action.value(QStringLiteral("type")).toString();
+    const auto post = kind == QStringLiteral("post");
+    if (post && (presentation().contains(QStringLiteral("pendingPost")) || presentation().contains(QStringLiteral("returnedPost"))
+            || action.value(QStringLiteral("text")).toString().trimmed().isEmpty()))
+        return;
     setPresentation(QStringLiteral("failure"), QString {});
-    if (action.value(QStringLiteral("type")) == QStringLiteral("issues")) {
+    if (kind == QStringLiteral("issues")) {
         m_issues.clear(); m_issueRepository = action.value(QStringLiteral("repositoryId")).toString(); emit contentChanged();
     }
-    m_workspace.sendTracked(Workspace::PendingDomain::Project, QStringLiteral("project.act"),
+    const auto id = m_workspace.sendTracked(Workspace::PendingDomain::Project, QStringLiteral("project.act"),
         { { QStringLiteral("projectId"), m_selectedId }, { QStringLiteral("action"), QJsonObject::fromVariantMap(action) } }, {}, m_selectedId);
+    if (!post || id.isEmpty())
+        return;
+    auto& view = m_presentations[m_selectedId];
+    view.remove(QStringLiteral("message"));
+    view.remove(QStringLiteral("unread"));
+    view.insert(QStringLiteral("followLatest"), true);
+    view.insert(QStringLiteral("pendingPost"), QVariantMap {
+        { QStringLiteral("id"), id }, { QStringLiteral("authorId"), m_workspace.account().userId() },
+        { QStringLiteral("authorName"), m_workspace.account().displayName() },
+        { QStringLiteral("text"), action.value(QStringLiteral("text")) },
+        { QStringLiteral("createdAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs) },
+        { QStringLiteral("pending"), true } });
+    emit presentationChanged();
+    refreshMessages();
+    readWatched();
+}
+
+void ProjectsModel::refreshMessages()
+{
+    auto messages = m_content.value(QStringLiteral("messages")).toList();
+    if (const auto pending = presentation().value(QStringLiteral("pendingPost")); pending.isValid())
+        messages.append(pending);
+    if (messages != m_messages) {
+        m_messages = std::move(messages);
+        emit messagesChanged();
+    }
+}
+
+void ProjectsModel::resolvePost(bool restore)
+{
+    auto& view = m_presentations[m_selectedId];
+    const auto returned = view.take(QStringLiteral("returnedPost")).toMap();
+    if (returned.isEmpty())
+        return;
+    if (restore) {
+        const auto draft = view.value(QStringLiteral("message")).toString();
+        const auto original = returned.value(QStringLiteral("text")).toString();
+        view.insert(QStringLiteral("message"), draft.isEmpty() ? original : original + QLatin1Char('\n') + draft);
+    }
+    emit presentationChanged();
 }
 
 void ProjectsModel::listRepositories()
@@ -229,10 +271,9 @@ void ProjectsModel::setPresentation(const QString& key, const QVariant& value)
     auto& state = m_presentations[m_selectedId];
     if (state.value(key) == value) return;
     state.insert(key, value);
-    const auto group = key == QStringLiteral("taskTitle") || key == QStringLiteral("taskDescription")
-            || key == QStringLiteral("taskRepositories") || key == QStringLiteral("taskIssueRepository") ? QStringLiteral("taskRevision")
-        : key == QStringLiteral("message") ? QStringLiteral("messageRevision") : QString {};
-    if (!group.isEmpty()) state.insert(group, state.value(group).toULongLong() + 1);
+    if (key == QStringLiteral("taskTitle") || key == QStringLiteral("taskDescription")
+        || key == QStringLiteral("taskRepositories") || key == QStringLiteral("taskIssueRepository"))
+        state.insert(QStringLiteral("taskRevision"), state.value(QStringLiteral("taskRevision")).toULongLong() + 1);
     if ((key == QStringLiteral("conversation") || key == QStringLiteral("followLatest")) && value.toBool())
         state.remove(QStringLiteral("unread"));
     emit presentationChanged();
@@ -255,19 +296,37 @@ void ProjectsModel::followTerminal(const QString& replaced, const QString& id)
         emit presentationChanged();
 }
 
-void ProjectsModel::completeAction(const QString& projectId, const QString& action, const QVariantMap& submitted)
+void ProjectsModel::completeAction(const QString& projectId, const QJsonObject& event, const QVariantMap& submitted)
 {
     auto& current = m_presentations[projectId];
-    const auto clear = [&](const QString& revision, const QStringList& keys) {
-        if (current.value(revision).toULongLong() != submitted.value(revision).toULongLong()) return;
-        for (const auto& key : keys) current.remove(key);
-    };
-    if (action == QStringLiteral("post")) clear(QStringLiteral("messageRevision"), {QStringLiteral("message")});
-    if (action == QStringLiteral("createTask"))
-        clear(QStringLiteral("taskRevision"), {QStringLiteral("taskTitle"), QStringLiteral("taskDescription"), QStringLiteral("taskRepositories"),
-            QStringLiteral("taskIssueRepository")});
-    if (action == QStringLiteral("addRepository")) current.remove(QStringLiteral("newRepository"));
-    if (projectId == m_selectedId) emit presentationChanged();
+    const auto action = event.value(QStringLiteral("action")).toString();
+    const auto message = QStringLiteral("message");
+    const bool post = current.value(QStringLiteral("pendingPost")).toMap().value(QStringLiteral("id")).toString()
+        == event.value(QStringLiteral("requestId")).toString();
+    if (post)
+        current.remove(QStringLiteral("pendingPost"));
+    if (event.value(QStringLiteral("type")) == QStringLiteral("project.error")) {
+        const auto reason = event.value(message).toString();
+        if (post && !current.value(message).toString().isEmpty()) {
+            current.insert(QStringLiteral("returnedPost"), QVariantMap {
+                { QStringLiteral("text"), submitted.value(message) }, { QStringLiteral("reason"), reason } });
+        } else {
+            if (post)
+                current.insert(message, submitted.value(message));
+            current.insert(QStringLiteral("failure"), reason);
+        }
+    } else if (action == QStringLiteral("createTask")
+        && current.value(QStringLiteral("taskRevision")).toULongLong() == submitted.value(QStringLiteral("taskRevision")).toULongLong()) {
+        for (const auto key : { "taskTitle", "taskDescription", "taskRepositories", "taskIssueRepository" })
+            current.remove(QLatin1String(key));
+    } else if (action == QStringLiteral("addRepository")) {
+        current.remove(QStringLiteral("newRepository"));
+    }
+    if (projectId == m_selectedId) {
+        emit presentationChanged();
+        if (post)
+            refreshMessages();
+    }
 }
 
 void ProjectsModel::copyAgentInstructions()
@@ -284,6 +343,7 @@ void ProjectsModel::applyContent(const QJsonObject& content)
     auto next = content.toVariantMap();
     auto& view = m_presentations[projectId];
     const auto before = view;
+    const auto pendingId = view.value(QStringLiteral("pendingPost")).toMap().value(QStringLiteral("id")).toString();
     const bool shown = projectId == m_selectedId && m_workspace.m_desktop.activeView() == DesktopStateModel::Projects;
     const auto cleared = std::max(previous.value(QStringLiteral("clearedPosition")).toULongLong(),
         next.value(QStringLiteral("clearedPosition")).toULongLong());
@@ -314,8 +374,17 @@ void ProjectsModel::applyContent(const QJsonObject& content)
     QMap<QString, QVariant> messages;
     for (const auto& value : previous.value(QStringLiteral("messages")).toList())
         messages.insert(value.toMap().value(QStringLiteral("id")).toString(), value);
-    for (const auto& value : next.value(QStringLiteral("messages")).toList())
-        messages.insert(value.toMap().value(QStringLiteral("id")).toString(), value);
+    for (const auto& value : next.value(QStringLiteral("messages")).toList()) {
+        const auto message = value.toMap();
+        const auto id = message.value(QStringLiteral("id")).toString();
+        messages.insert(id, value);
+        if (!pendingId.isEmpty() && id == pendingId && message.value(QStringLiteral("agent")).toString().isEmpty()
+            && message.value(QStringLiteral("authorId")).toString() == m_workspace.account().userId()) {
+            view.remove(QStringLiteral("pendingPost"));
+            m_workspace.m_pending.remove(id);
+            m_workspace.notifyBusy();
+        }
+    }
     for (const auto& value : next.take(QStringLiteral("replacements")).toList()) {
         const auto id = value.toMap().value(QStringLiteral("id")).toString();
         if (messages.contains(id))
@@ -362,10 +431,7 @@ void ProjectsModel::applyContent(const QJsonObject& content)
     if (projectId == m_selectedId) {
         m_content = next;
         emit contentChanged();
-        if (ordered != m_messages) {
-            m_messages = ordered;
-            emit messagesChanged();
-        }
+        refreshMessages();
         if (view != before)
             emit presentationChanged();
     }

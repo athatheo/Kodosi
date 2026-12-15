@@ -591,6 +591,7 @@
     <string name="chat_next_match">下一个匹配项</string>
     <string name="chat_quote">在回复中引用</string>
     <string name="chat_use_draft">用作新草稿</string>
+    <string name="add_to_draft">添加到草稿</string>
     <string name="chat_preparing">准备中</string>
     <string name="chat_input">输入</string>
     <string name="chat_output">输出</string>

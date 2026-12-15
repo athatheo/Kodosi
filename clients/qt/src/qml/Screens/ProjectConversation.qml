@@ -11,6 +11,8 @@ Item {
     readonly property var presentation: Models.Projects.presentation
     readonly property var content: Models.Projects.content
     readonly property var messages: Models.Projects.messages
+    readonly property var confirmed: content.messages || []
+    readonly property var returned: presentation.returnedPost
     readonly property var sessionsById: {
         const map = {};
         for (const session of Models.Sessions.sessions)
@@ -20,7 +22,7 @@ Item {
     readonly property var targets: Mentions.targets(Models.Projects.members, Models.Projects.sessionIds)
     readonly property string query: editor.activeFocus && dismissed !== Mentions.query(editor.text) ? Mentions.query(editor.text) : ""
     readonly property var suggestions: Mentions.suggestions(query, targets, Models.Account.userId)
-    readonly property bool canSend: !Models.Projects.busy && editor.text.trim().length > 0
+    readonly property bool canSend: !Models.Projects.busy && !returned && editor.text.trim().length > 0
     property bool copied: false
     property string dismissed: ""
     property int highlighted: 0
@@ -106,7 +108,7 @@ Item {
                         text: qsTr("Clear chat…")
                         iconName: "erase"
                         destructive: true
-                        enabled: root.messages.length > 0
+                        enabled: root.confirmed.length > 0
                         objectName: "project.conversation.clear"
                         onTriggered: clearChat.open()
                     }
@@ -118,11 +120,11 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            ProjectSkeleton { anchors.fill: parent; visible: !root.content.projectId && !root.presentation.failure }
+            ProjectSkeleton { anchors.fill: parent; visible: !root.content.projectId && !root.presentation.failure && root.messages.length === 0 }
             EmptyState {
                 anchors.centerIn: parent
                 width: parent.width - 48
-                visible: !root.content.projectId && !!root.presentation.failure
+                visible: !root.content.projectId && !!root.presentation.failure && root.messages.length === 0
                 title: qsTr("The chat did not load")
                 KButton { text: qsTr("Try again"); variant: KButton.Primary; onClicked: Models.Projects.act({ type: "read" }) }
             }
@@ -184,12 +186,12 @@ Item {
                 }
                 onMovementEnded: root.rememberPosition()
                 header: Item {
-                    readonly property bool trimmed: !root.content.hasOlder && !!root.content.historyTrimmed && root.messages.length > 0
+                    readonly property bool trimmed: !root.content.hasOlder && !!root.content.historyTrimmed && root.confirmed.length > 0
                     width: transcript.width - transcript.rightMargin
                     height: root.content.hasOlder || trimmed ? 40 : 8
                     KButton {
                         anchors.centerIn: parent
-                        visible: !!root.content.hasOlder
+                        visible: !!root.content.hasOlder && root.confirmed.length > 0
                         compact: true
                         variant: KButton.Ghost
                         iconName: "arrow-up"
@@ -199,7 +201,7 @@ Item {
                         onClicked: {
                             root.rememberPosition();
                             Models.Projects.setPresentation("followLatest", false);
-                            Models.Projects.act({ type: "read", before: root.messages[0].position });
+                            Models.Projects.act({ type: "read", before: root.confirmed[0].position });
                         }
                     }
                     PlainLabel {
@@ -223,6 +225,7 @@ Item {
                     readonly property date sent: new Date(modelData.createdAt)
                     readonly property bool yours: modelData.authorId === Models.Account.userId
                     readonly property bool own: yours && !modelData.agent
+                    readonly property bool pending: modelData.pending === true
                     readonly property bool isAgent: !!modelData.agent
                     readonly property bool deleted: !!modelData.deleted
                     readonly property bool newDay: !previous || new Date(previous.createdAt).toDateString() !== sent.toDateString()
@@ -282,7 +285,22 @@ Item {
                                 AgentMark { visible: entry.isAgent && !entry.grouped; kind: Models.DesktopSettings.agentNamed(entry.modelData.agent || ""); size: 28 }
                                 PersonAvatar { visible: !entry.isAgent && !entry.grouped; name: entry.modelData.authorName; key: entry.modelData.authorId; size: 28 }
                             }
-                            Item { visible: entry.own; Layout.fillWidth: true; Layout.minimumWidth: 44 }
+                            Item {
+                                visible: entry.own
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 44
+                                KIcon {
+                                    visible: entry.pending
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: KodosiTheme.scaled(12)
+                                    height: width
+                                    name: "clock"
+                                    color: KodosiTheme.inkFaint
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: qsTranslate("kodosi::SessionChat", "waiting")
+                                }
+                            }
                             ColumnLayout {
                                 Layout.fillWidth: !entry.own
                                 Layout.maximumWidth: entry.own ? entry.width - 44 : -1
@@ -361,7 +379,7 @@ Item {
                             anchors.rightMargin: entry.own ? 0 : 4
                             anchors.top: parent.top
                             anchors.topMargin: -12
-                            visible: hover.hovered || authorMenu.opened || ownMenu.opened
+                            visible: !entry.pending && (hover.hovered || authorMenu.opened || ownMenu.opened)
                             spacing: 0
                             z: 2
 
@@ -455,6 +473,52 @@ Item {
                 objectName: "project.messages.latest"
                 Accessible.id: objectName
                 onClicked: { transcript.positionViewAtEnd(); Models.Projects.setPresentation("followLatest", true); }
+            }
+        }
+        ColumnLayout {
+            visible: !!root.returned
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            spacing: 4
+            PlainLabel {
+                Layout.fillWidth: true
+                text: root.returned?.text || ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            RowLayout {
+                KIcon { name: "warning"; color: KodosiTheme.caution }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    text: root.returned?.reason || ""
+                    font.pixelSize: KodosiTheme.fontFootnote
+                    color: KodosiTheme.inkMuted
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+                KButton {
+                    objectName: "project.message.restore"
+                    Accessible.id: objectName
+                    text: qsTr("Add to draft")
+                    variant: KButton.Tinted
+                    compact: true
+                    onClicked: {
+                        Models.Projects.resolvePost(true);
+                        editor.forceActiveFocus();
+                        editor.cursorPosition = editor.text.length;
+                    }
+                }
+                KIconButton {
+                    objectName: "project.message.remove"
+                    Accessible.id: objectName
+                    Accessible.name: qsTranslate("ChatDock", "Remove")
+                    glyph: "close"
+                    size: 24
+                    onClicked: Models.Projects.resolvePost(false)
+                }
             }
         }
         MentionList {

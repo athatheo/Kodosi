@@ -3888,6 +3888,10 @@
         <translation>最新</translation>
     </message>
     <message>
+        <source>Add to draft</source>
+        <translation>添加到草稿</translation>
+    </message>
+    <message>
         <source>Mention someone or a session</source>
         <translation>提及某人或会话</translation>
     </message>

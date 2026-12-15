@@ -605,6 +605,7 @@
     <string name="chat_next_match">Επόμενο αποτέλεσμα</string>
     <string name="chat_quote">Παράθεση στην απάντηση</string>
     <string name="chat_use_draft">Χρήση ως νέο πρόχειρο</string>
+    <string name="add_to_draft">Προσθήκη στο πρόχειρο μήνυμα</string>
     <string name="chat_preparing">Προετοιμασία</string>
     <string name="chat_input">Είσοδος</string>
     <string name="chat_output">Έξοδος</string>
