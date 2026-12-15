@@ -18,6 +18,7 @@ struct BrowserSettingsView: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var status: BrowserStatus?
+    @State private var revision = 0
     @State private var working: String?
     @State private var done: [String: String] = [:]
     @State private var problem: String?
@@ -73,7 +74,7 @@ struct BrowserSettingsView: View {
                 }
                 ForEach(status?.sources ?? [], id: \.self) { source in
                     ListRow(title: source.name,
-                            subtitle: done[source.name] ?? (source.protected ? String(localized: "Needs Full Disk Access") : nil))
+                            subtitle: source.protected ? String(localized: "Needs Full Disk Access") : done[source.name])
                     {
                         BrowserIcon(browser: source.browser)
                     } trailing: {
@@ -125,9 +126,10 @@ struct BrowserSettingsView: View {
         .task(id: getting) {
             while getting {
                 try? await Task.sleep(for: .milliseconds(400))
+                let requested = revision
                 let fresh = try? await deps.canvas.browserStatus()
                 guard !Task.isCancelled else { return }
-                if let fresh {
+                if let fresh, requested == revision {
                     status = fresh
                 }
             }
@@ -234,15 +236,21 @@ struct BrowserSettingsView: View {
     }
 
     private func load() async {
+        revision += 1
+        let requested = revision
         do {
-            status = try await deps.canvas.browserStatus()
+            let fresh = try await deps.canvas.browserStatus()
+            guard !Task.isCancelled, requested == revision else { return }
+            status = fresh
             chosen = nil
         } catch {
+            guard !Task.isCancelled, requested == revision else { return }
             problem = error.localizedDescription
         }
     }
 
     private func run(_ key: String, _ action: @escaping @MainActor () async throws -> Void) {
+        revision += 1
         working = key
         problem = nil
         done[key] = nil

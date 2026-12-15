@@ -11,6 +11,8 @@ private final class NotificationDriver: DesktopNotificationDriving, @unchecked S
     private var removed: [String] = []
     private var completions: [@Sendable (any Error?) -> Void] = []
     private var authorization: (@Sendable (UNAuthorizationStatus) -> Void)?
+    private var questions = 0
+    private let answer = AsyncStream<Bool>.makeStream()
     let delaysDelivery: Bool
     let delaysAuthorization: Bool
 
@@ -27,6 +29,10 @@ private final class NotificationDriver: DesktopNotificationDriving, @unchecked S
         lock.withLock { removed }
     }
 
+    var prompts: Int {
+        lock.withLock { questions }
+    }
+
     func getAuthorizationStatus(_ completion: @escaping @Sendable (UNAuthorizationStatus) -> Void) {
         if delaysAuthorization {
             lock.withLock { authorization = completion }
@@ -36,7 +42,14 @@ private final class NotificationDriver: DesktopNotificationDriving, @unchecked S
     }
 
     func requestAuthorization() async throws -> Bool {
-        true
+        lock.withLock { questions += 1 }
+        var answers = answer.stream.makeAsyncIterator()
+        return await answers.next() ?? false
+    }
+
+    func allow() {
+        answer.continuation.yield(true)
+        answer.continuation.finish()
     }
 
     func add(_ request: UNNotificationRequest, completion: @escaping @Sendable (any Error?) -> Void) {
@@ -59,9 +72,12 @@ private final class NotificationDriver: DesktopNotificationDriving, @unchecked S
         lock.withLock { removed.append(contentsOf: identifiers) }
     }
 
-    func finishAuthorization() {
-        let callback = lock.withLock { authorization }
-        callback?(.authorized)
+    func finishAuthorization(_ status: UNAuthorizationStatus = .authorized) {
+        let callback = lock.withLock {
+            defer { authorization = nil }
+            return authorization
+        }
+        callback?(status)
     }
 
     func finishDelivery() {
@@ -78,6 +94,37 @@ private func awaitNotification(_ condition: () -> Bool) async {
         await Task.yield()
     }
     #expect(condition())
+}
+
+@Test func `a background notification never starts a permission request`() async throws {
+    let driver = NotificationDriver(delaysAuthorization: true)
+    let notifications = SessionNotifications(driver: driver)
+    let session = try runtimeSession(kind: "local", connection: "local")
+    notifications.reconcile(sessions: [session], accountEpoch: 1)
+    notifications.post(heading: nil, body: "ready", session: session, cue: .banner)
+    driver.finishAuthorization(.notDetermined)
+    for _ in 0 ..< 100 {
+        await Task.yield()
+    }
+    #expect(driver.prompts == 0)
+    #expect(driver.posted.isEmpty)
+    driver.allow()
+}
+
+@Test func `a notification may use a permission answer the person already requested`() async throws {
+    let driver = NotificationDriver(delaysAuthorization: true)
+    let notifications = SessionNotifications(driver: driver)
+    let session = try runtimeSession(kind: "local", connection: "local")
+    notifications.reconcile(sessions: [session], accountEpoch: 1)
+    let request = Task { try await notifications.requestAuthorization() }
+    await awaitNotification { driver.prompts == 1 }
+    notifications.post(heading: nil, body: "ready", session: session, cue: .banner)
+    driver.finishAuthorization(.notDetermined)
+    driver.allow()
+    let allowed = try await request.value
+    #expect(allowed)
+    await awaitNotification { driver.posted.count == 1 }
+    #expect(driver.prompts == 1)
 }
 
 @Test func `session notification pending authorization cannot cross restart or account`() async throws {

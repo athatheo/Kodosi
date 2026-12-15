@@ -356,9 +356,9 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   compartir en ese ordenador: en un Mac, **Dejar que mis otros dispositivos vean y controlen este
   Mac** en **Ajustes › General**, y en Linux y Windows, **Dejar que mis otros dispositivos vean y
   controlen este ordenador** en **Ajustes › Cuenta**.
-  - En un Mac, macOS te pide entonces que dejes que Kodosi grabe la pantalla y, cuando pueda, que la
-    controle. Si macOS no te lo pide, **Permitir…** en los mismos ajustes o en el lienzo de ese Mac
-    te muestra dónde activarlos.
+  - Para ver la pantalla de un Mac, permite que Kodosi la grabe. Para controlar el Mac necesitas
+    otro permiso. **Permitir…** en los mismos ajustes o en el lienzo de ese Mac abre la sección
+    correspondiente de Ajustes del Sistema.
   - En Linux, compartir funciona con KDE Plasma 6 y GNOME en Wayland, y con cualquier escritorio en
     X11, como Xfce, también uno al que accedes por RDP o VNC. En KDE y en X11 basta con activar la
     función de compartir; GNOME pregunta una vez si Kodosi puede compartir la pantalla y recuerda tu

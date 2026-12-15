@@ -18,6 +18,7 @@ final class SessionNotifications {
     private var alerts: Set<String> = []
     private var accountEpoch: UInt64 = 0
     private var activated = false
+    private var authorization: Task<Bool, any Error>?
 
     init(driver: any DesktopNotificationDriving = SystemNotificationDriver()) {
         self.driver = driver
@@ -121,25 +122,34 @@ final class SessionNotifications {
         )
     }
 
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { reply in
+            driver.getAuthorizationStatus { reply.resume(returning: $0) }
+        }
+    }
+
+    func requestAuthorization() async throws -> Bool {
+        if let authorization { return try await authorization.value }
+        let request = Task { [driver] in try await driver.requestAuthorization() }
+        authorization = request
+        defer { authorization = nil }
+        return try await request.value
+    }
+
     private func deliver(
         _ request: UNNotificationRequest,
         remainsRelevant: @escaping @MainActor @Sendable () -> Bool,
         completion: @escaping @Sendable () -> Void,
     ) {
         let driver = driver
-        driver.getAuthorizationStatus { status in
+        driver.getAuthorizationStatus { [authorization] status in
             Task { @MainActor in
                 guard remainsRelevant() else { return completion() }
                 switch status {
                 case .authorized, .provisional, .ephemeral:
                     break
                 case .notDetermined:
-                    do {
-                        guard try await driver.requestAuthorization(), remainsRelevant() else { return completion() }
-                    } catch {
-                        Logger.app.warning("notification authorization failed: \(error.localizedDescription)")
-                        return completion()
-                    }
+                    guard let authorization, let granted = try? await authorization.value, granted, remainsRelevant() else { return completion() }
                 case .denied:
                     Logger.app.info("Terminal notification skipped because notifications are disabled")
                     return completion()

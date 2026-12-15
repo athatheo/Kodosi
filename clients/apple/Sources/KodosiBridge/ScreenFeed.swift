@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import Observation
-import os
 
 @MainActor
 @Observable
@@ -35,8 +34,6 @@ public final class ScreenFeed {
     @ObservationIgnored private var shapeOrder: [UInt64] = []
     private static let maxShapes = 256
     public private(set) var access: ScreenAccess?
-    /// What macOS lets Kodosi do with this computer's own screen, once Kodosi has looked.
-    public private(set) var here: ScreenAccess?
     private var framing = VideoZoom()
     public var zoom: CGFloat {
         framing.scale
@@ -195,16 +192,13 @@ public final class ScreenFeed {
         channel.post(ToScreen.clipboard(text))
     }
 
-    public func share() async {
-        do {
-            here = try await store?.shareScreen().access
-        } catch {
-            Logger.app.error("The screen was not shared: \(error.localizedDescription, privacy: .public)")
-        }
+    public func share() async throws {
+        guard let result = try await store?.shareScreen(), result.available, result.allowed else { throw RuntimeError.unavailable }
     }
 
-    public func lookHere() async {
-        here = try? await store?.screenSharing().access
+    public func accessHere() async -> ScreenAccess? {
+        guard let result = try? await store?.screenSharing(), result.available, result.allowed else { return nil }
+        return result.access
     }
 
     func see(_ state: CanvasStore.FeedState) {

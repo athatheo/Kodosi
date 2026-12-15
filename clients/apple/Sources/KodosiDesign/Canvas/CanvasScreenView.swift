@@ -59,17 +59,27 @@ private struct ThisScreen: View {
     let shared: Bool
     let feed: ScreenFeed
     @State private var turning = false
+    @State private var problem: String?
+    @State private var access: ScreenAccess?
+    @State private var revision = 0
 
     var body: some View {
-        let missing = shared ? feed.here.flatMap(Self.missing) : nil
+        let missing = access.flatMap(Self.missing)
+        let working = turning || (shared && access == nil && problem == nil)
         SessionStateCard(symbol: .display, title: String(localized: "This Mac's screen", bundle: .module),
-                         message: message(missing), working: false)
+                         message: problem ?? message(missing), working: working)
         {
             if !shared {
                 Button {
+                    guard !turning else { return }
                     turning = true
+                    problem = nil
                     Task {
-                        await feed.share()
+                        do {
+                            try await feed.share()
+                        } catch {
+                            problem = error.localizedDescription
+                        }
                         turning = false
                     }
                 } label: {
@@ -78,6 +88,10 @@ private struct ThisScreen: View {
                 .buttonStyle(.kodosi(.secondary))
                 .disabled(turning)
                 .accessibilityIdentifier("canvas.screen.turnOn")
+            } else if problem != nil {
+                Button { revision += 1 } label: { Text("Try again", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary))
+                    .accessibilityIdentifier("canvas.screen.retry")
             } else if let missing, let allowScreen {
                 Button { allowScreen(missing) } label: { Text("Allow…", bundle: .module) }
                     .buttonStyle(.kodosi(.secondary))
@@ -85,16 +99,21 @@ private struct ThisScreen: View {
             }
         }
         .accessibilityIdentifier("canvas.screen.here")
-        .task(id: shared) {
-            if shared {
-                await feed.lookHere()
+        .task(id: shared ? revision : nil) {
+            access = nil
+            problem = nil
+            guard shared else { return }
+            let current = await feed.accessHere()
+            guard !Task.isCancelled else { return }
+            if let current {
+                access = current
+            } else {
+                problem = String(localized: "Couldn't check screen access.", bundle: .module)
             }
         }
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if shared {
-                Task { await feed.lookHere() }
-            }
+            if shared { revision += 1 }
         }
         #endif
     }
@@ -105,6 +124,7 @@ private struct ThisScreen: View {
     }
 
     private func message(_ missing: ScreenGrant?) -> String {
+        if turning || (shared && access == nil) { return String(localized: "Checking…", bundle: .module) }
         guard shared else { return String(localized: "Sharing is off", bundle: .module) }
         return switch missing {
         case .recording: String(localized: "macOS does not let Kodosi record this screen yet.", bundle: .module)

@@ -157,6 +157,10 @@ struct SessionTileView: View, Equatable {
                 } else if session.connectionState == .blocked {
                     Button("Open devices") { deps.workbench.showAccount() }
                 } else if let power, power.away == .asleep {
+                    if power.localNetworkRefused == true {
+                        Button("Open System Settings") { Privacy.open(.localNetwork) }
+                            .accessibilityIdentifier("\(AccessibilityIdentifier.stageSession(session.id)).localNetwork")
+                    }
                     Button(power.canWake ? "Wake" : "Waking…") { deps.power.wake(power.deviceId) }
                         .buttonStyle(.kodosi(.primary))
                         .disabled(!power.canWake)

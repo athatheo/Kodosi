@@ -372,9 +372,9 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   partage sur cet ordinateur : sur un Mac, **Permettre à mes autres appareils de voir et contrôler
   ce Mac** dans **Réglages › Général** ; sous Linux et Windows, **Permettre à mes autres appareils
   de voir et contrôler cet ordinateur** dans **Réglages › Compte**.
-  - Sur un Mac, macOS vous demande alors de laisser Kodosi enregistrer l'écran puis, dès qu'il le
-    peut, le contrôler. Si macOS ne vous le demande pas, **Autoriser…** dans ces mêmes réglages ou
-    sur le canvas de ce Mac indique où les activer.
+  - Pour voir l'écran d'un Mac, autorisez Kodosi à l'enregistrer. Pour contrôler le Mac, une
+    autorisation distincte est nécessaire. **Autoriser…** dans ces mêmes réglages ou sur le
+    canvas de ce Mac ouvre la rubrique correspondante dans Réglages Système.
   - Sous Linux, le partage fonctionne avec KDE Plasma 6 et GNOME sous Wayland, ainsi qu'avec tout
     bureau sous X11, comme Xfce, y compris un bureau auquel vous accédez par RDP ou VNC. Sous KDE et
     sous X11, il suffit d'activer le partage ; GNOME demande une seule fois si Kodosi peut partager

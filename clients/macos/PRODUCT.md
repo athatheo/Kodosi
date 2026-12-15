@@ -124,13 +124,17 @@ pasted there and never presses Return: text with line breaks goes in only when t
 it as one paste (bracketed paste), and is refused otherwise.
 
 Programs running inside Kodosi inherit the macOS permissions granted to Kodosi, just like any
-other terminal app. Settings displays permission status and triggers macOS permission prompts.
+other terminal app. Settings shows the grants macOS reports to Kodosi. Check Full Disk Access,
+App Management and Local Network in System Settings. The guide there leaves keyboard focus with
+macOS, including when it asks for a password.
+While an agent works or waits, the sidebar offers notifications. Only a click there or in
+Settings asks macOS for permission, never a background alert.
 Listening to a call asks for the microphone and for the sound of other apps (System Audio
 Recording), a meeting in the room only for the microphone, and neither asks for the screen, so
 programs in terminals inherit those two as well.
 Sharing this Mac's screen with your other devices is off until you turn it on in Settings or on
-the canvas. macOS then asks whether Kodosi may record the screen, and once it may, whether it may
-control it, and the canvas of this Mac says what macOS does not allow yet.
+the canvas. Turning it on asks for at most one missing permission, recording before control.
+Settings and this Mac's canvas show what still needs permission without asking again.
 
 The app can preview an agent's saved provider conversations read-only without modifying them, and
 resume any conversation in a new session via the provider's CLI.

@@ -321,9 +321,9 @@ copper dot whenever something is new:
   computer: **Let my other devices see and control this Mac** in **Settings › General** on a Mac,
   or **Let my other devices see and control this computer** in **Settings › Account** on Linux and
   Windows.
-  - On a Mac, macOS then asks you to let Kodosi record the screen, and once it may, to control it.
-    If macOS doesn't ask, **Allow…** in the same settings or on that Mac's own canvas shows where
-    to turn them on.
+  - On a Mac, viewing the screen requires screen recording permission. Controlling the Mac needs
+    a separate permission. For either, **Allow…** in the same settings or on that Mac's canvas
+    opens the right pane in System Settings.
   - On Linux, sharing works with KDE Plasma 6 and GNOME on Wayland, and with every desktop on X11,
     such as Xfce, also one that you reach over RDP or VNC. On KDE and on X11, turning sharing on is
     all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer. A

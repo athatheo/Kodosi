@@ -56,8 +56,7 @@ pub(crate) enum Event {
     },
     Show(Wanted),
     Access(oneshot::Sender<Access>),
-    /// Answers whether the question of control still waits for the screen.
-    Ask(oneshot::Sender<bool>),
+    Ask,
     /// Answers whether the helper ends, so that a new one reads a newer answer of macOS.
     Renew(oneshot::Sender<bool>),
     Stop,
@@ -404,8 +403,7 @@ impl Live {
                     self.access_waiters.push(reply);
                 }
             }
-            Event::Ask(reply) => {
-                let _ = reply.send(!self.access.screen && !self.access.input);
+            Event::Ask => {
                 self.asked = Some(tokio_now());
                 self.say(ToHelper::Ask);
             }
@@ -1397,9 +1395,7 @@ mod tests {
         .await;
         tokio::time::advance(ASK_SETTLES).await;
 
-        let (reply, waits) = oneshot::channel();
-        computer.events.send(Event::Ask(reply)).await.unwrap();
-        assert!(waits.await.unwrap());
+        computer.events.send(Event::Ask).await.unwrap();
         computer
             .next(|said| matches!(said, ToHelper::Ask).then_some(()))
             .await;

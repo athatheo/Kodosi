@@ -4165,6 +4165,58 @@
         }
       }
     },
+    "Allow System Audio Recording Only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube „Nur Aufnahme von Systemaudio“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιτρέψτε την «Εγγραφή ήχου συστήματος μόνο»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite «Solo grabación del audio del sistema»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez « Enregistrement des sons du système uniquement »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti «Solo registrazione audio di sistema»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「システムオーディオ録音のみ」を許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'시스템 오디오 녹음만'을 허용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请允许“仅系统录音”。"
+          }
+        }
+      }
+    },
     "Allow the microphone for Kodosi in System Settings." : {
       "localizations" : {
         "de" : {
@@ -9287,6 +9339,58 @@
         }
       }
     },
+    "Couldn't start audio capture." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Audioaufnahme konnte nicht gestartet werden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η έναρξη της εγγραφής ήχου."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar la grabación de audio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de démarrer la capture audio."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile avviare l’acquisizione audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声の収録を開始できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오디오 녹음을 시작할 수 없어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始录音。"
+          }
+        }
+      }
+    },
     "Cross-site cookies" : {
       "localizations" : {
         "de" : {
@@ -13993,58 +14097,6 @@
         }
       }
     },
-    "If it is not there, drag this icon into the list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn es nicht da ist, zieh dieses Symbol in die Liste."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αν δεν υπάρχει, σύρετε αυτό το εικονίδιο στη λίστα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si no está, arrastra este icono a la lista."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'il n'y est pas, faites glisser cette icône dans la liste."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se non c'è, trascina questa icona nell'elenco."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リストにない場合は、このアイコンをリストにドラッグしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "목록에 없으면 이 아이콘을 목록으로 드래그하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果它不在列表中，请把这个图标拖到列表中。"
-          }
-        }
-      }
-    },
     "If macOS offers to quit Kodosi, choose Later." : {
       "localizations" : {
         "de" : {
@@ -15757,110 +15809,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 已收到你的举报。"
-          }
-        }
-      }
-    },
-    "Kodosi hears no sound from %@ yet. If people speak, allow Kodosi under System Audio Recording Only." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi hört noch keinen Ton von %@. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ακόμη ήχο από το %@. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο»."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi aún no oye ningún sonido de %@. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi n’entend encore aucun son de %@. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement »."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non sente ancora alcun audio da %@. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema»."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi にはまだ %@ の音が聞こえません。誰かが話している場合は、「システムオーディオ録音のみ」で Kodosi を許可してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 아직 %@의 소리를 듣지 못했어요. 누군가 말하고 있다면 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 还没有听到 %@ 的声音。如果有人在说话，请在“仅系统录音”中允许 Kodosi。"
-          }
-        }
-      }
-    },
-    "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi hört noch keinen Ton. Wenn jemand spricht, erlaube Kodosi unter „Nur Aufnahme von Systemaudio“."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν ακούει ακόμη ήχο. Αν μιλάει κάποιος, επιτρέψτε το Kodosi στην «Εγγραφή ήχου συστήματος μόνο»."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi aún no oye ningún sonido. Si alguien habla, permite Kodosi en «Solo grabación del audio del sistema»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi n’entend encore aucun son. Si quelqu’un parle, autorisez Kodosi sous « Enregistrement des sons du système uniquement »."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non sente ancora alcun audio. Se qualcuno parla, consenti Kodosi alla voce «Solo registrazione audio di sistema»."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi にはまだ音が聞こえません。誰かが話している場合は、「システムオーディオ録音のみ」で Kodosi を許可してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 아직 소리를 듣지 못했어요. 누군가 말하고 있다면 '시스템 오디오 녹음만'에서 Kodosi를 허용하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 还没有听到声音。如果有人在说话，请在“仅系统录音”中允许 Kodosi。"
           }
         }
       }
@@ -20441,6 +20389,58 @@
         }
       }
     },
+    "No call audio. Check System Audio Recording Only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Gesprächston. Prüfe „Nur Aufnahme von Systemaudio“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ακούγεται η κλήση. Ελέγξτε την «Εγγραφή ήχου συστήματος μόνο»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se oye la llamada. Revisa «Solo grabación del audio del sistema»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appel muet. Vérifiez « Enregistrement des sons du système uniquement »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiamata senza audio. Controlla «Solo registrazione audio di sistema»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通話の音声がありません。「システムオーディオ録音のみ」を確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "통화 소리가 안 들려요. '시스템 오디오 녹음만'을 확인하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有通话声音。请检查“仅系统录音”。"
+          }
+        }
+      }
+    },
     "No friends yet" : {
       "localizations" : {
         "de" : {
@@ -21529,6 +21529,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通知"
+          }
+        }
+      }
+    },
+    "Notifications off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen aus"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ειδοποιήσεις ανενεργές"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisos desactivados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications désactivées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifiche disattivate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知はオフです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림 꺼짐"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知已关闭"
+          }
+        }
+      }
+    },
+    "Notify me" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benachrichtigen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ειδοποίηση"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisarme"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me prévenir"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvisami"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知を受け取る"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림 받기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知我"
           }
         }
       }
@@ -34123,6 +34227,58 @@
         }
       }
     },
+    "To control this Mac, allow %@ below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um diesen Mac zu steuern, erlaube unten „%@“."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Για να ελέγχετε αυτό το Mac, επιτρέψτε παρακάτω την επιλογή «%@»."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para controlar este Mac, permite «%@» abajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour contrôler ce Mac, autorisez « %@ » ci-dessous."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per controllare questo Mac, consenti «%@» qui sotto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacを操作するには、下で「%@」を許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac을 제어하려면 아래에서 '%@' 권한을 허용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要控制这台 Mac，请在下方允许“%@”。"
+          }
+        }
+      }
+    },
     "To use kodosi in other terminals, add %@ to your PATH." : {
       "localizations" : {
         "de" : {
@@ -36979,58 +37135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS 无法打开此文件。请为它选择默认应用。"
-          }
-        }
-      }
-    },
-    "macOS gave Kodosi no sound of the call. Try again, or choose All sound of this Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS hat Kodosi keinen Ton des Anrufs gegeben. Versuche es erneut, oder wähle „Der gesamte Ton dieses Mac“."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το macOS δεν έδωσε στο Kodosi ήχο της κλήσης. Δοκιμάστε ξανά ή επιλέξτε «Όλος ο ήχος αυτού του Mac»."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS no dio a Kodosi ningún sonido de la llamada. Inténtalo de nuevo o elige «Todo el sonido de este Mac»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS n’a donné à Kodosi aucun son de l’appel. Réessayez, ou choisissez « Tout le son de ce Mac »."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS non ha dato a Kodosi alcun audio della chiamata. Riprova o scegli «Tutto l’audio di questo Mac»."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS から Kodosi に通話の音が届きませんでした。もう一度試すか、「この Mac のすべての音」を選んでください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS가 Kodosi에 통화 소리를 전달하지 않았어요. 다시 시도하거나 '이 Mac의 모든 소리'를 선택하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS 没有向 Kodosi 提供通话的声音。请重试，或选择“这台 Mac 的所有声音”。"
           }
         }
       }

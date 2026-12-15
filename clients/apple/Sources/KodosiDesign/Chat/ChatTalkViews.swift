@@ -1,6 +1,8 @@
 import KodosiBridge
 import SwiftUI
-#if os(iOS)
+#if os(macOS)
+    import KodosiLinks
+#else
     import UIKit
 #endif
 
@@ -292,7 +294,6 @@ public enum TalkTrouble: Equatable, Sendable {
 }
 
 public struct TalkTroubleNote: View {
-    @Environment(\.openURL) private var openURL
     let trouble: TalkTrouble
     let identifier: String
     let dismiss: () -> Void
@@ -304,16 +305,23 @@ public struct TalkTroubleNote: View {
     }
 
     public var body: some View {
-        CautionNote(message: message, identifier: "\(identifier).trouble", dismiss: dismiss) {
+        CautionNote(message: message, lines: 3, identifier: "\(identifier).trouble", dismiss: dismiss) {
             if trouble == .microphone, let settings = URL(string: Self.microphoneSettings) {
-                Button {
-                    openURL(settings)
-                    dismiss()
-                } label: {
-                    settingsLabel
-                }
-                .buttonStyle(.kodosi(.tinted, size: .small))
-                .accessibilityIdentifier("\(identifier).settings")
+                #if os(macOS)
+                    IconButton(title: "Open System Settings", bundle: .module, symbol: .settings, identifier: "\(identifier).settings", size: 24) {
+                        ExternalOpen.open(settings)
+                        dismiss()
+                    }
+                #else
+                    Button {
+                        UIApplication.shared.open(settings)
+                        dismiss()
+                    } label: {
+                        Text("Open Settings", bundle: .module)
+                    }
+                    .buttonStyle(.kodosi(.tinted, size: .small))
+                    .accessibilityIdentifier("\(identifier).settings")
+                #endif
             }
         }
     }
@@ -333,9 +341,6 @@ public struct TalkTroubleNote: View {
             String(localized: "Allow the microphone for Kodosi in Settings.", bundle: .module)
         }
 
-        private var settingsLabel: Text {
-            Text("Open Settings", bundle: .module)
-        }
     #else
         private static let microphoneSettings = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone"
 
@@ -343,8 +348,5 @@ public struct TalkTroubleNote: View {
             String(localized: "Allow the microphone for Kodosi in System Settings.", bundle: .module)
         }
 
-        private var settingsLabel: Text {
-            Text("Open System Settings", bundle: .module)
-        }
     #endif
 }

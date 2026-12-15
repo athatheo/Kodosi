@@ -1,6 +1,7 @@
 import KodosiBridge
 import KodosiDesign
 import SwiftUI
+import UserNotifications
 
 enum SidebarSelection: Hashable {
     case project(String)
@@ -300,6 +301,11 @@ struct SidebarView: View {
     private var footer: some View {
         let signedIn = deps.signInPrompt == nil
         return VStack(spacing: 2) {
+            if scenePhase == .active, !deps.notesFront, let id = deps.frontSessionId, let session = deps.session(id),
+               session.agent.isAgent, session.working || session.waiting != nil
+            {
+                NotificationOffer()
+            }
             if deps.updater.waiting {
                 SidebarNavRow(title: "Restart to Update", symbol: .download, identifier: "sidebar.update",
                               badge: 0, selected: false, pill: pill,
@@ -318,6 +324,52 @@ struct SidebarView: View {
             .padding(.top, 6)
         }
         .padding(.top, 2).padding(.bottom, Metrics.frameInset)
+    }
+}
+
+struct NotificationOffer: View {
+    @Environment(AppDependencies.self) private var deps
+    @AppStorage("notifications.offerDismissed") private var dismissed = false
+    @State private var status: UNAuthorizationStatus?
+
+    var body: some View {
+        if !dismissed {
+            VStack(spacing: 0) {
+                if status == .notDetermined || status == .denied {
+                    HStack(spacing: 4) {
+                        Button(action: enable) {
+                            Label(status == .denied ? "Notifications off" : "Notify me", icon: .bell)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.kodosi(.secondary, size: .small))
+                        .tip(status == .denied ? "Open System Settings" : "When an agent needs you, finishes or fails")
+                        .accessibilityIdentifier("sidebar.notifications")
+                        IconButton(title: "Dismiss", symbol: .close, identifier: "sidebar.notifications.dismiss", size: 22) {
+                            dismissed = true
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                }
+            }
+            .task { status = await deps.sessionNotifications.authorizationStatus() }
+        }
+    }
+
+    private func enable() {
+        if status == .denied {
+            Privacy.openNotifications()
+            return
+        }
+        guard status == .notDetermined, !dismissed else { return }
+        dismissed = true
+        Task {
+            do {
+                _ = try await deps.sessionNotifications.requestAuthorization()
+            } catch {
+                dismissed = false
+                deps.errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 

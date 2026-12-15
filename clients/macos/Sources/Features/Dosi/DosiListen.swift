@@ -184,6 +184,29 @@ private struct ModelDownloadProgress: View {
     }
 }
 
+struct ListenAudioNote: View {
+    let issue: CallListener.AudioIssue
+    let dismiss: () -> Void
+
+    private var message: String {
+        switch issue {
+        case .microphone: String(localized: "Kodosi may not use the microphone.")
+        case .systemAudio: String(localized: "Allow System Audio Recording Only.")
+        case .noCallAudio, .quiet: String(localized: "No call audio. Check System Audio Recording Only.")
+        }
+    }
+
+    var body: some View {
+        let id = issue == .microphone ? "dosi.listen.microphone" : "dosi.listen.audio"
+        CautionNote(message: message, lines: 3, identifier: id, dismiss: dismiss) {
+            IconButton(title: "Open System Settings", symbol: .settings, identifier: "\(id).settings", size: 24) {
+                Privacy.open(issue == .microphone ? .microphone : .screenRecording)
+                dismiss()
+            }
+        }
+    }
+}
+
 struct DosiListeningBar: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
@@ -226,18 +249,6 @@ struct DosiListeningBar: View {
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .disabled(listener.phase == .stopping)
                     .accessibilityIdentifier("dosi.listen.stop")
-            }
-            if listener.silent, let source = listener.source {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(source.kind == .everything
-                        ? String(localized: "Kodosi hears no sound yet. If people speak, allow Kodosi under System Audio Recording Only.")
-                        : String(localized: "Kodosi hears no sound from \(source.name) yet. If people speak, allow Kodosi under System Audio Recording Only."))
-                        .appTextStyle(.footnote).foregroundStyle(theme.colors.caution).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button("Open System Settings") { Privacy.open(.screenRecording) }
-                        .buttonStyle(.kodosi(.tinted, size: .small))
-                        .accessibilityIdentifier("dosi.listen.settings")
-                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

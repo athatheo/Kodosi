@@ -5,14 +5,37 @@ import SwiftUI
 import UserNotifications
 
 struct PermissionsGroup: View {
+    @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var notifications: UNAuthorizationStatus?
+    @State private var microphone: AVAudioApplication.recordPermission?
     @State private var accessibility: Bool?
     @State private var screenRecording: Bool?
+    @State private var revision = 0
+    @State private var asking = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ScreenSharingGroup(recording: screenRecording, control: accessibility, revision: revision)
+            permissions
+        }
+        .disabled(asking)
+        .task(id: revision) { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            revision += 1
+        }
+    }
+
+    private var permissions: some View {
         ListGroup(title: "Permissions", footer: "Programs in your terminals have the permissions that you give Kodosi.") {
-            FullDiskAccessRow()
+            ListRow(String(localized: "Full Disk Access"), subtitle: String(localized: "Lets Kodosi copy sign-ins from Safari and other browsers"),
+                    symbol: .drive, tint: TileTint.graphite)
+            {
+                Button("Open System Settings") { PrivacyGuide.shared.show(.fullDiskAccess, theme: theme) }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .accessibilityIdentifier("settings.permissions.fullDiskAccess")
+            }
+            .wholeSubtitle()
             GrantRow(pane: .accessibility, title: Self.deviceControl,
                      use: String(localized: "Lets Kodosi and programs in your terminals control this Mac"), symbol: .accessibility,
                      tint: TileTint.teal, identifier: "settings.permissions.accessibility", granted: accessibility)
@@ -26,7 +49,24 @@ struct PermissionsGroup: View {
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.appManagement")
             }
-            MicrophoneRow()
+            .wholeSubtitle()
+            ListRow(String(localized: "Microphone"), subtitle: microphoneLine, symbol: .mic, tint: TileTint.orange) {
+                switch microphone {
+                case .undetermined:
+                    Button("Allow") {
+                        request { _ = await AVAudioApplication.requestRecordPermission() }
+                    }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .accessibilityIdentifier("settings.permissions.microphone")
+                case .denied:
+                    Button("Open System Settings") { Privacy.open(.microphone) }
+                        .buttonStyle(.kodosi(.secondary, size: .small))
+                        .accessibilityIdentifier("settings.permissions.microphone")
+                default:
+                    EmptyView()
+                }
+            }
+            .wholeSubtitle()
             ListRow(String(localized: "Local Network"), subtitle: String(localized: "Lets Kodosi reach and wake your other computers on this network"),
                     symbol: .machines, tint: TileTint.green)
             {
@@ -34,14 +74,12 @@ struct PermissionsGroup: View {
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.localNetwork")
             }
+            .wholeSubtitle()
             ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bell, tint: TileTint.red) {
                 switch notifications {
                 case .notDetermined:
                     Button("Allow") {
-                        Task {
-                            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-                            await refresh()
-                        }
+                        request { _ = try await deps.sessionNotifications.requestAuthorization() }
                     }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.notifications")
@@ -53,10 +91,7 @@ struct PermissionsGroup: View {
                     EmptyView()
                 }
             }
-        }
-        .task { await refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await refresh() }
+            .wholeSubtitle()
         }
     }
 
@@ -70,80 +105,46 @@ struct PermissionsGroup: View {
 
     private var notificationsLine: String? {
         switch notifications {
-        case nil: nil
+        case .authorized, .provisional, .ephemeral: String(localized: "On")
         case .notDetermined: String(localized: "When an agent needs you, finishes or fails")
         case .denied: String(localized: "Off")
-        default: String(localized: "On")
+        default: nil
+        }
+    }
+
+    private var microphoneLine: String? {
+        switch microphone {
+        case .granted: String(localized: "On")
+        case .denied: String(localized: "Off")
+        case .undetermined: String(localized: "Lets you talk in chats and Dosi listen to calls")
+        default: nil
+        }
+    }
+
+    private func request(_ ask: @escaping @MainActor () async throws -> Void) {
+        guard !asking else { return }
+        asking = true
+        Task {
+            do {
+                try await ask()
+            } catch {
+                deps.errorMessage = error.localizedDescription
+            }
+            asking = false
+            revision += 1
         }
     }
 
     private func refresh() async {
         accessibility = Privacy.accessibility
-        async let notificationSettings = UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        microphone = AVAudioApplication.shared.recordPermission
         async let recording = Privacy.freshScreenRecording()
-        notifications = await notificationSettings
-        screenRecording = await recording
-    }
-}
-
-struct FullDiskAccessRow: View {
-    @Environment(\.theme) private var theme
-    @State private var granted: Bool?
-
-    var body: some View {
-        ListRow(String(localized: "Full Disk Access"),
-                subtitle: granted.map { $0 ? String(localized: "On") : String(localized: "Lets Kodosi copy sign-ins from Safari and other browsers") },
-                symbol: .drive, tint: TileTint.graphite)
-        {
-            if granted == false {
-                Button("Allow…") { PrivacyGuide.shared.show(.fullDiskAccess, theme: theme) }
-                    .buttonStyle(.kodosi(.secondary, size: .small))
-                    .accessibilityIdentifier("settings.permissions.fullDiskAccess")
-            }
-        }
-        .onAppear { granted = Privacy.fullDiskAccess }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            granted = Privacy.fullDiskAccess
-        }
-    }
-}
-
-private struct MicrophoneRow: View {
-    @State private var permission: AVAudioApplication.recordPermission?
-
-    private var subtitle: String? {
-        switch permission {
-        case nil: nil
-        case .granted: String(localized: "On")
-        case .denied: String(localized: "Off")
-        default: String(localized: "Lets you talk in chats and Dosi listen to calls")
-        }
-    }
-
-    var body: some View {
-        ListRow(String(localized: "Microphone"), subtitle: subtitle, symbol: .mic, tint: TileTint.orange) {
-            switch permission {
-            case .undetermined:
-                Button("Allow") {
-                    Task {
-                        _ = await AVAudioApplication.requestRecordPermission()
-                        permission = AVAudioApplication.shared.recordPermission
-                    }
-                }
-                .buttonStyle(.kodosi(.secondary, size: .small))
-                .accessibilityIdentifier("settings.permissions.microphone")
-            case .denied:
-                Button("Open System Settings") { Privacy.open(.microphone) }
-                    .buttonStyle(.kodosi(.secondary, size: .small))
-                    .accessibilityIdentifier("settings.permissions.microphone")
-            default:
-                EmptyView()
-            }
-        }
-        .onAppear { permission = AVAudioApplication.shared.recordPermission }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            permission = AVAudioApplication.shared.recordPermission
-        }
+        let status = await deps.sessionNotifications.authorizationStatus()
+        guard !Task.isCancelled else { return }
+        notifications = status
+        let granted = await recording
+        guard !Task.isCancelled else { return }
+        screenRecording = granted
     }
 }
 
@@ -158,12 +159,13 @@ private struct GrantRow: View {
     let granted: Bool?
 
     var body: some View {
-        ListRow(title, subtitle: granted.map { $0 ? String(localized: "On") : use }, symbol: symbol, tint: tint) {
+        ListRow(title, subtitle: granted == true ? String(localized: "On") : use, symbol: symbol, tint: tint) {
             if granted == false {
                 Button("Allow…") { PrivacyGuide.shared.show(pane, theme: theme) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier(identifier)
             }
         }
+        .wholeSubtitle()
     }
 }

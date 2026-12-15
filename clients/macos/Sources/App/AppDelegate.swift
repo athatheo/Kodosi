@@ -149,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
-        let guiding = PrivacyGuide.shared.isShowing && !restarting
+        let guiding = PrivacyGuide.shared.isActive && !restarting
         if !quitChosen, !storageBootstrap.isIsolated,
            !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding),
            let warning = Self.quitWarning(

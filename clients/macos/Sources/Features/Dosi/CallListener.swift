@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import KodosiBridge
 import KodosiDesign
 import Network
@@ -14,12 +15,15 @@ final class CallListener {
         case stopping
     }
 
+    enum AudioIssue {
+        case microphone, systemAudio, noCallAudio, quiet
+    }
+
     private(set) var phase = Phase.off
     private(set) var source: CallListenSource?
     private(set) var since: Date?
     private(set) var levels: [CallListenSide: Double] = [:]
-    private(set) var silent = false
-    var refusedMicrophone = false
+    var audioIssue: AudioIssue?
     private(set) var modelsReady: Bool?
     private(set) var downloading: Double?
     private(set) var downloadError: (message: String, retryable: Bool)?
@@ -160,8 +164,7 @@ final class CallListener {
     func start(_ source: CallListenSource) {
         guard phase == .off, downloadError?.retryable != false else { return }
         self.source = source
-        silent = false
-        refusedMicrophone = false
+        audioIssue = nil
         levels = [:]
         phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<CallListenEvent>.makeStream()
@@ -270,14 +273,21 @@ final class CallListener {
             self.session = session
             since = Date()
             phase = .listening
-        } catch CallListenFailure.microphoneDenied {
-            guard !Task.isCancelled else { return }
-            refusedMicrophone = true
-            finish()
         } catch {
             guard !Task.isCancelled else { return }
-            failed?(Self.message(error))
+            report(error)
             finish()
+        }
+    }
+
+    private func report(_ error: any Error) {
+        switch error as? CallListenFailure {
+        case .microphoneDenied:
+            audioIssue = .microphone
+        case let .noSound(status) where source?.kind != .room:
+            audioIssue = status == kAudioDevicePermissionsError ? .systemAudio : .noCallAudio
+        default:
+            failed?(Self.message(error))
         }
     }
 
@@ -291,13 +301,15 @@ final class CallListener {
             dosi.hear(call: call.call, others: side == .others, words: heard, until: Self.milliseconds(until))
         case let .level(side, level):
             levels[side] = level
-            if side == .others, level > 0 {
-                silent = false
+            if side == .others, level > 0, audioIssue == .quiet {
+                audioIssue = nil
             }
         case let .silent(side):
-            silent = silent || (side == .others && source?.kind != .room)
+            if side == .others, source?.kind != .room, audioIssue == nil {
+                audioIssue = .quiet
+            }
         case let .ended(error?):
-            failed?(Self.message(error))
+            report(error)
             stop()
         case .ended(nil):
             finish()
@@ -323,7 +335,7 @@ final class CallListener {
         hearing = nil
         since = nil
         levels = [:]
-        silent = false
+        if audioIssue == .quiet { audioIssue = nil }
         if let endingCall {
             phase = .stopping
             let dosi = dosi
@@ -351,7 +363,7 @@ final class CallListener {
         case .languageUnsupported:
             String(localized: "This Mac cannot write down this language. Choose another language.")
         case .noSound:
-            String(localized: "macOS gave Kodosi no sound of the call. Try again, or choose All sound of this Mac.")
+            String(localized: "Couldn't start audio capture.")
         case nil:
             String(localized: "Dosi could not listen to the call: \(error.localizedDescription)")
         }

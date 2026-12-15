@@ -111,7 +111,6 @@ struct GeneralSettingsView: View {
                         subtitle: deps.commandLink ?? String(localized: "Only in Kodosi terminals"),
                         monoSubtitle: deps.commandLink != nil, symbol: .prompt, tint: TileTint.graphite)
             }
-            ScreenSharingGroup()
             PermissionsGroup()
         }
     }
