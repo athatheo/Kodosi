@@ -138,13 +138,19 @@ jobs:
     name: Sign-in pages
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    cache-mode: none
     steps:
       - *checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: server/sign-in/.node-version
           package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .tools/maven/*
+            !.tools/maven/kodosi
+          key: sign-in-maven-${{ hashFiles('server/sign-in/tools/maven/*', 'server/sign-in/extension/pom.xml', 'server/sign-in/bun.lock') }}
+          restore-keys: sign-in-maven-
       - run: |
           bun=$(python3 scripts/dev/bun.py)
           cd server/sign-in
