@@ -5355,33 +5355,6 @@
     </message>
 </context>
 <context>
-    <name>ViewQuestion</name>
-    <message>
-        <source>Terminal or chat?</source>
-        <translation>터미널로 열까요, 채팅으로 열까요?</translation>
-    </message>
-    <message>
-        <source>Choose how %1 opens.</source>
-        <translation>%1을(를) 어떻게 열지 골라 주세요.</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>채팅</translation>
-    </message>
-    <message>
-        <source>Make this my default for every agent</source>
-        <translation>모든 에이전트의 기본값으로 쓰기</translation>
-    </message>
-    <message>
-        <source>You can change it later in Settings.</source>
-        <translation>나중에 설정에서 바꿀 수 있어요.</translation>
-    </message>
-</context>
-<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>

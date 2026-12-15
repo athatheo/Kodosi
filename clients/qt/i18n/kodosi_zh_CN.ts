@@ -5355,33 +5355,6 @@
     </message>
 </context>
 <context>
-    <name>ViewQuestion</name>
-    <message>
-        <source>Terminal or chat?</source>
-        <translation>终端还是聊天？</translation>
-    </message>
-    <message>
-        <source>Choose how %1 opens.</source>
-        <translation>选择 %1 的打开方式。</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>聊天</translation>
-    </message>
-    <message>
-        <source>Make this my default for every agent</source>
-        <translation>设为所有 Agent 的默认方式</translation>
-    </message>
-    <message>
-        <source>You can change it later in Settings.</source>
-        <translation>你之后可以在设置中更改。</translation>
-    </message>
-</context>
-<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>

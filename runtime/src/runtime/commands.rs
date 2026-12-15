@@ -2929,6 +2929,10 @@ async fn create_session(
         .as_ref()
         .and_then(|start| start.opens_in)
         .or(restored_chat)
+        .or_else(|| {
+            let agent = resume.as_ref()?.provider.agent();
+            launcher.choice().pick(agent).chat.then_some(agent)
+        })
     {
         chat_handle.opens_in(Some(agent.name())).await;
     }

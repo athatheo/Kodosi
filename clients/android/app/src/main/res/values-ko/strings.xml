@@ -514,12 +514,7 @@
     <string name="opens_in_chat_detail">언제든 터미널로 바꿀 수 있어요.</string>
     <string name="opens_in_own_terminal_detail">자체 앱이 터미널에서 실행됩니다.</string>
     <string name="opens_in_own_chat_detail">채팅에서 별도의 대화로 작업해요.</string>
-    <string name="view_question">터미널로 열까요, 채팅으로 열까요?</string>
-    <string name="view_question_message">%1$s을(를) 어떻게 열지 골라 주세요.</string>
-    <string name="view_every_agent">모든 에이전트의 기본값으로 쓰기</string>
-    <string name="view_change_later">나중에 설정에서 바꿀 수 있어요.</string>
     <string name="agents_open_in">에이전트를 여는 곳</string>
-    <string name="view_asks_first">처음 에이전트를 시작할 때 Kodosi가 물어봐요.</string>
     <string name="view_varies">에이전트마다 달라요.</string>
     <string name="agent_ask">묻기</string>
     <string name="agent_auto">자동</string>

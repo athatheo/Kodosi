@@ -255,7 +255,7 @@ private func dosiSnapshot(state: String, workingHere: Bool, remote: String? = ni
     var dosi: [String: JSONValue] = [
         "state": .string(state),
         "workingHere": .bool(workingHere),
-        "setup": .object(["picks": .array([]), "viewChosen": .bool(false)]),
+        "setup": .object(["picks": .array([])]),
         "agents": .array([]),
         "instructionsEdited": .bool(false),
         "memoryEdited": .bool(false),

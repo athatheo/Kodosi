@@ -66,7 +66,7 @@ data class AgentPick(
     val permissions: AgentPermissions? = null,
     val output: AgentOutput? = null,
     val fast: Boolean = false,
-    val chat: Boolean = false
+    val chat: Boolean = true
 ) {
     fun fields(): JsonObject = fields(
         "agent" to agent,
@@ -82,7 +82,7 @@ data class AgentPick(
 }
 
 @Serializable
-private data class AgentChoice(val agent: String?, val picks: List<AgentPick>, val viewChosen: Boolean = false)
+private data class AgentChoice(val agent: String?, val picks: List<AgentPick>)
 
 @Serializable
 data class FolderList(
@@ -136,7 +136,6 @@ data class LauncherState(
     val allAgents: List<AgentInfo> = emptyList(),
     val agent: String? = null,
     val picks: List<AgentPick> = emptyList(),
-    val viewChosen: Boolean = false,
     val models: List<AgentModel> = emptyList(),
     val modelsLoaded: Boolean = false,
     val modelsListed: Boolean = false,
@@ -160,23 +159,18 @@ data class LauncherState(
                 updates[info.agent]?.canUpdate == true
         }
 
-    val pick: AgentPick? get() = picks.firstOrNull { it.agent == agent }
+    private fun pick(id: String): AgentPick = picks.firstOrNull { it.agent == id } ?: AgentPick(id)
 
-    /** The views that the agents with a chat open in, none until the person chose them, when a start still asks. */
+    val pick: AgentPick? get() = agent?.let(::pick)
+
     val views: Set<Boolean>
-        get() = if (viewChosen) {
-            agents.filter { it.chat }.map { info -> picks.firstOrNull { it.agent == info.agent }?.chat == true }.toSet()
-        } else {
-            emptySet()
-        }
+        get() = agents.filter { it.chat }.map { pick(it.agent).chat }.toSet()
 
     val levels: List<String> get() = models.levels(pick?.model, efforts)
 
     val contexts: List<ModelContext> get() = models.contexts(pick?.model)
 
     val contextId: String? get() = pick?.context?.takeIf { id -> contexts.any { it.id == id } }
-
-    val asksForView: Boolean get() = !viewChosen && agents.any { it.agent == agent && it.chat }
 }
 
 class Launcher(private val commands: CommandSink, val computer: String) {
@@ -274,11 +268,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     suspend fun choose(pick: AgentPick) {
         val asOf = ++changes
         state.update {
-            val saved = it.picks.firstOrNull { saved -> saved.agent == pick.agent }
-            it.copy(
-                picks = it.picks.filter { saved -> saved.agent != pick.agent } + pick,
-                viewChosen = it.viewChosen || pick.chat != (saved?.chat == true)
-            )
+            it.copy(picks = it.picks.filter { saved -> saved.agent != pick.agent } + pick)
         }
         val choice = commands.request(
             "provider.choose",
@@ -297,8 +287,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
             it.copy(
                 picks = it.picks.filter { pick -> pick.agent !in chats } + chats.map { agent ->
                     (it.picks.firstOrNull { pick -> pick.agent == agent } ?: AgentPick(agent)).copy(chat = chat)
-                },
-                viewChosen = true
+                }
             )
         }
         val choice = commands.request(
@@ -313,7 +302,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
 
     private fun adopt(choice: AgentChoice, asOf: Int) {
         if (asOf != changes) return
-        state.update { it.copy(picks = choice.picks, viewChosen = choice.viewChosen) }
+        state.update { it.copy(picks = choice.picks) }
     }
 
     suspend fun folders(path: String? = null): FolderList {
@@ -471,7 +460,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     suspend fun run(command: String): String? =
         commands.request("session.create", fields("computer" to computer, "command" to command)).string("sessionId")
 
-    suspend fun start(directory: String?, prompt: String, project: String?, chat: Boolean? = null): String? {
+    suspend fun start(directory: String?, prompt: String, project: String?): String? {
         val current = state.value
         val agent = current.agents.firstOrNull { it.agent == current.agent }
         val pick = current.pick
@@ -488,7 +477,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
                 pick?.permissions?.takeIf(it.permissions::contains) ?: it.defaultPermissions,
                 if (it.outputs.isEmpty()) null else pick?.output?.takeIf(it.outputs::contains) ?: it.defaultOutput,
                 it.fast && pick?.fast == true,
-                it.chat && (chat ?: (pick?.chat == true))
+                it.chat && pick?.chat == true
             ).fields()
         }
         val words = prompt.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()

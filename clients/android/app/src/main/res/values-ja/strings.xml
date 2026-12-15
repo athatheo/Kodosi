@@ -514,12 +514,7 @@
     <string name="opens_in_chat_detail">いつでもターミナルに切り替えられます。</string>
     <string name="opens_in_own_terminal_detail">専用のアプリがターミナルで動きます。</string>
     <string name="opens_in_own_chat_detail">チャットで、別の会話として動きます。</string>
-    <string name="view_question">ターミナルとチャットのどちらにしますか？</string>
-    <string name="view_question_message">%1$s の開き方を選んでください。</string>
-    <string name="view_every_agent">すべてのエージェントの既定にする</string>
-    <string name="view_change_later">あとで設定から変更できます。</string>
     <string name="agents_open_in">エージェントを開く場所</string>
-    <string name="view_asks_first">初めてエージェントを始めるときに Kodosi が確認します。</string>
     <string name="view_varies">エージェントによって異なります。</string>
     <string name="agent_ask">確認</string>
     <string name="agent_auto">自動</string>

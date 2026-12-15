@@ -45,12 +45,10 @@ that the agents read and without where a photo was taken, other files as they ar
 the pictures themselves: yours, those pasted into the agent's terminal, those that a tool gave the
 agent, inside that step, and those that the agent draws or that a tool addresses to you, on their
 own. Opening one shows it large in place, from where you move through the chat's pictures.
-You can switch freely between its terminal and its chat, and anything you do in one shows
-up in the other, except with an agent whose chat is a conversation of its own, such as
-Antigravity CLI, whose session stays in the one that it starts in. On a Mac, such an agent has a
-start key for each. Any other time that you start an agent that has a chat, Kodosi asks whether it
-opens in its terminal or in its chat, until you set the answer as the default for every agent,
-which Settings changes later. Typing `@` in a chat
+Agents that support chat open in Chat by default. Choose Terminal in the launcher or Settings
+to change how an agent starts. You can switch between the two views of the same conversation.
+Antigravity CLI uses separate conversations, so choose its view before starting.
+Typing `@` in a chat
 names another of your running agents so the two can talk, and you can hand an agent's work to the
 chat's agent, which reads the first agent's conversation and carries on without disturbing it.
 Messages relayed from another agent, project chat, or person appear as incoming multiplayer cards
@@ -200,11 +198,9 @@ does: into the running turn where the interface takes it there, else into the ag
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
 that the agent hasn't read. Reconnecting to the same conversation keeps those messages in
 the queue. If the conversation changes, unsent messages stay visible with an explanation so
-the person can decide what to send again. Agents that don't report chat events simply use the
-normal terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
-the person chose the chat for that agent, across all devices, and each device remembers the view
-that a person picks for it. Until the chat connects, the terminal shows, so questions that an agent
-asks in its terminal as it starts stay in sight.
+the person can decide what to send again. The terminal stays visible until chat connects, so
+startup questions stay in sight. Agents without chat stay in the terminal. Each device remembers
+the view a person picks for a session.
 
 ### People and agents are equals in a project
 Both humans and agents read and write the same project chat and tasks, and decide what to pick up

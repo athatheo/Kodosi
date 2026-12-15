@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,9 +38,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -93,12 +90,10 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
-import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
-import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiSheet
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
@@ -155,7 +150,6 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     }
     var browsing by remember(chosen?.deviceId) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -349,20 +343,13 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         } else {
                             stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
                         }
-                        fun begin(chat: Boolean? = null, everyAgent: Boolean = false) {
+                        fun begin() {
+                            focus.clearFocus()
                             busy = true
                             failure = null
-                            if (chat != null && everyAgent) {
-                                scope.launch { model.runAction { launcher.chooseView(chat) } }
-                            }
                             scope.launch {
                                 try {
-                                    launcher.start(
-                                        folder,
-                                        prompt.text.toString(),
-                                        projectId,
-                                        chat
-                                    )?.let { id ->
+                                    launcher.start(folder, prompt.text.toString(), projectId)?.let { id ->
                                         model.preferences.launched(launcher.computer, folder)
                                         dismiss()
                                         started(id)
@@ -395,24 +382,11 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                             KodosiButton(
                                 if (busy) stringResource(R.string.working) else startTitle,
-                                onClick = {
-                                    focus.clearFocus()
-                                    if (state.asksForView) asking = true else begin()
-                                },
+                                onClick = ::begin,
                                 enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
                                 size = ButtonSize.LARGE,
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                        if (asking && agent != null) {
-                            ViewQuestion(
-                                agent,
-                                chat = state.pick?.chat == true,
-                                dismiss = { asking = false }
-                            ) { chat, everyAgent ->
-                                asking = false
-                                begin(chat, everyAgent)
-                            }
                         }
                     }
                 }
@@ -489,64 +463,6 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
 }
 
 @Composable
-private fun ViewQuestion(
-    agent: AgentInfo,
-    chat: Boolean,
-    dismiss: () -> Unit,
-    pick: (chat: Boolean, everyAgent: Boolean) -> Unit
-) {
-    var everyAgent by remember { mutableStateOf(true) }
-    KodosiDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.view_question)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.view_question_message, agentLabel(AgentKind.of(agent.agent))))
-                ViewChoice(
-                    AppSymbol.TERMINAL,
-                    stringResource(R.string.terminal),
-                    stringResource(openingDetail(agent.ownChat, chat = false)),
-                    suggested = !chat
-                ) { pick(false, everyAgent) }
-                ViewChoice(
-                    AppSymbol.CHAT,
-                    stringResource(R.string.chat),
-                    stringResource(openingDetail(agent.ownChat, chat = true)),
-                    suggested = chat
-                ) { pick(true, everyAgent) }
-                CheckRow(stringResource(R.string.view_every_agent), everyAgent, { everyAgent = it })
-                Text(
-                    stringResource(R.string.view_change_later),
-                    style = KodosiType.footnote,
-                    color = KodosiTheme.colors.inkFaint
-                )
-            }
-        },
-        confirmButton = { KodosiTextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }
-    )
-}
-
-@Composable
-private fun ViewChoice(symbol: AppSymbol, title: String, detail: String, suggested: Boolean, choose: () -> Unit) {
-    KodosiButton(
-        choose,
-        Modifier.fillMaxWidth().semantics { selected = suggested },
-        kind = if (suggested) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
-        size = ButtonSize.LARGE
-    ) {
-        val ink = LocalContentColor.current
-        AppIcon(symbol, tint = ink)
-        Column(
-            Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(title)
-            Text(detail, style = KodosiType.footnote, color = ink.copy(alpha = 0.8f))
-        }
-    }
-}
-
-@Composable
 private fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook, modifier: Modifier) {
     val ground = KodosiTheme.colors
     KodosiTheme(dark = look == TerminalLook.DARK) {
@@ -600,7 +516,7 @@ private val LineBreaksAsSpaces = InputTransformation {
 @Composable
 private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: AppModel, enabled: Boolean) {
     val agent = state.agents.firstOrNull { it.agent == state.agent } ?: return
-    val pick = state.pick ?: AgentPick(agent.agent)
+    val pick = state.pick ?: return
     val scope = rememberCoroutineScope()
     if (agent.accounts.size > 1) {
         MenuPicker(

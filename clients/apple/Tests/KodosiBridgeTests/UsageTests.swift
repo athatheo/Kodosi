@@ -44,7 +44,7 @@ import Testing
             "addsAccounts": true, "reportsUsage": true, "permissions": [], "outputs": [],
             "defaultPermissions": "ask", "defaultOutput": "standard", "fast": true, "chat": true, "ownChat": false, "dosi": true,
         ]
-        try await reply(log.next("provider.agents"), ["agents": [info], "choice": ["picks": [], "viewChosen": false]])
+        try await reply(log.next("provider.agents"), ["agents": [info], "choice": ["picks": []]])
         await refresh.value
         #expect(launcher.catalog?.agents.first?.accounts.first?.identity == identity)
     }

@@ -233,19 +233,13 @@ des boutons cliquables. Vous pouvez répondre à l'agent ou l'arrêter directeme
 si vous saisissez un texte libre pendant qu'il pose une question, cela lui indique quoi faire à la
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
-Sur un Mac ou un ordinateur Linux, Antigravity CLI peut s'ouvrir dans le chat plutôt que dans sa
-propre app dans le terminal. Dans le chat, il travaille dans sa propre conversation, visible
-seulement là, et il se connecte avec ses propres étapes dans le terminal. Une session ne peut pas
-passer de l'un à l'autre ensuite, donc sur un Mac le lanceur affiche **Lancer dans le terminal** et
-**Lancer dans le chat** pour lui, et Retour lance celui défini dans **Réglages › Agents**.
+Les agents qui proposent un chat s’ouvrent par défaut dans le **Chat**. Pour démarrer dans le
+**Terminal**, modifiez **S’ouvre dans** dans le lanceur ou dans **Réglages › Agents** sur votre
+ordinateur. Sur téléphone ou tablette, l’option **Les agents s’ouvrent dans** des Réglages
+s’applique à tous les agents de vos ordinateurs en ligne.
 
-Chaque fois que vous lancez l'un de ces agents, sauf Antigravity CLI sur un Mac, Kodosi vous demande
-s'il s'ouvre dans son terminal ou dans son chat, jusqu'à ce que vous gardiez votre réponse pour tous
-les agents : choisissez
-**Définir par défaut** sur un Mac, ou laissez **En faire mon choix par défaut pour tous les agents**
-coché sur les autres appareils. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
-session, dans **Réglages › Agents** sur un ordinateur, ou sous **Les agents s’ouvrent dans** dans les
-Réglages d’un téléphone ou d’une tablette.
+Sur Mac et Linux, Antigravity CLI utilise des conversations distinctes pour le chat et le
+terminal. Choisissez la vue avant de démarrer. La connexion se fait toujours dans le terminal.
 
 Pour envoyer des images ou d'autres fichiers avec votre message, collez-les dans le champ de
 message, déposez-les sur le chat ou choisissez-les avec le bouton de pièce jointe sur iPhone, iPad

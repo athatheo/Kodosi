@@ -309,7 +309,6 @@ public struct LaunchPlan {
     public let models: AgentModels?
     private let usage: [String: AccountUsage]
     private let loadingUsage: Bool
-    private let viewChosen: Bool
 
     public init(launcher: LauncherState, agent: String? = nil) {
         let agent = agent ?? launcher.choice.agent
@@ -318,7 +317,6 @@ public struct LaunchPlan {
         models = agent.flatMap { launcher.models[$0] }
         usage = launcher.usage
         loadingUsage = launcher.loadingUsage
-        viewChosen = launcher.choice.viewChosen
     }
 
     public func usage(of account: AgentAccount?) -> UsageLimit? {
@@ -397,10 +395,6 @@ public struct LaunchPlan {
 
     public var chat: Bool {
         pick?.chat == true && info?.chat == true
-    }
-
-    public var asksView: Bool {
-        info?.installed == true && info?.chat == true && !viewChosen
     }
 
     public var offersBothViews: Bool {

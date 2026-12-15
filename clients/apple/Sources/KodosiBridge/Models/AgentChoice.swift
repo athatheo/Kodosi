@@ -3,12 +3,10 @@ import Foundation
 public struct AgentChoice: Decodable, Equatable, Sendable {
     public var agent: String?
     public var picks: [AgentPick]
-    public var viewChosen: Bool
 
-    public init(agent: String? = nil, picks: [AgentPick] = [], viewChosen: Bool = false) {
+    public init(agent: String? = nil, picks: [AgentPick] = []) {
         self.agent = agent
         self.picks = picks
-        self.viewChosen = viewChosen
     }
 
     public func pick(_ agent: String) -> AgentPick {
@@ -20,9 +18,6 @@ public struct AgentChoice: Decodable, Equatable, Sendable {
         case let .tab(agent):
             self.agent = agent
         case let .pick(pick):
-            if pick.chat != self.pick(pick.agent).chat {
-                viewChosen = true
-            }
             if let index = picks.firstIndex(where: { $0.agent == pick.agent }) {
                 picks[index] = pick
             } else {
@@ -32,7 +27,6 @@ public struct AgentChoice: Decodable, Equatable, Sendable {
             for index in picks.indices {
                 picks[index].chat = chat
             }
-            viewChosen = true
         }
     }
 }
@@ -50,7 +44,7 @@ public struct AgentPick: Decodable, Equatable, Sendable {
 
     public init(
         agent: String, account: String? = nil, model: String? = nil, effort: String? = nil, context: String? = nil,
-        permissions: AgentPermissions? = nil, output: AgentOutput? = nil, fast: Bool = false, chat: Bool = false,
+        permissions: AgentPermissions? = nil, output: AgentOutput? = nil, fast: Bool = false, chat: Bool = true,
     ) {
         self.agent = agent
         self.account = account

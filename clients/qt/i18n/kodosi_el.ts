@@ -5376,33 +5376,6 @@
     </message>
 </context>
 <context>
-    <name>ViewQuestion</name>
-    <message>
-        <source>Terminal or chat?</source>
-        <translation>Τερματικό ή συνομιλία;</translation>
-    </message>
-    <message>
-        <source>Choose how %1 opens.</source>
-        <translation>Επιλέξτε πώς ανοίγει το %1.</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>Make this my default for every agent</source>
-        <translation>Να γίνει η προεπιλογή μου για όλους τους agents</translation>
-    </message>
-    <message>
-        <source>You can change it later in Settings.</source>
-        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
-    </message>
-</context>
-<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>

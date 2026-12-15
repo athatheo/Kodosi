@@ -5376,33 +5376,6 @@
     </message>
 </context>
 <context>
-    <name>ViewQuestion</name>
-    <message>
-        <source>Terminal or chat?</source>
-        <translation>Terminale o chat?</translation>
-    </message>
-    <message>
-        <source>Choose how %1 opens.</source>
-        <translation>Scegli come si apre %1.</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>Terminale</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>Chat</translation>
-    </message>
-    <message>
-        <source>Make this my default for every agent</source>
-        <translation>Usalo come predefinito per tutti gli agenti</translation>
-    </message>
-    <message>
-        <source>You can change it later in Settings.</source>
-        <translation>Puoi cambiarlo più tardi in Impostazioni.</translation>
-    </message>
-</context>
-<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>

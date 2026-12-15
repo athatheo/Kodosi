@@ -16,20 +16,14 @@ import com.kodosi.mobile.ui.SegmentedPill
 import com.kodosi.mobile.ui.TileTint
 import kotlinx.coroutines.launch
 
-/**
- * Where the agents that have a chat open on the person's computers that are on. A computer keeps asking at the
- * first start of such an agent until the person answers there or picks here, so nothing is picked before that.
- */
 @Composable
 internal fun AgentViews(model: AppModel, launchers: List<Launcher>, states: List<LauncherState>) {
     val scope = rememberCoroutineScope()
-    val views = states.flatMap { it.views }.toSet()
-    val view = views.singleOrNull()
-    val note = when {
-        views.isEmpty() -> R.string.view_asks_first
-        view == true -> R.string.opens_in_chat_detail
-        view == false -> R.string.opens_in_terminal_detail
-        else -> R.string.view_varies
+    val view = states.flatMap { it.views }.toSet().singleOrNull()
+    val note = when (view) {
+        true -> R.string.opens_in_chat_detail
+        false -> R.string.opens_in_terminal_detail
+        null -> R.string.view_varies
     }
     ListGroup {
         ListLine(

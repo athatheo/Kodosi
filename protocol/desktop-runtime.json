@@ -21859,15 +21859,11 @@
                           "type": "object"
                         },
                         "type": "array"
-                      },
-                      "viewChosen": {
-                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks",
-                      "viewChosen"
+                      "picks"
                     ],
                     "type": "object"
                   },
@@ -22088,15 +22084,11 @@
                           "type": "object"
                         },
                         "type": "array"
-                      },
-                      "viewChosen": {
-                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks",
-                      "viewChosen"
+                      "picks"
                     ],
                     "type": "object"
                   },
@@ -23120,15 +23112,11 @@
                       "type": "object"
                     },
                     "type": "array"
-                  },
-                  "viewChosen": {
-                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks",
-                  "viewChosen"
+                  "picks"
                 ],
                 "type": "object"
               },
@@ -24668,15 +24656,11 @@
                       "type": "object"
                     },
                     "type": "array"
-                  },
-                  "viewChosen": {
-                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks",
-                  "viewChosen"
+                  "picks"
                 ],
                 "type": "object"
               },
@@ -28106,7 +28090,7 @@
     ]
   },
   "ffiAbiVersion": 17,
-  "protocolVersion": 147,
+  "protocolVersion": 148,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

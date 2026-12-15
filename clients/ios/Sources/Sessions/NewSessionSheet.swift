@@ -36,7 +36,6 @@ struct NewSessionSheet: View {
     @State private var draft: NewSession
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
-    @State private var asking: AgentInfo?
     @FocusState private var typing: Bool
     let started: (String) -> Void
 
@@ -166,12 +165,6 @@ struct NewSessionSheet: View {
         .task(id: "\(launcher.computer ?? "")|\(agent?.agent ?? "")") {
             if let agent {
                 await launcher.loadModels(agent.agent)
-            }
-        }
-        .sheet(item: $asking) { agent in
-            ViewQuestionSheet(agent: agent, chat: LaunchPlan(launcher: launcher, agent: agent.agent).chat) { chat, always in
-                asking = nil
-                launch(launcher, chat: chat, always: always)
             }
         }
     }
@@ -420,16 +413,8 @@ struct NewSessionSheet: View {
 
     private func start(_ launcher: LauncherState) {
         typing = false
-        if let agent = draft.agent(in: launcher), LaunchPlan(launcher: launcher, agent: agent.agent).asksView {
-            asking = agent
-        } else {
-            launch(launcher)
-        }
-    }
-
-    private func launch(_ launcher: LauncherState, chat: Bool? = nil, always: Bool = false) {
         Task {
-            guard let id = await draft.start(in: launcher, on: model.sessions, chat: chat, always: always) else { return }
+            guard let id = await draft.start(in: launcher, on: model.sessions) else { return }
             made += 1
             started(id)
             dismiss()

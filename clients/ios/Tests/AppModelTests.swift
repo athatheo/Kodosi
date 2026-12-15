@@ -41,7 +41,7 @@ struct AppModelTests {
         ])
         var snapshot: [String: Any] = [
             "state": "connecting", "shared": true, "last": mac, "workingHere": false,
-            "setup": ["picks": [], "viewChosen": false], "agents": [], "instructionsEdited": false,
+            "setup": ["picks": []], "agents": [], "instructionsEdited": false,
             "memoryEdited": false, "folder": "", "items": [], "earlier": false, "queued": [], "asks": [],
             "syncProblem": "Project keys are still arriving.",
         ]

@@ -125,17 +125,10 @@ ColumnLayout {
     function start(): void {
         if (!ready)
             return
-        if (plan && plan.asksView) {
-            viewQuestion.open()
-            return
-        }
-        launch(plan ? plan.start : null)
-    }
-    function launch(agent: var): void {
         const words = promptInput.text.trim()
         const installed = !!info && info.installed
         const command = !info ? words : installed ? "" : info.install
-        if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? agent : ({}), computer)) {
+        if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? plan.start : ({}), computer)) {
             projectId = ""
             Models.DesktopState.clearLauncherDraft()
             root.started()
@@ -1290,17 +1283,5 @@ ColumnLayout {
                 }
             }
         }
-    }
-    ViewQuestion {
-        id: viewQuestion
-
-        agent: root.agentId
-        ownChat: root.ownChat
-        chat: root.chat
-        onChosen: (chat, always) => {
-            if (root.ready)
-                root.launch(root.launcher.answerView(root.agentId, chat, always))
-        }
-        onRejected: promptInput.forceActiveFocus()
     }
 }

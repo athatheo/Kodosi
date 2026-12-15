@@ -523,12 +523,7 @@
     <string name="opens_in_chat_detail">Du kannst jederzeit zum Terminal wechseln.</string>
     <string name="opens_in_own_terminal_detail">Seine eigene App läuft im Terminal.</string>
     <string name="opens_in_own_chat_detail">Arbeitet im Chat, in einem separaten Gespräch.</string>
-    <string name="view_question">Terminal oder Chat?</string>
-    <string name="view_question_message">Wähle, wie sich %1$s öffnet.</string>
-    <string name="view_every_agent">Für alle Agents als Standard verwenden</string>
-    <string name="view_change_later">Du kannst das später in den Einstellungen ändern.</string>
     <string name="agents_open_in">Agents öffnen in</string>
-    <string name="view_asks_first">Kodosi fragt, wenn du zum ersten Mal einen Agent startest.</string>
     <string name="view_varies">Nicht für alle Agents gleich.</string>
     <string name="agent_ask">Fragen</string>
     <string name="agent_auto">Auto</string>

@@ -51,14 +51,9 @@ final class NewSession {
         agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? true
     }
 
-    func start(in launcher: LauncherState, on sessions: SessionStore, chat: Bool? = nil, always: Bool = false) async -> String? {
+    func start(in launcher: LauncherState, on sessions: SessionStore) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
-        let plan = agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent) }
-        let agent = if let chat, let plan {
-            launcher.answerView(chat: chat, always: always, for: plan)
-        } else {
-            plan?.start
-        }
+        let agent = agent(in: launcher).flatMap { LaunchPlan(launcher: launcher, agent: $0.agent).start }
         let words = String(prompt.map { $0.isNewline || $0 == "\t" ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         let request = SessionStart(
             directory: folder(in: launcher), computer: computer, projectId: projectId, agent: agent,

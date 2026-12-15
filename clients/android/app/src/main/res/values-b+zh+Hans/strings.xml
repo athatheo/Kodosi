@@ -514,12 +514,7 @@
     <string name="opens_in_chat_detail">你可以随时切换到终端。</string>
     <string name="opens_in_own_terminal_detail">它自己的应用在终端中运行。</string>
     <string name="opens_in_own_chat_detail">在聊天中工作，使用单独的对话。</string>
-    <string name="view_question">终端还是聊天？</string>
-    <string name="view_question_message">选择 %1$s 的打开方式。</string>
-    <string name="view_every_agent">设为所有 Agent 的默认方式</string>
-    <string name="view_change_later">你之后可以在设置中更改。</string>
     <string name="agents_open_in">Agent 打开位置</string>
-    <string name="view_asks_first">首次启动 Agent 时，Kodosi 会询问你。</string>
     <string name="view_varies">各个 Agent 不同。</string>
     <string name="agent_ask">询问</string>
     <string name="agent_auto">自动</string>

@@ -227,18 +227,13 @@ los que puedes hacer clic. Puedes responder o detener al agente directamente des
 escribes un texto propio mientras hace una pregunta, le indica al agente qué hacer en su lugar.
 Todo lo que haces en el chat ocurre también en el terminal subyacente.
 
-En un Mac o en un ordenador con Linux, Antigravity CLI puede abrirse en el chat en lugar de en su
-propia app en el terminal. En el chat trabaja en una conversación propia que solo se ve ahí, e
-inicia sesión con sus propios pasos en el terminal. Una sesión no puede cambiar de uno a otro más
-tarde, así que en un Mac el lanzador muestra **Iniciar en el terminal** e **Iniciar en el chat**
-para él, y Retorno inicia el que esté elegido en **Ajustes › Agentes**.
+Los agentes con chat se abren en **Chat** de forma predeterminada. Para iniciarlos en el
+**Terminal**, cambia **Se abre en** en el lanzador o en **Ajustes › Agentes** en tu ordenador.
+En un teléfono o una tableta, la opción **Los agentes se abren en** de Ajustes se aplica a todos
+los agentes de tus ordenadores conectados.
 
-Cada vez que inicias uno de estos agentes, salvo Antigravity CLI en un Mac, Kodosi te pregunta si
-se abre en su terminal o en su chat, hasta que conserves tu respuesta para todos los agentes: elige
-**Establecer como predeterminado**
-en un Mac o deja marcado **Usarlo por defecto con todos los agentes** en otros dispositivos.
-Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, en **Ajustes › Agentes** en un
-ordenador, o en **Los agentes se abren en** de los Ajustes de un teléfono o una tableta.
+En Mac y Linux, Antigravity CLI usa conversaciones distintas para el chat y el terminal. Elige
+la vista antes de empezar. El inicio de sesión sigue haciéndose en el terminal.
 
 Para enviar imágenes u otros archivos con tu mensaje, pégalos en el campo de mensaje, arrástralos al
 chat o elígelos con el botón de adjuntar en iPhone, iPad y Android. Kodosi comprime las imágenes

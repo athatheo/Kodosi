@@ -532,12 +532,7 @@
     <string name="opens_in_chat_detail">Puoi passare al terminale in qualsiasi momento.</string>
     <string name="opens_in_own_terminal_detail">La sua app gira nel terminale.</string>
     <string name="opens_in_own_chat_detail">Lavora nella chat, in una conversazione a parte.</string>
-    <string name="view_question">Terminale o chat?</string>
-    <string name="view_question_message">Scegli come si apre %1$s.</string>
-    <string name="view_every_agent">Usalo come predefinito per tutti gli agenti</string>
-    <string name="view_change_later">Puoi cambiarlo più tardi in Impostazioni.</string>
     <string name="agents_open_in">Gli agenti si aprono in</string>
-    <string name="view_asks_first">Kodosi te lo chiede la prima volta che avvii un agente.</string>
     <string name="view_varies">Non è uguale per tutti gli agenti.</string>
     <string name="agent_ask">Chiedi</string>
     <string name="agent_auto">Auto</string>

@@ -367,7 +367,6 @@ impl Engine {
             setup: AgentChoice {
                 agent: self.agent(),
                 picks: AGENTS.map(|agent| self.saved.setup.pick(agent)).to_vec(),
-                view_chosen: false,
             },
             agents: self.agents.clone(),
             instructions_edited: self.edited,

@@ -518,7 +518,6 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
-        qml/Workbench/ViewQuestion.qml
     RESOURCES
         qml/assets/kodosi-mark.png
         qml/assets/kodosi-wordmark.png

@@ -1393,8 +1393,6 @@ pub struct AgentModelsReply {
 pub struct AgentChoice {
     pub agent: Option<Agent>,
     pub picks: Vec<AgentPick>,
-    #[serde(default)]
-    pub view_chosen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

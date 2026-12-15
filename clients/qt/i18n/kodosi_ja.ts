@@ -5355,33 +5355,6 @@
     </message>
 </context>
 <context>
-    <name>ViewQuestion</name>
-    <message>
-        <source>Terminal or chat?</source>
-        <translation>ターミナルとチャットのどちらにしますか？</translation>
-    </message>
-    <message>
-        <source>Choose how %1 opens.</source>
-        <translation>%1 の開き方を選んでください。</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>チャット</translation>
-    </message>
-    <message>
-        <source>Make this my default for every agent</source>
-        <translation>すべてのエージェントの既定にする</translation>
-    </message>
-    <message>
-        <source>You can change it later in Settings.</source>
-        <translation>あとで設定から変更できます。</translation>
-    </message>
-</context>
-<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>

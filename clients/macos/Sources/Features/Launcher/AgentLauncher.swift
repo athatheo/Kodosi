@@ -18,7 +18,6 @@ struct AgentLauncher: View {
     @State private var saving = false
     @State private var addError: String?
     @State private var starting = false
-    @State private var asking = false
     @State private var error: String?
     @State private var focusRequest = 1
 
@@ -329,7 +328,8 @@ struct AgentLauncher: View {
         let controls = HStack(spacing: 8) {
             if let info, info.installed, info.chat {
                 LauncherViewSwitch(chat: plan.chat) { chat in
-                    setView(chat: chat)
+                    choosePick { $0.chat = chat }
+                    closeMenu()
                 }
                 .transition(AnyTransition.pop)
             }
@@ -344,9 +344,6 @@ struct AgentLauncher: View {
             .keyboardShortcut(.defaultAction)
             .disabled(starting || !ready)
             .accessibilityIdentifier("launcher.start")
-            .kodosiPopover(isPresented: $asking, arrowEdge: .top, alignment: .trailing) {
-                ViewQuestion(chat: plan.chat, answer: answer)
-            }
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
@@ -615,15 +612,6 @@ struct AgentLauncher: View {
         closeMenu()
     }
 
-    private func setView(chat: Bool) {
-        if !launcher.choice.viewChosen {
-            choose(.view(chat: chat))
-        } else {
-            choosePick { $0.chat = chat }
-        }
-        closeMenu()
-    }
-
     private func add(_ name: String, to info: AgentInfo) {
         guard !saving else { return }
         saving = true
@@ -658,24 +646,7 @@ struct AgentLauncher: View {
 
     private func start() {
         guard !starting, ready else { return }
-        if plan.offersBothViews {
-            launch(launcher.answerView(chat: plan.chat, always: false, for: plan))
-        } else if plan.asksView {
-            closeMenu()
-            asking = true
-        } else {
-            launch(plan.start)
-        }
-    }
-
-    private func answer(chat: Bool, always: Bool) {
-        guard asking else { return }
-        asking = false
-        guard !starting, ready else { return }
-        launch(launcher.answerView(chat: chat, always: always, for: plan))
-    }
-
-    private func launch(_ agent: AgentStart?) {
+        let agent = plan.start
         let words = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let installed = info?.installed == true
         let command: String? = if let info {
