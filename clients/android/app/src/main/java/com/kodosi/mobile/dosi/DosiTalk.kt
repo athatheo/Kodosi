@@ -193,11 +193,12 @@ internal class DosiTalk(
             return
         }
         sound = device
-        runtime.talkSpeaker = device
         opening = scope.launch {
             try {
-                device.routed()
+                val routed = device.routed()
                 if (sound !== device) return@launch
+                if (!routed) return@launch fail(TalkNote.FAILED)
+                runtime.talkSpeaker = device
                 val id = UuidV7.generate()
                 startRequest = id
                 commands.request(

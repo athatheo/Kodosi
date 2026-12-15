@@ -144,7 +144,8 @@ The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi an
 bar takes the composer's place and shows your words while you say them and the sentence that Dosi
 says. Dosi answers when you finished your thought, and words that you say over its voice stop it.
 Dosi's page keeps the screen on during a talk, and the talk goes on when you turn the screen off or
-go to another app, so you can talk through a headset with the phone in a pocket. A talk also starts
+go to another app, so you can talk through a headset with the phone in a pocket. If Android can't
+switch to the selected headset, the talk stops before Dosi speaks. A talk also starts
 without the app open: from the shortcut of Kodosi's icon on the home screen, and from a tile in the
 quick settings, which also ends a talk that goes on. Both open Dosi's page, after the app's lock,
 and the talk starts when Dosi's computer is connected. A device that can't turn speech into text

@@ -92,7 +92,7 @@ internal class DosiTalkSound(
     @SuppressLint("MissingPermission")
     private fun open() {
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        route()
+        check(route())
         val heardFormat = AudioFormat.Builder()
             .setSampleRate(Ffi.TALK_MICROPHONE_RATE)
             .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
@@ -168,9 +168,9 @@ internal class DosiTalkSound(
     }
 
     // A Bluetooth headset takes a moment to carry the talk, and the first sound must not come before it.
-    suspend fun routed() {
-        val device = worn ?: return
-        if (audio.communicationDevice?.id == device.id) return
+    suspend fun routed(): Boolean {
+        val device = worn ?: return true
+        if (audio.communicationDevice?.id == device.id) return true
         withTimeoutOrNull(ROUTE_MILLIS) {
             var registered: AudioManager.OnCommunicationDeviceChangedListener? = null
             try {
@@ -190,6 +190,7 @@ internal class DosiTalkSound(
                 registered?.let(audio::removeOnCommunicationDeviceChangedListener)
             }
         }
+        return audio.communicationDevice?.id == device.id
     }
 
     private inline fun cleanUp(action: () -> Unit) {
@@ -262,12 +263,13 @@ internal class DosiTalkSound(
 
     override fun hush(wave: Long) = playback.hush(wave)
 
-    private fun route() {
+    private fun route(): Boolean {
         val devices = audio.availableCommunicationDevices
         val headset = devices.firstOrNull { it.type in WORN }
         val chosen = headset ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
         val routed = chosen?.let(audio::setCommunicationDevice) == true
         worn = if (routed) headset else null
+        return headset == null || routed
     }
 
     private val devices = object : AudioDeviceCallback() {
