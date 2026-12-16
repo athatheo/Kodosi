@@ -21,6 +21,8 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(ActiveView activeView READ activeView WRITE setActiveView NOTIFY activeViewChanged FINAL)
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged FINAL)
     Q_PROPERTY(bool projectsCollapsed READ projectsCollapsed WRITE setProjectsCollapsed NOTIFY projectsCollapsedChanged FINAL)
+    Q_PROPERTY(bool groupUnreads READ groupUnreads WRITE setGroupUnreads NOTIFY groupUnreadsChanged FINAL)
+    Q_PROPERTY(QStringList unreadSection READ unreadSection NOTIFY unreadSectionChanged FINAL)
     Q_PROPERTY(bool dosiOpen READ dosiOpen WRITE setDosiOpen NOTIFY dosiOpenChanged FINAL)
     Q_PROPERTY(bool dosiCanvasShown READ dosiCanvasShown WRITE setDosiCanvasShown NOTIFY dosiCanvasChanged FINAL)
     Q_PROPERTY(QString dosiCanvasComputer READ dosiCanvasComputer WRITE setDosiCanvasComputer NOTIFY dosiCanvasChanged FINAL)
@@ -53,6 +55,8 @@ public:
     ActiveView activeView() const { return m_activeView; }
     bool sidebarOpen() const { return m_sidebarOpen; }
     bool projectsCollapsed() const { return m_projectsCollapsed; }
+    bool groupUnreads() const { return m_groupUnreads; }
+    QStringList unreadSection() const { return m_unreadSection; }
     bool dosiOpen() const { return m_dosiOpen; }
     bool dosiCanvasShown() const { return m_dosiCanvasShown; }
     QString dosiCanvasComputer() const { return m_dosiCanvasComputer; }
@@ -80,6 +84,7 @@ public:
     void setActiveView(ActiveView value);
     void setSidebarOpen(bool value);
     void setProjectsCollapsed(bool value);
+    void setGroupUnreads(bool value);
     void setDosiOpen(bool value);
     void setDosiCanvasShown(bool value);
     void setDosiCanvasComputer(const QString& value);
@@ -132,6 +137,8 @@ signals:
     void activeViewChanged();
     void sidebarOpenChanged();
     void projectsCollapsedChanged();
+    void groupUnreadsChanged();
+    void unreadSectionChanged();
     void dosiOpenChanged();
     void dosiCanvasChanged();
     void dosiComposingChanged();
@@ -186,6 +193,8 @@ private:
     ActiveView m_activeView = Sessions;
     bool m_sidebarOpen = true;
     bool m_projectsCollapsed = false;
+    bool m_groupUnreads = false;
+    QStringList m_unreadSection;
     bool m_dosiOpen = false;
     bool m_dosiCanvasShown = false;
     QString m_dosiCanvasComputer;
@@ -201,6 +210,7 @@ private:
     void show(const QJsonObject& next);
     void save(const QJsonObject& saved);
     void reconcile();
+    void updateUnreads();
     void reportFullStage();
 };
 }

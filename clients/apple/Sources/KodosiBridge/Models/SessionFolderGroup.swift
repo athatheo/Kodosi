@@ -57,11 +57,12 @@ public struct SessionComputerGroup: Identifiable, Sendable {
 }
 
 public struct SessionListing: Sendable {
+    public let unreads: [RuntimeSession]
     public let pinned: [RuntimeSession]
     public let computers: [SessionComputerGroup]
 
     public var sessions: [RuntimeSession] {
-        var result = pinned
+        var result = unreads + pinned
         for computer in computers {
             for folder in computer.folders {
                 result.append(contentsOf: folder.sessions)
@@ -72,6 +73,7 @@ public struct SessionListing: Sendable {
 
     public init(
         _ sessions: [RuntimeSession],
+        unreadSection: Set<String> = [],
         pins: [String] = [],
         folderOrder: [String] = [],
         hostLabel: (RuntimeSession) -> String = \.hostLabel,
@@ -100,6 +102,7 @@ public struct SessionListing: Sendable {
                 if session.program != nil, newest.map({ sessions[$0].id < session.id }) ?? true {
                     newest = index
                 }
+                if unreadSection.contains(session.id) { continue }
                 if let pin = pinOrder[session.id] {
                     found[pin] = index
                 } else {
@@ -151,6 +154,7 @@ public struct SessionListing: Sendable {
             let order = first.title.localizedCaseInsensitiveCompare(second.title)
             return order == .orderedSame ? first.id < second.id : order == .orderedAscending
         }
+        unreads = unreadSection.isEmpty ? [] : sessions.filter { unreadSection.contains($0.id) }
         pinned = found.compactMap { index in index.map { sessions[$0] } }
         computers = groups
     }

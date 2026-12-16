@@ -1946,6 +1946,17 @@ pub(super) fn sign_in(runtime: &mut Runtime, enrolled: bool) {
 }
 
 #[tokio::test]
+async fn reordering_visible_sessions_keeps_the_saved_place_of_an_unread_session() {
+    let root = tempfile::tempdir().unwrap();
+    let mut order = order::Order::load(root.path());
+    let mut entries = ["a", "b", "c"].map(|id| session(id, json!({"unread": id == "b"})));
+    order.arrange(ANA, &["c".into(), "a".into()], &entries);
+    order.saved().await;
+    order::Order::load(root.path()).sort(ANA, &mut entries);
+    assert_eq!(entries.map(|entry| entry.id), ["c", "b", "a"]);
+}
+
+#[tokio::test]
 async fn a_known_empty_project_does_not_swallow_the_first_unread_post_after_restart() {
     let (mut runtime, root) = registry_fixture();
     sign_in(&mut runtime, true);

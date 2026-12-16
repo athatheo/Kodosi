@@ -2868,6 +2868,10 @@
         <translation>Όταν ένας agent σας χρειάζεται, τελειώνει ή αποτυγχάνει</translation>
     </message>
     <message>
+        <source>Group unread sessions below Projects</source>
+        <translation>Ομαδοποίηση μη αναγνωσμένων συνεδριών κάτω από τα «Έργα»</translation>
+    </message>
+    <message>
         <source>Open the canvas by itself</source>
         <translation>Αυτόματο άνοιγμα του canvas</translation>
     </message>
@@ -4904,6 +4908,10 @@
     <message>
         <source>More projects exist. Use Go to… to find them.</source>
         <translation>Υπάρχουν κι άλλα έργα. Βρείτε τα με το «Μετάβαση σε…».</translation>
+    </message>
+    <message>
+        <source>Unreads</source>
+        <translation>Μη αναγνωσμένες</translation>
     </message>
     <message>
         <source>Sessions</source>

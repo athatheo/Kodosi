@@ -15,8 +15,12 @@ Item {
     readonly property var pins: Models.DesktopState.pinnedSessionIds
     readonly property var groups: {
         const all = Models.Sessions.folderGroups
+        const section = new Set(Models.DesktopState.unreadSection)
+        const unreads = section.size > 0 ? Models.Sessions.listedSessions.filter(session => section.has(session.id)) : []
         const pinned = []
         for (const id of pins) {
+            if (section.has(id))
+                continue
             for (const group of all) {
                 const session = (group.sessions || []).find(entry => entry.id === id)
                 if (session) {
@@ -25,16 +29,23 @@ Item {
                 }
             }
         }
-        const rest = all.map(group => Object.assign({}, group, { sessions: (group.sessions || []).filter(entry => pins.indexOf(entry.id) < 0) }))
+        const rest = all.map(group => Object.assign({}, group, {
+            sessions: (group.sessions || []).filter(entry => !section.has(entry.id) && pins.indexOf(entry.id) < 0)
+        }))
             .filter(group => group.sessions.length > 0)
         let previous = null
         for (const group of rest) {
             group.computerStart = group.computer !== previous
             previous = group.computer
         }
-        return pinned.length > 0 ? [{ key: "pinned", name: qsTr("Pinned"), pinned: true, folder: true, sessions: pinned }].concat(rest) : rest
+        if (pinned.length > 0)
+            rest.unshift({ key: "pinned", name: qsTr("Pinned"), pinned: true, folder: true, sessions: pinned })
+        if (unreads.length > 0)
+            rest.unshift({ key: "unreads", unreads: true, sessions: unreads })
+        return rest
     }
-    readonly property bool titled: groups.some(group => !group.pinned && group.computer !== "local")
+    readonly property bool titled: groups.some(group => !group.unreads && !group.pinned && group.computer !== "local")
+    readonly property int firstRegular: groups[0]?.unreads ? 1 : 0
     readonly property var projects: Models.Projects.projects
     readonly property var invitations: Models.Projects.invitations
     readonly property bool accountReady: Models.Account.signedIn && Models.Devices.localDeviceEnrolled
@@ -1010,23 +1021,18 @@ Item {
                     wrapMode: Text.WordWrap
                 }
                 Item { width: 1; height: 14 }
-                SectionHeader {
-                    visible: !root.titled
-                    title: qsTr("Sessions")
-                    identifier: "sidebar.terminals"
-                    onClicked: Models.DesktopState.activeView = Models.DesktopState.Sessions
-                }
                 Repeater {
-                    model: root.groups.length
+                    model: Math.max(1, root.groups.length)
 
                     Item {
                         id: folder
 
                         required property int index
                         readonly property var group: root.groups[index] || ({})
+                        readonly property bool unreads: group.unreads === true
                         readonly property bool folded: group.folder === true && root.collapsedFolders[group.key] === true
-                        readonly property bool computerFolded: root.titled && !group.pinned && root.collapsedComputers[group.computer] === true
-                        readonly property bool firstComputer: index === 0
+                        readonly property bool computerFolded: root.titled && !unreads && !group.pinned && root.collapsedComputers[group.computer] === true
+                        readonly property bool firstComputer: index === root.firstRegular
 
                         width: content.width
                         height: folderColumn.implicitHeight
@@ -1037,6 +1043,18 @@ Item {
                             width: parent.width
                             spacing: 2
 
+                        Item { width: 1; height: 14; visible: folder.firstComputer && folder.index > 0 }
+                        Loader {
+                            width: parent.width
+                            active: folder.unreads || (folder.firstComputer && !root.titled)
+                            visible: active
+                            sourceComponent: SectionHeader {
+                                title: folder.unreads ? qsTr("Unreads") : qsTr("Sessions")
+                                identifier: folder.unreads ? "sidebar.unreads" : "sidebar.terminals"
+                                interactive: !folder.unreads
+                                onClicked: Models.DesktopState.activeView = Models.DesktopState.Sessions
+                            }
+                        }
                         AbstractButton {
                             id: computerHeader
 
@@ -1149,7 +1167,7 @@ Item {
                         Item {
                             width: 1
                             height: 6
-                            visible: folder.group.folder === true && !folder.computerFolded && !folder.group.pinned && !(root.titled && folder.group.computerStart === true) && folder.index > 0
+                            visible: folder.group.folder === true && !folder.computerFolded && !folder.group.pinned && !(root.titled && folder.group.computerStart === true) && !folder.firstComputer
                         }
                         AbstractButton {
                             id: folderHeader
@@ -1266,6 +1284,8 @@ Item {
                                 return Math.max(0, Math.min(Math.floor(y / (rows.height + rowColumn.spacing) * rows.sessions.length), rows.sessions.length - 1))
                             }
                             function dragged(drag: var): string {
+                                if (folder.unreads)
+                                    return ""
                                 const sessionId = drag.getDataAsString("application/x-kodosi-sidebar-session")
                                 return rows.sessions.length > 1 && rows.sessions.some(session => session.id === sessionId) ? sessionId : ""
                             }
@@ -1329,7 +1349,7 @@ Item {
 
                                         required property int index
                                         readonly property var session: rows.shown[index] || ({})
-                                        readonly property bool sharedBy: folder.group.pinned === true && session.isOwner === false && !!session.ownerName
+                                        readonly property bool sharedBy: (folder.unreads || folder.group.pinned === true) && session.isOwner === false && !!session.ownerName
                                         readonly property string sessionId: session.id || ""
                                         readonly property bool selected: root.selection === "terminal:" + sessionId
                                         readonly property bool lifted: rows.moving !== null && rows.moving.sessionId === sessionId
@@ -1503,8 +1523,7 @@ Item {
                                                 visible: !row.signed && row.troubled && !actions.visible
                                             }
                                             PersonAvatar {
-                                                visible: !row.signed && !row.troubled && row.sharedBy
-                                                    && !actions.visible && !row.renaming
+                                                visible: row.sharedBy && !actions.visible && !row.renaming
                                                 name: row.session.ownerName || ""
                                                 key: row.session.ownerUserId || ""
                                                 size: 15

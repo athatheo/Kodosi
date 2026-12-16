@@ -82,31 +82,40 @@ impl Order {
 
     pub(super) fn arrange(&mut self, user: Option<&str>, ids: &[String], entries: &[SessionEntry]) {
         let mut seen = HashSet::new();
-        let mut arranged = ids
+        let arranged = ids
             .iter()
             .filter(|id| seen.insert(id.as_str()))
-            .filter_map(|id| entries.iter().find(|entry| entry.id == *id).map(Place::of))
+            .filter_map(|id| entries.iter().find(|entry| entry.id == *id))
             .collect::<Vec<_>>();
         let Some(list) = arranged
             .iter()
-            .min_by_key(|place| {
-                let list = place.list();
-                let members = arranged.iter().filter(|other| other.list() == list);
+            .map(|entry| list_of(entry))
+            .min_by_key(|list| {
+                let members = arranged.iter().filter(|other| list_of(other) == *list);
                 let left_out = entries
                     .iter()
-                    .filter(|entry| list_of(entry) == list && !seen.contains(entry.id.as_str()));
+                    .filter(|entry| list_of(entry) == *list && !seen.contains(entry.id.as_str()));
                 (Reverse(members.count()), left_out.count())
             })
-            .cloned()
         else {
             return;
         };
-        arranged.retain(|place| place.list() == list.list());
+        let moved = arranged.into_iter().filter(|entry| list_of(entry) == list);
+        let mut ordered = entries
+            .iter()
+            .filter(|entry| list_of(entry) == list)
+            .collect::<Vec<_>>();
+        let slots = ordered
+            .iter_mut()
+            .filter(|entry| seen.contains(entry.id.as_str()));
+        for (slot, entry) in slots.zip(moved) {
+            *slot = entry;
+        }
         let places = self.accounts.entry(account(user).to_owned()).or_default();
         places.retain(|place| {
-            place.list() != list.list() && !arranged.iter().any(|ours| ours.id == place.id)
+            place.list() != list && !ordered.iter().any(|entry| entry.id == place.id)
         });
-        places.extend(arranged);
+        places.extend(ordered.into_iter().map(Place::of));
         if places.len() > MOST_PLACES {
             let listed = entries
                 .iter()

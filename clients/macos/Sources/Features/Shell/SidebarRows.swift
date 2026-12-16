@@ -506,7 +506,8 @@ struct SidebarSessionRow: View {
                 StatusSign(form: sign).transition(AnyTransition.pop)
             } else if troubled {
                 Circle().fill(theme.colors.caution).frame(width: 6, height: 6)
-            } else if showsOwner, !session.isOwner, let owner = session.ownerName {
+            }
+            if showsOwner, !session.isOwner, let owner = session.ownerName {
                 PersonAvatar(name: owner, key: session.ownerUserId, size: 15).help(String(localized: "Shared by \(owner)"))
             }
         }

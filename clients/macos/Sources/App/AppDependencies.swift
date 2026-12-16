@@ -27,7 +27,14 @@ final class AppDependencies {
     let documentPages = CanvasDocumentPages()
     let notes: MyNotes
     var sessions: [RuntimeSession] = [] {
-        didSet { workbench.index(sessions) }
+        didSet {
+            workbench.index(sessions)
+            guard workbench.groupUnreads else { return }
+            let unseen = sessions.unseenIds
+            if unseen != oldValue.unseenIds {
+                workbench.updateUnreads(unseen, viewing: atWorkbench && !showsDosiCanvas ? frontSessionId : nil)
+            }
+        }
     }
 
     @ObservationIgnored var arrangement: [String]?

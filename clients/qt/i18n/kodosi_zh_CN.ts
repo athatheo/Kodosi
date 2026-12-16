@@ -2856,6 +2856,10 @@
         <translation>Agent 需要你、完成或失败时</translation>
     </message>
     <message>
+        <source>Group unread sessions below Projects</source>
+        <translation>在“项目”下方集中显示未读会话</translation>
+    </message>
+    <message>
         <source>Open the canvas by itself</source>
         <translation>自动打开画布</translation>
     </message>
@@ -4883,6 +4887,10 @@
     <message>
         <source>More projects exist. Use Go to… to find them.</source>
         <translation>还有更多项目。使用“前往…”查找。</translation>
+    </message>
+    <message>
+        <source>Unreads</source>
+        <translation>未读</translation>
     </message>
     <message>
         <source>Sessions</source>

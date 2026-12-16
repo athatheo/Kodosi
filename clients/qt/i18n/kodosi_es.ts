@@ -2868,6 +2868,10 @@
         <translation>Cuando un agente te necesita, termina o falla</translation>
     </message>
     <message>
+        <source>Group unread sessions below Projects</source>
+        <translation>Agrupar las sesiones sin leer debajo de Proyectos</translation>
+    </message>
+    <message>
         <source>Open the canvas by itself</source>
         <translation>Abrir el lienzo automáticamente</translation>
     </message>
@@ -4904,6 +4908,10 @@
     <message>
         <source>More projects exist. Use Go to… to find them.</source>
         <translation>Hay más proyectos. Usa «Ir a…» para encontrarlos.</translation>
+    </message>
+    <message>
+        <source>Unreads</source>
+        <translation>Sin leer</translation>
     </message>
     <message>
         <source>Sessions</source>

@@ -2856,6 +2856,10 @@
         <translation>エージェントがあなたを必要とするとき、完了したとき、失敗したとき</translation>
     </message>
     <message>
+        <source>Group unread sessions below Projects</source>
+        <translation>未読のセッションを「プロジェクト」の下にまとめる</translation>
+    </message>
+    <message>
         <source>Open the canvas by itself</source>
         <translation>キャンバスを自動で開く</translation>
     </message>
@@ -4883,6 +4887,10 @@
     <message>
         <source>More projects exist. Use Go to… to find them.</source>
         <translation>ほかにもプロジェクトがあります。「移動…」で探せます。</translation>
+    </message>
+    <message>
+        <source>Unreads</source>
+        <translation>未読</translation>
     </message>
     <message>
         <source>Sessions</source>

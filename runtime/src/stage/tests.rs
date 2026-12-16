@@ -269,7 +269,9 @@ fn pin_and_canvas_follow_the_same_replacement_until_the_last_reference_is_gone()
     app.show("work");
     app.does("pin", "work");
     app.does("canvas", "work");
+    app.act(json!({"type": "unreads", "ids": ["work"]}));
     app.list(&[on_mini("work"), again("next", "work")]);
+    assert_eq!(app.stage["unreads"], json!(["work"]));
     assert_eq!(app.stage["canvas"], "next");
     assert_eq!(app.saved.pins, ["next"]);
     assert_eq!(app.saved.origins.len(), 1);
@@ -303,6 +305,54 @@ fn a_previous_canvas_cannot_take_over_after_the_new_selection_also_restarts() {
 }
 
 #[test]
+fn the_unread_section_keeps_the_open_row_without_changing_saved_pins() {
+    let mut app = App::new();
+    app.show("other");
+    app.does("pin", "before");
+    app.does("pin", "work");
+    app.does("pin", "last");
+    let unread = json!({"type": "unreads", "ids": ["work", "shared"]});
+    let read = json!({"type": "unreads", "ids": ["shared"]});
+    app.act(unread.clone());
+    app.act(json!({"type": "arrangePins", "ids": ["last", "before"]}));
+    assert_eq!(app.saved.pins, ["last", "work", "before"]);
+    app.show("work");
+    let saved = app.saved.clone();
+    app.act(read.clone());
+    app.does("select", "work");
+    app.act(read.clone());
+    assert_eq!(app.stage["unreads"], json!(["shared", "work"]));
+    assert_eq!(app.saved, saved);
+    app.act(json!({"type": "step", "offset": -1}));
+    assert_eq!(app.selected(), Some("other"));
+    assert_eq!(app.stage["unreads"], json!(["shared"]));
+    assert_eq!(app.saved.pins, ["last", "work", "before"]);
+    app.does("select", "work");
+    app.act(unread.clone());
+    app.act(read);
+    assert_eq!(app.stage["unreads"], json!(["shared"]));
+    app.act(unread.clone());
+    app.act(json!({"type": "unreads", "ids": ["shared"], "viewing": "work"}));
+    app.act(unread);
+    app.does("select", "other");
+    assert_eq!(app.stage["unreads"], json!(["shared", "work"]));
+    app.act(json!({"type": "unreads"}));
+    assert_eq!(app.stage["unreads"], json!([]));
+}
+
+#[test]
+fn arranging_visible_pins_keeps_them_in_the_saved_list() {
+    let mut app = App::new();
+    app.does("pin", "first");
+    for i in 1..MOST_SAVED_PINS {
+        app.does("pin", &format!("closed {i}"));
+    }
+    app.does("pin", "last");
+    app.act(json!({"type": "arrangePins", "ids": ["last", "first"]}));
+    assert!(app.saved.pins.ends_with(&["last".into(), "first".into()]));
+}
+
+#[test]
 fn folder_arrangement_preserves_other_computers_and_persists_across_reload() {
     let mut app = App::new();
     app.account(&Saved::default());
@@ -318,6 +368,12 @@ fn folder_arrangement_preserves_other_computers_and_persists_across_reload() {
     let mut reloaded = App::new();
     reloaded.account(&saved);
     assert_eq!(reloaded.saved.folder_order, saved.folder_order);
+    reloaded.act(json!({"type": "arrangeFolders", "keys": ["local:/a", "local:/b", "local:/c"]}));
+    reloaded.act(json!({"type": "arrangeFolders", "keys": ["local:/c", "local:/a"]}));
+    assert_eq!(
+        &reloaded.saved.folder_order[..3],
+        &["local:/c", "local:/b", "local:/a"]
+    );
 
     let overflow: Vec<String> = (0..126).map(|i| format!("other:/{i}")).collect();
     app.act(json!({"type": "arrangeFolders", "keys": overflow}));

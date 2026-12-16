@@ -56,6 +56,8 @@ final class WorkbenchState {
     var blocking: BlockTarget?
     var reporting: ReportTarget?
     var friendDraft = ""
+    private(set) var groupUnreads = false
+    private(set) var unreadSection: Set<String> = []
     private(set) var pinnedSessionIds: [String] = []
     private(set) var folderOrder: [String] = []
     var launcher: LauncherRequest?
@@ -130,6 +132,7 @@ final class WorkbenchState {
         stage = Data(#"{"layout":"\#(stageLayout.rawValue)"}"#.utf8)
         sidebarCollapsed = defaults.bool(forKey: "sidebar.collapsed")
         projectsCollapsed = defaults.bool(forKey: "sidebar.projects.collapsed")
+        groupUnreads = defaults.bool(forKey: "sidebar.groupUnreads")
         dosiOpen = defaults.bool(forKey: "dosi.open")
         if let width = defaults.object(forKey: "sidebar.width") as? Double {
             sidebarWidth = CGFloat(width).clamped(to: Self.sidebarWidths)
@@ -327,6 +330,21 @@ final class WorkbenchState {
         let sessions: [Listed]
     }
 
+    func setGroupUnreads(_ enabled: Bool, sessions: [RuntimeSession]) {
+        guard groupUnreads != enabled else { return }
+        groupUnreads = enabled
+        defaults.set(enabled, forKey: "sidebar.groupUnreads")
+        if enabled {
+            updateUnreads(sessions.unseenIds, viewing: nil)
+        } else {
+            step(["type": "unreads"])
+        }
+    }
+
+    func updateUnreads(_ ids: [String], viewing: String?) {
+        step(["type": "unreads", "ids": ids, "viewing": viewing as Any? ?? NSNull()])
+    }
+
     func reconcile(_ sessions: [RuntimeSession]) -> [String] {
         let next = sessions.map {
             Listed(id: $0.id, owner: $0.ownerUserId, host: $0.hostDeviceId, local: $0.kind == .local,
@@ -435,6 +453,10 @@ final class WorkbenchState {
         }
         if open == nil, canvasWide {
             canvasWide = false
+        }
+        let unreads = Set(next["unreads"] as? [String] ?? [])
+        if unreadSection != unreads {
+            unreadSection = unreads
         }
         let pins = next["pins"] as? [String] ?? []
         if pinnedSessionIds != pins {
