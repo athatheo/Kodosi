@@ -205,6 +205,22 @@ viewers, flow control, and encoders chosen at run time from what the computer ha
 what it decodes, and a stream uses HEVC only while every viewer decodes it in hardware, and H.264
 otherwise. The viewer's runtime keeps the rules for frames, so the apps only decode and draw.
 
+When a viewer requests exact color, the sender tracks stationary areas separately from motion.
+On a Mac, Metal compares screen captures and leased browser surfaces during conversion.
+ScreenCaptureKit can shift colors by one level across a page and then reverse the shift.
+Kodosi rechecks these scattered changes so that typing one word does not resend the page.
+On Linux, compatible H.264 hardware can improve still areas in the video itself while the exact
+pixels are on their way. The encoder reads original colors before returning a mapped surface
+to PipeWire. Scaled or unsupported layouts use shared RGB memory instead. The video and
+correction workers share one immutable pixel snapshot.
+
+Captures with the original colors use the Selkies still-tile format inside the encrypted stream,
+not a separate desktop server. Each viewer's receipts and link rate bound the optional PNGs in
+flight. Video goes first and has its own reference slots. An early tile waits for the decoder to
+accept its frame. A busy display delays further tile receipts without blocking video. Every frame
+carries its invalidations: the runtime clips an overtaken tile around newer edits and drops it on
+a resize or source change.
+
 ## Notes
 
 [libs/notes/](../libs/notes/) is a standalone library for one person's notebook. Every device keeps the whole

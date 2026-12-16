@@ -198,6 +198,7 @@ impl Session {
                     region,
                     width,
                     height,
+                    detail: format.detail,
                 };
                 let settings = Settings {
                     format,

@@ -158,6 +158,11 @@ struct Seat {
 
 impl Seat {
     fn send(&self, codec: stream::Codec, message: Bytes) -> bool {
+        if message.first() == Some(&stream::detail::MESSAGE)
+            && !self.decoders.iter().any(|d| d.detail)
+        {
+            return false;
+        }
         codec.decoded_by(&self.decoders) && self.mailbox.picture(message)
     }
 
@@ -475,6 +480,16 @@ impl Live {
                 }
             }
             ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
+            ToScreen::Detail { tile } => {
+                if let Some(seat) = self.seats.get(viewer)
+                    && seat
+                        .mailbox
+                        .pictures
+                        .received(tile, self.flow.detail_rate(viewer, now), now)
+                {
+                    seat.mailbox.ready.notify_one();
+                }
+            }
             ToScreen::Rate { bitrate } => {
                 if let Some(bitrate) = self
                     .flow
@@ -822,7 +837,9 @@ impl Live {
             self.publish();
         }
         let now = tokio_now();
-        self.next_frame = self.next_frame.wrapping_add(1);
+        if !picture.is_tile() {
+            self.next_frame = self.next_frame.wrapping_add(1);
+        }
         let seats = &self.seats;
         if let Some(ask) = self.flow.broadcast(
             self.next_frame,
@@ -1183,6 +1200,7 @@ mod tests {
     const HEVC: Decoder = Decoder {
         codec: Codec::Hevc,
         hardware: true,
+        detail: false,
     };
 
     struct Computer {
@@ -1361,6 +1379,7 @@ mod tests {
                 &Encoded {
                     codec: Codec::Hevc,
                     kind: FrameKind::Key,
+                    detail: None,
                     mark: None,
                     region: None,
                     data: Bytes::from_static(data),
@@ -1479,6 +1498,7 @@ mod tests {
                     codec: Codec::Hevc,
                     kind,
                     mark,
+                    detail: None,
                     region: None,
                     data: Bytes::from_static(b"video"),
                 },
@@ -1545,6 +1565,7 @@ mod tests {
                     codec: Codec::Hevc,
                     kind,
                     mark: None,
+                    detail: None,
                     region: None,
                     data: Bytes::from_static(b"picture"),
                 },

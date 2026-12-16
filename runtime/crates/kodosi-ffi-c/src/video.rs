@@ -112,6 +112,9 @@ fn call(
                 .video_message(watch, message.get(1..).unwrap_or_default())
                 .map(|()| None),
             Shown::Stale(flag) => state.video_stale(watch, flag).map(|()| None),
+            Shown::Detail(message) => state
+                .video_call(watch, || state.video_detail(watch, &message))
+                .map(|()| None),
             Shown::Frame(message) => state.video_frame(watch, &message).map(Some),
         };
         match answer {
@@ -133,6 +136,19 @@ impl State {
         let _scope = CallbackScope::enter(&self.gate);
         let _own = CallbackScope::enter(&watch.gate);
         Some(action())
+    }
+
+    fn video_detail(&self, watch: &Watch, update: &[u8]) {
+        if let Some(callback) = self.callbacks.on_video_detail {
+            unsafe {
+                callback(
+                    watch.pipe.as_ptr(),
+                    update.as_ptr(),
+                    update.len(),
+                    self.userdata.get(),
+                );
+            }
+        }
     }
 
     fn video_frame(&self, watch: &Watch, message: &bytes::Bytes) -> Option<Took> {
@@ -158,6 +174,9 @@ impl State {
             length: frame.data.len(),
         };
         let result = self.video_call(watch, || unsafe {
+            if let Some(update) = &frame.detail {
+                self.video_detail(watch, update.bytes());
+            }
             callback(watch.pipe.as_ptr(), &raw const picture, self.userdata.get())
         })?;
         Some(if result == KODOSI_VIDEO_FAILED {

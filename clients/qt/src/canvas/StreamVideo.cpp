@@ -14,9 +14,12 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPainter>
 #include <QQuickWindow>
+#include <QRegion>
 #include <QThreadPool>
 #include <QTimer>
+#include <QtEndian>
 
 #include <algorithm>
 #include <atomic>
@@ -60,10 +63,32 @@ struct Picture {
     std::optional<QRectF> region;
 };
 
+struct Patch {
+    QRect rect;
+    QImage pixels;
+    QRegion clip;
+};
+
 struct Shown {
     Picture picture;
     std::optional<bool> stale;
+    bool reset = false;
+    QList<Patch> patches;
+
+    [[nodiscard]] bool empty() const { return !picture.frame && !stale && patches.isEmpty(); }
 };
+
+static QSize detailSize(QByteArrayView bytes)
+{
+    return { qFromBigEndian<quint16>(bytes.data() + 6), qFromBigEndian<quint16>(bytes.data() + 8) };
+}
+
+static QRect detailRect(QByteArrayView bytes, qsizetype offset)
+{
+    const auto* r = bytes.data() + offset;
+    return { qFromBigEndian<quint16>(r), qFromBigEndian<quint16>(r + 2), qFromBigEndian<quint16>(r + 4),
+        qFromBigEndian<quint16>(r + 6) };
+}
 
 class VideoStream final : public QObject, public VideoSink {
     Q_OBJECT
@@ -85,6 +110,53 @@ public:
         if (*decoded)
             show({ std::move(*decoded), frame.region });
         return true;
+    }
+
+    void detail(QByteArrayView update) noexcept override
+    {
+        if (update.size() < 10 || update[0] != 8)
+            return;
+        if (update[1] == 1 || update[1] == 2) {
+            std::lock_guard lock(m_showing);
+            m_damage = update.toByteArray();
+            return;
+        }
+        if (update.size() <= 18)
+            return;
+        const QRect area = detailRect(update, 10);
+        const auto size = detailSize(update);
+        if (!QRect(QPoint(), size).contains(area) || qint64(area.width()) * area.height() > 65536)
+            return;
+        QRegion clip;
+        qsizetype start = 18;
+        if (update[1] == 3) {
+            if (update.size() <= 20)
+                return;
+            start = 20 + 8 * qFromBigEndian<quint16>(update.data() + 18);
+            if (start == 20 || start >= update.size())
+                return;
+            for (qsizetype at = 20; at < start; at += 8) {
+                const QRect part = detailRect(update, at).translated(area.topLeft());
+                if (!part.isValid() || !area.contains(part))
+                    return;
+                clip += part;
+            }
+        } else if (update[1] != 0) {
+            return;
+        }
+        auto pixels = QImage::fromData(update.sliced(start), "PNG");
+        if (pixels.isNull() || pixels.size() != area.size())
+            return;
+        bool waking = false;
+        {
+            std::lock_guard lock(m_showing);
+            if (!m_pictured || m_size != size || m_shown.patches.size() >= 64)
+                return;
+            waking = m_shown.empty();
+            m_shown.patches.append({ area, std::move(pixels), std::move(clip) });
+        }
+        if (waking)
+            emit pictureReady();
     }
 
     void hand(QByteArrayView message) noexcept override
@@ -117,7 +189,7 @@ public:
             std::lock_guard lock(m_showing);
             if (!stale && !m_pictured)
                 return;
-            waking = !m_shown.picture.frame && !m_shown.stale;
+            waking = m_shown.empty();
             m_shown.stale = stale;
         }
         if (waking)
@@ -145,6 +217,8 @@ public:
         m_behind = false;
         std::lock_guard lock(m_showing);
         m_shown = {};
+        m_damage.clear();
+        m_size = {};
         m_pictured = false;
     }
 
@@ -186,8 +260,22 @@ private:
         bool waking = false;
         {
             std::lock_guard lock(m_showing);
-            waking = !m_shown.picture.frame && !m_shown.stale;
-            m_shown = { .picture = std::move(picture), .stale = std::nullopt };
+            waking = m_shown.empty();
+            const auto size = picture.frame->size();
+            // Frames can coalesce before the GUI wakes. Keep every intervening
+            // clear in order, but only the last decoded video picture.
+            if (size != m_size || m_damage.size() < 10 || m_damage[1] != 1 || detailSize(m_damage) != size
+                || m_shown.patches.size() + (m_damage.size() - 10) / 8 > 256) {
+                m_shown.reset = true;
+                m_shown.patches.clear();
+            } else {
+                for (qsizetype at = 10; at + 8 <= m_damage.size(); at += 8)
+                    m_shown.patches.append(Patch { detailRect(m_damage, at), {}, {} });
+            }
+            m_damage.clear();
+            m_size = size;
+            m_shown.picture = std::move(picture);
+            m_shown.stale.reset();
             m_pictured = true;
         }
         if (waking)
@@ -198,6 +286,8 @@ private:
     std::unique_ptr<VideoDecoder> m_decoder;
     std::mutex m_showing;
     Shown m_shown;
+    QByteArray m_damage;
+    QSize m_size;
     bool m_pictured = false;
     std::atomic<bool> m_behind { false };
     std::atomic<bool> m_paintPending { false };
@@ -463,6 +553,8 @@ void StreamVideo::leave()
     if (m_documents && !m_pipe.isEmpty())
         m_documents->close(m_pipe);
     m_stream->forget();
+    m_detail = {};
+    m_changedDetail = {};
     m_pipe.clear();
     stopWatching();
     m_live = false;
@@ -511,6 +603,7 @@ void StreamVideo::watch(bool allowLayer)
     const auto gpu = videoGpu(layer || std::exchange(waited, true) ? std::chrono::milliseconds {} : gpuWait);
     const auto decoder = [&gpu](const QString& codec, VideoCodec decoded) {
         return QJsonObject { { QStringLiteral("codec"), codec },
+            { QStringLiteral("detail"), true },
             { QStringLiteral("hardware"), gpu && gpu->decodes(decoded) } };
     };
     post({ { QStringLiteral("type"), QStringLiteral("watch") },
@@ -596,6 +689,8 @@ void StreamVideo::paintLayer()
         return;
     m_layerDeadline.stop();
     m_frame.reset();
+    m_detail = {};
+    m_changedDetail = {};
     m_region.reset();
     m_changedRows = (m_changedRows | changed) & m_pixels.rect();
     m_live = true;
@@ -605,7 +700,7 @@ void StreamVideo::paintLayer()
 
 void StreamVideo::showPicture()
 {
-    auto [picture, stale] = m_stream->takeShown();
+    auto [picture, stale, reset, patches] = m_stream->takeShown();
     if (picture.frame) {
         stopLayer();
         m_pixels = {};
@@ -617,6 +712,31 @@ void StreamVideo::showPicture()
         update();
         if (moved)
             this->moved();
+    }
+    if (reset) {
+        m_detail = {};
+        m_changedDetail = {};
+    }
+    if (m_frame && !patches.isEmpty()) {
+        for (const auto& patch : patches) {
+            if (m_detail.isNull()) {
+                if (patch.pixels.isNull())
+                    continue;
+                m_detail = QImage(m_frame->size(), QImage::Format_ARGB32_Premultiplied);
+                m_detail.fill(Qt::transparent);
+                m_changedDetail = m_detail.rect();
+            }
+            QPainter painter(&m_detail);
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            if (!patch.clip.isEmpty())
+                painter.setClipRegion(patch.clip);
+            if (patch.pixels.isNull())
+                painter.fillRect(patch.rect, Qt::transparent);
+            else
+                painter.drawImage(patch.rect.topLeft(), patch.pixels);
+            m_changedDetail |= patch.rect;
+        }
+        update();
     }
     // Beside a local picture the stream carries none, so its silence says
     // nothing about what this view shows.
@@ -861,6 +981,13 @@ QSGNode* StreamVideo::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     if (video == nullptr)
         video = new VideoNode;
     video->show(m_frame, pictureRect(), static_cast<float>(m_rest));
+    if (m_detail.isNull() || !window()) {
+        delete video->firstChild();
+    } else if (auto* overlay = BrowserSurface::draw(*window(), video->firstChild(), m_detail,
+                   std::exchange(m_changedDetail, {}), pictureRect(), 1.0 - m_rest);
+               overlay && !overlay->parent()) {
+        video->appendChildNode(overlay);
+    }
     return video;
 }
 

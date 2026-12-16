@@ -30,6 +30,9 @@ pub(crate) enum ToWindow {
     Ack {
         frame: u32,
     },
+    Detail {
+        tile: [u32; 2],
+    },
     Keyframe,
     Size {
         size: Size,

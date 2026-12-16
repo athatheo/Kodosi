@@ -1,7 +1,7 @@
 {
   "terminalConnectionProtocolVersion": 28,
   "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 25,
+  "channelProtocolVersion": 26,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -353,7 +353,8 @@
   },
   "media": {
     "purpose": "the video frames of a browser or screen pipe go as QUIC datagrams while the channel runs on a lane, so a lost packet delays only its own frame",
-    "offer": "the host sends mediaOffer for each video pipe when its route moves to a lane, and again on each later lane; the viewer answers with a report of no entries, each 200 ms until a shard comes; the host sends the pipe's frames on the flow only after the first report, and in pipeData before it and whenever the route is on the relay; JSON messages of the pipe always go in pipeData",
+    "offer": "the host sends mediaOffer for each video pipe when its route moves to a lane, and again on each later lane; the viewer answers with a report of no entries, each 200 ms until a shard comes; the host sends the pipe's frames on the flow only after the first report, and in pipeData before it and whenever the route is on the relay; JSON messages and still image tiles always go in pipeData",
+    "detail": "a viewer requests original colors with detail on a decoder in watch. Frame flag 8 puts a u32be length and a reset or clear after any region, before the video bytes. A separate tile starts with 8 and carries a PNG. The viewer acknowledges it with detail {tile:[stamp, x<<16|y]}, independently of the frame acknowledgements. A tile that arrives late can only cover blocks unchanged since its stamp.",
     "flows": "the host numbers its flows on one connection; a datagram's kind tells shards (1, from the host) from reports (2, from the viewer), so the two devices of a connection number their flows apart",
     "shard": "kind:u8 1, flow:u16, frame:u16 (the flow's frame number), index:u16, originals:u16, recoveries:u16, length:u32 (bytes of the frame), then the shard: indices below originals are parts of the frame in order, the others Reed-Solomon recovery shards over GF(2^16) of equal parts, the last part padded with zeros; numbers in network byte order",
     "report": "kind:u8 2, flow:u16, count:u8, then count entries of frame:u16, state:u8 (0 arrived, 1 given up, 2 missing), indices:u16 and that many shard indices that the viewer misses; a missing entry without indices asks for the whole frame",

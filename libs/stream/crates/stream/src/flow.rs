@@ -310,7 +310,7 @@ impl Sent {
     }
 }
 
-fn precedes(earlier: u32, later: u32) -> bool {
+pub(crate) fn precedes(earlier: u32, later: u32) -> bool {
     later.wrapping_sub(earlier) < u32::MAX / 2
 }
 
@@ -409,6 +409,23 @@ impl Flow {
         self.bitrate
     }
 
+    pub fn detail_rate(&self, viewer: &str, now: Instant) -> u32 {
+        let Some(seat) = self.seats.get(viewer) else {
+            return 0;
+        };
+        if seat.holds != Holds::Stream
+            || seat.pipe_full
+            || seat.queue.is_some_and(|delay| delay > QUEUE_LIMIT)
+            || seat
+                .sent
+                .front()
+                .is_some_and(|oldest| seat.lateness(oldest, now) > QUEUE_LIMIT)
+        {
+            return 0;
+        }
+        self.bitrate.min(seat.transported.unwrap_or(self.bitrate))
+    }
+
     pub fn leave(&mut self, viewer: &str) {
         self.seats.remove(viewer);
         self.forget(viewer);
@@ -494,7 +511,18 @@ impl Flow {
         queued: impl Fn(&str) -> usize,
         send: impl Fn(&str, Codec, Bytes) -> bool,
     ) -> Option<Ask> {
-        let bytes = picture.data.len();
+        if let Some(tile) = picture.detail.as_ref().filter(|update| update.is_tile()) {
+            for (viewer, seat) in &self.seats {
+                // A slow initial keyframe can still be in transit when a
+                // static page finishes painting. Pace these tiles per viewer
+                // rather than permanently losing the rest of the page.
+                if seat.holds == Holds::Stream {
+                    send(viewer, picture.codec, tile.bytes().clone());
+                }
+            }
+            return None;
+        }
+        let bytes = picture.payload_len();
         let codec = picture.codec;
         let kind = picture.kind;
         let delivery = self.frame(id, kind, picture.mark, bytes, now, queued);
@@ -504,6 +532,7 @@ impl Flow {
                 codec,
                 kind,
                 region: picture.region,
+                detail: picture.detail,
                 data: picture.data,
             }
             .encode();
@@ -1539,6 +1568,7 @@ mod tests {
     fn picture(kind: FrameKind) -> Encoded {
         Encoded {
             codec: Codec::H264,
+            detail: None,
             kind,
             mark: None,
             region: None,

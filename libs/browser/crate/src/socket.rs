@@ -189,6 +189,7 @@ mod tests {
                 kind: FrameKind::Key,
                 mark: Some(9),
                 region: None,
+                detail: Some(stream::detail::Update::reset(42, [800, 600])),
                 data: Bytes::from_static(b"\0\0\0\x01x"),
             },
         };

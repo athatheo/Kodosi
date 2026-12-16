@@ -87,6 +87,8 @@ pub(super) struct Session {
     coded: Id,
     frames: u32,
     idrs: u16,
+    regions: usize,
+    pub(super) refined: bool,
 }
 
 struct Upload {
@@ -180,6 +182,8 @@ impl Session {
             coded: NO_ID,
             frames: 0,
             idrs: 0,
+            regions: 0,
+            refined: false,
         };
         session.open(profile, entrypoint)?;
         Ok(session)
@@ -200,6 +204,14 @@ impl Session {
         self.reconstructed = display.create_surfaces(va::FORMAT_YUV420, va::FOURCC_NV12, coded)?;
         self.encoder = display.create_context(self.encoder_config, coded, &self.reconstructed)?;
         self.coded = display.create_coded(self.encoder, coded.0 * coded.1 * 3 / 2 + HEADROOM)?;
+        // With constant QP, Intel's low-power AVC encoder accepts only
+        // three native regions even on drivers advertising more.
+        if profile == va::H264_HIGH
+            && let Some([value]) = display.attributes(profile, entrypoint, [va::ATTRIBUTE_ROI])
+            && value != va::NOT_SUPPORTED
+        {
+            self.regions = (value as usize & 0xff).min(3);
+        }
         Ok(())
     }
 
@@ -244,7 +256,9 @@ impl Session {
         fresh: bool,
         key: bool,
         quantizer: u8,
+        refine: bool,
     ) -> Result<Vec<u8>, Status> {
+        self.refined = false;
         let picture = match source {
             Taken::Pixels(pixels) => self.load(&pixels.bgra, fresh)?,
             Taken::Converted(converted) => converted.surface.id(),
@@ -263,11 +277,44 @@ impl Session {
             previous: turn(self.frames.wrapping_sub(1)),
             coded: self.coded,
         };
+        let regions = if refine
+            && fresh
+            && !key
+            && self.regions > 0
+            && let Some(ticket) = source.ticket()
+        {
+            ticket
+                .refine(self.regions)
+                .into_iter()
+                .map(|[x, y, width, height]| va::RegionQuality {
+                    rectangle: va::Rectangle {
+                        x: x.cast_signed(),
+                        y: y.cast_signed(),
+                        width,
+                        height,
+                    },
+                    delta: -(quantizer.saturating_sub(19).min(10).cast_signed()),
+                    padding: 0,
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         let buffers = &mut self.parameters;
         let made = match &self.syntax {
             Syntax::H264(syntax) => syntax.buffers(&self.display, self.encoder, &frame, buffers),
             Syntax::Hevc(syntax) => syntax.buffers(&self.display, self.encoder, &frame, buffers),
         };
+        if made.is_ok() && !regions.is_empty() {
+            // The driver reads through the pointer during submission, so
+            // keep the rectangles alive through render and sync.
+            if let Ok(id) = self.display.regions(self.encoder, &regions) {
+                buffers.push(id);
+                self.refined = true;
+            } else {
+                self.regions = 0;
+            }
+        }
         let rendered = made.and_then(|()| self.display.render(self.encoder, picture, buffers));
         for buffer in buffers.drain(..) {
             self.display.destroy_buffer(buffer);

@@ -10,6 +10,7 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     let layer: CAMetalLayer
     private let decoder = Mutex(VideoDecoder())
     private let pictures = Mutex(VideoPictures())
+    private let detailTexture = VideoDetailTexture()
     private let drawing = DispatchQueue(label: "com.kodosi.video", qos: .userInteractive, autoreleaseFrequency: .workItem)
 
     init(layer: CAMetalLayer) {
@@ -30,14 +31,25 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     func enqueue(_ sample: VideoSample) -> Bool {
         let buffer = SampleBuffer(buffer: sample.buffer)
         guard let decoded = decoder.withLock({ $0.decode(buffer.buffer) }) else { return false }
-        pictures.withLock { $0.newest = VideoStill(buffer: decoded, region: sample.region) }
+        pictures.withLock { pictures in
+            let size = CGSize(decoded.size)
+            pictures.detail.decoded(width: Int(size.width), height: Int(size.height))
+            pictures.newest = VideoStill(buffer: decoded, region: sample.region)
+        }
         redraw()
         return true
+    }
+
+    func detail(_ update: Data) {
+        if pictures.withLock({ $0.detail.receive(update) }) {
+            redraw()
+        }
     }
 
     func stop() {
         decoder.withLock { $0.stop() }
         pictures.withLock { $0.stop() }
+        drawing.async { [weak self] in self?.detailTexture.stop() }
     }
 
     func seed(_ still: VideoStill?) {
@@ -103,12 +115,13 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         var resized = false
         if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
             let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-            let (picture, placement, resting) = pictures.withLock {
+            let (picture, placement, resting, changes) = pictures.withLock {
                 resized = $0.size != target
-                return ($0.take(for: target), $0.placement, $0.resting)
+                let frame = $0.take(for: target)
+                return (frame, $0.placement, $0.resting, frame == nil ? VideoDetail.Batch() : $0.detail.take())
             }
             if let picture {
-                gpu.draw(picture, placement, resting: resting, on: drawable)
+                gpu.draw(picture, placement, resting: resting, detail: detailTexture, changes: changes, on: drawable)
                 return
             }
         }
@@ -126,6 +139,7 @@ struct VideoPictures {
 
     var newest: VideoStill?
     var shown: VideoStill?
+    var detail = VideoDetail()
     var size: CGSize?
     var placement: VideoPlacement?
     var resting = false
@@ -135,6 +149,7 @@ struct VideoPictures {
 
     mutating func stop() {
         newest = nil
+        detail.stop()
         draw = .idle
     }
 
@@ -277,11 +292,16 @@ private final class VideoGPU: @unchecked Sendable {
     fragment float4 colour(Corner in [[stage_in]],
                            texture2d<float> luma [[texture(0)]],
                            texture2d<float> chroma [[texture(1)]],
+                           texture2d<float> detail [[texture(2)]],
                            constant float2 &look [[buffer(0)]]) {
         constexpr sampler smooth(filter::linear);
         float y = (luma.sample(smooth, in.at).r - 16.0 / 255.0) * (255.0 / 219.0);
         float2 c = (chroma.sample(smooth, in.at).rg - 128.0 / 255.0) * (255.0 / 224.0);
         float3 rgb = float3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x);
+        if (!is_null_texture(detail)) {
+            float4 patch = detail.sample(smooth, in.at);
+            rgb = patch.rgb + (1.0 - patch.a) * rgb;
+        }
         float grey = dot(rgb, float3(0.2126, 0.7152, 0.0722));
         return float4(mix(float3(grey), rgb, look.y) * look.x, 1);
     }
@@ -310,7 +330,9 @@ private final class VideoGPU: @unchecked Sendable {
 
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
-    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, on drawable: any CAMetalDrawable) {
+    func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, detail: VideoDetailTexture,
+              changes: VideoDetail.Batch, on drawable: any CAMetalDrawable)
+    {
         let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
             picture.buffer.withUnsafeBuffer { buffer in
                 guard let luma = Self.texture(buffer, in: cache.cache, plane: 0, format: .r8Unorm),
@@ -323,6 +345,7 @@ private final class VideoGPU: @unchecked Sendable {
         guard let (luma, chroma) = planes,
               let commands = queue.makeCommandBuffer()
         else { return }
+        let exact = detail.apply(changes, size: CGSize(picture.buffer.size), commands: commands)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .clear
@@ -337,6 +360,7 @@ private final class VideoGPU: @unchecked Sendable {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(luma.texture), index: 0)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(chroma.texture), index: 1)
+        encoder.setFragmentTexture(exact, index: 2)
         var look = resting ? Self.resting : SIMD2<Float>(1, 1)
         encoder.setFragmentBytes(&look, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)

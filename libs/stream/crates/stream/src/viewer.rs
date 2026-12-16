@@ -1,12 +1,13 @@
 use std::{
     collections::VecDeque,
     sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
 use bytes::{BufMut, Bytes, BytesMut};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{Codec, FrameKind, Region};
+use crate::{Codec, FrameKind, Region, detail};
 
 pub const JSON: u8 = 0;
 pub const FRAME: u8 = 1;
@@ -16,39 +17,145 @@ const FRAME_HEADER: usize = 1 + 4 + 1 + 1;
 pub(crate) const KEY: u8 = 1;
 pub(crate) const ANCHOR: u8 = 2;
 const REGION: u8 = 4;
+const DETAIL: u8 = 8;
 const REGION_BYTES: usize = 4 * 4;
 
 // State can overtake unread pictures. A lock screen or tab switch
 // must discard those pictures and free the slots for the next source.
 #[derive(Default)]
-pub struct Pictures(Mutex<VecDeque<Bytes>>);
+pub struct Pictures(Mutex<Queue>);
+
+#[derive(Default)]
+struct Queue {
+    video: VecDeque<Bytes>,
+    tiles: VecDeque<detail::Update>,
+    flight: VecDeque<SentTile>,
+    shortest: Option<Duration>,
+    credit: usize,
+    slots: usize,
+}
+
+struct SentTile {
+    receipt: [u32; 2],
+    bytes: usize,
+    at: Instant,
+}
+
+impl Queue {
+    fn received(&mut self, receipt: [u32; 2], bitrate: u32, now: Instant) -> bool {
+        let Some(index) = self.flight.iter().position(|tile| tile.receipt == receipt) else {
+            return false;
+        };
+        let Some(sent) = self.flight.remove(index) else {
+            return false;
+        };
+        // Grow only on actual receipts. Bound optional traffic to what this
+        // viewer can carry in one uncongested round trip, not the owner's rate.
+        let elapsed = now.saturating_duration_since(sent.at);
+        let round = self.shortest.map_or(elapsed, |old| old.min(elapsed));
+        self.shortest = Some(round);
+        let allowance = u128::from(bitrate) * round.as_micros() / 8_000_000;
+        self.credit = allowance.min(64 * 1024) as usize;
+        self.slots = if bitrate == 0 || elapsed > round + Duration::from_millis(25) {
+            (self.slots / 2).max(1)
+        } else {
+            (self.slots.max(1) + 1).min(8)
+        };
+        !self.tiles.is_empty()
+    }
+
+    fn take(&mut self, now: Instant) -> Option<Bytes> {
+        if let Some(frame) = self.video.pop_front() {
+            return Some(frame);
+        }
+        let next = self.tiles.front()?;
+        // A lost receipt must not disable refinements for the rest of the session.
+        if self
+            .flight
+            .front()
+            .is_some_and(|sent| now.saturating_duration_since(sent.at) >= Duration::from_secs(2))
+        {
+            self.flight.clear();
+            self.shortest = None;
+            self.slots = 1;
+        }
+        if !self.flight.is_empty()
+            && (self.flight.len() >= self.slots
+                || self.flight.iter().map(|t| t.bytes).sum::<usize>() + next.bytes().len()
+                    > self.credit)
+        {
+            return None;
+        }
+        let tile = self.tiles.pop_front()?;
+        self.flight.push_back(SentTile {
+            receipt: tile.receipt()?,
+            bytes: tile.bytes().len(),
+            at: now,
+        });
+        Some(tile.bytes().clone())
+    }
+}
 
 impl Pictures {
     pub fn retire(&self) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Queue::default();
     }
 
     pub fn queued(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .video
+            .len()
     }
 
     pub fn push(&self, message: Bytes) -> bool {
         let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if queue.len() >= crate::flow::QUEUED_MOST {
+        if message.first() == Some(&detail::MESSAGE) {
+            if queue.tiles.len() >= detail::MAX_TILES
+                || queue.tiles.iter().map(|p| p.bytes().len()).sum::<usize>() + message.len()
+                    > detail::MAX_REFRESH
+            {
+                return false;
+            }
+            let Some(tile) = detail::Update::decode(message).filter(detail::Update::is_tile) else {
+                return false;
+            };
+            // A newly typed word should not wait behind a whole-page cleanup.
+            if tile.bytes().len() <= 2048
+                && let Some(index) = queue.tiles.iter().position(|old| old.bytes().len() > 2048)
+            {
+                queue.tiles.insert(index, tile);
+            } else {
+                queue.tiles.push_back(tile);
+            }
+            return true;
+        }
+        if queue.video.len() >= crate::flow::QUEUED_MOST {
             return false;
         }
-        queue.push_back(message);
+        if !queue.tiles.is_empty() && message.first() == Some(&FRAME) {
+            let changes = Frame::decode(&message).and_then(|f| f.detail);
+            queue
+                .tiles
+                .retain(|tile| changes.as_ref().is_some_and(|update| update.keeps(tile)));
+        }
+        queue.video.push_back(message);
         true
+    }
+
+    pub fn received(&self, tile: [u32; 2], bitrate: u32, now: Instant) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .received(tile, bitrate, now)
     }
 
     pub fn take(&self) -> Option<Bytes> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .pop_front()
+            .take(Instant::now())
     }
 }
 
@@ -73,12 +180,18 @@ pub struct Frame {
     pub codec: Codec,
     pub kind: FrameKind,
     pub region: Option<Region>,
+    pub detail: Option<detail::Update>,
     pub data: Bytes,
 }
 
 impl Frame {
     pub fn encode(&self) -> Bytes {
-        let mut message = BytesMut::with_capacity(FRAME_HEADER + REGION_BYTES + self.data.len());
+        let extra = self
+            .detail
+            .as_ref()
+            .map_or(0, |update| 4 + update.bytes().len());
+        let mut message =
+            BytesMut::with_capacity(FRAME_HEADER + REGION_BYTES + extra + self.data.len());
         message.put_u8(FRAME);
         message.put_u32(self.id);
         let mut flags = match self.kind {
@@ -89,12 +202,18 @@ impl Frame {
         if self.region.is_some() {
             flags |= REGION;
         }
+        if self.detail.is_some() {
+            flags |= DETAIL;
+        }
         message.put_u8(flags);
         message.put_u8(self.codec.wire());
         if let Some(region) = self.region {
             for value in [region.x, region.y, region.width, region.height] {
                 message.put_f32(value as f32);
             }
+        }
+        if let Some(update) = &self.detail {
+            update.write(&mut message);
         }
         message.put_slice(&self.data);
         message.freeze()
@@ -136,12 +255,19 @@ impl Frame {
             };
             (Some(region), FRAME_HEADER + REGION_BYTES)
         };
-        (message.len() > start).then(|| Self {
+        let mut data = message.slice(start..);
+        let detail = if flags & DETAIL != 0 {
+            Some(detail::Update::read(&mut data).filter(|update| !update.is_tile())?)
+        } else {
+            None
+        };
+        (!data.is_empty()).then_some(Self {
             id,
             codec,
             kind,
             region,
-            data: message.slice(start..),
+            detail,
+            data,
         })
     }
 }
@@ -365,6 +491,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tile_receipts_open_a_bounded_window_and_stalls_do_not_block_new_video() {
+        let png = [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 47,
+            178, 23, 0, 3, 230, 1, 209, 114, 115, 96, 200, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96,
+            130,
+        ];
+        let mut queue = Queue::default();
+        let tiles =
+            [0, 1, 2, 3, 4].map(|x| detail::Update::tile(12, [5, 1], [x, 0, 1, 1], &png).unwrap());
+        queue.tiles.extend(tiles.iter().cloned());
+        let start = Instant::now();
+        let round = Duration::from_millis(60);
+        assert_eq!(queue.take(start).as_ref(), Some(tiles[0].bytes()));
+        assert!(queue.take(start).is_none());
+        assert!(queue.received(tiles[0].receipt().unwrap(), 8_000_000, start + round));
+        for tile in &tiles[1..3] {
+            assert_eq!(queue.take(start + round).as_ref(), Some(tile.bytes()));
+        }
+        assert!(queue.take(start + round).is_none());
+        assert!(!queue.received(tiles[0].receipt().unwrap(), 8_000_000, start + round));
+        assert!(queue.received(tiles[2].receipt().unwrap(), 0, start + 2 * round));
+        assert!(queue.take(start + 2 * round).is_none());
+        queue.video.push_back(unchanged());
+        assert_eq!(queue.take(start + 2 * round), Some(unchanged()));
+        let later = start + Duration::from_secs(3);
+        assert_eq!(queue.take(later).as_ref(), Some(tiles[3].bytes()));
+        assert!(queue.take(later).is_none());
+        assert!(!queue.received(tiles[1].receipt().unwrap(), 8_000_000, later));
+    }
+
+    #[test]
     fn a_second_press_cannot_overwrite_the_outstanding_button() {
         let mouse = |action, button| Input::Mouse {
             action,
@@ -431,6 +589,7 @@ mod tests {
                 codec,
                 kind,
                 region: None,
+                detail: None,
                 data: Bytes::from_static(&[0, 0, 0, 1, 0x65]),
             };
             assert_eq!(
@@ -442,6 +601,7 @@ mod tests {
             id: 7,
             codec: Codec::H264,
             kind: FrameKind::Delta,
+            detail: None,
             region: Some(Region {
                 x: 1.0,
                 y: 2.0,
@@ -481,6 +641,7 @@ mod tests {
                 codec,
                 kind,
                 region,
+                detail: Some(detail::Update::clear(8, [1920, 1080], &[[10, 20, 32, 48]])),
                 data: picture.clone(),
             };
             assert_eq!(Frame::decode(&frame.encode()), Some(frame));
@@ -489,6 +650,7 @@ mod tests {
             id: 7,
             codec: Codec::H264,
             kind: FrameKind::Delta,
+            detail: None,
             region: Some(Region {
                 x: 0.0,
                 y: 0.0,

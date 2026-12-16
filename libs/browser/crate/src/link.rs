@@ -8,7 +8,7 @@ pub const AS_ROOT: i32 = 73;
 
 pub const MOST_ICON: usize = 12 * 1024;
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 const FRAME_HEADER: usize = 8 + 1 + 1 + 8;
 const KEY: u8 = 1;
@@ -16,6 +16,7 @@ const ANCHOR: u8 = 2;
 const MARKED: u8 = 4;
 const STILL: u8 = 8;
 const SOUND: u8 = 16;
+const DETAIL: u8 = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Address {
@@ -254,19 +255,27 @@ impl EncodedFrame {
         if self.still {
             flags |= STILL;
         }
-        let mut message = Vec::with_capacity(FRAME_HEADER + picture.data.len());
+        if picture.detail.is_some() {
+            flags |= DETAIL;
+        }
+        let mut message = Vec::with_capacity(FRAME_HEADER + picture.payload_len());
         message.extend_from_slice(&self.window.to_be_bytes());
         message.push(flags);
         message.push(picture.codec.wire());
         message.extend_from_slice(&picture.mark.unwrap_or_default().to_be_bytes());
-        message.extend_from_slice(&picture.data);
+        picture.write_payload(&mut message);
         message
     }
 
     pub fn from_message(message: &Bytes) -> Option<Self> {
         let header = message.get(..FRAME_HEADER)?;
         let flags = header[8];
-        if flags & !(KEY | ANCHOR | MARKED | STILL) != 0 {
+        if flags & !(KEY | ANCHOR | MARKED | STILL | DETAIL) != 0 {
+            return None;
+        }
+        let (detail, data) =
+            Encoded::read_payload(message.slice(FRAME_HEADER..), flags & DETAIL != 0)?;
+        if flags & STILL != 0 && detail.is_some() {
             return None;
         }
         let kind = if flags & KEY != 0 {
@@ -286,7 +295,8 @@ impl EncodedFrame {
                     .then(|| header[10..].try_into().ok().map(u64::from_be_bytes))
                     .flatten(),
                 region: None,
-                data: message.slice(FRAME_HEADER..),
+                detail,
+                data,
             },
         })
     }

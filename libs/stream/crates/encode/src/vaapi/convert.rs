@@ -10,10 +10,7 @@ use super::{
         Surface,
     },
 };
-use crate::{
-    Crop, Dmabuf,
-    pixels::{self, Shared},
-};
+use crate::{Crop, Dmabuf, detail, pixels};
 
 const BT709: u8 = 1;
 
@@ -93,6 +90,7 @@ pub(crate) struct Converted {
     pub(crate) surface: Surface,
     pub(crate) size: (usize, usize),
     pub(crate) region: Option<Region>,
+    pub(super) ticket: Option<detail::Ticket>,
 }
 
 pub(crate) struct Importer {
@@ -116,7 +114,7 @@ impl Importer {
 
     pub(crate) fn encode(
         &mut self,
-        shared: &Shared,
+        encoder: &pixels::Encoder,
         frame: &Surface,
         crop: Crop,
         (width, height): (usize, usize),
@@ -127,6 +125,35 @@ impl Importer {
         if size.0 < 2 || size.1 < 2 {
             return true;
         }
+        let shared = encoder.shared();
+        let Ok(from) = rectangle(crop, frame.size()) else {
+            return false;
+        };
+        // The dequeued plane is valid only during this call. A scaled view
+        // needs the helper's RGB resizer, not a readback of subsampled NV12.
+        let ticket = if encoder.detail.enabled() {
+            if (usize::from(from.width), usize::from(from.height)) != size {
+                return false;
+            }
+            match frame.read_bgra(from, |bytes, pitch| {
+                if changed == 0.0
+                    && pitch == size.0 * 4
+                    && encoder.detail.unchanged(size, region, Some(bytes))
+                {
+                    return Some(None);
+                }
+                encoder
+                    .detail
+                    .pixels(bytes, size, pitch, region, changed)
+                    .map(Some)
+            }) {
+                Some(Some(ticket)) => Some(ticket),
+                Some(None) => return !pixels::lock(shared).gpu_stopped,
+                None => return false,
+            }
+        } else {
+            None
+        };
         let coded = Shape {
             width: size.0,
             height: size.1,
@@ -149,20 +176,23 @@ impl Importer {
                 Err(_) => return false,
             },
         };
-        if self.convert(frame, crop, &target, size).is_err() {
+        if self.convert(frame, from, &target, size).is_err() {
             return false;
         }
         let mut slot = pixels::lock(shared);
         if slot.gpu_stopped {
             return false;
         }
-        if let Some(waiting) = slot.picture.take() {
-            slot.spare = waiting.bgra;
+        if let Some(waiting) = slot.picture.take()
+            && let Some(spare) = Arc::into_inner(waiting.bgra)
+        {
+            slot.spare = spare;
         }
         slot.converted = Some(Converted {
             surface: target,
             size,
             region,
+            ticket,
         });
         slot.changed = (slot.changed + changed).min(1.0);
         drop(slot);
@@ -173,7 +203,7 @@ impl Importer {
     fn convert(
         &mut self,
         frame: &Surface,
-        crop: Crop,
+        from: Rectangle,
         target: &Surface,
         size: (usize, usize),
     ) -> Result<(), Status> {
@@ -189,12 +219,7 @@ impl Importer {
         let Some((_, converter)) = &self.converter else {
             return Err(OUT_OF_RANGE);
         };
-        converter.convert(
-            frame.id(),
-            rectangle(crop, frame.size())?,
-            target.id(),
-            size,
-        )?;
+        converter.convert(frame.id(), from, target.id(), size)?;
         self.display.sync(target.id())
     }
 }

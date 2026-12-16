@@ -54,6 +54,7 @@ public:
     };
     virtual ~VideoSink() = default;
     [[nodiscard]] virtual bool take(const Frame& frame) noexcept = 0;
+    virtual void detail(QByteArrayView update) noexcept = 0;
     virtual void hand(QByteArrayView message) noexcept = 0;
     virtual void stale(bool stale) noexcept = 0;
     virtual void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept = 0;
@@ -127,7 +128,7 @@ class RuntimeBridge : public QObject, public TerminalCommandDispatcher, public V
     Q_OBJECT
 public:
     using Result = CommandDispatcher::Result;
-    static constexpr std::uint32_t protocolVersion = 148;
+    static constexpr std::uint32_t protocolVersion = 149;
 
     explicit RuntimeBridge(QObject* parent = nullptr);
     RuntimeBridge(TerminalEventSink& terminalSink, QObject* parent = nullptr);
@@ -211,6 +212,7 @@ private:
     static std::shared_ptr<VideoSink> videoSink(const char* pipe, void* userdata) noexcept;
     static std::int32_t videoFrame(const char*, const kodosi_video_frame_t*, void*) noexcept;
     static void videoMessage(const char*, const std::uint8_t*, std::uintptr_t, void*) noexcept;
+    static void videoDetail(const char*, const std::uint8_t*, std::uintptr_t, void*) noexcept;
     static void videoStale(const char*, bool, void*) noexcept;
     static void videoSound(const char*, std::uint32_t, const std::int16_t*, std::uintptr_t, void*) noexcept;
 };

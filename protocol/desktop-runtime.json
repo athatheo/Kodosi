@@ -28089,8 +28089,8 @@
       }
     ]
   },
-  "ffiAbiVersion": 17,
-  "protocolVersion": 148,
+  "ffiAbiVersion": 18,
+  "protocolVersion": 149,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
@@ -28099,12 +28099,13 @@
   },
   "video": {
     "acknowledgements": "the runtime acknowledges each frame of the pipe in arrival order: a frame that the decoder cannot take when it arrives, a frame handed to the app when on_video_frame returns; it asks for a keyframe after failed and kodosi_video_restart, and once a second while it waits and frames keep coming",
-    "calls": "after kodosi_video_watch the runtime calls on_video_message and on_video_frame of the pipe in pipe order, on a thread of that pipe and never two at once, and on_video_frame only with frames that the decoder can take; the app waits for a slow decoder up to about a second and returns failed only when the decoder cannot go on",
+    "calls": "after kodosi_video_watch the runtime calls on_video_message, on_video_detail and on_video_frame of the pipe in pipe order, on a thread of that pipe and never two at once, and on_video_frame only with frames that the decoder can take; the app waits for a slow decoder up to about a second and returns failed only when the decoder cannot go on",
     "codecs": {
       "h264": 0,
       "hevc": 1
     },
-    "connection": "a desktop app watches each pipe on its own local connection whose hello names the pipe: the host sends the stream's messages as it got them (0 and JSON, 1 and a frame) and 2 with the flag of on_video_stale (1 or 0); the app answers each frame with 3 (taken) or 4 (failed) and sends 5 when its decoder starts over",
+    "connection": "a desktop app watches each pipe on its own local connection whose hello names the pipe: the host sends 0 and JSON, 1 and a frame, 8 and an original-color tile, or 2 with the flag of on_video_stale (1 or 0); the app answers each video frame with 3 (taken) or 4 (failed) and sends 5 when its decoder starts over",
+    "detail": "on_video_detail receives a borrowed binary Selkies still update (8). A reset or clear applies to the immediately following video frame. A partially superseded tile has local kind 3: after the tile rectangle, a big-endian u16 count and that many tile-relative (x,y,width,height) u16 rectangles restrict the following PNG to unchanged pixels. The runtime returns tile receipts separately. The app acknowledges video only.",
     "kinds": {
       "anchor": 2,
       "delta": 0,

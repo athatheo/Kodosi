@@ -208,6 +208,7 @@ pub(crate) fn work(
         repair: false,
         retry_at: None,
         refusals: 0,
+        refine: true,
     };
     while let Some(job) = worker.next() {
         if worker.code(job).is_err() {
@@ -242,6 +243,13 @@ enum Taken {
 }
 
 impl Taken {
+    fn ticket(&self) -> Option<&crate::detail::Ticket> {
+        match self {
+            Self::Pixels(pixels) => pixels.ticket.as_ref(),
+            Self::Converted(converted) => converted.ticket.as_ref(),
+        }
+    }
+
     fn size(&self) -> (usize, usize) {
         match self {
             Self::Pixels(pixels) => (pixels.width, pixels.height),
@@ -272,7 +280,11 @@ impl Taken {
 
     fn spare(self, slot: &mut Slot) {
         match self {
-            Self::Pixels(pixels) => slot.spare = pixels.bgra,
+            Self::Pixels(pixels) => {
+                if let Some(spare) = Arc::into_inner(pixels.bgra) {
+                    slot.spare = spare;
+                }
+            }
             Self::Converted(converted) => slot.spare_surface = Some(converted.surface),
         }
     }
@@ -298,6 +310,7 @@ struct Worker<'a> {
     repair: bool,
     retry_at: Option<Instant>,
     refusals: u32,
+    refine: bool,
 }
 
 impl Worker<'_> {
@@ -402,26 +415,37 @@ impl Worker<'_> {
             }
             let session = self.session.as_mut().ok_or(va::ENCODING_ERROR)?;
             let key = job.key || start;
-            match session.encode(last, fresh || start, key, job.choice.quantizer) {
+            match session.encode(last, fresh || start, key, job.choice.quantizer, self.refine) {
                 Ok(data) => break (session.codec(), key, data),
                 Err(_) => {
                     first = session.next_mode;
+                    if session.refined {
+                        // A rejected optional hint must not demote a working
+                        // hardware encoder. Reopen it once without hints.
+                        self.refine = false;
+                        first -= 1;
+                    }
                     self.session = None;
                 }
             }
         };
         let size = data.len();
-        let taken = self.output.frame(Encoded {
-            codec,
-            kind: if key {
-                FrameKind::Key
-            } else {
-                FrameKind::Delta
+        let taken = crate::detail::emit(
+            last.ticket(),
+            self.output,
+            Encoded {
+                codec,
+                detail: None,
+                kind: if key {
+                    FrameKind::Key
+                } else {
+                    FrameKind::Delta
+                },
+                mark: None,
+                region,
+                data: Bytes::from(data),
             },
-            mark: None,
-            region,
-            data: Bytes::from(data),
-        });
+        );
         self.rate
             .coded(job.choice, if taken { size } else { 0 }, Instant::now());
         if taken {

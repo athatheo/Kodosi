@@ -740,6 +740,14 @@ internal class BrowserSurface(context: Context, private val feed: BrowserFeed) :
         video.scaleY = video.scaleX
         video.translationX = offset.x
         video.translationY = offset.y
+        val scaledWidth = w * video.scaleX
+        val scaledHeight = h * video.scaleY
+        placeDetail(
+            (width - w) / 2 + (w - scaledWidth) / 2 + offset.x,
+            (height - h) / 2 + (h - scaledHeight) / 2 + offset.y,
+            scaledWidth,
+            scaledHeight
+        )
     }
 
     override fun move(from: Offset, to: Offset, factor: Float) {

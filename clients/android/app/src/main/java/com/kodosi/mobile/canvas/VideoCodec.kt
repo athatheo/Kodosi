@@ -59,7 +59,11 @@ internal enum class VideoCodec(val wire: Int, val mime: String) {
                 if (able.isEmpty()) {
                     null
                 } else {
-                    fields("codec" to codec.name.lowercase(), "hardware" to able.any { it.isHardwareAccelerated })
+                    fields(
+                        "codec" to codec.name.lowercase(),
+                        "hardware" to able.any { it.isHardwareAccelerated },
+                        "detail" to true
+                    )
                 }
             }
         }

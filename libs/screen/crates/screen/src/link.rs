@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
@@ -16,6 +16,7 @@ const KEY: u8 = 1;
 const ANCHOR: u8 = 2;
 const MARKED: u8 = 4;
 const REGION: u8 = 8;
+const DETAIL: u8 = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -258,7 +259,10 @@ pub fn frame(generation: u64, picture: &Encoded) -> Bytes {
     if picture.mark.is_some() {
         flags |= MARKED;
     }
-    let mut length = FRAME_HEADER + picture.data.len();
+    if picture.detail.is_some() {
+        flags |= DETAIL;
+    }
+    let mut length = FRAME_HEADER + picture.payload_len();
     if picture.region.is_some() {
         flags |= REGION;
         length += REGION_BYTES;
@@ -275,7 +279,7 @@ pub fn frame(generation: u64, picture: &Encoded) -> Bytes {
             message.put_f32(value as f32);
         }
     }
-    message.put_slice(&picture.data);
+    picture.write_payload(&mut message);
     message.freeze()
 }
 
@@ -317,15 +321,20 @@ pub async fn read<T: DeserializeOwned>(
             };
             Codec::from_wire(body[2])
                 .filter(|_| data <= body.len() && (flags & REGION == 0 || region.is_some()))
-                .map(|codec| Message::Frame {
-                    generation,
-                    picture: Encoded {
-                        codec,
-                        kind,
-                        mark: (flags & MARKED != 0).then_some(mark),
-                        region,
-                        data: body.slice(data..),
-                    },
+                .and_then(|codec| {
+                    let (detail, data) =
+                        Encoded::read_payload(body.slice(data..), flags & DETAIL != 0)?;
+                    Some(Message::Frame {
+                        generation,
+                        picture: Encoded {
+                            codec,
+                            kind,
+                            mark: (flags & MARKED != 0).then_some(mark),
+                            region,
+                            detail,
+                            data,
+                        },
+                    })
                 })
         }
         _ => None,
@@ -391,6 +400,7 @@ mod tests {
         };
         let picture = Encoded {
             codec: Codec::Hevc,
+            detail: None,
             kind: FrameKind::Anchor,
             mark: Some(3),
             region: None,
@@ -398,6 +408,7 @@ mod tests {
         };
         let zoomed = Encoded {
             codec: Codec::H264,
+            detail: Some(stream::detail::Update::reset(31, [320, 200])),
             kind: FrameKind::Delta,
             mark: None,
             region: Some(Region {

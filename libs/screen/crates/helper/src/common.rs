@@ -96,6 +96,9 @@ struct Pictures<E> {
 
 impl<E: Send + 'static> Output for Pictures<E> {
     fn frame(&self, frame: stream::Encoded) -> bool {
+        if frame.is_tile() && self.say.capacity() < 2 {
+            return false;
+        }
         // Do not allocate and copy a full frame when the pipe is full.
         let Ok(room) = self.say.try_reserve() else {
             return false;

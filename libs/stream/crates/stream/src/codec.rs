@@ -34,6 +34,8 @@ pub struct Decoder {
     pub codec: Codec,
     #[serde(default)]
     pub hardware: bool,
+    #[serde(default)]
+    pub detail: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +43,7 @@ pub struct Decoder {
 pub struct Format {
     pub codec: Codec,
     pub anchors: bool,
+    pub detail: bool,
 }
 
 impl Default for Format {
@@ -48,6 +51,7 @@ impl Default for Format {
         Self {
             codec: Codec::H264,
             anchors: false,
+            detail: false,
         }
     }
 }
@@ -61,7 +65,9 @@ pub struct Viewing<'a> {
 pub fn choose<'a>(encodable: &[Codec], viewers: impl IntoIterator<Item = Viewing<'a>>) -> Format {
     let mut hevc = encodable.contains(&Codec::Hevc);
     let mut anchors = true;
+    let mut detail = false;
     for viewing in viewers {
+        detail |= viewing.decoders.iter().any(|decoder| decoder.detail);
         hevc &= viewing
             .decoders
             .iter()
@@ -71,6 +77,7 @@ pub fn choose<'a>(encodable: &[Codec], viewers: impl IntoIterator<Item = Viewing
     Format {
         codec: if hevc { Codec::Hevc } else { Codec::H264 },
         anchors: hevc && anchors,
+        detail,
     }
 }
 
@@ -81,14 +88,17 @@ mod tests {
     const H264: Decoder = Decoder {
         codec: Codec::H264,
         hardware: true,
+        detail: false,
     };
     const HEVC: Decoder = Decoder {
         codec: Codec::Hevc,
         hardware: true,
+        detail: false,
     };
     const SOFTWARE_HEVC: Decoder = Decoder {
         codec: Codec::Hevc,
         hardware: false,
+        detail: false,
     };
 
     fn viewing(decoders: &[Decoder], anchors: bool) -> Viewing<'_> {
@@ -106,6 +116,7 @@ mod tests {
             Format {
                 codec: Codec::Hevc,
                 anchors: false,
+                detail: false,
             }
         );
         assert_eq!(together(viewing(&[SOFTWARE_HEVC], true)), Format::default());

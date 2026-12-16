@@ -27,6 +27,11 @@ extension RuntimeHandle {
         }
     }
 
+    static let onVideoDetail: kodosi_video_message_cb_t = { pipe, update, len, ud in
+        guard let pipe, let update, let runtime = resolve(ud) else { return }
+        runtime.videoPipes.detail(String(cString: pipe), Data(bytes: update, count: Int(len)))
+    }
+
     static let onVideoSound: kodosi_video_sound_cb_t = { pipe, stream, samples, count, ud in
         guard let pipe, let samples, count == 960, let runtime = resolve(ud) else { return }
         runtime.videoPipes.sound(String(cString: pipe), stream, UnsafeBufferPointer(start: samples, count: Int(count)))

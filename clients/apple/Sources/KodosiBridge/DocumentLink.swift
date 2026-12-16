@@ -4,6 +4,7 @@ import Synchronization
 
 struct VideoCalls {
     var frame: @Sendable (VideoFrame) -> Bool = { _ in true }
+    var detail: @Sendable (Data) -> Void = { _ in }
     var message: @Sendable (Data) -> Void = { _ in }
     var sound: (@Sendable (UInt32, UnsafeBufferPointer<Int16>) -> Void)?
     var stale: @Sendable (Bool) -> Void = { _ in }

@@ -18,6 +18,8 @@ struct ScreenDisplay: VideoDisplay {
         accepted()
     }
 
+    func detail(_: Data) {}
+
     func stop() {}
 }
 

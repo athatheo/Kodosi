@@ -12,7 +12,8 @@ use objc2_core_foundation::{
 use objc2_core_graphics::{kCGColorSpaceSRGB, kCGDisplayStreamYCbCrMatrix_ITU_R_709_2};
 use objc2_core_media::{CMSampleBuffer, CMTime, CMTimeFlags};
 use objc2_core_video::{
-    CVPixelBufferGetHeight, CVPixelBufferGetWidth, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
+    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSString, NSValue};
 use objc2_screen_capture_kit::{
@@ -37,6 +38,7 @@ pub(super) struct Wanted {
     pub(super) region: Option<Region>,
     pub(super) width: u32,
     pub(super) height: u32,
+    pub(super) detail: bool,
 }
 
 pub(super) struct Capture {
@@ -99,8 +101,6 @@ impl Capture {
             }
             Source::Window { .. } => None,
         };
-        // The encoder can request a new keyframe from its retained image on a
-        // codec change. Only geometry changes require a ScreenCaptureKit update.
         if !resize(&self.configuration, wanted, display) {
             return Ok(());
         }
@@ -168,6 +168,13 @@ fn filter(
 }
 
 fn resize(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option<CGRect>) -> bool {
+    // NV12 has already lost the colors between adjacent pixels. Request the
+    // original surface only while a viewer can display exact detail.
+    let format = if wanted.detail {
+        kCVPixelFormatType_32BGRA
+    } else {
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    };
     let area = display.map(|display| {
         wanted.region.map_or_else(
             || CGRect::new(CGPoint::ZERO, display.size),
@@ -183,12 +190,14 @@ fn resize(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option
     unsafe {
         if configuration.width() == wanted.width as usize
             && configuration.height() == wanted.height as usize
+            && configuration.pixelFormat() == format
             && area.is_none_or(|area| configuration.sourceRect() == area)
         {
             return false;
         }
         configuration.setWidth(wanted.width as usize);
         configuration.setHeight(wanted.height as usize);
+        configuration.setPixelFormat(format);
         if let Some(area) = area {
             configuration.setSourceRect(area);
         }
@@ -205,7 +214,6 @@ fn configure(configuration: &SCStreamConfiguration) {
     };
     // SAFETY: each value is in its setter's documented range, and the color constants are static.
     unsafe {
-        configuration.setPixelFormat(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
         configuration.setColorMatrix(kCGDisplayStreamYCbCrMatrix_ITU_R_709_2);
         configuration.setColorSpaceName(kCGColorSpaceSRGB);
         configuration.setMinimumFrameInterval(frame_interval);
@@ -253,9 +261,17 @@ impl Frames {
         } else {
             changed
         };
-        encoding
-            .encoder
-            .encode(Picture::Nv12(&picture), region, changed);
+        // The last sample from the previous configuration can arrive during a switch.
+        let format = CVPixelBufferGetPixelFormatType(&picture);
+        if format == kCVPixelFormatType_32BGRA {
+            encoding
+                .encoder
+                .encode(Picture::Captured(&picture), region, changed);
+        } else if format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange {
+            encoding
+                .encoder
+                .encode(Picture::Nv12(&picture), region, changed);
+        }
     }
 
     fn failed(&self, problem: String) {
@@ -422,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_new_crop_or_pixel_size_reconfigures_capture() {
+    fn capture_tracks_the_source_format_crop_and_pixel_size() {
         // SAFETY: creating a configuration needs no stream or screen access.
         let configuration = unsafe { SCStreamConfiguration::new() };
         let left = CGRect::new(CGPoint::new(-1600., -100.), CGSize::new(1600., 900.));
@@ -432,10 +448,14 @@ mod tests {
             region: None,
             width: 800,
             height: 450,
+            detail: false,
         };
         configure(&configuration);
         assert!(resize(&configuration, wanted, Some(left)));
         assert!(!resize(&configuration, wanted, Some(right)));
+        wanted.detail = true;
+        assert!(resize(&configuration, wanted, Some(right)));
+        assert!(!resize(&configuration, wanted, Some(left)));
         wanted.region = Some(Region {
             x: 200.,
             y: 100.,

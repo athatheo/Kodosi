@@ -53,6 +53,7 @@ public struct VideoSample {
 
 public protocol VideoDisplay: Sendable {
     func enqueue(_ sample: VideoSample) -> Bool
+    func detail(_ update: Data)
     func stop()
 }
 
@@ -116,6 +117,15 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
             frame: { [weak self, weak playback] frame in
                 guard let playback else { return true }
                 return self?.frame(frame, on: playback) ?? true
+            },
+            detail: { [weak self, weak playback] update in
+                guard let playback else { return }
+                playback.samples.withLock { _ in
+                    let display = self?.state.withLock { state in
+                        state.playback === playback ? state.display : nil
+                    }
+                    display?.detail(update)
+                }
             },
             message: { [weak playback] json in
                 guard let playback, let message = try? JSONDecoder().decode(Message.self, from: json) else { return }
@@ -247,6 +257,7 @@ struct DeviceDecoder: Encodable {
 
     let codec: String
     let hardware: Bool
+    let detail = true
 }
 
 struct VideoSize: Encodable, Equatable {

@@ -30,6 +30,7 @@ pub(super) const VIDEO_PROCESSING: c_int = 10;
 pub(super) const ATTRIBUTE_FORMAT: c_int = 0;
 pub(super) const ATTRIBUTE_RATE_CONTROL: c_int = 5;
 pub(super) const ATTRIBUTE_PACKED_HEADERS: c_int = 10;
+pub(super) const ATTRIBUTE_ROI: c_int = 25;
 pub(super) const ATTRIBUTE_PREDICTION: c_int = 39;
 pub(super) const ATTRIBUTE_HEVC_FEATURES: c_int = 50;
 pub(super) const ATTRIBUTE_HEVC_BLOCKS: c_int = 51;
@@ -43,6 +44,7 @@ pub(super) const PACKED_SLICE: u32 = 0x4;
 
 pub(super) const FOURCC_NV12: u32 = u32::from_le_bytes(*b"NV12");
 pub(super) const FOURCC_BGRX: u32 = u32::from_le_bytes(*b"BGRX");
+const FOURCC_XRGB: u32 = u32::from_le_bytes(*b"XRGB");
 const FOURCC_RGBX: u32 = u32::from_le_bytes(*b"RGBX");
 const DRM_XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 const DRM_XBGR8888: u32 = u32::from_le_bytes(*b"XB24");
@@ -53,6 +55,8 @@ pub(super) const PICTURE: c_int = 23;
 pub(super) const SLICE: c_int = 24;
 pub(super) const PACKED_HEADER: c_int = 25;
 pub(super) const PACKED_DATA: c_int = 26;
+const MISC: c_int = 27;
+const REGION_QUALITY: c_int = 10;
 pub(super) const PIPELINE: c_int = 41;
 
 pub(super) const SHORT_TERM_REFERENCE: u32 = 0x8;
@@ -209,6 +213,32 @@ pub(super) struct Rectangle {
     pub(super) y: i16,
     pub(super) width: u16,
     pub(super) height: u16,
+}
+
+#[repr(C)]
+pub(super) struct RegionQuality {
+    pub(super) rectangle: Rectangle,
+    pub(super) delta: i8,
+    pub(super) padding: u8,
+}
+
+#[repr(C)]
+struct Regions {
+    count: u32,
+    maximum: i8,
+    minimum: i8,
+    padding: [u8; 2],
+    regions: *const RegionQuality,
+    flags: u32,
+    reserved: [u32; 4],
+}
+
+// VAEncMiscParameterBuffer.data starts directly after its 32-bit tag,
+// even when the contained parameter has a native-width pointer.
+#[repr(C, packed(4))]
+struct RegionBuffer {
+    kind: c_int,
+    parameters: Regions,
 }
 
 #[repr(C)]
@@ -463,6 +493,11 @@ const _: () = {
     assert!(size_of::<Image>() == 120);
     assert!(size_of::<CodedSegment>() == 48);
     assert!(size_of::<PackedHeader>() == 28);
+    assert!(size_of::<RegionQuality>() == 10);
+    assert!(size_of::<Regions>() == 40);
+    assert!(size_of::<RegionBuffer>() == 44);
+    assert!(std::mem::offset_of!(RegionBuffer, parameters) == 4);
+    assert!(std::mem::offset_of!(Regions, regions) == 8);
     assert!(size_of::<Pipeline>() == 224);
     assert!(size_of::<PictureH264>() == 36);
     assert!(size_of::<SequenceH264>() == 1132);
@@ -893,6 +928,22 @@ impl Display {
         }
     }
 
+    pub(super) fn regions(&self, context: Id, regions: &[RegionQuality]) -> Result<Id, Status> {
+        let buffer = RegionBuffer {
+            kind: REGION_QUALITY,
+            parameters: Regions {
+                count: unsigned(regions.len())?,
+                maximum: 51,
+                minimum: -51,
+                padding: [0; 2],
+                regions: regions.as_ptr(),
+                flags: 1,
+                reserved: [0; 4],
+            },
+        };
+        self.create_parameters(context, MISC, &buffer)
+    }
+
     /// # Safety
     ///
     /// `data` must point at `size` bytes that stay valid for the call.
@@ -1036,6 +1087,41 @@ impl Surface {
             id: display.import(buffer)?,
             size: (buffer.width as usize, buffer.height as usize),
         })
+    }
+
+    pub(super) fn read_bgra<T>(
+        &self,
+        rect: Rectangle,
+        read: impl FnOnce(&[u8], usize) -> Option<T>,
+    ) -> Option<T> {
+        let image = self.display.derive_image(self.id).ok()?;
+        let result = self.display.mapped(image.buffer, |data| {
+            let x = usize::try_from(rect.x).ok()?;
+            let y = usize::try_from(rect.y).ok()?;
+            let w = usize::from(rect.width);
+            let h = usize::from(rect.height);
+            let pitch = image.pitches[0] as usize;
+            let offset = image.offsets[0] as usize + y * pitch + x * 4;
+            let length = h.checked_sub(1)? * pitch + w * 4;
+            // vaDeriveImage maps the imported bytes directly. Intel reports
+            // the DRM word order (XRGB) for a little-endian BGRX plane.
+            if image.planes != 1
+                || image.format.bits_per_pixel != 32
+                || !matches!(image.format.fourcc, FOURCC_BGRX | FOURCC_XRGB)
+                || x + w > usize::from(image.width)
+                || y + h > usize::from(image.height)
+                || (x + w) * 4 > pitch
+                || offset + length > image.data_size as usize
+            {
+                return None;
+            }
+            // SAFETY: the crop fits this mapped plane and read cannot keep the slice.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(data.cast::<u8>().add(offset), length) };
+            read(bytes, pitch)
+        });
+        self.display.destroy_image(&image);
+        result.ok().flatten()
     }
 
     pub(super) const fn id(&self) -> Id {

@@ -237,6 +237,7 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
                     codec: Codec::H264,
                     kind: frame.kind,
                     region: None,
+                    detail: None,
                     data: Bytes::from(vec![0; frame.bytes]),
                 }
                 .encode();

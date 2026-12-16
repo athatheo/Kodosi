@@ -7,6 +7,7 @@ pub use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
 #[cfg(target_os = "macos")]
 pub use videotoolbox::prepare_bgra;
 
+mod detail;
 #[cfg(not(target_os = "macos"))]
 mod h264;
 #[cfg(not(target_os = "macos"))]
@@ -67,6 +68,9 @@ pub enum Picture<'a> {
     Pooled(&'a objc2_io_surface::IOSurfaceRef),
     #[cfg(target_os = "macos")]
     Nv12(&'a objc2_core_video::CVPixelBuffer),
+    /// A ScreenCaptureKit BGRA buffer that may be retained until the worker reads it.
+    #[cfg(target_os = "macos")]
+    Captured(&'a objc2_core_video::CVPixelBuffer),
 }
 
 #[cfg(target_os = "linux")]
@@ -173,7 +177,7 @@ impl Encoder {
         #[cfg(target_os = "linux")]
         let importer = prepared.as_deref().map(vaapi::Importer::new);
         Self(Backend::Pixels {
-            encoder: pixels::Encoder::start(move |shared| {
+            encoder: pixels::Encoder::start(settings, output.clone(), move |shared| {
                 #[cfg(target_os = "linux")]
                 let gpu = if imports { prepared } else { vaapi::open() };
                 #[cfg(target_os = "linux")]
@@ -244,7 +248,7 @@ impl Encoder {
         else {
             return false;
         };
-        importer.encode(encoder.shared(), &frame.0, crop, size, region, changed)
+        importer.encode(encoder, &frame.0, crop, size, region, changed)
     }
 
     pub fn want_key(&mut self) {

@@ -2,6 +2,9 @@ package com.kodosi.mobile.canvas
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.text.InputType
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -26,6 +29,25 @@ import com.kodosi.mobile.ui.AppSymbol
 import kotlin.math.hypot
 
 internal abstract class StreamInput(context: Context, private val feed: VideoFeed) : FrameLayout(context) {
+    protected val detailPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val detailArea = RectF()
+    private val redrawDetail = { postInvalidateOnAnimation() }
+
+    protected fun placeDetail(x: Float, y: Float, width: Float, height: Float) {
+        detailArea.set(x, y, x + width, y + height)
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (!detailArea.isEmpty) feed.detail?.draw(canvas, detailArea, detailPaint)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        feed.redrawDetail = redrawDetail
+    }
+
     private var pressed: String? = null
     private var lastPoint = Offset.Zero
     private var touching = false
@@ -382,6 +404,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
     }
 
     override fun onDetachedFromWindow() {
+        if (feed.redrawDetail === redrawDetail) feed.redrawDetail = null
         suspendInput()
         super.onDetachedFromWindow()
     }

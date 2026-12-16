@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod codec;
+pub mod detail;
 mod flow;
 mod frame;
 pub mod media;

@@ -232,6 +232,7 @@ mod tests {
                 on_video_message: None,
                 on_video_stale: None,
                 on_video_sound: None,
+                on_video_detail: None,
             },
             userdata: UserData(std::ptr::from_ref(events).cast_mut().cast()),
             gate: Gate::default(),

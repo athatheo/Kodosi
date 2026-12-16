@@ -27,6 +27,7 @@ public:
         return takes;
     }
     void hand(QByteArrayView message) noexcept override { heard.append(QString::fromUtf8(message.toByteArray())); }
+    void detail(QByteArrayView bytes) noexcept override { heard.append(QString::fromLatin1(bytes.toByteArray().toHex())); }
     void stale(bool stale) noexcept override { heard.append(stale ? QStringLiteral("stale") : QStringLiteral("newest")); }
 
     void sound(std::uint32_t stream, std::span<const std::int16_t> samples) noexcept override
@@ -147,6 +148,7 @@ private slots:
         QCOMPARE(runtime_fixture::videoCalls, QStringList { QStringLiteral("watch ") + pipe });
         const QByteArray picture("picture");
         const QByteArray state(R"({"width":800})");
+        const std::uint8_t reset[] { 8, 2, 0, 0, 0, 1, 0, 64, 0, 32 };
         const kodosi_video_region_t part { .x = 1, .y = 2, .width = 3, .height = 4 };
         const auto frame = [&picture](std::uint8_t kind, const kodosi_video_region_t* region) {
             return kodosi_video_frame_t { .codec = KODOSI_VIDEO_HEVC, .kind = kind, .region = region,
@@ -159,6 +161,7 @@ private slots:
         auto* userdata = runtime_fixture::userdata;
         QList<std::int32_t> answers;
         std::thread runtime([&] {
+            callbacks.on_video_detail(id.constData(), reset, sizeof(reset), userdata);
             answers.append(callbacks.on_video_frame(id.constData(), &key, userdata));
             callbacks.on_video_message(id.constData(), reinterpret_cast<const std::uint8_t*>(state.constData()),
                 static_cast<std::uintptr_t>(state.size()), userdata);
@@ -174,7 +177,7 @@ private slots:
         runtime.join();
         QCOMPARE(answers, (QList<std::int32_t> { KODOSI_VIDEO_TAKEN, KODOSI_VIDEO_FAILED, KODOSI_VIDEO_TAKEN }));
         QCOMPARE(decoder->heard,
-            (QStringList { QStringLiteral("hevc key picture of 1,2 3x4"), QString::fromLatin1(state),
+            (QStringList { QStringLiteral("08020000000100400020"), QStringLiteral("hevc key picture of 1,2 3x4"), QString::fromLatin1(state),
                 QStringLiteral("hevc delta picture"), QStringLiteral("sound 7 -12 91"), QStringLiteral("stale"), QStringLiteral("newest") }));
 
         bridge.unwatch(pipe);
@@ -182,7 +185,8 @@ private slots:
         QCOMPARE(callbacks.on_video_frame(id.constData(), &key, userdata), KODOSI_VIDEO_TAKEN);
         const std::int16_t stereo[] { -1, 1 };
         callbacks.on_video_sound(id.constData(), 7, stereo, 2, userdata);
-        QCOMPARE(decoder->heard.size(), 6);
+        callbacks.on_video_detail(id.constData(), reset, sizeof(reset), userdata);
+        QCOMPARE(decoder->heard.size(), 7);
     }
     void anOutdatedHostRefusesTheStartWithItsFacts()
     {

@@ -1,13 +1,20 @@
 package com.kodosi.mobile.canvas
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageFormat
+import android.graphics.Paint
+import android.graphics.RectF
 import android.hardware.HardwareBuffer
 import android.media.ImageReader
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
 import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
@@ -99,6 +106,48 @@ class VideoDecoderTest {
             assertTrue(decoder.frame(frame(RECOVERY), key = false, VideoCodec.HEVC))
             assertEquals(size, pictures.poll(5, TimeUnit.SECONDS))
         }
+    }
+
+    @Test
+    fun aBufferedRepeatCannotHoldBackDetailAndALateStripCannotCoverANewerEdit() {
+        val draws = LinkedBlockingQueue<Unit>()
+        val detail = VideoDetail { draws.add(Unit) }
+        val size = IntSize(32, 16)
+        fun packet(kind: Int, stamp: Int, vararg fields: Int): ByteArray =
+            ByteBuffer.allocate(10 + fields.size * 2).apply {
+                put(8).put(kind.toByte()).putInt(stamp).putShort(32).putShort(16)
+                fields.forEach { putShort(it.toShort()) }
+            }.array()
+        fun frame(time: Long, marker: ByteArray) {
+            detail.receive(marker)
+            detail.submitted(time, size, detail.takeDamage())
+        }
+        fun png(color: Int) = ByteArrayOutputStream().use { output ->
+            createBitmap(32, 16).apply {
+                eraseColor(color)
+                compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            output.toByteArray()
+        }
+        fun read(): Bitmap {
+            assertEquals(Unit, draws.poll(5, TimeUnit.SECONDS))
+            return createBitmap(32, 16).also { detail.draw(Canvas(it), RectF(0f, 0f, 32f, 16f), Paint()) }
+        }
+
+        detail.submitted(5, size, null)
+        frame(10, packet(2, 1))
+        frame(20, packet(1, 1))
+        detail.presented(5)
+        detail.receive(packet(0, 1, 0, 0, 32, 16) + png(Color.RED))
+        assertEquals(Color.RED, read().getPixel(0, 0))
+
+        frame(30, packet(1, 2, 16, 0, 16, 16))
+        detail.presented(30)
+        assertEquals(Color.TRANSPARENT, read().getPixel(16, 0))
+        detail.receive(packet(3, 1, 0, 0, 32, 16, 1, 0, 0, 16, 16) + png(Color.BLUE))
+        val corrected = read()
+        assertEquals(Color.BLUE, corrected.getPixel(0, 0))
+        assertEquals(Color.TRANSPARENT, corrected.getPixel(16, 0))
     }
 
     @Test

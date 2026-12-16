@@ -82,6 +82,11 @@ abstract class VideoFeed(
 
     @Volatile
     private var decoder: VideoDecoder? = null
+
+    @Volatile
+    internal var redrawDetail: (() -> Unit)? = null
+    internal val detail get() = decoder?.detail
+
     private var pixels = IntSize.Zero
     private var density = 1f
     private var size: JsonObject? = null
@@ -155,6 +160,7 @@ abstract class VideoFeed(
                 },
                 refused = { refused -> pipes.execute { if (decoder === refused) refuse() } },
                 lost = { failed -> pipes.execute { if (decoder === failed) restart() } },
+                detail = VideoDetail { redrawDetail?.invoke() },
                 heat = { pipes.heat },
                 pace = ::pace,
                 textureBacked = textureBacked
@@ -400,6 +406,11 @@ abstract class VideoFeed(
 
     protected open fun watched() = Unit
 
+    internal fun detail(pipe: String, update: ByteArray) {
+        val current = decoder ?: return
+        if (openPipe == pipe) current.detail.receive(update)
+    }
+
     internal fun frame(pipe: String, codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
         val decoder = decoder ?: return true
         if (openPipe != pipe) return true
@@ -507,6 +518,7 @@ internal class VideoDecoder(
     private val rendered: (VideoDecoder) -> Unit,
     private val refused: (VideoDecoder) -> Unit,
     private val lost: (VideoDecoder) -> Unit,
+    val detail: VideoDetail = VideoDetail {},
     private val heat: () -> Int = { PowerManager.THERMAL_STATUS_NONE },
     private val pace: () -> Long = { 0L },
     private val textureBacked: Boolean = false,
@@ -541,9 +553,11 @@ internal class VideoDecoder(
     private var lastStamp = Long.MIN_VALUE
 
     private val pacer = VideoPacer()
+    private var outputTime = 0L
     private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
     fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec, crop: FrameRegion? = null): Boolean = lock.withLock {
+        val damage = detail.takeDamage()
         if (closed) return true
         if (bytes.remaining() > MAX_FRAME) return false
         calling = true
@@ -554,7 +568,7 @@ internal class VideoDecoder(
                 val stream = Stream(type, size)
                 if (stream != configured) {
                     reset()
-                    start = Keyframe(bytes.copied(), stream, crop)
+                    start = Keyframe(bytes.copied(), stream, crop, damage)
                     create(stream)
                 }
             } else if (waiting || configured?.codec != type) {
@@ -573,7 +587,7 @@ internal class VideoDecoder(
                 if (closed) return true
                 if (codec !== current) return false
             }
-            queue(current, bytes, crop)
+            queue(current, bytes, crop, damage)
             true
         } catch (_: NoDecoder) {
             refused(this)
@@ -608,7 +622,7 @@ internal class VideoDecoder(
                         if (keyframe != null) {
                             again = null
                             try {
-                                queue(codec, ByteBuffer.wrap(keyframe.bytes), keyframe.crop)
+                                queue(codec, ByteBuffer.wrap(keyframe.bytes), keyframe.crop, keyframe.damage)
                                 waiting = false
                             } catch (_: Exception) {
                                 failed()
@@ -630,6 +644,7 @@ internal class VideoDecoder(
                             handler.removeCallbacks(showHeld)
                             if (!discard(codec, it)) return
                         }
+                        outputTime = info.presentationTimeUs
                         if (delay > 0) handler.postDelayed(showHeld, delay) else show(codec, index)
                     }
                 }
@@ -686,6 +701,7 @@ internal class VideoDecoder(
                 codec.releaseOutputBuffer(index, true)
             } else {
                 codec.releaseOutputBuffer(index, System.nanoTime())
+                detail.presented(outputTime)
             }
         } catch (_: IllegalStateException) {
             failed()
@@ -705,6 +721,7 @@ internal class VideoDecoder(
             if (!crops.containsKey(timestamp)) return
             crops[timestamp].also { crops.headMap(timestamp, true).clear() }
         }
+        detail.presented(timestamp / 1000)
         publish(crop)
     }
 
@@ -718,7 +735,7 @@ internal class VideoDecoder(
         handler.post(showHeld)
     }
 
-    private fun queue(codec: MediaCodec, bytes: ByteBuffer, crop: FrameRegion?) {
+    private fun queue(codec: MediaCodec, bytes: ByteBuffer, crop: FrameRegion?, damage: ByteArray?) {
         val index = buffers.removeFirst()
         val input = codec.getInputBuffer(index) ?: throw IllegalStateException()
         val size = bytes.remaining()
@@ -734,6 +751,7 @@ internal class VideoDecoder(
             }
         }
         codec.queueInputBuffer(index, 0, size, stamp, 0)
+        detail.submitted(stamp, checkNotNull(configured).size, damage, crop)
     }
 
     private fun failed() {
@@ -772,6 +790,7 @@ internal class VideoDecoder(
         showed = false
         again = null
         pacer.reset()
+        detail.reset()
         handler.removeCallbacks(showHeld)
         try {
             current?.release()
@@ -818,7 +837,7 @@ internal class VideoDecoder(
 
     private data class Stream(val codec: VideoCodec, val size: IntSize)
 
-    private class Keyframe(val bytes: ByteArray, val stream: Stream, val crop: FrameRegion?)
+    private class Keyframe(val bytes: ByteArray, val stream: Stream, val crop: FrameRegion?, val damage: ByteArray?)
 
     private companion object {
         const val TRIES = 3

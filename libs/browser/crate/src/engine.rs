@@ -654,12 +654,13 @@ impl Engine {
 
     fn deliver_frame(&self, frame: EncodedFrame) {
         let window = frame.window;
+        let tile = frame.picture.is_tile();
         let sender = {
             let mut routes = self.routes();
             if routes.pending_tabs.contains(&window) {
                 // A later delta would miss this picture. `latest_tabs` asks
                 // for the key frame once the window has read its tabs.
-                if !frame.still {
+                if !frame.still && !tile {
                     routes.behind.insert(window);
                 }
                 return;
@@ -680,7 +681,10 @@ impl Engine {
         let Some(sender) = sender else {
             return;
         };
-        if sender.try_send(Event::Frame(frame)).is_err() && self.routes().behind.insert(window) {
+        if sender.try_send(Event::Frame(frame)).is_err()
+            && !tile
+            && self.routes().behind.insert(window)
+        {
             tracing::debug!(window, "a window is behind, so it waits for a key frame");
             self.command(ToEngine::Keyframe { window });
         }
@@ -1088,6 +1092,7 @@ mod tests {
                 still: false,
                 picture: stream::Encoded {
                     codec: Codec::H264,
+                    detail: None,
                     kind,
                     mark: None,
                     region: None,

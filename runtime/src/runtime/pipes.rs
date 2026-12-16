@@ -3,7 +3,7 @@ use std::{collections::VecDeque, time::Duration};
 use base64::Engine as _;
 use bytes::Bytes;
 use serde_json::{Value, json};
-use stream::viewer;
+use stream::{detail, viewer};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -666,6 +666,12 @@ struct Video {
     waiting: VecDeque<Vec<u8>>,
     at_app: Option<Handed>,
     held: Option<Bytes>,
+    tiles: VecDeque<Tile>,
+}
+
+struct Tile {
+    update: detail::Update,
+    deferred: Option<[u32; 2]>,
 }
 
 struct Handed {
@@ -684,6 +690,7 @@ impl Video {
             waiting: VecDeque::new(),
             at_app: None,
             held: None,
+            tiles: VecDeque::new(),
         }
     }
 
@@ -695,6 +702,7 @@ impl Video {
         self.viewing.opened(Instant::now());
         self.stream = stream;
         self.waiting.clear();
+        self.tiles.clear();
         self.held = None;
     }
 
@@ -719,9 +727,70 @@ impl Video {
                 self.show(Shown::Message(message)).await;
             }
             Some(&viewer::FRAME) => self.frame(message, attempt).await,
+            Some(&detail::MESSAGE) => self.queue_tile(message),
             Some(&viewer::UNCHANGED) => self.unchanged().await,
             _ => {}
         }
+    }
+
+    fn queue_tile(&mut self, message: Bytes) {
+        let Some(update) = detail::Update::decode(message) else {
+            return;
+        };
+        let Some(receipt) = update.receipt() else {
+            return;
+        };
+        let bytes: usize = self
+            .tiles
+            .iter()
+            .map(|tile| tile.update.bytes().len())
+            .sum();
+        if self.tiles.len() >= detail::MAX_TILES
+            || bytes + update.bytes().len() > detail::MAX_REFRESH
+        {
+            return;
+        }
+        // Limit only the PNG sender when the display backs up. Blocking the
+        // pipe here could block the very frame we need.
+        let deferred = if self.tiles.len() < SHOWN_QUEUE {
+            self.receipt(receipt);
+            None
+        } else {
+            Some(receipt)
+        };
+        self.tiles.push_back(Tile { update, deferred });
+    }
+
+    fn receipt(&mut self, tile: [u32; 2]) {
+        self.say(&json!({ "type": "detail", "tile": tile }));
+    }
+
+    // Reliable PNGs can overtake their video datagram. Wait for the decoder
+    // to accept the frame and clip against intervening edits at delivery.
+    fn show_tiles(&mut self) -> Option<mpsc::Sender<Shown>> {
+        if self.tiles.is_empty() || self.at_app.is_some() {
+            return None;
+        }
+        let shown = self.outlet.as_ref()?.shown.clone();
+        while let Some(index) = self
+            .tiles
+            .iter()
+            .position(|tile| self.viewing.reached(&tile.update))
+        {
+            let room = match shown.try_reserve() {
+                Ok(room) => room,
+                Err(mpsc::error::TrySendError::Full(_)) => return Some(shown.clone()),
+                Err(mpsc::error::TrySendError::Closed(_)) => return None,
+            };
+            let tile = self.tiles.remove(index)?;
+            if let Some(update) = self.viewing.detail(&tile.update) {
+                room.send(Shown::Detail(update));
+            }
+            if let Some(receipt) = tile.deferred {
+                self.receipt(receipt);
+            }
+        }
+        None
     }
 
     fn watched(&mut self, outlet: Outlet) {
@@ -739,6 +808,7 @@ impl Video {
         let sent = outlet.shown.send(shown).await.is_ok();
         if !sent {
             self.outlet = None;
+            self.retire_tiles();
         }
         sent
     }
@@ -750,6 +820,7 @@ impl Video {
         match self.viewing.arrived(frame.id, frame.kind, Instant::now()) {
             Arrival::Hand => {
                 if self.show(Shown::Frame(message)).await {
+                    self.viewing.stamped(&frame);
                     self.at_app = Some(Handed {
                         id: frame.id,
                         attempt,
@@ -779,6 +850,7 @@ impl Video {
         match took {
             None => {
                 self.outlet = None;
+                self.retire_tiles();
                 if self.at_app.take().is_some() {
                     self.viewing.missed(now);
                 }
@@ -822,7 +894,16 @@ impl Video {
         self.say(&json!({ "type": "ack", "frame": frame }));
     }
 
+    fn retire_tiles(&mut self) {
+        while let Some(tile) = self.tiles.pop_front() {
+            if let Some(receipt) = tile.deferred {
+                self.receipt(receipt);
+            }
+        }
+    }
+
     fn ask(&mut self) {
+        self.retire_tiles();
         self.say(&json!({ "type": "keyframe" }));
     }
 
@@ -886,6 +967,7 @@ impl Delivery {
             {
                 video.carry(held, attempt).await;
             }
+            let display = self.video.as_mut().and_then(Video::show_tiles);
             let takes = self.video.as_ref().is_none_or(|video| video.held.is_none());
             let room = self.video.as_ref().and_then(Video::wants_room);
             let stale = self.video.as_ref().and_then(Video::stale_due);
@@ -910,6 +992,7 @@ impl Delivery {
                     }
                     true
                 }
+                _ = room_on(display) => true,
                 () = until(stale) => {
                     if let Some(video) = &mut self.video {
                         video.viewing.went_stale();
@@ -1093,7 +1176,7 @@ async fn next_took(video: &mut Option<Video>) -> Option<Took> {
     }
 }
 
-async fn room_on(stream: Option<mpsc::Sender<Vec<u8>>>) -> Option<mpsc::OwnedPermit<Vec<u8>>> {
+async fn room_on<T>(stream: Option<mpsc::Sender<T>>) -> Option<mpsc::OwnedPermit<T>> {
     match stream {
         Some(stream) => stream.reserve_owned().await.ok(),
         None => std::future::pending().await,

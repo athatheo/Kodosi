@@ -239,6 +239,7 @@ pub(crate) fn work(bitrate: u32, pace: Pace, output: &dyn Output, shared: &Share
         encoder: None,
         planes: Planes::default(),
         region: None,
+        ticket: None,
         lost: false,
         missing: false,
         again: None,
@@ -272,6 +273,7 @@ struct Worker<'a> {
     encoder: Option<Compressor>,
     planes: Planes,
     region: Option<Region>,
+    ticket: Option<crate::detail::Ticket>,
     lost: bool,
     missing: bool,
     again: Option<Instant>,
@@ -395,7 +397,10 @@ impl Worker<'_> {
             return None;
         }
         self.region = picture.region;
-        pixels::lock(self.shared).spare = picture.bgra;
+        self.ticket = picture.ticket;
+        if let Some(spare) = std::sync::Arc::into_inner(picture.bgra) {
+            pixels::lock(self.shared).spare = spare;
+        }
         self.sharpening = Convergence::default();
         self.pass_at = self.cleanup.drawn(changed).then(|| Instant::now() + STILL);
         self.missing = true;
@@ -427,17 +432,22 @@ impl Worker<'_> {
             return;
         }
         let size = data.len();
-        let taken = self.output.frame(Encoded {
-            codec: Codec::H264,
-            kind: if key_frame {
-                FrameKind::Key
-            } else {
-                FrameKind::Delta
+        let taken = crate::detail::emit(
+            self.ticket.as_ref(),
+            self.output,
+            Encoded {
+                codec: Codec::H264,
+                detail: None,
+                kind: if key_frame {
+                    FrameKind::Key
+                } else {
+                    FrameKind::Delta
+                },
+                mark: None,
+                region: self.region,
+                data: Bytes::from(data),
             },
-            mark: None,
-            region: self.region,
-            data: Bytes::from(data),
-        });
+        );
         self.lost = !taken;
         if self.lost {
             self.refusals += 1;

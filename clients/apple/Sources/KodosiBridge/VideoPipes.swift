@@ -71,6 +71,10 @@ public final class VideoPipes: Sendable {
         link(pipe)?.video.sound?(stream, samples)
     }
 
+    func detail(_ pipe: String, _ update: Data) {
+        link(pipe)?.video.detail(update)
+    }
+
     public func stale(_ pipe: String, _ stale: Bool) {
         link(pipe)?.stale(stale)
     }

@@ -39,6 +39,7 @@ fn start_rejects_missing_or_wrong_callback_table() {
         on_video_message: None,
         on_video_stale: None,
         on_video_sound: None,
+        on_video_detail: None,
     };
     assert!(
         unsafe {
@@ -122,6 +123,7 @@ fn callbacks() -> KodosiCallbacks {
         on_video_message: Some(ignore_message),
         on_video_stale: Some(ignore_stale),
         on_video_sound: None,
+        on_video_detail: None,
     }
 }
 unsafe extern "C" fn take_frame(
@@ -288,6 +290,7 @@ fn no_video_call_runs_once_the_app_ended_its_watch() {
     let frame = Frame {
         id: 1,
         codec: Codec::H264,
+        detail: None,
         kind: FrameKind::Key,
         region: None,
         data: Bytes::from_static(&[0, 0, 0, 1, 0x65]),
@@ -350,6 +353,7 @@ fn a_watch_goes_on_with_its_next_connection_after_one_ends() {
     let frame = Frame {
         id: 1,
         codec: Codec::H264,
+        detail: None,
         kind: FrameKind::Key,
         region: None,
         data: Bytes::from_static(&[0, 0, 0, 1, 0x65]),

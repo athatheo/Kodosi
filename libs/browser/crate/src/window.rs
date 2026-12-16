@@ -516,6 +516,11 @@ impl Seat {
     }
 
     fn send(&self, codec: stream::Codec, message: Bytes) -> bool {
+        if message.first() == Some(&stream::detail::MESSAGE)
+            && !self.decoders.iter().any(|d| d.detail)
+        {
+            return false;
+        }
         codec.decoded_by(&self.decoders) && self.mailbox.picture(message)
     }
 
@@ -1242,6 +1247,16 @@ impl Live {
             ToWindow::Listen { selection, stream } => {
                 self.listen(viewer, selection, stream, now);
             }
+            ToWindow::Detail { tile } => {
+                if let Some(seat) = self.seats.get(viewer)
+                    && seat
+                        .mailbox
+                        .pictures
+                        .received(tile, self.flow.detail_rate(viewer, now), now)
+                {
+                    seat.mailbox.ready.notify_one();
+                }
+            }
             ToWindow::Ack { frame } => {
                 if let Some(seat) = self.seats.get_mut(viewer).filter(|seat| seat.hosts_layer()) {
                     seat.still_since = None;
@@ -1335,7 +1350,9 @@ impl Live {
             return;
         }
         let now = Instant::now();
-        self.next_frame = self.next_frame.wrapping_add(1);
+        if !frame.picture.is_tile() {
+            self.next_frame = self.next_frame.wrapping_add(1);
+        }
         let seats = &self.seats;
         if let Some(ask) = self.flow.broadcast(
             self.next_frame,
@@ -1362,6 +1379,7 @@ impl Live {
             codec: picture.codec,
             kind: FrameKind::Key,
             region: picture.region,
+            detail: None,
             data: picture.data,
         }
         .encode();
@@ -2494,6 +2512,7 @@ mod tests {
     const H264: Decoder = Decoder {
         codec: Codec::H264,
         hardware: true,
+        detail: false,
     };
 
     async fn reshape(live: &mut Live, viewer: &str, size: Size) {
@@ -2935,6 +2954,7 @@ mod tests {
     fn picture(kind: FrameKind, data: &'static [u8]) -> Encoded {
         Encoded {
             codec: Codec::H264,
+            detail: None,
             kind,
             mark: None,
             region: None,
@@ -3655,6 +3675,7 @@ mod tests {
                 ToWindow::Watch {
                     size: view(800, 600),
                     decoders: vec![Decoder {
+                        detail: false,
                         codec: Codec::Hevc,
                         hardware: true,
                     }],

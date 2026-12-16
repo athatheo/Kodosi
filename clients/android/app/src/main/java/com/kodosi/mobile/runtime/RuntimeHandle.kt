@@ -37,6 +37,8 @@ interface VideoSink {
 
     fun message(pipe: String, json: ByteArray)
 
+    fun detail(pipe: String, update: ByteArray)
+
     fun sound(pipe: String, stream: Int, pcm: ShortArray)
 
     fun stale(pipe: String, stale: Boolean)
@@ -190,6 +192,8 @@ class RuntimeHandle(private val video: VideoSink) :
         if (video.frame(pipe, codec, kind == Ffi.VIDEO_KEY, region, bytes)) Ffi.VIDEO_TAKEN else Ffi.VIDEO_FAILED
 
     override fun onVideoMessage(pipe: String, json: ByteArray) = video.message(pipe, json)
+
+    override fun onVideoDetail(pipe: String, update: ByteArray) = video.detail(pipe, update)
 
     override fun onVideoSound(pipe: String, stream: Int, pcm: ShortArray) = video.sound(pipe, stream, pcm)
 

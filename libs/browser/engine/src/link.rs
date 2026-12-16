@@ -172,8 +172,13 @@ impl stream_encode::Output for Pictures {
         if picture.kind != FrameKind::Key && self.broken.load(Ordering::Acquire) {
             return false;
         }
+        if picture.is_tile() && self.link.frames.capacity() < 2 {
+            return false;
+        }
         let Ok(room) = self.link.frames.try_reserve() else {
-            self.broken.store(true, Ordering::Release);
+            if !picture.is_tile() {
+                self.broken.store(true, Ordering::Release);
+            }
             return false;
         };
         let frame = EncodedFrame {
@@ -335,6 +340,7 @@ mod tests {
         Encoded {
             kind,
             codec: stream::Codec::H264,
+            detail: None,
             mark: None,
             region: None,
             data: b"frame".as_slice().into(),

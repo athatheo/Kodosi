@@ -12,7 +12,7 @@
 #endif
 
 
-#define KODOSI_FFI_ABI_VERSION 17
+#define KODOSI_FFI_ABI_VERSION 18
 
 #define KODOSI_MAX_FRAME_BYTES 8388608
 
@@ -221,6 +221,7 @@ typedef struct kodosi_callbacks_t {
   kodosi_video_message_cb_t on_video_message;
   kodosi_video_stale_cb_t on_video_stale;
   kodosi_video_sound_cb_t on_video_sound;
+  kodosi_video_message_cb_t on_video_detail;
 } kodosi_callbacks_t;
 
 #if defined(KODOSI_VIEWER_TALK)

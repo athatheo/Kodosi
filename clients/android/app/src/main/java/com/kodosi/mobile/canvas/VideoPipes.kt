@@ -67,6 +67,10 @@ class VideoPipes(
         watched[pipe]?.message(pipe, json)
     }
 
+    override fun detail(pipe: String, update: ByteArray) {
+        watched[pipe]?.detail(pipe, update)
+    }
+
     override fun sound(pipe: String, stream: Int, pcm: ShortArray) {
         (watched[pipe] as? BrowserFeed)?.sound?.value?.receive(stream, pcm)
     }

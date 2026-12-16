@@ -26,6 +26,7 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
         it.surfaceTextureListener = this
         feed.keptTexture()?.let(it::setSurfaceTexture)
     }
+    private val committed = Runnable { video.surfaceTexture?.let(feed::textureUpdated) }
     private var resting = false
     private var placement: Placement? = null
     private var region: FrameRegion? = null
@@ -65,12 +66,15 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
                 postTranslate(shown.x, shown.y)
             }
         )
+        placeDetail(shown.x, shown.y, shown.width, shown.height)
     }
 
     fun rest(on: Boolean) {
         if (resting == on) return
         resting = on
-        video.setLayerPaint(if (on) Paint().apply { colorFilter = ColorMatrixColorFilter(RESTING) } else null)
+        detailPaint.colorFilter = if (on) ColorMatrixColorFilter(RESTING) else null
+        video.setLayerPaint(if (on) Paint(detailPaint) else null)
+        invalidate()
     }
 
     override fun placement() = feed.placement(width.toFloat(), height.toFloat())
@@ -96,11 +100,17 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        removeCallbacks(committed)
         feed.textureLeft(texture)
         return false
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = feed.textureUpdated(texture)
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        feed.textureUpdated(texture)
+        // RenderThread may latch the new timestamp after this callback. A
+        // static screen need not produce another frame to reveal it.
+        postOnAnimation(committed)
+    }
 
     private companion object {
         const val MOST_PASTED = 1024 * 1024

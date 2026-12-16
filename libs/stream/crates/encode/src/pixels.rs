@@ -6,13 +6,14 @@ use std::{
 
 use stream::{Format, Region};
 
-use crate::{Pace, Picture};
+use crate::{Output, Pace, Picture, Settings, detail};
 
 pub(crate) struct Pixels {
-    pub(crate) bgra: Vec<u8>,
+    pub(crate) bgra: Arc<Vec<u8>>,
     pub(crate) width: usize,
     pub(crate) height: usize,
     pub(crate) region: Option<Region>,
+    pub(crate) ticket: Option<detail::Ticket>,
 }
 
 #[derive(Default)]
@@ -58,18 +59,27 @@ pub(crate) fn wait<'a>(
 
 pub(crate) struct Encoder {
     shared: Shared,
+    pub(crate) detail: detail::Layer,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Encoder {
-    pub(crate) fn start(work: impl FnOnce(&Shared) + Send + 'static) -> Self {
+    pub(crate) fn start(
+        settings: Settings,
+        output: Arc<dyn Output>,
+        work: impl FnOnce(&Shared) + Send + 'static,
+    ) -> Self {
         let shared: Shared = Arc::default();
         let working = Arc::clone(&shared);
         let worker = std::thread::Builder::new()
             .name("kodosi-encoder".to_owned())
             .spawn(move || work(&working))
             .ok();
-        Self { shared, worker }
+        Self {
+            shared,
+            detail: detail::Layer::new(settings, output),
+            worker,
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -87,14 +97,16 @@ impl Encoder {
         self.change(|slot| slot.key = true);
     }
 
-    pub(crate) fn set_format(&self, format: Format) {
+    pub(crate) fn set_format(&mut self, format: Format) {
+        self.detail.enable(format.detail);
         self.change(|slot| {
             slot.format = Some(format);
             slot.key = true;
         });
     }
 
-    pub(crate) fn set_bitrate(&self, bitrate: u32) {
+    pub(crate) fn set_bitrate(&mut self, bitrate: u32) {
+        self.detail.set_bitrate(bitrate);
         self.change(|slot| slot.bitrate = Some(bitrate));
     }
 
@@ -118,16 +130,23 @@ impl Encoder {
         if even_width < 2 || even_height < 2 || bgra.len() < bytes {
             return;
         }
+        if changed == 0.0
+            && self
+                .detail
+                .unchanged((width, height), region, Some(&bgra[..bytes]))
+        {
+            return;
+        }
         let mut kept = {
             let mut slot = lock(&self.shared);
             #[cfg(target_os = "linux")]
             if let Some(waiting) = slot.converted.take() {
                 slot.spare_surface = Some(waiting.surface);
             }
-            match slot.picture.take() {
-                Some(waiting) => waiting.bgra,
-                None => std::mem::take(&mut slot.spare),
-            }
+            slot.picture
+                .take()
+                .and_then(|waiting| Arc::into_inner(waiting.bgra))
+                .unwrap_or_else(|| std::mem::take(&mut slot.spare))
         };
         kept.clear();
         if width == even_width {
@@ -138,9 +157,17 @@ impl Encoder {
                 kept.extend_from_slice(&row[..even_width * 4]);
             }
         }
+        let bgra = Arc::new(kept);
+        let (ticket, spare) = self
+            .detail
+            .share(&bgra, (even_width, even_height), region, changed);
         self.change(|slot| {
+            if let Some(spare) = spare {
+                slot.spare = spare;
+            }
             slot.picture = Some(Pixels {
-                bgra: kept,
+                ticket,
+                bgra,
                 width: even_width,
                 height: even_height,
                 region,
