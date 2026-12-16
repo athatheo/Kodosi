@@ -21,7 +21,7 @@ Appuyez sur ⌘N (ou cliquez sur **Nouveau**) pour ouvrir le lanceur. Choisissez
 un dossier, sélectionnez si besoin un compte, un modèle et un niveau d'effort, saisissez un premier
 prompt, puis appuyez sur Retour. Kodosi saisit la commande de lancement dans un nouveau shell.
 
-<p align="center"><img src="../media/launcher.webp" width="580" alt="Le lanceur configuré avec Claude Code, un dossier et un premier prompt."></p>
+<p align="center"><img src="../media/launcher.webp" width="714" alt="Le lanceur sur Mac avec Claude Code, un dossier et un premier prompt. Chat est sélectionné à côté de Démarrer."></p>
 
 Si un agent n'est pas encore installé, le lanceur affiche sa commande d'installation.
 
@@ -51,10 +51,11 @@ Raccourcis** :
 - Par défaut, les agents démarrent sans restriction, afin de pouvoir modifier des fichiers et
   exécuter des commandes sans vous demander confirmation. Antigravity CLI fait exception : il
   démarre dans son propre mode automatique, qui demande confirmation avant toute action
-  irréversible. Pour qu'un agent vous demande d'abord l'autorisation, sélectionnez **Demander** dans
-  **Plus** (après le sélecteur de modèle). Avec **Auto**, le contrôle de sécurité propre à l'agent
+  irréversible. Sur Mac, cliquez sur le mode d’autorisation actuel à côté du modèle. Sous Linux et
+  Windows, cliquez sur **Plus**. Sélectionnez **Demander** pour que l’agent vous demande d’abord
+  l’autorisation. Avec **Auto**, le contrôle de sécurité propre à l'agent
   approuve ce qui est sans risque et vous consulte pour le reste.
-- Dans **Plus**, vous pouvez aussi régler la verbosité de sortie de Claude Code, Codex, Copilot CLI
+- Dans ce même menu, vous pouvez régler la verbosité de sortie de Claude Code, Codex, Copilot CLI
   et Antigravity CLI dans son terminal (réglée par défaut sur **Discrète**). Comme Copilot CLI ne lit
   sa verbosité que dans ses réglages enregistrés, Kodosi modifie temporairement la configuration de
   Copilot lorsque Copilot CLI tourne en mode Discrète, puis la rétablit ensuite.
@@ -241,7 +242,8 @@ si vous saisissez un texte libre pendant qu'il pose une question, cela lui indiq
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
 Les agents qui proposent un chat s’ouvrent par défaut dans le **Chat**. Pour démarrer dans le
-**Terminal**, modifiez **S’ouvre dans** dans le lanceur ou dans **Réglages › Agents** sur votre
+**Terminal**, utilisez le sélecteur à côté de **Démarrer** sur Mac ou **Plus › S’ouvre dans**
+sous Linux et Windows. Vous pouvez aussi modifier **S’ouvre dans** sous **Réglages › Agents** sur votre
 ordinateur. Sur téléphone ou tablette, l’option **Les agents s’ouvrent dans** des Réglages
 s’applique à tous les agents de vos ordinateurs en ligne.
 
@@ -448,7 +450,7 @@ configurer avec son compte, son modèle et son niveau d'effort dans **Réglages 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Lorsqu'on lui demande ce qui requiert votre attention, Dosi vérifie les sessions, signale que checkout attend une approbation et demande s'il doit l'autoriser.">
+    <img src="../media/dosi.gif" width="354" alt="Depuis votre téléphone, vous demandez à Dosi d’ajouter une aurore boréale à une image sur votre Mac. La copie apparaît à côté de l’original.">
   </picture>
 </p>
 
@@ -611,7 +613,7 @@ chat partagé et d'une liste de tâches. Cliquez sur `+` à côté de **Projets*
 dans le projet (ou partagez-y des sessions existantes), puis invitez des amis dès que vous êtes
 prêt.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant une session partagée et un chat entre personnes et agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Claude Code met à jour le planning d’arrosage du jardin partagé. Dans le chat du projet, Codex confirme que quelqu’un peut arroser chaque jour du lundi au vendredi."></p>
 
 - Une session d'un projet est accessible aux membres qui sont amis avec son propriétaire, et chaque
   membre peut partager les siennes. Si quelqu'un y partage des sessions et que vous n'êtes pas encore

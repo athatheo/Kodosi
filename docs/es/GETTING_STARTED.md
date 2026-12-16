@@ -21,7 +21,7 @@ Pulsa ⌘N (o haz clic en **Nuevo**) para abrir el lanzador. Elige un agente y u
 si quieres, selecciona también una cuenta, un modelo y un nivel de esfuerzo, escribe un prompt
 inicial y pulsa Retorno. Kodosi escribirá el comando de inicio en una shell nueva.
 
-<p align="center"><img src="../media/launcher.webp" width="580" alt="El lanzador configurado con Claude Code, una carpeta y un prompt inicial."></p>
+<p align="center"><img src="../media/launcher.webp" width="714" alt="El lanzador del Mac con Claude Code, una carpeta y un prompt inicial. Junto a Iniciar está seleccionado Chat."></p>
 
 Si un agente aún no está instalado, el lanzador muestra su comando de instalación.
 
@@ -49,11 +49,11 @@ Los atajos siguen los predeterminados de Ghostty y se pueden personalizar en **A
 
 - Por defecto, los agentes se inician sin restricciones, de modo que pueden editar archivos y
   ejecutar comandos sin pedir confirmación. Antigravity CLI es la excepción: se inicia en su propio
-  modo automático, que sigue preguntando antes de acciones irreversibles. Para que un agente pida
-  permiso antes, selecciona **Preguntar** dentro de **Más** (después del selector de modelo). Con
-  **Automático**, la propia comprobación de seguridad del agente aprueba lo que es seguro y te
-  pregunta por lo demás.
-- En **Más** también puedes elegir la verbosidad de salida para Claude Code, Codex, Copilot CLI y
+  modo automático, que sigue preguntando antes de acciones irreversibles. En el Mac, haz clic en el
+  modo de permisos actual junto al modelo. En Linux y Windows, haz clic en **Más**. Selecciona
+  **Preguntar** para que el agente te pida permiso primero. Con **Auto**, la propia comprobación
+  de seguridad del agente aprueba lo que es seguro y te pregunta por lo demás.
+- En el mismo menú puedes elegir la verbosidad de salida para Claude Code, Codex, Copilot CLI y
   Antigravity CLI en su terminal (por defecto usan **Breve**). Como Copilot CLI solo lee la
   verbosidad desde sus ajustes guardados, Kodosi actualiza temporalmente la configuración de Copilot
   mientras Copilot CLI se ejecuta en modo Breve y la restablece al terminar.
@@ -235,7 +235,8 @@ escribes un texto propio mientras hace una pregunta, le indica al agente qué ha
 Todo lo que haces en el chat ocurre también en el terminal subyacente.
 
 Los agentes con chat se abren en **Chat** de forma predeterminada. Para iniciarlos en el
-**Terminal**, cambia **Se abre en** en el lanzador o en **Ajustes › Agentes** en tu ordenador.
+**Terminal**, usa el selector junto a **Iniciar** en el Mac o **Más › Se abre en** en Linux y
+Windows. También puedes cambiar **Se abre en** en **Ajustes › Agentes** en tu ordenador.
 En un teléfono o una tableta, la opción **Los agentes se abren en** de Ajustes se aplica a todos
 los agentes de tus ordenadores conectados.
 
@@ -429,7 +430,7 @@ configurar junto con su cuenta, modelo y esfuerzo en **Ajustes › Dosi**.
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Cuando le preguntas qué necesita atención, Dosi revisa las sesiones, informa de que checkout espera aprobación y pregunta si debe permitirla.">
+    <img src="../media/dosi.gif" width="354" alt="Desde el móvil le pides a Dosi que añada una aurora boreal a una imagen del Mac. La nueva imagen aparece junto a la original.">
   </picture>
 </p>
 
@@ -584,7 +585,7 @@ Un proyecto reúne sesiones de cualquier carpeta u ordenador junto con un chat c
 lista de tareas. Haz clic en `+` junto a **Proyectos**, empieza sesiones dentro del proyecto (o
 comparte en él sesiones que ya tengas abiertas) e invita a tus amigos cuando estés listo.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y un chat entre personas y agentes."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Claude Code actualiza los turnos de riego del huerto comunitario. En el chat del proyecto, Codex confirma que hay alguien para regar cada día de lunes a viernes."></p>
 
 - Una sesión de un proyecto llega a los miembros que son amigos de su propietario, y cada miembro
   puede compartir las suyas. Si alguien comparte sesiones allí y aún no sois amigos, el proyecto

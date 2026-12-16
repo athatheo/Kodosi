@@ -20,7 +20,7 @@ Premi ⌘N (o fai clic su **Nuova**) per aprire il launcher. Scegli un agente e 
 cartella, imposta se vuoi un account, un modello e un livello di ragionamento, inserisci un prompt
 iniziale e premi Invio. Kodosi digita il comando di avvio in una nuova shell.
 
-<p align="center"><img src="../media/launcher.webp" width="580" alt="Il launcher configurato con Claude Code, una cartella e un prompt iniziale."></p>
+<p align="center"><img src="../media/launcher.webp" width="714" alt="Il launcher sul Mac con Claude Code, una cartella e un prompt iniziale. Accanto ad Avvia è selezionata la modalità Chat."></p>
 
 Se un agente non è ancora installato, il launcher mostra il relativo comando di installazione.
 
@@ -49,11 +49,12 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
 
 - Per impostazione predefinita gli agenti partono senza restrizioni, quindi possono modificare file
   ed eseguire comandi senza chiedere conferma. Fa eccezione Antigravity CLI, che si avvia nella
-  propria modalità automatica e chiede comunque conferma prima di azioni irreversibili. Per far sì
-  che un agente chieda prima l'autorizzazione, seleziona **Chiedi** in **Altro** (dopo il
-  selettore del modello). Con **Auto**, il controllo di sicurezza proprio dell'agente approva ciò
+  propria modalità automatica e chiede comunque conferma prima di azioni irreversibili. Sul Mac,
+  fai clic sulla modalità di autorizzazione accanto al modello. Su Linux e Windows, fai clic su
+  **Altro**. Seleziona **Chiedi** per far sì che l'agente chieda prima l'autorizzazione.
+  Con **Auto**, il controllo di sicurezza dell'agente approva ciò
   che è sicuro e ti chiede conferma per il resto.
-- Sempre in **Altro** puoi regolare la verbosità dell'output per Claude Code, Codex, Copilot CLI e
+- Nello stesso menu puoi regolare la verbosità dell'output per Claude Code, Codex, Copilot CLI e
   Antigravity CLI nel suo terminale (il valore predefinito è **Essenziale**). Poiché Copilot CLI
   legge la verbosità solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la
   configurazione di Copilot mentre Copilot CLI è in esecuzione in modalità Essenziale e la
@@ -233,7 +234,8 @@ l'agente sta ponendo una domanda, gli indichi cosa fare in alternativa. Tutto ci
 avviene anche nel terminale sottostante.
 
 Gli agenti con chat si aprono nella **Chat** per impostazione predefinita. Se preferisci il
-**Terminale**, cambia **Si apre in** nel launcher o in **Impostazioni › Agenti** sul computer.
+**Terminale**, usa il selettore accanto ad **Avvia** sul Mac o **Altro › Si apre in** su Linux e
+Windows. Puoi anche cambiare **Si apre in** in **Impostazioni › Agenti** sul computer.
 Su telefono o tablet, l’opzione **Gli agenti si aprono in** nelle Impostazioni vale per tutti
 gli agenti sui tuoi computer online.
 
@@ -430,7 +432,7 @@ insieme a account, modello e livello di ragionamento in **Impostazioni › Dosi*
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Alla domanda su cosa richieda attenzione, Dosi controlla le sessioni, segnala che checkout è in attesa di approvazione e chiede se autorizzarlo.">
+    <img src="../media/dosi.gif" width="354" alt="Dal telefono chiedi a Dosi di aggiungere l’aurora boreale a un’immagine sul Mac. La copia appare accanto all’originale.">
   </picture>
 </p>
 
@@ -585,7 +587,7 @@ condivisa e a un elenco di attività. Fai clic su `+` accanto a **Progetti**, po
 sessioni nel progetto (o condividi quelle esistenti al suo interno) e invita gli amici quando sei
 pronto.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una chat tra persone e agenti."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Claude Code aggiorna i turni per innaffiare l’orto comune. Nella chat del progetto, Codex conferma che c’è qualcuno per ogni giorno dal lunedì al venerdì."></p>
 
 - Una sessione di un progetto arriva ai membri che sono amici del suo proprietario, e ogni membro
   può condividere le proprie. Se qualcuno vi condivide sessioni e non siete ancora amici, il progetto

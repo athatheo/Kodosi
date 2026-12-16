@@ -20,7 +20,7 @@ Press ⌘N (or click **New**) to open the launcher. Pick an agent and a folder, 
 choose an account, model, and effort level, enter an initial prompt, and press Return. Kodosi
 types the launch command into a new shell.
 
-<p align="center"><img src="media/launcher.webp" width="580" alt="The launcher configured with Claude Code, a folder, and an initial prompt."></p>
+<p align="center"><img src="media/launcher.webp" width="714" alt="The Mac launcher with Claude Code, a folder and an initial prompt. Chat is selected next to Start."></p>
 
 If an agent isn't installed yet, the launcher shows its install command.
 
@@ -46,10 +46,10 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
 
 - Agents start unrestricted by default, so they can edit files and run commands without prompting.
   Antigravity CLI is the exception: it starts in its own auto mode, which still asks before
-  irreversible actions. To make an agent ask for permission first, select **Ask** under **More**
-  (after the model picker). **Auto** lets the agent's own safety check approve what's safe and ask
-  you about the rest.
-- Under **More**, you can also set the output verbosity for Claude Code, Codex, Copilot CLI, and
+  irreversible actions. On Mac, click the current permission mode next to the model. On Linux
+  and Windows, click **More**. Choose **Ask** if you want to approve actions first.
+  **Auto** lets the agent's own safety check approve what's safe and ask you about the rest.
+- In the same menu, you can set the output verbosity for Claude Code, Codex, Copilot CLI, and
   Antigravity CLI in its terminal (they default to **Quiet**). Because Copilot CLI only reads
   verbosity from its saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI
   runs in Quiet mode and restores it afterward.
@@ -210,8 +210,9 @@ activity, and any pending questions with clickable buttons. You can reply or sto
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
 
-Agents with chat open in **Chat** by default. To start in **Terminal** instead, change
-**Opens in** in the launcher or **Settings › Agents** on your computer. On a phone or tablet,
+Agents that support chat open in **Chat** by default. To start in **Terminal** instead, use the
+switch next to **Start** on Mac or **More › Opens in** on Linux and Windows. You can also change
+**Opens in** under **Settings › Agents** on your computer. On a phone or tablet,
 **Agents open in** in Settings changes the view for all agents on your online computers.
 
 On Mac and Linux, Antigravity CLI uses separate conversations for chat and terminal. Choose
@@ -388,7 +389,7 @@ model, and effort in **Settings › Dosi**.
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="media/dosi-still.webp">
-    <img src="media/dosi.webp" width="900" alt="When asked what needs attention, Dosi checks the sessions, reports that checkout is waiting for approval, and asks whether to allow it.">
+    <img src="media/dosi.gif" width="354" alt="On a phone, you ask Dosi to add the northern lights to a picture on your Mac. The new picture appears beside the original.">
   </picture>
 </p>
 
@@ -530,7 +531,7 @@ A project pulls together sessions from any folder or computer alongside a shared
 list. Click `+` next to **Projects**, then start sessions inside the project (or share existing
 ones into it) and invite friends when ready.
 
-<p align="center"><img src="media/project.webp" width="900" alt="A project with a shared session and a chat between people and agents."></p>
+<p align="center"><img src="media/project.webp" width="900" alt="Claude Code updates the watering schedule for the community garden. In the project chat, Codex confirms every weekday is covered."></p>
 
 - A session in a project goes to the members who are friends of its owner, and each member can
   share their own. If someone shares sessions there and you are not friends yet, the project says

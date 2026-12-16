@@ -21,7 +21,7 @@ Drücke ⌘N (oder klicke auf **Neu**), um den Launcher zu öffnen. Wähle einen
 einen Ordner, bei Bedarf zusätzlich ein Konto, ein Modell und den Denkaufwand, gib einen ersten
 Prompt ein und drücke die Eingabetaste. Kodosi tippt den Startbefehl in eine neue Shell.
 
-<p align="center"><img src="../media/launcher.webp" width="580" alt="Der Launcher mit ausgewähltem Claude Code, einem Ordner und einem ersten Prompt."></p>
+<p align="center"><img src="../media/launcher.webp" width="714" alt="Der Launcher auf dem Mac mit Claude Code, einem Ordner und einem ersten Prompt. Neben „Starten“ ist „Chat“ ausgewählt."></p>
 
 Ist ein Agent noch nicht installiert, zeigt der Launcher den passenden Installationsbefehl an.
 
@@ -50,10 +50,11 @@ Kurzbefehle** anpassen:
 
 - Standardmäßig starten Agents ohne Einschränkungen, sodass sie Dateien bearbeiten und Befehle
   ausführen können, ohne nachzufragen. Eine Ausnahme ist Antigravity CLI: Es startet im eigenen
-  Auto-Modus, der vor nicht umkehrbaren Aktionen weiterhin nachfragt. Soll ein Agent vorher um
-  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl). Mit **Auto** genehmigt
-  die eigene Sicherheitsprüfung des Agents, was sicher ist, und fragt dich bei allem anderen.
-- Unter **Mehr** legst du außerdem die Ausführlichkeit der Ausgabe für Claude Code, Codex, Copilot
+  Auto-Modus, der vor nicht umkehrbaren Aktionen weiterhin nachfragt. Klicke auf dem Mac neben dem
+  Modell auf die aktuelle Berechtigungsstufe, unter Linux und Windows auf **Mehr**. Wähle
+  **Fragen**, damit der Agent vorher um Erlaubnis fragt. Mit **Auto** genehmigt die eigene
+  Sicherheitsprüfung des Agents, was sicher ist, und fragt dich bei allem anderen.
+- Im selben Menü legst du die Ausführlichkeit der Ausgabe für Claude Code, Codex, Copilot
   CLI und Antigravity CLI im Terminal fest (standardmäßig **Knapp**). Da Copilot CLI die
   Ausführlichkeit nur aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration
   von Copilot vorübergehend an, solange Copilot CLI im Modus **Knapp** läuft, und stellt sie danach
@@ -237,8 +238,9 @@ Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibs
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
 
-Agents mit Chat öffnen sich standardmäßig im **Chat**. Wenn du lieber im **Terminal** startest,
-ändere **Öffnet in** im Launcher oder unter **Einstellungen › Agents** auf deinem Computer. Auf
+Agents mit Chat öffnen sich standardmäßig im **Chat**. Um stattdessen im **Terminal** zu starten,
+nutze auf dem Mac den Schalter neben **Starten**, unter Linux und Windows **Mehr › Öffnet in**.
+Du kannst **Öffnet in** auch unter **Einstellungen › Agents** auf deinem Computer ändern. Auf
 dem Smartphone oder Tablet gilt **Agents öffnen in** in den Einstellungen für alle Agents auf
 deinen Computern, die online sind.
 
@@ -442,7 +444,7 @@ Modell und Denkaufwand legst du unter **Einstellungen › Dosi** fest.
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Auf die Frage, wo du gebraucht wirst, prüft Dosi die Sessions, meldet, dass checkout auf eine Freigabe wartet, und fragt, ob es sie erlauben soll.">
+    <img src="../media/dosi.gif" width="354" alt="Am Handy bittest du Dosi, einem Bild auf deinem Mac Nordlichter hinzuzufügen. Das neue Bild erscheint neben dem Original.">
   </picture>
 </p>
 
@@ -604,7 +606,7 @@ Ein Projekt bündelt Sessions aus beliebigen Ordnern und von beliebigen Computer
 einem gemeinsamen Chat und einer Aufgabenliste. Klicke auf `+` neben **Projekte**, starte Sessions
 direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du bereit bist.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einem Chat zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Claude Code aktualisiert den Gießplan für den Gemeinschaftsgarten. Im Projektchat bestätigt Codex, dass von Montag bis Freitag jeden Tag jemand gießt."></p>
 
 - Eine Session in einem Projekt steht den Mitgliedern offen, die mit ihrem Besitzer befreundet
   sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Sessions, mit dem du noch
