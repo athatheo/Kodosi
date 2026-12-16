@@ -123,7 +123,8 @@ export function iconButton(className: string, name: IconName, text: string): HTM
 export function pickerHeading(menu: HTMLElement): HTMLElement {
   const row = make("div", "picker-heading");
   const close = iconButton("tool", "close", say("Close"));
-  close.addEventListener("click", () => menu.hidePopover());
+  close.popoverTargetElement = menu;
+  close.popoverTargetAction = "hide";
   row.append(make("div", "pop-heading", menu.getAttribute("aria-label")!), close);
   return row;
 }

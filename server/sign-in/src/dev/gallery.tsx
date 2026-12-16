@@ -367,7 +367,7 @@ const SCENES: Record<string, Scene> = {
   },
   "mail-code-reset": {
     page: "kodosi-code.ftl",
-    with: { kodosiFlow: "reset", auth: { attemptedUsername: "maya" } },
+    with: { kodosiFlow: "reset", kodosiLogin: "maya" },
     next: "new-password",
   },
   "new-password": {

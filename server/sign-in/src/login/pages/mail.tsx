@@ -111,13 +111,13 @@ export function Email({ kcContext, i18n }: Page<"kodosi-email.ftl">) {
 }
 
 export function MailCode({ kcContext, i18n }: Page<"kodosi-code.ftl">) {
-  const { url, messagesPerField, auth, kodosiFlow, kodosiEmail, kodosiDigits } = kcContext;
+  const { url, messagesPerField, kodosiLogin, kodosiFlow, kodosiEmail, kodosiDigits } = kcContext;
   const { msgStr } = i18n;
   const reset = kodosiFlow === "reset";
-  const named = auth?.attemptedUsername ?? "";
+  const recipient = reset ? kodosiLogin : kodosiEmail;
   const wrong = messagesPerField.existsError("code");
   const form = "kodosi-code-form";
-  const inbox = inboxOf(reset ? named : kodosiEmail);
+  const inbox = inboxOf(recipient);
   const { wait, sent } = useResend(kcContext.kodosiWait, kcContext.kodosiResent);
 
   const later = <span className="tabular-nums">{msgStr("kdsSendAgainIn", `${wait}`)}</span>;
@@ -151,9 +151,7 @@ export function MailCode({ kcContext, i18n }: Page<"kodosi-code.ftl">) {
       kcContext={kcContext}
       i18n={i18n}
       title={msgStr("kdsMailCodeTitle")}
-      lead={
-        reset ? msgStr("kdsMailCodeLeadReset", named) : msgStr("kdsMailCodeLead", kodosiEmail ?? "")
-      }
+      lead={recipient && msgStr(reset ? "kdsMailCodeLeadReset" : "kdsMailCodeLead", recipient)}
       wrong={wrong}
       problem={wrong ? messagesPerField.get("code") : undefined}
       quiet={wrong}

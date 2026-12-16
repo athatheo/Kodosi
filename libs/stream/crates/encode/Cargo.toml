@@ -27,7 +27,7 @@ objc2-video-toolbox = { version = "0.3.2", default-features = false, features = 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 openh264 = "0.9.10"
 openh264-sys2 = "0.9.10"
-yuv = { version = "0.8.21", features = ["professional_mode"] }
+yuv = { version = "0.8.23", features = ["professional_mode"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"

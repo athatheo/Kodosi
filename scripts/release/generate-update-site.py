@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY = "johnkozaris/Kodosi"
 APT_KEY = ROOT / "clients/qt/packaging/linux/kodosi-archive-keyring.pgp"
 WINDOWS_CERTIFICATE = ROOT / "clients/qt/packaging/windows/Kodosi.cer"
+MACOS_CONFIG = ROOT / "clients/macos/Config/Release.xcconfig"
+SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 BROWSER_LINK = ROOT / "libs/browser/crate/src/link.rs"
 BROWSER_ENGINE = ROOT / "runtime/src/canvas/engine.rs"
 APP_INSTALLER_WORKER = Path(__file__).resolve().parent / "appinstaller-worker.js"
@@ -91,7 +93,7 @@ _ED_B = _ed_decode(_ED_BY.to_bytes(32, "little"))
 assert _ED_B is not None
 
 
-def ed25519_verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
+def ed25519_verify(public_key: bytes, message: bytes | Path, signature: bytes) -> bool:
     if len(public_key) != 32 or len(signature) != 64:
         return False
     r_bytes, s_bytes = signature[:32], signature[32:]
@@ -102,7 +104,14 @@ def ed25519_verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
     r_point = _ed_decode(r_bytes)
     if a_point is None or r_point is None:
         return False
-    h = int.from_bytes(hashlib.sha512(r_bytes + public_key + message).digest(), "little") % _ED_L
+    digest = hashlib.sha512(r_bytes + public_key)
+    if isinstance(message, Path):
+        with message.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+    else:
+        digest.update(message)
+    h = int.from_bytes(digest.digest(), "little") % _ED_L
     lhs = _ed_mul(s, _ED_B)
     rhs = _ed_add(r_point, _ed_mul(h, a_point))
     return (lhs[0] * rhs[2] - rhs[0] * lhs[2]) % _ED_P == 0 and (lhs[1] * rhs[2] - rhs[1] * lhs[2]) % _ED_P == 0
@@ -234,11 +243,40 @@ def browser_feed(folder: Path) -> tuple[int, list[Path]]:
     return link, [feed, signature]
 
 
+def macos_feed(appcast: Path, image: Path, download: str) -> bytes:
+    setting = re.search(r"^KODOSI_UPDATE_KEY\s*=\s*(\S+)$", MACOS_CONFIG.read_text("utf-8"), re.MULTILINE)
+    if setting is None:
+        fail(f"could not read KODOSI_UPDATE_KEY from {MACOS_CONFIG}")
+    raw = appcast.read_bytes()
+    content, _, block = raw.rpartition(b"<!-- sparkle-signatures:\n")
+    fields = re.fullmatch(rb"edSignature: (\S+)\nlength: ([0-9]+)\n-->\n", block)
+    if not fields or fields[2] != str(len(content)).encode("ascii"):
+        fail("appcast.xml has no valid Sparkle signature block")
+    try:
+        key = base64.b64decode(setting[1], validate=True)
+        signature = base64.b64decode(fields[1], validate=True)
+        if not ed25519_verify(key, content, signature):
+            fail("appcast.xml does not verify with Kodosi's update key")
+        channel = ElementTree.fromstring(content).find("channel")
+        if channel is None or channel.findtext(SPARKLE + "bundleIdentifier") != "com.kodosi.desktop":
+            fail("appcast.xml does not name Kodosi's bundle identifier")
+        url = f"{download}/{image.name}"
+        enclosure = next((item for item in channel.findall("item/enclosure") if item.get("url") == url), None)
+        if enclosure is None or enclosure.get("length") != str(image.stat().st_size):
+            fail(f"appcast.xml does not describe {image.name}")
+        signature = base64.b64decode(enclosure.get(SPARKLE + "edSignature", ""), validate=True)
+        if not ed25519_verify(key, image, signature):
+            fail(f"{image.name} does not match the signature in appcast.xml")
+    except (ValueError, ElementTree.ParseError) as error:
+        fail(f"the macOS feed cannot be read: {error}")
+    return raw
+
+
 def write_site(site: Path, version: str, files: dict[str, Path], appcast: Path, browser: Path) -> None:
     link, engine_feed = browser_feed(browser)
     download = f"https://github.com/{REPOSITORY}/releases/download/v{version}"
     (site / "macos").mkdir(parents=True)
-    shutil.copyfile(appcast, site / "macos/appcast.xml")
+    (site / "macos/appcast.xml").write_bytes(macos_feed(appcast, files["macos"], download))
     (site / "browser" / str(link)).mkdir(parents=True)
     for path in engine_feed:
         shutil.copyfile(path, site / "browser" / str(link) / path.name)

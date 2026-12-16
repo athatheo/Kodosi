@@ -166,6 +166,7 @@ internal_exports = {
     "ghostty_simd_base64_decode",
     "ghostty_simd_base64_max_length",
     "ghostty_simd_codepoint_width",
+    "ghostty_simd_count_utf8",
     "ghostty_simd_decode_utf8_until_control_seq",
     "ghostty_simd_index_of",
 }

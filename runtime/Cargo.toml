@@ -34,11 +34,11 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
-aws-lc-rs = "1.19.0"
-base64 = { version = "0.23.1", default-features = false, features = ["std"] }
-bytes = "1.12.1"
+aws-lc-rs = "1.20.0"
+base64 = "0.23.1"
+bytes = "1.12.2"
 futures-util = "0.3.34"
-jni = { version = "0.22.4", default-features = false }
+jni = { version = "0.22.5", default-features = false }
 kodosi-os = { path = "crates/kodosi-os" }
 nix = "0.32.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "rustls"] }
@@ -46,19 +46,19 @@ rustix = "1.1.6"
 rustls-platform-verifier = "0.7.1"
 serde = "1.0.230"
 serde_json = "1.0.157"
-socket2 = "0.6.6"
-specta = "=2.0.0-rc.28"
+socket2 = "0.6.7"
+specta = "=2.0.0-rc.29"
 stream = { path = "../libs/stream/crates/stream" }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = "0.3.55"
-tokio = "1.54.1"
+tokio = "1.54.2"
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
 tokio-util = "0.7.20"
-tracing = "0.1.44"
-uuid = { version = "1.29.1", features = ["serde", "v7"] }
-windows-sys = "0.61.2"
-zeroize = "1.9.1"
+tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["serde", "v7"] }
+windows-sys = "0.101.0"
+zeroize = "1.9.2"
 
 [package]
 autobins = false
@@ -78,12 +78,12 @@ desktop = { path = "../libs/desktop", features = ["schema"] }
 ghostty-vt = { path = "crates/ghostty-vt" }
 kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }
-libdeflater = { version = "1.27.0", optional = true }
+libdeflater = { version = "1.27.1", optional = true }
 documents = { path = "../libs/documents/crates/documents", optional = true }
 documents-cli = { path = "../libs/documents/crates/cli", optional = true }
 if-addrs = "0.16.0"
 shared-browser = { path = "../libs/browser/crate", default-features = false, optional = true }
-tar = { version = "0.4.46", default-features = false, optional = true }
+tar = { version = "0.4.47", default-features = false, optional = true }
 tempfile = { workspace = true, optional = true }
 aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
@@ -108,7 +108,7 @@ serde = { workspace = true, features = ["derive"] }
 socket2 = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 serde_yaml = { package = "yaml_serde", version = "0.10.7", optional = true }
-specta = { workspace = true, features = ["derive", "serde_json"] }
+specta = { workspace = true, features = ["derive", "serde_json1"] }
 screen = { path = "../libs/screen/crates/screen", optional = true }
 stream = { workspace = true }
 thiserror = { workspace = true }
@@ -124,10 +124,10 @@ zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-ptts = { version = "=0.8.5", features = ["hf"], optional = true }
+ptts = { version = "=0.9.0", features = ["hf"], optional = true }
 rustfft = { version = "6.4.1", optional = true }
 tract-onnx = { version = "=0.23.11", optional = true }
-xn = { version = "=0.2.15", optional = true }
+xn = { version = "=0.2.16", optional = true }
 
 [build-dependencies]
 serde_json = { workspace = true }

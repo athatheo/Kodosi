@@ -3498,7 +3498,7 @@ impl Command {
             }
             Self::DocumentSend { pipe, data, .. } => {
                 parse_id(pipe)?;
-                if data.len() > crate::canvas::PART_BYTES.div_ceil(3) * 4 {
+                if data.len() > crate::canvas::ENCODED_PART_BYTES {
                     return Err(Error::Invalid("The document part is too long.".to_owned()));
                 }
             }

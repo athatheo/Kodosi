@@ -1,0 +1,47 @@
+diff --git a/src/Surface.zig b/src/Surface.zig
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -940,6 +940,13 @@
+ /// is in the middle of animation (such as a resize, etc.) or when
+ /// the render timer is managed manually by the apprt.
+ pub fn draw(self: *Surface) !void {
++    // The render thread skips cell updates while covered. Drawing its cached
++    // cells on the main thread can leave a newly attached terminal blank.
++    if (!self.visible and std.meta.activeTag(self.io.backend) == .host_managed) {
++        _ = self.renderer_thread.mailbox.push(global.io(), .draw_covered, .forever);
++        return self.queueRender();
++    }
++
+     // Renderers are required to support `drawFrame` being called from
+     // the main thread, so that they can update contents during resize.
+     try self.renderer.drawFrame(true);
+diff --git a/src/renderer/message.zig b/src/renderer/message.zig
+--- a/src/renderer/message.zig
++++ b/src/renderer/message.zig
+@@ -21,6 +21,8 @@
+     /// if the window is visible or not. A window can be not visible (occluded)
+     /// and still have focus.
+     visible: bool,
++
++    draw_covered,
+ 
+     /// Drop every cache and pin derived from the previous terminal ownership,
+     /// apply the replacement geometry, reset the cursor, and acknowledge that
+diff --git a/src/renderer/Thread.zig b/src/renderer/Thread.zig
+--- a/src/renderer/Thread.zig
++++ b/src/renderer/Thread.zig
+@@ -302,6 +302,14 @@
+         log.debug("mailbox message={}", .{message});
+         switch (message) {
+             .crash => @panic("crash request, crashing intentionally"),
++
++            .draw_covered => {
++                if (!self.flags.visible and self.renderer.display_realized) {
++                    defer self.renderer.setVisible(false);
++                    try self.renderer.updateFrame(self.state, self.flags.cursor_blink_visible);
++                    try self.renderer.drawFrame(false);
++                }
++            },
+ 
+             .visible => |v| visible: {
+                 // If our state didn't change we do nothing.

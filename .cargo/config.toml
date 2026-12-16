@@ -3,8 +3,5 @@ global-min-publish-age = "2 days"
 
 [env]
 SCCACHE_ALLOW_INCREMENTAL = "1"
-# libdeflate uses C atomics, which MSVC's default C mode does not expose.
-CFLAGS_x86_64_pc_windows_msvc = "/std:c11"
-CFLAGS_aarch64_pc_windows_msvc = "/std:c11"
 MACOSX_DEPLOYMENT_TARGET = { value = "26.0", force = true }
 KODOSI_CONPTY_DIR = { value = "runtime/target/debug", relative = true }

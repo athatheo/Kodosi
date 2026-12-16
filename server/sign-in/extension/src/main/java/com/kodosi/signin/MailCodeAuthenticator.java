@@ -20,7 +20,6 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 
 public final class MailCodeAuthenticator implements Authenticator, AuthenticatorFactory {
     static final String ID = "kodosi-mail-code";
-    private static final String ACCOUNT = "kodosi.code.account";
     private static final Logger LOG = Logger.getLogger(MailCodeAuthenticator.class);
 
     @Override
@@ -37,38 +36,30 @@ public final class MailCodeAuthenticator implements Authenticator, Authenticator
             return;
         }
         authSession.setAuthNote(CodeStep.STARTED, "true");
-        if (kind == CodeStep.Kind.RESET) {
-            UserModel user = context.getUser();
-            if (user != null && user.isEnabled() && !Validation.isBlank(user.getEmail())) {
-                authSession.setAuthNote(ACCOUNT, user.getId());
-            }
-            context.clearUser();
-        }
         context.challenge(step(context, kind).start());
     }
 
     @Override
     public void action(AuthenticationFlowContext context) {
         CodeStep.Kind kind = kindOf(context);
+        if (kind == null) {
+            context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+            return;
+        }
         CodeStep step = step(context, kind);
         Response page = step.post(context.getHttpRequest().getDecodedFormParameters());
         if (page != null) {
             context.challenge(page);
             return;
         }
-        if (kind == CodeStep.Kind.RESET) context.setUser(account(context));
         context.success();
     }
 
     private static CodeStep step(AuthenticationFlowContext context, CodeStep.Kind kind) {
+        UserModel user = kind == CodeStep.Kind.RESET ? context.getUser() : null;
+        if (user != null && (!user.isEnabled() || Validation.isBlank(user.getEmail()))) user = null;
         return new CodeStep(context.getSession(), context.getAuthenticationSession(), context.getEvent(),
-                context::form, kind, kind == CodeStep.Kind.RESET ? account(context) : null);
-    }
-
-    private static UserModel account(AuthenticationFlowContext context) {
-        String id = context.getAuthenticationSession().getAuthNote(ACCOUNT);
-        UserModel user = id == null ? null : context.getSession().users().getUserById(context.getRealm(), id);
-        return user != null && user.isEnabled() ? user : null;
+                context::form, kind, user);
     }
 
     private static CodeStep.Kind kindOf(AuthenticationFlowContext context) {

@@ -30,7 +30,7 @@ public final class ConfirmedEmail implements FormAction, FormActionFactory {
         MultivaluedMap<String, String> form = context.getHttpRequest().getDecodedFormParameters();
         String confirmed = confirmed(context);
         String given = form.getFirst(UserModel.EMAIL);
-        if (confirmed != null && given != null && confirmed.equalsIgnoreCase(given.trim())) {
+        if (confirmed != null && confirmed.equals(CodeStep.normal(given))) {
             context.success();
             return;
         }

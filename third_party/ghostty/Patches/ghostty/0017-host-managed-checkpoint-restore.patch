@@ -42,45 +42,23 @@ index 4a067e9ec..94c427c6e 100644
  GHOSTTY_API void ghostty_surface_refresh(ghostty_surface_t);
  GHOSTTY_API void ghostty_surface_draw(ghostty_surface_t);
 diff --git a/src/App.zig b/src/App.zig
-index b207c78ae..ae35c65b4 100644
+index f58b96444..b94f7ed1e 100644
 --- a/src/App.zig
 +++ b/src/App.zig
-@@ -271,6 +271,15 @@ pub fn needsConfirmQuit(self: *const App) bool {
+@@ -277,6 +277,11 @@ pub fn needsConfirmQuit(self: *const App) bool {
  
  /// Drain the mailbox.
- fn drainMailbox(self: *App, rt_app: *apprt.App) !void {
-+    // A full queue can drop the marker but not its surface-owned payload.
-+    // Flush after making room, including when another message returns an error.
-+    var flush_checkpoints = true;
-+    defer if (flush_checkpoints) {
-+        for (self.surfaces.items) |surface| {
-+            surface.core().flushCheckpointRestored();
-+        }
-+    };
+ fn drainMailbox(self: *App) !void {
++    // When the mailbox is full, a surface can only keep the checkpoint payload.
++    defer {
++        for (self.surfaces.items) |surface| surface.core().flushCheckpointRestored();
++    }
 +
      while (self.mailbox.pop(global.io())) |message| {
          if (comptime std.log.logEnabled(.debug, .app)) {
              switch (message) {
-@@ -297,6 +306,7 @@ fn drainMailbox(self: *App, rt_app: *apprt.App) !void {
-             // mailbox processing to the next tick so that the apprt
-             // can try to quit as quickly as possible.
-             .quit => {
-+                flush_checkpoints = false;
-                 log.info("quit message received, short circuiting mailbox drain", .{});
-                 try self.performAction(rt_app, .quit);
-                 return;
-@@ -535,6 +545,9 @@ fn surfaceMessage(self: *App, surface: *Surface, msg: apprt.surface.Message) !vo
-     // a simple linear search here.
-     if (self.hasSurface(surface)) {
-         try surface.handleMessage(msg);
-+    } else {
-+        var dropped = msg;
-+        apprt.surface.deinitMessage(&dropped);
-     }
- 
-     // Window was not found, it probably quit before we handled the message.
 diff --git a/src/Surface.zig b/src/Surface.zig
-index fb81e866f..bbc9e36eb 100644
+index e5cc006c0..5fc0df9dd 100644
 --- a/src/Surface.zig
 +++ b/src/Surface.zig
 @@ -101,6 +101,9 @@ renderer_thread: rendererpkg.Thread,
@@ -110,27 +88,7 @@ index fb81e866f..bbc9e36eb 100644
          .change_config => |config| try self.updateConfig(config),
  
          .set_title => |*v| {
-@@ -2461,7 +2467,7 @@ fn copySelectionToClipboards(
- /// also copy per `copy_on_select`, use `setSelectionAndCopy`.
- ///
- /// This must be called with the renderer mutex held.
--fn setSelection(self: *Surface, sel_: ?terminal.Selection) !void {
-+pub fn setSelection(self: *Surface, sel_: ?terminal.Selection) !void {
-     // Compute the transition before `select` below, which untracks (frees)
-     // the previous selection's tracked pins; reading them after would be a
-     // use-after-free.
-@@ -2485,6 +2491,10 @@ fn setSelection(self: *Surface, sel_: ?terminal.Selection) !void {
-     }
- }
- 
-+pub fn setSelectionWithoutNotification(self: *Surface, sel_: ?terminal.Selection) void {
-+    self.io.terminal.screens.active.select(sel_) catch unreachable;
-+}
-+
- /// Set a selection and, per `copy_on_select`, copy it to the clipboard.
- /// For committing selection gestures (mouse release, select-all binding).
- ///
-@@ -2587,7 +2597,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
+@@ -2623,7 +2629,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
  /// This queues a render operation with the renderer thread. The render
  /// isn't guaranteed to happen immediately but it will happen as soon as
  /// practical.
@@ -139,7 +97,7 @@ index fb81e866f..bbc9e36eb 100644
      try self.renderer_thread.wakeup.notify();
  }
  
-@@ -2661,6 +2671,197 @@ fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
+@@ -2697,6 +2703,197 @@ fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
      };
  }
  
@@ -233,7 +191,7 @@ index fb81e866f..bbc9e36eb 100644
 +    for (0..64) |_| {
 +        try testing.expect(app_mailbox.push(
 +            testing.io,
-+            .{ .quit = {} },
++            .{ .surface_message = .{ .surface_id = 0, .message = .redraw } },
 +            .{ .instant = {} },
 +        ) > 0);
 +    }
@@ -250,7 +208,7 @@ index fb81e866f..bbc9e36eb 100644
 +            self.pushes.* += 1;
 +            return self.queue.push(global.io(), .{
 +                .surface_message = .{
-+                    .surface = undefined,
++                    .surface_id = 0,
 +                    .message = message,
 +                },
 +            }, timeout);
@@ -338,7 +296,7 @@ index fb81e866f..bbc9e36eb 100644
  fn balancePaddingIfNeeded(self: *Surface) void {
      if (self.config.window_padding_balance == .false) return;
 diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
-index d8af80c37..2d0b9fb7e 100644
+index 07c32529f..9d4e2ae7d 100644
 --- a/src/apprt/embedded.zig
 +++ b/src/apprt/embedded.zig
 @@ -17,6 +17,7 @@ const internal_os = @import("../os/main.zig");
@@ -349,7 +307,7 @@ index d8af80c37..2d0b9fb7e 100644
  const CoreApp = @import("../App.zig");
  const CoreInspector = if (@import("../build_config.zig").inspector) @import("../inspector/main.zig").Inspector else struct {};
  const CoreSurface = @import("../Surface.zig");
-@@ -1968,6 +1969,55 @@ pub const CAPI = struct {
+@@ -2105,6 +2106,55 @@ pub const CAPI = struct {
          surface.core_surface.io.processOutput(data[0..len]);
      }
  
@@ -381,7 +339,7 @@ index d8af80c37..2d0b9fb7e 100644
 +            struct {
 +                fn call(ctx: *CoreSurface) void {
 +                    ctx.mouse.selection_gesture.reset(&ctx.io.terminal);
-+                    ctx.setSelectionWithoutNotification(null);
++                    ctx.io.terminal.screens.active.select(null) catch unreachable;
 +                }
 +            }.call,
 +        );
@@ -406,7 +364,7 @@ index d8af80c37..2d0b9fb7e 100644
      /// must be externally serialized with ghostty_surface_write_buffer.
      export fn ghostty_surface_process_exit(
 diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
-index 3b1a04d8a..504212ad4 100644
+index 878912dd7..f00b35222 100644
 --- a/src/apprt/surface.zig
 +++ b/src/apprt/surface.zig
 @@ -10,6 +10,38 @@ const terminal = @import("../terminal/main.zig");
@@ -458,20 +416,10 @@ index 3b1a04d8a..504212ad4 100644
      /// Set the title of the surface.
      /// TODO: we should change this to a "WriteReq" style structure in
      /// the termio message so that we can more efficiently send strings
-@@ -206,6 +241,46 @@ pub const Mailbox = struct {
+@@ -218,6 +253,36 @@ pub const Mailbox = struct {
      }
  };
  
-+pub fn deinitMessage(message: *Message) void {
-+    switch (message.*) {
-+        .kitty_clipboard_read => |req| req.destroy(),
-+        .kitty_clipboard_write => |req| req.destroy(),
-+        .clipboard_write => |write| write.req.deinit(),
-+        .pwd_change => |pwd| pwd.deinit(),
-+        else => {},
-+    }
-+}
-+
 +test "checkpoint notification captures restored terminal metadata" {
 +    const testing = std.testing;
 +
@@ -653,7 +601,7 @@ index 28fced985..5058442ac 100644
 +    try testing.expectEqual(set.generation(.alternate) +% 1, replacement.generation(.alternate));
  }
 diff --git a/src/termio/Termio.zig b/src/termio/Termio.zig
-index e4b615e50..d2c2098a1 100644
+index 45d44805f..b268d35cf 100644
 --- a/src/termio/Termio.zig
 +++ b/src/termio/Termio.zig
 @@ -13,6 +13,7 @@ const posix = std.posix;
@@ -664,7 +612,7 @@ index e4b615e50..d2c2098a1 100644
  const global = @import("../global.zig");
  const xev = global.xev;
  const renderer = @import("../renderer.zig");
-@@ -700,6 +701,169 @@ pub fn focusGained(self: *Termio, td: *ThreadData, focused: bool) !void {
+@@ -701,6 +702,169 @@ pub fn focusGained(self: *Termio, td: *ThreadData, focused: bool) !void {
      try self.backend.focusGained(td, focused);
  }
  
@@ -835,10 +783,10 @@ index e4b615e50..d2c2098a1 100644
  /// call with pty data but it is also called by the read thread when using
  /// an exec subprocess.
 diff --git a/src/termio/Thread.zig b/src/termio/Thread.zig
-index 79cdf8936..7f6405f4a 100644
+index d99b2809e..45dda0448 100644
 --- a/src/termio/Thread.zig
 +++ b/src/termio/Thread.zig
-@@ -335,6 +335,19 @@ fn drainMailbox(
+@@ -339,6 +339,19 @@ fn drainMailbox(
                  }
              },
              .jump_to_prompt => |v| try io.jumpToPrompt(v),
@@ -873,7 +821,7 @@ index 241687409..3cd602dff 100644
      /// start the timer so that the output mode is disabled after a
      /// period of time so that a bad actor can't hang the terminal.
 diff --git a/src/termio/stream_handler.zig b/src/termio/stream_handler.zig
-index e8a3cdaa9..12c4b5d70 100644
+index 41a4855bf..91f4ba8ac 100644
 --- a/src/termio/stream_handler.zig
 +++ b/src/termio/stream_handler.zig
 @@ -168,7 +168,11 @@ pub const StreamHandler = struct {
@@ -928,7 +876,7 @@ index e8a3cdaa9..12c4b5d70 100644
      }
  
      pub fn vt(
-@@ -2044,6 +2078,110 @@ test "image storage enabled admits every image protocol" {
+@@ -2087,6 +2121,110 @@ test "image storage enabled admits every image protocol" {
      try testing.expect(imageProtocolAllowed(true, .glyph));
  }
  

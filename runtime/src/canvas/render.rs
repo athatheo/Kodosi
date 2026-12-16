@@ -234,7 +234,7 @@ impl<P: Page> Bridge<'_, P> {
                     let (head, rest) = message.split_once(' ').unwrap_or((&message, ""));
                     match head {
                         "frame" => {
-                            let frame = base64::engine::general_purpose::STANDARD
+                            let frame = super::BASE64
                                 .decode(rest)
                                 .map_err(|_| Text::plain("The view sent a broken frame."))?;
                             self.pipe
@@ -250,7 +250,7 @@ impl<P: Page> Bridge<'_, P> {
                 }
                 Step::Sent(frame) => {
                     let frame = frame.ok_or_else(|| Text::plain("The document closed."))?;
-                    let data = base64::engine::general_purpose::STANDARD.encode(frame);
+                    let data = super::BASE64.encode(frame);
                     self.ask(&format!("kodosiRender.deliver({})", json!(data)))
                         .await?;
                 }

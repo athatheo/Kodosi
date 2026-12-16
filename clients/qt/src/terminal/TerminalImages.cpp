@@ -124,12 +124,9 @@ QVector<TerminalImagePlacement> TerminalImages::capture(
     if (cellWidth == 0 || cellHeight == 0) {
         return {};
     }
-    if (m_iterator == nullptr) {
-        GhosttyRenderStateImageIterator iterator = nullptr;
-        if (ghostty_render_state_image_iterator_new(nullptr, &iterator) != GHOSTTY_SUCCESS) {
-            return {};
-        }
-        m_iterator.reset(iterator);
+    if (!m_iterator
+        && ghostty_render_state_image_iterator_new(nullptr, std::out_ptr(m_iterator)) != GHOSTTY_SUCCESS) {
+        return {};
     }
     auto* iterator = m_iterator.get();
     if (ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &iterator)

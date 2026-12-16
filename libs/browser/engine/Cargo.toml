@@ -4,7 +4,7 @@ license = "Apache-2.0"
 name = "kodosi-browser"
 publish = false
 rust-version = "1.100.1"
-version = "0.3.9"
+version = "0.3.10"
 
 [[bin]]
 name = "kodosi-browser"
@@ -17,19 +17,19 @@ path = "src/bin/helper.rs"
 [dependencies]
 adblock = { version = "=0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
-cef = { version = "=158.1.0", default-features = false }
-cef-dll-sys = "=158.1.0"
+cef = { version = "=158.1.1", default-features = false }
+cef-dll-sys = "=158.1.1"
 futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 shared-browser = { path = "../crate", default-features = false }
 stream = { path = "../../stream/crates/stream", features = ["sound"] }
 stream-encode = { path = "../../stream/crates/encode" }
-tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = "0.30.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-cef = { version = "=158.1.0", default-features = false, features = ["sandbox"] }
+cef = { version = "=158.1.1", default-features = false, features = ["sandbox"] }
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSEvent", "NSResponder"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes", "CFDictionary", "CFNumber", "CFString", "objc2"] }
@@ -40,7 +40,7 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory"] }
 
 [lints.rust]
 dead_code = "warn"

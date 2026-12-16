@@ -19,6 +19,7 @@ type KcContextExtensionPerPage = {
   "kodosi-code.ftl": {
     kodosiFlow: CodeFlow;
     kodosiEmail?: string;
+    kodosiLogin?: string;
     kodosiDigits: number;
     kodosiWait: number;
     kodosiResent: boolean;

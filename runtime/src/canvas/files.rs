@@ -355,7 +355,7 @@ impl Files {
             revision,
             offset,
             total: total as u64,
-            data: base64::engine::general_purpose::STANDARD.encode(&snapshot.bytes[start..end]),
+            data: super::BASE64.encode(&snapshot.bytes[start..end]),
         })
     }
 }

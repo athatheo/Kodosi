@@ -28,3 +28,16 @@ test("empty assets need a complete hash", async () => {
   await expect(decodeFrame(frame.subarray(0, -1))).rejects.toThrow();
   expect(await decodeFrame(frame)).toEqual({ kind: "asset", hash, bytes: new Uint8Array() });
 });
+
+test("an invalid asset identifier cannot request a different hash", () => {
+  for (const hash of ["01", "gg".repeat(32), "a".repeat(65)]) {
+    expect(() => encodeAssetRequest(hash)).toThrow();
+  }
+});
+
+test("corrupt UTF-8 cannot turn into a different edit", async () => {
+  const damaged = Uint8Array.of(0x22, 0xff, 0x22);
+  for (const frame of [Uint8Array.of(0, ...damaged), Uint8Array.of(1, ...gzipSync(damaged))]) {
+    await expect(decodeFrame(frame)).rejects.toThrow();
+  }
+});

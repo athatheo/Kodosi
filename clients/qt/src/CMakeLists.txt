@@ -184,6 +184,7 @@ qt_add_library(kodosi-terminal-kernel STATIC
     accessibility/AccessibilityScope.hpp
     terminal/TerminalAccessibility.cpp
     terminal/TerminalAccessibility.hpp
+    terminal/GhosttyHandle.hpp
     terminal/GhosttyTerminalKernel.cpp
     terminal/GhosttyTerminalKernel.hpp
     terminal/TerminalLink.cpp

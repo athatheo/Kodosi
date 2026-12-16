@@ -1187,7 +1187,7 @@ fn image(file: &str) -> Option<Value> {
     Some(json!({
         "type": "image",
         "mimeType": picture.format.media_type(),
-        "data": base64::engine::general_purpose::STANDARD.encode(&picture.bytes),
+        "data": crate::canvas::BASE64.encode(&picture.bytes),
     }))
 }
 

@@ -22,7 +22,8 @@ Install Python 3.12+ and only the toolchains you touch (all project-local):
 - **Worktrees**: share installed tools, not Cargo targets. Keep the existing app-specific build directories. Do not copy a live `target/` to seed a new checkout. Preview stale caches with `python3 scripts/dev/prune-caches.py --dry-run`.
 - **Window control**: `python3 scripts/dev/build-desktop-helper.py --prepare` fetches the revision in
   [CuaDriver.lock](../third_party/CuaDriver.lock) into `libs/desktop/worker/.tools/`, verifies the
-  source lock, applies the reviewed dispatch patch to a copy and checks the resulting digest.
+  source lock, applies the reviewed patch to a copy and checks the resulting digest. The worker's
+  Cargo paths use the first 12 characters of the patched SDK digest.
   No installed Cua command or service is used. Linux also needs `libxi-dev` and `libxtst-dev`.
   The Mac and Qt builds package the worker and generate its own license inventory for release.
 

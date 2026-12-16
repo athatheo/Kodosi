@@ -30,11 +30,13 @@ pub(crate) fn seal(
 ) -> Option<([u8; NONCE_BYTES], Vec<u8>)> {
     let mut nonce = [0; NONCE_BYTES];
     rand::fill(&mut nonce).ok()?;
-    let mut ciphertext = plain.to_vec();
+    let mut ciphertext = Vec::new();
     sealing_key(key)?
-        .seal_in_place_append_tag(
+        .seal_out_of_place_append(
             aead::Nonce::assume_unique_for_key(nonce),
             aead::Aad::from(context),
+            plain,
+            &[],
             &mut ciphertext,
         )
         .ok()?;
@@ -148,6 +150,24 @@ mod tests {
     use aws_lc_rs::signature::{
         KeyPair as _, ML_DSA_65, ML_DSA_65_SIGNING, VerificationAlgorithm as _,
     };
+
+    #[test]
+    fn sealing_authenticates_the_context_and_appends_one_tag_even_for_empty_data() {
+        let key = [5; 32];
+        for plain in [b"".as_slice(), b"private bytes"] {
+            let (nonce, mut sealed) = seal(&key, b"record", plain).unwrap();
+            assert_eq!(sealed.len(), plain.len() + aead::AES_256_GCM.tag_len());
+            assert!(open(&key, b"other", &nonce, sealed.clone()).is_none());
+            assert_eq!(
+                open(&key, b"record", &nonce, sealed.clone())
+                    .unwrap()
+                    .as_slice(),
+                plain
+            );
+            *sealed.last_mut().unwrap() ^= 1;
+            assert!(open(&key, b"record", &nonce, sealed).is_none());
+        }
+    }
 
     #[test]
     fn a_device_session_proof_holds_for_one_device_and_one_challenge() {

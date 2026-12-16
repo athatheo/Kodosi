@@ -66,7 +66,7 @@ impl Drop for Awake {
 
 pub(super) fn sleeps_with_its_screen() -> bool {
     let mut capabilities = SYSTEM_POWER_CAPABILITIES::default();
-    unsafe { GetPwrCapabilities(&raw mut capabilities) && capabilities.AoAc }
+    unsafe { GetPwrCapabilities(&raw mut capabilities) != 0 && capabilities.AoAc != 0 }
 }
 
 pub(super) fn on_battery() -> bool {
@@ -76,7 +76,7 @@ pub(super) fn on_battery() -> bool {
 }
 
 pub(super) fn can_sleep() -> io::Result<()> {
-    if unsafe { IsPwrSuspendAllowed() } || sleeps_with_its_screen() {
+    if unsafe { IsPwrSuspendAllowed() } != 0 || sleeps_with_its_screen() {
         Ok(())
     } else {
         Err(io::Error::new(
@@ -87,9 +87,9 @@ pub(super) fn can_sleep() -> io::Result<()> {
 }
 
 pub(super) fn sleep() -> io::Result<super::Sleep> {
-    if unsafe { IsPwrSuspendAllowed() } {
+    if unsafe { IsPwrSuspendAllowed() } != 0 {
         allow_shutdown()?;
-        if unsafe { SetSuspendState(false, false, false) } {
+        if unsafe { SetSuspendState(0, 0, 0) } != 0 {
             Ok(super::Sleep::Ended)
         } else {
             Err(io::Error::last_os_error())

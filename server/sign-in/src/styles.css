@@ -274,10 +274,9 @@
   inset: -1.5px;
   z-index: -1;
   padding: 1.5px;
-  -webkit-mask:
+  mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
 .working-glow {

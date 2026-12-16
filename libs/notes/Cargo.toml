@@ -31,7 +31,7 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
-base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+base64 = "0.23.1"
 getrandom = { version = "0.4.4", features = ["std"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }

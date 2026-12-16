@@ -6,21 +6,22 @@ exclude = [".tools"]
 name = "kodosi-desktop"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100.1"
 publish = false
 
 [dependencies]
-base64 = "0.22.1"
-cua-driver-contract = { path = ".tools/sdk/crates/cua-driver-contract" }
-cua-driver-core = { path = ".tools/sdk/crates/cua-driver-core", default-features = false }
-cua-driver-sdk = { path = ".tools/sdk/crates/cua-driver-sdk" }
+base64 = "0.23.1"
+cua-driver-contract = { path = ".tools/sdk-147aaaff4d57/crates/cua-driver-contract" }
+cua-driver-core = { path = ".tools/sdk-147aaaff4d57/crates/cua-driver-core", default-features = false, features = ["yaml"] }
+cua-driver-sdk = { path = ".tools/sdk-147aaaff4d57/crates/cua-driver-sdk" }
 desktop = { path = ".." }
-serde_json = "1"
+serde_json = "1.0.157"
 sha2 = "0.11.3"
-tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "sync", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-platform-macos = { path = ".tools/sdk/crates/platform-macos" }
+platform-macos = { path = ".tools/sdk-147aaaff4d57/crates/platform-macos" }
 
 [profile.release]
 codegen-units = 1

@@ -52,15 +52,11 @@ open class AppTerminalView: NSView {
             session.observeScreenChanges(nil)
             return
         }
-        // The first write can be just a title or prompt mark. Ghostty skips
-        // covered frames, so wait for visible text before waking it once.
+        // A title or prompt mark can arrive before the first visible text.
         session.observeScreenChanges(core.onScreenChange)
         guard session.readViewportText()?.contains(where: { !$0.isWhitespace }) == true else { return }
         session.observeScreenChanges(nil)
-        ghostty_surface_set_occlusion(raw, true)
-        ghostty_surface_refresh(raw)
         ghostty_surface_draw(raw)
-        ghostty_surface_set_occlusion(raw, false)
     }
 
     open func tearDownSurface() {

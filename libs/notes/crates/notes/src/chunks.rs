@@ -5,10 +5,17 @@ use std::{
     sync::Arc,
 };
 
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use base64::Engine as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::{Body, Color, Ink, Stroke, StrokeId, Tool, book::Unit, store::Replica};
+
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+static BASE64: std::sync::LazyLock<base64::engine::Simd> = std::sync::LazyLock::new(|| {
+    base64::engine::Simd::standard(base64::engine::general_purpose::PAD)
+});
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+use base64::engine::general_purpose::STANDARD as BASE64;
 
 const SEAL_AT: usize = 64 * 1024;
 const FRAGMENT: usize = 8192 * 3;

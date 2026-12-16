@@ -14,6 +14,30 @@ async fn show(files: &mut Files, paths: Vec<PathBuf>, stamp: &Stamp) -> Result<S
 }
 
 #[test]
+fn parts_preserve_the_received_prefix_and_obey_both_decoded_size_limits() {
+    let standard = base64::engine::general_purpose::STANDARD;
+    let mut bytes = vec![3; 9];
+    let limit = bytes.len() + PART_BYTES;
+    let part = vec![7; PART_BYTES];
+    for data in [
+        standard.encode(vec![8; PART_BYTES + 1]),
+        standard.encode(vec![8; PART_BYTES + 2]),
+        standard.encode(vec![8; PART_BYTES + 3]),
+        "ZGF0YQ=!".to_owned(),
+    ] {
+        assert!(super::append_part(&data, &mut bytes, limit + 4).is_err());
+        assert_eq!(bytes, [3; 9]);
+    }
+    let encoded = standard.encode(&part);
+    assert!(super::append_part(&encoded, &mut bytes, limit - 1).is_err());
+    assert_eq!(bytes, [3; 9]);
+    super::append_part(&encoded, &mut bytes, limit).unwrap();
+    assert_eq!(&bytes[9..], part);
+    assert!(super::append_part("YQ==", &mut bytes, limit).is_err());
+    assert_eq!(bytes.len(), limit);
+}
+
+#[test]
 fn remote_file_keys_obey_the_same_byte_limit_in_requests_and_snapshots() {
     for suffix in ["a", "β", "界", "📂"] {
         for length in super::MOST_KEY - 1..=super::MOST_KEY + 1 {
@@ -279,9 +303,14 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         "--restore-save",
         "--engine",
         "--cdp",
+        "--capabilities",
+        "--max-sessions",
         "--config",
     ] {
         let joined = format!("{flag}=x");
+        let measured = browser::box_arguments(&joined);
+        assert!(browser::refused(&measured).is_none());
+        assert_eq!(measured.last().unwrap().trim_start(), joined);
         for arguments in [
             &[flag, "x", "open"][..],
             &["open", flag, "x"],
@@ -301,6 +330,10 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
         &["--timeout", "1000", "close", "--all"],
         &["--timeout", "1000", "close", "-a"],
         &["--quiet", "true", "close", "--all"],
+        &["--observe", "false", "close", "--all"],
+        &["--smooth-scrolling", "true", "connect", "9222"],
+        &["--observe", "plugins", "add", "some-plugin"],
+        &["poppy", "join", "https://example.com"],
         &["--capture", "example", "connect", "9222"],
     ] {
         assert!(refused(arguments).is_some(), "{arguments:?}");
@@ -315,6 +348,7 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
     for arguments in [
         &["open", "https://example.com"][..],
         &["snapshot", "-i", "--json"],
+        &["--observe", "click", "@e3"],
         &["fill", "@e3", "--all"],
         &["fill", "@e3", "dashboard"],
         &["fill", "@e3", "install"],
@@ -355,6 +389,10 @@ fn the_browser_keeps_its_session_and_hides_what_an_agent_types() {
             command
         );
     }
+    assert_eq!(
+        words(&["--observe", "true", "fill", "@e3", "secret"]),
+        "fill"
+    );
     assert_eq!(words(&["click", "@e2", "--new-tab"]), "click @e2");
     assert_eq!(
         words(&["--json", "false", "click", "--button", "left", "--", "@e2"]),

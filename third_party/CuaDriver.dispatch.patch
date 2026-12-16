@@ -1,3 +1,10 @@
+--- a/crates/cua-driver-core/Cargo.toml
++++ b/crates/cua-driver-core/Cargo.toml
+@@ -8,3 +8,3 @@
+ [features]
+-default = ["yaml", "rego", "script"]
++default = []
+ yaml = ["dep:regex"]
 --- a/crates/cua-driver-core/src/lib.rs
 +++ b/crates/cua-driver-core/src/lib.rs
 @@ -147,2 +147,15 @@

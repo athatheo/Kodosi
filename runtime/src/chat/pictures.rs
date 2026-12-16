@@ -49,7 +49,7 @@ pub(super) fn carries(value: &Value) -> bool {
 
 pub(super) fn keep_bytes(data: &str, folder: &Path) -> ChatPicture {
     let data = data.split_once(";base64,").map_or(data, |(_, data)| data);
-    base64::engine::general_purpose::STANDARD
+    crate::canvas::BASE64
         .decode(data.trim())
         .ok()
         .map_or_else(ChatPicture::default, |bytes| {

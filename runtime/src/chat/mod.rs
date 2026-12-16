@@ -914,7 +914,7 @@ impl ChatRequest {
         attached: &crate::terminal::Attached,
     ) -> Vec<u8> {
         use base64::Engine as _;
-        let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let base64 = |bytes: &[u8]| crate::canvas::BASE64.encode(bytes);
         let message = Self::Send {
             destination,
             id,

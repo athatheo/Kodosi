@@ -1140,6 +1140,13 @@
       ]
     },
     {
+      "name": "utf8_count.o",
+      "owners": [
+        "ghostty",
+        "simdutf"
+      ]
+    },
+    {
       "name": "vt.o",
       "owners": [
         "ghostty",
@@ -1175,7 +1182,7 @@
   "components": [
     {
       "id": "ghostty",
-      "identity": "ghostty:860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b;patch_set:a5de26b9950ff49bd1e911bf7217501b3a92f49a609c9e8aa5e678c7c99027dd;patch_application:e3c65f19af3651b888ad1b20452b2181e25f9ec37cfab472f666310a1f324925",
+      "identity": "ghostty:58deb5fb92503433c9da25047f9e7932b0ef1a2c;patch_set:6af79c0dff74f22493e5414c1cb6fe248e246591b3fe7426d1054ca0df67d2b2;patch_application:a536b2a4e11d980088e1a919a7ce23e08c3782af9af74ab68e0c2dc6fd9dae71",
       "name": "Ghostty",
       "notices": [
         "LICENSE-GHOSTTY"
@@ -1188,7 +1195,7 @@
         "pinned-source:pkg/wuffs/src/"
       ],
       "spdx": "MIT",
-      "version": "commit 860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b"
+      "version": "commit 58deb5fb92503433c9da25047f9e7932b0ef1a2c"
     },
     {
       "id": "freetype",
@@ -1613,7 +1620,7 @@
     },
     {
       "id": "freetype-gl-atlas",
-      "identity": "ghostty:860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b:Atlas.zig:ae86d92e2af4b5ce7360855737833b80442d715dd0bdc1ad4c6a3eba6f8071e3;freetype-gl:85d7850744465ac1dcd00b202787d72a4a3a1f5d;rectangle-bin-pack:a40fcaf3871da57b0f6a080655b3387374840877",
+      "identity": "ghostty:58deb5fb92503433c9da25047f9e7932b0ef1a2c:Atlas.zig:ae86d92e2af4b5ce7360855737833b80442d715dd0bdc1ad4c6a3eba6f8071e3;freetype-gl:85d7850744465ac1dcd00b202787d72a4a3a1f5d;rectangle-bin-pack:a40fcaf3871da57b0f6a080655b3387374840877",
       "name": "Ghostty texture atlas derived from freetype-gl with RectangleBinPack lineage",
       "notices": [
         "freetype-gl-BSD-2-Clause.txt",
@@ -1663,7 +1670,7 @@
       "version": "Unicode 6.0.0 / Kitty d63eeada73bacce2374c6b1f1523e0551dbbd5b6 / Ghostty d29073d999e88f8a35cd3c368f97f6a3bfa8a0fc"
     }
   ],
-  "ghosttyCommit": "860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b",
+  "ghosttyCommit": "58deb5fb92503433c9da25047f9e7932b0ef1a2c",
   "notices": {
     "RectangleBinPack-Public-Domain.txt": {
       "path": "ThirdPartyNotices/licenses/RectangleBinPack-Public-Domain.txt",
@@ -1837,5 +1844,5 @@
       "zigIdentity": "z2d-0.13.2-j5P_HkkVFAAtOSQPRTS7wbZLbYs7oETRn7nUKSUwDjM_"
     }
   },
-  "zigStoreSha256": "929f4de174372d90dcb2d15d99deadb67fc66b9c45891c5a8b35502dbf73f664"
+  "zigStoreSha256": "05618de797df12c2b943e792d0095b6c6424e0a4bde0735663718d8d3df5dae5"
 }

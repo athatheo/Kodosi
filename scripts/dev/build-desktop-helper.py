@@ -18,9 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 PIN = ROOT / "third_party/CuaDriver.lock"
 PATCH = ROOT / "third_party/CuaDriver.dispatch.patch"
 WORKER = ROOT / "libs/desktop/worker"
-SOURCE = WORKER / ".tools/cua"
+PINS = dict(line.split("=", 1) for line in PIN.read_text(encoding="utf-8").splitlines())
+SOURCE = WORKER / ".tools" / ("cua-" + PINS["commit"][:12])
 DRIVER = SOURCE / "libs/cua-driver/rust"
-STAGED = WORKER / ".tools/sdk"
+STAGED = WORKER / ".tools" / ("sdk-" + PINS["staged_sha256"][:12])
 REPOSITORY = "https://github.com/trycua/cua.git"
 
 
@@ -32,7 +33,8 @@ def git(folder: Path, *args: str) -> str:
 
 def digest(tree: Path) -> str:
     result = hashlib.sha256()
-    for name in sorted(path.relative_to(tree).as_posix() for path in tree.rglob("*") if not path.is_dir()):
+    files = (path for path in tree.rglob("*") if path.is_symlink() or not path.is_dir())
+    for name in sorted(path.relative_to(tree).as_posix() for path in files):
         path = tree / name
         if not path.is_file() or path.is_symlink():
             raise SystemExit(f"Unexpected SDK file: {name}")
@@ -42,16 +44,25 @@ def digest(tree: Path) -> str:
 
 
 def prepare() -> None:
-    pin = dict(line.split("=", 1) for line in PIN.read_text(encoding="utf-8").splitlines())
-    commit = pin["commit"]
+    commit = PINS["commit"]
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise SystemExit("CuaDriver.lock requires an exact source commit")
+    if not re.fullmatch("[0-9a-f]{64}", PINS["staged_sha256"]):
+        raise SystemExit("CuaDriver.lock requires a patched SDK digest")
+    # Cargo must build the verified copy even when an older SDK remains cached.
+    manifest = (WORKER / "Cargo.toml").read_text(encoding="utf-8")
+    roots = set(re.findall(r'path\s*=\s*"\.tools/([^/]+)/', manifest))
+    if roots != {STAGED.name}:
+        raise SystemExit(f"Use .tools/{STAGED.name} for the pinned Cua crates in {WORKER / 'Cargo.toml'}")
+    if SOURCE.is_symlink() or STAGED.is_symlink():
+        raise SystemExit("Cua source and SDK folders cannot be symbolic links")
     if not SOURCE.exists():
         with tempfile.TemporaryDirectory(prefix="fetch-", dir=SOURCE.parent) as temp:
             tree = Path(temp) / "source"
             tree.mkdir()
             git(tree, "init", "--quiet")
             git(tree, "config", "core.autocrlf", "false")
+            git(tree, "config", "core.eol", "lf")
             git(tree, "remote", "add", "origin", REPOSITORY)
             git(tree, "sparse-checkout", "set", "--cone", "libs/cua-driver")
             git(tree, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", commit)
@@ -59,24 +70,25 @@ def prepare() -> None:
             tree.rename(SOURCE)
     if git(SOURCE, "rev-parse", "HEAD") != commit or git(SOURCE, "status", "--porcelain", "--untracked-files=all"):
         raise SystemExit(f"Expected an unmodified Cua source checkout at {SOURCE} ({commit})")
-    if hashlib.sha256((DRIVER / "Cargo.lock").read_bytes()).hexdigest() != pin["cargo_lock_sha256"]:
+    if hashlib.sha256((DRIVER / "Cargo.lock").read_bytes()).hexdigest() != PINS["cargo_lock_sha256"]:
         raise SystemExit("Cua Driver's dependency lock does not match the pin")
     manifest = (DRIVER / "Cargo.toml").read_text(encoding="utf-8")
-    if f'version = "{pin["version"]}"' not in manifest:
+    if f'version = "{PINS["version"]}"' not in manifest:
         raise SystemExit("Cua Driver's version does not match the pin")
-    if hashlib.sha256(PATCH.read_bytes()).hexdigest() != pin["dispatch_sha256"]:
+    if hashlib.sha256(PATCH.read_bytes()).hexdigest() != PINS["dispatch_sha256"]:
         raise SystemExit("Unexpected desktop dispatch patch")
     if not STAGED.exists():
         with tempfile.TemporaryDirectory(prefix="stage-", dir=SOURCE.parent) as temp:
             staged = Path(temp) / "sdk"
             shutil.copytree(DRIVER, staged)
-            git(ROOT, "apply", "--unidiff-zero", f"--directory={staged.relative_to(ROOT).as_posix()}", str(PATCH))
+            git(ROOT, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply",
+                "--unidiff-zero", f"--directory={staged.relative_to(ROOT).as_posix()}", str(PATCH))
             actual = digest(staged)
-            if actual != pin["staged_sha256"]:
+            if actual != PINS["staged_sha256"]:
                 raise SystemExit(f"Unexpected patched SDK digest: {actual}")
             staged.rename(STAGED)
-    elif digest(STAGED) != pin["staged_sha256"]:
-        raise SystemExit(f"Expected the pinned SDK with only the reviewed dispatch checks in {STAGED}")
+    elif digest(STAGED) != PINS["staged_sha256"]:
+        raise SystemExit(f"Expected the reviewed Cua SDK in {STAGED}")
 
 
 def notices(folder: Path, target: str) -> None:
@@ -102,7 +114,7 @@ def main() -> None:
     args = parser.parse_args()
     if not args.prepare and not args.output_dir:
         parser.error("--output-dir is required for a build")
-    with file_lock(SOURCE.parent / ".lock"):
+    with file_lock(WORKER / ".tools/.lock"):
         prepare()
     if args.prepare:
         return

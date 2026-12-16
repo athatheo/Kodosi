@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "ghosttyCommit": "573c4a21e02311ae87844af26b6a7a179f82858e",
+  "ghosttyCommit": "58deb5fb92503433c9da25047f9e7932b0ef1a2c",
   "zig": {
     "version": "0.17.1",
     "target": "x86_64-linux",
@@ -8,12 +8,12 @@
   },
   "artifacts": {
     "static": "Vendor/GhosttyVt/linux-x86_64/lib/libghostty-vt.a",
-    "shared": "Vendor/GhosttyVt/linux-x86_64/lib/libghostty-vt.so.1.0.2"
+    "shared": "Vendor/GhosttyVt/linux-x86_64/lib/libghostty-vt.so.1.1.0"
   },
   "components": [
     {
       "id": "ghostty",
-      "identity": "commit 573c4a21e02311ae87844af26b6a7a179f82858e",
+      "identity": "commit 58deb5fb92503433c9da25047f9e7932b0ef1a2c",
       "spdx": "MIT",
       "notices": ["LICENSE-GHOSTTY"]
     },
@@ -87,6 +87,7 @@
     {"name": "per_target.o", "owners": ["highway"]},
     {"name": "simdutf.o", "owners": ["simdutf"]},
     {"name": "targets.o", "owners": ["highway"]},
+    {"name": "utf8_count.o", "owners": ["ghostty", "simdutf"]},
     {"name": "vt.o", "owners": ["ghostty", "highway", "simdutf"]},
     {"name": "wuffs-v0.4.o", "owners": ["wuffs"]}
   ]

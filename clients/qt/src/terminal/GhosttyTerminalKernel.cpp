@@ -1,4 +1,5 @@
 #include "terminal/GhosttyTerminalKernel.hpp"
+#include "terminal/GhosttyHandle.hpp"
 #include "terminal/TerminalImages.hpp"
 
 #include <ghostty/vt.h>
@@ -45,178 +46,44 @@ bool isTextMime(const QByteArrayView mime)
         || mime == "TEXT" || mime == "STRING";
 }
 
-class TerminalHandle final {
-public:
-    TerminalHandle() = default;
-    ~TerminalHandle()
-    {
-        ghostty_terminal_free(value);
+std::expected<QByteArray, GhosttyTerminalKernel::Failure> encodeInput(
+    const QString& operation,
+    const std::size_t limit,
+    auto encode,
+    auto... args)
+{
+    std::array<std::uint8_t, 64> buffer;
+    std::size_t written = 0;
+    auto result = encode(args..., buffer.data(), buffer.size(), &written);
+    if (result == GHOSTTY_SUCCESS && written <= buffer.size() && written <= limit) {
+        return QByteArray(reinterpret_cast<const char*>(buffer.data()), static_cast<qsizetype>(written));
+    }
+    if (result != GHOSTTY_OUT_OF_SPACE || written > limit || !std::in_range<qsizetype>(written)) {
+        return std::unexpected(ghosttyFailure(operation, result));
     }
 
-    TerminalHandle(const TerminalHandle&) = delete;
-    TerminalHandle& operator=(const TerminalHandle&) = delete;
-
-    GhosttyTerminal value = nullptr;
-};
-
-class SnapshotDecoderHandle final {
-public:
-    SnapshotDecoderHandle() = default;
-    ~SnapshotDecoderHandle()
-    {
-        ghostty_snapshot_decoder_free(value);
+    const auto required = written;
+    QByteArray encoded(static_cast<qsizetype>(required), Qt::Uninitialized);
+    result = encode(args..., reinterpret_cast<std::uint8_t*>(encoded.data()), required, &written);
+    if (result != GHOSTTY_SUCCESS || written > required) {
+        return std::unexpected(ghosttyFailure(operation, result));
     }
+    encoded.resize(static_cast<qsizetype>(written));
+    return encoded;
+}
 
-    SnapshotDecoderHandle(const SnapshotDecoderHandle&) = delete;
-    SnapshotDecoderHandle& operator=(const SnapshotDecoderHandle&) = delete;
-
-    GhosttySnapshotDecoder value = nullptr;
-};
-
-class RenderStateHandle final {
-public:
-    RenderStateHandle() = default;
-    ~RenderStateHandle()
-    {
-        ghostty_render_state_free(value);
-    }
-
-    RenderStateHandle(const RenderStateHandle&) = delete;
-    RenderStateHandle& operator=(const RenderStateHandle&) = delete;
-
-    GhosttyRenderState value = nullptr;
-};
-
-class KeyEncoderHandle final {
-public:
-    KeyEncoderHandle() = default;
-    ~KeyEncoderHandle()
-    {
-        ghostty_key_encoder_free(value);
-    }
-
-    KeyEncoderHandle(const KeyEncoderHandle&) = delete;
-    KeyEncoderHandle& operator=(const KeyEncoderHandle&) = delete;
-
-    GhosttyKeyEncoder value = nullptr;
-};
-
-class KeyEventHandle final {
-public:
-    KeyEventHandle() = default;
-    ~KeyEventHandle()
-    {
-        ghostty_key_event_free(value);
-    }
-
-    KeyEventHandle(const KeyEventHandle&) = delete;
-    KeyEventHandle& operator=(const KeyEventHandle&) = delete;
-
-    GhosttyKeyEvent value = nullptr;
-};
-
-class FormatterHandle final {
-public:
-    FormatterHandle() = default;
-    ~FormatterHandle()
-    {
-        ghostty_formatter_free(value);
-    }
-
-    FormatterHandle(const FormatterHandle&) = delete;
-    FormatterHandle& operator=(const FormatterHandle&) = delete;
-
-    GhosttyFormatter value = nullptr;
-};
-
-class MouseEncoderHandle final {
-public:
-    MouseEncoderHandle() = default;
-    ~MouseEncoderHandle()
-    {
-        ghostty_mouse_encoder_free(value);
-    }
-
-    MouseEncoderHandle(const MouseEncoderHandle&) = delete;
-    MouseEncoderHandle& operator=(const MouseEncoderHandle&) = delete;
-
-    GhosttyMouseEncoder value = nullptr;
-};
-
-class MouseEventHandle final {
-public:
-    MouseEventHandle() = default;
-    ~MouseEventHandle()
-    {
-        ghostty_mouse_event_free(value);
-    }
-
-    MouseEventHandle(const MouseEventHandle&) = delete;
-    MouseEventHandle& operator=(const MouseEventHandle&) = delete;
-
-    GhosttyMouseEvent value = nullptr;
-};
-
-class SelectionGestureEventHandle final {
-public:
-    SelectionGestureEventHandle() = default;
-    ~SelectionGestureEventHandle()
-    {
-        ghostty_selection_gesture_event_free(value);
-    }
-
-    SelectionGestureEventHandle(const SelectionGestureEventHandle&) = delete;
-    SelectionGestureEventHandle& operator=(const SelectionGestureEventHandle&) = delete;
-
-    GhosttySelectionGestureEvent value = nullptr;
-};
-
-class TrackedGridRefHandle final {
-public:
-    TrackedGridRefHandle() = default;
-    ~TrackedGridRefHandle()
-    {
-        ghostty_tracked_grid_ref_free(value);
-    }
-
-    TrackedGridRefHandle(const TrackedGridRefHandle&) = delete;
-    TrackedGridRefHandle& operator=(const TrackedGridRefHandle&) = delete;
-
-    void reset(GhosttyTrackedGridRef next = nullptr)
-    {
-        ghostty_tracked_grid_ref_free(std::exchange(value, next));
-    }
-
-    GhosttyTrackedGridRef value = nullptr;
-};
-
-class RowIteratorHandle final {
-public:
-    RowIteratorHandle() = default;
-    ~RowIteratorHandle()
-    {
-        ghostty_render_state_row_iterator_free(value);
-    }
-
-    RowIteratorHandle(const RowIteratorHandle&) = delete;
-    RowIteratorHandle& operator=(const RowIteratorHandle&) = delete;
-
-    GhosttyRenderStateRowIterator value = nullptr;
-};
-
-class RowCellsHandle final {
-public:
-    RowCellsHandle() = default;
-    ~RowCellsHandle()
-    {
-        ghostty_render_state_row_cells_free(value);
-    }
-
-    RowCellsHandle(const RowCellsHandle&) = delete;
-    RowCellsHandle& operator=(const RowCellsHandle&) = delete;
-
-    GhosttyRenderStateRowCells value = nullptr;
-};
+using TerminalHandle = GhosttyHandle<GhosttyTerminal, ghostty_terminal_free>;
+using SnapshotDecoderHandle = GhosttyHandle<GhosttySnapshotDecoder, ghostty_snapshot_decoder_free>;
+using RenderStateHandle = GhosttyHandle<GhosttyRenderState, ghostty_render_state_free>;
+using KeyEncoderHandle = GhosttyHandle<GhosttyKeyEncoder, ghostty_key_encoder_free>;
+using KeyEventHandle = GhosttyHandle<GhosttyKeyEvent, ghostty_key_event_free>;
+using FormatterHandle = GhosttyHandle<GhosttyFormatter, ghostty_formatter_free>;
+using MouseEncoderHandle = GhosttyHandle<GhosttyMouseEncoder, ghostty_mouse_encoder_free>;
+using MouseEventHandle = GhosttyHandle<GhosttyMouseEvent, ghostty_mouse_event_free>;
+using SelectionGestureEventHandle = GhosttyHandle<GhosttySelectionGestureEvent, ghostty_selection_gesture_event_free>;
+using TrackedGridRefHandle = GhosttyHandle<GhosttyTrackedGridRef, ghostty_tracked_grid_ref_free>;
+using RowIteratorHandle = GhosttyHandle<GhosttyRenderStateRowIterator, ghostty_render_state_row_iterator_free>;
+using RowCellsHandle = GhosttyHandle<GhosttyRenderStateRowCells, ghostty_render_state_row_cells_free>;
 
 using FrameResult = GhosttyTerminalKernel::Result;
 
@@ -421,6 +288,7 @@ struct CapturedView {
     QVector<TerminalImagePlacement> images;
     std::optional<std::chrono::steady_clock::time_point> imageAnimationDue;
     bool mouseTracking = false;
+    bool mouseShiftCapture = false;
     std::optional<Qt::CursorShape> programPointer;
 };
 
@@ -519,34 +387,32 @@ ViewCapture captureView(
         return std::unexpected(ghosttyFailure(QStringLiteral("render-state update"), update));
     }
     GhosttyTerminalScrollbar scrollbar {};
-    auto result = ghostty_terminal_get(
-        terminal,
-        GHOSTTY_TERMINAL_DATA_SCROLLBAR,
-        &scrollbar);
-    if (result != GHOSTTY_SUCCESS) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("terminal scrollbar"), result));
-    }
     bool mouseTracking = false;
-    result = ghostty_terminal_get(
-        terminal,
-        GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING,
-        &mouseTracking);
-    if (result != GHOSTTY_SUCCESS) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("terminal mouse tracking"), result));
-    }
     GhosttyMouseShape mouseShape = GHOSTTY_MOUSE_SHAPE_TEXT;
-    result = ghostty_terminal_get(
-        terminal,
+    const GhosttyTerminalData keys[] {
+        GHOSTTY_TERMINAL_DATA_SCROLLBAR,
+        GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING,
         GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE,
-        &mouseShape);
+    };
+    void* values[] {&scrollbar, &mouseTracking, &mouseShape};
+    const auto result = ghostty_terminal_get_multi(terminal, std::size(keys), keys, values, nullptr);
     if (result != GHOSTTY_SUCCESS) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("terminal mouse shape"), result));
+        return std::unexpected(ghosttyFailure(QStringLiteral("terminal view metadata"), result));
+    }
+    bool mouseShiftCapture = false;
+    if (mouseTracking) {
+        const auto capture = ghostty_terminal_get(
+            terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHIFT_CAPTURE, &mouseShiftCapture);
+        if (capture != GHOSTTY_SUCCESS && capture != GHOSTTY_NO_VALUE) {
+            return std::unexpected(ghosttyFailure(QStringLiteral("terminal shift capture"), capture));
+        }
     }
     return CapturedView {
         scrollbar,
         images.capture(terminal, renderState),
         std::nullopt,
         mouseTracking,
+        mouseShiftCapture,
         programPointer(mouseShape),
     };
 }
@@ -615,31 +481,34 @@ FrameResult buildFrame(
     frame->images = view.images;
     frame->imageAnimationDue = view.imageAnimationDue;
     frame->mouseTracking = view.mouseTracking;
+    frame->mouseShiftCapture = view.mouseShiftCapture;
     frame->programPointer = view.programPointer;
     frame->cells.reserve(static_cast<qsizetype>(cellCount));
     frame->wrappedRows.reserve(rows);
 
     RowIteratorHandle rowsIterator;
-    auto result = ghostty_render_state_row_iterator_new(nullptr, &rowsIterator.value);
+    auto result = ghostty_render_state_row_iterator_new(nullptr, std::out_ptr(rowsIterator));
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("row iterator creation"), result));
     }
+    auto* iterator = rowsIterator.get();
     result = ghostty_render_state_get(
         renderState,
         GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
-        &rowsIterator.value);
+        &iterator);
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("row iterator binding"), result));
     }
 
     RowCellsHandle rowCells;
-    result = ghostty_render_state_row_cells_new(nullptr, &rowCells.value);
+    result = ghostty_render_state_row_cells_new(nullptr, std::out_ptr(rowCells));
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("cell iterator creation"), result));
     }
 
+    auto* cells = rowCells.get();
     std::uint16_t row = 0;
-    while (ghostty_render_state_row_iterator_next(rowsIterator.value)) {
+    while (ghostty_render_state_row_iterator_next(iterator)) {
         if (row >= rows) {
             return std::unexpected(GhosttyTerminalKernel::Failure {
                 GhosttyTerminalKernel::Failure::Code::GhosttyRejected,
@@ -650,7 +519,7 @@ FrameResult buildFrame(
         GhosttyRenderStateRowSelection selection =
             GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
         const auto selectionResult = ghostty_render_state_row_get(
-            rowsIterator.value,
+            iterator,
             GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION,
             &selection);
         if (selectionResult != GHOSTTY_SUCCESS && selectionResult != GHOSTTY_NO_VALUE) {
@@ -661,7 +530,7 @@ FrameResult buildFrame(
         GhosttyRow rawRow = 0;
         bool wrapped = false;
         result = ghostty_render_state_row_get(
-            rowsIterator.value,
+            iterator,
             GHOSTTY_RENDER_STATE_ROW_DATA_RAW,
             &rawRow);
         if (result == GHOSTTY_SUCCESS) {
@@ -673,15 +542,15 @@ FrameResult buildFrame(
         frame->wrappedRows.push_back(wrapped);
 
         result = ghostty_render_state_row_get(
-            rowsIterator.value,
+            iterator,
             GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
-            &rowCells.value);
+            &cells);
         if (result != GHOSTTY_SUCCESS) {
             return std::unexpected(ghosttyFailure(QStringLiteral("row cells"), result));
         }
 
         std::uint16_t column = 0;
-        while (ghostty_render_state_row_cells_next(rowCells.value)) {
+        while (ghostty_render_state_row_cells_next(cells)) {
             if (column >= columns) {
                 return std::unexpected(GhosttyTerminalKernel::Failure {
                     GhosttyTerminalKernel::Failure::Code::GhosttyRejected,
@@ -689,14 +558,14 @@ FrameResult buildFrame(
                 });
             }
 
-            auto grapheme = readGrapheme(rowCells.value);
+            auto grapheme = readGrapheme(cells);
             if (!grapheme) {
                 return std::unexpected(grapheme.error());
             }
 
             GhosttyStyle style {};
             result = ghostty_render_state_row_cells_get(
-                rowCells.value,
+                cells,
                 GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE,
                 &style);
             if (result != GHOSTTY_SUCCESS) {
@@ -705,7 +574,7 @@ FrameResult buildFrame(
 
             GhosttyColorRgb foreground {};
             const auto foregroundResult = ghostty_render_state_row_cells_get(
-                rowCells.value,
+                cells,
                 GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_FG_COLOR,
                 &foreground);
             if (foregroundResult != GHOSTTY_SUCCESS && foregroundResult != GHOSTTY_NO_VALUE) {
@@ -715,7 +584,7 @@ FrameResult buildFrame(
 
             GhosttyColorRgb background {};
             const auto backgroundResult = ghostty_render_state_row_cells_get(
-                rowCells.value,
+                cells,
                 GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR,
                 &background);
             if (backgroundResult != GHOSTTY_SUCCESS && backgroundResult != GHOSTTY_NO_VALUE) {
@@ -725,7 +594,7 @@ FrameResult buildFrame(
 
             GhosttyCell rawCell = 0;
             result = ghostty_render_state_row_cells_get(
-                rowCells.value,
+                cells,
                 GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW,
                 &rawCell);
             if (result != GHOSTTY_SUCCESS) {
@@ -1036,14 +905,14 @@ public:
             return;
         }
         impl.renderHeldSince = std::chrono::steady_clock::now();
-        impl.heldView = captureView(terminal, impl.renderState.value, impl.images);
+        impl.heldView = captureView(terminal, impl.renderState.get(), impl.images);
     }
 
     FrameResult captureFrame()
     {
         auto frame = extractFrame(
-            terminal.value,
-            renderState.value,
+            terminal.get(),
+            renderState.get(),
             images,
             nextSequence,
             viewportRevision,
@@ -1064,7 +933,7 @@ public:
             return std::unexpected(outputHeldView->error());
         }
         auto frame = buildFrame(
-            renderState.value,
+            renderState.get(),
             **outputHeldView,
             nextSequence,
             viewportRevision,
@@ -1104,17 +973,17 @@ public:
     {
         GhosttyTerminalScrollbar before {};
         auto result = ghostty_terminal_get(
-            terminal.value,
+            terminal.get(),
             GHOSTTY_TERMINAL_DATA_SCROLLBAR,
             &before);
         if (result != GHOSTTY_SUCCESS) {
             failed = true;
             return std::unexpected(ghosttyFailure(QStringLiteral("terminal scrollbar"), result));
         }
-        ghostty_terminal_scroll_viewport(terminal.value, move);
+        ghostty_terminal_scroll_viewport(terminal.get(), move);
         GhosttyTerminalScrollbar after {};
         result = ghostty_terminal_get(
-            terminal.value,
+            terminal.get(),
             GHOSTTY_TERMINAL_DATA_SCROLLBAR,
             &after);
         if (result != GHOSTTY_SUCCESS) {
@@ -1152,7 +1021,7 @@ public:
             .value = false,
         };
         return ghostty_terminal_set(
-            terminal.value,
+            terminal.get(),
             GHOSTTY_TERMINAL_OPT_MODE,
             &synchronizedOutput);
     }
@@ -1170,7 +1039,7 @@ public:
         point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
         point.value.coordinate = {pointer.column, pointer.row};
         GhosttyGridRef ref {};
-        if (ghostty_terminal_grid_ref(terminal.value, point, &ref) != GHOSTTY_SUCCESS) {
+        if (ghostty_terminal_grid_ref(terminal.get(), point, &ref) != GHOSTTY_SUCCESS) {
             return std::nullopt;
         }
         return ref;
@@ -1181,21 +1050,21 @@ public:
         GhosttyPoint point {};
         point.tag = GHOSTTY_POINT_TAG_SCREEN;
         auto result = ghostty_terminal_point_from_grid_ref(
-            terminal.value, &ref, GHOSTTY_POINT_TAG_SCREEN, &point.value.coordinate);
+            terminal.get(), &ref, GHOSTTY_POINT_TAG_SCREEN, &point.value.coordinate);
         if (result != GHOSTTY_SUCCESS) {
             return result;
         }
-        if (handle.value != nullptr) {
-            return ghostty_tracked_grid_ref_set(handle.value, terminal.value, point);
+        if (handle != nullptr) {
+            return ghostty_tracked_grid_ref_set(handle.get(), terminal.get(), point);
         }
-        return ghostty_terminal_grid_ref_track(terminal.value, point, &handle.value);
+        return ghostty_terminal_grid_ref_track(terminal.get(), point, std::out_ptr(handle));
     }
 
     GhosttyResult installSelection(const GhosttySelection* selection)
     {
         if (selection == nullptr) {
             forgetSelection();
-            return ghostty_terminal_set(terminal.value, GHOSTTY_TERMINAL_OPT_SELECTION, nullptr);
+            return ghostty_terminal_set(terminal.get(), GHOSTTY_TERMINAL_OPT_SELECTION, nullptr);
         }
         auto result = track(selectionAnchor, selection->start);
         if (result == GHOSTTY_SUCCESS) {
@@ -1218,8 +1087,8 @@ public:
             std::pair {&releaseEvent, GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE},
         };
         for (const auto& [event, type] : events) {
-            if (result == GHOSTTY_SUCCESS && event->value == nullptr) {
-                result = ghostty_selection_gesture_event_new(nullptr, &event->value, type);
+            if (result == GHOSTTY_SUCCESS && !*event) {
+                result = ghostty_selection_gesture_event_new(nullptr, std::out_ptr(*event), type);
             }
         }
         return result;
@@ -1227,7 +1096,7 @@ public:
 
     void resetGesture()
     {
-        ghostty_selection_gesture_reset(gesture, terminal.value);
+        ghostty_selection_gesture_reset(gesture, terminal.get());
         pressing = false;
     }
 
@@ -1273,7 +1142,7 @@ public:
     Result applyGesture(const GhosttySelectionGestureEvent event)
     {
         GhosttySelection selection {};
-        auto result = ghostty_selection_gesture_event(gesture, terminal.value, event, &selection);
+        auto result = ghostty_selection_gesture_event(gesture, terminal.get(), event, &selection);
         if (result == GHOSTTY_SUCCESS) {
             result = installSelection(&selection);
         } else if (result == GHOSTTY_NO_VALUE) {
@@ -1294,21 +1163,21 @@ public:
 
     GhosttyResult refreshSelection()
     {
-        if (selectionAnchor.value == nullptr || selectionEndpoint.value == nullptr) {
+        if (selectionAnchor == nullptr || selectionEndpoint == nullptr) {
             return GHOSTTY_SUCCESS;
         }
         GhosttySelection selection {};
         auto result = ghostty_tracked_grid_ref_snapshot(
-            selectionAnchor.value,
+            selectionAnchor.get(),
             &selection.start);
         if (result == GHOSTTY_SUCCESS) {
             result = ghostty_tracked_grid_ref_snapshot(
-                selectionEndpoint.value,
+                selectionEndpoint.get(),
                 &selection.end);
         }
         if (result == GHOSTTY_NO_VALUE) {
             const auto clearResult = ghostty_terminal_set(
-                terminal.value,
+                terminal.get(),
                 GHOSTTY_TERMINAL_OPT_SELECTION,
                 nullptr);
             forgetSelection();
@@ -1319,14 +1188,14 @@ public:
         }
         selection.rectangle = selectionRectangular;
         return ghostty_terminal_set(
-            terminal.value,
+            terminal.get(),
             GHOSTTY_TERMINAL_OPT_SELECTION,
             &selection);
     }
 
     ~Impl()
     {
-        ghostty_selection_gesture_free(gesture, terminal.value);
+        ghostty_selection_gesture_free(gesture, terminal.get());
     }
 
     mutable std::mutex mutex;
@@ -1393,16 +1262,16 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::installCheckpoint(
     const auto snapshotSize = static_cast<std::size_t>(checkpoint.snapshot.size());
     auto result = ghostty_snapshot_decoder_new_buf(
         nullptr,
-        &decoder.value,
+        std::out_ptr(decoder),
         reinterpret_cast<const std::uint8_t*>(checkpoint.snapshot.constData()),
         snapshotSize);
-    if (result != GHOSTTY_SUCCESS || decoder.value == nullptr) {
+    if (result != GHOSTTY_SUCCESS || decoder == nullptr) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("snapshot decoder creation"), result));
     }
     const bool compressHistory = true;
     result = ghostty_snapshot_decoder_set(
-        decoder.value,
+        decoder.get(),
         GHOSTTY_SNAPSHOT_DECODER_OPT_COMPRESS_HISTORY,
         &compressHistory);
     if (result != GHOSTTY_SUCCESS) {
@@ -1411,23 +1280,23 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::installCheckpoint(
     }
     const std::uint64_t imageStorageLimit = KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES;
     result = ghostty_snapshot_decoder_set(
-        decoder.value,
+        decoder.get(),
         GHOSTTY_SNAPSHOT_DECODER_OPT_KITTY_IMAGE_STORAGE_LIMIT,
         &imageStorageLimit);
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("snapshot image storage"), result));
     }
-    result = ghostty_snapshot_decoder_ready(decoder.value, &candidateTerminal.value);
-    if (result != GHOSTTY_SUCCESS || candidateTerminal.value == nullptr) {
+    result = ghostty_snapshot_decoder_ready(decoder.get(), std::out_ptr(candidateTerminal));
+    if (result != GHOSTTY_SUCCESS || candidateTerminal == nullptr) {
         return std::unexpected(ghosttyFailure(QStringLiteral("snapshot restore"), result));
     }
-    result = restoreSnapshotHistory(decoder.value, snapshotSize);
+    result = restoreSnapshotHistory(decoder.get(), snapshotSize);
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("snapshot history restore"), result));
     }
     result = ghostty_terminal_set(
-        candidateTerminal.value,
+        candidateTerminal.get(),
         GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
         &imageStorageLimit);
     if (result != GHOSTTY_SUCCESS) {
@@ -1436,43 +1305,43 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::installCheckpoint(
     }
     const bool glyphProtocolEnabled = false;
     result = ghostty_terminal_set(
-        candidateTerminal.value,
+        candidateTerminal.get(),
         GHOSTTY_TERMINAL_OPT_GLYPH_PROTOCOL,
         &glyphProtocolEnabled);
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("disable Glyph Protocol"), result));
     }
-    result = m_impl->installCallbacks(candidateTerminal.value);
+    result = m_impl->installCallbacks(candidateTerminal.get());
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("terminal callbacks"), result));
     }
 
     const bool resizePullsScrollback = !checkpoint.console;
     result = ghostty_terminal_set(
-        candidateTerminal.value,
+        candidateTerminal.get(),
         GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK,
         &resizePullsScrollback);
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("console resize rule"), result));
     }
-    if (auto configured = applySettings(candidateTerminal.value, m_impl->settings);
+    if (auto configured = applySettings(candidateTerminal.get(), m_impl->settings);
         !configured) {
         return std::unexpected(std::move(configured.error()));
     }
 
     RenderStateHandle candidateRenderState;
-    result = ghostty_render_state_new(nullptr, &candidateRenderState.value);
-    if (result != GHOSTTY_SUCCESS || candidateRenderState.value == nullptr) {
+    result = ghostty_render_state_new(nullptr, std::out_ptr(candidateRenderState));
+    if (result != GHOSTTY_SUCCESS || candidateRenderState == nullptr) {
         return std::unexpected(ghosttyFailure(QStringLiteral("render-state creation"), result));
     }
     const auto viewportRevision = m_impl->viewportRevision + 1;
     const auto displayRevision = m_impl->displayRevision + 1;
     TerminalImages candidateImages;
     auto candidateFrame = extractFrame(
-        candidateTerminal.value,
-        candidateRenderState.value,
+        candidateTerminal.get(),
+        candidateRenderState.get(),
         candidateImages,
         checkpoint.nextSequence,
         viewportRevision,
@@ -1488,23 +1357,23 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::installCheckpoint(
         });
     }
     KeyEncoderHandle candidateKeyEncoder;
-    result = ghostty_key_encoder_new(nullptr, &candidateKeyEncoder.value);
-    if (result != GHOSTTY_SUCCESS || candidateKeyEncoder.value == nullptr) {
+    result = ghostty_key_encoder_new(nullptr, std::out_ptr(candidateKeyEncoder));
+    if (result != GHOSTTY_SUCCESS || candidateKeyEncoder == nullptr) {
         return std::unexpected(ghosttyFailure(QStringLiteral("key encoder creation"), result));
     }
     MouseEncoderHandle candidateMouseEncoder;
-    result = ghostty_mouse_encoder_new(nullptr, &candidateMouseEncoder.value);
-    if (result != GHOSTTY_SUCCESS || candidateMouseEncoder.value == nullptr) {
+    result = ghostty_mouse_encoder_new(nullptr, std::out_ptr(candidateMouseEncoder));
+    if (result != GHOSTTY_SUCCESS || candidateMouseEncoder == nullptr) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("mouse encoder creation"), result));
     }
 
     m_impl->resetGesture();
-    std::swap(m_impl->terminal.value, candidateTerminal.value);
-    std::swap(m_impl->renderState.value, candidateRenderState.value);
+    m_impl->terminal.swap(candidateTerminal);
+    m_impl->renderState.swap(candidateRenderState);
     std::swap(m_impl->images, candidateImages);
-    std::swap(m_impl->keyEncoder.value, candidateKeyEncoder.value);
-    std::swap(m_impl->mouseEncoder.value, candidateMouseEncoder.value);
+    m_impl->keyEncoder.swap(candidateKeyEncoder);
+    m_impl->mouseEncoder.swap(candidateMouseEncoder);
     m_impl->forgetSelection();
     m_impl->subscription = checkpoint.subscription;
     m_impl->nextSequence = checkpoint.nextSequence;
@@ -1552,12 +1421,12 @@ std::expected<bool, GhosttyTerminalKernel::Failure> GhosttyTerminalKernel::write
     }
 
     ghostty_terminal_vt_write(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         reinterpret_cast<const std::uint8_t*>(data.bytes.constData()),
         static_cast<std::size_t>(data.bytes.size()));
     bool processingFailed = false;
     const auto status = ghostty_terminal_get(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         GHOSTTY_TERMINAL_DATA_VT_PROCESSING_ERROR,
         &processingFailed);
     if (status != GHOSTTY_SUCCESS || processingFailed) {
@@ -1669,7 +1538,7 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::applyResize(
 
     m_impl->resetGesture();
     const auto result = ghostty_terminal_resize(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         columns,
         rows,
         cellWidth,
@@ -1720,21 +1589,24 @@ GhosttyTerminalKernel::encodeKey(
         });
     }
 
-    ghostty_key_encoder_set_from_terminal(
-        m_impl->keyEncoder.value,
-        m_impl->terminal.value);
+    auto result = ghostty_key_encoder_set_from_terminal(
+        m_impl->keyEncoder.get(),
+        m_impl->terminal.get());
+    if (result != GHOSTTY_SUCCESS) {
+        return std::unexpected(ghosttyFailure(QStringLiteral("key encoder configuration"), result));
+    }
     KeyEventHandle event;
-    auto result = ghostty_key_event_new(nullptr, &event.value);
-    if (result != GHOSTTY_SUCCESS || event.value == nullptr) {
+    result = ghostty_key_event_new(nullptr, std::out_ptr(event));
+    if (result != GHOSTTY_SUCCESS || event == nullptr) {
         return std::unexpected(ghosttyFailure(QStringLiteral("key event creation"), result));
     }
-    ghostty_key_event_set_action(event.value, ghosttyAction(keyEvent.action));
-    ghostty_key_event_set_key(event.value, *rawKey);
-    ghostty_key_event_set_mods(event.value, ghosttyModifiers(keyEvent.modifiers));
+    ghostty_key_event_set_action(event.get(), ghosttyAction(keyEvent.action));
+    ghostty_key_event_set_key(event.get(), *rawKey);
+    ghostty_key_event_set_mods(event.get(), ghosttyModifiers(keyEvent.modifiers));
     const auto utf8 = keyEvent.text.toUtf8();
     if (!utf8.isEmpty()) {
         ghostty_key_event_set_utf8(
-            event.value,
+            event.get(),
             {
                 .ptr = reinterpret_cast<const std::uint8_t*>(utf8.constData()),
                 .len = static_cast<std::size_t>(utf8.size()),
@@ -1742,39 +1614,16 @@ GhosttyTerminalKernel::encodeKey(
     }
     if (keyEvent.unshiftedCodepoint != 0) {
         ghostty_key_event_set_unshifted_codepoint(
-            event.value,
+            event.get(),
             keyEvent.unshiftedCodepoint);
     }
 
-    std::size_t required = 0;
-    result = ghostty_key_encoder_encode(
-        m_impl->keyEncoder.value,
-        event.value,
-        nullptr,
-        0,
-        &required);
-    if (result == GHOSTTY_SUCCESS && required == 0) {
-        return QByteArray {};
-    }
-    if (result != GHOSTTY_OUT_OF_SPACE || required > maximumGraphemeBytes) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("key encoding size"), result));
-    }
-    if (required == 0) {
-        return QByteArray {};
-    }
-    QByteArray encoded(static_cast<qsizetype>(required), Qt::Uninitialized);
-    std::size_t written = 0;
-    result = ghostty_key_encoder_encode(
-        m_impl->keyEncoder.value,
-        event.value,
-        reinterpret_cast<std::uint8_t*>(encoded.data()),
-        static_cast<std::size_t>(encoded.size()),
-        &written);
-    if (result != GHOSTTY_SUCCESS || written > static_cast<std::size_t>(encoded.size())) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("key encoding"), result));
-    }
-    encoded.resize(static_cast<qsizetype>(written));
-    return encoded;
+    return encodeInput(
+        QStringLiteral("key encoding"),
+        maximumGraphemeBytes,
+        ghostty_key_encoder_encode,
+        m_impl->keyEncoder.get(),
+        event.get());
 }
 
 std::expected<QByteArray, GhosttyTerminalKernel::Failure>
@@ -1804,7 +1653,7 @@ GhosttyTerminalKernel::encodePaste(
         .value = false,
     };
     auto result = ghostty_terminal_get(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         GHOSTTY_TERMINAL_DATA_MODE,
         &bracketed);
     if (result != GHOSTTY_SUCCESS) {
@@ -1812,34 +1661,13 @@ GhosttyTerminalKernel::encodePaste(
             ghosttyFailure(QStringLiteral("bracketed paste mode"), result));
     }
 
-    std::size_t required = 0;
-    result = ghostty_paste_encode(
+    return encodeInput(
+        QStringLiteral("paste encoding"),
+        KODOSI_MAX_FRAME_BYTES,
+        ghostty_paste_encode,
         text.data(),
         static_cast<std::size_t>(text.size()),
-        bracketed.value,
-        nullptr,
-        0,
-        &required);
-    if (result != GHOSTTY_OUT_OF_SPACE
-        || required > static_cast<std::size_t>(KODOSI_MAX_FRAME_BYTES)
-        || required > static_cast<std::size_t>(std::numeric_limits<qsizetype>::max())) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("paste encoding size"), result));
-    }
-    QByteArray encoded(static_cast<qsizetype>(required), Qt::Uninitialized);
-    std::size_t written = 0;
-    result = ghostty_paste_encode(
-        text.data(),
-        static_cast<std::size_t>(text.size()),
-        bracketed.value,
-        reinterpret_cast<std::uint8_t*>(encoded.data()),
-        static_cast<std::size_t>(encoded.size()),
-        &written);
-    if (result != GHOSTTY_SUCCESS
-        || written > static_cast<std::size_t>(encoded.size())) {
-        return std::unexpected(ghosttyFailure(QStringLiteral("paste encoding"), result));
-    }
-    encoded.resize(static_cast<qsizetype>(written));
-    return encoded;
+        bracketed.value);
 }
 
 std::expected<QByteArray, GhosttyTerminalKernel::Failure>
@@ -1860,7 +1688,7 @@ GhosttyTerminalKernel::encodeMouse(
             QStringLiteral("Terminal mouse input belongs to a stale subscription."),
         });
     }
-    if (m_impl->mouseEncoder.value == nullptr
+    if (m_impl->mouseEncoder == nullptr
         || mouseEvent.screenWidth == 0 || mouseEvent.screenHeight == 0
         || mouseEvent.cellWidth == 0 || mouseEvent.cellHeight == 0) {
         return std::unexpected(Failure {
@@ -1869,9 +1697,12 @@ GhosttyTerminalKernel::encodeMouse(
         });
     }
 
-    ghostty_mouse_encoder_set_from_terminal(
-        m_impl->mouseEncoder.value,
-        m_impl->terminal.value);
+    auto result = ghostty_mouse_encoder_set_from_terminal(
+        m_impl->mouseEncoder.get(),
+        m_impl->terminal.get());
+    if (result != GHOSTTY_SUCCESS) {
+        return std::unexpected(ghosttyFailure(QStringLiteral("mouse encoder configuration"), result));
+    }
     const GhosttyMouseEncoderSize size {
         .size = sizeof(GhosttyMouseEncoderSize),
         .screen_width = mouseEvent.screenWidth,
@@ -1884,75 +1715,49 @@ GhosttyTerminalKernel::encodeMouse(
         .padding_left = 0,
     };
     ghostty_mouse_encoder_set(
-        m_impl->mouseEncoder.value,
+        m_impl->mouseEncoder.get(),
         GHOSTTY_MOUSE_ENCODER_OPT_SIZE,
         &size);
     ghostty_mouse_encoder_set(
-        m_impl->mouseEncoder.value,
+        m_impl->mouseEncoder.get(),
         GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED,
         &mouseEvent.anyButtonPressed);
     const bool trackLastCell = true;
     ghostty_mouse_encoder_set(
-        m_impl->mouseEncoder.value,
+        m_impl->mouseEncoder.get(),
         GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL,
         &trackLastCell);
 
     MouseEventHandle event;
-    auto result = ghostty_mouse_event_new(nullptr, &event.value);
-    if (result != GHOSTTY_SUCCESS || event.value == nullptr) {
+    result = ghostty_mouse_event_new(nullptr, std::out_ptr(event));
+    if (result != GHOSTTY_SUCCESS || event == nullptr) {
         return std::unexpected(
             ghosttyFailure(QStringLiteral("mouse event creation"), result));
     }
     ghostty_mouse_event_set_action(
-        event.value,
+        event.get(),
         ghosttyMouseAction(mouseEvent.action));
     if (const auto button = ghosttyMouseButton(mouseEvent.button)) {
-        ghostty_mouse_event_set_button(event.value, *button);
+        ghostty_mouse_event_set_button(event.get(), *button);
     } else {
-        ghostty_mouse_event_clear_button(event.value);
+        ghostty_mouse_event_clear_button(event.get());
     }
     ghostty_mouse_event_set_mods(
-        event.value,
+        event.get(),
         ghosttyModifiers(mouseEvent.modifiers));
     ghostty_mouse_event_set_position(
-        event.value,
+        event.get(),
         {
             .x = mouseEvent.x,
             .y = mouseEvent.y,
         });
 
-    std::size_t required = 0;
-    result = ghostty_mouse_encoder_encode(
-        m_impl->mouseEncoder.value,
-        event.value,
-        nullptr,
-        0,
-        &required);
-    if (result == GHOSTTY_SUCCESS && required == 0) {
-        return QByteArray {};
-    }
-    if (result != GHOSTTY_OUT_OF_SPACE
-        || required > static_cast<std::size_t>(KODOSI_MAX_FRAME_BYTES)
-        || required > static_cast<std::size_t>(
-            std::numeric_limits<qsizetype>::max())) {
-        return std::unexpected(
-            ghosttyFailure(QStringLiteral("mouse encoding size"), result));
-    }
-    QByteArray encoded(static_cast<qsizetype>(required), Qt::Uninitialized);
-    std::size_t written = 0;
-    result = ghostty_mouse_encoder_encode(
-        m_impl->mouseEncoder.value,
-        event.value,
-        reinterpret_cast<std::uint8_t*>(encoded.data()),
-        static_cast<std::size_t>(encoded.size()),
-        &written);
-    if (result != GHOSTTY_SUCCESS
-        || written > static_cast<std::size_t>(encoded.size())) {
-        return std::unexpected(
-            ghosttyFailure(QStringLiteral("mouse encoding"), result));
-    }
-    encoded.resize(static_cast<qsizetype>(written));
-    return encoded;
+    return encodeInput(
+        QStringLiteral("mouse encoding"),
+        KODOSI_MAX_FRAME_BYTES,
+        ghostty_mouse_encoder_encode,
+        m_impl->mouseEncoder.get(),
+        event.get());
 }
 
 GhosttyTerminalKernel::Result GhosttyTerminalKernel::scrollViewport(
@@ -2048,7 +1853,7 @@ GhosttyTerminalKernel::linkAt(
     point.value.coordinate = {column, row};
     GhosttyGridRef reference {};
     auto result = ghostty_terminal_grid_ref(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         point,
         &reference);
     if (result != GHOSTTY_SUCCESS) {
@@ -2114,7 +1919,7 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::pressSelection(
         GHOSTTY_SELECTION_GESTURE_BEHAVIOR_WORD,
         press.output ? GHOSTTY_SELECTION_GESTURE_BEHAVIOR_OUTPUT : GHOSTTY_SELECTION_GESTURE_BEHAVIOR_LINE,
     };
-    const auto event = m_impl->pressEvent.value;
+    const auto event = m_impl->pressEvent.get();
     const std::array<std::pair<GhosttySelectionGestureEventOption, const void*>, 6> options {{
         {GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &*ref},
         {GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position},
@@ -2159,7 +1964,7 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::dragSelection(
         .padding_left = 0,
         .screen_height = drag.screenHeight,
     };
-    const auto event = m_impl->dragEvent.value;
+    const auto event = m_impl->dragEvent.get();
     const std::array<std::pair<GhosttySelectionGestureEventOption, const void*>, 4> options {{
         {GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &*ref},
         {GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position},
@@ -2185,7 +1990,7 @@ void GhosttyTerminalKernel::releaseSelection(const TerminalSubscription& subscri
         return;
     }
     (void)ghostty_selection_gesture_event(
-        m_impl->gesture, m_impl->terminal.value, m_impl->releaseEvent.value, nullptr);
+        m_impl->gesture, m_impl->terminal.get(), m_impl->releaseEvent.get(), nullptr);
 }
 
 GhosttyTerminalKernel::Result GhosttyTerminalKernel::clearSelection(
@@ -2211,7 +2016,7 @@ GhosttyTerminalKernel::Result GhosttyTerminalKernel::clearSelection(
         });
     }
     const auto result = ghostty_terminal_set(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         GHOSTTY_TERMINAL_OPT_SELECTION,
         nullptr);
     if (result != GHOSTTY_SUCCESS) {
@@ -2282,7 +2087,7 @@ GhosttyTerminalKernel::selectedText(const TerminalSubscription& subscription)
     }
     GhosttySelection selection {};
     auto result = ghostty_terminal_get(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         GHOSTTY_TERMINAL_DATA_SELECTION,
         &selection);
     if (result == GHOSTTY_NO_VALUE) {
@@ -2292,19 +2097,19 @@ GhosttyTerminalKernel::selectedText(const TerminalSubscription& subscription)
         return std::unexpected(ghosttyFailure(QStringLiteral("selection"), result));
     }
     FormatterHandle formatter;
-    result = ghostty_formatter_terminal_new(nullptr, &formatter.value, m_impl->terminal.value);
+    result = ghostty_formatter_terminal_new(nullptr, std::out_ptr(formatter), m_impl->terminal.get());
     const bool unwrap = true;
     if (result == GHOSTTY_SUCCESS) {
-        result = ghostty_formatter_set(formatter.value, GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
+        result = ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
     }
     if (result == GHOSTTY_SUCCESS) {
-        result = ghostty_formatter_set(formatter.value, GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
+        result = ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
     }
     if (result != GHOSTTY_SUCCESS) {
         return std::unexpected(ghosttyFailure(QStringLiteral("selection formatter"), result));
     }
     std::size_t required = 0;
-    result = ghostty_formatter_format_buf(formatter.value, nullptr, 0, &required);
+    result = ghostty_formatter_format_buf(formatter.get(), nullptr, 0, &required);
     if (result == GHOSTTY_SUCCESS) {
         return QString {};
     }
@@ -2314,7 +2119,7 @@ GhosttyTerminalKernel::selectedText(const TerminalSubscription& subscription)
     QByteArray bytes(static_cast<qsizetype>(required), Qt::Uninitialized);
     std::size_t written = 0;
     result = ghostty_formatter_format_buf(
-        formatter.value,
+        formatter.get(),
         reinterpret_cast<std::uint8_t*>(bytes.data()),
         static_cast<std::size_t>(bytes.size()),
         &written);
@@ -2355,7 +2160,7 @@ GhosttyTerminalKernel::ConfigureResult GhosttyTerminalKernel::configure(
                 QStringLiteral("Terminal display revision is exhausted."),
             });
         }
-        if (auto configured = applySettings(m_impl->terminal.value, settings);
+        if (auto configured = applySettings(m_impl->terminal.get(), settings);
             !configured) {
             m_impl->failed = true;
             return std::unexpected(std::move(configured.error()));
@@ -2405,7 +2210,7 @@ bool GhosttyTerminalKernel::compressHistory()
     }
     auto progress = GHOSTTY_TERMINAL_COMPRESSION_RESULT_COMPLETE;
     const auto result = ghostty_terminal_compress(
-        m_impl->terminal.value,
+        m_impl->terminal.get(),
         GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL,
         &progress);
     return result == GHOSTTY_SUCCESS && progress == GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
@@ -2417,7 +2222,7 @@ GhosttyTerminalKernel::HistoryMemory GhosttyTerminalKernel::historyMemory() cons
     auto usage = GHOSTTY_INIT_SIZED(GhosttyTerminalMemoryUsage);
     if (!m_impl->admitted
         || ghostty_terminal_get(
-               m_impl->terminal.value,
+               m_impl->terminal.get(),
                GHOSTTY_TERMINAL_DATA_MEMORY_USAGE,
                &usage)
             != GHOSTTY_SUCCESS) {

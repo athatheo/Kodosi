@@ -314,8 +314,9 @@ export class Client {
         waiters.push(deliver);
         return;
       }
+      const request = encodeAssetRequest(hash);
       this.assetWaiters.set(hash, [deliver]);
-      this.connection?.pipe.send(encodeAssetRequest(hash));
+      this.connection?.pipe.send(request);
     });
   }
 

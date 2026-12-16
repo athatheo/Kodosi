@@ -213,7 +213,17 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         OTHER_LDFLAGS:
           - $(inherited)
-          - -Wl,-undefined,dynamic_lookup
+          # Chained fixups resolve the missing runtime functions before the test bundle can load.
+          - -Wl,-no_fixup_chains
+          - "@$(DERIVED_FILE_DIR)/runtime-imports.resp"
+    preBuildScripts:
+      - name: Allow only the runtime imports missing from the test host
+        inputFiles:
+          - $(SRCROOT)/../apple/Sources/KodosiKit/kodosi_runtime.h
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/runtime-imports.resp
+        script: |
+          sed -nE 's/^[^(]*(kodosi_[a-z0-9_]+)\(.*/-Wl,-U,_\1/p' "$SCRIPT_INPUT_FILE_0" > "$SCRIPT_OUTPUT_FILE_0"
     sources:
       - path: Tests
       - path: ../apple/Tests/KodosiBridgeTests/RuntimeContract.swift

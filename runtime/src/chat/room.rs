@@ -1059,7 +1059,7 @@ async fn picture_frame(
         small,
         offset,
         total,
-        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        data: crate::canvas::BASE64.encode(bytes),
     }
 }
 
@@ -1081,7 +1081,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
         return None;
     }
     let decode = |data: &str| {
-        base64::engine::general_purpose::STANDARD
+        crate::canvas::BASE64
             .decode(data)
             .map(Bytes::from)
             .map_err(|_| text!("The file arrived damaged. Send it again."))

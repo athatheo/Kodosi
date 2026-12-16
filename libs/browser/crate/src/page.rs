@@ -15,6 +15,13 @@ use crate::{
     link::ToEngine,
 };
 
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+static BASE64: std::sync::LazyLock<base64::engine::Simd> = std::sync::LazyLock::new(|| {
+    base64::engine::Simd::standard(base64::engine::general_purpose::PAD)
+});
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+use base64::engine::general_purpose::STANDARD as BASE64;
+
 const ORIGIN: &str = "https://kodosi.invalid/";
 const BINDING: &str = "kodosiHost";
 const MESSAGES: usize = 256;
@@ -150,9 +157,7 @@ impl HostPage {
             )
             .await?;
         let data = answer["data"].as_str().ok_or(Error::Malformed)?;
-        base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|_| Error::Malformed)
+        BASE64.decode(data).map_err(|_| Error::Malformed)
     }
 
     pub async fn close(self) {
@@ -222,7 +227,7 @@ async fn answer_of(folder: &Path, params: &Value) -> Value {
             "requestId": request,
             "responseCode": 200,
             "responseHeaders": [{ "name": "Content-Type", "value": kind_of(&path) }],
-            "body": base64::engine::general_purpose::STANDARD.encode(body),
+            "body": BASE64.encode(body),
         }),
         _ => json!({ "requestId": request, "responseCode": 404 }),
     }

@@ -8,9 +8,9 @@ mailbox=$rig-mailbox
 network=$rig
 port=${KODOSI_SIGN_IN_KEYCLOAK_PORT:-8284}
 mailbox_port=${KODOSI_SIGN_IN_MAILBOX_PORT:-8285}
-maven=$(<tools/maven/image)
+jdk=$(<tools/maven/image)
 mailpit=axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
-image=quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+image=quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
 jar=dist_keycloak/keycloak-theme-for-kc-all-other-versions.jar
 check_jar=dev/turnstile/build/kodosi-turnstile-stand-in.jar
 code_jar=extension/target/kodosi-mail-code.jar
@@ -126,7 +126,7 @@ build_stand_in() (
   mkdir -p "$(dirname "$check_jar")"
   # The Docker VM may not share the host's temporary directory.
   docker cp "$source_id:/opt/keycloak/lib/lib/main" - |
-    docker run --rm -i -v "$PWD/dev/turnstile:/src" "$maven" sh -ec '
+    docker run --rm -i -v "$PWD/dev/turnstile:/src" "$jdk" sh -ec '
       mkdir -p /tmp/classes
       tar -xf - -C /tmp
       javac --release 21 -cp "/tmp/main/*" -d /tmp/classes /src/StandIn.java

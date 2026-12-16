@@ -21,7 +21,7 @@ packages:
     path: Listen
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.1
+    exactVersion: 2.11.0
 
 aggregateTargets:
   RuntimeLibrary:

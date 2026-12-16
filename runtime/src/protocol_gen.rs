@@ -262,14 +262,11 @@ fn merge(left: Value, right: Value) -> Result<Value> {
 }
 
 fn attribute<'a>(attributes: &'a Attributes, key: &str) -> Option<&'a str> {
-    attributes.get_named_as::<String>(key).map(String::as_str)
+    attributes.get_as::<String>(key).map(String::as_str)
 }
 
 fn flag(attributes: &Attributes, key: &str) -> bool {
-    attributes
-        .get_named_as::<bool>(key)
-        .copied()
-        .unwrap_or(false)
+    attributes.get_as::<bool>(key).copied().unwrap_or(false)
 }
 
 fn rename(name: &str, rule: Option<&str>, variant: bool) -> Result<String> {

@@ -32,22 +32,24 @@ import org.junit.runner.RunWith
 class VideoDecoderTest {
     private val thread = HandlerThread("Browser pictures").apply { start() }
     private val pictures = LinkedBlockingQueue<IntSize>()
-    private val timestamps = LinkedBlockingQueue<Long>()
     private val reader =
         ImageReader.newInstance(320, 240, ImageFormat.PRIVATE, 2, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE).apply {
             val take = ImageReader.OnImageAvailableListener { ready ->
-                ready.acquireNextImage()?.use {
-                    pictures.add(IntSize(it.cropRect.width(), it.cropRect.height()))
-                    timestamps.add(it.timestamp)
+                val size = ready.acquireNextImage()?.use { image ->
+                    val crop = image.cropRect
+                    IntSize(crop.width(), crop.height())
                 }
+                if (size != null) pictures.add(size)
             }
             setOnImageAvailableListener(take, Handler(thread.looper))
         }
 
     @After
     fun close() {
-        reader.close()
+        reader.setOnImageAvailableListener(null, null)
         thread.quitSafely()
+        thread.join()
+        reader.close()
     }
 
     @Test

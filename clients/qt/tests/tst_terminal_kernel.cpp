@@ -378,6 +378,7 @@ private slots:
     void terminalClosePresentsPendingFinalFrameBeforeDetaching();
     void retiredTerminalCloseCannotDetachReplacement();
     void pasteEncodingUsesRestoredTerminalModes();
+    void shiftMouseCaptureFollowsCheckpointAndOutput();
     void wheelScrollsGhosttyViewportWithoutChangingSequence();
     void terminalViewGatesDeniedCommandsAndRevocation();
     void terminalViewPastesClipboardThroughBoundedAuthority();
@@ -676,6 +677,49 @@ void TerminalKernelTest::pasteEncodingUsesRestoredTerminalModes()
     QCOMPARE(
         *bracketed,
         QByteArrayLiteral("\x1b[200~first\nsecond\x1b[201~"));
+
+    const QByteArray longPaste(256, 'x');
+    const auto encoded = kernel.encodePaste(subscription, longPaste);
+    QVERIFY(encoded);
+    QCOMPARE(*encoded, QByteArrayLiteral("\x1b[200~") + longPaste + QByteArrayLiteral("\x1b[201~"));
+}
+
+void TerminalKernelTest::shiftMouseCaptureFollowsCheckpointAndOutput()
+{
+    const kodosi::TerminalSubscription subscription {
+        QStringLiteral("session"),
+        QStringLiteral("mouse"),
+        10,
+    };
+    kodosi::GhosttyTerminalKernel kernel;
+    const auto initial = kernel.installCheckpoint({
+        subscription,
+        3,
+        2,
+        12,
+        checkpointFor(QByteArrayLiteral("\x1b[?1000h\x1b[?1006h\x1b[>1s"), 12, 2),
+    });
+    QVERIFY(initial);
+    QVERIFY((*initial)->mouseTracking);
+    QVERIFY((*initial)->mouseShiftCapture);
+
+    const auto press = kernel.encodeMouse(subscription, {
+        .action = kodosi::TerminalMouseAction::Press,
+        .button = kodosi::TerminalMouseButton::Left,
+        .modifiers = {.shift = true},
+        .screenWidth = 120,
+        .screenHeight = 40,
+        .cellWidth = 10,
+        .cellHeight = 20,
+        .anyButtonPressed = true,
+    });
+    QVERIFY(press);
+    QCOMPARE(*press, QByteArrayLiteral("\x1b[<4;1;1M"));
+
+    const auto changed = applyData(kernel, {subscription, 3, QByteArrayLiteral("\x1b[>0s")});
+    QVERIFY(changed);
+    QVERIFY((*changed)->mouseTracking);
+    QVERIFY(!(*changed)->mouseShiftCapture);
 }
 
 void TerminalKernelTest::wheelScrollsGhosttyViewportWithoutChangingSequence()

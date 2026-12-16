@@ -1,7 +1,7 @@
 import type { Sent } from "@documents/client";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
-import { ReplaceStep, Step, Transform } from "@tiptap/pm/transform";
+import { ReplaceStep, Step, StepMap, Transform } from "@tiptap/pm/transform";
 import { sendableSteps } from "prosemirror-collab";
 
 interface Carried {
@@ -163,23 +163,23 @@ function way(typed: Transform, from: number, proving: boolean, snapshot: ProseNo
   return range ? onto(typed, from, range, snapshot) : [];
 }
 
-function textOf(typed: Transform, steps: readonly number[]): string {
-  const ranges: Range[] = [];
-  for (const index of steps) {
-    const later = typed.mapping.slice(index + 1);
-    typed.mapping.maps[index]?.forEach((_fromA, _toA, fromB, toB) => {
-      const from = later.map(fromB, 1);
-      const to = later.map(toB, -1);
-      if (to > from) ranges.push([from, to]);
-    });
-  }
-  ranges.sort(([a], [b]) => a - b);
+function changes(maps: readonly StepMap[], from: number, to: number): StepMap {
+  if (to <= from) return StepMap.empty;
+  if (to === from + 1) return maps[from] as StepMap;
+  const middle = Math.floor((from + to) / 2);
+  return changes(maps, from, middle).compose(changes(maps, middle, to));
+}
+
+function textOf(typed: Transform, fromStep: number): string {
   const joined: Range[] = [];
-  for (const [from, to] of ranges) {
-    const last = joined.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else joined.push([from, to]);
-  }
+  changes(typed.mapping.maps, fromStep, typed.steps.length).forEach(
+    (_oldFrom, _oldTo, from, to) => {
+      if (to <= from) return;
+      const last = joined.at(-1);
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else joined.push([from, to]);
+    },
+  );
   return joined
     .map(([from, to]) => typed.doc.textBetween(from, to, "\n"))
     .filter((text) => text.trim().length > 0)
@@ -213,8 +213,7 @@ function carry(
   if (steps) return { steps, lost: undefined };
   const shown = sent === "taken" ? batch : 0;
   const before = typed.docs[shown] ?? typed.doc;
-  const gone = Array.from({ length: typed.steps.length - shown }, (_, index) => shown + index);
-  return { steps: [], lost: alike(before, typed.doc) ? undefined : textOf(typed, gone) };
+  return { steps: [], lost: alike(before, typed.doc) ? undefined : textOf(typed, shown) };
 }
 
 export class Waiting {

@@ -5,7 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use base64::{
+    Engine as _,
+    engine::{Simd, general_purpose::PAD},
+};
 use cua_driver_contract::{ActionDeliveryMode, ActionEffect, ActionRoute};
 use cua_driver_sdk::{
     ConfiguredDriverOptions, CuaDriver, CuaDriverSession, RuntimeAuthorizationOptions,
@@ -344,7 +347,7 @@ impl Driver {
             };
             let width = dimension("screenshot_width")?;
             let height = dimension("screenshot_height")?;
-            let bytes = STANDARD
+            let bytes = Simd::standard(PAD)
                 .decode(&picture.data_base64)
                 .map_err(|_| Failure::Refused)?;
             if !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")

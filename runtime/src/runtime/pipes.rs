@@ -236,9 +236,6 @@ impl Runtime {
             return Err(Error::Invalid("expected a document frame".to_owned()));
         };
         let id = parse_id(pipe)?;
-        let part = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|_| Error::Invalid("The document part is not valid.".to_owned()))?;
         let scope = self.scope.clone();
         let kept = self.pipes.get_mut(&id).ok_or(Error::NotFound)?;
         kept.within_frame = *more;
@@ -255,15 +252,19 @@ impl Runtime {
             *skipping = *more;
             return Ok(());
         }
-        let failure = if filling.len() + part.len() > crate::canvas::MOST_PIPE_FRAME {
-            Some(Error::Invalid("The document frame is too long.".to_owned()))
-        } else {
-            filling.extend_from_slice(&part);
-            (!*more && sender.try_send(std::mem::take(filling)).is_err()).then_some(Error::Busy)
-        };
-        let Some(failure) = failure else {
-            return Ok(());
-        };
+        let failure =
+            match crate::canvas::append_part(data, filling, crate::canvas::MOST_PIPE_FRAME) {
+                Err(base64::DecodeSliceError::DecodeError(_)) => {
+                    Error::Invalid("The document part is not valid.".to_owned())
+                }
+                Err(base64::DecodeSliceError::OutputSliceTooSmall) => {
+                    Error::Invalid("The document frame is too long.".to_owned())
+                }
+                Ok(()) if *more || sender.try_send(std::mem::take(filling)).is_ok() => {
+                    return Ok(());
+                }
+                Ok(()) => Error::Busy,
+            };
         kept.wait(true);
         kept.fall(None, &scope);
         Err(failure)
@@ -1124,7 +1125,7 @@ impl Delivery {
                     "pipe": self.pipe,
                     "sequence": self.sequence,
                     "more": index + 1 < parts,
-                    "data": base64::engine::general_purpose::STANDARD.encode(part),
+                    "data": crate::canvas::BASE64.encode(part),
                 }))
                 .await;
             if !sent {

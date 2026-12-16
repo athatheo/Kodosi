@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.jboss.logging.Logger;
+import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
 import org.keycloak.common.util.ObjectUtil;
 import org.keycloak.common.util.Time;
 import org.keycloak.email.EmailException;
@@ -195,7 +196,13 @@ final class CodeStep {
                 .setAttribute("kodosiDigits", MailCode.DIGITS)
                 .setAttribute("kodosiWait", codes.waitSeconds())
                 .setAttribute("kodosiResent", resent);
-        if (kind != Kind.RESET) form.setAttribute("kodosiEmail", address());
+        if (kind == Kind.RESET) {
+            // Keep Keycloak's selected identity bound to the flow, but never expose it to the reset page.
+            form.setUser(null).setAuthContext(null)
+                    .setAttribute("kodosiLogin", authSession.getAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME));
+        } else {
+            form.setAttribute("kodosiEmail", address());
+        }
         if (wrong != null) form.addError(new FormMessage("code", wrong));
         if (problem != null) form.setError(problem);
         return form.createForm("kodosi-code.ftl");
@@ -228,7 +235,7 @@ final class CodeStep {
         return realm.getDisplayName() == null ? ObjectUtil.capitalize(realm.getName()) : realm.getDisplayName();
     }
 
-    private static String normal(String address) {
+    static String normal(String address) {
         return address == null || address.isBlank() ? null : address.trim().toLowerCase(Locale.ROOT);
     }
 }

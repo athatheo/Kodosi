@@ -156,3 +156,16 @@ test("reopening keeps local text for copying when a paragraph edit would overwri
     expect(carried.lost, attr).toBe(" B");
   }
 });
+
+test("a conflicting snapshot recovers only surviving text from overlapping local edits", () => {
+  const doc = docOf(["p", "abcde"]);
+  const { waiting, state } = copyOf(doc, (start) =>
+    start.apply(
+      start.tr.insertText("old", 2).insertText("news", 2, 5).delete(5, 6).insertText("end", 9),
+    ),
+  );
+  expect(waiting.loaded(docOf(["p", "remote"]), state, "lost")).toEqual({
+    steps: [],
+    lost: "new\nend",
+  });
+});

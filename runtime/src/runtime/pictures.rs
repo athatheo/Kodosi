@@ -4,7 +4,6 @@ use std::{
     time::Duration,
 };
 
-use base64::Engine as _;
 use serde_json::json;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -144,20 +143,15 @@ impl Runtime {
         {
             return;
         }
-        let data = base64::engine::general_purpose::STANDARD
-            .decode(part.data)
-            .ok()
-            .filter(|data| {
-                part.total > 0
-                    && part.total <= MOST_FILE_BYTES as u64
-                    && (!data.is_empty() || part.offset == part.total)
-                    && part.offset + data.len() as u64 <= part.total
-            });
-        let Some(data) = data else {
+        if part.total == 0
+            || part.total > MOST_FILE_BYTES as u64
+            || (part.data.is_empty() && part.offset != part.total)
+            || crate::canvas::append_part(&part.data, &mut fetch.bytes, part.total as usize)
+                .is_err()
+        {
             self.picture_failed(&wanted);
             return;
-        };
-        fetch.bytes.extend_from_slice(&data);
+        }
         fetch.until = Instant::now() + PATIENCE;
         let have = fetch.bytes.len() as u64;
         if have < part.total {

@@ -544,7 +544,6 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     }
     forceActiveFocus(Qt::MouseFocusReason);
     if (m_canSendInput
-        && !event->modifiers().testFlag(Qt::ShiftModifier)
         && sendMouseEvent(
             TerminalMouseAction::Press,
             mouseButton(event->button()),
@@ -603,7 +602,6 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event)
 void TerminalView::mouseMoveEvent(QMouseEvent* event)
 {
     if (m_canSendInput
-        && !event->modifiers().testFlag(Qt::ShiftModifier)
         && m_reportedMouseButton != Qt::NoButton
         && sendMouseEvent(
             TerminalMouseAction::Motion,
@@ -720,6 +718,10 @@ bool TerminalView::sendMouseEvent(
 {
     if (!interactionAvailable() || !m_canSendInput || m_registry == nullptr || m_runtime == nullptr
         || !m_terminalReady) {
+        return false;
+    }
+    if (action != TerminalMouseAction::Release && keyboardModifiers.testFlag(Qt::ShiftModifier)
+        && (!m_frame || !m_frame->mouseShiftCapture)) {
         return false;
     }
     const auto cellSize = terminalCellSize();
@@ -1087,7 +1089,7 @@ bool TerminalView::opensLinks(Qt::KeyboardModifiers modifiers) const
         return false;
     }
     if (m_frame && m_frame->mouseTracking) {
-        if (!modifiers.testFlag(Qt::ShiftModifier)) {
+        if (m_frame->mouseShiftCapture || !modifiers.testFlag(Qt::ShiftModifier)) {
             return false;
         }
         modifiers.setFlag(Qt::ShiftModifier, false);

@@ -76,6 +76,19 @@ def ed25519_sign(seed: bytes, message: bytes) -> bytes:
     return r_bytes + s.to_bytes(32, "little")
 
 
+def signed_appcast(bundle: str = "com.kodosi.desktop", image: bytes = b"disk image") -> bytes:
+    archive_signature = base64.b64encode(ed25519_sign(TEST_ED25519_SEED, image)).decode()
+    url = f"https://github.com/johnkozaris/Kodosi/releases/download/v{VERSION}/Kodosi-{VERSION}.dmg"
+    xml = (
+        '<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+        f'<sparkle:bundleIdentifier>{bundle}</sparkle:bundleIdentifier>'
+        f'<item><enclosure url="{url}" length="{len(image)}" sparkle:edSignature="{archive_signature}"/></item>'
+        '</channel></rss>'
+    ).encode()
+    signature = base64.b64encode(ed25519_sign(TEST_ED25519_SEED, xml)).decode()
+    return xml + f"<!-- sparkle-signatures:\nedSignature: {signature}\nlength: {len(xml)}\n-->\n".encode()
+
+
 def prepare_checkout(checkout: Path, *, keyring_bytes: bytes, browser_pub: bytes, browser_link: int = ENGINE_LINK) -> Path:
     for source in (SCRIPT, SCRIPT.with_name("appinstaller-worker.js"), WINDOWS_CERTIFICATE):
         destination = checkout / source.relative_to(ROOT)
@@ -93,6 +106,9 @@ def prepare_checkout(checkout: Path, *, keyring_bytes: bytes, browser_pub: bytes
         f'const FEED_KEY: &str = "{base64.b64encode(browser_pub).decode("ascii")}";\n',
         encoding="utf-8",
     )
+    config = checkout / "clients/macos/Config/Release.xcconfig"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(f"KODOSI_UPDATE_KEY = {base64.b64encode(browser_pub).decode()}\n", encoding="utf-8")
     return checkout / SCRIPT.relative_to(ROOT)
 
 
@@ -166,6 +182,7 @@ def generate(
     site: str = "site",
     key: str | None = None,
     script: Path | None = None,
+    appcast: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     release = root / "release"
     release.mkdir(exist_ok=True)
@@ -183,7 +200,7 @@ def generate(
     (release / f"kodosi-{VERSION}-linux-x86_64.tar.gz").write_bytes(b"archive")
     (release / f"kodosi-bin-{VERSION}-1-x86_64.pkg.tar.zst").write_bytes(b"arch package")
     (release / f"kodosi-{VERSION}-android-arm64.apk").write_bytes(b"android package")
-    (root / "appcast.xml").write_text("<rss/>", encoding="utf-8")
+    (root / "appcast.xml").write_bytes(appcast if appcast is not None else signed_appcast())
     generator = script or Path(GNUPG["GNUPGHOME"]) / "checkout" / SCRIPT.relative_to(ROOT)
     return subprocess.run(
         [sys.executable, generator, str(release), str(root / site), "--version", VERSION,
@@ -216,7 +233,7 @@ class UpdateSiteTest(unittest.TestCase):
             keyring = site / "apt/kodosi-archive-keyring.pgp"
             self.assertTrue(verified(keyring, root / "release/SHA256SUMS.asc", root / "release/SHA256SUMS"))
             self.assertTrue(verified(keyring, site / "apt/dists/stable/InRelease"))
-            self.assertEqual((site / "macos/appcast.xml").read_text(encoding="utf-8"), "<rss/>")
+            self.assertEqual((site / "macos/appcast.xml").read_bytes(), (root / "appcast.xml").read_bytes())
             self.assertEqual((site / "robots.txt").read_text(encoding="utf-8"), "User-agent: *\nDisallow: /\n")
             self.assertEqual((site / "browser/7/engine.json").read_text(encoding="utf-8"), ENGINE_FEED)
             self.assertTrue((site / "browser/7/engine.json.sig").is_file())
@@ -244,6 +261,20 @@ class UpdateSiteTest(unittest.TestCase):
             self.assertIn(b"keyring", result.stderr)
             self.assertFalse((root / "rejected").exists())
             self.assertEqual((sums.read_bytes(), signature.read_bytes()), published)
+
+    def test_macos_updates_are_bound_to_the_signed_feed_bundle_and_disk_image(self) -> None:
+        for reason, appcast in (
+            ("unsigned feed", b"<rss/>"),
+            ("changed feed", signed_appcast().replace(b"item", b"evil")),
+            ("different app", signed_appcast(bundle="com.example.other")),
+            ("different image", signed_appcast(image=b"other data")),
+        ):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                result = generate(root, VERSION, appcast=appcast)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"appcast.xml", result.stderr)
+                self.assertFalse((root / "site").exists())
 
     def test_a_browser_feed_with_a_forged_signature_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

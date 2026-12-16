@@ -1,145 +1,5 @@
-diff --git a/src/terminal/kitty/graphics_exec.zig b/src/terminal/kitty/graphics_exec.zig
-index ef1c40457..10405f61d 100644
---- a/src/terminal/kitty/graphics_exec.zig
-+++ b/src/terminal/kitty/graphics_exec.zig
-@@ -179,7 +179,7 @@ fn query(
-     // changing image storage.
-     // https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-and-available-transmission-mediums
-     const storage = &terminal.screens.active.kitty_images;
--    var loading = LoadingImage.init(io, alloc, cmd, storage.image_limits) catch |err| {
-+    var loading = LoadingImage.init(io, alloc, cmd, storage.loadingLimits()) catch |err| {
-         encodeError(&result, err);
-         return result;
-     };
-@@ -477,6 +477,7 @@ fn transmitAnimationFrame(
-         // but this is for a subsequent frame.
-         var result = loading.response;
-         loading.addData(alloc, cmd.data) catch |err| {
-+            storage.abortLoading(alloc);
-             encodeError(&result, err);
-             return result;
-         };
-@@ -529,7 +530,7 @@ fn transmitAnimationFrame(
-         io,
-         alloc,
-         cmd,
--        storage.image_limits,
-+        storage.loadingLimits(),
-     ) catch |err| {
-         encodeError(&result, err);
-         return result;
-@@ -1105,7 +1106,10 @@ fn loadAndAddImage(
- 
-         // Note: we do NOT want to call "cmd.toOwnedData" here because
-         // we're _copying_ the data. We want the command data to be freed.
--        try loading.addData(alloc, cmd.data);
-+        loading.addData(alloc, cmd.data) catch |err| {
-+            storage.abortLoading(alloc);
-+            return err;
-+        };
- 
-         // If we have more then we're done
-         if (t.more_chunks) return .{ .image = loading.image, .more = true };
-@@ -1127,7 +1131,7 @@ fn loadAndAddImage(
-             deleteReplacedImage(io, alloc, terminal, t.image_id);
-         };
- 
--        break :loading try .init(io, alloc, cmd, storage.image_limits);
-+        break :loading try .init(io, alloc, cmd, storage.loadingLimits());
-     };
- 
-     // We only want to deinit on error. If we're chunking, then we don't
-@@ -1660,6 +1664,45 @@ fn testFilePayload(
-     return result;
- }
- 
-+test "kittygfx a transmission larger than the storage fails and ends" {
-+    const testing = std.testing;
-+    const alloc = testing.allocator;
-+    const io = testing.io;
-+
-+    var t = try Terminal.init(io, alloc, .{ .rows = 5, .cols = 5 });
-+    defer t.deinit(alloc);
-+    const storage = &t.screens.active.kitty_images;
-+    storage.setLimit(io, alloc, t.screens.active, 4);
-+
-+    {
-+        const cmd = try command.Parser.parseString(
-+            alloc,
-+            "a=t,f=24,s=1,v=2,i=1,m=1;AAAA",
-+        );
-+        defer cmd.deinit(alloc);
-+        try testing.expect(execute(io, alloc, &t, &cmd) == null);
-+    }
-+    {
-+        const cmd = try command.Parser.parseString(alloc, "m=0;AAAA");
-+        defer cmd.deinit(alloc);
-+        const resp = execute(io, alloc, &t, &cmd).?;
-+        try testing.expectEqual(@as(u32, 1), resp.id);
-+        try testing.expectEqualStrings("EINVAL: invalid data", resp.message);
-+    }
-+    try testing.expect(storage.loading == null);
-+
-+    // The next transmission starts fresh.
-+    {
-+        const cmd = try command.Parser.parseString(
-+            alloc,
-+            "a=t,f=24,s=1,v=1,i=2;AAAA",
-+        );
-+        defer cmd.deinit(alloc);
-+        try testing.expect(execute(io, alloc, &t, &cmd).?.ok());
-+    }
-+    try testing.expectEqual(@as(usize, 3), storage.imageById(2).?.data.len());
-+}
-+
- test "kittygfx uppercase id delete preserves image when placement does not match" {
-     const testing = std.testing;
-     const alloc = testing.allocator;
-diff --git a/src/terminal/kitty/graphics_image.zig b/src/terminal/kitty/graphics_image.zig
-index 6d515c339..6a9778c65 100644
---- a/src/terminal/kitty/graphics_image.zig
-+++ b/src/terminal/kitty/graphics_image.zig
-@@ -34,6 +34,9 @@ pub const LoadingImage = struct {
-     /// The data that is being built up.
-     data: std.ArrayList(u8) = .empty,
- 
-+    /// The most bytes of data this transmission may build up.
-+    data_limit: usize = max_size,
-+
-     /// This is non-null when a transmit and display command is given
-     /// so that we display the image after it is fully loaded.
-     display: ?command.Display = null,
-@@ -87,6 +90,9 @@ pub const LoadingImage = struct {
-         },
-         shared_memory: bool,
- 
-+        /// The most bytes of data one transmission carries.
-+        data_bytes: usize = max_size,
-+
-         /// Enables all filesystem-related image transmission mediums. `path`
-         /// is the temporary directory to expect files in when files are
-         /// transmitted using said medium.
-@@ -144,6 +150,7 @@ pub const LoadingImage = struct {
-                 .enabled => |d| d.directory,
-                 .disabled => null,
-             },
-+            .data_limit = @min(limits.data_bytes, max_size),
-         };
- 
-         // Special case for the direct medium, we just add the chunk directly.
-@@ -545,8 +552,8 @@ pub const LoadingImage = struct {
-         if (data.len == 0) return;
- 
-         // If our data would get too big, return an error
--        if (self.data.items.len + data.len > max_size) {
--            log.warn("image data too large max_size={}", .{max_size});
-+        if (self.data.items.len + data.len > self.data_limit) {
-+            log.warn("image data too large limit={}", .{self.data_limit});
-             return error.InvalidData;
-         }
- 
 diff --git a/src/terminal/kitty/graphics_storage.zig b/src/terminal/kitty/graphics_storage.zig
-index e6d2e0a1e..5f4cfa1fc 100644
+index e6d2e0a1e..3eec064e8 100644
 --- a/src/terminal/kitty/graphics_storage.zig
 +++ b/src/terminal/kitty/graphics_storage.zig
 @@ -171,6 +171,13 @@ pub const ImageStorage = struct {
@@ -165,31 +25,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
                  log.warn("failed to evict enough images for required bytes", .{});
              }
          }
-@@ -363,6 +370,23 @@ pub const ImageStorage = struct {
-         self.total_limit = limit;
-     }
- 
-+    /// The limits of a new transmission. It carries at most the bytes this
-+    /// storage can hold, so an unfinished one is no larger than an image.
-+    pub fn loadingLimits(self: *const ImageStorage) LoadingImage.Limits {
-+        var limits = self.image_limits;
-+        limits.data_bytes = @min(limits.data_bytes, self.total_limit);
-+        return limits;
-+    }
-+
-+    /// End the unfinished transmission, as when one of its chunks fails, so
-+    /// the next transmission does not continue it.
-+    pub fn abortLoading(self: *ImageStorage, alloc: Allocator) void {
-+        const loading = self.loading orelse return;
-+        loading.deinit(alloc);
-+        alloc.destroy(loading);
-+        self.loading = null;
-+    }
-+
-     /// Returns the next ID to automatically assign to an image that
-     /// was transmitted without an explicit ID (i=). The result is
-     /// never zero (zero means "no ID") and never an ID currently in
-@@ -428,12 +452,14 @@ pub const ImageStorage = struct {
+@@ -428,12 +435,14 @@ pub const ImageStorage = struct {
              try self.images.ensureUnusedCapacity(alloc, 1);
          }
  
@@ -208,7 +44,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
                  log.warn("failed to evict enough images for required bytes", .{});
                  return error.OutOfMemory;
              }
-@@ -534,6 +560,9 @@ pub const ImageStorage = struct {
+@@ -534,6 +543,9 @@ pub const ImageStorage = struct {
              },
          };
  
@@ -218,7 +54,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
          const gop = try self.placements.getOrPut(alloc, key);
          if (gop.found_existing) {
              gop.value_ptr.deinit(s);
-@@ -1207,6 +1236,7 @@ pub const ImageStorage = struct {
+@@ -1207,6 +1219,7 @@ pub const ImageStorage = struct {
                  alloc,
                  s,
                  req_bytes,
@@ -226,7 +62,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
                  image_id,
              )) {
                  log.warn("failed to evict enough images for animation frame", .{});
-@@ -1807,15 +1837,16 @@ pub const ImageStorage = struct {
+@@ -1807,15 +1820,16 @@ pub const ImageStorage = struct {
      /// published Kitty spec.
      ///
      /// This will evict as many images as necessary to make space for
@@ -245,7 +81,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
      }
  
      /// Evict images while preserving `exclude_id`, used when replacing an
-@@ -1826,6 +1857,7 @@ pub const ImageStorage = struct {
+@@ -1826,6 +1840,7 @@ pub const ImageStorage = struct {
          alloc: Allocator,
          s: *terminal.Screen,
          req: usize,
@@ -253,7 +89,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
          exclude_id: ?u32,
      ) bool {
          assert(req <= self.total_limit);
-@@ -1870,7 +1902,8 @@ pub const ImageStorage = struct {
+@@ -1870,7 +1885,8 @@ pub const ImageStorage = struct {
          };
  
          var evicted: usize = 0;
@@ -263,7 +99,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
              const c = candidate: {
                  var best: ?Candidate = null;
                  var it = self.images.iterator();
-@@ -1896,6 +1929,7 @@ pub const ImageStorage = struct {
+@@ -1896,6 +1912,7 @@ pub const ImageStorage = struct {
              log.info("evicting image id={} bytes={}", .{ c.id, image_len });
  
              evicted += image_len;
@@ -271,7 +107,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
              self.total_bytes -= image_len;
  
              entry.value_ptr.deinit(alloc);
-@@ -2462,6 +2496,54 @@ test "storage: placement count limit permits replacement" {
+@@ -2462,6 +2479,54 @@ test "storage: placement count limit permits replacement" {
      try testing.expectEqual(@as(usize, 1), s.placements.count());
  }
  
@@ -326,7 +162,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
  test "storage: delete all visible placements and matching images" {
      const testing = std.testing;
      const alloc = testing.allocator;
-@@ -3806,7 +3888,7 @@ test "storage: evicts images in priority order" {
+@@ -3806,7 +3871,7 @@ test "storage: evicts images in priority order" {
  
      const gen = s.generation;
      const dirty = s.dirty;
@@ -335,7 +171,7 @@ index e6d2e0a1e..5f4cfa1fc 100644
      try testing.expect(s.dirty != dirty);
      try testing.expect(s.generation > gen);
      try testing.expectEqual(true, result);
-@@ -4153,7 +4235,7 @@ test "storage: pending images share exact eviction ordering" {
+@@ -4153,7 +4218,7 @@ test "storage: pending images share exact eviction ordering" {
      });
  
      // ID 3 is transient and unused, so one exact-size eviction is enough.

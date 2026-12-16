@@ -25,12 +25,8 @@ const COMMAND_LIMIT: Duration = Duration::from_mins(2);
 const QUICK_LIMIT: Duration = Duration::from_secs(30);
 const HIGHLIGHT_WATCHED_LIMIT: Duration = Duration::from_secs(30);
 const HIGHLIGHT_MAX_LIMIT: Duration = Duration::from_secs(60);
-const SETTLE_WAIT: Duration = Duration::from_millis(50);
-const SETTLE_TRIES: usize = 15;
 const RESIZE_DEBOUNCE: Duration = Duration::from_millis(150);
 const POINTER_LEAD: Duration = Duration::from_millis(280);
-const INSTANT_SCROLL_JS: &str = "(()=>{const k=Symbol.for('kodosi.instantScroll');let w=window;try{for(;;){const d=w.document;if(!d[k]){const s=new CSSStyleSheet();s.replaceSync('*,*::before,*::after{scroll-behavior:auto!important}');d.adoptedStyleSheets=[...d.adoptedStyleSheets,s];d[k]=s}if(w===w.top)break;w=w.parent}}catch{}})()";
-const OWN_SCROLL_JS: &str = "(()=>{const k=Symbol.for('kodosi.instantScroll');let w=window;try{for(;;){const d=w.document,s=d[k];if(s){d.adoptedStyleSheets=d.adoptedStyleSheets.filter(x=>x!==s);delete d[k]}if(w===w.top)break;w=w.parent}}catch{}})()";
 const FRAME_OFFSET_JS: &str = "(()=>{let x=0,y=0,w=window;try{while(w&&w!==w.top){const f=w.frameElement;if(!f)return{x:0,y:0,crossOrigin:true};const r=f.getBoundingClientRect(),s=w.parent.getComputedStyle(f);x+=r.left+(parseFloat(s.borderLeftWidth)||0)+(parseFloat(s.paddingLeft)||0);y+=r.top+(parseFloat(s.borderTopWidth)||0)+(parseFloat(s.paddingTop)||0);w=w.parent}return{x,y,crossOrigin:false,page:w.location.href}}catch{return{x:0,y:0,crossOrigin:true}}})()";
 pub(super) const MOST_OUTPUT: usize = 1024 * 1024;
 const MOST_READ: usize = MOST_OUTPUT + 3;
@@ -43,6 +39,8 @@ pub(super) const KEPT_PROFILE: &str = "person";
 const NOT_HERE_FLAGS: &[&str] = &[
     "--cdp",
     "--cdp-headers",
+    "--capabilities",
+    "--max-sessions",
     "--session",
     "--session-name",
     "--restore",
@@ -74,6 +72,8 @@ const NOT_HERE_COMMANDS: &[&str] = &[
     "dashboard",
     "mcp",
     "plugin",
+    "plugins",
+    "poppy",
     "doctor",
 ];
 const GLOBAL_VALUE_FLAGS: &[&str] = &[
@@ -432,19 +432,14 @@ impl Browser {
         }
     }
 
+    async fn element_box(&self, folder: &Path, driver: &Driver, target: &str) -> Result<Run, Text> {
+        self.agent_browser(folder, &box_arguments(target), driver, QUICK_LIMIT)
+            .await
+    }
+
     async fn point(&self, folder: &Path, driver: &Driver, target: &str) -> Option<BrowserPoint> {
         let run = self
-            .agent_browser(
-                folder,
-                &[
-                    "get".into(),
-                    "box".into(),
-                    target.to_owned(),
-                    "--json".into(),
-                ],
-                driver,
-                QUICK_LIMIT,
-            )
+            .element_box(folder, driver, target)
             .await
             .ok()
             .filter(|run| run.code == 0)?;
@@ -619,24 +614,22 @@ impl Browser {
         target: &str,
     ) -> Result<Measured, Text> {
         let driver = window.driver();
-        // CSS `scroll-behavior: smooth` leaves the element on its way while it is measured, and
-        // Chromium throttles that scroll when nobody watches.
-        drop(
-            self.agent_browser(
+        let scrolled = self
+            .agent_browser(
                 folder,
-                &["eval".into(), INSTANT_SCROLL_JS.into()],
+                &["scrollintoview".into(), "--".into(), target.to_owned()],
                 driver,
                 QUICK_LIMIT,
             )
-            .await,
-        );
-        let boxed = self.settled_box(folder, driver, target).await;
-        let offset = self.own_scroll_and_frame_offset(folder, driver).await;
-        let boxed = boxed?;
+            .await?;
+        if scrolled.code != 0 {
+            return Ok(Measured::Refused(scrolled.output));
+        }
+        let boxed = self.element_box(folder, driver, target).await?;
         if boxed.code != 0 {
             return Ok(Measured::Refused(boxed.output));
         }
-        let (dx, dy, page) = match offset {
+        let (dx, dy, page) = match self.frame_offset(folder, driver).await {
             FrameOffset::Offset { dx, dy, page } => (dx, dy, page),
             FrameOffset::CrossOrigin => {
                 return Ok(Measured::Refused(format!(
@@ -657,54 +650,11 @@ impl Browser {
         )
     }
 
-    async fn settled_box(&self, folder: &Path, driver: &Driver, target: &str) -> Result<Run, Text> {
-        let scrolled = self
-            .agent_browser(
-                folder,
-                &["scrollintoview".into(), target.to_owned()],
-                driver,
-                QUICK_LIMIT,
-            )
-            .await?;
-        if scrolled.code != 0 {
-            return Ok(scrolled);
-        }
-        let box_args = [
-            "get".to_owned(),
-            "box".to_owned(),
-            target.to_owned(),
-            "--json".to_owned(),
-        ];
-        let mut previous: Option<RawBox> = None;
-        let mut tries = 0;
-        loop {
-            let boxed = self
-                .agent_browser(folder, &box_args, driver, QUICK_LIMIT)
-                .await?;
-            tries += 1;
-            let raw = raw_box(&boxed.output).filter(|_| boxed.code == 0);
-            let settled = match (previous, raw) {
-                (Some(before), Some(now)) => raw_settled(before, now),
-                (_, None) => true,
-                (None, Some(_)) => false,
-            };
-            if settled || tries == SETTLE_TRIES {
-                return Ok(boxed);
-            }
-            previous = raw;
-            tokio::time::sleep(SETTLE_WAIT).await;
-        }
-    }
-
-    async fn own_scroll_and_frame_offset(&self, folder: &Path, driver: &Driver) -> FrameOffset {
+    async fn frame_offset(&self, folder: &Path, driver: &Driver) -> FrameOffset {
         let Ok(run) = self
             .agent_browser(
                 folder,
-                &[
-                    "eval".into(),
-                    "--json".into(),
-                    format!("({OWN_SCROLL_JS},{FRAME_OFFSET_JS})"),
-                ],
+                &["eval".into(), "--json".into(), FRAME_OFFSET_JS.into()],
                 driver,
                 QUICK_LIMIT,
             )
@@ -1040,6 +990,16 @@ fn refused_error(refused: &str) -> Text {
     ))
 }
 
+pub(super) fn box_arguments(target: &str) -> [String; 4] {
+    // get box treats -- as a selector. CSS whitespace keeps a literal selector from becoming a driver flag.
+    let selector = if target.starts_with('-') {
+        format!(" {target}")
+    } else {
+        target.to_owned()
+    };
+    ["--json".into(), "get".into(), "box".into(), selector]
+}
+
 fn matches_flag(word: &str, flag: &str) -> bool {
     if word == flag {
         return true;
@@ -1090,6 +1050,8 @@ fn positional(arguments: &[String]) -> impl Iterator<Item = &str> {
                 && matches!(
                     word,
                     "--json"
+                        | "--observe"
+                        | "--smooth-scrolling"
                         | "--webgpu"
                         | "--no-webmcp"
                         | "--ignore-https-errors"
@@ -1401,14 +1363,9 @@ impl<'a> BrowserCommand<'a> {
 }
 
 pub(super) fn middle(output: &str, width: u32, height: u32) -> Option<BrowserPoint> {
-    let found = serde_json::from_str::<Value>(output.trim()).ok()?;
-    let side = |name: &str| {
-        found["data"][name]
-            .as_f64()
-            .filter(|value| value.is_finite())
-    };
-    let x = side("x")? + side("width")? / 2.0;
-    let y = side("y")? + side("height")? / 2.0;
+    let (left, top, box_width, box_height) = raw_box(output)?;
+    let x = left + box_width / 2.0;
+    let y = top + box_height / 2.0;
     (x >= 0.0 && y >= 0.0 && x < f64::from(width) && y < f64::from(height)).then_some(
         BrowserPoint {
             x: x as u32,
@@ -1471,29 +1428,15 @@ fn raw_box(output: &str) -> Option<RawBox> {
     Some((side("x")?, side("y")?, side("width")?, side("height")?))
 }
 
-fn raw_settled(first: RawBox, second: RawBox) -> bool {
-    (first.0 - second.0).abs() <= 2.0
-        && (first.1 - second.1).abs() <= 2.0
-        && (first.2 - second.2).abs() <= 2.0
-        && (first.3 - second.3).abs() <= 2.0
-}
-
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "bounds are clamped inside the positive viewport limits"
 )]
 fn bounds(output: &str, dx: f64, dy: f64, width: u32, height: u32) -> Option<(u32, u32, u32, u32)> {
-    let found = serde_json::from_str::<Value>(output.trim()).ok()?;
-    let side = |name: &str| {
-        found["data"][name]
-            .as_f64()
-            .filter(|value| value.is_finite())
-    };
-    let x = side("x")? + dx;
-    let y = side("y")? + dy;
-    let box_width = side("width")?;
-    let box_height = side("height")?;
+    let (left, top, box_width, box_height) = raw_box(output)?;
+    let x = left + dx;
+    let y = top + dy;
     if box_width <= 0.0 || box_height <= 0.0 || width == 0 || height == 0 {
         return None;
     }

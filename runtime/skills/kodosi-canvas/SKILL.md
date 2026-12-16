@@ -77,6 +77,8 @@ first use).
   navigating or updates, and whenever Kodosi reports that a user interacted with the browser. Prefer
   snapshots to screenshots: take `kodosi browser screenshot shot.png` only when the user asks for one
   or the page draws what a snapshot can't list, such as a chart on a canvas.
+- `kodosi browser --observe click @e2` includes the changes to the page in the reply. Use
+  `--observe` with an action or a wait when you need to see what changed.
 - `kodosi browser wait --text "Saved"`, `kodosi browser wait @e2`, and
   `kodosi browser wait --url "**/dashboard"`: wait for what an action should bring. When a snapshot
   lacks an element you expect, the page is usually still loading, so wait for it and snapshot again.
